@@ -148,9 +148,18 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Each module's digest as last published, so a republish writes only the modules that changed.
     public static string PublishedModulesName(DeployContext context) => $"{context.PermanentPrefix}-mcp-published-modules";
 
-    // The digests kept, or null when none are, so every module is written.
-    public static IReadOnlySet<string>? PublishedModules(string? value)
-        => string.IsNullOrWhiteSpace(value) ? null : value.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+    // The digests are kept beside the publish they were written with, since a build without them republishes the whole gateway and leaves them stale.
+    public static string PublishedModulesValue(string published, IEnumerable<string> digests)
+        => string.Join(" ", new[] { "for:" + published }.Concat(digests));
+
+    // The digests kept, or null, so every module is written, when none are or they were not written beside the gateway's last publish.
+    public static IReadOnlySet<string>? PublishedModules(string? value, string? lastPublished)
+    {
+        var words = (value ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length < 2 || string.IsNullOrEmpty(lastPublished) || words[0] != "for:" + lastPublished)
+            return null;
+        return words.Skip(1).ToHashSet(StringComparer.Ordinal);
+    }
 
     // Left out of TemplateParameters, so whether the server exists never moves the hash that says whether the tools changed.
     public const string McpServerExistsParameter = "mcpServerExists";
@@ -491,7 +500,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
             // Republishing the whole template takes the tools away for its ten minutes, so an unchanged gateway takes only the page, in seconds.
             string published = Published(context, host, clientId, usersGroupId);
-            if (await ReadNamedValueAsync(http, context, PublishedName(context), cancellationToken) == published)
+            string? lastPublished = await ReadNamedValueAsync(http, context, PublishedName(context), cancellationToken);
+            if (lastPublished == published)
             {
                 log.Detail($"{McpServerName(context)} is as last published ({published}); only the web interface's page, with this build's What's New, is published");
                 await PublishPageAsync(http, context, log, cancellationToken);
@@ -511,7 +521,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             log.Detail(serverExists ? $"{McpServerName(context)} exists, so it is not written again and its tools stay standing" : $"{McpServerName(context)} does not exist yet, so it is created");
             var parameters = TemplateParameters(context, host, clientId, usersGroupId);
             // A server just created has no tools, so every module is written; otherwise only those not as last published.
-            var publishedModules = serverExists ? PublishedModules(await ReadNamedValueAsync(http, context, PublishedModulesName(context), cancellationToken)) : null;
+            var publishedModules = serverExists ? PublishedModules(await ReadNamedValueAsync(http, context, PublishedModulesName(context), cancellationToken), lastPublished) : null;
             var plan = ArmTemplateDeployment.KeepChangedModules(ArmTemplateDeployment.ReadEmbedded(TemplateResource), parameters, publishedModules);
             log.Detail(plan.Written.Count == plan.Total
                 ? $"all {plan.Total} modules are written"
@@ -522,7 +532,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 var body = ArmTemplateDeployment.Body(plan.Template.ToJsonString(), parameters);
                 await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
             }
-            await WriteNamedValueAsync(http, context, PublishedModulesName(context), string.Join(" ", plan.Digests), cancellationToken);
+            await WriteNamedValueAsync(http, context, PublishedModulesName(context), PublishedModulesValue(published, plan.Digests), cancellationToken);
             await WriteNamedValueAsync(http, context, PublishedName(context), published, cancellationToken);
             await PublishPageAsync(http, context, log, cancellationToken);
 

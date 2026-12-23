@@ -808,13 +808,21 @@ public sealed class DeploySkipUnchangedTests
         Assert.Equal(3, plan.Written.Count);
     }
 
-    // The digests are kept as one named value's text, and none kept means every module is written.
+    // The digests are trusted only beside the publish they were written with, since a build without them rewrites the gateway and leaves them stale.
     [Theory]
-    [InlineData(null, 0, "no named value yet")]
-    [InlineData("", 0, "an empty named value")]
-    [InlineData("0a1b2c3d 4e5f6a7b", 2, "two digests kept")]
-    public void TheDigestsKeptAreReadBackAsASet(string? value, int count, string equivalenceClass)
-        => Assert.True((DeployApiManagementMcpServer.PublishedModules(value)?.Count ?? 0) == count, equivalenceClass);
+    [InlineData(null, "p1", 0, "no named value yet")]
+    [InlineData("", "p1", 0, "an empty named value")]
+    [InlineData("for:p1 0a1b2c3d 4e5f6a7b", "p1", 2, "two digests kept beside the last publish")]
+    [InlineData("for:p0 0a1b2c3d 4e5f6a7b", "p1", 0, "another build published since, so none are trusted")]
+    [InlineData("0a1b2c3d 4e5f6a7b", "p1", 0, "kept before they were tagged")]
+    [InlineData("for:p1 0a1b2c3d", null, 0, "no publish recorded")]
+    public void TheDigestsKeptAreReadBackAsASet(string? value, string? lastPublished, int count, string equivalenceClass)
+        => Assert.True((DeployApiManagementMcpServer.PublishedModules(value, lastPublished)?.Count ?? 0) == count, equivalenceClass);
+
+    // What is written is what is read back while nothing else has published.
+    [Fact]
+    public void TheDigestsWrittenAreReadBackBesideTheirPublish()
+        => Assert.Equal(2, DeployApiManagementMcpServer.PublishedModules(DeployApiManagementMcpServer.PublishedModulesValue("p1", new[] { "0a1b2c3d", "4e5f6a7b" }), "p1")!.Count);
 }
 
 public sealed class DeployProvenanceTests
