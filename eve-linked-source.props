@@ -350,6 +350,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStepState.cs" Link="Deploy\DeployStepState.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeploySelection.cs" Link="Deploy\DeploySelection.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployProbe.cs" Link="Deploy\DeployProbe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RetryDeployStep.cs" Link="Deploy\RetryDeployStep.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\KustoScriptSplitter.cs" Link="Deploy\KustoScriptSplitter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\GraphSchemaScript.cs" Link="Deploy\GraphSchemaScript.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Import\FetchFile.cs" Link="Import\FetchFile.cs" />

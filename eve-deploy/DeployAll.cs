@@ -95,7 +95,9 @@ public static class DeployAll
             var sink = new ConsoleStepLog(step.Title, log, gate);
             try
             {
-                var result = await step.RunAsync(context, sink, CancellationToken.None);
+                var result = await RetryDeployStep.RunAsync(
+                    () => step.RunAsync(context, sink, CancellationToken.None),
+                    ex => sink.Detail($"Trying again once, the first try failed on the connection: {FailureChain.Describe(ex)}"));
                 if (!result.Succeeded)
                 {
                     Record(step, "Failed", result.Summary, clock.Elapsed, failed: true);

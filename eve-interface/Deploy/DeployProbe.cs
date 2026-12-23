@@ -63,7 +63,8 @@ internal static class DeployProbe
             {
                 return await probe();
             }
-            catch (OperationCanceledException)
+            // An HttpClient that waited out its Timeout throws a cancellation with a TimeoutException inside: a slow answer, retried below, not a caller stopping.
+            catch (OperationCanceledException ex) when (!IsTransient(ex))
             {
                 throw;
             }
