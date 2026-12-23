@@ -59,9 +59,76 @@ public static class CheckHealth
             Console.WriteLine($"::error title=Health::Data Explorer did not answer: {OneLine(ex.Message)}");
         }
 
+        if (string.Equals(Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE"), "test", StringComparison.OrdinalIgnoreCase))
+            failed += await UseAsync(credential, context);
+
         Console.WriteLine(failed == 0 ? $"Health: {context.PermanentPrefix} answers" : $"Health: {failed} not answering");
         return failed == 0 ? 0 : 1;
     }
+
+    // Test is used and not only deployed: the calls a chat makes, as the deploy identity, each timed. decision-a-test-deploy-uses-test-not-only-deploys-it
+    private static async Task<int> UseAsync(TokenCredential credential, DeployContext context)
+    {
+        if (string.IsNullOrWhiteSpace(context.ApplicationClientId))
+        {
+            Console.WriteLine("::notice title=Use::the test group carries no registration id yet, so test is not used this run");
+            return 0;
+        }
+
+        string token;
+        try
+        {
+            token = (await credential.GetTokenAsync(new TokenRequestContext([maas.Providers.FunctionAppRoutes.Scope(context.ApplicationClientId)]), CancellationToken.None)).Token;
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"::error title=Use::no token for the test registration: {OneLine(ex.Message)}");
+            return 1;
+        }
+
+        int failed = 0;
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string host = maas.Providers.FunctionAppRoutes.HostFor(context.CallHandlerName);
+
+        foreach (var call in TestInstanceUse.Calls())
+        {
+            var started = watch.Elapsed;
+            int status = 0;
+            string body;
+            try
+            {
+                using var request = maas.Providers.FunctionAppRoutes.InvokeRequest(maas.Providers.FunctionAppRoutes.FunctionUri(host, call.Function), call.Body.ToJsonString(), token);
+                using var response = await UseHttp.SendAsync(request);
+                status = (int)response.StatusCode;
+                body = await response.Content.ReadAsStringAsync();
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                body = OneLine(ex.Message);
+            }
+
+            var (outcome, detail) = TestInstanceUse.Judge(status, body);
+            string elapsed = $"{(watch.Elapsed - started).TotalSeconds:0.0}s";
+
+            if (outcome == TestInstanceUse.Outcome.NotGranted)
+            {
+                Console.WriteLine($"::notice title=Use::{call.Function} not yet granted: {detail}; the owner's device grants it with its person rows");
+                return failed;
+            }
+
+            if (outcome == TestInstanceUse.Outcome.Failed)
+                failed++;
+            Console.WriteLine(outcome == TestInstanceUse.Outcome.Answered
+                ? $"Healthy: {call.Function} on test, {detail}, {elapsed}"
+                : $"::error title=Use::{call.Function} on test answered {detail}, {elapsed}");
+        }
+
+        Console.WriteLine($"Use: test answered {TestInstanceUse.Calls().Count - failed} of {TestInstanceUse.Calls().Count}, elapsed {watch.Elapsed.TotalSeconds:0}s");
+        return failed;
+    }
+
+    // enrich_prompt calls a model, so it gets longer than a page's answer.
+    private static readonly HttpClient UseHttp = new() { Timeout = TimeSpan.FromSeconds(120) };
 
     private static string OneLine(string? text) => (text ?? "nothing").ReplaceLineEndings(" ").Trim();
 
