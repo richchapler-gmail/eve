@@ -20,47 +20,55 @@ builder.Services.AddWindowsService(options => options.ServiceName = "Eve");
 string installFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory;
 string runningBuild = File.Exists(Path.Combine(installFolder, UpdateSelf.BuildFile)) ? File.ReadAllText(Path.Combine(installFolder, UpdateSelf.BuildFile)).Trim() : string.Empty;
 builder.Services.AddSingleton(new WriteServiceState(Path.Combine(installFolder, ServiceStateFile.FileName), runningBuild));
-// The rows only the owner can run, when this device names eve-deploy, the directory it deploys into and the repository whose main it follows;
-// without them the job is not registered.
-if (builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } deployExecutable
-    && builder.Configuration["Eve:TenantId"] is { Length: > 0 } tenantId
-    && builder.Configuration["Eve:SubscriptionId"] is { Length: > 0 } subscriptionId
-    && builder.Configuration["Eve:Repository"] is { Length: > 0 } repository)
+string? deployExecutable = builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } named ? named : null;
+string? tenantId = builder.Configuration["Eve:TenantId"] is { Length: > 0 } tenant ? tenant : null;
+string? subscriptionId = builder.Configuration["Eve:SubscriptionId"] is { Length: > 0 } subscription ? subscription : null;
+string? repository = builder.Configuration["Eve:Repository"] is { Length: > 0 } followed ? followed : null;
+string? deviceRoute = maas.Data.HearthWork.DeviceRouteFromWebInterface(builder.Configuration["Eve:WebInterface"]);
+bool isHearth = TakeHearthWork.IsHearth(Environment.MachineName);
+var planned = DeviceJobs.Planned(isHearth, deployExecutable is not null && tenantId is not null && subscriptionId is not null, deviceRoute is not null, repository is not null);
+string certificatePath = Path.Combine(installFolder, MakeDeviceKey.CertificateFile);
+// The owner's rows, and the Logs rows written with his sign-in, on any device but Hearth; Planned names them only when all three are set.
+if (planned.Contains(DeviceJobs.SendStart))
 {
-    builder.Services.AddSingleton<IServiceJob>(new SendStartToLogs(deployExecutable, tenantId, subscriptionId, runningBuild, Path.Combine(installFolder, UpdateSelf.UpdatedFromFile), ["Deploy Person Rows", "Update Desktop", "Read Device Locks", "Make Device Key", "Update"]));
-    builder.Services.AddSingleton<IServiceJob>(new DeployPersonRows(deployExecutable, tenantId, subscriptionId, repository, () => DateTimeOffset.UtcNow));
-    builder.Services.AddSingleton(new SendFailureToLogs(deployExecutable, tenantId, subscriptionId));
-    builder.Services.AddSingleton(new SignIn(deployExecutable, tenantId));
-    builder.Services.AddSingleton<IServiceJob>(new UpdateDesktop(deployExecutable, tenantId, subscriptionId, UpdateDesktop.IsDesktopOpen));
-    builder.Services.AddSingleton<IServiceJob>(new ReadDeviceLocks(deployExecutable, tenantId, subscriptionId, () => DateTimeOffset.UtcNow));
-    builder.Services.AddSingleton<IServiceJob>(new MakeDeviceKey(deployExecutable, tenantId, subscriptionId, Path.Combine(installFolder, MakeDeviceKey.CertificateFile), () => DateTimeOffset.UtcNow));
-    // Eve Remote: Hearth alone calls out for eve's requests, through the door beside the web interface it is given.
-    if (TakeHearthWork.IsHearth(Environment.MachineName) && maas.Data.HearthWork.DeviceRouteFromWebInterface(builder.Configuration["Eve:WebInterface"]) is { } deviceRoute)
+    builder.Services.AddSingleton<IServiceJob>(new SendStartToLogs(deployExecutable!, tenantId!, subscriptionId!, runningBuild, Path.Combine(installFolder, UpdateSelf.UpdatedFromFile), planned.Where(job => job != DeviceJobs.SendStart).ToArray()));
+    builder.Services.AddSingleton<IServiceJob>(new DeployPersonRows(deployExecutable!, tenantId!, subscriptionId!, repository!, () => DateTimeOffset.UtcNow));
+    builder.Services.AddSingleton(new SendFailureToLogs(deployExecutable!, tenantId!, subscriptionId!));
+    builder.Services.AddSingleton(new SignIn(deployExecutable!, tenantId!));
+    builder.Services.AddSingleton<IServiceJob>(new UpdateDesktop(deployExecutable!, tenantId!, subscriptionId!, UpdateDesktop.IsDesktopOpen));
+    builder.Services.AddSingleton<IServiceJob>(new ReadDeviceLocks(deployExecutable!, tenantId!, subscriptionId!, () => DateTimeOffset.UtcNow));
+}
+if (planned.Contains(DeviceJobs.MakeDeviceKey))
+    builder.Services.AddSingleton<IServiceJob>(isHearth
+        ? new MakeDeviceKey(null, null, null, certificatePath, () => DateTimeOffset.UtcNow)
+        : new MakeDeviceKey(deployExecutable, tenantId, subscriptionId, certificatePath, () => DateTimeOffset.UtcNow));
+// Eve Remote: Hearth alone calls out for eve's requests, through the door beside the web interface it is given.
+if (planned.Contains(DeviceJobs.PollHearthWork))
+{
+    // One signing a few minutes rather than one a poll, since each is a call into the TPM; the token lives five.
+    (string Token, DateTimeOffset Until)? held = null;
+    string? Token(string audience)
     {
-        string certificatePath = Path.Combine(installFolder, MakeDeviceKey.CertificateFile);
-        // One signing a few minutes rather than one a poll, since each is a call into the TPM; the token lives five.
-        (string Token, DateTimeOffset Until)? held = null;
-        string? Token(string audience)
-        {
-            var now = DateTimeOffset.UtcNow;
-            if (held is { } kept && kept.Until > now)
-                return kept.Token;
-            if (!File.Exists(certificatePath))
-                return null;
-            using var key = DeviceKey.OpenOrCreate(new System.Security.Cryptography.CngProvider(DeviceKey.PlatformProvider));
-            string made = DeviceKey.Token(key, File.ReadAllBytes(certificatePath), audience, now, Guid.NewGuid().ToString("N"));
-            held = (made, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
-            return made;
-        }
-        async Task<System.Text.Json.Nodes.JsonObject> Status(CancellationToken cancellationToken)
-            => TakeHearthWork.Status(Environment.MachineName, runningBuild, TimeSpan.FromMilliseconds(Environment.TickCount64), await ReadDeviceLocks.ReadMessageAsync(cancellationToken));
-        builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
-            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
+        var now = DateTimeOffset.UtcNow;
+        if (held is { } kept && kept.Until > now)
+            return kept.Token;
+        if (!File.Exists(certificatePath))
+            return null;
+        using var key = DeviceKey.OpenOrCreate(new System.Security.Cryptography.CngProvider(DeviceKey.PlatformProvider));
+        string made = DeviceKey.Token(key, File.ReadAllBytes(certificatePath), audience, now, Guid.NewGuid().ToString("N"));
+        held = (made, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
+        return made;
     }
+    // Hearth sends nothing to Logs, so its start and its failures travel in the status answer.
+    async Task<System.Text.Json.Nodes.JsonObject> Status(CancellationToken cancellationToken)
+        => TakeHearthWork.Status(Environment.MachineName, runningBuild, TimeSpan.FromMilliseconds(Environment.TickCount64), await ReadDeviceLocks.ReadMessageAsync(cancellationToken),
+            ServiceState.Available, ServiceState.Jobs());
+    builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+        provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
 }
 // Last in the pass, since an update ends this copy once the new one is built.
-if (builder.Configuration["Eve:Repository"] is { Length: > 0 } followed)
-    builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(followed, installFolder));
+if (planned.Contains(DeviceJobs.Update))
+    builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(repository!, installFolder));
 builder.Services.AddHostedService<RunJobs>();
 var host = builder.Build();
 

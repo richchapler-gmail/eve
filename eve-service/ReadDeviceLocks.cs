@@ -10,7 +10,7 @@ public sealed class ReadDeviceLocks(string deployExecutable, string tenantId, st
     private string? _lastMessage;
     private DateTimeOffset? _lastSent;
 
-    public string Name => "Read Device Locks";
+    public string Name => DeviceJobs.ReadDeviceLocks;
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {

@@ -58,7 +58,54 @@ public static class GitHubMain
         }
     }
 
+    // The check runs GitHub holds for one commit, read once a pass only while the service is behind, so twelve calls an hour at most.
+    public static async Task<string?> CheckRunsAsync(string repository, string commit, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await GitHub.GetStringAsync($"https://api.github.com/repos/{repository}/commits/{commit}/check-runs?per_page=100", cancellationToken);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        {
+            return null;
+        }
+    }
+
+    // The checks a commit of main must pass before any device runs it: its build and test, and its deploy, which is what went live.
+    public static readonly string[] RequiredChecks = ["build-and-test", "deploy-eve"];
+
+    // Passed only when the newest run of every required check succeeded; failed when one finished otherwise; waiting while any is missing or running,
+    // a rerun included, since only the newest run of a check is its verdict.
+    public static MainVerdict Verdict(string? checkRuns)
+    {
+        System.Text.Json.Nodes.JsonArray? runs;
+        try { runs = System.Text.Json.Nodes.JsonNode.Parse(checkRuns ?? string.Empty)?["check_runs"] as System.Text.Json.Nodes.JsonArray; }
+        catch (System.Text.Json.JsonException) { return MainVerdict.Waiting; }
+        if (runs is null)
+            return MainVerdict.Waiting;
+        bool allPassed = true;
+        foreach (string name in RequiredChecks)
+        {
+            var newest = runs.OfType<System.Text.Json.Nodes.JsonObject>()
+                .Where(run => run["name"]?.GetValue<string>() == name)
+                .OrderByDescending(run => run["id"]?.GetValue<long>() ?? 0)
+                .FirstOrDefault();
+            if (newest is null || newest["status"]?.GetValue<string>() != "completed")
+                allPassed = false;
+            else if (newest["conclusion"]?.GetValue<string>() != "success")
+                return MainVerdict.Failed;
+        }
+        return allPassed ? MainVerdict.Passed : MainVerdict.Waiting;
+    }
+
     // The Identity element's Version, the build every part of eve names.
     public static string? BuildOf(string manifest)
         => System.Text.RegularExpressions.Regex.Match(manifest ?? string.Empty, "<Identity[^>]*\\sVersion=\"([0-9.]+)\"") is { Success: true } version ? version.Groups[1].Value : null;
+}
+
+public enum MainVerdict
+{
+    Waiting,
+    Passed,
+    Failed,
 }

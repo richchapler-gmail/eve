@@ -3,10 +3,13 @@ using maas.Deploy;
 
 namespace maas.DeployFromGitHub;
 
-// The desktop's own Update, the same pull, package and App Installer file, run by eve-service while the desktop is closed, so a newer build,
-// a branch under test included, is installed without anyone opening eve; the desktop open updates itself.
+// The desktop's own Update, the same pull, package and App Installer file, run by eve-service while the desktop is closed, so main's newer build
+// is installed without anyone opening eve; the desktop open updates itself and alone may offer a branch under test.
 public static class UpdateDesktop
 {
+    // Main alone, since unattended a branch nobody merged would be built and installed as the owner, with his Azure sign-in in the same account.
+    public static readonly UpdateTrack Track = UpdateTrack.Main;
+
     public static async Task<int> RunAsync()
     {
         string installFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory;
@@ -19,7 +22,7 @@ public static class UpdateDesktop
             return 1;
         }
 
-        var published = await DesktopPackage.PublishAsync(root, pull: true, new ConsoleLog(), CancellationToken.None);
+        var published = await DesktopPackage.PublishAsync(root, pull: true, new ConsoleLog(), CancellationToken.None, Track);
         if (!published.Succeeded)
         {
             Console.Error.WriteLine(published.Summary);
