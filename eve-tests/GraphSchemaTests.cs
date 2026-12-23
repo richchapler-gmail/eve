@@ -1358,6 +1358,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.False(DeployDataExplorerExport.DescribeRestore("QueueItems", 0, 0).Failed);
     }
 
+    // A failing export's error row says why: the cluster's newest kept failure, or that none is kept, or that the export is missing.
+    [Theory]
+    [InlineData(true, true, "Decisions: last run Failed at 2026-12-23 13:57Z, newest failure Permanent: The table has no data", "a failed run with a kept failure names its kind and details")]
+    [InlineData(true, false, "Decisions: last run Failed at 2026-12-23 13:57Z, no failure kept", "a failed run with no kept failure says so")]
+    [InlineData(false, false, "Decisions: no export", "a missing export says so")]
+    public void AFailingExportSaysWhy(bool exists, bool kept, string expected, string equivalenceClass)
+    {
+        var run = exists ? new DeployDataExplorerExport.ExportRun("ExportDecisions", "Failed", new DateTimeOffset(2026, 12, 23, 13, 57, 56, TimeSpan.Zero), false) : null;
+        string? failures = kept
+            ? """[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Timestamp"},{"ColumnName":"FailureKind"},{"ColumnName":"Details"}],"Rows":[["2026-12-23T13:57:55Z","Permanent","The table\nhas no data"]]}]"""
+            : null;
+
+        Assert.True(expected == DeployDataExplorerExport.DescribeFailure("Decisions", run, failures), equivalenceClass);
+        Assert.Equal(".show continuous-export ExportDecisions failures | top 1 by Timestamp desc | project Timestamp, FailureKind, Details", DeployDataExplorerExport.FailuresCommand("Decisions"));
+    }
+
     // Every parameter each template declares is supplied, so a deployment cannot fail on a missing value.
     [Theory]
     [InlineData("eve.Deploy.azure-data-explorer-event-hub.json", "connection", "the data connection template")]

@@ -200,6 +200,36 @@ public sealed class DeployDataExplorerExport : IDeployStep
         return ("Exports: " + string.Join(", ", details), failing);
     }
 
+    // A failing export's own account of itself, its newest failure as the cluster keeps it, so the error row says why and not only which.
+    public static string FailuresCommand(string table)
+        => $".show continuous-export {ExternalTableName(table)} failures | top 1 by Timestamp desc | project Timestamp, FailureKind, Details";
+
+    public const int FailureDetailLength = 300;
+
+    public static string DescribeFailure(string table, ExportRun? run, string? failuresResponse)
+    {
+        if (run is null)
+            return $"{table}: no export";
+        string at = run.LastRunTime is { } time ? $" at {time.UtcDateTime:yyyy-MM-dd HH:mm}Z" : "";
+        var parts = new List<string> { $"last run {run.LastRunResult ?? "none"}{at}" };
+        if (run.IsDisabled)
+            parts.Add("disabled");
+        IReadOnlyList<KustoRow> failures = failuresResponse is null ? Array.Empty<KustoRow>() : KustoTable.Read(failuresResponse);
+        if (failures.Count > 0)
+        {
+            var failure = failures[0];
+            string details = (failure.Text("Details") ?? "").ReplaceLineEndings(" ").Trim();
+            if (details.Length > FailureDetailLength)
+                details = details[..FailureDetailLength];
+            parts.Add($"newest failure {failure.Text("FailureKind") ?? "unknown"}: {details}");
+        }
+        else
+        {
+            parts.Add("no failure kept");
+        }
+        return $"{table}: {string.Join(", ", parts)}";
+    }
+
     // The drill's verdict: a copy that restores no rows of a table that has them is a backup that would not have saved it.
     public static (string Line, bool Failed) DescribeRestore(string table, long restored, long live)
         => ($"Restore drill: {table} {restored} of {live} rows read back", restored == 0 && live > 0);
@@ -211,12 +241,20 @@ public sealed class DeployDataExplorerExport : IDeployStep
         var parts = new List<string>();
         try
         {
-            var (line, failing) = DescribeExportRuns(
-                ReadExportRuns(await kusto.ShowAsync(".show continuous-exports | project Name, LastRunResult, LastRunTime, IsDisabled", cancellationToken)),
-                DateTimeOffset.UtcNow);
+            var runs = ReadExportRuns(await kusto.ShowAsync(".show continuous-exports | project Name, LastRunResult, LastRunTime, IsDisabled", cancellationToken));
+            var (line, failing) = DescribeExportRuns(runs, DateTimeOffset.UtcNow);
             parts.Add(line);
             if (failing.Count > 0)
-                log.Error($"The backup is not running clean: {line}");
+            {
+                var reasons = new List<string>();
+                foreach (string table in failing)
+                {
+                    var run = runs.FirstOrDefault(candidate => candidate.Name == ExternalTableName(table));
+                    string? failures = run is null ? null : await kusto.TryShowAsync(FailuresCommand(table), cancellationToken);
+                    reasons.Add(DescribeFailure(table, run, failures));
+                }
+                log.Error($"The backup is not running clean: {line} | {string.Join(" | ", reasons)}");
+            }
             else
                 log.Detail(line);
         }
