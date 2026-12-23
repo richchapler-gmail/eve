@@ -885,7 +885,7 @@
         {
           "path": "activity.names",
           "kind": "required",
-          "expected": "Put each error on the queue, Restart the function app, Put each error on the queue after the restart, Read the failed runs of the factory, Keep each first scheduled run, Rerun each from where it failed, Rerun one failed run, Read the GitHub token, Read the failed GitHub runs on main, Keep each first failed attempt, Rerun each failed GitHub run, Rerun the failed jobs of one GitHub run, Check whether the GitHub token read failed, Skip GitHub reruns without a token, Fail on the read of the GitHub runs",
+          "expected": "Put each error on the queue, Restart the function app, Put each error on the queue after the restart, Read the failed runs of the factory, Keep each first scheduled run, Rerun each from where it failed, Rerun one failed run, Read the GitHub token, Read the GitHub runs on main, Keep each first failed attempt, Rerun each failed GitHub run, Rerun the failed jobs of one GitHub run, Check whether the GitHub token read failed, Skip GitHub reruns without a token, Fail on the read of the GitHub runs",
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because this is the declaration of what the errors job consists of, in run order; an activity added beside it runs every quarter hour with nothing asking for it, and losing the restart leaves a function app that stopped answering stopped until a person notices, and losing the rerun leaves a failed night, wake or GitHub run on main failed until a worker reads it"

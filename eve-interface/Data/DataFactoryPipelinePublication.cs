@@ -198,7 +198,7 @@ public static class DataFactoryPipelinePublication
     public const string KeepFirstScheduledRunsActivity = "Keep each first scheduled run";
     public const string RerunEachActivity = "Rerun each from where it failed";
     public const string RerunFailedRunActivity = "Rerun one failed run";
-    public const string ReadFailedGitHubRunsActivity = "Read the failed GitHub runs on main";
+    public const string ReadGitHubRunsActivity = "Read the GitHub runs on main";
     public const string KeepFirstGitHubAttemptsActivity = "Keep each first failed attempt";
     public const string RerunEachGitHubRunActivity = "Rerun each failed GitHub run";
     public const string RerunGitHubRunActivity = "Rerun the failed jobs of one GitHub run";
@@ -477,7 +477,7 @@ public static class DataFactoryPipelinePublication
         });
     }
 
-    // Beside the factory's own: each run on main whose first attempt failed this quarter hour has its failed jobs rerun once, with the token the
+    // Beside the factory's own: each run on main's newest commit whose first attempt failed this quarter hour has its failed jobs rerun once, with the token the
     // vault holds for Validate eve; an instance whose vault holds no token skips this and still succeeds. eve-documentation/DECISIONS.md#decision-the-errors-pipeline-reruns-a-scheduled-run-once
     private static void WriteGitHubReruns(Utf8JsonWriter writer, DataFactoryErrorsSettings errors)
     {
@@ -497,14 +497,14 @@ public static class DataFactoryPipelinePublication
         writer.WriteEndObject();
         writer.WriteEndObject();
 
-        WriteGitHubCall(writer, ReadFailedGitHubRunsActivity, ReadGitHubTokenActivity, "GET", $"{errors.GitHubRunsUrl}?branch=main&status=failure&per_page=100", null, errors);
+        WriteGitHubCall(writer, ReadGitHubRunsActivity, ReadGitHubTokenActivity, "GET", $"{errors.GitHubRunsUrl}?branch=main&per_page=100", null, errors);
 
         writer.WriteStartObject();
         writer.WriteString("name", KeepFirstGitHubAttemptsActivity);
         writer.WriteString("type", FilterActivityType);
-        WriteDependsOn(writer, ReadFailedGitHubRunsActivity, SucceededCondition);
+        WriteDependsOn(writer, ReadGitHubRunsActivity, SucceededCondition);
         writer.WriteStartObject("typeProperties");
-        WriteExpression(writer, "items", $"@activity('{ReadFailedGitHubRunsActivity}').output.workflow_runs");
+        WriteExpression(writer, "items", $"@activity('{ReadGitHubRunsActivity}').output.workflow_runs");
         WriteExpression(writer, "condition", FirstFailedGitHubAttemptCondition);
         writer.WriteEndObject();
         writer.WriteEndObject();
@@ -528,14 +528,15 @@ public static class DataFactoryPipelinePublication
             inner => WriteSetVariable(inner, SkipGitHubRerunsActivity, GitHubRerunsSkippedVariable,
                 $"GitHub's failed runs were not rerun because the vault holds no GitHub token this factory may read. Key Vault said: @{{activity('{ReadGitHubTokenActivity}').error.message}}"),
             inner => WriteFail(inner, FailGitHubRerunsActivity, null, SucceededCondition,
-                $"GitHub refused the read of main's failed runs made with the vault's token, so none was rerun. GitHub said: @{{activity('{ReadFailedGitHubRunsActivity}').error.message}}",
+                $"GitHub refused the read of main's runs made with the vault's token, so none was rerun. GitHub said: @{{activity('{ReadGitHubRunsActivity}').error.message}}",
                 GitHubRerunsFailedError),
             SkippedCondition);
     }
 
-    // A run on main that failed on its first attempt and finished in the quarter hour before the trigger fired; a rerun is attempt two, so it is never taken again.
+    // A run on main that failed on its first attempt in the quarter hour before the trigger fired, on the commit main's newest run is on, since rerunning
+    // a commit main has moved past redeploys older code; a rerun is attempt two, so it is never taken again. eve-documentation/DECISIONS.md#decision-the-errors-pipeline-reruns-a-scheduled-run-once
     public static string FirstFailedGitHubAttemptCondition =>
-        $"@and(equals(item().run_attempt, 1), greaterOrEquals(ticks(item().updated_at), ticks(addMinutes(pipeline().TriggerTime, -{ErrorsWindowMinutes}))))";
+        $"@and(and(equals(item().conclusion, 'failure'), equals(item().run_attempt, 1)), and(greaterOrEquals(ticks(item().updated_at), ticks(addMinutes(pipeline().TriggerTime, -{ErrorsWindowMinutes}))), equals(item().head_sha, first(activity('{ReadGitHubRunsActivity}').output.workflow_runs).head_sha)))";
 
     // A call to GitHub's API with the token read from the vault, sent as a header and so kept out of the run's recorded input.
     private static void WriteGitHubCall(Utf8JsonWriter writer, string name, string? dependsOn, string method, string url, JsonObject? body, DataFactoryErrorsSettings errors)
