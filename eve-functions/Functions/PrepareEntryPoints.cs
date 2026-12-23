@@ -35,13 +35,17 @@ public sealed class PrepareEntryPoints
     private readonly Func<CancellationToken, Task<string>> _readClusterState;
     private readonly Func<CancellationToken, Task> _requestStart;
     private readonly IReadOnlyList<(string Name, Func<CancellationToken, Task> Work)> _warming;
+    private readonly Action<string> _started;
 
+    // started is told once for each start asked of a stopped cluster, so Logs say when a nightly stop ended and who ended it.
     public PrepareEntryPoints(
         string clusterName,
         Func<CancellationToken, Task<string>> readClusterState,
         Func<CancellationToken, Task> requestStart,
-        IReadOnlyList<(string Name, Func<CancellationToken, Task> Work)> warming)
+        IReadOnlyList<(string Name, Func<CancellationToken, Task> Work)> warming,
+        Action<string>? started = null)
     {
+        _started = started ?? (static _ => { });
         _clusterName = string.IsNullOrWhiteSpace(clusterName) ? "Azure Data Explorer" : clusterName;
         _readClusterState = readClusterState ?? throw new ArgumentNullException(nameof(readClusterState));
         _requestStart = requestStart ?? throw new ArgumentNullException(nameof(requestStart));
@@ -55,7 +59,8 @@ public sealed class PrepareEntryPoints
         HttpClient http,
         AnthropicKeyCache keys,
         NonRetryingKustoClient kusto,
-        Func<CancellationToken, Task> connectEventHub)
+        Func<CancellationToken, Task> connectEventHub,
+        Action<string>? started = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -76,8 +81,11 @@ public sealed class PrepareEntryPoints
                         throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}.");
                 }),
                 (SignInToEventHub, connectEventHub),
-            });
+            },
+            started);
     }
+
+    public static string StartedLine(string clusterName) => $"Data Explorer {clusterName} was found Stopped; prepare_conversation asked Azure to start it";
 
     public async Task<JsonObject> PrepareConversationAsync(CancellationToken cancellationToken)
     {
@@ -99,6 +107,7 @@ public sealed class PrepareEntryPoints
                 try
                 {
                     await _requestStart(cancellationToken).ConfigureAwait(false);
+                    _started(StartedLine(_clusterName));
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {

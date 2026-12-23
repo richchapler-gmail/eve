@@ -108,10 +108,12 @@ public static class InvokeEnvelope
         ["errors"] = new JsonArray(),
     };
 
+    // A stopped cluster answers every caller with the one sentence that says so, never the socket's words; Logs keep the exception.
     public static JsonObject Failed(Exception exception)
     {
         string type = exception.GetType().Name;
         string message = exception.Message;
+        string said = maas.Diagnostics.DataExplorerStoppedFailure.Matches(exception) ? maas.Diagnostics.DataExplorerStoppedFailure.Sentence : $"{type}: {message}";
 
         return new JsonObject
         {
@@ -120,7 +122,7 @@ public static class InvokeEnvelope
             ["errors"] = new JsonArray(new JsonObject
             {
                 ["errorCode"] = "InternalError",
-                ["message"] = $"{type}: {message}",
+                ["message"] = said,
                 ["properties"] = new JsonObject
                 {
                     ["error_type"] = type,

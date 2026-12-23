@@ -825,6 +825,21 @@ public sealed class GenerateFunctionTests
         Assert.Equal("Stopped", report.ClusterState);
     }
 
+    // A start asked of a stopped cluster is one Logs line, and a running cluster writes none, so the end of a nightly stop is read rather than guessed.
+    [Theory]
+    [InlineData("Stopped", 1, "a stopped cluster asked to start")]
+    [InlineData("Running", 0, "a running cluster, nothing started")]
+    public async Task Prepare_logs_each_start_it_asks_for(string clusterState, int lines, string equivalenceClass)
+    {
+        var logged = new List<string>();
+        var prepare = new PrepareEntryPoints("evedec", _ => Task.FromResult(clusterState), _ => Task.CompletedTask,
+            new List<(string Name, Func<CancellationToken, Task> Work)>(), logged.Add);
+
+        await prepare.PrepareConversationAsync(CancellationToken.None);
+
+        Assert.True(logged.Count == lines && logged.All(line => line == PrepareEntryPoints.StartedLine("evedec")), equivalenceClass);
+    }
+
     // Prepare does not ask a starting cluster to start again and warms nothing yet.
     [Fact]
     public async Task Prepare_does_not_ask_a_starting_cluster_again_and_warms_nothing()
@@ -1067,6 +1082,16 @@ public sealed class GenerateFunctionTests
         Assert.Equal(
             """{"status":"Failed","output":null,"errors":[{"errorCode":"InternalError","message":"InvalidOperationException: the vault refused","properties":{"error_type":"InvalidOperationException","error_message":"the vault refused"}}]}""",
             answer.Envelope.ToJsonString());
+    }
+
+    // A stopped cluster reaches an MCP caller as the one sentence that says so, never the host-not-found the function app's Linux words it as.
+    [Fact]
+    public async Task A_stopped_cluster_answers_with_the_one_sentence()
+    {
+        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, "{}",
+            (_, _) => throw new HttpRequestException("Name or service not known (evedec.westus3.kusto.windows.net:443)"), CancellationToken.None);
+
+        Assert.Equal(maas.Diagnostics.DataExplorerStoppedFailure.Sentence, answer.Envelope["errors"]![0]!["message"]!.GetValue<string>());
     }
 
     // Every function that answers writes a line with its time, so Logs shows the function app at work; read_logs writes none, or reading Logs would fill them.
