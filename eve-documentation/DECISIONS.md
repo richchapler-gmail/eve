@@ -4929,3 +4929,10 @@ A scheduled run's report reaches eve through send_event like any turn, but a pro
 
 An INFO row is written only when its Type is in LogLevels.NarratedTypes, and the Logs reads admit INFO only for those Types; a row of any other Type is dropped at the sink, or hidden on every read, and the sender is told it was sent. So the service's start row and its "Desktop updated" row, both INFO of Type service, never reached Logs from 1.2026.1222.1124 on, and a scheduled run's report, INFO of Type scheduled, was written yet read by nothing, while the evidence each item waited on looked like silence from the device or the runs.
 - **The lesson**: a new Type that writes INFO joins NarratedTypes in the same pull request, and a row that should prove something happened is first read back once from Logs, not taken as sent
+
+## decision-the-function-app-reads-data-explorer-through-one-client
+
+In the function app every Data Explorer request goes through `NonRetryingKustoClient`, on the one injected HttpClient; the stores linked from the desktop (AnalyzeStore, TranscriptStore, DataExplorerCostStore) take a `KustoQuery` and are given `DataExplorerCalls.StoreQuery`, not a client of their own. On the desktop the same stores build `KustoRequest.Query`, one shared client for every store.
+- **What a read retries is KustoRetry's rule, in both processes**: StoreQuery sends a read again on a transient status through `KustoRetry.SendAsync` over a KustoReply, the same loop and policy the desktop's stores use over an HttpResponseMessage; there is no second list of transient statuses
+- **A write is never handed to StoreQuery**: a command whose answer was lost may have landed, so writes keep their single send, or KustoThrottle's 429-only send (platform-kusto-throttles-a-command-before-it-runs)
+- **What breaks if undone**: a store that makes its own HttpClient in the function app is a second socket pool and a second retry rule beside the first, and a read that retries by a rule nobody reading the function app's code can see

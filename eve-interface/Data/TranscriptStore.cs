@@ -1,15 +1,10 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Net;
-using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using maas.Azure;
 
 namespace maas.Data;
 
@@ -22,22 +17,18 @@ public sealed class TranscriptStore
     // no virtualization budget worth the name, and a page is something a person reads.
     public const int MaxPageSize = 100;
 
-    private static readonly HttpClient _httpClient = new();
-
-    private readonly Uri _queryEndpoint;
-    private readonly string _databaseName;
     private readonly string _tableName;
-    private readonly TokenCredential _credential;
+    private readonly KustoQuery _query;
 
     public TranscriptStore(string queryUri, string databaseName, string tableName, TokenCredential credential)
+        : this(tableName, KustoRequest.Query(queryUri, databaseName, credential))
     {
-        var baseUri = new Uri(queryUri.TrimEnd('/') + "/");
-        _queryEndpoint = new Uri(baseUri, "v2/rest/query");
-        _databaseName = databaseName;
-        _tableName = tableName;
+    }
 
-        // Wrapped here so this class, not its caller, owns the token-fetch cost; see CachingTokenCredential.
-        _credential = CachingTokenCredential.Wrap(credential);
+    public TranscriptStore(string tableName, KustoQuery query)
+    {
+        _tableName = tableName;
+        _query = query ?? throw new ArgumentNullException(nameof(query));
     }
 
     // Splits each exchange row into a user turn and an assistant turn, so recall can weigh what the user said above what Eve said.
@@ -98,24 +89,15 @@ public sealed class TranscriptStore
     public string BuildTurnPageQuery(int skip, int rowCount, string? search = null, string? channel = null, IReadOnlyCollection<string>? userIds = null)
         => TranscriptPageQuery.Build(_tableName, skip, rowCount, search, channel, userIds);
 
-    public string BuildQueryRequestBody(string query)
-        => JsonSerializer.Serialize(new { db = _databaseName, csl = query });
-
     private async Task<string> ExecuteQueryAsync(string query, CancellationToken cancellationToken)
     {
-        string requestJson = BuildQueryRequestBody(query);
+        var answer = await _query(query, cancellationToken);
 
-        using var response = await SendKustoRequestAsync(_queryEndpoint, requestJson, cancellationToken);
-        string responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (!answer.IsSuccess)
+            throw new InvalidOperationException($"Data Explorer chat history query failed: {answer.Status} {answer.Reason}. {answer.Text}");
 
-        if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Data Explorer chat history query failed: {(int)response.StatusCode} {response.ReasonPhrase}. {responseText}");
-
-        return responseText;
+        return answer.Text;
     }
-
-    private Task<HttpResponseMessage> SendKustoRequestAsync(Uri endpoint, string requestJson, CancellationToken cancellationToken)
-        => KustoRequest.SendAsync(_httpClient, _credential, endpoint, requestJson, cancellationToken);
 
     private static IReadOnlyList<RecalledTurn> ParseRecalledTurns(string responseText)
     {

@@ -7,7 +7,6 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-using Azure.Core;
 using maas.Data;
 using maas.Providers;
 
@@ -69,7 +68,6 @@ public sealed class TurnEntryPoints
     // The stages call the same entry points their routes do, in this process, through InvokeInProcess.
     public static TurnEntryPoints Create(
         FunctionSettings settings,
-        TokenCredential credential,
         NonRetryingKustoClient kusto,
         EnrichEntryPoints enrich,
         GenerateEntryPoints process,
@@ -90,11 +88,12 @@ public sealed class TurnEntryPoints
         // The in-process route checks no caller, because the caller of run_turn was checked at its own route.
         static Task<string> NoToken(CancellationToken _) => Task.FromResult("in-process");
 
-        string QueryUri() => FunctionSettings.Required(settings.KustoQueryUri, FunctionSettings.KustoQueryUriSetting);
         string Database() => FunctionSettings.Required(settings.KustoDatabase, FunctionSettings.KustoDatabaseSetting);
 
-        var analyzeStore = new Lazy<AnalyzeStore>(() => new AnalyzeStore(QueryUri(), Database(), credential));
-        var transcriptStore = new Lazy<TranscriptStore>(() => new TranscriptStore(QueryUri(), Database(), EveTables.Transcripts, credential));
+        // Analyze and transcript recall read through the client every other read in this process uses.
+        var storeQuery = DataExplorerCalls.StoreQuery(kusto);
+        var analyzeStore = new Lazy<AnalyzeStore>(() => new AnalyzeStore(Database(), storeQuery));
+        var transcriptStore = new Lazy<TranscriptStore>(() => new TranscriptStore(EveTables.Transcripts, storeQuery));
 
         return new TurnEntryPoints(
             (prompt, saidAt, timeZone, token) => analyzeStore.Value.ReadAsync(prompt, saidAt, timeZone, token),
