@@ -963,12 +963,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             PromptChunks = [new ChunkShown(0, "The person asks where the dog is", "")],
             PromptTiers = [new ChunkShown(1, "The dog is a husky.", "") { Tier = ChunkTiers.Gold }, new ChunkShown(0, "The dog is a husky.", "") { Tier = ChunkTiers.Silver }],
-            PromptSummary = "An old prose summary"
+            ResponseChunks = [new ChunkShown(0, "The dog is in the yard", "")]
         };
 
         var turn = TranscriptTurnView.Of(exchange, said.AddHours(1), null);
         var bare = TranscriptTurnView.Of(exchange with { PromptChunks = [], PromptTiers = [] }, said.AddHours(1), null);
-        var justChunked = TranscriptTurnView.Of(exchange with { PromptSummary = "" }, said, null);
+        var justChunked = TranscriptTurnView.Of(exchange, said, null);
         var unpacked = TranscriptTurnView.Of(exchange with { PackedPrompt = "", PackerVersion = "" }, said.AddHours(1), null);
 
         Assert.Equal("Memory 1", turn["packed"]!["memories"]![0]!["why"]!["name"]!.GetValue<string>());

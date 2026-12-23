@@ -253,10 +253,6 @@ public sealed class PackedPromptReport
             why.Add($"Selection #{selection.Place.ToString(CultureInfo.InvariantCulture)}{ranked}{before}");
             foreach (var term in selection.Score?.Ranking?.Ordered ?? Array.Empty<TermScore>())
                 why.Add("  " + LookingFor(term));
-            if (selection.Score?.PromptSummary is { Length: > 0 } promptSummary)
-                why.Add($"  {TranscriptLanes.PromptSummary}: {TranscriptLanes.OneLine(promptSummary)}");
-            if (selection.Score?.ResponseSummary is { Length: > 0 } responseSummary)
-                why.Add($"  {TranscriptLanes.ResponseSummary}: {TranscriptLanes.OneLine(responseSummary)}");
         }
         if (Selections.Count == 0 && Chunks.Count == 0)
             why.Add("Nothing was packed.");

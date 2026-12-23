@@ -406,9 +406,7 @@ public sealed class TranscribeFunctionTests
         var result = await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "who is my father", ["response"] = "Harold." }, "claude", CancellationToken.None);
 
         var row = JsonNode.Parse(host.Sent[0])!;
-        Assert.Equal(string.Empty, row["PromptSummary"]!.GetValue<string>());
-        Assert.Null(row["PromptSummaryEmbedding"]);
-        Assert.Equal(string.Empty, row["ResponseSummary"]!.GetValue<string>());
+        Assert.False(row.AsObject().ContainsKey("PromptSummary") || row.AsObject().ContainsKey("ResponseSummary"));
         Assert.Equal("the model refused", result["summaries"]!["ResponseSummaryError"]!.GetValue<string>());
         var fact = Assert.Single(host.Sent.Select(sent => JsonNode.Parse(sent)!), sent => sent["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind);
         Assert.Equal((maas.Data.SendEvent.ChunkKind, maas.Data.TranscriptLanes.UserSummaryAuthor, 1, "Alex's father is Harold.", row["TranscriptId"]!.GetValue<string>()),
@@ -633,10 +631,10 @@ public sealed class TranscribeFunctionTests
         var report = TranscribeEntryPoints.Fingerprint();
 
         Assert.True(report["matchesSource"]!.GetValue<bool>());
-        Assert.Equal("b08ec64d2c646ea070e02f3b56cb93b0b74e629b720b77b0376a6e34b92cde18", report["sha256"]!.GetValue<string>());
+        Assert.Equal("c8b68f714cc082e07a597daf5fca0aee48807d80862f6c4762ff1fae3d6882d1", report["sha256"]!.GetValue<string>());
         Assert.Equal(GenerateFunctionTests.Sha256(TranscribeTurn.RecordShape), report["sha256"]!.GetValue<string>());
         Assert.Equal(report["sha256"]!.GetValue<string>(), report["declared"]!.GetValue<string>());
-        Assert.Equal(969, report["bytes"]!.GetValue<int>());
+        Assert.Equal(867, report["bytes"]!.GetValue<int>());
     }
 
     // Every name the declared shape lists is in the row built, so the shape cannot describe a row that is not sent.
@@ -696,7 +694,7 @@ public sealed class TranscribeFunctionTests
 
         Assert.Equal(
             new[] { "TranscriptId", "Timestamp", "ConversationId", "ExchangeId", "Role", "Prompt", "PromptEmbedding", "PackedPrompt",
-                    "Response", "ResponseEmbedding", "PackerVersion", "Payload", "UserId", "PreviousTurnId", "Answered", "PromptSummary", "PromptSummaryEmbedding", "ResponseSummary", "ResponseSummaryEmbedding", "RecordKind" },
+                    "Response", "ResponseEmbedding", "PackerVersion", "Payload", "UserId", "PreviousTurnId", "Answered", "RecordKind" },
             row.Select(pair => pair.Key));
         Assert.Equal(
             new[] { "UserId", "UserDisplayName", "Source", "AppVersion", "TranscribedBy", "Channel", "Model", "Provider", "InterpretedBy",

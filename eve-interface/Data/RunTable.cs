@@ -328,10 +328,6 @@ public sealed record TurnScore(string Score, bool Packed, bool TurnBefore)
     // How RankTurns ranked a packed turn, null for a turn before or for a run recorded before RankTurns returned it.
     public PackRanking? Ranking { get; init; }
 
-    // Each speaker's facts as recall held them, so Run shows the lane a summary hit came from.
-    public string PromptSummary { get; init; } = string.Empty;
-    public string ResponseSummary { get; init; } = string.Empty;
-
     // What on the recall list packed it, "Word Score 0.6400 by dogs 1" or "prompt 0.5800", as recall kept it.
     public string Reason { get; init; } = string.Empty;
 
@@ -395,8 +391,6 @@ public sealed record TurnScore(string Score, bool Packed, bool TurnBefore)
             true, PrecedingPairs.IsPreceding(packed.Reason))
         {
             Ranking = PackRanking.Of(packed, bar),
-            PromptSummary = packed.PromptSummary,
-            ResponseSummary = packed.ResponseSummary,
             Reason = packed.Reason,
             ListScore = double.TryParse(packed.Score, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double listed) ? listed : null,
         }).ToArray();

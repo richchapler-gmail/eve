@@ -101,8 +101,11 @@ public static class DataExplorerTables
     internal const string TranscriptsSchema =
         "TranscriptId:string, Timestamp:datetime, ConversationId:string, ExchangeId:string, Role:string, " +
         "Prompt:string, PromptEmbedding:dynamic, PackedPrompt:string, Response:string, ResponseEmbedding:dynamic, " +
-        "PackerVersion:string, Payload:dynamic, UserId:string, PreviousTurnId:string, Answered:bool, " +
-        "PromptSummary:string, PromptSummaryEmbedding:dynamic, ResponseSummary:string, ResponseSummaryEmbedding:dynamic";
+        "PackerVersion:string, Payload:dynamic, UserId:string, PreviousTurnId:string, Answered:bool";
+
+    // The prose summaries recall stopped reading, dropped on the owner's word; each drop finds nothing once it has run.
+    // eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append
+    public static readonly IReadOnlyList<string> RetiredTranscriptsColumns = ["PromptSummary", "PromptSummaryEmbedding", "ResponseSummary", "ResponseSummaryEmbedding"];
 
     // ---- the tables -----------------------------------------------------------------------------------
 
@@ -127,6 +130,8 @@ public static class DataExplorerTables
             Table(EveTables.Transcripts, DataExplorerTableKind.Transcripts, TranscriptsColumns(),
             [
                 ($"creating {EveTables.Transcripts}", $".create-merge table {EveTables.Transcripts} ({TranscriptsSchema})"),
+                // Before the routing function is altered, so the function and the table it writes have the same columns.
+                .. RetiredTranscriptsColumns.Select(column => ($"dropping the retired {EveTables.Transcripts}.{column}", $".drop column {EveTables.Transcripts}.{column} ifexists")),
                 .. TranscriptsVectorEncoding.Commands().Select(command => ($"storing {command.Split(' ')[2]} as {TranscriptsVectorEncoding.EncodingType}", command)),
                 PolicyFunction(TranscriptsFunction, "Transcript records from the Event Hub, typed by the Transcripts columns.", TranscriptsFunctionBody()),
                 UpdatePolicyCommand(EveTables.Transcripts, RecordsTable, TranscriptsFunction),
@@ -338,9 +343,7 @@ public static class DataExplorerTables
     // A new turn's nouns and places, found by the rules Nodes is written by, a turn already found finding nothing.
     public static string TranscriptEntitiesFromTranscriptsBody()
         => "{\n"
-            + $"let Texts = union ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.UserAuthor}\", Text = Prompt), ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.EveAuthor}\", Text = Response),\n"
-            + $"    ({EveTables.Transcripts} | where isnotempty(PromptSummary) | project TranscriptId, Author = \"{TranscriptLanes.UserSummaryAuthor}\", Text = PromptSummary),\n"
-            + $"    ({EveTables.Transcripts} | where isnotempty(ResponseSummary) | project TranscriptId, Author = \"{TranscriptLanes.EveSummaryAuthor}\", Text = ResponseSummary);\n"
+            + $"let Texts = union ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.UserAuthor}\", Text = Prompt), ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.EveAuthor}\", Text = Response);\n"
             + EntitiesFound()
             + "Found\n"
             + $"| where TranscriptId !in (({EveTables.TranscriptEntities} | where TranscriptId in ((Texts | distinct TranscriptId)) | distinct TranscriptId))\n"
