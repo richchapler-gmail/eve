@@ -71,9 +71,16 @@ public sealed record PermanentGrant(
     // because one step can make grants on two planes and an inferred mechanism sends a Kusto role to ARM.
     public string Mechanism { get; init; } = GrantMechanisms.Arm;
 
+    // What an instance sharing another's parents is granted in this grant's place, so its app reaches only its own part of them; null when
+    // it is granted the same. `decision-the-test-copys-app-reaches-only-its-own-part-of-what-it-shares`
+    public PermanentSharedGrant? WhenShared { get; init; }
+
     public override string ToString()
         => $"{Principal} ({PrincipalForm}) \u2192 {Role} on {Scope} - {Reason}";
 }
+
+// The role and scopes a sharing instance holds in place of a grant on a whole shared parent.
+public sealed record PermanentSharedGrant(string Role, IReadOnlyList<string> Scopes);
 
 // The planes a grant can be made on. They share no API, no token audience and no role vocabulary.
 public static class GrantMechanisms

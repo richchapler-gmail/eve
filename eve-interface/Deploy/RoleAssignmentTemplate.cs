@@ -18,6 +18,7 @@ public static class RoleAssignmentTemplate
         ["Microsoft.KeyVault/vaults"] = "eve.Deploy.azure-role-assignment-key-vault.json",
         ["Microsoft.Storage/storageAccounts"] = "eve.Deploy.azure-role-assignment-storage-account.json",
         ["Microsoft.EventHub/namespaces"] = "eve.Deploy.azure-role-assignment-event-hub-namespace.json",
+        ["Microsoft.EventHub/namespaces/eventhubs"] = "eve.Deploy.azure-role-assignment-event-hub.json",
         ["Microsoft.Kusto/clusters"] = "eve.Deploy.azure-role-assignment-data-explorer.json",
         ["Microsoft.CognitiveServices/accounts"] = "eve.Deploy.azure-role-assignment-foundry.json",
         ["Microsoft.DataFactory/factories"] = "eve.Deploy.azure-role-assignment-data-factory.json",
@@ -48,11 +49,15 @@ public static class RoleAssignmentTemplate
         if (parts.Length == 4)
             return new Deployment(ResourceGroupFile, parts[3], $"role-{assignmentName}", parameters);
 
-        if (parts.Length != 8 || !parts[4].Equals("providers", StringComparison.OrdinalIgnoreCase)
-            || !Files.TryGetValue($"{parts[5]}/{parts[6]}", out string? template))
+        // One hub in a namespace is a child of it, whose id adds its own type and name.
+        bool child = parts.Length == 10;
+        if ((parts.Length != 8 && !child) || !parts[4].Equals("providers", StringComparison.OrdinalIgnoreCase)
+            || !Files.TryGetValue($"{parts[5]}/{parts[6]}{(child ? $"/{parts[8]}" : string.Empty)}", out string? template))
             throw new InvalidOperationException($"No role assignment template is scoped to {scope}; add one beside the others for its resource type.");
 
         parameters["targetName"] = parts[7];
+        if (child)
+            parameters["childName"] = parts[9];
         return new Deployment(template, parts[3], $"role-{assignmentName}", parameters);
     }
 
