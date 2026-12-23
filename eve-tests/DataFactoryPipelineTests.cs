@@ -804,7 +804,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"{EveTables.Transcripts} | where Role != '{TranscriptRoles.Feedback}' | summarize Chunks = count_distinct(ExchangeId) | extend Tier = '{ChunkTiers.Transcripts}'", query);
     }
 
-    // The Chunks page's Sources and Turn Range read the same columns from every tier, so a tier that left one out would show blank, not fail.
+    // The Chunks page's Sources and Transcript Range read the same columns from every tier, so a tier that left one out would show blank, not fail.
     [Fact]
     public void EveryChunkTierGivesItsSourcesAndTurnRange()
     {

@@ -111,22 +111,22 @@ public static class GraphNodeDetails
         var rows = new List<GraphNodeDetailRow>
         {
             new("Speaker", node.Author),
-            new("Turns", node.Turns.ToString("N0", CultureInfo.CurrentCulture)),
+            new("Transcripts", node.Turns.ToString("N0", CultureInfo.CurrentCulture)),
             new("Occurrences", node.Occurrences.ToString("N0", CultureInfo.CurrentCulture)),
             new("First seen", formatTime(node.First)),
             new("Last seen", formatTime(node.Last)),
-            new(null, "Turns that mention this name")
+            new(null, "Transcripts that mention this name")
         };
 
         if (turns.Count == 0)
         {
-            rows.Add(new(null, "No matching transcript turns were found."));
+            rows.Add(new(null, "No matching transcripts were found."));
         }
         else
         {
             foreach (var turn in turns)
             {
-                rows.Add(new("TurnId", turn.TurnId));
+                rows.Add(new("TranscriptId", turn.TurnId));
                 rows.Add(new("Prompt", turn.Prompt));
             }
         }

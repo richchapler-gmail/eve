@@ -321,11 +321,11 @@ public sealed class GraphViewTests
 
         Assert.Equal("dog", detail.Title);
         Assert.Contains(detail.Rows, row => row.Label == "Speaker" && row.Text == "Eve");
-        Assert.Contains(detail.Rows, row => row.Label == "Turns" && row.Text == "2");
+        Assert.Contains(detail.Rows, row => row.Label == "Transcripts" && row.Text == "2");
         Assert.Contains(detail.Rows, row => row.Label == "Occurrences" && row.Text == "3");
         Assert.Contains(detail.Rows, row => row.Label == "First seen" && row.Text == "2026-10-11 19:00:00 CDT");
         Assert.Contains(detail.Rows, row => row.Label == "Last seen" && row.Text == "2026-10-11 22:00:00 CDT");
-        Assert.Contains(detail.Rows, row => row.Label == "TurnId" && row.Text == "turn-1");
+        Assert.Contains(detail.Rows, row => row.Label == "TranscriptId" && row.Text == "turn-1");
         Assert.Contains(detail.Rows, row => row.Label == "Prompt" && row.Text == "dog listened");
     }
 
@@ -453,7 +453,7 @@ public sealed class GraphViewTests
         Assert.Contains(detail.Rows, row => row.Label == "likes" && row.Text == "2");
         Assert.Contains(detail.Rows, row => row.Label == "knows" && row.Text == "1");
         Assert.Contains(detail.Rows, row => row.Label == "Authors" && row.Text == "User, Eve");
-        Assert.Equal(["turn-new", "turn-old"], detail.Rows.Where(row => row.Label == "TurnId").Select(row => row.Text));
+        Assert.Equal(["turn-new", "turn-old"], detail.Rows.Where(row => row.Label == "TranscriptId").Select(row => row.Text));
         Assert.Contains(detail.Rows, row => row.Label == "Prompt" && row.Text == "new prompt");
 
         var node = new GraphNodeSummary("dog", 2, 3, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "Both");
@@ -630,16 +630,16 @@ public sealed class MemoryOriginTests
     {
         var detail = new GraphNodeDetail("moose",
         [
-            new GraphNodeDetailRow("TurnId", "turn-1"),
+            new GraphNodeDetailRow("TranscriptId", "turn-1"),
             new GraphNodeDetailRow("Prompt", "My dog's name is Rex."),
-            new GraphNodeDetailRow("TurnId", "turn-9"),
+            new GraphNodeDetailRow("TranscriptId", "turn-9"),
             new GraphNodeDetailRow("Prompt", "Rex again")
         ]);
 
         var shown = MemoryOriginReader.WithOrigins(detail, [TestTurn]);
 
         Assert.Equal(
-            new[] { "TurnId: turn-1", "Origin: from evaluation tc-dog-name-session-break v1 trial tr-1a2b step 1, said by eve", "Prompt: My dog's name is Rex.", "TurnId: turn-9", "Prompt: Rex again" },
+            new[] { "TranscriptId: turn-1", "Origin: from evaluation tc-dog-name-session-break v1 trial tr-1a2b step 1, said by eve", "Prompt: My dog's name is Rex.", "TranscriptId: turn-9", "Prompt: Rex again" },
             shown.Rows.Select(row => $"{row.Label}: {row.Text}").ToArray());
     }
 }

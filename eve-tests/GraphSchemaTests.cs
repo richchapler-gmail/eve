@@ -928,7 +928,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var turn = TranscriptTurnView.Of(exchange, said.AddMinutes(minutesOld), null);
 
         Assert.True(spinning == turn["prompt"]!["chunksSpinning"]!.GetValue<bool>(), equivalenceClass);
-        Assert.Equal(spinning ? "Summarizing" : TranscriptVectors.Pending, turn["prompt"]!["chunksText"]!.GetValue<string>());
+        Assert.Equal(spinning ? "Chunking" : TranscriptVectors.Pending, turn["prompt"]!["chunksText"]!.GetValue<string>());
         Assert.Equal("In the yard.", turn["response"]!["text"]!.GetValue<string>());
         Assert.Equal("dog", turn["prompt"]!["entities"]![0]!["entity"]!.GetValue<string>());
         Assert.False(turn["packed"]!["has"]!.GetValue<bool>());
@@ -953,21 +953,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var turn = TranscriptTurnView.Of(exchange, said.AddHours(1), null);
         var bare = TranscriptTurnView.Of(exchange with { PromptChunks = [], PromptTiers = [] }, said.AddHours(1), null);
+        var justChunked = TranscriptTurnView.Of(exchange with { PromptSummary = "" }, said, null);
         var unpacked = TranscriptTurnView.Of(exchange with { PackedPrompt = "", PackerVersion = "" }, said.AddHours(1), null);
 
         Assert.Equal("Memory 1", turn["packed"]!["memories"]![0]!["why"]!["name"]!.GetValue<string>());
         Assert.Equal("How memories were picked: the 5 best.", turn["packed"]!["why"]!.GetValue<string>());
         Assert.Equal("└ Chunked (1)", turn["prompt"]!["chunksLabel"]!.GetValue<string>());
+        Assert.False(justChunked["prompt"]!["chunksSpinning"]!.GetValue<bool>() || justChunked["response"]!["chunksSpinning"]!.GetValue<bool>());
         Assert.Equal([ChunkTiers.Bronze, ChunkTiers.Silver, ChunkTiers.Gold], turn["prompt"]!["chunks"]!.AsArray().Select(chunk => chunk!["tier"]!.GetValue<string>()));
         Assert.Equal(TranscriptVectors.NoFacts, bare["prompt"]!["chunksText"]!.GetValue<string>());
         Assert.Equal(TranscriptPlaceholders.NotApplicable, unpacked["packed"]!["why"]!.GetValue<string>());
     }
 
-    // The Prompt's Corrected row reads what the turn kept of the spelling pass: the prompt with each changed word marked, no changes, not kept for a
-    // turn packed before the pass was kept, and not applicable with nothing packed.
+    // The Prompt's Corrected row reads what the turn kept of the spelling pass: the prompt with each changed word marked, not kept for a
+    // turn packed before the pass was kept, and not applicable with nothing to correct or nothing packed.
     [Theory]
     [InlineData("• corrected: where is the dog\n• corrected words: teh → the, dgo → dog", "", "where is |the*| |dog*", "a turn whose words were changed")]
-    [InlineData("• corrected: no changes", "no changes", "", "a turn spelled right")]
+    [InlineData("• corrected: no changes", "not applicable", "", "a turn spelled right")]
     [InlineData("", "not kept", "", "a turn packed before the pass was kept")]
     [InlineData(null, "not applicable", "", "a turn with nothing packed")]
     public void ATranscriptTurnShowsThePromptTheParseRead(string? bullets, string state, string parts, string equivalenceClass)

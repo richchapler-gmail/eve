@@ -78,7 +78,7 @@ public static class GraphTrailDetails
             rows.AddRange(types.Select(type => new GraphNodeDetailRow(type.Type, type.Count.ToString("N0", CultureInfo.CurrentCulture))));
 
         rows.Add(new("Authors", string.Join(", ", trail.Authors)));
-        rows.Add(new(null, "Turns"));
+        rows.Add(new(null, "Transcripts"));
 
         var turns = occurrences
             .GroupBy(occurrence => occurrence.TurnId, StringComparer.Ordinal)
@@ -89,13 +89,13 @@ public static class GraphTrailDetails
 
         if (turns.Length == 0)
         {
-            rows.Add(new(null, "No matching transcript turns were found."));
+            rows.Add(new(null, "No matching transcripts were found."));
         }
         else
         {
             foreach (var turn in turns)
             {
-                rows.Add(new("TurnId", turn.TurnId));
+                rows.Add(new("TranscriptId", turn.TurnId));
                 rows.Add(new("Prompt", turn.Prompt));
             }
         }

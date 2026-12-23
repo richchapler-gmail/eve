@@ -39,7 +39,7 @@ public static class PromptCorrection
             : (OneLine(corrected), string.Join(", ", changed.Select(fix => fix.Key + Arrow + fix.Value)));
     }
 
-    // The row as a kept turn reads: not applicable with no Packed Prompt, not kept for a turn packed before the pass was kept, else what the pass did.
+    // The row as a kept turn reads: not applicable with no Packed Prompt or nothing to correct, not kept for a turn packed before the pass was kept, else what the pass did.
     public static PromptCorrectionShown Read(string? kept, bool packed)
     {
         if (!packed)
@@ -48,7 +48,9 @@ public static class PromptCorrection
         string? corrected = Value(lines, CorrectedLabel);
         if (corrected is null)
             return Stated(NotKept);
-        if (corrected == NoChanges || corrected.StartsWith(NotChecked, StringComparison.Ordinal))
+        if (corrected == NoChanges)
+            return Stated(TranscriptPlaceholders.NotApplicable);
+        if (corrected.StartsWith(NotChecked, StringComparison.Ordinal))
             return Stated(corrected);
         var fixes = (Value(lines, WordsLabel) ?? string.Empty).Split(", ", StringSplitOptions.RemoveEmptyEntries)
             .Select(pair => pair.Split(Arrow, 2)).Where(pair => pair.Length == 2).Select(pair => new PromptFix(pair[0], pair[1])).ToList();
