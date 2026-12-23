@@ -5,7 +5,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 ### 2026-12-22 · Build 1.2026.1222.1917 · The graph detail and eve's messages say transcript, not turn
 
 q-6825e26547, step 2, following #540, which did the web page: "turn" becomes transcript in what the owner reads from the C# side. The graph detail of a name reads Transcripts for its count and "Transcripts that mention this name" for its list, the detail of an edge heads its list Transcripts, each listed id is labelled TranscriptId, and an empty list says "No matching transcripts were found"; the Origin line that follows each id keys on the new label (MemoryOrigin). The messages eve answers with say transcript: "no transcripts are read" when no person is named, "No transcript of yours was found" from enter_queue_asks, the chunking and names tools' notes, and Purge's failures. Left as they are: Turn Before and the Packed Prompt report's "turn before it", the owner's word; a benchmark's turns, the benchmark's own term; Devil's Advocate's Turns: line, a model's output format; code names, step 3. Tests: three label assertions in GraphViewTests and one Purge message updated; no case added or removed. Not compiled here (no .NET); GitHub's build and test is the check. Deploy All publishes the function app.
-Substrate: Azure, Data Explorer unchanged; code 7 files, 15 lines reworded; tests 2 files, 4 assertions reworded, count unchanged.
+Substrate: Azure, Data Explorer unchanged; code 8 files, 16 lines reworded; tests 2 files, 4 assertions reworded, count unchanged.
 
 ### 2026-12-22 · Build 1.2026.1222.1908 · Diagrams: the one prompt drawing reads at a glance, on a page that follows Dark or Light
 
