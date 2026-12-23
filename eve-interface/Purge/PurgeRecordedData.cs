@@ -154,7 +154,7 @@ public static class PurgeRecordedData
     // Every person who has spoken, most recent first, for the Governance page's choice of whose rows go.
     public const string UsersQuery =
         $"{EveTables.Transcripts} | extend UserId = {TranscriptUser.Id}, UserDisplayName = tostring(Payload.UserDisplayName)" +
-        " | where isnotempty(UserId) | summarize Turns = count(), Name = take_any(UserDisplayName), Last = max(Timestamp) by UserId | order by Last desc";
+        " | where isnotempty(UserId) | summarize Transcripts = count(), Name = take_any(UserDisplayName), Last = max(Timestamp) by UserId | order by Last desc";
 
     // The predicate that picks a set of turns' rows from a table; null for a table whose rows belong to no turn.
     public static string? TurnPredicate(string table, string quotedIds) => table switch
@@ -485,15 +485,15 @@ public sealed record PurgeWhose(string? UserId, bool Except, bool StartsWith = f
 }
 
 // One person the Governance page can empty the rows of: who, as the transcripts record them, and how many turns they have.
-public sealed record PurgeUser(string UserId, string Name, int Turns)
+public sealed record PurgeUser(string UserId, string Name, int Transcripts)
 {
     public static IReadOnlyList<PurgeUser> Read(IReadOnlyList<KustoRow> rows)
-        => rows.Select(row => new PurgeUser(row.Text("UserId") ?? string.Empty, row.Text("Name") ?? string.Empty, row.Int("Turns")))
+        => rows.Select(row => new PurgeUser(row.Text("UserId") ?? string.Empty, row.Text("Name") ?? string.Empty, row.Int("Transcripts")))
             .Where(user => user.UserId.Length > 0)
             .ToArray();
 
     // The name when there is one, else the id, so a user recorded without a name is still choosable.
-    public string Label => $"{(Name.Length > 0 ? Name : UserId)} ({Turns} turn{(Turns == 1 ? "" : "s")})";
+    public string Label => $"{(Name.Length > 0 ? Name : UserId)} ({Transcripts} transcript{(Transcripts == 1 ? "" : "s")})";
 
     // A person recorded without a name takes the one Entra holds, so a list reads "Alex Doe (adoe@…)" rather than an
     // object id.

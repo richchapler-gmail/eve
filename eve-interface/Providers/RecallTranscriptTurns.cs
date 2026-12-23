@@ -54,7 +54,7 @@ public static class RecallTranscriptTurns
             log?.Info($"Recall cues: {string.Join(", ", cues)}");
             var result = await recall(cues, conversationId ?? string.Empty, userId.Trim(), MaxResults, cancellationToken).ConfigureAwait(false);
             log?.Info("Recall KQL: " + result.Evidence.Kql.ReplaceLineEndings(" "));
-            log?.Info($"Recalled {result.Turns.Count} distinct turn(s) from Data Explorer");
+            log?.Info($"Recalled {result.Turns.Count} distinct transcripts from Data Explorer");
             return result;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
