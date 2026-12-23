@@ -123,13 +123,17 @@ public class ConnectionAndProbeGuardTests
     [Theory]
     [InlineData(true, 2, "timeout")] // An HttpClient timeout, the burst that failed four person rows at once
     [InlineData(false, 1, "refusal")] // A refusal is an answer and is not asked again
+    [InlineData(true, 2, "lost request")] // A request lost in transit, as the MCP server row's at 10:47Z, which its own catch once swallowed
     public async Task ADeployRowIsRunOnceMoreOnlyAfterATransportFailure(bool transport, int expectedAttempts, string equivalenceClass)
     {
         int attempts = 0;
         int retries = 0;
-        Exception first = transport
-            ? new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.", new TimeoutException())
-            : new InvalidOperationException("The client does not have authorization to perform action.");
+        Exception first = equivalenceClass switch
+        {
+            "timeout" => new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.", new TimeoutException()),
+            "lost request" => new HttpRequestException("An error occurred while sending the request.", new IOException("Unable to read data from the transport connection.")),
+            _ => new InvalidOperationException("The client does not have authorization to perform action.")
+        };
 
         try
         {
@@ -145,6 +149,25 @@ public class ConnectionAndProbeGuardTests
 
         Assert.True(expectedAttempts == attempts, equivalenceClass);
         Assert.Equal(expectedAttempts - 1, retries);
+    }
+
+    // A row that catches its own errors still lets a lost connection reach RetryDeployStep, and says the whole chain when it fails.
+    [Fact]
+    public async Task ARowThatCatchesItsOwnErrorsIsRunOnceMoreAfterALostConnection()
+    {
+        var credential = new FailingCredential(
+            new HttpRequestException("An error occurred while sending the request.", new IOException("Unable to read data from the transport connection.")),
+            new InvalidOperationException("The token request was refused.", new InvalidOperationException("Tenant not found")));
+        var row = new DeployModelRates(_ => credential);
+        var log = new CapturingLog();
+        int retries = 0;
+
+        var result = await RetryDeployStep.RunAsync(() => row.RunAsync(DeployContexts.Create(), log, CancellationToken.None), _ => retries++);
+
+        Assert.Equal(2, credential.Calls);
+        Assert.Equal(1, retries);
+        Assert.False(result.Succeeded);
+        Assert.Contains("Tenant not found", result.Summary, StringComparison.Ordinal);
     }
 
     // The wrapper withholds the reason, and "see inner exception" is not a diagnosis.
@@ -465,6 +488,18 @@ public class ConnectionAndProbeGuardTests
             Calls++;
             return Task.FromResult(script[Math.Min(Calls, script.Length) - 1](request));
         }
+    }
+
+    // Throws each exception in turn, one per token asked for, so a row's first call can fail differently from its second.
+    private sealed class FailingCredential(params Exception[] failures) : TokenCredential
+    {
+        public int Calls { get; private set; }
+
+        public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
+            => throw failures[Math.Min(Calls++, failures.Length - 1)];
+
+        public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken)
+            => new(GetToken(requestContext, cancellationToken));
     }
 }
 

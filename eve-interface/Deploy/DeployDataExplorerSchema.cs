@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -128,10 +129,10 @@ public sealed class DeployDataExplorerSchema : IDeployStep
             log.Error("The schema script was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"The schema script failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"The schema script failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 }

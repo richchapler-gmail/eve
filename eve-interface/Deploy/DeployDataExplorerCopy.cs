@@ -5,6 +5,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 using maas.Data;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -83,10 +84,10 @@ public sealed class DeployDataExplorerCopy : IDeployStep
             log.Error("The copy was cancelled; the next run picks up where it stopped, since every table's copy is tagged.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"The copy could not run: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"The copy could not run: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 }

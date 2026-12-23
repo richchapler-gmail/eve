@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Azure.Core;
 using maas.Data;
 using maas.Providers;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -154,10 +155,10 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
             log.Error($"The {Job} pipeline {pipelineName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"The {Job} pipeline {pipelineName} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"The {Job} pipeline {pipelineName} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 

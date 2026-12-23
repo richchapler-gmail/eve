@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -248,10 +249,10 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
             log.Error($"{IdentityName(context)} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"{IdentityName(context)} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"{IdentityName(context)} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 

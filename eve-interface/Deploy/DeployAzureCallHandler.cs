@@ -16,6 +16,7 @@ using Azure.ResourceManager.Models;
 using Azure.ResourceManager.Resources;
 using Azure.ResourceManager.Storage;
 using Azure.ResourceManager.Storage.Models;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -238,10 +239,10 @@ public sealed class DeployAzureCallHandler : IDeployStep
             log.Error($"Call handler {siteName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"Call handler {siteName} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"Call handler {siteName} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
+using maas.Diagnostics;
 
 namespace maas.Deploy;
 
@@ -349,10 +350,10 @@ public sealed class DeployEveUsers : IDeployStep
             log.Error($"{name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"{name} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"{name} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 }

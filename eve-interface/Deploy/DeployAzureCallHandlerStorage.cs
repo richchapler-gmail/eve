@@ -8,6 +8,7 @@ using Azure.Core;
 using Azure.ResourceManager;
 using Azure.ResourceManager.Storage;
 using Azure.ResourceManager.Storage.Models;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -218,10 +219,10 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
             log.Error("Reading the storage account was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"The storage account step failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"The storage account step failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 

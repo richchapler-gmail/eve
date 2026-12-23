@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -266,10 +267,10 @@ public sealed class DeployAnthropicKey : IDeployStep
             log.Error($"Reading {SecretName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"{SecretName} could not be checked: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"{SecretName} could not be checked: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 

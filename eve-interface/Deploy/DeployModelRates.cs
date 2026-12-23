@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 using maas.Data;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -125,10 +126,10 @@ public sealed class DeployModelRates : IDeployStep
             log.Error("Model Rates was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"Model Rates failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"Model Rates failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 

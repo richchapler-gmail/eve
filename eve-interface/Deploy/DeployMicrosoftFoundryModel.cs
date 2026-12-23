@@ -9,6 +9,7 @@ using Azure.ResourceManager;
 using Azure.ResourceManager.CognitiveServices;
 using Azure.ResourceManager.CognitiveServices.Models;
 using Azure.ResourceManager.Resources;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -154,10 +155,10 @@ public sealed class DeployMicrosoftFoundryModel : IDeployStep
             log.Error($"Model deployment {_spec.Name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"Model deployment {_spec.Name} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"Model deployment {_spec.Name} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 

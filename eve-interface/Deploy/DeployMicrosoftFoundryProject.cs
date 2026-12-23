@@ -8,6 +8,7 @@ using Azure.ResourceManager;
 using Azure.ResourceManager.CognitiveServices;
 using Azure.ResourceManager.CognitiveServices.Models;
 using Azure.ResourceManager.Models;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -112,10 +113,10 @@ public sealed class DeployMicrosoftFoundryProject : IDeployStep
             log.Error($"Microsoft Foundry Project {projectName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"Microsoft Foundry Project {projectName} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"Microsoft Foundry Project {projectName} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 
