@@ -26,9 +26,9 @@ public static class LogQuery
         "Outcome",
         // The per-Type payload, projected because the tab renders it under a clicked row and copies it beneath every row.
         "Detail",
-        // Projected though nothing filters on them yet, so one query by TurnId reads a whole turn across components.
+        // Projected though nothing filters on them yet, so one query by TranscriptId reads a whole transcript across components.
         "Channel",
-        "TurnId",
+        "TranscriptId",
         // Shown beside Type, so a line says which computer, phone or service wrote it.
         "Source"
     ];

@@ -131,10 +131,10 @@ public sealed record LogRecord(
     string Reason,
     long DurationMs,
     IReadOnlyDictionary<string, object?> Detail,
-    // Channel is the caller's channel and TurnId names the turn; both default to empty because not every row belongs to a turn.
+    // Channel is the caller's channel and TranscriptId names the transcript; both default to empty because not every row belongs to a turn.
     // A row no turn owns says `system` explicitly, since the empty default could not be told apart from a writer that never filled it in.
     string Channel = "",
-    string TurnId = "",
+    string TranscriptId = "",
     // What wrote the row, as AppLog.CurrentSource names it.
     string Source = "")
 {
@@ -172,7 +172,7 @@ public sealed record LogRecord(
             DurationMs: 0,
             Detail: NoDetail,
             Channel: channel ?? string.Empty,
-            TurnId: turnId ?? string.Empty,
+            TranscriptId: turnId ?? string.Empty,
             Source: source ?? string.Empty);
 
     // The sentence a pass writes about itself. Shared by the desktop and by the KQL the pipeline

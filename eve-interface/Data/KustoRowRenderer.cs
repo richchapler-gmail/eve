@@ -34,14 +34,14 @@ public static class KustoRowRenderer
             Long(row.DurationMs),
             KustoText.Quote(JsonDetail(row.Detail)),
             KustoText.Quote(row.Channel),
-            KustoText.Quote(row.TurnId),
+            KustoText.Quote(row.TranscriptId),
             KustoText.Quote(row.Source)));
 
         return Compose(
             tableName,
-            "LogId: string, Timestamp: datetime, Type: string, Activity: string, Outcome: string, Level: string, ConversationId: string, ExchangeId: string, SourceTranscriptIdsJson: string, Message: string, Reason: string, DurationMs: long, DetailJson: string, Channel: string, TurnId: string, Source: string",
+            "LogId: string, Timestamp: datetime, Type: string, Activity: string, Outcome: string, Level: string, ConversationId: string, ExchangeId: string, SourceTranscriptIdsJson: string, Message: string, Reason: string, DurationMs: long, DetailJson: string, Channel: string, TranscriptId: string, Source: string",
             literals,
-            "LogId, Timestamp, Type, Activity, Outcome, Level, ConversationId, ExchangeId, SourceTranscriptIds = parse_json(SourceTranscriptIdsJson), Message, Reason, DurationMs, Detail = parse_json(DetailJson), Channel, TurnId, Source");
+            "LogId, Timestamp, Type, Activity, Outcome, Level, ConversationId, ExchangeId, SourceTranscriptIds = parse_json(SourceTranscriptIdsJson), Message, Reason, DurationMs, Detail = parse_json(DetailJson), Channel, TranscriptId, Source");
     }
 
     // One row per model API call, in the same command shape as RenderLogs, with no dynamic columns and nothing priced on the way in.

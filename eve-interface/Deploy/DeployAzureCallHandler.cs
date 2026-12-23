@@ -542,7 +542,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
             new() { Name = "AzureWebJobsStorage__credential", Value = "managedidentity" }
         };
 
-        // Where the app's own narration goes, because Logs is the one place a query by TurnId reads across components.
+        // Where the app's own narration goes, because Logs is the one place a query by TranscriptId reads across components.
         // A namespace and an entity, never a key: the handler sends under its own managed identity.
         if (eventHub is not null)
         {

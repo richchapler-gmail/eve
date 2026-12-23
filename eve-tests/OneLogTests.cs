@@ -108,7 +108,7 @@ public class OneLogTests
         Assert.Contains("\"relay\"", csl, StringComparison.Ordinal);
     }
 
-    // `Logs | where TurnId == '...'` is the query the two columns exist for, so a line inside a turn must carry both.
+    // `Logs | where TranscriptId == '...'` is the query the two columns exist for, so a line inside a turn must carry both.
     [Fact]
     public async Task ALineLoggedInsideATurnCarriesTheTurnAndTheChannel()
     {
@@ -218,7 +218,7 @@ public class OneLogTests
 
         string command = KustoRowRenderer.RenderLogs([record], "Logs");
 
-        Assert.Contains("Channel: string, TurnId: string", command, StringComparison.Ordinal);
+        Assert.Contains("Channel: string, TranscriptId: string", command, StringComparison.Ordinal);
         Assert.Contains("\"windows\"", command, StringComparison.Ordinal);
         Assert.Contains("\"turn-7\"", command, StringComparison.Ordinal);
     }
@@ -374,7 +374,7 @@ public class EventHubLogRowTests
         Assert.Equal("asked the graph", row.Message);
         Assert.Equal("conversation-9", row.ConversationId);
         Assert.Equal(CostChannels.Windows, row.Channel);
-        Assert.Equal("turn-1", row.TurnId);
+        Assert.Equal("turn-1", row.TranscriptId);
 
         // EMPTY RATHER THAN NULL for what narration never carried, which is the rule the rest of the
         // Logs spine already follows.
@@ -398,7 +398,7 @@ public class EventHubLogRowTests
         foreach (string column in new[]
         {
             "LogId", "Timestamp", "Type", "Activity", "Outcome", "Level",
-            "ConversationId", "ExchangeId", "Message", "Reason", "DurationMs", "Channel", "TurnId", "Source"
+            "ConversationId", "ExchangeId", "Message", "Reason", "DurationMs", "Channel", "TranscriptId", "Source"
         })
         {
             Assert.True(json!.ContainsKey(column), $"LogCapture must serialize a {column} property.");

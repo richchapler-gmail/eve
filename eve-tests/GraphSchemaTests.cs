@@ -878,11 +878,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // A routed table's renamed column reads its new field first and its former one after, so a desktop not yet updated still lands its id.
-    [Fact]
-    public void ARenamedRoutedColumnReadsItsFormerFieldToo()
-        => Assert.Contains(
-            "TranscriptId = coalesce(tostring(Record[\"TranscriptId\"]), tostring(Record[\"TurnId\"]))",
-            DataExplorerTables.RoutingFunctionCommand(EveTables.TurnConfigurations) ?? string.Empty);
+    [Theory]
+    [InlineData(EveTables.TurnConfigurations, "a routed table renamed alone")]
+    [InlineData(EveTables.Logs, "the table every sender writes narration to")]
+    public void ARenamedRoutedColumnReadsItsFormerFieldToo(string table, string equivalenceClass)
+        => Assert.True(
+            (DataExplorerTables.RoutingFunctionCommand(table) ?? string.Empty).Contains("TranscriptId = coalesce(tostring(Record[\"TranscriptId\"]), tostring(Record[\"TurnId\"]))", StringComparison.Ordinal),
+            equivalenceClass);
 
     // An ordered drop runs only while the column stands, and brings the routing function level with the table at once, so the script's update
     // policy is set against a table that matches it.

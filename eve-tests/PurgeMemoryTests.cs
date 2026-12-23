@@ -284,7 +284,7 @@ public sealed class PurgeMemoryTests
         await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
         Assert.Equal(["Logs"], sent.Select(command => command.Split(' ')[2]));
-        Assert.All(sent, command => Assert.EndsWith("TurnId in (\"turn-1\")", command));
+        Assert.All(sent, command => Assert.EndsWith("TranscriptId in (\"turn-1\")", command));
     }
 
     // A user with no turns has nothing to lose, so nothing is sent and the view is not searched; Costs is left out because it is refused for one user.
@@ -376,7 +376,7 @@ public sealed class PurgeMemoryTests
                 ".delete table Nodes records <| Nodes | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",
                 ".delete table Edges records <| Edges | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",
                 ".delete table TranscriptEntities records <| TranscriptEntities | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",
-                ".delete table Logs records <| Logs | where isnotempty(TurnId) and TurnId !in (\"mine\")"
+                ".delete table Logs records <| Logs | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")"
             ],
             sent);
     }
@@ -389,7 +389,7 @@ public sealed class PurgeMemoryTests
 
         await purge.PurgeAsync(maas.Purge.PurgeWhose.AllBut("ash"), CancellationToken.None);
 
-        Assert.Equal(".delete table Logs records <| Logs | where isnotempty(TurnId)", Assert.Single(sent));
+        Assert.Equal(".delete table Logs records <| Logs | where isnotempty(TranscriptId)", Assert.Single(sent));
     }
 
     // Costs are everyone's, so a purge of them for any narrower choice is refused and sends nothing.

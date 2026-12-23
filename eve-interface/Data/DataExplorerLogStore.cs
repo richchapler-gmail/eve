@@ -83,7 +83,7 @@ public sealed class DataExplorerLogStore
             string outcome = row.Text("Outcome") ?? string.Empty;
             // Mapped on read like Type: rows written before the rename keep their words and nothing rewrites them.
             string channel = CostChannelVocabulary.Current(row.Text("Channel") ?? string.Empty);
-            string turnId = row.Text("TurnId") ?? string.Empty;
+            string turnId = row.Text("TranscriptId") ?? string.Empty;
             // Kept as the raw JSON it arrives as. Formatting is a rendering decision and belongs at the
             // screen, not here, and a row whose Detail could not be parsed is still worth showing verbatim.
             string detail = row.Raw("Detail");

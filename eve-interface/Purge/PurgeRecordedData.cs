@@ -160,8 +160,8 @@ public static class PurgeRecordedData
     public static string? TurnPredicate(string table, string quotedIds) => table switch
     {
         EveTables.EventHubRecords => $"tostring(Record.TranscriptId) in ({quotedIds}) or tostring(Record.TurnId) in ({quotedIds})",
-        EveTables.Transcripts or EveTables.Nodes or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations => $"TranscriptId in ({quotedIds})",
-        EveTables.Logs or EveTables.Costs => $"TurnId in ({quotedIds})",
+        EveTables.Transcripts or EveTables.Nodes or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => $"TranscriptId in ({quotedIds})",
+        EveTables.Costs => $"TurnId in ({quotedIds})",
         // A Silver or Gold chunk goes when any turn behind it goes, since its words came from that turn too; it is made again from what is left.
         EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks => $"array_length(set_intersect(TranscriptIds, dynamic([{quotedIds}]))) > 0",
         _ => null
@@ -176,8 +176,8 @@ public static class PurgeRecordedData
         {
             EveTables.EventHubRecords => "(isnotempty(tostring(Record.TranscriptId)) or isnotempty(tostring(Record.TurnId)))"
                 + (any ? $" and not(tostring(Record.TranscriptId) in ({kept}) or tostring(Record.TurnId) in ({kept}))" : string.Empty),
-            EveTables.Transcripts or EveTables.Nodes or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
-            EveTables.Logs or EveTables.Costs => "isnotempty(TurnId)" + (any ? $" and TurnId !in ({kept})" : string.Empty),
+            EveTables.Transcripts or EveTables.Nodes or EveTables.Edges or EveTables.TranscriptEntities or EveTables.Chunks or EveTables.TurnConfigurations or EveTables.Logs => "isnotempty(TranscriptId)" + (any ? $" and TranscriptId !in ({kept})" : string.Empty),
+            EveTables.Costs => "isnotempty(TurnId)" + (any ? $" and TurnId !in ({kept})" : string.Empty),
             EveTables.SilverChunks or EveTables.SilverQuarantine or EveTables.GoldChunks => any ? $"array_length(set_difference(TranscriptIds, dynamic([{kept}]))) > 0" : "true",
             _ => null
         };
@@ -311,7 +311,7 @@ public static class PurgeRecordedData
             + "Activity = trim(@\"[\\s:]+\", tostring(extract(@\"^\\s*\\(scheduled task([^)]*)\\)\", 1, Prompt))), "
             + $"Outcome = '', Level = '{LogLevels.Info}', ConversationId = '', ExchangeId = '', SourceTranscriptIds = dynamic(null), "
             + "Message = trim(@\"\\s+\", Response), Reason = '', DurationMs = long(0), Detail = dynamic(null), "
-            + $"Channel = tostring(Payload.Channel), TurnId = '', Source = '{ToolName}'";
+            + $"Channel = tostring(Payload.Channel), TranscriptId = '', Source = '{ToolName}'";
 
     // The tables a report's turn left rows in, Transcripts last so a purge stopped part way still finds the turns when run again; Logs and Costs
     // keep theirs, since what ran and what it cost happened whatever is remembered.
