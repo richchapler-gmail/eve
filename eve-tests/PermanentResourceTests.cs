@@ -97,6 +97,20 @@ public sealed class PermanentResourceTests
         Assert.Contains("90", described);
     }
 
+    // A deploy's failure is cut at 200 characters a link, so a long list's difference is said before anything the reader already has.
+    [Theory]
+    [InlineData("Query costs, Check costs, Read the test copy", "Query costs, Check costs", "activity.names has 1 not declared: Read the test copy (")] // one too many
+    [InlineData("Query costs", "Query costs, Check costs", "activity.names lacks 1 declared: Check costs (")] // one missing, the observed no longer a list
+    [InlineData("Query costs, Read costs", "Query costs, Check costs", "activity.names has 1 not declared: Read costs and lacks 1 declared: Check costs (")] // one renamed
+    [InlineData("Check costs, Query costs", "Query costs, Check costs", "activity.names is Check costs, Query costs, expected Query costs, Check costs (")] // the same names in another order
+    [InlineData(null, "Query costs, Check costs", "activity.names is unset, expected Query costs, Check costs (")] // nothing there to compare
+    public void AListsDifferenceIsSaidFirst(string? observed, string expected, string begins)
+    {
+        var verdict = PermanentResourceCheck.Evaluate(Observed(("activity.names", observed)), new[] { Key("activity.names", expected) });
+
+        Assert.StartsWith(begins, verdict.Describe(), StringComparison.Ordinal);
+    }
+
     // ---- outcome 4: present and unconvergeable ----------------------------------------------------
 
     // A workspace cannot change region: location is required on Create Or Update and absent from the

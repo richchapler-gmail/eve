@@ -115,7 +115,32 @@ public enum PermanentResourceOutcome
 public sealed record PermanentDivergence(PermanentSetting Setting, string? Observed)
 {
     public override string ToString()
-        => $"{Setting.Path} is {Describe(Observed)}, expected {Setting.Expected} ({Setting.Reason})";
+        => $"{ListDifference() ?? $"{Setting.Path} is {Describe(Observed)}, expected {Setting.Expected}"} ({Setting.Reason})";
+
+    // What a list has too many of or lacks, said first, since a failure's words are cut short before the end of a long list;
+    // null when neither value is a list, or both hold the same names in another order.
+    private string? ListDifference()
+    {
+        const string separator = ", ";
+
+        if (string.IsNullOrWhiteSpace(Observed) || !(Observed.Contains(separator, StringComparison.Ordinal) || Setting.Expected.Contains(separator, StringComparison.Ordinal)))
+            return null;
+
+        string[] observed = Observed.Split(separator, StringSplitOptions.TrimEntries);
+        string[] expected = Setting.Expected.Split(separator, StringSplitOptions.TrimEntries);
+        string[] undeclared = observed.Except(expected, StringComparer.OrdinalIgnoreCase).ToArray();
+        string[] missing = expected.Except(observed, StringComparer.OrdinalIgnoreCase).ToArray();
+
+        var parts = new List<string>();
+
+        if (undeclared.Length > 0)
+            parts.Add($"has {undeclared.Length} not declared: {string.Join(separator, undeclared)}");
+
+        if (missing.Length > 0)
+            parts.Add($"lacks {missing.Length} declared: {string.Join(separator, missing)}");
+
+        return parts.Count == 0 ? null : $"{Setting.Path} {string.Join(" and ", parts)}";
+    }
 
     private static string Describe(string? value)
         => string.IsNullOrWhiteSpace(value) ? "unset" : value;
