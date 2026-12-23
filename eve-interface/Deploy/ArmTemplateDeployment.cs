@@ -146,8 +146,19 @@ public static class ArmTemplateDeployment
         {
             if (read > 0)
                 await Task.Delay(PollInterval, cancellationToken);
-            using var get = await http.GetAsync(uri, cancellationToken);
-            var (state, error) = ReadState(await get.Content.ReadAsStringAsync(cancellationToken));
+            // A read lost in transit is read again: the deployment runs on in ARM, and giving up leaves the next deploy refused as DeploymentActive.
+            string reply;
+            try
+            {
+                using var get = await http.GetAsync(uri, cancellationToken);
+                reply = await get.Content.ReadAsStringAsync(cancellationToken);
+            }
+            catch (HttpRequestException ex) when (DateTimeOffset.UtcNow - started <= timeout)
+            {
+                log.Detail($"{deploymentName}: reading its state failed ({ex.Message}); reading again");
+                continue;
+            }
+            var (state, error) = ReadState(reply);
 
             if (string.Equals(state, "Succeeded", StringComparison.OrdinalIgnoreCase))
             {
