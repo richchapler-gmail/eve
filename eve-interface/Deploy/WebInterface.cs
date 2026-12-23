@@ -854,6 +854,13 @@ public static class WebInterface
       <div class="panel fill" id="sourcesTable"></div>
       <div class="updated" data-updated></div>
     </section>
+    <section id="page-decisions" class="page" hidden>
+      <div class="toolbar"><span class="status" id="decisionsStatus"></span><button class="std small at-right" id="decisionsRefresh" title="Read every decision again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="panel fill" id="decisionsTable"></div>
+      <div class="log-detail"><div class="log-detail-head"><span id="decisionHeading">Press a decision to read it whole here, and again to collapse it.</span><button class="std small" id="decisionClose" disabled title="Collapse the decision"><span class="mdl">&#xE711;</span></button></div>
+        <div class="log-detail-facts" id="decisionFacts"></div><div class="rules" id="decisionText"></div></div>
+      <div class="updated" data-updated></div>
+    </section>
     <section id="page-documentation" class="page" hidden>
       <div class="tabs" id="documentationTabs"></div>
       <div class="toolbar"><input id="documentationSearch" placeholder="Search this page" style="width: 260px"><span class="status" id="rulesStatus"></span><button class="std small at-right" id="rulesReload" title="Read it from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
@@ -1469,6 +1476,7 @@ const PAGES = [
   { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
   { group: "Manage", name: "Diagrams", id: "diagram", load: loadDiagram },
   { group: "Manage", name: "Interface", id: "interface", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },
+  { group: "Manage", name: "Decisions", id: "decisions", load: loadDecisions },
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
   { group: "Evaluate", name: "Benchmarks", id: "benchmarks", load: loadBenchmarks },
@@ -1599,7 +1607,6 @@ const DOCUMENTATION_URL = "__DOCUMENTATION__";
 // says what kind of file it is rather than what it says today, so it stays true as the file grows.
 const DOCUMENTATION = [
   ["Rules", "CLAUDE.md", "The rules every run builds eve by: source control, reporting, housekeeping, standards and tests. The owner writes them; when a run and a rule disagree, the rule wins."],
-  ["Decisions", "eve-documentation/DECISIONS.md", "Why eve is the way she is: each choice made and what breaks if it is undone, each way Azure surprises, and each mistake easily repeated. Read it before undoing something that looks odd."],
   ["Changelog", "eve-documentation/CHANGELOG.md", "What each build changed, newest first: the build, what was found and the test count. It is the history that survives losing the GitHub account."],
   ["Backlog", "eve-documentation/BACKLOG.md", "Work not yet started, most important first, with the substrate count that measures whether eve grows or thins. The queue is where work is ordered now; this is the older list it draws from."],
   ["Report Card", "eve-documentation/REPORTCARD.md", "Eve grading herself after each housekeeping: how she audited and cleaned herself, how efficient she is, what is wrong with her and what changes because of it."],
@@ -1645,6 +1652,69 @@ async function loadRules() {
     $("rulesStatus").textContent = `${path} from main`;
     markUpdated($("rulesStatus"));
   } catch (error) { $("rulesStatus").textContent = `${name} could not be read: ` + error.message; }
+}
+
+// Every decision as its latest row from get_decisions, newest first, filtered from its headings in the page since one read holds them all;
+// a row pressed expands below the table to what was decided, why, what would reopen it, its history and the queue item it settled.
+let decisionsRows = [], decisionOpen = "";
+const decisionsFilter = { kinds: [], subjects: [], statuses: [], since: "Any Time", search: "" };
+const DECISION_TIMES = { "Any Time": 0, "Last 7 Days": 7, "Last 30 Days": 30, "Last 90 Days": 90 };
+const decisionChoices = field => [...new Set(decisionsRows.map(row => row[field] || "None"))].sort();
+
+function shownDecisions() {
+  const days = DECISION_TIMES[decisionsFilter.since] || 0, after = days ? Date.now() - days * 86400000 : 0, search = decisionsFilter.search.toLowerCase();
+  const within = (chosen, value) => !chosen.length || chosen.includes(value || "None");
+  return decisionsRows.filter(row => within(decisionsFilter.kinds, row.kind) && within(decisionsFilter.subjects, row.subject) && within(decisionsFilter.statuses, row.status)
+    && (!after || Date.parse(row.savedAt) >= after)
+    && (!search || [row.decisionId, row.title, row.decided, row.why, row.reopensIf].some(text => (text || "").toLowerCase().includes(search))));
+}
+
+function drawDecisions() {
+  const rows = shownDecisions();
+  const multi = (title, field, key) => headerFilter({ title: title, multi: () => decisionChoices(field), value: () => decisionsFilter[key].join(", "), chosen: () => decisionsFilter[key], apply: value => { decisionsFilter[key] = value; drawDecisions(); } });
+  dataTable($("decisionsTable"), [
+    { field: "savedAt", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value),
+      headerComponent: headerFilter({ title: "Saved", choices: Object.keys(DECISION_TIMES), value: () => decisionsFilter.since === "Any Time" ? "" : decisionsFilter.since, apply: value => { decisionsFilter.since = value; drawDecisions(); } }) },
+    { field: "kind", width: 110, flex: 0, headerComponent: multi("Kind", "kind", "kinds") },
+    { field: "subject", width: 140, flex: 0, cellClass: "dim", headerComponent: multi("Subject", "subject", "subjects") },
+    { field: "status", width: 110, flex: 0, headerComponent: multi("Status", "status", "statuses") },
+    { field: "title", flex: 1, tooltipField: "title", headerComponent: headerFilter({ title: "Title", value: () => decisionsFilter.search, apply: value => { decisionsFilter.search = value; drawDecisions(); } }) }
+  ], rows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true }, rowSelection: { mode: "singleRow", checkboxes: false, enableClickSelection: true },
+    onRowClicked: event => showDecision(decisionOpen === event.data.decisionId ? null : event.data) });
+  const narrowed = rows.length !== decisionsRows.length;
+  $("decisionsStatus").textContent = decisionsRows.length ? `Decisions: ${narrowed ? `${rows.length.toLocaleString()} of ` : ""}${decisionsRows.length.toLocaleString()}` : "No decisions recorded";
+}
+
+async function showDecision(row) {
+  decisionOpen = row ? row.decisionId : "";
+  $("decisionHeading").textContent = row ? row.title || row.decisionId : "Press a decision to read it whole here, and again to collapse it.";
+  $("decisionFacts").textContent = row ? [row.kind, row.subject, row.status, row.replacedBy && "replaced by " + row.replacedBy, row.decisionId].filter(Boolean).join(" · ") : "";
+  $("decisionClose").disabled = !row;
+  if (!row) { $("decisionText").innerHTML = ""; return; }
+  const part = (label, text) => text ? `<div class="rule-heading level-3">${label}</div>` + markdownHtml(text) : "";
+  const settled = row.itemId ? `<div class="rule-heading level-3">Queue Item</div><div class="rule-text"><a href="#queue/todo" data-item="${escapeText(row.itemId)}">${escapeText(row.itemId)}</a></div>` : "";
+  const draw = history => {
+    $("decisionText").innerHTML = part("Decided", row.decided) + part("Why", row.why) + part("Reopens If", row.reopensIf) + settled
+      + `<div class="rule-heading level-3">History</div>` + history;
+    $("decisionText").querySelectorAll("[data-item]").forEach(link => link.onclick = () => { queueOpenAfterLoad = link.dataset.item; });
+  };
+  draw(`<div class="dim">Reading get_decisions</div>`);
+  try {
+    const history = ((await callTool("get_decisions", { decisionId: row.decisionId })).history || []).slice().reverse();
+    if (decisionOpen !== row.decisionId) return;
+    draw(history.map(each => `<div class="history-row"><span class="when">${escapeText(stamp(each.savedAt))}</span> ${escapeText([each.savedBy, each.status, each.replacedBy && "replaced by " + each.replacedBy].filter(Boolean).join(", "))}</div>`).join(""));
+  } catch (error) { if (decisionOpen === row.decisionId) draw(`<div class="dim">History could not be read: ${escapeText(error.message)}</div>`); }
+}
+
+async function loadDecisions() {
+  $("decisionsStatus").textContent = "Reading get_decisions";
+  try {
+    decisionsRows = ((await callTool("get_decisions", {})).decisions || []).slice().sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
+    drawDecisions();
+    const open = decisionsRows.find(row => row.decisionId === decisionOpen);
+    if (decisionOpen && !open) showDecision(null);
+    markUpdated($("decisionsStatus"));
+  } catch (error) { $("decisionsStatus").textContent = "get_decisions failed: " + error.message; }
 }
 
 // eveDiagram.drawio as committed on main, read from GitHub and drawn by the diagrams.net viewer, every page of it, so the diagram is never packaged.
@@ -4028,6 +4098,8 @@ $("logsCopy").onclick = () => copyLogs(false);
 $("diagramReload").onclick = () => loadDiagram();
 $("rulesReload").onclick = () => loadRules();
 $("activityRefresh").onclick = () => loadActivity();
+$("decisionsRefresh").onclick = () => loadDecisions();
+$("decisionClose").onclick = () => showDecision(null);
 $("documentationSearch").oninput = () => drawDocumentation();
 $("logsCopyErrors").onclick = () => copyLogs(true);
 $("logsNewer").onclick = () => { if (logsCursors.length) { logsCursors.pop(); loadLogs(); } };
