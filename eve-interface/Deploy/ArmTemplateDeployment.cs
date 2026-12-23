@@ -67,6 +67,84 @@ public static class ArmTemplateDeployment
         };
     }
 
+    // What KeepChangedModules leaves: the template to deploy, how many modules it holds of how many there were, and every module's digest to keep.
+    public sealed record ModulePlan(JsonObject Template, IReadOnlyList<string> Written, int Total, IReadOnlyList<string> Digests);
+
+    // Each nested deployment costs seconds of ARM's own time however small, so a template of many chained modules drops those whose digest was
+    // published last time, and a module that depended on a dropped one depends on what that one depended on, keeping the chain's order.
+    public static ModulePlan KeepChangedModules(string template, IReadOnlyDictionary<string, string> parameters, IReadOnlySet<string>? published)
+    {
+        var root = JsonNode.Parse(template)!.AsObject();
+        var modules = new List<(string Key, JsonObject Resource, List<string> DependsOn, string Digest)>();
+        var resources = root["resources"];
+        IEnumerable<(string Key, JsonObject Resource)> all = resources switch
+        {
+            JsonObject symbolic => symbolic.Select(pair => (pair.Key, pair.Value!.AsObject())).ToList(),
+            JsonArray array => array.Select(node => (node!["name"]!.GetValue<string>(), node!.AsObject())).ToList(),
+            _ => Array.Empty<(string, JsonObject)>()
+        };
+        foreach (var (key, resource) in all)
+        {
+            if (resource["type"]?.GetValue<string>() != "Microsoft.Resources/deployments")
+                continue;
+            string text = resource.ToJsonString();
+            var named = parameters.Where(pair => text.Contains($"parameters('{pair.Key}')", StringComparison.Ordinal)).OrderBy(pair => pair.Key, StringComparer.Ordinal);
+            string digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(
+                key + "\n" + text + "\n" + string.Join("\n", named.Select(pair => pair.Key + "=" + pair.Value)))))[..8].ToLowerInvariant();
+            var dependsOn = (resource["dependsOn"] as JsonArray)?.Select(node => node!.GetValue<string>()).ToList() ?? new List<string>();
+            modules.Add((key, resource, dependsOn, digest));
+        }
+
+        bool symbolicForm = resources is JsonObject;
+        // In the array form a module is named by an expression, and a dependency on it is resourceId over that same expression.
+        string Inner(string key) => key.StartsWith('[') && key.EndsWith(']') ? key[1..^1] : $"'{key}'";
+        string? Target(string dependency) => symbolicForm
+            ? modules.Any(module => module.Key == dependency) ? dependency : null
+            : modules.Select(module => module.Key).FirstOrDefault(key => dependency.Contains(Inner(key), StringComparison.Ordinal));
+        string Reference(string key) => symbolicForm ? key : $"[resourceId('Microsoft.Resources/deployments', {Inner(key)})]";
+
+        var dropped = published is null
+            ? new HashSet<string>()
+            : modules.Where(module => published.Contains(module.Digest)).Select(module => module.Key).ToHashSet();
+
+        HashSet<string> Expand(string key, HashSet<string> seen)
+        {
+            var through = new HashSet<string>();
+            if (!seen.Add(key))
+                return through;
+            foreach (string dependency in modules.First(module => module.Key == key).DependsOn)
+            {
+                string? target = Target(dependency);
+                if (target is null)
+                    continue;
+                if (dropped.Contains(target))
+                    through.UnionWith(Expand(target, seen));
+                else
+                    through.Add(target);
+            }
+            return through;
+        }
+
+        foreach (var module in modules.Where(module => !dropped.Contains(module.Key)))
+        {
+            if (!module.DependsOn.Select(Target).Any(target => target is not null && dropped.Contains(target)))
+                continue;
+            var kept = module.DependsOn.Where(dependency => Target(dependency) is null).ToList();
+            kept.AddRange(Expand(module.Key, new HashSet<string>()).Select(Reference));
+            module.Resource["dependsOn"] = new JsonArray(kept.Select(reference => (JsonNode?)JsonValue.Create(reference)).ToArray());
+        }
+
+        if (resources is JsonObject symbolicResources)
+            foreach (string key in dropped)
+                symbolicResources.Remove(key);
+        else if (resources is JsonArray arrayResources)
+            foreach (var module in modules.Where(module => dropped.Contains(module.Key)))
+                arrayResources.Remove(module.Resource);
+
+        return new ModulePlan(root, modules.Where(module => !dropped.Contains(module.Key)).Select(module => module.Key).ToList(), modules.Count,
+            modules.Select(module => module.Digest).ToList());
+    }
+
     // One stable name, so re-running replaces the same deployment record rather than adding one per run.
     public static Task DeployAsync(
         HttpClient http,

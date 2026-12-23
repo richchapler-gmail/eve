@@ -145,6 +145,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
             PublishesTools(context) + "\n" + functionAppHost + "\n" + clientId + "\n" + usersGroupId)))[..32].ToLowerInvariant();
 
+    // Each module's digest as last published, so a republish writes only the modules that changed.
+    public static string PublishedModulesName(DeployContext context) => $"{context.PermanentPrefix}-mcp-published-modules";
+
+    // The digests kept, or null when none are, so every module is written.
+    public static IReadOnlySet<string>? PublishedModules(string? value)
+        => string.IsNullOrWhiteSpace(value) ? null : value.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet(StringComparer.Ordinal);
+
     // Left out of TemplateParameters, so whether the server exists never moves the hash that says whether the tools changed.
     public const string McpServerExistsParameter = "mcpServerExists";
 
@@ -493,9 +500,19 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 serverExists = server.StatusCode == HttpStatusCode.OK;
             log.Detail(serverExists ? $"{McpServerName(context)} exists, so it is not written again and its tools stay standing" : $"{McpServerName(context)} does not exist yet, so it is created");
             var parameters = TemplateParameters(context, host, clientId, usersGroupId);
-            parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), parameters);
-            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            // A server just created has no tools, so every module is written; otherwise only those not as last published.
+            var publishedModules = serverExists ? PublishedModules(await ReadNamedValueAsync(http, context, PublishedModulesName(context), cancellationToken)) : null;
+            var plan = ArmTemplateDeployment.KeepChangedModules(ArmTemplateDeployment.ReadEmbedded(TemplateResource), parameters, publishedModules);
+            log.Detail(plan.Written.Count == plan.Total
+                ? $"all {plan.Total} modules are written"
+                : $"{plan.Written.Count} of {plan.Total} modules changed and are written, the rest are as last published");
+            if (plan.Written.Count > 0)
+            {
+                parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
+                var body = ArmTemplateDeployment.Body(plan.Template.ToJsonString(), parameters);
+                await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            }
+            await WriteNamedValueAsync(http, context, PublishedModulesName(context), string.Join(" ", plan.Digests), cancellationToken);
             await WriteNamedValueAsync(http, context, PublishedName(context), published, cancellationToken);
             await PublishPageAsync(http, context, log, cancellationToken);
 
