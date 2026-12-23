@@ -11,10 +11,6 @@ public sealed record SaidTurn(string TurnId, DateTimeOffset? Timestamp, string T
 {
     public bool CanBeEvidence => Answered != false;
 
-    // Each speaker's facts as embed_turn's model boiled them down; empty on a turn built before summaries.
-    public string PromptSummary { get; init; } = string.Empty;
-    public string ResponseSummary { get; init; } = string.Empty;
-
     // The person's name as the turn recorded it, so a packed memory says who said it; empty on a turn recorded without one.
     public string UserName { get; init; } = string.Empty;
 }
@@ -201,8 +197,6 @@ public static class RankTurns
                 ["Timestamp"] = turn.TimestampText,
                 ["Prompt"] = turn.Prompt,
                 ["Response"] = turn.Response,
-                ["PromptSummary"] = turn.PromptSummary,
-                ["ResponseSummary"] = turn.ResponseSummary,
                 ["Precedes"] = precedes,
                 ["Hop"] = hop,
                 ["PackOrder"] = packOrder,

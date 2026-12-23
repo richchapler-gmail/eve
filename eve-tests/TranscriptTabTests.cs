@@ -17,15 +17,15 @@ public sealed class TranscriptTabTests
         Assert.Contains("Role == 'Exchange'", query, StringComparison.Ordinal);
     }
 
-    // Each vectorized text's cell shows its first numbers once made, pending until then, and a summary the model found nothing in reads no meaningful chunks.
+    // Each vectorized text's cell shows its first numbers once made and pending until then.
     [Theory]
-    [InlineData(3072L, null, "-0.0422 | -0.0076 …", "pending")] // the Prompt made, nothing summarized yet
-    [InlineData(3072L, 3072L, "-0.0422 | -0.0076 …", "no meaningful chunks")] // summarizing ran and found nothing in the Prompt
-    public void EachVectorCellShowsItsFirstNumbersOrWhyItHasNone(long? prompt, long? responseSummary, string promptCell, string promptSummaryCell)
+    [InlineData(3072L, "-0.0422 | -0.0076 …")] // the Prompt's vector made
+    [InlineData(null, "pending")] // the Prompt not yet embedded
+    public void EachVectorCellShowsItsFirstNumbersOrWhyItHasNone(long? prompt, string promptCell)
     {
-        var vectors = new maas.Data.TranscriptVectors(prompt, 3072, null, responseSummary) { PromptStart = "-0.0422 | -0.0076", ResponseSummaryStart = "0.1 | 0.2" };
+        var vectors = new maas.Data.TranscriptVectors(prompt, 3072) { PromptStart = "-0.0422 | -0.0076" };
 
-        Assert.Equal((promptCell, promptSummaryCell), (vectors.PromptCell, vectors.PromptSummaryCell));
+        Assert.Equal(promptCell, vectors.PromptCell);
     }
 
     // An empty Packed Prompt and its missing scores each say why, so a failed enrich_prompt is read on the page rather than guessed.
@@ -42,13 +42,14 @@ public sealed class TranscriptTabTests
     public void ASummaryReadsOnOneLineSetApartByPipes()
         => Assert.Equal("Rex is a bloodhound. | Max is a husky.", maas.Data.TranscriptLanes.OneLine("Rex is a bloodhound.\n\nMax is a husky.\n"));
 
-    // The page reads each speaker's summary and the length of all four vectors, so a turn shows them without a second query.
+    // The page reads the length of both vectors, so a turn shows them without a second query, and names no column Transcripts no longer has.
     [Fact]
-    public void PageQueryCarriesSummariesAndVectorLengths()
+    public void PageQueryCarriesVectorLengthsAndNoRetiredColumn()
     {
         string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 50);
-        foreach (string column in new[] { "PromptSummary", "ResponseSummary", "array_length(PromptEmbedding)", "array_length(ResponseSummaryEmbedding)" })
+        foreach (string column in new[] { "array_length(PromptEmbedding)", "array_length(ResponseEmbedding)" })
             Assert.Contains(column, query);
+        Assert.DoesNotContain(maas.Deploy.DataExplorerSchemaScript.ColumnDrops, drop => query.Contains(drop.Column, StringComparison.Ordinal));
     }
 
     // A blank search is the same query as no search, so clearing the box returns the recent turns.

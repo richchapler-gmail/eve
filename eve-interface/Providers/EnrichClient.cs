@@ -355,8 +355,6 @@ public sealed class EnrichClient
                 Weight = ReadOptionalDouble(term, "weight"),
             }),
             WordSum = ReadOptionalDouble(turn, "wordSum"),
-            PromptSummary = GetString(turn, "promptSummary") ?? string.Empty,
-            ResponseSummary = GetString(turn, "responseSummary") ?? string.Empty,
             Hits = ReadOptionalDouble(turn, "hits") is double hits ? (int)hits : null,
             SentenceSimilarity = ReadOptionalDouble(turn, "sentenceSimilarity"),
             Coverage = ReadOptionalDouble(turn, "coverage"),
@@ -525,10 +523,6 @@ public sealed record PackedTurn(
     public double? SentenceSimilarity { get; init; }
     public double? Coverage { get; init; }
     public double? WordSum { get; init; }
-
-    // Each speaker's facts as embed_turn's model boiled them down; empty on a turn built before summaries.
-    public string PromptSummary { get; init; } = string.Empty;
-    public string ResponseSummary { get; init; } = string.Empty;
 
     // What a collapsed card shows: the first line of what was said, so five packed turns take five lines.
     public string FirstLine

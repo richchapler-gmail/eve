@@ -18,9 +18,9 @@ public static class TranscribeTurn
     // What a record holds, written out so a change to it cannot be silent; every name is a column or a dynamic path something reads.
     public static readonly string RecordShape = string.Join("\n", new[]
     {
-        "Transcripts row v13",
-        "columns: TranscriptId Timestamp ConversationId ExchangeId Role Prompt PromptEmbedding PackedPrompt Response ResponseEmbedding PackerVersion Payload UserId PreviousTurnId Answered PromptSummary PromptSummaryEmbedding ResponseSummary ResponseSummaryEmbedding",
-        "embedded: by embed_turn off the hub, the prompt, the response and each speaker's summary, before the row is sent",
+        "Transcripts row v14",
+        "columns: TranscriptId Timestamp ConversationId ExchangeId Role Prompt PromptEmbedding PackedPrompt Response ResponseEmbedding PackerVersion Payload UserId PreviousTurnId Answered",
+        "embedded: by embed_turn off the hub, the prompt and the response, before the row is sent",
         "payload: UserId UserDisplayName Source AppVersion TranscribedBy Channel Model Provider InterpretedBy Memory Analyze Interpretation Recall FoundryHost FoundryProject ConnectionId ArmMs StopReason ConfigRow Delivery Timings Test Thread ThreadTurns Pasted",
         "delivery: Delivered Characters Voice SynthesisMs AudioMs Detail",
         "timings: PromptToAnswerMs Spans[Stage Step StartMs Ms], with Transcribe's own embed span added here, StartMs null because it runs after the turn's clock stops",
@@ -29,7 +29,7 @@ public static class TranscribeTurn
     });
 
     // Regenerate by calling Fingerprint(), never by editing it to match, because every recorded row is read by these names.
-    public const string RecordShapeSha256 = "b08ec64d2c646ea070e02f3b56cb93b0b74e629b720b77b0376a6e34b92cde18";
+    public const string RecordShapeSha256 = "c8b68f714cc082e07a597daf5fca0aee48807d80862f6c4762ff1fae3d6882d1";
 
     // What the transport stamps on every row so Azure Data Explorer routes transcripts apart from logs.
     public const string RecordKindField = "RecordKind";
@@ -207,11 +207,6 @@ public static class TranscribeTurn
             ["PreviousTurnId"] = Text(turn, "PreviousTurnId"),
             // eve-documentation/DECISIONS.md#decision-a-turn-eve-could-not-answer-is-not-recalled
             ["Answered"] = turn["Answered"] is null || Flag(turn, "Answered"),
-            // Each speaker's facts and their vectors, filled by embed_turn as it embeds the words; empty until then.
-            ["PromptSummary"] = string.Empty,
-            ["PromptSummaryEmbedding"] = null,
-            ["ResponseSummary"] = string.Empty,
-            ["ResponseSummaryEmbedding"] = null,
             [RecordKindField] = TranscriptKind,
         };
     }

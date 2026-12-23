@@ -45,17 +45,10 @@ public static class TranscriptPageQuery
     PromptToAnswerMs = max(tolong(Payload.Timings.PromptToAnswerMs)),
     TimingSpans = max(iif(Role == '{TranscriptRoles.Exchange}', tostring(Payload.Timings.Spans), '')),
     BeforeTheClock = max(iif(Role == '{TranscriptRoles.Exchange}', tostring(Payload.Timings.Before), '')),
-    PromptSummary = max(coalesce(PromptSummary, '')),
-    ResponseSummary = max(coalesce(ResponseSummary, '')),
     PromptVector = max(array_length(PromptEmbedding)),
     ResponseVector = max(array_length(ResponseEmbedding)),
-    PromptSummaryVector = max(array_length(PromptSummaryEmbedding)),
-    ResponseSummaryVector = max(array_length(ResponseSummaryEmbedding)),
     PromptVectorStart = max({VectorStart("PromptEmbedding")}),
-    ResponseVectorStart = max({VectorStart("ResponseEmbedding")}),
-    PromptSummaryVectorStart = max({VectorStart("PromptSummaryEmbedding")}),
-    ResponseSummaryVectorStart = max({VectorStart("ResponseSummaryEmbedding")}),
-    SummarizedAt = min(iif(array_length(PromptSummaryEmbedding) > 0 or array_length(ResponseSummaryEmbedding) > 0, ingestion_time(), datetime(null)))
+    ResponseVectorStart = max({VectorStart("ResponseEmbedding")})
     by ExchangeId{filter}{channelFilter}
 | order by Timestamp desc, ExchangeId asc
 | serialize RowNumber = row_number()
@@ -66,7 +59,7 @@ TranscriptPage
 | extend PackedPrompt = iif(isempty(PackedPrompt), coalesce(SavedPackedPrompt, ''), PackedPrompt)
 | extend PackedPromptChars = strlen(PackedPrompt)
 | lookup kind=leftouter ({PageChunks}) on TurnId
-| extend SummarizedAt = coalesce(SummarizedAt, ChunkedAt)
+| extend SummarizedAt = ChunkedAt
 | lookup kind=leftouter ({PageEntities}) on TurnId
 | lookup kind=leftouter ({PageTiers}) on TurnId
 | lookup kind=leftouter ({EveTables.Costs}
@@ -76,8 +69,7 @@ TranscriptPage
 | order by RowNumber asc
 | project Timestamp, ConversationId, ExchangeId, TurnId, Prompt, Pasted, PackedPrompt, Response, PackerVersion, PackedPromptChars, UserDisplayName, UserId, PromptInterpretationKey, Model, Confidence, Channel, Analyze,
     AppVersion, Source, PromptToAnswerMs, TimingSpans, BeforeTheClock, InputTokens, CacheReadTokens, OutputTokens,
-    PromptSummary, ResponseSummary, PromptVector, ResponseVector, PromptSummaryVector, ResponseSummaryVector,
-    PromptVectorStart, ResponseVectorStart, PromptSummaryVectorStart, ResponseSummaryVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary, PackedPromptAt,
+    PromptVector, ResponseVector, PromptVectorStart, ResponseVectorStart, SummarizedAt, PromptChunks, ResponseChunks, TurnSummary, PackedPromptAt,
     PromptEntities, ResponseEntities, PromptTiers, ResponseTiers";
     }
 
