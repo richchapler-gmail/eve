@@ -630,16 +630,16 @@ public sealed class MemoryOriginTests
     {
         var detail = new GraphNodeDetail("moose",
         [
-            new GraphNodeDetailRow("TurnId", "turn-1"),
+            new GraphNodeDetailRow("TranscriptId", "turn-1"),
             new GraphNodeDetailRow("Prompt", "My dog's name is Rex."),
-            new GraphNodeDetailRow("TurnId", "turn-9"),
+            new GraphNodeDetailRow("TranscriptId", "turn-9"),
             new GraphNodeDetailRow("Prompt", "Rex again")
         ]);
 
         var shown = MemoryOriginReader.WithOrigins(detail, [TestTurn]);
 
         Assert.Equal(
-            new[] { "TurnId: turn-1", "Origin: from evaluation tc-dog-name-session-break v1 trial tr-1a2b step 1, said by eve", "Prompt: My dog's name is Rex.", "TurnId: turn-9", "Prompt: Rex again" },
+            new[] { "TranscriptId: turn-1", "Origin: from evaluation tc-dog-name-session-break v1 trial tr-1a2b step 1, said by eve", "Prompt: My dog's name is Rex.", "TranscriptId: turn-9", "Prompt: Rex again" },
             shown.Rows.Select(row => $"{row.Label}: {row.Text}").ToArray());
     }
 }
