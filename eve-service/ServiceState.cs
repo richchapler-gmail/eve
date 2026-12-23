@@ -14,6 +14,9 @@ public static class ServiceState
 
     public const string NothingNewer = "nothing newer";
     public const string Installing = ", installing";
+    // A newer main whose build and test or deploy has not passed is named but not taken.
+    public const string WaitingForChecks = ", waiting on checks";
+    public const string FailedChecks = ", checks failed";
 
     public static void SetBuilds(string installed, string available)
     {
