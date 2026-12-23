@@ -252,6 +252,11 @@ public static class Program
         services.AddSingleton(provider => new QueueItems(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: ModelWithUsageThrough(provider, QueueAsks.Model, QueueAsks.MaxTokens, QueueAsks.Caller)));
         services.AddSingleton(provider => new TriageErrors(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        // add_user calls Microsoft Graph as the app's own identity; WEBSITE_SITE_NAME, set by Azure, names the instance's Eve Users.
+        services.AddSingleton(new AddUser(
+            async token => (await credential.GetTokenAsync(new TokenRequestContext(["https://graph.microsoft.com/.default"]), token).ConfigureAwait(false)).Token,
+            http,
+            Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME")));
         services.AddSingleton(provider => new Journal(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ExcludedWords(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Metadata(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));

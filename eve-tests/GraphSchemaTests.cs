@@ -1528,6 +1528,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void TriageErrorsIsOfferedUnderItsFunctionsName()
         => Assert.Contains(ErrorTriage.FunctionName, DeployApiManagementMcpServer.QueueToolNames);
 
+    // add_user is offered on MCP under its function's name, so the Users page and a chat make the same call.
+    [Fact]
+    public void AddUserIsOfferedUnderItsFunctionsName()
+        => Assert.Contains(AddUser.FunctionName, DeployApiManagementMcpServer.ToolNames);
+
     // The three benchmark tools are offered on MCP beside the rest, each under the name of the function behind it.
     [Fact]
     public void TheBenchmarkToolsAreOfferedUnderTheirFunctionsNames()
