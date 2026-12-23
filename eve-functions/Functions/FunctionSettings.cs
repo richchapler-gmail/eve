@@ -44,9 +44,12 @@ public sealed record FunctionSettings(
     public string? SummarizeModel { get; init; }
     public string? RestateModel { get; init; }
 
+    // Restate, Re-Chunk, Distill Chunks and the queue manager all run on this, so summaryFamilies' restate moves every one of them.
+    public string RestateModelInForce => RestateModel ?? maas.Data.TurnSummary.RestateModel;
+
     public string SummaryModelFor(string? instruction)
         => maas.Data.TurnSummary.IsRestate(instruction)
-            ? RestateModel ?? maas.Data.TurnSummary.RestateModel
+            ? RestateModelInForce
             : SummarizeModel ?? maas.Data.TurnSummary.SummarizeModel;
 
     // embed_text's model route on the Foundry account, which the app calls as its own identity.

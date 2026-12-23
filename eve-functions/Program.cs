@@ -250,7 +250,7 @@ public static class Program
         static InvalidOperationException Refusal(string message, int status)
             => KustoRetry.IsTransient((System.Net.HttpStatusCode)status) ? new DataExplorerUnavailableException(message) : new InvalidOperationException(message);
         services.AddSingleton(provider => new QueueItems(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
-            ask: ModelWithUsageThrough(provider, QueueAsks.Model, QueueAsks.MaxTokens, QueueAsks.Caller)));
+            ask: ModelWithUsageThrough(provider, settings.RestateModelInForce, QueueAsks.MaxTokens, QueueAsks.Caller), askModel: settings.RestateModelInForce));
         services.AddSingleton(provider => new TriageErrors(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         // add_user calls Microsoft Graph as the app's own identity; WEBSITE_SITE_NAME, set by Azure, names the instance's Eve Users.
         services.AddSingleton(new AddUser(
@@ -272,10 +272,11 @@ public static class Program
         };
         services.AddSingleton(provider => new OperationalTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
-            distill: ModelThrough(provider, ChunkDistilling.Model, ChunkDistilling.MaxTokens, ChunkDistilling.Caller),
+            distill: ModelThrough(provider, settings.RestateModelInForce, ChunkDistilling.MaxTokens, ChunkDistilling.Caller),
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync,
-            rechunk: ModelThrough(provider, ChunkRechunking.Model, ChunkRechunking.MaxTokens, ChunkRechunking.Caller),
-            compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token)));
+            rechunk: ModelThrough(provider, settings.RestateModelInForce, ChunkRechunking.MaxTokens, ChunkRechunking.Caller),
+            compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
+            restateModel: settings.RestateModelInForce));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.

@@ -161,7 +161,7 @@ public static class ChunkDistilling
     // A Gold row beside the Silver facts it cites, so distill_chunks lists what each fact was made from and never a neighbour sharing one Bronze chunk.
     public sealed record Distilled(GoldRow Row, IReadOnlyList<Statement> Silver);
 
-    public static IReadOnlyList<Distilled> Distill(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled)
+    public static IReadOnlyList<Distilled> Distill(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled, string model = Model)
     {
         var rows = new List<Distilled>();
         foreach (var distillate in distillates)
@@ -173,7 +173,7 @@ public static class ChunkDistilling
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
             rows.Add(new Distilled(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),
                 behind.Max(statement => statement.Created), behind.SelectMany(statement => statement.TranscriptIds).Distinct(StringComparer.Ordinal).ToList(),
-                bronze, Model, distilled), behind.Where(statement => statement.SilverId.Length > 0).Distinct().ToList()));
+                bronze, model, distilled), behind.Where(statement => statement.SilverId.Length > 0).Distinct().ToList()));
         }
         return rows;
     }
