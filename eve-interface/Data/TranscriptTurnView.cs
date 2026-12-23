@@ -18,9 +18,10 @@ public static class TranscriptTurnView
     {
         ArgumentNullException.ThrowIfNull(exchange);
         var vectors = exchange.Vectors;
-        bool summarized = exchange.PromptSummary.Length > 0 || exchange.ResponseSummary.Length > 0 || vectors.Summarized;
+        bool summarized = exchange.PromptSummary.Length > 0 || exchange.ResponseSummary.Length > 0 || vectors.Summarized
+            || exchange.PromptChunks.Count > 0 || exchange.ResponseChunks.Count > 0;
         bool summarizing = !summarized && now - exchange.Timestamp < TranscriptExchange.StillSummarizing;
-        string summarizingText = usual is { } typical ? $"Summarizing: usually {Math.Max(1, (int)Math.Round(typical.TotalSeconds))}s" : "Summarizing";
+        string summarizingText = usual is { } typical ? $"Chunking: usually {Math.Max(1, (int)Math.Round(typical.TotalSeconds))}s" : "Chunking";
         string missing = summarized ? TranscriptVectors.NoFacts : summarizing ? summarizingText : TranscriptVectors.Pending;
 
         bool hasPacked = exchange.PackedPrompt.Length > 0;
