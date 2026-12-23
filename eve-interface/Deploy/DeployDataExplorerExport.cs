@@ -27,7 +27,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
     // What a person or eve wrote and a purge keeps, the tables a loss would cost most.
     public static IReadOnlyList<string> ExportedTables { get; } =
         [EveTables.QueueItems, EveTables.Journal, EveTables.Decisions, EveTables.Transcripts, EveTables.Evaluations, EveTables.Runs, EveTables.Instructions,
-         EveTables.AssistantNames, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.Rates, EveTables.Thumbs];
+         EveTables.AssistantNames, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.Rates, EveTables.Thumbs, EveTables.Photos];
 
     private const string StorageApiVersion = "2023-05-01";
 
