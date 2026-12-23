@@ -653,6 +653,28 @@ public sealed class ServiceTests
         Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(maas.Deploy.DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"), context));
     }
 
+    // A token made to last is refused right after its signature is checked and before anything is called, while the one Hearth's service signs,
+    // with time to spare for its clock, always passes.
+    [Fact]
+    public void TheDeviceDoorRefusesATokenMadeToLast()
+    {
+        var context = DeployContexts.Create();
+        string policy = maas.Deploy.HearthDevice.Policy(context, "00000000-0000-0000-0000-000000000001");
+        var inbound = System.Xml.Linq.XDocument.Parse(policy).Descendants("inbound").Single().Elements().ToList();
+        int check = inbound.FindIndex(element => element.Name == "validate-jwt");
+        var limit = inbound[check + 1];
+
+        Assert.Equal("choose", limit.Name.LocalName);
+        Assert.Contains($"\"{inbound[check].Attribute("output-token-variable-name")!.Value}\"", limit.Element("when")!.Attribute("condition")!.Value, StringComparison.Ordinal);
+        Assert.Equal("401", limit.Descendants("set-status").Single().Attribute("code")!.Value);
+        Assert.True(DeviceKey.TokenLifetime + TimeSpan.FromMinutes(5) <= maas.Deploy.HearthDevice.LongestTokenLeft);
+
+        // A door published before the limit reads as out of date, so a deploy puts it in place.
+        limit.Remove();
+        inbound[check].Attribute("output-token-variable-name")!.Remove();
+        Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(inbound[check].Document!.ToString(), context));
+    }
+
     // Eve waits thirty seconds for an answer, so Hearth asks every five; a door that refuses its key is asked rarely, since only a deploy changes that.
     [Theory]
     [InlineData(200, true, 0.0, "work done, so more may wait")]

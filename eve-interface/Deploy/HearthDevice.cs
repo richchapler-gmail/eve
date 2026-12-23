@@ -67,14 +67,27 @@ public static class HearthDevice
     public static string Base64Url(byte[] bytes)
         => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    // Admits only a token signed by the trusted key for this door, unexpired, then calls the function app as the gateway; whatever person,
+    // The longest a token may still have to run at the door, twice what Hearth's service signs one for, so one made to last for years by someone who
+    // once ran code on Hearth is refused.
+    public static readonly TimeSpan LongestTokenLeft = TimeSpan.FromMinutes(10);
+
+    private const string TokenVariable = "deviceToken";
+
+    // Measured from now rather than from the token's own nbf, which whoever signs it writes; a token with no expiry is refused too, since a
+    // comparison with null is false.
+    private static string TokenLifetimeCheck()
+        => $"<choose><when condition=\"@(!(((Jwt)context.Variables[&quot;{TokenVariable}&quot;]).ExpirationTime &lt;= DateTime.UtcNow.AddMinutes({(int)LongestTokenLeft.TotalMinutes})))\">"
+            + "<return-response><set-status code=\"401\" reason=\"Unauthorized\" /></return-response></when></choose>";
+
+    // Admits only a token signed by the trusted key for this door, unexpired and soon to expire, then calls the function app as the gateway; whatever person,
     // channel or admin the caller claims is taken away, so the door can name no one and reach no person's memory.
     public static string Policy(DeployContext context, string clientId)
         => "<policies><inbound><base />"
-            + "<validate-jwt header-name=\"Authorization\" failed-validation-httpcode=\"401\" failed-validation-error-message=\"Unauthorized\" require-expiration-time=\"true\" require-scheme=\"Bearer\">"
+            + $"<validate-jwt header-name=\"Authorization\" failed-validation-httpcode=\"401\" failed-validation-error-message=\"Unauthorized\" require-expiration-time=\"true\" require-scheme=\"Bearer\" output-token-variable-name=\"{TokenVariable}\">"
             + $"<issuer-signing-keys><key n=\"{{{{{KeyNamedValueName(context)}}}}}\" e=\"AQAB\" /></issuer-signing-keys>"
             + $"<audiences><audience>{RouteUrl(context)}</audience></audiences>"
             + "</validate-jwt>"
+            + TokenLifetimeCheck()
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserNameHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.AdminHeader}\" exists-action=\"delete\" />"
@@ -82,10 +95,11 @@ public static class HearthDevice
             + $"<{DeployApiManagementMcpServer.IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
             + "</inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
 
-    // The door's policy must check the device's token against the trusted key and call as the gateway, or anyone reaching the address takes work.
+    // The door's policy must check the device's token against the trusted key, limit how long it has left, and call as the gateway, or anyone reaching the address takes work.
     public static bool PolicyRequiresDeviceKey(string? policyBody, DeployContext context)
         => policyBody is not null && policyBody.Contains("validate-jwt", StringComparison.Ordinal)
             && policyBody.Contains(KeyNamedValueName(context), StringComparison.Ordinal)
+            && policyBody.Contains(TokenVariable, StringComparison.Ordinal)
             && policyBody.Contains(DeployApiManagementMcpServer.IdentityPolicy, StringComparison.Ordinal);
 
     private static string NamedValueUri(DeployContext context)
