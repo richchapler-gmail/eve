@@ -174,9 +174,26 @@ public sealed class DeployDataExplorerExport : IDeployStep
             .Select(row => new ExportRun(row.Text("Name") ?? "", row.Text("LastRunResult"), row.Time("LastRunTime"), row.Flag("IsDisabled")))
             .ToList();
 
+    // What a never-run export's table holds: its row count and its oldest row's ingestion, the clock a first run is waited on by.
+    public sealed record TableHolding(long Rows, DateTimeOffset? Oldest);
+
+    public static readonly TimeSpan StaleAfter = TimeSpan.FromHours(2);
+
+    // The cluster reports an export that has never run as the year 1.
+    public static bool HasNeverRun(ExportRun run) => run.LastRunTime is null || run.LastRunTime.Value.Year == 1;
+
+    public static string HoldingQuery(string table) => $"{table} | summarize Rows = count(), Oldest = min(ingestion_time())";
+
+    public static TableHolding ReadHolding(string queryResponse)
+    {
+        var row = KustoTable.Read(queryResponse).First();
+        return new TableHolding(long.Parse(row.Raw("Rows")), row.Time("Oldest"));
+    }
+
     // Set up is not the same as running: each kept table's export is judged by its last run, and one that has not run for two intervals is as
-    // failed as one that says so, while one never run, which the cluster reports as the year 1 until its table holds a row, is only waiting.
-    public static (string Line, IReadOnlyList<string> Failing) DescribeExportRuns(IReadOnlyList<ExportRun> runs, DateTimeOffset now)
+    // failed as one that says so; one never run only waits while its table is empty or its oldest row is younger than those two intervals.
+    public static (string Line, IReadOnlyList<string> Failing) DescribeExportRuns(IReadOnlyList<ExportRun> runs, DateTimeOffset now,
+        IReadOnlyDictionary<string, TableHolding>? holdings = null)
     {
         var failing = new List<string>();
         var waiting = new List<string>();
@@ -185,9 +202,14 @@ public sealed class DeployDataExplorerExport : IDeployStep
             var run = runs.FirstOrDefault(candidate => candidate.Name == ExternalTableName(table));
             if (run is null || run.IsDisabled || string.Equals(run.LastRunResult, "Failed", StringComparison.OrdinalIgnoreCase))
                 failing.Add(table);
-            else if (run.LastRunTime is null || run.LastRunTime.Value.Year == 1)
-                waiting.Add(table);
-            else if (now - run.LastRunTime.Value > TimeSpan.FromHours(2))
+            else if (HasNeverRun(run))
+            {
+                if (holdings is not null && holdings.TryGetValue(table, out var holding) && holding.Rows > 0 && holding.Oldest is { } oldest && now - oldest > StaleAfter)
+                    failing.Add(table);
+                else
+                    waiting.Add(table);
+            }
+            else if (now - run.LastRunTime!.Value > StaleAfter)
                 failing.Add(table);
         }
 
@@ -206,10 +228,12 @@ public sealed class DeployDataExplorerExport : IDeployStep
 
     public const int FailureDetailLength = 300;
 
-    public static string DescribeFailure(string table, ExportRun? run, string? failuresResponse)
+    public static string DescribeFailure(string table, ExportRun? run, string? failuresResponse, TableHolding? holding = null)
     {
         if (run is null)
             return $"{table}: no export";
+        if (HasNeverRun(run) && holding is { Rows: > 0, Oldest: { } oldest } && !run.IsDisabled && !string.Equals(run.LastRunResult, "Failed", StringComparison.OrdinalIgnoreCase))
+            return $"{table}: never run, table holds {holding.Rows} rows since {oldest.UtcDateTime:HH:mm}Z";
         string at = run.LastRunTime is { } time ? $" at {time.UtcDateTime:yyyy-MM-dd HH:mm}Z" : "";
         var parts = new List<string> { $"last run {run.LastRunResult ?? "none"}{at}" };
         if (run.IsDisabled)
@@ -242,7 +266,23 @@ public sealed class DeployDataExplorerExport : IDeployStep
         try
         {
             var runs = ReadExportRuns(await kusto.ShowAsync(".show continuous-exports | project Name, LastRunResult, LastRunTime, IsDisabled", cancellationToken));
-            var (line, failing) = DescribeExportRuns(runs, DateTimeOffset.UtcNow);
+            var holdings = new Dictionary<string, TableHolding>();
+            foreach (string table in ExportedTables)
+            {
+                var run = runs.FirstOrDefault(candidate => candidate.Name == ExternalTableName(table));
+                if (run is null || !HasNeverRun(run))
+                    continue;
+                try
+                {
+                    holdings[table] = ReadHolding(await kusto.QueryAsync(HoldingQuery(table), cancellationToken));
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException)
+                {
+                    log.Detail($"{table}'s rows could not be read, so its export is left waiting: {exception.Message}");
+                }
+            }
+
+            var (line, failing) = DescribeExportRuns(runs, DateTimeOffset.UtcNow, holdings);
             parts.Add(line);
             if (failing.Count > 0)
             {
@@ -251,7 +291,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
                 {
                     var run = runs.FirstOrDefault(candidate => candidate.Name == ExternalTableName(table));
                     string? failures = run is null ? null : await kusto.TryShowAsync(FailuresCommand(table), cancellationToken);
-                    reasons.Add(DescribeFailure(table, run, failures));
+                    reasons.Add(DescribeFailure(table, run, failures, holdings.GetValueOrDefault(table)));
                 }
                 log.Error($"The backup is not running clean: {line} | {string.Join(" | ", reasons)}");
             }
