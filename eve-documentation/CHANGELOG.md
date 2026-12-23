@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-23 · Build 1.2026.1223.547 · A deploy no longer fails when a gateway answers instead of Azure
+
+The nightly pipeline's row failed on main's deploy at 11:36Z with "'<' is an invalid start of a value": while ARM ran evedf-pipeline-nightly, one read of its state came back as an HTML page from something in between, and ArmTemplateDeployment's poll parsed it as JSON. A JsonException is not a connection failure, so the row was not tried again; the next deploy at 11:42Z deployed the same pipeline cleanly. The poll now reads a reply that is not ARM's JSON (ArmTemplateDeployment.IsStateReply, new) as a lost read and reads again until its timeout, as it already did for a dropped connection, then says how long it waited and what the last read returned. Queue items q-55bf0b4f60 and q-9bf3c2c7ba. Deploy All publishes nothing new; eve-deploy runs the change on its next deploy. Not compiled here (no .NET). Tests: three cases more.
+Substrate: Azure, Data Explorer unchanged; code about 20 lines more; tests three cases more.
+
 ### 2026-12-23 · Build 1.2026.1223.535 · The side bar and the header stay dark blue in Light
 
 "the left hand navigation and header bar should be dark blue regardless of dark / light": Light turned the Background role and the inks on it pale along with the pages. Background now stays dark blue, and the header, the side bar and the foot hold their own inks, so Light changes the pages alone. Deploy All publishes the web page. Checked: the page drawn in Chrome in Light and in Dark; not compiled here (no .NET). Tests unchanged in count, one restated.
