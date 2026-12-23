@@ -591,5 +591,91 @@ public sealed class ServiceTests
     [InlineData(null, false, "no id at all")]
     public void HearthAnswersOnlyARequestsOwnId(string? id, bool accepted, string equivalenceClass)
         => Assert.True(maas.Data.HearthWork.IsRequestId(id) == accepted, equivalenceClass);
-}
 
+    // The door Hearth's service works out from the web interface's address is the one the deploy makes and names as every token's audience.
+    [Fact]
+    public void HearthCallsTheDoorTheDeployMakes()
+    {
+        var context = DeployContexts.Create();
+        Assert.Equal(maas.Deploy.HearthDevice.RouteUrl(context), maas.Data.HearthWork.DeviceRouteFromWebInterface(maas.Deploy.WebInterface.Url(context)));
+    }
+
+    // A device given no usable address calls out nowhere, rather than to a guess.
+    [Theory]
+    [InlineData("http://gateway.example/eve/", "an address not encrypted, which Hearth never calls")]
+    [InlineData("https://gateway.example/", "no instance's path")]
+    [InlineData("https://gateway.example/eve/page/", "a path deeper than an instance's")]
+    [InlineData("", "nothing given")]
+    [InlineData(null, "no web interface named")]
+    public void HearthCallsNoDoorItCannotWorkOut(string? webInterface, string equivalenceClass)
+        => Assert.True(maas.Data.HearthWork.DeviceRouteFromWebInterface(webInterface) is null, equivalenceClass);
+
+    // The key the door trusts is read from the row Hearth's service sends, and a token Hearth signs checks against it, as the gateway checks it.
+    [Fact]
+    public void ATokenHearthSignsChecksAgainstTheKeyReadFromItsRow()
+    {
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        byte[] certificate = DeviceKey.PublicCertificate(key, "test-device", now);
+        string modulus = maas.Deploy.HearthDevice.ModulusFromMessage(MakeDeviceKey.Message(certificate))!;
+        string[] parts = DeviceKey.Token(key, certificate, "https://gateway.example/eve-device", now, "nonce-1").Split('.');
+
+        using var trusted = System.Security.Cryptography.RSA.Create(new System.Security.Cryptography.RSAParameters { Modulus = DeviceKey.Decode(modulus), Exponent = DeviceKey.Decode("AQAB") });
+        Assert.True(trusted.VerifyData(System.Text.Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"), DeviceKey.Decode(parts[2]),
+            System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1));
+        Assert.NotEqual(modulus, maas.Deploy.HearthDevice.UnmatchableModulus());
+    }
+
+    // A damaged or missing row never becomes the trusted key, so the door keeps what it held.
+    [Theory]
+    [InlineData("Device key: thumbprint AB, held by the TPM, certificate not-base64!", "a damaged certificate")]
+    [InlineData("Device key: thumbprint AB, held by the TPM", "no certificate at all")]
+    [InlineData("Device locks: disk encrypted", "another of the service's rows")]
+    [InlineData(null, "no row, as before Hearth has sent one")]
+    public void NoKeyIsTrustedFromARowThatHoldsNone(string? message, string equivalenceClass)
+        => Assert.True(maas.Deploy.HearthDevice.ModulusFromMessage(message) is null, equivalenceClass);
+
+    // The door checks the device's token against the trusted key and takes away any person, channel or admin a caller claims, so it reaches no memory.
+    [Fact]
+    public void TheDeviceDoorAdmitsOnlyHearthsKeyAndNamesNoOne()
+    {
+        var context = DeployContexts.Create();
+        string policy = maas.Deploy.HearthDevice.Policy(context, "00000000-0000-0000-0000-000000000001");
+        var document = System.Xml.Linq.XDocument.Parse(policy);
+        var check = document.Descendants("validate-jwt").Single();
+        Assert.Equal($"{{{{{maas.Deploy.HearthDevice.KeyNamedValueName(context)}}}}}", check.Descendants("key").Single().Attribute("n")!.Value);
+        Assert.Equal(maas.Deploy.HearthDevice.RouteUrl(context), check.Descendants("audience").Single().Value);
+        foreach (string claimed in new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Providers.TranscribeClient.ChannelHeader })
+            Assert.Equal("delete", document.Descendants("set-header").Single(header => header.Attribute("name")!.Value == claimed).Attribute("exists-action")!.Value);
+        Assert.True(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(policy, context));
+        Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(maas.Deploy.DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"), context));
+    }
+
+    // Eve waits thirty seconds for an answer, so Hearth asks every five; a door that refuses its key is asked rarely, since only a deploy changes that.
+    [Theory]
+    [InlineData(200, true, 0.0, "work done, so more may wait")]
+    [InlineData(200, false, 5.0, "nothing waiting")]
+    [InlineData(401, false, 300.0, "the door does not trust this key yet")]
+    [InlineData(500, false, 30.0, "the door failed")]
+    public void HearthAsksAgainSoonestWhenWorkMayWait(int answered, bool hadWork, double seconds, string equivalenceClass)
+        => Assert.True(TakeHearthWork.NextWait((System.Net.HttpStatusCode)answered, hadWork) == TimeSpan.FromSeconds(seconds), equivalenceClass);
+
+    // Hearth reads the request take_hearth_work returns through the invoke envelope, and answers a job it knows and refuses one it does not.
+    [Fact]
+    public async Task HearthAnswersTheStatusJobAndRefusesOneItDoesNotKnow()
+    {
+        string id = Guid.NewGuid().ToString("N");
+        var envelope = new System.Text.Json.Nodes.JsonObject { ["status"] = "Succeeded", ["output"] = new System.Text.Json.Nodes.JsonObject { ["work"] = new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["job"] = "status" } } };
+        var work = TakeHearthWork.ReadWork(envelope.ToJsonString())!;
+        Assert.Equal(id, work["id"]!.GetValue<string>());
+        Assert.Null(TakeHearthWork.ReadWork("{\"status\":\"Succeeded\",\"output\":{\"work\":null}}"));
+
+        Task<System.Text.Json.Nodes.JsonObject> Status(CancellationToken token) => Task.FromResult(TakeHearthWork.Status("test-device", "1.2026.1223.1346", TimeSpan.FromHours(26.5), "Device locks: none open"));
+        var answer = await TakeHearthWork.AnswerAsync(work, Status, CancellationToken.None);
+        Assert.Equal("test-device", answer["machine"]!.GetValue<string>());
+        Assert.Equal("1d 2h 30m", answer["upFor"]!.GetValue<string>());
+
+        var refused = await TakeHearthWork.AnswerAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["job"] = "format-disk" }, Status, CancellationToken.None);
+        Assert.Contains("no job named format-disk", refused["refused"]!.GetValue<string>());
+    }
+}

@@ -504,6 +504,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployApiManagementMcpServer.cs" Link="Deploy\DeployApiManagementMcpServer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\TestInstanceUse.cs" Link="Deploy\TestInstanceUse.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\HearthDevice.cs" Link="Deploy\HearthDevice.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\WebInterface.cs" Link="Deploy\WebInterface.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\FontScale.cs" Link="FontScale.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\StorageLayout.cs" Link="StorageLayout.cs" />

@@ -1,0 +1,60 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json.Nodes;
+using maas.Data;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+
+namespace maas.Service;
+
+// The loop that runs TakeHearthWork on Hearth beside the service's passes, since a pass comes every five minutes and eve waits thirty seconds.
+public sealed class PollHearthWork(
+    string route,
+    Func<string, string?> token,
+    Func<CancellationToken, Task<JsonObject>> status,
+    HttpClient http,
+    ILogger<PollHearthWork> logger) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        while (!stoppingToken.IsCancellationRequested)
+        {
+            TimeSpan wait;
+            try
+            {
+                var (answered, body) = await CallAsync(HearthWork.TakeFunctionName, new JsonObject(), stoppingToken);
+                JsonObject? work = answered == HttpStatusCode.OK ? TakeHearthWork.ReadWork(body) : null;
+                if (work is not null)
+                {
+                    string? id = work[HearthWork.IdField]?.GetValue<string>();
+                    JsonNode answer = await TakeHearthWork.AnswerAsync(work, status, stoppingToken);
+                    var (completed, _) = await CallAsync(HearthWork.CompleteFunctionName, new JsonObject { [HearthWork.IdField] = id, [HearthWork.AnswerField] = answer }, stoppingToken);
+                    logger.LogInformation("Hearth work {Id}: {Job} answered, {Status}", id, work[HearthWork.JobField]?.ToString(), (int)completed);
+                }
+                else if (answered != HttpStatusCode.OK)
+                    logger.LogWarning("Hearth work: the door answered {Status}", (int)answered);
+                wait = TakeHearthWork.NextWait(answered, work is not null);
+            }
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or InvalidOperationException && !stoppingToken.IsCancellationRequested)
+            {
+                logger.LogWarning("Hearth work: {Detail}", exception.Message);
+                wait = TakeHearthWork.FailedWait;
+            }
+            if (wait > TimeSpan.Zero)
+                await Task.Delay(wait, stoppingToken);
+        }
+    }
+
+    private async Task<(HttpStatusCode Status, string Body)> CallAsync(string function, JsonObject body, CancellationToken cancellationToken)
+    {
+        string bearer = token(route) ?? throw new InvalidOperationException("this device has no key yet; Make Device Key makes it");
+        using var request = new HttpRequestMessage(HttpMethod.Post, $"{route}/{function}/invoke")
+        {
+            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
+        using var response = await http.SendAsync(request, cancellationToken);
+        return (response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
+    }
+}
