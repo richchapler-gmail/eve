@@ -6,6 +6,7 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 - `DeployAll.cs` - the manifest's rows in its order, built by `DeployStepCatalog` and ordered by `DeployScheduler`, the same classes eve-deploy's `person` runs on the owner's device, linked through `eve-linked-source.props`
 - `CheckNames.cs` - each globally unique name asked of public DNS before a run
 - `.github/workflows/deploy-eve.yml` - `names`, then `all`, on every merge to main and on demand
+- `LoadDecisions.cs` and `.github/workflows/load-decisions.yml` - DECISIONS.md copied into the Decisions table and proven there
 
 ## Commands
 
@@ -13,6 +14,7 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 - **names**: `eve-deploy names` fails when a name the instance would take answers in DNS and is not the instance's own
 - **update-desktop**: `eve-deploy update-desktop`, run by eve-service while the desktop is closed, pulls the clone beside `eve-installed` to the newest push, packages it with `tools/publish-package.ps1` as the desktop's Update does, and installs the App Installer file when it is newer than the installed build
 - **copy-data**: `eve-deploy copy-data <prefix to copy from> [time, UTC]` copies every Data Explorer table of that instance into this one, with its update policies off, checks each table against what the source gave it, and writes the result to the run's summary page and this instance's Logs; with a time it copies only the rows the source took in after it
+- **load-decisions**: `eve-deploy load-decisions <path to DECISIONS.md>`, run by the load decisions workflow on main whenever the file changes, appends every section the Decisions table lacks, and a section edited in the file while its latest row is still the file's, then reads the table back and writes how many sections it holds word for word to the run's summary and Logs; it fails when any is missing, and goes with the file once the table is the one home of every decision
 
 ## What a person runs
 

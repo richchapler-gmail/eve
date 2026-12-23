@@ -452,6 +452,62 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(latest with { SavedAt = DateTimeOffset.UnixEpoch.AddDays(1), SavedBy = "owner", Status = DecisionsTable.InForce, ReplacedBy = "" }, changed);
     }
 
+    // DECISIONS.md is copied into the table word for word, so a section is its body as written, and an index of links under a plain heading is none.
+    [Fact]
+    public void ASectionOfDecisionsMdIsItsNameAndItsBodyAsWritten()
+    {
+        string markdown = "\uFEFF# Decisions\r\n\r\nPreamble.\r\n\r\n## decision-one-thing\r\n\r\n**Bold** first line.\r\n- a point\r\n\r\n---\r\n\r\n## Incidents\r\n\r\n- [incident-x](#incident-x)\r\n\r\n## platform-two-things\r\n\r\nSecond.\r\n";
+
+        Assert.Equal(new[] { ("decision-one-thing", "**Bold** first line.\n- a point"), ("platform-two-things", "Second.") }, DecisionsTable.Sections(markdown));
+        Assert.Equal("One thing", DecisionsTable.TitleOf("decision-one-thing"));
+    }
+
+    // The file follows into the table until it is retired, but a change made with set_decision belongs to the table and is never written over.
+    [Theory]
+    [InlineData(null, null, 1, "a section the table lacks is written")]
+    [InlineData(DecisionsTable.FileSavedBy, "body", 0, "a section the table holds the same is not written again")]
+    [InlineData(DecisionsTable.FileSavedBy, "older body", 1, "a section edited in the file while the table's row is still the file's is written")]
+    [InlineData("owner", "changed body", 0, "a section changed in the table with set_decision is left alone")]
+    public void TheFileWritesOnlyWhatTheTableLacks(string? savedBy, string? decided, int written, string equivalenceClass)
+    {
+        var latest = savedBy is null ? new Dictionary<string, Decision>()
+            : new Dictionary<string, Decision> { ["decision-x"] = new("decision-x", DateTimeOffset.UnixEpoch, savedBy, "Decision", "X", decided!, "", "", DecisionsTable.InForce, "", "", "") };
+        var rows = DecisionsTable.FromFile([("decision-x", "body")], latest, DateTimeOffset.UnixEpoch.AddDays(1));
+
+        Assert.True(rows.Count == written && rows.All(row => row.Decided == "body" && row.Kind == "Decision"), equivalenceClass);
+    }
+
+    // The proof before the file goes: every section the same, and one the table lacks or holds differently is named, apart from one changed since.
+    [Fact]
+    public void TheTableIsComparedWithTheFileSectionBySection()
+    {
+        Decision Row(string id, string savedBy, string decided) => new(id, DateTimeOffset.UnixEpoch, savedBy, "Decision", "T", decided, "", "", DecisionsTable.InForce, "", "", "");
+        var latest = new Dictionary<string, Decision>
+        {
+            ["decision-same"] = Row("decision-same", DecisionsTable.FileSavedBy, "a"),
+            ["decision-differs"] = Row("decision-differs", DecisionsTable.FileSavedBy, "old"),
+            ["decision-changed"] = Row("decision-changed", "owner", "new"),
+        };
+        var (same, missing, changed) = DecisionsTable.Compare([("decision-same", "a"), ("decision-differs", "b"), ("decision-changed", "c"), ("decision-absent", "d")], latest);
+
+        Assert.Equal(1, same);
+        Assert.Equal(new[] { "decision-differs", "decision-absent" }, missing);
+        Assert.Equal(new[] { "decision-changed" }, changed);
+        Assert.Equal("Decisions: 1 of 4 sections in the table word for word, 0 written this run, missing decision-differs, decision-absent, 1 changed in the table since",
+            maas.DeployFromGitHub.LoadDecisions.Verdict(4, same, 0, missing, changed));
+    }
+
+    // The load reads the table back through Data Explorer's REST reply, so a row is read by its columns' names, in any order.
+    [Fact]
+    public void DecisionsAreReadFromDataExplorersReply()
+    {
+        string reply = """{"Tables":[{"Columns":[{"ColumnName":"Decided"},{"ColumnName":"DecisionId"},{"ColumnName":"SavedAt"},{"ColumnName":"SavedBy"}],"Rows":[["says \"so\"\nnext","decision-x","2026-12-23T14:30:00Z","DECISIONS.md"]]}]}""";
+
+        var decision = Assert.Single(DecisionsTable.FromQueryReply(reply));
+        Assert.Equal(("decision-x", "says \"so\"\nnext", DecisionsTable.FileSavedBy, new DateTimeOffset(2026, 12, 23, 14, 30, 0, TimeSpan.Zero)),
+            (decision.DecisionId, decision.Decided, decision.SavedBy, decision.SavedAt));
+    }
+
     // A list moved in at once keeps its shape: a child names its parent by the key the parent gave itself, and one bad item adds nothing.
     [Fact]
     public void ManyItemsAddedAtOnceKeepTheirNestingOrNoneAreAdded()
