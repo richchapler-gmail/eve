@@ -2,11 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Net;
-using System.Net.Http;
-using System.Net.Http.Headers;
 using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
@@ -18,18 +14,15 @@ namespace maas.Data;
 // Query text stays in CostQuery so tests can guard it without linking this transport-heavy type.
 public sealed class DataExplorerCostStore
 {
-    private static readonly HttpClient _httpClient = new();
-
     // Cost rows arrive slowly enough that 500 calls usually covers months in one round trip.
     public const int DefaultPageSize = 500;
     public const int MaxPageSize = 5000;
 
-    private readonly Uri _queryEndpoint;
     private readonly string _databaseName;
     private readonly string _tableName;
     private readonly string _ratesTableName;
     private readonly string _transcriptsTableName;
-    private readonly TokenCredential _credential;
+    private readonly KustoQuery _query;
 
     public DataExplorerCostStore(
         string queryUri,
@@ -38,16 +31,22 @@ public sealed class DataExplorerCostStore
         string ratesTableName,
         TokenCredential credential,
         string transcriptsTableName = EveTables.Transcripts)
+        : this(databaseName, tableName, ratesTableName, KustoRequest.Query(queryUri, databaseName, credential), transcriptsTableName)
     {
-        var baseUri = new Uri(queryUri.TrimEnd('/') + "/");
-        _queryEndpoint = new Uri(baseUri, "v2/rest/query");
+    }
+
+    public DataExplorerCostStore(
+        string databaseName,
+        string tableName,
+        string ratesTableName,
+        KustoQuery query,
+        string transcriptsTableName = EveTables.Transcripts)
+    {
         _databaseName = databaseName;
         _tableName = tableName;
         _ratesTableName = ratesTableName;
         _transcriptsTableName = string.IsNullOrWhiteSpace(transcriptsTableName) ? EveTables.Transcripts : transcriptsTableName;
-
-        // Wrap here so this class, not its caller, decides whether token fetches are cached.
-        _credential = CachingTokenCredential.Wrap(credential);
+        _query = query ?? throw new ArgumentNullException(nameof(query));
     }
 
     public string TableName => _tableName;
@@ -156,26 +155,20 @@ public sealed class DataExplorerCostStore
 
     private async Task<string> ExecuteQueryAsync(string query, string tableName, CancellationToken cancellationToken)
     {
-        string requestJson = JsonSerializer.Serialize(new { db = _databaseName, csl = query });
-
-        using var response = await SendKustoRequestAsync(_queryEndpoint, requestJson, cancellationToken);
-        string responseText = await response.Content.ReadAsStringAsync(cancellationToken);
+        var answer = await _query(query, cancellationToken);
 
         // Include the query so callers can distinguish failures the service reports with the same body.
-        if (!response.IsSuccessStatusCode)
+        if (!answer.IsSuccess)
             throw new LogQueryException(
                 _databaseName,
                 tableName,
-                (int)response.StatusCode,
-                response.ReasonPhrase,
-                responseText,
+                answer.Status,
+                answer.Reason,
+                answer.Text,
                 query);
 
-        return responseText;
+        return answer.Text;
     }
-
-    private Task<HttpResponseMessage> SendKustoRequestAsync(Uri endpoint, string requestJson, CancellationToken cancellationToken)
-        => KustoRequest.SendAsync(_httpClient, _credential, endpoint, requestJson, cancellationToken);
 
     // KustoTable centralizes the shared row reader so stores cannot drift on JsonDocument lifetime handling.
 }

@@ -186,6 +186,48 @@ public sealed class KustoRetryTests
         Assert.True(total >= TimeSpan.FromSeconds(30), $"The waits add to {total.TotalSeconds:0}s, shorter than a throttled append has taken to clear.");
         Assert.True(total <= TimeSpan.FromSeconds(90), $"The waits add to {total.TotalSeconds:0}s, long enough to look like a stuck run.");
     }
+
+    // ---- the function app's store reads, on its own client ------------------------------------------
+
+    // The function app's client answers a KustoReply, not an HttpResponseMessage, so its reads must still be retried by the one rule.
+    [Theory]
+    [InlineData(new[] { 503, 200 }, 200, 2)]   // the cluster was busy, then answered: the read goes on
+    [InlineData(new[] { 400 }, 400, 1)]        // a refused query is not sent again
+    public async Task AFunctionAppReadIsRetriedByTheSameRuleAsTheDesktops(int[] statuses, int finalStatus, int expectedSends)
+    {
+        var answers = new Queue<int>(statuses);
+        int sends = 0;
+        int discarded = 0;
+
+        var reply = await KustoRetry.SendAsync(
+            _ => { sends++; return Task.FromResult(new KustoReply(answers.Dequeue(), null, string.Empty)); },
+            static answer => (HttpStatusCode)answer.Status,
+            KustoRetryPolicy.Runtime,
+            discard: _ => discarded++,
+            delay: (_, _) => Task.CompletedTask);
+
+        Assert.Equal(finalStatus, reply.Status);
+        Assert.Equal(expectedSends, sends);
+        Assert.Equal(expectedSends - 1, discarded);
+    }
+
+    // A store reads through the query it is given, so the function app's stores reach no client but its own, and a refusal still names its status.
+    [Fact]
+    public async Task AStoreReadsThroughTheQueryItIsGiven()
+    {
+        string? sent = null;
+        var store = new TranscriptStore("Transcripts", (csl, _) =>
+        {
+            sent = csl;
+            return Task.FromResult(new KustoAnswer(400, "BadRequest", "{\"error\":\"refused\"}"));
+        });
+
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(
+            () => store.RecallTurnsAsync(["dog"], "conversation-a", "person-a"));
+
+        Assert.StartsWith("Transcripts", sent);
+        Assert.Contains("400", refused.Message);
+    }
 }
 
 // Rows read from a Kusto response must outlive the document they were parsed from: eve-documentation/DECISIONS.md#platform-json-elements-do-not-outlive-their-document.
