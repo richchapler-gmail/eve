@@ -11,7 +11,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The Data Explorer tables of the instance appsettings.json's copyFrom names, copied into this one as the person, who can read the one and write the
-// other, so a new instance starts with the past of the one it replaces. eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+// other, so a new instance starts with the past of the one it replaces. decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
 public sealed class DeployDataExplorerCopy : IDeployStep
 {
     public const string StepId = "data-explorer-copy";

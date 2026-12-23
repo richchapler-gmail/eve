@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace maas.Deploy;
 
 // Deploy All's order, for eve-deploy's runs on GitHub and on the owner's device: a row starts once every row it depends on has finished,
-// up to a few at once, and the declared edges are the whole of the order. eve-documentation/DECISIONS.md#decision-the-deploy-tree-is-the-execution-plan
+// up to a few at once, and the declared edges are the whole of the order. decision-the-deploy-tree-is-the-execution-plan
 public static class DeployScheduler
 {
     // What the caller does at each turn of the loop; the scheduler holds only which rows are pending and which are running.

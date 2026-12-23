@@ -1,5 +1,5 @@
 # The pull requests open and each one's build and test, written to Logs whenever a build and test or a deploy finishes, so In Flight shows them
-# though the function app holds no GitHub credential: eve-documentation/DECISIONS.md#decision-github-writes-its-open-pull-requests-to-logs
+# though the function app holds no GitHub credential: decision-github-writes-its-open-pull-requests-to-logs
 name: pull requests to logs
 
 # workflow_run runs main's copy of this file as main, so it signs in through main's federated credential whichever branch's run finished.

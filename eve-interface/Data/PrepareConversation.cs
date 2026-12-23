@@ -45,7 +45,7 @@ public enum PrepareConversationBlockingState
 public sealed record PrepareConversationBlocking(string Name, PrepareConversationBlockingState State, string Line);
 
 // Readies, from second 0 of a conversation, what its first turn needs; a turn waits only on the blocking items, and each channel only presents them.
-// eve-documentation/DECISIONS.md#decision-prepare-is-one-function-with-blocking-and-warming-steps
+// decision-prepare-is-one-function-with-blocking-and-warming-steps
 public sealed class PrepareConversation
 {
     public const string WarmAnalyze = "warm Analyze";
@@ -316,7 +316,7 @@ public sealed class PrepareConversation
     }
 
     // The steps both channels run: Analyze is warmed where it runs, and everything common is the Prepare function's, called through one client.
-    // eve-documentation/DECISIONS.md#decision-what-every-channel-does-runs-once-in-the-function-app
+    // decision-what-every-channel-does-runs-once-in-the-function-app
     public static IReadOnlyList<Work> WorkFor(
         AnalyzeStore? analyze,
         string timeZone,

@@ -5,7 +5,7 @@ using System.Linq;
 namespace maas.Data;
 
 // Who established a row, as a colour and a word, defined once and sent with the snapshot so the page builds legend and fill from the same mapping.
-// Buckets rather than the raw column, backfill is its own bucket, and unknown is never drawn as the user: eve-documentation/DECISIONS.md#decision-authorship-is-projected-on-read.
+// Buckets rather than the raw column, backfill is its own bucket, and unknown is never drawn as the user: decision-authorship-is-projected-on-read.
 public static class GraphAuthorPalette
 {
     public const string UserBucket = "user";

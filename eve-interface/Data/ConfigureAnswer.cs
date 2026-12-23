@@ -99,7 +99,7 @@ public static class ConfigureAnswer
         => new(key, name, live?.Value ?? setting.Default, setting.Least, setting.Most, 1, meaning, false, setting.Noun, live?.Timestamp, live?.Source ?? "");
 
     // A model a summary job runs on, shown beside the packing settings to read, not to change: deploy-manifest.json's summaryFamilies is where
-    // it is chosen, so the choice lives in the repository and Deploy All writes it. eve-documentation/DECISIONS.md#decision-every-summary-job-runs-on-haiku
+    // it is chosen, so the choice lives in the repository and Deploy All writes it. decision-every-summary-job-runs-on-haiku
     public sealed record SummaryModel(string Job, string Model, string Caller, string Meaning);
 
     public const string SummaryModelsChosenIn = "Chosen in deploy-manifest.json's summaryFamilies; Deploy All writes it to the function app.";

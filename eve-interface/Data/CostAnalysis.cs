@@ -50,7 +50,7 @@ public sealed record CostAnalysisInputs(
     bool TurnsRead = true);
 
 // One UTC day, the boundary both cost reports bucket by. Azure amounts are null when the day has no AzureCosts rows, so an uncaptured day is never a free one.
-// Azure is split by the tie-off the manifest declares, and AzureUndeclared is in no turn's cost: eve-documentation/DECISIONS.md#decision-the-manifest-declares-which-channel-a-resources-cost-belongs-to
+// Azure is split by the tie-off the manifest declares, and AzureUndeclared is in no turn's cost: decision-the-manifest-declares-which-channel-a-resources-cost-belongs-to
 public sealed record CostDay(
     DateOnly Date,
     bool TurnsKnown,

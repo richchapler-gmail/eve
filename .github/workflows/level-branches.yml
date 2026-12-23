@@ -1,5 +1,5 @@
 # Each push to main puts every other open branch in conflict on the manifest's one Version line, so this is the merger's leveling step done at once:
-# eve-documentation/DECISIONS.md#decision-github-levels-a-branch-whose-only-conflict-is-the-version
+# decision-github-levels-a-branch-whose-only-conflict-is-the-version
 name: level branches
 
 # Only a pull request set to merge itself is leveled, since each push emails the owner and starts a build and test nobody waits on for one held for him;
@@ -7,11 +7,11 @@ name: level branches
 on:
   push:
     branches: [main]
-  # Not pull_request_target, which GitHub blocks by default in a public repository: eve-documentation/DECISIONS.md#platform-pull-request-target-is-blocked-in-a-public-repository
+  # Not pull_request_target, which GitHub blocks by default in a public repository: platform-pull-request-target-is-blocked-in-a-public-repository
   pull_request:
     types: [auto_merge_enabled]
   # GitHub starts no pull_request run while the pull request is in conflict, the very case leveling is for, so armed ones are also swept each quarter hour:
-  # eve-documentation/DECISIONS.md#platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
+  # platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
@@ -83,7 +83,7 @@ jobs:
               echo "::warning::#$number $branch: the manifest differs beyond its version, left for its run"
               continue
             fi
-            # version.year.monthday.hhmm in Central, no part starting with a zero: eve-documentation/DECISIONS.md#platform-a-package-version-part-has-no-leading-zero
+            # version.year.monthday.hhmm in Central, no part starting with a zero: platform-a-package-version-part-has-no-leading-zero
             read -r year monthday minute <<< "$(TZ=America/Chicago date '+%Y %m%d %H%M')"
             build="1.$year.$((10#$monthday)).$((10#$minute))"
             git show ":3:$MANIFEST" | sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$build\"\1/" > "$MANIFEST"

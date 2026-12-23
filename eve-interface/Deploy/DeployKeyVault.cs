@@ -164,7 +164,7 @@ public sealed class DeployKeyVault : IDeployStep
     // ---- the vault ------------------------------------------------------------------------------
 
     // Creates the vault when absent, converges a drifted writable setting, and otherwise does nothing.
-    // Never drops and recreates: eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.
+    // Never drops and recreates: decision-permanent-resources-are-reported-never-replaced.
     private async Task<bool> EnsureVaultAsync(
         HttpClient http,
         DeployContext context,
@@ -257,7 +257,7 @@ public sealed class DeployKeyVault : IDeployStep
         ["networkDefaultAction"] = Declared(settings, "properties.networkAcls.defaultAction")
     };
 
-    // The two settings a tenant policy rewrites on a vault made before the exemption held; eve-documentation/DECISIONS.md#platform-a-vault-made-before-its-exemption-is-closed-by-policy.
+    // The two settings a tenant policy rewrites on a vault made before the exemption held; platform-a-vault-made-before-its-exemption-is-closed-by-policy.
     internal static readonly IReadOnlySet<string> ReopenedUnderExemption = new HashSet<string>(StringComparer.Ordinal)
     {
         "properties.publicNetworkAccess",

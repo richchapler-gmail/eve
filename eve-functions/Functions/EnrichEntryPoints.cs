@@ -71,7 +71,7 @@ public sealed class EnrichEntryPoints
     }
 
     // enrich_prompt, the one enrichment: for the person the gateway names, enrich_prompt's own steps, recall and packing included, answered in a few
-    // pipe-joined lines claude.ai shows, never enrich_prompt's whole record. eve-documentation/DECISIONS.md#decision-enrich-prompt-is-the-one-enrichment
+    // pipe-joined lines claude.ai shows, never enrich_prompt's whole record. decision-enrich-prompt-is-the-one-enrichment
     public async Task<JsonNode?> EnrichPromptAsync(JsonObject body, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);

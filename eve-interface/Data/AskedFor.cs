@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace maas.Data;
 
 // In a question, the noun a possessive or another noun leads into is what the answer is, not where it is: "my dogs' names" asks for names and is
-// about dogs, so recall weighs "names" at AskedForShare and finds the dogs. eve-documentation/DECISIONS.md#decision-a-question-is-about-its-owner-not-what-it-asks-for
+// about dogs, so recall weighs "names" at AskedForShare and finds the dogs. decision-a-question-is-about-its-owner-not-what-it-asks-for
 public static class AskedFor
 {
     // How much of its Noun Share an asked-for noun keeps: enough to break a tie, never enough to lead.

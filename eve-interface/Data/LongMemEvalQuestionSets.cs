@@ -21,7 +21,7 @@ public sealed record LongMemEvalStratumBreakdown(string Stratum, int Benchmark, 
 }
 
 // The ten frozen question sets: every question in exactly one, each set mirroring the benchmark's mix of types.
-// eve-documentation/DECISIONS.md#decision-question-sets-v1-are-ten-stratified-frozen-sets
+// decision-question-sets-v1-are-ten-stratified-frozen-sets
 public static class LongMemEvalQuestionSets
 {
     // v1 shuffles by the SHA-256 of the question id; a later version, saved in QuestionSetVersions, mixes its own name in, so it is a new shuffle
@@ -105,7 +105,7 @@ public static class LongMemEvalQuestionSets
 }
 
 // The question set versions made after v1, one row each, never updated: a version is only its name, which decides its shuffle.
-// eve-documentation/DECISIONS.md#decision-question-sets-v1-are-ten-stratified-frozen-sets
+// decision-question-sets-v1-are-ten-stratified-frozen-sets
 public static class QuestionSetVersionTable
 {
     // Made on the first regenerate, as the LongMemEval tables are made on the first import, so reading before then finds only v1.

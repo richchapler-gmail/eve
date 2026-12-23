@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace maas.Deploy;
 
 // The gateway as Eve MCP's own sign-in server: Entra says who you are, Eve Users says whether you may come in, and the gateway issues the token Claude holds.
-// eve-documentation/DECISIONS.md#decision-the-gateway-signs-claude-in-with-its-own-token
+// decision-the-gateway-signs-claude-in-with-its-own-token
 public static class EveOAuth
 {
     // Every name the gateway holds for the sign-in is the deployment's prefix and its part, so a deployment under another prefix holds its own.

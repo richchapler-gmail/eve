@@ -1,5 +1,5 @@
 # Deploy All for one instance, the steps every deploy job runs once the repository is checked out and .NET is set up.
-# The prod job moves onto it once the test job has proven it; eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+# The prod job moves onto it once the test job has proven it; decision-a-test-instance-shares-prods-billed-parents
 name: deploy an instance
 description: Builds eve-deploy, signs in as the workflow's identity, checks the names, deploys every row, checks health and keeps the run.
 inputs:

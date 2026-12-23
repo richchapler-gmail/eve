@@ -246,7 +246,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
         }
     }
 
-    // Read, not created: the Storage Account step before this one owns its creation: eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name.
+    // Read, not created: the Storage Account step before this one owns its creation: decision-the-storage-account-is-created-under-the-declared-name.
     private static async Task<StorageAccountResource> ReadStorageAsync(
         ResourceGroupResource resourceGroup,
         DeployContext context,
@@ -707,7 +707,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
             string uri = $"{DeployArm.BaseUri}{siteId}/config/authsettingsV2?api-version={FunctionAppAuthentication.ApiVersion}";
 
             // Written twice at most: the first write to a new app's authentication reads back with an empty client application list
-            // Azure filled in, and the same write again clears it. eve-documentation/DECISIONS.md#platform-a-new-apps-first-authentication-write-adds-an-empty-client-list
+            // Azure filled in, and the same write again clears it. platform-a-new-apps-first-authentication-write-adds-an-empty-client-list
             for (int write = 1; ; write++)
             {
                 using var request = new HttpRequestMessage(HttpMethod.Put, uri)

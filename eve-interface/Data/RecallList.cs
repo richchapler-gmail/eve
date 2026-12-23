@@ -37,7 +37,7 @@ public sealed record RecallPacked(IReadOnlyList<string> TurnIds, IReadOnlyList<R
 
 // The recall list, three comparisons on even footing: by words, the prompt's nouns and places against each transcript and each chunk; by chunk,
 // the whole prompt against each chunk; and by transcript, the whole prompt against each transcript; every one by vector, each candidate scored by
-// its best, and the best of the whole list packed. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
+// its best, and the best of the whole list packed. decision-recall-is-one-list-of-transcripts-and-chunks
 public static class RecallList
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -166,7 +166,7 @@ public static class RecallList
     }
 
     // Which Prompt Chunks say one of the prompt's nouns or places themselves; one that says none names nothing to remember and recalls nothing, unless
-    // none of them names anything, when every one recalls as before. eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
+    // none of them names anything, when every one recalls as before. decision-each-prompt-chunk-is-recalled-for
     public static IReadOnlyList<bool> NamesSomething(IReadOnlyList<string> promptChunks, IEnumerable<string> nouns)
     {
         var words = (nouns ?? []).Distinct(StringComparer.Ordinal).ToList();
@@ -194,7 +194,7 @@ public static class RecallList
     // One list for a prompt of several chunks, both ways of choosing at once: each Prompt Chunk's own best memory is packed, so none it asks about is
     // crowded out, then the highest sums of a memory's scores against every Prompt Chunk, each under the one it came closest to and at most cap under
     // any one. Past a chunk's own best, a memory must stand PackDeviations over the mean of that chunk's scores, so a common word packs nothing by itself.
-    // eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
+    // decision-each-prompt-chunk-is-recalled-for
     public static RecallPacked PackSum(IReadOnlyList<IReadOnlyList<RecallEntry>> lists, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap)
     {
         var byKey = (chunks ?? []).GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());

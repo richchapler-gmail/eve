@@ -4,7 +4,7 @@ using maas.Diagnostics;
 namespace maas.Data;
 
 // What a failed Logs read says, in a form the tab can show a reader: the banner takes the short form and the row keeps the long one.
-// See eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+// See decision-a-failed-read-is-not-an-empty-result.
 public sealed class LogQueryException : Exception
 {
     public LogQueryException(string database, string table, int statusCode, string? reasonPhrase, string serviceBody, string query)

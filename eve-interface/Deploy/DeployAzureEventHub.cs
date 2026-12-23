@@ -12,7 +12,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The Event Hub every channel sends its transcript and log records to.
-// eve-documentation/DECISIONS.md#decision-records-reach-data-explorer-through-an-event-hub
+// decision-records-reach-data-explorer-through-an-event-hub
 public sealed class DeployAzureEventHub : IDeployStep
 {
     public const string StepId = "azure-event-hub";
@@ -123,7 +123,7 @@ public sealed class DeployAzureEventHub : IDeployStep
     }
 
     // Each resource its own template and deployment, in the order each needs the one before: the namespace, its three hubs, then the
-    // records hub's two consumer groups. eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+    // records hub's two consumer groups. decision-infrastructure-is-bicep-one-file-per-resource
     public static IReadOnlyList<(string Template, string DeploymentName, Dictionary<string, string> Parameters)> Deployments(DeployContext context)
     {
         string ns = NamespaceName(context);

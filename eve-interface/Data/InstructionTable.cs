@@ -6,7 +6,7 @@ using System.Linq;
 namespace maas.Data;
 
 // The text sent to the Instructions table and the reading of what comes back. Append-only: a save is a new row one version up,
-// and a retirement is a version with Retired true. eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
+// and a retirement is a version with Retired true. decision-instructions-are-packed-into-every-prompt
 public static class InstructionTable
 {
     // The Data Explorer function get_instructions, the one read of the instructions in force, by the function app and the Instructions page alike.
@@ -14,7 +14,7 @@ public static class InstructionTable
     public static string ActiveQuery { get; } = $"{InForceFunction}()";
 
     // An instruction is for everyone or for one person, by the user id signed in when it was saved; one saved before For existed is everyone's.
-    // eve-documentation/DECISIONS.md#decision-an-instruction-is-for-everyone-or-one-person
+    // decision-an-instruction-is-for-everyone-or-one-person
     public const string Everyone = "all";
 
     // The instructions packed for one person: everyone's and that person's own.

@@ -6,7 +6,7 @@ using System.Linq;
 namespace maas.Data;
 
 // A thumb up or down on one evaluation answer, a trial's answer to one question, so the answers judged bad can be read together for what they
-// share. The latest thumb on an answer is the one in force; none clears it. eve-documentation/DECISIONS.md#decision-an-answer-gets-a-thumb-and-nothing-more
+// share. The latest thumb on an answer is the one in force; none clears it. decision-an-answer-gets-a-thumb-and-nothing-more
 public static class AnswerThumbs
 {
     public const string SetFunctionName = "set_thumb";

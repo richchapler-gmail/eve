@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace maas.Data;
 
 // The recalled turns of a packed prompt up to packer v8, one Markdown table, a row per side of each turn, still read back by the screens.
-// eve-documentation/DECISIONS.md#decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table
+// decision-the-packed-prompt-is-markdown-with-recalled-turns-in-a-table
 public static class PackedTable
 {
     public const string Header = "| When | Who | Said |";

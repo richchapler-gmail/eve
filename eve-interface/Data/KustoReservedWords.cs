@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace maas.Data;
 
 // Names a `let` may not take, checked in the unit suite because Kusto refuses one with a bare General_BadRequest
-// that names no token. eve-documentation/DECISIONS.md#platform-kusto-keywords-cannot-be-let-names
+// that names no token. platform-kusto-keywords-cannot-be-let-names
 public static class KustoReservedWords
 {
     // Lower-cased because KQL is case-sensitive. Not the whole grammar: a name missing here is still caught by the

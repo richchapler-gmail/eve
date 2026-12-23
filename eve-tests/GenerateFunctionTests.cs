@@ -2214,7 +2214,7 @@ public sealed class RunTurnTests
 }
 
 // fnGenerate refuses a call with no caller before spending and files every call under its caller; deploy naming and grants follow.
-// See eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
+// See decision-fngenerate-is-the-one-model-door-and-never-retries.
 public sealed class GenerateRoundTests
 {
     private const string InvokeUri = "https://evefunc.azurewebsites.net/api/functions/fnGenerate/invoke";

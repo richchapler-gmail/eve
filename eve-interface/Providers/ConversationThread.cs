@@ -6,16 +6,16 @@ namespace maas.Providers
     // One exchange on one thread: the prompt exactly as it was sent to the model, packed when memory packed it, and the answer that came back.
     public sealed record ConversationTurn(string Prompt, string Response);
 
-    // Whether a turn goes alone or with its thread's earlier turns: eve-documentation/DECISIONS.md#decision-a-question-reaches-eve-through-a-matrix-of-four-dimensions
+    // Whether a turn goes alone or with its thread's earlier turns: decision-a-question-reaches-eve-through-a-matrix-of-four-dimensions
     public static class ThreadModes
     {
         public const string Threaded = "Threaded";
         public const string Unthreaded = "Unthreaded";
 
-        // The cheaper of the two, because a Threaded turn pays for every earlier turn again: eve-documentation/DECISIONS.md#decision-the-thread-is-chosen-in-the-header-and-defaults-to-unthreaded
+        // The cheaper of the two, because a Threaded turn pays for every earlier turn again: decision-the-thread-is-chosen-in-the-header-and-defaults-to-unthreaded
         public const string Default = Unthreaded;
 
-        // Google Analytics' session timeout: eve-documentation/DECISIONS.md#decision-a-thread-ends-after-an-idle-gap-that-defaults-to-thirty-minutes
+        // Google Analytics' session timeout: decision-a-thread-ends-after-an-idle-gap-that-defaults-to-thirty-minutes
         public const int DefaultIdleMinutes = 30;
 
         // Only the word Threaded is Threaded; anything else, nothing included, is the default.
@@ -26,7 +26,7 @@ namespace maas.Providers
     }
 
     // One conversation, owned by whoever is having it.
-    // Threads are per arm because the thread records the prompt as sent: eve-documentation/DECISIONS.md#decision-the-raw-baseline-is-isolated-in-both-directions.
+    // Threads are per arm because the thread records the prompt as sent: decision-the-raw-baseline-is-isolated-in-both-directions.
     public sealed class ConversationThread
     {
         private readonly List<ConversationTurn> _turns = new();

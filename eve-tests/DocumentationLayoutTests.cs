@@ -5,7 +5,7 @@ namespace maas.Tests;
 // A tripwire on eve-documentation, which nothing compiles or references, so a stray file or an emptied record leaves no other trace.
 public sealed class DocumentationLayoutTests
 {
-    private static readonly string[] TopLevelFiles = ["CHANGELOG.md", "DECISIONS.md", "BACKLOG.md", "REPORTCARD.md", "eveDiagram.drawio", "eve-documentation.csproj"];
+    private static readonly string[] TopLevelFiles = ["CHANGELOG.md", "BACKLOG.md", "REPORTCARD.md", "eveDiagram.drawio", "eve-documentation.csproj"];
 
     // What Visual Studio and the build leave behind on a machine, not part of the record.
     private static readonly string[] BuildFolders = ["bin", "obj"];

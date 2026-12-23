@@ -14,7 +14,7 @@ using Xunit;
 
 namespace maas.Tests;
 
-// Enrich is a function in the function app and the clients are clients: eve-documentation/DECISIONS.md#decision-retrieval-belongs-to-enrich-not-to-any-client.
+// Enrich is a function in the function app and the clients are clients: decision-retrieval-belongs-to-enrich-not-to-any-client.
 // No network: the real EnrichClient runs against a scripted endpoint.
 public class EnrichClientTests
 {

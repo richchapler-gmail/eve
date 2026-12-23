@@ -25,7 +25,7 @@ public static class Program
         builder.ConfigureFunctionsWebApplication();
 
         // The shared writer for the lines the host writes itself, built on first use and handed to the HTTP edge, so every function's failure reaches
-        // Logs once any function has asked for it. eve-documentation/DECISIONS.md#decision-narration-is-written-under-the-run-that-caused-it
+        // Logs once any function has asked for it. decision-narration-is-written-under-the-run-that-caused-it
         builder.Services.AddSingleton(provider =>
         {
             var log = CreateAppLog(provider.GetRequiredService<FunctionSettings>(), provider.GetRequiredService<TokenCredential>());
@@ -139,12 +139,12 @@ public static class Program
                 embedEntitiesAfterSend: true,
                 sendMany: sender.SendAsync,
                 // No restate model: a turn's memory is its atomic chunks alone, one call per side, since the one-line restatement was compound.
-                // eve-documentation/DECISIONS.md#decision-a-turns-memory-is-its-atomic-chunks
+                // decision-a-turns-memory-is-its-atomic-chunks
                 summarize: SummarizeThrough(provider, TurnSummary.Instruction));
         });
 
         // A speaker's words cut into chunks on the job's model with its own Costs row, at the lowest effort: it files wishes, plans and jokes as
-        // such where thinking off called nearly all of them fact. eve-documentation/DECISIONS.md#decision-every-summary-job-runs-on-haiku
+        // such where thinking off called nearly all of them fact. decision-every-summary-job-runs-on-haiku
         static Func<string, string, CancellationToken, Task<(string Summary, string Error)>> SummarizeThrough(IServiceProvider provider, string instruction)
             => async (turnId, text, token) =>
             {

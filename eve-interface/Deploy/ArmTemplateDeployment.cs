@@ -90,7 +90,7 @@ public static class ArmTemplateDeployment
         => DeployAsync(http, context.SubscriptionId, context.ParentResourceGroupName, SharedGroupDeploymentName(context, deploymentName), body, timeout, log, cancellationToken);
 
     // Prod and a test instance deploy into the shared parents' group at once, so each instance's record there carries its own prefix; one name for
-    // both let either run's poll read the other's deployment. eve-documentation/DECISIONS.md#incident-two-instances-shared-one-deployment-name
+    // both let either run's poll read the other's deployment. incident-two-instances-shared-one-deployment-name
     public static string SharedGroupDeploymentName(DeployContext context, string deploymentName)
     {
         string prefix = context.PermanentPrefix + "-";

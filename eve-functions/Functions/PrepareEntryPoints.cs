@@ -14,7 +14,7 @@ namespace maas.Functions;
 
 // The one Prepare both channels call: the cluster first, as this app's identity, then the warming steps once it is running.
 // Each call is short and idempotent; waiting out a start is the caller polling, because a start outlasts an HTTP call.
-// eve-documentation/DECISIONS.md#decision-prepare-is-one-function-with-blocking-and-warming-steps
+// decision-prepare-is-one-function-with-blocking-and-warming-steps
 public sealed class PrepareEntryPoints
 {
     public const string ArmBaseUri = "https://management.azure.com";

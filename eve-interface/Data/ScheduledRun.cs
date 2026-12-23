@@ -3,7 +3,7 @@ using System;
 namespace maas.Data;
 
 // A scheduled run's report, told apart from the person's words by how its prompt opens: workers may log, never write memory, so send_event
-// turns one into a Logs row and enrich_prompt keeps nothing of one. eve-documentation/DECISIONS.md#decision-a-scheduled-run-logs-and-never-writes-memory
+// turns one into a Logs row and enrich_prompt keeps nothing of one. decision-a-scheduled-run-logs-and-never-writes-memory
 public static class ScheduledRun
 {
     public const string Prefix = "(scheduled task";

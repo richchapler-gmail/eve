@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // How one benchmark answer is graded: one model call, blind to the trial, returning LongMemEval's own yes or no and four criteria scored 0 to 3 with a reason each.
-// eve-documentation/DECISIONS.md#decision-the-response-judge-grades-each-benchmark-answer-once
+// decision-the-response-judge-grades-each-benchmark-answer-once
 public static class ResponseJudge
 {
     // Changed whenever the instruction or the anchors change, so judgments made under different rubrics are never compared as one.
@@ -65,7 +65,7 @@ public static class ResponseJudge
         => !isAbstention && ContestedQuestionsTable.SourceOf(questionId) == LoCoMoConversion.Benchmark ? LoCoMoJudge : LongMemEvalJudge;
 
     // Mem0's LoCoMo judge, ACCURACY_PROMPT in evaluation/metrics/llm_judge.py of mem0ai/mem0 at commit aae5989, as written; Apache License 2.0,
-    // Copyright Mem0. The published LoCoMo bars were graded with it. eve-documentation/DECISIONS.md#decision-each-answer-gets-its-benchmarks-verdict-and-eves-strict-one
+    // Copyright Mem0. The published LoCoMo bars were graded with it. decision-each-answer-gets-its-benchmarks-verdict-and-eves-strict-one
     public const string LoCoMoJudgePrompt = """
         Your task is to label an answer to a question as ’CORRECT’ or ’WRONG’. You will be given the following data:
             (1) a question (posed by one user to another user), 
@@ -140,7 +140,7 @@ public static class ResponseJudge
     }
 
     // The one prompt the judge is sent: the benchmark check as its benchmark wrote it, then the history and the same three texts again for the criteria.
-    // Nothing names the trial, its memory or its model; eve-documentation/DECISIONS.md#decision-the-response-judge-grades-each-benchmark-answer-once
+    // Nothing names the trial, its memory or its model; decision-the-response-judge-grades-each-benchmark-answer-once
     public static string BuildPrompt(JudgeRequest request)
     {
         ArgumentNullException.ThrowIfNull(request);

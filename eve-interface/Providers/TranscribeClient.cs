@@ -228,7 +228,7 @@ public readonly record struct TranscribeOutcome(
     public static TranscribeOutcome Skipped(string reason) => new(false, string.Empty, 0, 0, 0, reason) { IsSkipped = true };
 
     // A turn Submit did not answer is not recorded, so its error never becomes Eve's words in recall or the graph.
-    // See eve-documentation/DECISIONS.md#decision-a-failed-turn-is-not-recorded.
+    // See decision-a-failed-turn-is-not-recorded.
     public static TranscribeOutcome? SkipUnanswered(bool answered)
         => answered ? null : Skipped("the turn failed, so it was not recorded");
 

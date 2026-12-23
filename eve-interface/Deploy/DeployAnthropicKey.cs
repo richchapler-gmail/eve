@@ -90,7 +90,7 @@ public sealed class DeployAnthropicKey : IDeployStep
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
 
             // A refusal is not a failure to confirm: a 403 arrives as an ordinary response here, and reporting it as a missing key would send someone to mint a second one.
-            // See eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses.
+            // See decision-a-probe-reports-what-it-saw-and-never-guesses.
             if (!response.IsSuccessStatusCode)
             {
                 string detail = $"{(int)response.StatusCode} {response.ReasonPhrase}: {DeployArm.Trim(body)}";

@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace maas.Data;
 
 // LoCoMo's file rewritten as LongMemEval instances, so it loads into Questions and Conversations by the same import and is replayed by the
-// same history loader. eve-documentation/DECISIONS.md#decision-every-benchmark-shares-one-questions-table-and-one-conversations-table
+// same history loader. decision-every-benchmark-shares-one-questions-table-and-one-conversations-table
 public static class LoCoMoConversion
 {
     public const string Benchmark = "LoCoMo";

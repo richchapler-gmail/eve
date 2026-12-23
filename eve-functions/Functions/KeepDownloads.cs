@@ -27,7 +27,7 @@ public interface IDownloadStore
     Task WriteLinesAsync(string path, IEnumerable<string> lines, CancellationToken cancellationToken);
 
     // One step at a time per set or lexicon, held until disposed, since the jobs hub can deliver a job twice while it runs; null when held.
-    // eve-documentation/DECISIONS.md#platform-a-jobs-hub-delivers-a-long-job-again-while-it-runs
+    // platform-a-jobs-hub-delivers-a-long-job-again-while-it-runs
     Task<IAsyncDisposable?> TryClaimAsync(string name, CancellationToken cancellationToken);
 }
 

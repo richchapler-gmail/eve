@@ -174,7 +174,7 @@ internal static class DeployDataFactoryPipelines
         var recurrence = triggerParameters(before);
 
         // A trigger stopped across its own minute misses that run; one that already holds this schedule is left running and only the pipeline is written.
-        // eve-documentation/DECISIONS.md#incident-a-deploy-that-stops-a-trigger-across-its-minute-loses-that-run
+        // incident-a-deploy-that-stops-a-trigger-across-its-minute-loses-that-run
         if (startTrigger && DataFactoryTriggerRules.HoldsSchedule(before, recurrence, pipelineName, triggerDescription, DateTimeOffset.UtcNow))
         {
             log.Detail($"{triggerName} already holds this schedule, so it keeps running and only {pipelineName} is written");
@@ -242,7 +242,7 @@ internal static class DeployDataFactoryPipelines
         => DataFactoryTrigger.Parse(await ReadAsync(http, TriggerUri(factoryId, triggerName), cancellationToken));
 
     // A job the nightly pipeline runs: its pipeline written alone, and the schedule it once had of its own stopped and deleted, so the job runs
-    // once a night from one trigger and never twice. eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
+    // once a night from one trigger and never twice. decision-one-nightly-trigger-runs-every-nightly-job
     public static async Task WriteNightlyJobAsync(
         HttpClient http,
         string factoryId,
@@ -546,7 +546,7 @@ public static class DataFactoryTriggerRules
     public static bool StopBeforeWrite(DataFactoryTrigger? existing) => existing?.IsStarted == true;
 
     // A pipeline that matches its manifest is not confirmed while its schedule is stopped, because Deploy starts the trigger.
-    // eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses
+    // decision-a-probe-reports-what-it-saw-and-never-guesses
     public static DeployStepPresence WithTriggerState(DeployStepPresence comparison, string triggerName, DataFactoryTrigger? trigger, bool runsSchedules = true)
     {
         if (!runsSchedules || comparison.State != DeployStepPresenceState.Exists || trigger is null || trigger.IsStarted)

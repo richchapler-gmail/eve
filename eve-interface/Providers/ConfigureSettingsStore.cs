@@ -7,7 +7,7 @@ using maas.Data;
 namespace maas.Providers;
 
 // The Configure tab's local settings; defaults come from their owners so the tab
-// and the deploy cannot name different numbers. No daily budget: eve-documentation/DECISIONS.md#decision-spend-is-capped-upstream-not-by-process.
+// and the deploy cannot name different numbers. No daily budget: decision-spend-is-capped-upstream-not-by-process.
 public sealed class ConfigureSettingsStore
 {
     // The app's thinking, on by default because the app has always answered with the model's default, which is to think.

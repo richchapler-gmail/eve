@@ -13,7 +13,7 @@ using maas.Diagnostics;
 namespace maas.Providers;
 
 // The one client both channels use for the Prepare function; each call is short, so waiting for a start is this side polling.
-// eve-documentation/DECISIONS.md#decision-what-every-channel-does-runs-once-in-the-function-app
+// decision-what-every-channel-does-runs-once-in-the-function-app
 public sealed class PrepareClient
 {
     public const string FunctionName = "prepare_conversation";

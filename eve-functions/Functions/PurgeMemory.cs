@@ -16,7 +16,7 @@ public sealed record PurgeOutcome(IReadOnlyList<PurgeCommandSent> Sent, IReadOnl
 }
 
 // Runs PurgeRecordedData's commands for the groups it is given and returns what it sent and any failures: the one purge runner, behind the shared-purge functions and a trial's purge step.
-// Waiting for the last turn to land first is the orchestrator's, through check_recorded. eve-documentation/DECISIONS.md#decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
+// Waiting for the last turn to land first is the orchestrator's, through check_recorded. decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
 public sealed class PurgeMemory
 {
     // What turns recorded and the graph, never Logs or Costs.

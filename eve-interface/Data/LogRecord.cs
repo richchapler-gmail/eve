@@ -6,7 +6,7 @@ using System.Linq;
 namespace maas.Data;
 
 // One row in Logs: the record of one thing this system did, whatever did it.
-// See eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.
+// See decision-logs-is-one-table-typed-by-a-row-value.
 
 
 // Rows keep the word they were written with and readers map old spellings on read, so the once-per-row ledger still matches.
@@ -95,7 +95,7 @@ public static class LogMarkers
 }
 
 // What one pass of a pipeline concluded. NothingToDo is not written, and stays declared so old rows still render.
-// See eve-documentation/DECISIONS.md#decision-what-a-log-row-must-and-must-not-say.
+// See decision-what-a-log-row-must-and-must-not-say.
 public static class PipelineOutcomes
 {
     public const string Ran = "Ran";

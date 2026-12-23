@@ -12,7 +12,7 @@
   <Identity
     Name="bc47abe8-e6d7-486e-bc1e-633a47b51bb1"
     Publisher="CN=rchapler"
-    Version="1.2026.1223.906" />
+    Version="1.2026.1223.918" />
 
   <mp:PhoneIdentity PhoneProductId="bc47abe8-e6d7-486e-bc1e-633a47b51bb1" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
@@ -20,7 +20,7 @@
     <DisplayName>eve</DisplayName>
     <PublisherDisplayName>rchapler</PublisherDisplayName>
     <Logo>Assets\EveStoreLogo.png</Logo>
-    <!-- One sign-in for the desktop and eve-service: eve-documentation/DECISIONS.md#decision-the-desktop-writes-its-sign-in-where-the-service-reads-it. -->
+    <!-- One sign-in for the desktop and eve-service: decision-the-desktop-writes-its-sign-in-where-the-service-reads-it. -->
     <virtualization:FileSystemWriteVirtualization>
       <virtualization:ExcludedDirectories>
         <virtualization:ExcludedDirectory>$(KnownFolder:LocalAppData)\eve</virtualization:ExcludedDirectory>

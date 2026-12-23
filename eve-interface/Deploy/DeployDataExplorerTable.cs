@@ -11,7 +11,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // One table in Eve's Azure Data Explorer database: its own commands applied, and every column, policy and view it declares read back.
-// eve-documentation/DECISIONS.md#decision-every-table-in-data-explorer-is-its-own-deploy-row
+// decision-every-table-in-data-explorer-is-its-own-deploy-row
 public sealed class DeployDataExplorerTable : IDeployStep
 {
     public const string StepIdPrefix = "data-explorer-table-";
@@ -107,7 +107,7 @@ public sealed class DeployDataExplorerTable : IDeployStep
                 return DeployStepPresence.Differs($"{table.Name} does not batch every ten seconds").Showing([.. evidence]);
         }
 
-        // Its rows are Import's, never Deploy All's: eve-documentation/DECISIONS.md#decision-lexicons-are-loaded-only-by-import
+        // Its rows are Import's, never Deploy All's: decision-lexicons-are-loaded-only-by-import
         if (DataExplorerTables.IsLexiconTable(table.Name))
             evidence.Add(DataExplorerTables.LexiconRowsLine(DataExplorerTables.ReadCell(await kusto.QueryAsync($"{table.Name} | count", cancellationToken), "Count")));
 

@@ -40,7 +40,7 @@ public static class KustoTable
     }
 
     // Why a response that answered 200 did not finish, in the cluster's words, or null when it did: a query past a limit sends what rows it had, often none.
-    // eve-documentation/DECISIONS.md#platform-a-query-that-runs-out-of-memory-answers-with-no-rows
+    // platform-a-query-that-runs-out-of-memory-answers-with-no-rows
     public static string? Unfinished(string responseText)
     {
         if (string.IsNullOrWhiteSpace(responseText))

@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace maas.Data;
 
 // Apart from the panel so the bar's rule can be tested without a window: actions from the left edge, filters to the right edge,
-// and when the two meet the filters give way rather than covering a button. eve-documentation/DECISIONS.md#decision-buttons-left-filters-right
+// and when the two meet the filters give way rather than covering a button. decision-buttons-left-filters-right
 public static class PageBarLayout
 {
     public readonly record struct Arrangement(IReadOnlyList<double> X, double Width);

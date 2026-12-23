@@ -7,7 +7,7 @@ using System.Text;
 namespace maas.Data;
 
 // Bronze Padding: the person's transcripts said just before a new one, read from Transcripts with no model call and set ahead of the words the
-// live chunker reads, so "it" or a bare "yes" can say what it means. eve-documentation/DECISIONS.md#decision-a-memory-is-made-with-what-was-said-around-it
+// live chunker reads, so "it" or a bare "yes" can say what it means. decision-a-memory-is-made-with-what-was-said-around-it
 public static class ChunkPadding
 {
     // The one before is looked for within a day of the new one; older talk is another conversation, and the bound keeps the read small.

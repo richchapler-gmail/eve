@@ -15,7 +15,7 @@ namespace maas.DeployFromGitHub;
 // Deploy All: the manifest's rows in their order, built by DeployStepCatalog and ordered by DeployScheduler,
 // against the instance GitHub deploys, signed in as the workflow's identity. Rows only a person can run are left to a run as the person, eve-service's,
 // which runs those rows alone signed in as the owner on his device, and each run counts the other's rows done.
-// eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+// decision-github-deploys-a-second-instance-beside-the-desktops
 public static class DeployAll
 {
     private sealed record Outcome(string Id, string Title, string State, string Summary, TimeSpan Elapsed);
@@ -32,7 +32,7 @@ public static class DeployAll
         if (!asPerson && StoppedByUnreadableGroup(unreadable))
             return 1;
         // The test instance not made yet deploys nothing and fails nothing; the names step gave the one notice saying so.
-        // eve-documentation/DECISIONS.md#decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
+        // decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
         if (WaitsOnThePerson(context))
             return 0;
         var only = (Environment.GetEnvironmentVariable("EVE_DEPLOY_ONLY") ?? string.Empty)
@@ -233,7 +233,7 @@ public static class DeployAll
     }
 
     // As ContextAsync, with why the group could not be read when it exists but would not answer, so a deploy that can reach nothing fails rather than passing green.
-    // eve-documentation/DECISIONS.md#decision-a-test-deploy-that-cannot-read-its-group-fails
+    // decision-a-test-deploy-that-cannot-read-its-group-fails
     internal static async Task<(DeployContext Context, string? Administrator, string? Unreadable)> ContextReadAsync(TokenCredential credential, string tenant, string subscription)
     {
         RequireSettings(DeclaredSettings.FindPath(), RepositoryFolder.Searched());

@@ -37,7 +37,7 @@ public sealed class AppLog
 
     public int PendingCount { get { lock (_sinkGate) { return _pending.Count; } } }
 
-    // What a health line is built from: see eve-documentation/DECISIONS.md#decision-what-a-log-row-must-and-must-not-say
+    // What a health line is built from: see decision-what-a-log-row-must-and-must-not-say
     // for why silence is not evidence of anything and an unconfirmed write is.
     private DateTimeOffset? _lastConfirmedWrite;
     private DateTimeOffset? _oldestUnconfirmed;

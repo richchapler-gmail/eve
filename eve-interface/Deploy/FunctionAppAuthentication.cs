@@ -9,7 +9,7 @@ namespace maas.Deploy;
 
 // The App Service authentication the function app runs behind, as the authsettingsV2 body the Call Handler step writes and the read-back it compares.
 // A request without a token is answered 401 by the platform; the functions then check the token's role in code.
-// eve-documentation/DECISIONS.md#decision-the-function-app-requires-a-token
+// decision-the-function-app-requires-a-token
 public static class FunctionAppAuthentication
 {
     public const string ApiVersion = "2023-12-01";
@@ -57,7 +57,7 @@ public static class FunctionAppAuthentication
                         {
                             ["allowedAudiences"] = new JsonArray(Audiences(clientId).Select(audience => (JsonNode?)JsonValue.Create(audience)).ToArray()),
                             // Written explicitly and without allowedApplications, because Azure treats an absent policy as "specific client applications, none listed" and answers every token 403.
-                            // eve-documentation/DECISIONS.md#platform-easy-auth-refuses-every-client-unless-the-policy-is-written
+                            // platform-easy-auth-refuses-every-client-unless-the-policy-is-written
                             ["defaultAuthorizationPolicy"] = new JsonObject { ["allowedPrincipals"] = new JsonObject() },
                             ["jwtClaimChecks"] = new JsonObject()
                         }
@@ -209,7 +209,7 @@ public static class FunctionAppSettingNames
 }
 
 // The rule that keeps the caller role behind Easy Auth: the role is read from a claims header only Easy Auth vouches for.
-// eve-documentation/DECISIONS.md#decision-the-caller-role-is-written-only-behind-easy-auth
+// decision-the-caller-role-is-written-only-behind-easy-auth
 public static class FunctionAppCallers
 {
     // The caller role is withheld unless the read-back proved Easy Auth on; every other setting is unaffected.

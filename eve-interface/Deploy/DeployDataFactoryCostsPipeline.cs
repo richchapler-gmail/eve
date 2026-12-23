@@ -13,7 +13,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The costs pipeline in Data Factory, run by the nightly pipeline: Azure's cost from Cost Management and Anthropic's from its cost report, each appended to its own table.
-// The desktop only reads what this writes: eve-documentation/DECISIONS.md#decision-costs-are-captured-by-the-factory-and-only-read-by-the-desktop.
+// The desktop only reads what this writes: decision-costs-are-captured-by-the-factory-and-only-read-by-the-desktop.
 public sealed class DeployDataFactoryCostsPipeline : IDeployStep
 {
     public const string StepId = "data-factory-costs-pipeline";

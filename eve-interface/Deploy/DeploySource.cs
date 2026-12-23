@@ -3,7 +3,7 @@ using System.IO;
 
 namespace maas.Deploy;
 
-// What Deploy All publishes, as one fingerprint, so a build knows whether Azure already runs it: eve-documentation/DECISIONS.md#decision-github-and-eve-service-deploy-and-the-desktop-does-not
+// What Deploy All publishes, as one fingerprint, so a build knows whether Azure already runs it: decision-github-and-eve-service-deploy-and-the-desktop-does-not
 internal static class DeploySource
 {
     private const string SolutionFileName = "eve.slnx";

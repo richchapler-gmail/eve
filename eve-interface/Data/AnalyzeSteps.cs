@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
-// One step of dissect, named by what it works out; each row's query is assembled from only the steps it needs: eve-documentation/DECISIONS.md#decision-every-dissect-row-is-its-own-query.
+// One step of dissect, named by what it works out; each row's query is assembled from only the steps it needs: decision-every-dissect-row-is-its-own-query.
 // Dependencies are read off the text with literals stripped, because a hand-kept list beside each line would drift.
 public sealed record AnalyzeStep(IReadOnlyList<string> Defines, string Kql)
 {

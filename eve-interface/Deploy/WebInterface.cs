@@ -7,7 +7,7 @@ namespace maas.Deploy;
 
 // The web interface, version zero: one page the gateway serves itself under the prefix alone, so it shares an origin with the gateway's sign-in
 // and Eve MCP and needs no host, no CORS and no new resource. It signs in through the gateway's own OAuth, as Claude's connector does, and
-// reads eve through her MCP tools alone, get_cost first. eve-documentation/DECISIONS.md#decision-a-web-interface-reads-eve-through-mcp-alone
+// reads eve through her MCP tools alone, get_cost first. decision-a-web-interface-reads-eve-through-mcp-alone
 public static class WebInterface
 {
     public static string ApiName(DeployContext context) => $"{context.PermanentPrefix}-web-interface";
@@ -62,12 +62,12 @@ public static class WebInterface
         => System.Text.Json.JsonSerializer.Serialize(GraphPage()).Replace("</", "<\\/", StringComparison.Ordinal).Replace("@", "\\u0040", StringComparison.Ordinal);
 
     // The repository whose diagram the Diagrams page draws, as GitHub's deploy names it; empty when deployed from elsewhere, and the page says so.
-    // eve-documentation/DECISIONS.md#decision-the-diagram-is-read-from-github-not-packaged
+    // decision-the-diagram-is-read-from-github-not-packaged
     public static string DiagramUrl(string repository)
         => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/eve-documentation/eveDiagram.drawio";
 
     // Where the Documentation page reads the repository's Markdown, CLAUDE.md, the records and every README, as committed on main, so nothing
-    // of it is packaged. eve-documentation/DECISIONS.md#decision-the-diagram-is-read-from-github-not-packaged
+    // of it is packaged. decision-the-diagram-is-read-from-github-not-packaged
     public static string DocumentationUrl(string repository)
         => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/";
 
@@ -916,7 +916,7 @@ public static class WebInterface
 <script>
 const OAUTH = "__OAUTH__";
 const MCP = "__MCP__";
-// What leads each tool's name on a gateway this instance shares, empty on its own. eve-documentation/DECISIONS.md#platform-api-management-refuses-two-mcp-tools-of-one-name
+// What leads each tool's name on a gateway this instance shares, empty on its own. platform-api-management-refuses-two-mcp-tools-of-one-name
 const TOOL_PREFIX = "__TOOLPREFIX__";
 const HOME = "__HOME__";
 let session = null;
@@ -3283,7 +3283,7 @@ const queueStored = (key, fallback) => { try { return JSON.parse(localStorage.ge
 const queueStore = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* kept for this visit */ } };
 
 // An item's place in the owner's own order: where he last dragged it, or its Priority until he has. Priority is eve's build order and a drag
-// never writes it. eve-documentation/DECISIONS.md#decision-priority-is-the-build-order-position-is-the-owners
+// never writes it. decision-priority-is-the-build-order-position-is-the-owners
 const queuePlace = item => item.position ?? item.priority;
 const byQueuePlace = (a, b) => queuePlace(a) - queuePlace(b) || a.priority - b.priority;
 
@@ -3763,7 +3763,7 @@ async function drawInFlight(element) {
 }
 
 // The pull requests open on GitHub, from the newest row GitHub's workflow wrote to Logs: "Pull requests open | #481 build and test passed: Title | …",
-// each part its number and build and test before the first colon and its title after; eve-documentation/DECISIONS.md#decision-github-writes-its-open-pull-requests-to-logs
+// each part its number and build and test before the first colon and its title after; decision-github-writes-its-open-pull-requests-to-logs
 const PULL_REQUESTS_OPEN = "Pull requests open";
 function openPullRequests(rows) {
   const newest = rows.find(row => (row.message || "").startsWith(PULL_REQUESTS_OPEN));

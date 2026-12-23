@@ -1,14 +1,8 @@
-# DECISIONS.md copied into the Decisions table and proven there, on main whenever the file changes and on demand, until the file is retired and the
-# table is the one home of every decision. eve-documentation/DECISIONS.md#decision-decisions-are-a-table-of-their-own
+# The retired DECISIONS.md copied into the Decisions table and proven there, on demand only, since the table is now the one home of every decision.
+# decision-decisions-are-a-table-of-their-own
 name: load decisions
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - 'eve-documentation/DECISIONS.md'
-      - '.github/workflows/load-decisions.yml'
-      - 'eve-deploy/LoadDecisions.cs'
   workflow_dispatch:
     inputs:
       to:

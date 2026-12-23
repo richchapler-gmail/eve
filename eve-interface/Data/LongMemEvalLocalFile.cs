@@ -12,7 +12,7 @@ namespace maas.Data;
 public sealed record LongMemEvalLocalFile(string Revision, long Bytes, int Questions, DateTimeOffset DownloadedAt);
 
 // The LongMemEval files kept on this machine: where they live, the record beside each, and whether the one served now is already here.
-// eve-documentation/DECISIONS.md#decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
+// decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
 public static class LongMemEvalLocalFiles
 {
     // In the temp folder, because Windows redirects a packaged app's AppData\Local writes into the package where nobody finds them, and temp it does not;

@@ -22,7 +22,7 @@ public sealed record QueueItem(string ItemId, DateTimeOffset SavedAt, string Sav
     public string Progress { get; init; } = "";
 
     // The owner's own place for it on the Queue page, set only by his drags, so arranging items to see them his way never changes Priority, the
-    // build order eve's runs keep; null until he first moves it. eve-documentation/DECISIONS.md#decision-priority-is-the-build-order-position-is-the-owners
+    // build order eve's runs keep; null until he first moves it. decision-priority-is-the-build-order-position-is-the-owners
     public double? Position { get; init; }
 
     // Whether any row of the item's history carries the owner's approval, read from its comments rather than stored, so no column changes.
@@ -30,7 +30,7 @@ public sealed record QueueItem(string ItemId, DateTimeOffset SavedAt, string Sav
 }
 
 // get_queue_items' and set_queue_item's reading and writing of QueueItems: a change is a new row for the same item, never an update, so an
-// item's whole history reads in order. eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
+// item's whole history reads in order. decision-the-queue-is-a-table-of-items-each-kept-whole
 public static class QueueTable
 {
     public const string GetFunctionName = "get_queue_items";
@@ -63,7 +63,7 @@ public static class QueueTable
     public static string SubjectFor(string named) => string.Join('-', named.ToLowerInvariant().Split([' ', '-', '_'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
 
     // A row from before Owner was written takes it from its old Queue, the owner's queue as Owner's and the rest as Eve's; Queue and Tab are
-    // no longer written. eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
+    // no longer written. decision-the-queue-is-a-table-of-items-each-kept-whole
     private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment, Due, Progress, Position";
 
     // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest.
@@ -335,7 +335,7 @@ public static class QueueTable
 }
 
 // A Data Factory job's own recurring queue item, found by subject and title rather than id, since one pipeline definition is deployed to
-// instances whose queues hold different ids. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
+// instances whose queues hold different ids. decision-a-data-factory-job-runs-while-its-queue-item-is-open
 public static class ScheduledJobItems
 {
     public const string Subject = "scheduled-jobs";

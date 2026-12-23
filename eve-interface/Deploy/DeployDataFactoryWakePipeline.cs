@@ -13,7 +13,7 @@ using maas.Providers;
 namespace maas.Deploy;
 
 // The wake pipeline in Data Factory and its trigger every fifteen minutes: prepare_conversation called as the factory's identity, which starts
-// Data Explorer when it has stopped itself. eve-documentation/DECISIONS.md#decision-data-factory-keeps-data-explorer-awake
+// Data Explorer when it has stopped itself. decision-data-factory-keeps-data-explorer-awake
 public sealed class DeployDataFactoryWakePipeline : DeployDataFactoryFunctionCallPipeline
 {
     public const string StepId = "data-factory-wake-pipeline";

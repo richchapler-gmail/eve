@@ -11,7 +11,7 @@ using System.Text.Json.Serialization;
 namespace maas.Data;
 
 // A run's or an evaluation's results in one form that does not change between runs, so two reports written months apart compare field by field.
-// The JSON is the record; the Markdown is how it reads. eve-documentation/DECISIONS.md#decision-a-results-report-is-one-form-kept-in-data-explorer
+// The JSON is the record; the Markdown is how it reads. decision-a-results-report-is-one-form-kept-in-data-explorer
 public sealed record ResultsReport
 {
     [JsonPropertyOrder(0)] public string Form { get; init; } = BuildReport.Form;

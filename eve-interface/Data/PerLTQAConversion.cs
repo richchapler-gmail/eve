@@ -8,7 +8,7 @@ using System.Text.RegularExpressions;
 namespace maas.Data;
 
 // PerLTQA's characters and questions rewritten as LongMemEval instances, the character as the user and their history told in date order.
-// eve-documentation/DECISIONS.md#decision-perltqa-is-told-as-the-characters-own-history
+// decision-perltqa-is-told-as-the-characters-own-history
 public static class PerLTQAConversion
 {
     public const string Benchmark = "PerLTQA";

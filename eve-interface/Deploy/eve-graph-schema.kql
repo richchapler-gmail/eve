@@ -1,8 +1,8 @@
 ﻿// Applied one command at a time so an error names the command; every command is re-runnable and no table is ever dropped, because the rows are the memory.
 // Entity, relationship and attribute kinds are row values, and nothing mirrors to OneLake, because a mirrored table refuses `.delete table .. records`.
 
-// Logs holds every event as one row and its kind is a Type value: eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.
-// Channel and TurnId let one query read a whole turn, and unattended work says `system`: eve-documentation/DECISIONS.md#decision-narration-is-written-under-the-run-that-caused-it.
+// Logs holds every event as one row and its kind is a Type value: decision-logs-is-one-table-typed-by-a-row-value.
+// Channel and TurnId let one query read a whole turn, and unattended work says `system`: decision-narration-is-written-under-the-run-that-caused-it.
 .create-merge table Logs (
 	LogId: string,
 	Timestamp: datetime,
@@ -52,7 +52,7 @@
 )
 
 // Silver, Re-Chunk: each Bronze chunk rechunk_chunks made to stand alone, appended through the Event Hub, a SilverId's newest Rechunked its current
-// version; the paused fold's rows, with no SilverId, stay until it is deleted. eve-documentation/DECISIONS.md#decision-silver-is-a-bronze-chunk-made-to-stand-alone
+// version; the paused fold's rows, with no SilverId, stay until it is deleted. decision-silver-is-a-bronze-chunk-made-to-stand-alone
 .create-merge table SilverChunks (
 	UserId: string,
 	Chunk: string,
@@ -139,7 +139,7 @@
 )
 
 // The stop list: a word's latest row by ExcludedAt stands, lowercased as Nodes keeps words, appended and never updated, kept apart from the
-// lexicons so a reload never touches it. eve-documentation/DECISIONS.md#decision-excluded-words-are-a-stop-list-found-as-they-come
+// lexicons so a reload never touches it. decision-excluded-words-are-a-stop-list-found-as-they-come
 .create-merge table ExcludedWords (
 	Word: string,
 	Excluded: bool,
@@ -148,12 +148,12 @@
 	ExcludedAt: datetime
 )
 
-// Word lists only, apples to apples: eve-documentation/DECISIONS.md#decision-lexicons-are-word-lists-only. Words reads the four fuzzily,
+// Word lists only, apples to apples: decision-lexicons-are-word-lists-only. Words reads the four fuzzily,
 // so a database without one still tags by the rest rather than failing every turn's graph.
 .create-or-alter function with (docstring = "Each word with every Universal Dependencies part any loaded lexicon gives it, read through Words, the treebank, WordNet, Wiktionary and Brown as one; nothing is chosen between them and no lexicon comes first, a word none holds has no parts, a word on the stop list ExcludedWords has none whatever they say, and TaggedBy says which: lexicon, excluded or none. ASCII word tokens with sentence and text-wide position, both zero-based. Leans is the content part or number the tagged corpora, Brown and the treebank, count most for the word, empty where neither counts it. Every word is kept; a text's nouns are parse_nouns'.", folder = "graph", skipvalidation = true) fnParse(text:string) {
 	// A reader asks whether the part it wants is among a word's Tags; the union is the answer, not the first lexicon to hold the word, and Leans
 	// keeps a word the corpora mostly use as a verb or a number ("two") from being a noun. A contraction is one token, so "don't" never leaves "don" behind.
-	// eve-documentation/DECISIONS.md#decision-fnparse-gives-every-part-the-lexicons-hold
+	// decision-fnparse-gives-every-part-the-lexicons-hold
 	let ud = dynamic(["NOUN", "PROPN", "VERB", "AUX", "ADJ", "ADV", "PRON", "DET", "ADP", "CCONJ", "SCONJ", "PART", "NUM", "INTJ", "SYM", "PUNCT", "X"]);
 	let Tokens = materialize(print Text = text
 	| extend Sentences = extract_all(@"([^.!?;]+)", Text)
@@ -162,7 +162,7 @@
 	| mv-expand with_itemindex=TokenIndex Word = Words_Staged
 	| extend Word = tostring(Word)
 	| where isnotempty(Word)
-	// A capital is the one mark a name keeps once the word is lowered: eve-documentation/DECISIONS.md#decision-a-name-is-a-capitalized-word-no-lexicon-knows
+	// A capital is the one mark a name keeps once the word is lowered: decision-a-name-is-a-capitalized-word-no-lexicon-knows
 	| extend Lowered = tolower(Word), Capitalized = Word matches regex "^[A-Z]");
 	let Said = Tokens | distinct Lowered;
 	Tokens
@@ -177,7 +177,7 @@
 	| project Sentence = toint(SentenceIndex), Position, Word = tolower(Word), Tags, Leans, TaggedBy, Capitalized
 }
 
-// Parallel relationship rows are evidence weight: eve-documentation/DECISIONS.md#decision-the-graph-is-a-labeled-property-graph.
+// Parallel relationship rows are evidence weight: decision-the-graph-is-a-labeled-property-graph.
 .create-merge table Edges (
 	SourceId: string,
 	Type: string,
@@ -209,8 +209,8 @@
 	Stage: string
 )
 
-// One row per model call, stored as tokens and never money: eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read.
-// Cache tokens are parts of InputTokens, not additions to it: eve-documentation/DECISIONS.md#decision-token-counts-split-input-and-output-with-cache-inside-input.
+// One row per model call, stored as tokens and never money: decision-costs-store-tokens-and-money-is-derived-on-read.
+// Cache tokens are parts of InputTokens, not additions to it: decision-token-counts-split-input-and-output-with-cache-inside-input.
 .create-merge table Costs (
 	Timestamp: datetime,
 	CallId: string,
@@ -257,12 +257,12 @@
 	LearnModel: string,
 	LearnSource: string,
 	// Whether the answer's model was asked to think: "on", "off", or "" for the model's own default,
-	// which on every 5.5 model is to think: eve-documentation/DECISIONS.md#platform-each-model-turns-thinking-off-its-own-way.
+	// which on every 5.5 model is to think: platform-each-model-turns-thinking-off-its-own-way.
 	Thinking: string
 	)
 
 // Filled by the Model Rates deploy row from the manifest's models and Configure, append-only: a price change is a new row with a new EffectiveFrom, never an update.
-// Rates are per million tokens, and a model matches exactly first and then by longest prefix: eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read
+// Rates are per million tokens, and a model matches exactly first and then by longest prefix: decision-costs-store-tokens-and-money-is-derived-on-read
 .create-merge table Rates (
 	Model: string,
 	EffectiveFrom: datetime,
@@ -273,7 +273,7 @@
 )
 
 // Every saved version of every instruction packed into each prompt, one row per save, never updated; a retirement is a version with Retired true.
-// eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
+// decision-instructions-are-packed-into-every-prompt
 .create-merge table Instructions (
 	Id: string,
 	Version: int,
@@ -294,7 +294,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 | where Id !in ((Instructions | distinct Id))
 
 // The name each person's assistant goes by, one row per save, never updated, the newest winning; no row is the default, eve.
-// eve-documentation/DECISIONS.md#decision-the-assistant-answers-to-the-name-its-person-chose
+// decision-the-assistant-answers-to-the-name-its-person-chose
 .create-merge table AssistantNames (
 	UserId: string,
 	Name: string,
@@ -303,7 +303,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 )
 
 // Every saved version of every evaluation, one row per save, never updated: a trial names the version it played.
-// Evaluation is the whole evaluation as EvaluationJson writes it: eve-documentation/DECISIONS.md#decision-test-cases-are-versioned-rows-in-data-explorer
+// Evaluation is the whole evaluation as EvaluationJson writes it: decision-test-cases-are-versioned-rows-in-data-explorer
 .create-merge table Evaluations (
 	Id: string,
 	Version: int,
@@ -315,7 +315,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 )
 
 // eve's journal, one row per entry, never updated: a correction is a new entry naming the entry it corrects.
-// eve-documentation/DECISIONS.md#decision-eve-keeps-a-journal-of-her-own
+// decision-eve-keeps-a-journal-of-her-own
 .create-merge table Journal (
 	EntryId: string,
 	WrittenAt: datetime,
@@ -327,7 +327,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 )
 
 // Every saved version of every decision, his and the build's, one row per change, never updated: a decision is its latest row by SavedAt.
-// eve-documentation/DECISIONS.md#decision-decisions-are-a-table-of-their-own
+// decision-decisions-are-a-table-of-their-own
 .create-merge table Decisions (
 	DecisionId: string,
 	SavedAt: datetime,
@@ -345,7 +345,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 
 // Every saved version of every queue item, one row per change, never updated: an item is its latest row by SavedAt, and its rows its history.
 // Queue and Tab are no longer written, Owner and Subject having taken their place; they stay because a column only goes on the end.
-// eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole
+// decision-the-queue-is-a-table-of-items-each-kept-whole
 .create-merge table QueueItems (
 	ItemId: string,
 	SavedAt: datetime,
@@ -369,7 +369,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 )
 
 // A thumb up or down on one evaluation answer, a trial's answer to one question, one row per press and never updated: the latest is in force, none clears it.
-// eve-documentation/DECISIONS.md#decision-an-answer-gets-a-thumb-and-nothing-more
+// decision-an-answer-gets-a-thumb-and-nothing-more
 .create-merge table Thumbs (
 	ThumbedAt: datetime,
 	TrialId: string,
@@ -379,7 +379,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 )
 
 // A run's states, one row per change and never updated: a run is its latest row by RecordedAt. Evaluations holds what is played; Runs, each time it was.
-// eve-documentation/DECISIONS.md#decision-a-run-is-a-row-of-its-own-beside-its-evaluation
+// decision-a-run-is-a-row-of-its-own-beside-its-evaluation
 .create-merge table Runs (
 	RunId: string,
 	EvaluationId: string,
@@ -397,7 +397,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 )
 
 // Each results report, a run's when it finishes and its evaluation's beside it, one row per part of its JSON and never updated.
-// eve-documentation/DECISIONS.md#decision-a-results-report-is-one-form-kept-in-data-explorer
+// decision-a-results-report-is-one-form-kept-in-data-explorer
 .create-merge table Reports (
 	ReportId: string,
 	Level: string,
@@ -414,7 +414,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 
 // Benchmark questions whose expected answer is disputed, one row per change and never updated: a question's standing is its latest row by
 // ContestedAt for its Source and QuestionId. Apart from the benchmark's tables, so a reload never touches it.
-// eve-documentation/DECISIONS.md#decision-contested-questions-are-a-table-of-their-own-that-every-draw-reads
+// decision-contested-questions-are-a-table-of-their-own-that-every-draw-reads
 .create-merge table ContestedQuestions (
 	Source: string,
 	QuestionId: string,
@@ -434,7 +434,7 @@ datatable(Source: string, QuestionId: string, Contested: bool, ContestedBy: stri
 | where strcat(Source, "|", QuestionId) !in ((ContestedQuestions | project Key = strcat(Source, "|", QuestionId)))
 
 // A trial's states, one row per change and never updated: a trial is its latest row by RecordedAt, and a resume is a row of its own.
-// The fingerprint columns name the Eve the trial played against: eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
+// The fingerprint columns name the Eve the trial played against: decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
 .create-merge table Trials (
 	TrialId: string,
 	EvaluationId: string,
@@ -483,7 +483,7 @@ datatable(Source: string, QuestionId: string, Contested: bool, ContestedBy: stri
 )
 
 // One row per judged benchmark answer, written by a trial's Judge step; a judgment that could not be read keeps its row with null scores and its Error.
-// eve-documentation/DECISIONS.md#decision-the-response-judge-grades-each-benchmark-answer-once
+// decision-the-response-judge-grades-each-benchmark-answer-once
 .create-merge table Judgments (
 	JudgedAt: datetime,
 	TrialId: string,
@@ -510,7 +510,7 @@ datatable(Source: string, QuestionId: string, Contested: bool, ContestedBy: stri
 )
 
 // Written only by the costs pipeline, one row per day, resource and meter per capture, and never updated: a restated day is a newer CapturedAt.
-// eve-documentation/DECISIONS.md#decision-a-cost-capture-rereads-a-trailing-window-and-readers-take-the-latest
+// decision-a-cost-capture-rereads-a-trailing-window-and-readers-take-the-latest
 .create-merge table AzureCosts (
 	CapturedAt: datetime,
 	UsageDate: datetime,
@@ -694,7 +694,7 @@ datatable (Position: int, Entry: string, Kind: string)
 | join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
 | project Id, Timestamp, Position, Entry, Kind
 
-// Retired because nothing it found reached the graph or the prompt: eve-documentation/DECISIONS.md#decision-an-analyze-row-is-a-search-or-a-line.
+// Retired because nothing it found reached the graph or the prompt: decision-an-analyze-row-is-a-search-or-a-line.
 // Its entries stay, since turns scored against it name their version. Guarded on the exact Timestamp.
 .set-or-append Heuristics <|
 Heuristics
@@ -745,7 +745,7 @@ Heuristics
 | project Id, Timestamp, Position, Entry, Kind
 
 // The entries meaningful held as rows, latest version only: a version is the whole list, so reading every version resurrects removed words.
-// eve-documentation/DECISIONS.md#incident-heuristic-entries-are-a-version-not-a-set
+// incident-heuristic-entries-are-a-version-not-a-set
 .set-or-append HeuristicEntries <|
 HeuristicEntries
 | where Id == "meaningful"
@@ -871,7 +871,7 @@ Learnings
 | project Timestamp, TranscriptId, Channel, Model, HeuristicId, HeuristicTimestamp, Score, Reason
 
 // Enrich's vector recall threshold, seeded once; the Configure tab's Recall group appends the versions after it.
-// eve-documentation/DECISIONS.md#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold
+// decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold
 .set-or-append Heuristics <|
 datatable(Id: string, Text: string, Timestamp: datetime, Source: string, Reason: string, Retired: bool, Stage: string, Purpose: string, Words: dynamic, Threshold: real)
 [
@@ -910,7 +910,7 @@ Heuristics
 .alter table Logs policy caching hot = 7d
 
 // Each benchmark question's history as exchanges, written by Stage on Benchmarks and owned by no person; the master copy a trial's history is taken from,
-// emptied only by Purge on Benchmarks. eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand
+// emptied only by Purge on Benchmarks. decision-a-benchmark-is-staged-once-and-copied-on-demand
 .create-merge table StagedBenchmarkTurns (
 	Flavor: string,
 	QuestionId: string,

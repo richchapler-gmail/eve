@@ -15,7 +15,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The Entra application registration that names Eve's API: the audience the function app accepts, its user_impersonation scope and its invoke app role.
-// Nothing signs in as it and it holds no secret; people and managed identities call as themselves: eve-documentation/DECISIONS.md#decision-callers-sign-in-as-themselves.
+// Nothing signs in as it and it holds no secret; people and managed identities call as themselves: decision-callers-sign-in-as-themselves.
 public sealed class DeployAzureApplicationRegistration : IDeployStep
 {
     private const string GraphBaseUri = "https://graph.microsoft.com/v1.0";

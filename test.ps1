@@ -1,5 +1,5 @@
 # Run the tests. Each project is built on its own first, because a file the link set misses compiles in eve-tests and fails only in its own project.
-# eve-documentation/DECISIONS.md#decision-each-project-builds-on-its-own-before-the-tests
+# decision-each-project-builds-on-its-own-before-the-tests
 # eve-interface needs -p:Platform=x64: WinUI cannot infer a platform from AnyCPU.
 
 $ErrorActionPreference = 'Stop'
@@ -15,7 +15,7 @@ $projects = @(
 )
 
 # Given EVE_BUILD_SINCE, a commit whose builds all passed, a project none of whose folders changed since is not built again; a change outside the
-# project folders, or a commit git cannot read, builds everything. eve-documentation/DECISIONS.md#decision-a-branch-builds-only-what-changed-since-mains-last-green-build
+# project folders, or a commit git cannot read, builds everything. decision-a-branch-builds-only-what-changed-since-mains-last-green-build
 if ($env:EVE_BUILD_SINCE) {
 	$changed = @(git -C $root diff --name-only $env:EVE_BUILD_SINCE HEAD 2>$null)
 
@@ -44,7 +44,7 @@ if ($env:EVE_BUILD_SINCE) {
 }
 
 # A type eve-deploy needs from a file eve-linked-source.props does not link is found in a second, before any build, and by workers with no .NET.
-# eve-documentation/DECISIONS.md#decision-a-missed-link-is-caught-without-dotnet
+# decision-a-missed-link-is-caught-without-dotnet
 # Windows' Store alias answers to python without being Python, so a candidate counts only once it runs.
 $python = @('python', 'python3') | Where-Object {
 	(Get-Command $_ -ErrorAction SilentlyContinue) -and $(try { & $_ -c 'import sys' 2>$null; $LASTEXITCODE -eq 0 } catch { $false })

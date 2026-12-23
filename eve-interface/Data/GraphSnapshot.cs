@@ -6,7 +6,7 @@ using System.Text.Json;
 namespace maas.Data;
 
 // A snapshot carries read state so an empty result cannot be mistaken for a query failure.
-// See eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+// See decision-a-failed-read-is-not-an-empty-result.
 public enum GraphSnapshotState
 {
     // The read succeeded and returned at least one node.
@@ -133,7 +133,7 @@ public sealed class GraphRenderState
 }
 
 // The wire format between host and WebView is a serializer, not string building, so model-authored labels cross as data rather than code.
-// See eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup.
+// See decision-the-graph-view-receives-data-never-markup.
 public sealed record GraphLegendEntry(string Bucket, string Color, string Meaning);
 
 public static class GraphSnapshotJson
@@ -188,7 +188,7 @@ public static class GraphSnapshotJson
             },
 
             // Attributes cross as data through PostWebMessageAsJson and are drawn with textContent, so a label containing a script tag is drawn rather than run.
-            // See eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup.
+            // See decision-the-graph-view-receives-data-never-markup.
             nodes = snapshot.Nodes.Select(node => new
             {
                 id = node.Id,

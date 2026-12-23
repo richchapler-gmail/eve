@@ -21,7 +21,7 @@ public static class GraphSchemaScript
 
     // How a live table differs from its declaration: the declared columns it lacks, the columns it has that nothing declares,
     // and whether the shared columns stand in another order. Writes match columns by position, so any of the three refuses them:
-    // eve-documentation/DECISIONS.md#platform-kusto-create-merge-adds-a-renamed-column-at-the-end
+    // platform-kusto-create-merge-adds-a-renamed-column-at-the-end
     public static TableSchemaDifference SchemaDifference(string? liveSchema, IReadOnlyList<string> declaredColumns)
     {
         var live = (liveSchema ?? string.Empty)

@@ -22,7 +22,7 @@ public sealed record TermScore(string Word, double Similarity, string Match)
 
 // How RankTurns ranked one turn: Score By Word, each word's score times its weight, added up as the Word Sum it ranks by; an older fnPack ranked by
 // Coverage, how many words are over the bar, then Score By Sentence.
-// eve-documentation/DECISIONS.md#decision-recall-ranks-a-turn-by-its-word-sum
+// decision-recall-ranks-a-turn-by-its-word-sum
 public sealed record PackRanking(IReadOnlyList<TermScore> Terms, int Hits, int Words, double? Sentence, double Bar)
 {
     public const string ScoreByWord = "Score By Word";

@@ -5,7 +5,7 @@ using maas.Diagnostics;
 namespace maas.DeployFromGitHub;
 
 // The pull requests open on GitHub and each one's build and test, written to Logs as one row of Type test, so In Flight shows them though the
-// function app holds no GitHub credential: eve-documentation/DECISIONS.md#decision-github-writes-its-open-pull-requests-to-logs
+// function app holds no GitHub credential: decision-github-writes-its-open-pull-requests-to-logs
 public static class PullRequestReport
 {
     public sealed record OpenPullRequest(int Number, string Title, string Check);

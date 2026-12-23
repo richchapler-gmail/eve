@@ -1,7 +1,7 @@
 namespace maas.Data;
 
 // Whose a Transcripts row is: the UserId column captured as the row is written, and Payload.UserId only for a row written before that column
-// existed, so a reader filters on the column and parses Payload for the old rows alone. eve-documentation/DECISIONS.md#decision-a-turn-records-the-turn-before-it
+// existed, so a reader filters on the column and parses Payload for the old rows alone. decision-a-turn-records-the-turn-before-it
 public static class TranscriptUser
 {
     // The row's user as one value, for a predicate an equality cannot express, such as a prefix.

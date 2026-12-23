@@ -10,7 +10,7 @@ namespace maas.Data;
 public sealed record LocationName(string Name, string Location, string Level, string Country, string Continent);
 
 // The Locations lexicon, read from GeoNames' published files: the continents, every country and every country's first-level regions, so Locations can say which locations
-// a turn names. eve-documentation/DECISIONS.md#decision-locations-are-recognized-offline-from-a-lexicon
+// a turn names. decision-locations-are-recognized-offline-from-a-lexicon
 public static class GeoNamesLocations
 {
     public const string Source = "GeoNames";
@@ -94,7 +94,7 @@ public static class GeoNamesLocations
     public const string ParserFunction = "parse_locations";
 
     // parse_locations' body, the one rule a location is recognized by: each word of a text against the first word of a location name, then the whole
-    // name looked for in the text. A curly apostrophe is part of a word, so "Don’t" never leaves the river Don behind. eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
+    // name looked for in the text. A curly apostrophe is part of a word, so "Don’t" never leaves the river Don behind. decision-a-function-is-one-name-in-data-explorer-and-the-function-app
     public static string ParserBody() => $$"""
         {
         let PlaceNames = {{EveTables.Locations}} | extend FirstWord = extract(@"^(\S+)", 1, Name);
@@ -110,7 +110,7 @@ public static class GeoNamesLocations
     public const string LookupFunction = "get_locations";
 
     // get_locations' body, so every reader that asks what holds a location it already has asks the same way.
-    // eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
+    // decision-a-function-is-one-name-in-data-explorer-and-the-function-app
     public static string LookupBody() => $$"""
         {
         let Known = union

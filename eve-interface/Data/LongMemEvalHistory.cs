@@ -24,7 +24,7 @@ public sealed record LongMemEvalExchange(
 }
 
 // A LongMemEval question's history as Eve plays it: the benchmark's sessions in order, each turn as the benchmark wrote it, at the benchmark's dates.
-// eve-documentation/DECISIONS.md#decision-longmemeval-is-played-as-its-studies-play-it
+// decision-longmemeval-is-played-as-its-studies-play-it
 public static class LongMemEvalHistory
 {
     // The benchmark's dates carry no zone, so a benchmark turn is read and written in UTC and its dates show as the benchmark wrote them.

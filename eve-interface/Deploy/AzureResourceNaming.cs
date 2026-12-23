@@ -27,7 +27,7 @@ public sealed record AzureNamingRule(
     string Source);
 
 // Each Azure resource is named for its instance's prefix and Microsoft's abbreviation for its type, the Cloud Adoption Framework's list, so the names
-// Azure holds globally stay short and are free. eve-documentation/DECISIONS.md#decision-azure-resources-are-named-prefix-and-microsofts-abbreviation
+// Azure holds globally stay short and are free. decision-azure-resources-are-named-prefix-and-microsofts-abbreviation
 public static class AzureResourceCodes
 {
     public const string ApiManagement = "apim";

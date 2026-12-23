@@ -41,7 +41,7 @@ public sealed partial class MainWindow
 {
     private readonly ObservableCollection<string> _foundryDeploymentNames = new();
 
-    // With nothing deployed or overridden the host falls back to evefoundry: eve-documentation/DECISIONS.md#decision-the-foundry-account-holds-no-text-model.
+    // With nothing deployed or overridden the host falls back to evefoundry: decision-the-foundry-account-holds-no-text-model.
     private const string DefaultFoundryHost = "https://evefoundry.services.ai.azure.com";
     private const string DefaultFoundryProject = "proj-default";
 
@@ -232,7 +232,7 @@ public sealed partial class MainWindow
     }
 
     // The desktop memory helpers share fnGenerate; this runs after either dependency may have arrived second.
-    // See eve-documentation/DECISIONS.md#decision-the-foundry-account-holds-no-text-model.
+    // See decision-the-foundry-account-holds-no-text-model.
     private void ConnectMemoryHelperProvider()
     {
         if (_generateClient is null)
@@ -402,7 +402,7 @@ public sealed partial class MainWindow
         string tableName = LogQuery.ResolveTableName();
 
         // The recorded table name is not consulted: a table name is declared by the schema, not discovered by a deployment. See LogQuery.ResolveTableName.
-        // See eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
+        // See decision-data-explorer-names-and-escaping-are-declared-once.
 
         if (string.IsNullOrWhiteSpace(queryUri) || string.IsNullOrWhiteSpace(databaseName) || string.IsNullOrWhiteSpace(tableName))
         {
@@ -449,7 +449,7 @@ public sealed partial class MainWindow
     }
 
     // The enrich call's route out of this process, rebuilt on every reconnect; it addresses Enrich, so retrieval lives on the far side of it.
-    // The application registration signs in, because the function app admits only the applications on its allow-list. See eve-documentation/DECISIONS.md#decision-retrieval-belongs-to-enrich-not-to-any-client.
+    // The application registration signs in, because the function app admits only the applications on its allow-list. See decision-retrieval-belongs-to-enrich-not-to-any-client.
     private void InitializeEnrichClient()
     {
         _enrichClient = null;
@@ -641,7 +641,7 @@ public sealed partial class MainWindow
             ?? _authService.LocalConfig?.DataExplorerTranscriptsTable
             ?? "Transcripts";
 
-    // The one table every pipeline writes to, named from EveTables. See eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.
+    // The one table every pipeline writes to, named from EveTables. See decision-logs-is-one-table-typed-by-a-row-value.
     private const string LogsTableName = EveTables.Logs;
 
     private sealed record FoundryRuntimeConfig(string Host, string ProjectName, string HostSource, string ProjectSource);

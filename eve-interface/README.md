@@ -1,6 +1,6 @@
 ﻿# eve-interface
 
-`eve-interface` is the WinUI 3 desktop app for eve, on .NET 8, and since 1.2026.1215 it is one window with no pages. It keeps itself up to date on this computer, shows What's New, and installs eve-service, which runs the deploy rows that need the owner. Every page, Memory, Queue, Evaluate and Manage, is on the web interface, reached through eve's MCP tools; deploying is GitHub's and eve-service's: `eve-documentation/DECISIONS.md#decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
+`eve-interface` is the WinUI 3 desktop app for eve, on .NET 8, and since 1.2026.1215 it is one window with no pages. It keeps itself up to date on this computer, shows What's New, and installs eve-service, which runs the deploy rows that need the owner. Every page, Memory, Queue, Evaluate and Manage, is on the web interface, reached through eve's MCP tools; deploying is GitHub's and eve-service's: `decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
 
 ## The window
 
@@ -24,7 +24,7 @@ A claim is exactly as strong as the evidence behind it, and says what that evide
 - **Unevidenced claiming**: A declared setting that no code reads reports a comparison that never happened
 - **Unscoped claiming**: A summary that counts a subset names the subset
 
-See `eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses` and `#decision-a-failed-read-is-not-an-empty-result`.
+See `decision-a-probe-reports-what-it-saw-and-never-guesses` and `decision-a-failed-read-is-not-an-empty-result`.
 
 ## How to run the app
 
@@ -71,7 +71,7 @@ The Data Explorer query URI and database come from the deploy result's `dataExpl
 
 ## Authentication
 
-Every call is made as you, through one interactive Entra sign-in cached on disk; nothing signs in as the application registration, which holds no secret. See `eve-documentation/DECISIONS.md#decision-callers-sign-in-as-themselves`.
+Every call is made as you, through one interactive Entra sign-in cached on disk; nothing signs in as the application registration, which holds no secret. See `decision-callers-sign-in-as-themselves`.
 - **Client**: The Azure CLI public client `04b07795-8ddb-461a-bbee-02f9e1bf7b46`, which the application registration pre-authorizes for `user_impersonation`
 - **Token cache**: The `eve-foundry` cache, with one authentication record per tenant as `eve\azure-auth-record-{tenant}.json` under the package's `LocalCache\Local`; delete it to force a fresh sign-in
 - **Functions in `evefunctionapp`**: `api://{clientId}/user_impersonation`; App Service authentication validates the token and the function admits it only if you hold the `Functions.Invoke` app role

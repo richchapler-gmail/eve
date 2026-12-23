@@ -6,7 +6,7 @@ namespace maas.Data;
 
 // A model's summary or restatement of a benchmark's history turn, kept by a checksum of what it was asked, so a history every trial copies is
 // summarized once ever rather than once a run. Only the automated channel's turns are kept, invented people's words, never a person's own.
-// eve-documentation/DECISIONS.md#decision-a-benchmark-turn-is-summarized-once-ever
+// decision-a-benchmark-turn-is-summarized-once-ever
 public static class SummaryCache
 {
     // One row per question asked: the checksum, the model's whole reply as it came, and when.

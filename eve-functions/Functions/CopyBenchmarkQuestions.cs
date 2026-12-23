@@ -13,7 +13,7 @@ namespace maas.Functions;
 // sends every staged exchange not yet in Transcripts through send_event at once, as the question's own user at the benchmark's dates, and
 // returns where it got to; each is embedded before it is sent and its entities found as it lands, and once all have landed embed_entity_vectors
 // gives the question's nouns and places their vectors, before the question is asked.
-// eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand
+// decision-a-benchmark-is-staged-once-and-copied-on-demand
 public sealed class CopyBenchmarkQuestions
 {
     // How many exchanges are sent at once: enough that a question's history goes in one wave, few enough not to crowd the function app's sockets.

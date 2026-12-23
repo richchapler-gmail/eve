@@ -44,7 +44,7 @@ public enum DataExplorerProbe
     Failed
 }
 
-// eve-documentation/DECISIONS.md#decision-a-desktop-turn-never-runs-without-memory-because-the-store-was-not-ready
+// decision-a-desktop-turn-never-runs-without-memory-because-the-store-was-not-ready
 public static class DataExplorerReadiness
 {
     public const string WaitingForPrepareLine = "Waiting for Azure Data Explorer to start; this view reloads when it is running.";

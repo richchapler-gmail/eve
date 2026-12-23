@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace maas.Tests;
 
 // Raw is given the bare prompt and makes one stateless call, and nothing it produces re-enters the system.
-// See eve-documentation/DECISIONS.md#decision-the-raw-baseline-is-isolated-in-both-directions.
+// See decision-the-raw-baseline-is-isolated-in-both-directions.
 public sealed class RawBaselineTests
 {
     // ---- what a thread actually holds -----------------------------------------------------------

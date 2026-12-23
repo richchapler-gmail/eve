@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 namespace maas.Functions;
 
 // check_recorded: receives a turn id and returns whether Transcripts holds it.
-// eve-documentation/DECISIONS.md#decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
+// decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
 public sealed class CheckRecorded
 {
     private readonly Func<string, CancellationToken, Task<bool>> _isRecorded;

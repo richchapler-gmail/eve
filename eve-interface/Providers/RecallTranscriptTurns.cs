@@ -8,7 +8,7 @@ using maas.Diagnostics;
 namespace maas.Providers;
 
 // The transcript arm's recall: the cue-scored transcript search seeded by Enrich's interpretation, with every exit explained.
-// run_turn's transcript memory type: eve-documentation/DECISIONS.md#decision-run-turn-is-the-shared-turn
+// run_turn's transcript memory type: decision-run-turn-is-the-shared-turn
 public static class RecallTranscriptTurns
 {
     public delegate Task<RecallResult> RecallTurns(IEnumerable<string> cues, string currentConversationId, string userId, int maxResults, CancellationToken cancellationToken);
@@ -35,7 +35,7 @@ public static class RecallTranscriptTurns
             return new RecallResult([], RecallEvidence.Skipped([], "history store not configured"));
         }
 
-        // Recall reads only the asking user's turns: eve-documentation/DECISIONS.md#decision-memory-is-recalled-by-user
+        // Recall reads only the asking user's turns: decision-memory-is-recalled-by-user
         if (string.IsNullOrWhiteSpace(userId))
         {
             log?.Error("Memory recall skipped: no user was named");

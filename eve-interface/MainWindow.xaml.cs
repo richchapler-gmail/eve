@@ -46,7 +46,7 @@ public sealed partial class MainWindow : Window
     // in words rather than leaving the reader to notice an absence.
     private TranscribeClient? _transcribeClient;
 
-    // The desktop's door to fnGenerate, which answers the turn: eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
+    // The desktop's door to fnGenerate, which answers the turn: decision-fngenerate-is-the-one-model-door-and-never-retries.
     private GenerateClient? _generateClient;
 
     // The Costs table's writer inside the application; null until a Kusto connection exists, which the Cost tab reports as nothing having happened yet.

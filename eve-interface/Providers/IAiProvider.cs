@@ -16,7 +16,7 @@ namespace maas.Providers
         Task<string> SendPromptAsync(string prompt, TokenLedger? ledger = null);
 
         // Answers on a thread of the caller's choosing and records the turn there.
-        // Each arm owns its thread so retrieved memory never leaks into the baseline: eve-documentation/DECISIONS.md#decision-the-raw-baseline-is-isolated-in-both-directions.
+        // Each arm owns its thread so retrieved memory never leaks into the baseline: decision-the-raw-baseline-is-isolated-in-both-directions.
         Task<string> SendPromptAsync(ConversationThread thread, string prompt, TokenLedger? ledger = null);
 
         // A new, empty conversation.

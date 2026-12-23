@@ -2,8 +2,8 @@ using System;
 
 namespace maas.Data;
 
-// Token counts for one model call, never money: eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read.
-// Input and output are split, with cache and thinking as breakdowns inside them: eve-documentation/DECISIONS.md#decision-token-counts-split-input-and-output-with-cache-inside-input.
+// Token counts for one model call, never money: decision-costs-store-tokens-and-money-is-derived-on-read.
+// Input and output are split, with cache and thinking as breakdowns inside them: decision-token-counts-split-input-and-output-with-cache-inside-input.
 public sealed record TokenUsage(
     int InputTokens,
     int OutputTokens,

@@ -11,7 +11,7 @@ using maas.Diagnostics;
 namespace maas.Functions;
 
 // The one Prepare route every caller uses, on the same invoke pattern and the same Functions.Invoke check as every other item.
-// eve-documentation/DECISIONS.md#decision-what-every-channel-does-runs-once-in-the-function-app
+// decision-what-every-channel-does-runs-once-in-the-function-app
 public sealed class PrepareFunctions
 {
     private const string RoutePrefix = "prepare/functions/";

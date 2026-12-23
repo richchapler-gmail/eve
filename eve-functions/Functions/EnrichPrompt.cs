@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 namespace maas.Functions;
 
 // The Enrich stage: embed the prompt for its own turn, read recall's pieces from small Data Explorer functions, rank in C# with RankTurns, and
-// write the packed prompt with the instructions in force. eve-documentation/DECISIONS.md#decision-orchestration-lives-in-the-function-app
+// write the packed prompt with the instructions in force. decision-orchestration-lives-in-the-function-app
 public static class EnrichPrompt
 {
     // How many of RankTurns' closest turns the record keeps, the packed ones first, so a page can show what was not chosen; RankTurns' own picks
@@ -157,9 +157,9 @@ public static class EnrichPrompt
     }
 
     // pack_prompt, private, no route and no tool. Each memory the recall list packed, then each instruction and when-line on a line of its own,
-    // then the prompt last: eve-documentation/DECISIONS.md#decision-the-question-comes-last; each memory the recall list packed is transcripts and chunks alike, best score first under "----- Memory N", its score left to the report; a turn's time on a line once,
+    // then the prompt last: decision-the-question-comes-last; each memory the recall list packed is transcripts and chunks alike, best score first under "----- Memory N", its score left to the report; a turn's time on a line once,
     // then each side, so the fewest tokens still read plainly; a transcript's turns before go with it, in the
-    // order said, and a benchmark whose speakers are named says them. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
+    // order said, and a benchmark whose speakers are named says them. decision-the-packed-prompt-packs-memories-in-list-order
     public static string PackPrompt(
         string prompt, IEnumerable<JsonObject>? turns, IEnumerable<JsonObject?>? findings = null, string? timeZone = "", IEnumerable<string>? instructions = null,
         maas.Data.SpeakerNames? speakers = null, IReadOnlyList<maas.Data.RecalledChunk>? chunks = null, string? personName = null,
@@ -233,7 +233,7 @@ public static class EnrichPrompt
     }
 
     // The instructions in force on one line right after the prompt, so each is read before any memory and the label is sent once:
-    // eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
+    // decision-instructions-are-packed-into-every-prompt
     public const string InstructionsLabel = maas.Data.PackedInstructions.Label;
 
     public static IEnumerable<string> InstructionParts(IEnumerable<string>? instructions)
@@ -247,13 +247,13 @@ public static class EnrichPrompt
         => PackPrompt(prompt, null, null, "", instructions);
 
     // get_instructions, private, no route and no tool: the instructions in force, in the order packed; a failed read packs none and says why.
-    // eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
+    // decision-a-function-is-one-name-in-data-explorer-and-the-function-app
     // Everyone's and the asking person's own; with no person named, everyone's alone.
     public static Task<(IReadOnlyList<string> Texts, string? Error)> GetInstructionsAsync(QueryRows kusto, string userId, CancellationToken cancellationToken)
         => ReadColumnOrReasonAsync(kusto, maas.Data.InstructionTable.ForQuery(userId), "Text", cancellationToken);
 
     // parse_nouns, private, no route and no tool: a text's nouns, each once, in the order said; a failed read finds none and says why.
-    // eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
+    // decision-a-function-is-one-name-in-data-explorer-and-the-function-app
     public static async Task<(IReadOnlyList<string> Nouns, string? Error)> ParseNounsAsync(QueryRows kusto, string text, CancellationToken cancellationToken)
     {
         var (nouns, _, error) = await ParseNounSharesAsync(kusto, text, cancellationToken).ConfigureAwait(false);
@@ -287,7 +287,7 @@ public static class EnrichPrompt
     }
 
     // check_cache, private, no route and no tool: each text's cached vector, a text the cache does not hold left out; a failed read finds
-    // none and says why, so the caller embeds them all. eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text
+    // none and says why, so the caller embeds them all. decision-one-embedding-cache-for-every-text
     public static async Task<(IReadOnlyDictionary<string, List<double>> Vectors, string? Error)> CheckCacheAsync(QueryRows kusto, IReadOnlyList<string> texts, CancellationToken cancellationToken)
     {
         var asked = texts.Where(text => !string.IsNullOrWhiteSpace(text)).Distinct(StringComparer.Ordinal).ToArray();
@@ -322,7 +322,7 @@ public static class EnrichPrompt
     }
 
     // parse_locations, private, no route and no tool: each place a text names, as said, with the place GeoNames calls it; a failed read finds
-    // none and says why. eve-documentation/DECISIONS.md#decision-a-function-is-one-name-in-data-explorer-and-the-function-app
+    // none and says why. decision-a-function-is-one-name-in-data-explorer-and-the-function-app
     public static async Task<(IReadOnlyList<(string Name, string Location)> Places, string? Error)> ParseLocationsAsync(QueryRows kusto, string text, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -356,7 +356,7 @@ public static class EnrichPrompt
     }
 
     // query_chunks, private, no route and no tool: by words and by chunk, every chunk of the person scored by the prompt's words and by the whole
-    // prompt; none, and why, when the read fails. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
+    // prompt; none, and why, when the read fails. decision-recall-is-one-list-of-transcripts-and-chunks
     private static async Task<(IReadOnlyList<maas.Data.ChunkCandidate> Chunks, IReadOnlyDictionary<string, double> PromptTurns, string? Error)> QueryChunksAsync(
         string prompt, IReadOnlyList<double> promptVector, IReadOnlyList<maas.Data.PromptWord> words, double rarityBar, double eveWeight, string userId, string currentTurnId,
         QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken, IReadOnlyList<IReadOnlyList<double>>? promptChunkVectors = null)
@@ -367,7 +367,7 @@ public static class EnrichPrompt
         long started = clock.Start(StepQueryChunks);
         try
         {
-            // The whole prompt is matched against chunks alone; no turn is read by its vectors. eve-documentation/DECISIONS.md#decision-recall-reads-chunks-alone
+            // The whole prompt is matched against chunks alone; no turn is read by its vectors. decision-recall-reads-chunks-alone
             var chunks = maas.Data.ChunkRecall.ReadPile(await kusto(maas.Data.ChunkRecall.Pile(promptVector, words, userId, currentTurnId, rarityBar, prompt, promptChunkVectors), cancellationToken).ConfigureAwait(false));
             clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Count });
             return (chunks, none, null);
@@ -470,7 +470,7 @@ public static class EnrichPrompt
                 packedTurns.Add(turn);
             }
         }
-        // A Bronze chunk no Silver covers yet goes with the two turns said before its own. eve-documentation/DECISIONS.md#decision-an-unrefined-chunk-carries-its-turns-before
+        // A Bronze chunk no Silver covers yet goes with the two turns said before its own. decision-an-unrefined-chunk-carries-its-turns-before
         foreach (var chunk in packed.Chunks.Where(recalled => recalled.Unrefined && recalled.Tier == maas.Data.ChunkTiers.Bronze))
         {
             foreach (var (before, _) in maas.Data.RankTurns.WalkBack(chunk.TurnId, read.Said, maas.Data.ChunkRechunking.TurnsBefore).Reverse())
@@ -516,7 +516,7 @@ public static class EnrichPrompt
     public const int MostNotPackedShown = 3;
 
     // Recall finds and packs a turn's summary and its chunks, never the whole transcript: a summary names what was said in a fraction of the
-    // tokens, and the transcript stays the record behind it. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-not-transcripts
+    // tokens, and the transcript stays the record behind it. decision-recall-packs-chunks-not-transcripts
     public const bool PacksTranscripts = false;
 
     // Line breaks and runs of space inside an instruction or a speaker's name become one space, so each stays on its line.
@@ -527,7 +527,7 @@ public static class EnrichPrompt
     public delegate Task<IReadOnlyList<JsonObject>> QueryRows(string query, CancellationToken cancellationToken);
 
     // The prompt's vector through the same cache enrich_prompt uses, check_cache, embed_text on a miss, then append_cache, so the desktop and
-    // Claude embed a prompt once between them; a cache that fails is noted and the turn goes on. eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text
+    // Claude embed a prompt once between them; a cache that fails is noted and the turn goes on. decision-one-embedding-cache-for-every-text
     // Each Prompt Chunk's vector is made in the same call, the whole prompt's first; a chunk that got none is empty and is matched by its words alone.
     private static async Task<IReadOnlyList<List<double>>> EmbedAsync(
         string original, IReadOnlyList<string> promptChunks, QueryRows kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, EnrichClock clock, CancellationToken cancellationToken)
@@ -606,13 +606,13 @@ public static class EnrichPrompt
         var placeWords = terms.Where(term => term.Location.Length > 0).Select(term => term.Noun).ToHashSet(StringComparer.Ordinal);
         var nounsOnly = terms.Where(term => term.Location.Length == 0 && !placeWords.Contains(term.Noun)).Select(term => term.Noun).ToList();
         var known = nounsOnly.Where(noun => shares.ContainsKey(noun)).Distinct(StringComparer.Ordinal).ToDictionary(noun => noun, noun => shares[noun], StringComparer.Ordinal);
-        // What a question asks for is weighed down, so recall looks for what it is about. eve-documentation/DECISIONS.md#decision-a-question-is-about-its-owner-not-what-it-asks-for
+        // What a question asks for is weighed down, so recall looks for what it is about. decision-a-question-is-about-its-owner-not-what-it-asks-for
         var nounShares = maas.Data.AskedFor.Weighed(corrected, nounsOnly, known);
         return (terms, nounShares, fixes);
     }
 
     // parse_nouns' nouns and the prompt's places as one list, a word both find kept as both, since recall counts a word once at its best score.
-    // eve-documentation/DECISIONS.md#decision-recall-is-a-scored-pile
+    // decision-recall-is-a-scored-pile
     public static List<(string Noun, string Kind, string Location)> MergeParsed(IReadOnlyList<string> nouns, IReadOnlyList<(string Name, string Location)> found)
     {
         var places = found.Select(place => (Noun: place.Name, place.Location)).Where(place => place.Noun.Length > 0)
@@ -648,7 +648,7 @@ public static class EnrichPrompt
     public const string EmbedWordsCall = "embed_text(nouns)";
 
     // Each word's vector through the cache every text shares, check_cache for the words it holds and embed_text for the rest, which append_cache
-    // then holds, in the order the parse found them; a word with no vector carries the reason. eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text
+    // then holds, in the order the parse found them; a word with no vector carries the reason. decision-one-embedding-cache-for-every-text
     private static async Task<IReadOnlyList<maas.Data.PromptWord>> EmbedWordsAsync(
         IReadOnlyList<(string Noun, string Kind)> terms, QueryRows kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send,
         EnrichClock clock, CancellationToken cancellationToken)
@@ -842,7 +842,7 @@ public static class EnrichPrompt
 
     // Recall in steps, each a small read of its own, then ranked in C#: the settings, the user's turns, the prompt's words and places at once; the
     // words embedded and the places' turns found at once; the pile for the embedded words; then fnRank.
-    // eve-documentation/DECISIONS.md#decision-orchestration-lives-in-the-function-app
+    // decision-orchestration-lives-in-the-function-app
     private static async Task<(PackRead Read, string Query)> PackAsync(
         string original, string currentTurnId, string userId, QueryRows kusto, EmbedTexts embed, EnrichClock clock, CancellationToken cancellationToken, maas.Data.RecallOverrides? overrides,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null)
@@ -888,7 +888,7 @@ public static class EnrichPrompt
             ["embedded"] = words.Count(word => word.Embedding is JsonArray { Count: > 0 }),
         });
         // No transcript is searched: recall reads chunks alone, so the transcripts' pile is empty.
-        // eve-documentation/DECISIONS.md#decision-recall-reads-chunks-alone
+        // decision-recall-reads-chunks-alone
         string pileQuery = string.Empty;
         IReadOnlyList<JsonObject> pileRows = [];
 
@@ -1070,7 +1070,7 @@ public static class EnrichPrompt
             }
 
             // Recall reads chunks by the prompt's vector, so a pack that succeeds waits for it up to a limit; one later still finishes on its own and is
-            // cached for embed_turn. eve-documentation/DECISIONS.md#decision-pack-prompt-waits-on-the-prompt-vector-to-a-limit
+            // cached for embed_turn. decision-pack-prompt-waits-on-the-prompt-vector-to-a-limit
             if (pack.IsCompletedSuccessfully && !embedTask.IsCompleted)
                 await Task.WhenAny(embedTask, Task.Delay(promptVectorLimit, cancellationToken)).ConfigureAwait(false);
             List<double> embedding;
@@ -1097,7 +1097,7 @@ public static class EnrichPrompt
             int cap = read.Cap;
             double eveWeight = read.EveWeight;
             string lookupQuery = packQuery;
-            // The prompt's metadata, Analyze's when-lines, is not packed: the turns carry their own times. eve-documentation/DECISIONS.md#decision-enrich-prompt-is-the-one-enrichment
+            // The prompt's metadata, Analyze's when-lines, is not packed: the turns carry their own times. decision-enrich-prompt-is-the-one-enrichment
             // The person's own name on their side of each memory, read from their turns, since a chat sends no name with the prompt.
             // A recorded name can carry the sign-in after it, "Alex Doe (alex@example.com)"; the name alone is what a memory needs.
             string? personName = read.Said.Values.Select(turn => maas.Data.PackedMemories.NameOnly(turn.UserName)).FirstOrDefault(name => name.Length > 0);

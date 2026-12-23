@@ -7,7 +7,7 @@ using System.Threading.Tasks;
 namespace maas.Data;
 
 // Which statuses are transient is a fact about the service, so it lives here; the explicit list includes 500 and excludes the permanent 501 and 505.
-// Wait and attempt count are the caller's latency budget and stay named profiles: eve-documentation/DECISIONS.md#platform-kusto-clients-clone-rows-and-retry-only-transient-statuses.
+// Wait and attempt count are the caller's latency budget and stay named profiles: platform-kusto-clients-clone-rows-and-retry-only-transient-statuses.
 public static class KustoRetry
 {
     public static bool IsTransient(HttpStatusCode statusCode)

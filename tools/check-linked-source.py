@@ -1,7 +1,7 @@
 """Fails when a file eve-deploy compiles uses a type declared only in a file eve-linked-source.props does not link.
 
 Runs without .NET, so a cloud worker that cannot install the SDK catches the missed link before it pushes, and test.ps1
-reports it in seconds rather than after a build. eve-documentation/DECISIONS.md#decision-a-missed-link-is-caught-without-dotnet
+reports it in seconds rather than after a build. decision-a-missed-link-is-caught-without-dotnet
 """
 
 import os

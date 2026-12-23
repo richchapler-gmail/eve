@@ -5,7 +5,7 @@ using System.Linq;
 namespace maas.Data;
 
 // The small reads enrich_prompt makes for one prompt, each a query of its own so each is timed and shown as its own step; the order they run in is
-// enrich_prompt's. eve-documentation/DECISIONS.md#decision-orchestration-lives-in-the-function-app
+// enrich_prompt's. decision-orchestration-lives-in-the-function-app
 public static class RecallQueries
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -29,7 +29,7 @@ public static class RecallQueries
 
     // parse_nouns' read, the Data Explorer function of the same name; what a word that is also a place is belongs to the step after parsing,
     // since a parse only parses. Each noun's Noun Share is the lexicons that call it a noun over those that know it, so no one lexicon decides
-    // and one added or taken away only moves the share. eve-documentation/DECISIONS.md#decision-a-noun-counts-as-much-as-the-lexicons-agree
+    // and one added or taken away only moves the share. decision-a-noun-counts-as-much-as-the-lexicons-agree
     public static string ParseNouns(string text)
         => string.Join("\n",
             $"let Texts = print TranscriptId = \"\", Author = \"User\", Text = {KustoText.Quote(text)};",
@@ -69,7 +69,7 @@ public static class RecallQueries
         "Transcripts",
         "| where Role == \"Exchange\"",
         // The UserId column is tested first, so its index skips every other user's turns rather than reading each row's Payload.
-        // An empty list is nobody, never everyone: eve-documentation/DECISIONS.md#decision-the-function-app-names-whose-memory-from-the-callers-token
+        // An empty list is nobody, never everyone: decision-the-function-app-names-whose-memory-from-the-callers-token
         "| where UserId in (userIds) or (isempty(UserId) and set_has_element(userIds, tostring(Payload.UserId)))",
         "| where TranscriptId != currentTurnId",
         extend.Length > 0 ? "| extend " + extend : null,

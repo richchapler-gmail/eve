@@ -420,7 +420,7 @@ public static class DeployManifest
         return $"/subscriptions/{context.SubscriptionId}/resourceGroups/{group}/providers/{type}/{name}";
     }
 
-    // The three hourly-billed parents a test instance shares, and everything under them. eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+    // The three hourly-billed parents a test instance shares, and everything under them. decision-a-test-instance-shares-prods-billed-parents
     public static bool IsUnderParents(string type)
         => type.StartsWith("Microsoft.ApiManagement/service", StringComparison.OrdinalIgnoreCase)
            || type.StartsWith("Microsoft.EventHub/namespaces", StringComparison.OrdinalIgnoreCase)

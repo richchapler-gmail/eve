@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // Names, a kind of noun: parse_names finds them in Data Explorer, and list_names shows the asking person's for review, each blocked by
-// set_excluded_words if wrong. eve-documentation/DECISIONS.md#decision-a-name-is-a-capitalized-word-no-lexicon-knows
+// set_excluded_words if wrong. decision-a-name-is-a-capitalized-word-no-lexicon-knows
 public static class NameWords
 {
     public const string ParserFunction = "parse_names";

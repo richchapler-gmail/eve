@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace maas.Deploy;
 
 // A step's work run against another instance's context, under its own row id, so the desktop can do for the instance GitHub deploys what
-// only a person can do, with the same code that does it for its own. eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+// only a person can do, with the same code that does it for its own. decision-github-deploys-a-second-instance-beside-the-desktops
 public sealed class DeployInstanceStep : IDeployStep
 {
     private readonly IDeployStep _inner;

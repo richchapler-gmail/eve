@@ -9,7 +9,7 @@ using System.Text.Json.Nodes;
 namespace maas.Deploy;
 
 // Declared values are read from the tracked appsettings.json overlaid by the untracked appsettings.local.json beside it, and written only to the local one,
-// so a tenant or subscription never reaches a tracked file. See eve-documentation/DECISIONS.md#decision-declared-values-live-in-the-local-settings-file.
+// so a tenant or subscription never reaches a tracked file. See decision-declared-values-live-in-the-local-settings-file.
 public static class DeclaredSettings
 {
     public const string FileName = "appsettings.json";
@@ -125,7 +125,7 @@ public static class DeclaredSettings
         }
         catch (Exception ex)
         {
-            // No file and an unreadable file are different claims. See eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+            // No file and an unreadable file are different claims. See decision-a-failed-read-is-not-an-empty-result.
             return Snapshot.Empty with { Path = path, Problem = $"{ex.GetType().Name}: {ex.Message}" };
         }
     }

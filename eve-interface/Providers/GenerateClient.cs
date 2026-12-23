@@ -15,12 +15,12 @@ using static maas.Providers.JsonFields;
 
 namespace maas.Providers;
 
-// One model call through fnGenerate in the function app: see eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
+// One model call through fnGenerate in the function app: see decision-fngenerate-is-the-one-model-door-and-never-retries.
 public sealed class GenerateClient
 {
     public const string FunctionName = "fnGenerate";
 
-    // The same call streamed: eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
+    // The same call streamed: decision-fngenerate-is-the-one-model-door-and-never-retries.
     public const string StreamFunctionName = "fnGenerate_Stream";
     public const string FingerprintFunctionName = "fnGenerate_Fingerprint";
     public const string DiagnoseKeyFunctionName = "fnGenerate_DiagnoseKey";
@@ -60,7 +60,7 @@ public sealed class GenerateClient
         : InvokeUri;
 
     // The context is an argument so its assembly stays measurable; model and caller are required and checked before the token is fetched.
-    // caller, channel and turnId go on the wire because fnGenerate writes the Costs row: eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
+    // caller, channel and turnId go on the wire because fnGenerate writes the Costs row: decision-fngenerate-is-the-one-model-door-and-never-retries.
     public async Task<GenerateResult> GenerateAsync(
         string prompt,
         string interpretation,
@@ -267,7 +267,7 @@ public sealed class GenerateClient
         return result;
     }
 
-    // The normalised block, not rawUsage; inputTokens already includes both cache figures, see eve-documentation/DECISIONS.md#decision-token-counts-split-input-and-output-with-cache-inside-input.
+    // The normalised block, not rawUsage; inputTokens already includes both cache figures, see decision-token-counts-split-input-and-output-with-cache-inside-input.
     private static TokenUsage ReadUsage(JsonElement output)
     {
         var usage = Object(output, "usage");

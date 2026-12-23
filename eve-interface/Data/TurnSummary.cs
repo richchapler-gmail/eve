@@ -5,11 +5,11 @@ using System.Linq;
 namespace maas.Data;
 
 // A speaker's words boiled down to the facts a later question might ask about, so recall matches nouns, names, places and dates without the
-// filler around them. embed_turn asks for one per speaker as a turn lands. eve-documentation/DECISIONS.md#decision-recall-is-moving-to-four-lanes-built-when-first-used
+// filler around them. embed_turn asks for one per speaker as a turn lands. decision-recall-is-moving-to-four-lanes-built-when-first-used
 public static class TurnSummary
 {
     // The models each job runs on when the function app has no setting naming one; deploy-manifest.json's summaryFamilies is what Deploy All
-    // writes. eve-documentation/DECISIONS.md#decision-every-summary-job-runs-on-haiku
+    // writes. decision-every-summary-job-runs-on-haiku
     public const string SummarizeModel = "claude-haiku-5-5";
     public const string RestateModel = "claude-haiku-5-5";
 
@@ -30,14 +30,14 @@ public static class TurnSummary
     // What the model answers when the words hold no fact; read as no summary.
     public const string NoFacts = "NONE";
 
-    // The first line says who spoke, so each fact names whom it is about; the day is kept beside the chunk, never in its words. eve-documentation/DECISIONS.md#decision-a-chunk-holds-no-date
+    // The first line says who spoke, so each fact names whom it is about; the day is kept beside the chunk, never in its words. decision-a-chunk-holds-no-date
     // A line read alone, as recall reads it, has nothing before it for "it" or "agreed" to point back to, so every thing is named outright.
     public const string NamesEveryThing =
         "Never stand a pronoun such as it, this, that, they or them in for a thing; name the thing every time, so each line reads alone: " +
         "\"Alex thinks the Purge page should be named Governance\", never \"Alex thinks it should be Governance\". " +
         "A reply word such as agreed, yes, okay or no says what it answers: \"agreed the page should be named Governance\", never \"Agreed\" alone. ";
 
-    // The chunk prompt: best effort, a joke kept since it was said, judged by whether recall finds the turn. eve-documentation/DECISIONS.md#decision-a-chunk-leads-back-to-what-was-said
+    // The chunk prompt: best effort, a joke kept since it was said, judged by whether recall finds the turn. decision-a-chunk-leads-back-to-what-was-said
     public const string Instruction =
         "A line \"Speaking:\" says who is speaking. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
         "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. Name the person each chunk " +
@@ -55,7 +55,7 @@ public static class TurnSummary
         NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
 
     // The whole turn, both sides, restated in one line of the same shape every time, so the same question asked again is said the same way.
-    // eve-documentation/DECISIONS.md#decision-every-turn-is-restated-as-one-summary
+    // decision-every-turn-is-restated-as-one-summary
     public const string RestateInstruction =
         "The text is one turn of a conversation: what a person asked or said, then the answer. Restate the whole turn in one plain line of this " +
         "shape: \"Asked: <what the person asked or said, in the fewest words>. Answered: <what the answer held, its names, numbers, places and " +
@@ -121,7 +121,7 @@ public static class TurnSummary
     }
 
     // Words that say nothing alone, an acknowledgement or a go-ahead; a side made only of them is not summarized, so no model is paid to find
-    // no fact. eve-documentation/DECISIONS.md#decision-a-turn-worth-nothing-is-skipped-without-a-model-call
+    // no fact. decision-a-turn-worth-nothing-is-skipped-without-a-model-call
     private static readonly HashSet<string> WorthNothing = new(StringComparer.OrdinalIgnoreCase)
     {
         "ok", "okay", "k", "kk", "thanks", "thank", "you", "thx", "ty", "yes", "yeah", "yep", "yup", "no", "nope", "sure", "cool", "great", "nice",

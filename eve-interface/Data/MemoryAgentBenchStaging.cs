@@ -7,7 +7,7 @@ namespace maas.Data;
 
 // MemoryAgentBench's parquet file is read by Data Explorer, not the desktop: it is ingested as parquet into a staging table of its own, read
 // back a row at a time, and rewritten on the desktop as LongMemEval instances. No package can be added on the owner's machine to read
-// parquet. eve-documentation/DECISIONS.md#platform-no-nuget-package-can-be-added-on-richs-machine
+// parquet. platform-no-nuget-package-can-be-added-on-richs-machine
 public static class MemoryAgentBenchStaging
 {
     public const string RawSchema = "Context:string, Questions:dynamic, Answers:dynamic, Source:string";

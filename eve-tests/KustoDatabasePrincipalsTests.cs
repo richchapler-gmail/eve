@@ -3,7 +3,7 @@ using maas.Deploy;
 namespace maas.Tests;
 
 // Reads .show database principals back: the report names the role as Database {id} Viewer, so searching for the command's word never finds the grant.
-// A probe that reports less than it knows: eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses.
+// A probe that reports less than it knows: decision-a-probe-reports-what-it-saw-and-never-guesses.
 public sealed class KustoDatabasePrincipalsTests
 {
     private const string ClientId = "11110001-0000-4000-8000-000000000001";

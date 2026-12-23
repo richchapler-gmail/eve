@@ -6,7 +6,7 @@ using System.Linq;
 namespace maas.Data;
 
 // stage_benchmark's commands and reads: a set's questions in Questions, their sessions in Conversations, made into exchanges in StagedBenchmarkTurns
-// by Data Explorer alone, a pass at a time, each question once. eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand
+// by Data Explorer alone, a pass at a time, each question once. decision-a-benchmark-is-staged-once-and-copied-on-demand
 public static class StagedBenchmarkTurns
 {
     public const string Schema = "Flavor: string, QuestionId: string, SessionNumber: int, SessionId: string, SessionKey: string, SessionDate: string, " +
@@ -40,7 +40,7 @@ public static class StagedBenchmarkTurns
                $"Prompt, Response, StagedAt = {KustoText.Time(stagedAt)}";
     }
 
-    // The questions ready, counted exactly, since an estimate past a few hundred is off: eve-documentation/DECISIONS.md#platform-dcount-is-an-estimate
+    // The questions ready, counted exactly, since an estimate past a few hundred is off: platform-dcount-is-an-estimate
     public static string ReadyQuery(string flavorId)
         => $"{EveTables.StagedBenchmarkTurns} | where Flavor == {KustoText.Quote(flavorId)} | summarize Count = count_distinct(QuestionId)";
 

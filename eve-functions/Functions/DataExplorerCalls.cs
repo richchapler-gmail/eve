@@ -109,7 +109,7 @@ public sealed record DataExplorerCalls(
     }
 
     // The linked stores' reads (Analyze, transcript recall, Costs and Rates) on this one client, a transient status sent again by KustoRetry's rule.
-    // Only reads come here; a write keeps its single send: eve-documentation/DECISIONS.md#decision-the-function-app-reads-data-explorer-through-one-client
+    // Only reads come here; a write keeps its single send: decision-the-function-app-reads-data-explorer-through-one-client
     public static KustoQuery StoreQuery(NonRetryingKustoClient kusto)
     {
         // A whole month of Costs is the longest of these reads, and each waited this long on the desktop's client.

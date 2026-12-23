@@ -83,7 +83,7 @@ public static class ErrorTriage
     public static string Title(ErrorRow row) => $"{TitlePrefix}{(row.Type.Length > 0 ? row.Type : "eve")}: {Cause(row.Message)}";
 
     // A stopped cluster fails every caller at once, first as timeouts while it stops and then as a host that does not resolve; all of it is one cause.
-    // eve-documentation/DECISIONS.md#platform-the-tenant-stops-the-cluster-every-morning
+    // platform-the-tenant-stops-the-cluster-every-morning
     public const string DataExplorerStoppedTitle = TitlePrefix + "Data Explorer: stopped";
     public static readonly TimeSpan StopLeadIn = TimeSpan.FromMinutes(10);
     private const string DataExplorerTimeout = "Azure Data Explorer did not answer within";

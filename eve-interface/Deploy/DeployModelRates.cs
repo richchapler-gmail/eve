@@ -12,7 +12,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The Rates table's rows for the catalog's models, appended when a model's price in force differs from its latest live row and never updated or deleted.
-// eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read
+// decision-costs-store-tokens-and-money-is-derived-on-read
 public sealed class DeployModelRates : IDeployStep
 {
     public const string StepId = "data-explorer-model-rates";

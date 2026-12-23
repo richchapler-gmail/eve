@@ -9,7 +9,7 @@ using maas.Data;
 namespace maas.Deploy;
 
 // What each table and function in Eve's Azure Data Explorer database is, and the commands that make it, one Deploy row apiece.
-// eve-documentation/DECISIONS.md#decision-every-table-in-data-explorer-is-its-own-deploy-row
+// decision-every-table-in-data-explorer-is-its-own-deploy-row
 public enum DataExplorerTableKind
 {
     // Declared by the graph schema script.
@@ -57,7 +57,7 @@ public static class DataExplorerTables
     public const string JudgmentsFunction = "fnRouteJudgments";
     public const string ReportsFunction = "fnRouteReports";
     // A landed turn's entities are found in Data Explorer from what the hub delivered; their vectors are made by the function app's
-    // embed_entity_vectors and only routed here. eve-documentation/DECISIONS.md#decision-every-embedding-is-made-in-the-function-app
+    // embed_entity_vectors and only routed here. decision-every-embedding-is-made-in-the-function-app
     public const string TranscriptEntitiesFunction = "find_transcript_entities";
     public const string EntityVectorsFunction = "route_entity_vectors";
     public const string PackedPromptsFunction = "route_packed_prompts";
@@ -97,7 +97,7 @@ public static class DataExplorerTables
     public const string TriplesFunction = GraphFunctions.FindTriples;
 
     // The Event Hub's transcript records are typed into these columns, so the JSON the app sends is the row and property names match them.
-    // One row per exchange, with Role as the discriminator and new columns only appended: eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append.
+    // One row per exchange, with Role as the discriminator and new columns only appended: decision-schema-changes-may-only-append.
     internal const string TranscriptsSchema =
         "TranscriptId:string, Timestamp:datetime, ConversationId:string, ExchangeId:string, Role:string, " +
         "Prompt:string, PromptEmbedding:dynamic, PackedPrompt:string, Response:string, ResponseEmbedding:dynamic, " +
@@ -324,7 +324,7 @@ public static class DataExplorerTables
         }));
 
     // The hub's transcript records typed into Transcripts and nothing more: an update policy may not call out, so fnEmbed here refused every
-    // row that came without a vector. eve-documentation/DECISIONS.md#platform-an-update-policy-cannot-call-out
+    // row that came without a vector. platform-an-update-policy-cannot-call-out
     public static string TranscriptsFunctionBody()
     {
         string names = string.Join(", ", TranscriptsColumns().Select(column => column.Split(':')[0].Trim()));
@@ -469,7 +469,7 @@ public static class DataExplorerTables
     }
 
     // The one extraction rule over a set of Texts: parse_nouns' nouns and parse_locations' places, each kept whatever the other finds.
-    // eve-documentation/DECISIONS.md#decision-recall-is-a-scored-pile
+    // decision-recall-is-a-scored-pile
     public static string NounsAndPlacesNamed()
         => $"let PlacesNamed = {GeoNamesLocations.ParserFunction}(Texts);" + "\n"
             + $"let NounsNamed = {NounParserFunction}(Texts);\n";

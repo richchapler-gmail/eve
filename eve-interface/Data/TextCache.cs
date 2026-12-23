@@ -5,7 +5,7 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // The embedding cache: one vector for each text, prompts and words alike, held in EntityVectors, so a text asked again is not embedded again.
-// It has no model column; a changed embedding model means emptying it by hand. eve-documentation/DECISIONS.md#decision-one-embedding-cache-for-every-text
+// It has no model column; a changed embedding model means emptying it by hand. decision-one-embedding-cache-for-every-text
 public static class TextCache
 {
     // The Data Explorer function check_cache, the one read of the cache, by the function app and the Cache page alike.

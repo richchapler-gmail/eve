@@ -8,7 +8,7 @@ namespace maas.Data;
 public sealed record BenchmarkFile(string Url, string Path);
 
 // A benchmark set as download_benchmark, import_benchmark and stage_benchmark name it and keep it: found by id or title, its files kept in the
-// benchmarks container under the set's id. eve-documentation/DECISIONS.md#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes
+// benchmarks container under the set's id. decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes
 public static class BenchmarkFiles
 {
     // The MCP tools and the functions behind them, one name each.

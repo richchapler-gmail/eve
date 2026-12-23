@@ -1,5 +1,5 @@
 # A run on main whose first attempt failed has its failed jobs rerun once, as soon as it finishes, so a passing blip does not wait on a worker:
-# eve-documentation/DECISIONS.md#decision-the-errors-pipeline-reruns-a-scheduled-run-once
+# decision-the-errors-pipeline-reruns-a-scheduled-run-once
 name: rerun failed on main
 
 # workflow_run starts on an event, not a clock, and on a public repository's standard runner costs nothing, where the factory billed every quarter hour.

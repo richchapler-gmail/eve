@@ -72,7 +72,7 @@ public static class FunctionAppRoutes
         return $"https://{bare}/api/{item}/functions/{function}/invoke";
     }
 
-    // Each request names what it came from, so the function app's log lines name it too: eve-documentation/DECISIONS.md#decision-every-record-names-its-source-as-it-identifies-itself.
+    // Each request names what it came from, so the function app's log lines name it too: decision-every-record-names-its-source-as-it-identifies-itself.
     public const string SourceHeader = "Eve-Source";
 
     public static void NameSource(HttpRequestMessage request)

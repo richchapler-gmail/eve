@@ -24,7 +24,7 @@ public sealed class DataExplorerClient
     private static readonly HttpClient _httpClient = new();
 
     // Two commands at a time from this app, whatever Concurrent Deploys says: the Dev cluster refuses more with 429, and a row that ran out of retries stopped the
-    // rows after it. eve-documentation/DECISIONS.md#platform-a-dev-cluster-takes-two-commands-at-once
+    // rows after it. platform-a-dev-cluster-takes-two-commands-at-once
     public const int CommandsAtOnce = 2;
     private static readonly SemaphoreSlim CommandSlots = new(CommandsAtOnce, CommandsAtOnce);
 
@@ -135,7 +135,7 @@ public sealed class DataExplorerClient
     }
 
     // Absent and unreadable are kept apart because absence licenses a create, and a create from a refused read would run `.create table` over a table holding rows.
-    // See eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+    // See decision-a-failed-read-is-not-an-empty-result.
     private enum SchemaRead
     {
         Matches,
@@ -147,7 +147,7 @@ public sealed class DataExplorerClient
     // Raised when a table exists, does not match the declared schema, and cannot be reconciled without destroying data, so a step can report it as a decision for a person.
     public sealed class SchemaConflictException(string message) : InvalidOperationException(message);
 
-    // Reconciles and never recreates: eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced and eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append.
+    // Reconciles and never recreates: decision-permanent-resources-are-reported-never-replaced and decision-schema-changes-may-only-append.
     // Additive drift is the one exception because `.alter-merge` only appends: every existing column must keep its position and type, and anything else throws.
     public async Task EnsureTableAsync(string tableName, string schema, CancellationToken cancellationToken)
     {

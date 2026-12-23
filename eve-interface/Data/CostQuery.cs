@@ -6,14 +6,14 @@ using System.Linq;
 namespace maas.Data;
 
 // The text of the Costs and Rates reads and the names of the tables they read, apart from the store so the query can be asserted against the schema without sending it.
-// See eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
+// See decision-data-explorer-names-and-escaping-are-declared-once.
 public static class CostQuery
 {
     public const string TableOverrideVariable = "MAAS_DATA_EXPLORER_COSTS_TABLE";
     public const string RatesTableOverrideVariable = "MAAS_DATA_EXPLORER_RATES_TABLE";
 
     // Every column the tab asks for, named here so a test can compare them with eve-graph-schema.kql, since Kusto returns an unknown column as an undifferentiated 400.
-    // There is no Cost column: eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read.
+    // There is no Cost column: decision-costs-store-tokens-and-money-is-derived-on-read.
     public static readonly IReadOnlyList<string> ProjectedColumns =
     [
         "Timestamp",
@@ -49,7 +49,7 @@ public static class CostQuery
     public static IReadOnlyList<string> ReferencedColumns =>
         ProjectedColumns.Concat(FilteredColumns).Distinct(StringComparer.Ordinal).ToList();
 
-    // A table name is declared, not discovered, and the environment variable remains as the escape hatch: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
+    // A table name is declared, not discovered, and the environment variable remains as the escape hatch: decision-data-explorer-names-and-escaping-are-declared-once.
     public static string ResolveTableName(Func<string, string?>? readEnvironment = null)
         => Resolve(TableOverrideVariable, EveTables.Costs, readEnvironment);
 

@@ -9,7 +9,7 @@ using System.Text;
 namespace maas.Deploy;
 
 // Which source a deploy step publishes, followed as lineage, so a step whose source and settings are what it last deployed is not run again.
-// eve-documentation/DECISIONS.md#decision-a-deploy-step-runs-only-when-its-lineage-changed
+// decision-a-deploy-step-runs-only-when-its-lineage-changed
 public static class DeployLineage
 {
     public enum Source

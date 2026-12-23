@@ -504,7 +504,7 @@ public class ConnectionAndProbeGuardTests
 }
 
 // Whether a refusal flattens into absence, asked of the SDK through a transport answering with a fixed status, and how a probe's result is narrated.
-// See eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses.
+// See decision-a-probe-reports-what-it-saw-and-never-guesses.
 public class ProbeAbsenceVersusRefusalTests
 {
     private const string GroupId = "/subscriptions/00000000-0000-0000-0000-000000000000/resourceGroups/eve";
@@ -716,7 +716,7 @@ public class ProbeAbsenceVersusRefusalTests
 }
 
 // A probe's comparison lines: only the ones that differ are findings.
-// eve-documentation/DECISIONS.md#incident-extract-stopped-when-process-began-billing
+// incident-extract-stopped-when-process-began-billing
 public sealed class StaleConnectionCheckTests
 {
     // A failed step routes its working to ERROR so the cause is not buried under the summary line. But a

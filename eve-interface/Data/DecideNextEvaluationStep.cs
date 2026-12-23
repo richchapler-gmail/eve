@@ -6,7 +6,7 @@ using System.Linq;
 namespace maas.Data;
 
 // What a trial does next, decided from the evaluation snapshot and every step row so far and nothing else.
-// Every flow rule lives here, so a new flow extends this and the evaluation, never the pipeline: eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
+// Every flow rule lives here, so a new flow extends this and the evaluation, never the pipeline: decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
 public static class DecideNextEvaluationStep
 {
     public static NextEvaluationStep From(

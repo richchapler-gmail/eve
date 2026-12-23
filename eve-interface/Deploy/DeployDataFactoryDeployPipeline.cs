@@ -12,7 +12,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // Validate eve in Data Factory: GitHub's deploy eve workflow started on main with the token the vault holds, run by the nightly pipeline so a
-// drift from main is put back. eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
+// drift from main is put back. decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
 public sealed class DeployDataFactoryDeployPipeline : IDeployStep
 {
     public const string StepId = "data-factory-deploy-pipeline";

@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace maas.Data;
 
 // The text sent to the Evaluations table and the reading of what comes back. A save is a new row one version up, and so is a delete, which marks the evaluation deleted and keeps its runs.
-// eve-documentation/DECISIONS.md#decision-test-cases-are-versioned-rows-in-data-explorer
+// decision-test-cases-are-versioned-rows-in-data-explorer
 public static class EvaluationTable
 {
     // The latest version of every evaluation, the most recently created first, by when its first version was saved, so an edit never moves it;

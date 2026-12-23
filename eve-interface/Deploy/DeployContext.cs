@@ -33,7 +33,7 @@ public sealed record DeployContext(
         => DeclaredResourceGroupName ?? AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, PermanentPrefix);
 
     // The prefix of the second instance GitHub deploys, read from appsettings.json's gitHubDeploy, so the desktop can make what that deploy cannot make itself.
-    // eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+    // decision-github-deploys-a-second-instance-beside-the-desktops
     public string GitHubDeployPrefix { get; init; } = "eve";
 
     // The storage account name declared for that instance, since a storage name is unique across Azure and cannot be composed.
@@ -45,14 +45,14 @@ public sealed record DeployContext(
     public string? GitHubDeployDeclaredResourceGroupName { get; init; }
 
     // The instance this one replaces, as appsettings.json's copyFrom names it, whose keys and tables the person's rows copy in; null when there is none.
-    // Its names are declared, not composed, since an older instance can be named by an older rule. eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+    // Its names are declared, not composed, since an older instance can be named by an older rule. decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
     public CopySource? CopyFrom { get; init; }
 
     public string GitHubDeployResourceGroupName
         => GitHubDeployDeclaredResourceGroupName ?? AzureResourceNaming.Compose(AzureResourceKind.ResourceGroup, GitHubDeployPrefix);
 
     // The test instance a dated branch deploys to, read from appsettings.json's testDeploy, so the desktop can make for it what only a person can,
-    // as it does for the GitHub deploy's. eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+    // as it does for the GitHub deploy's. decision-a-test-instance-shares-prods-billed-parents
     public string TestDeployPrefix { get; init; } = "evetest";
     public string? TestDeployStorageAccountName { get; init; }
     public string? TestDeployDeclaredResourceGroupName { get; init; }
@@ -77,7 +77,7 @@ public sealed record DeployContext(
     public string? EveUsersGroupId { get; init; }
 
     // The instance whose hourly-billed parents this one shares, the gateway, the Event Hub namespace and the Data Explorer cluster, and the group
-    // they live in; null when this instance owns its own, as prod does. eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+    // they live in; null when this instance owns its own, as prod does. decision-a-test-instance-shares-prods-billed-parents
     public string? SharedParentsPrefix { get; init; }
     public string? SharedParentsResourceGroupName { get; init; }
 
@@ -114,7 +114,7 @@ public sealed record DeployContext(
     // One endpoint, for blob, because the app runs without reaching queues or tables; so it needs no sub-resource suffix.
     public string CallHandlerPrivateEndpointName => $"{PermanentPrefix}{AzureResourceCodes.PrivateEndpoint}";
 
-    // eve-documentation/DECISIONS.md#decision-secrets-are-referenced-never-copied
+    // decision-secrets-are-referenced-never-copied
     public string KeyVaultName
         => AzureResourceNaming.Compose(AzureResourceKind.KeyVault, PermanentPrefix, AzureResourceCodes.KeyVault);
 
@@ -132,7 +132,7 @@ public sealed record DeployContext(
     public string CallHandlerStorageName => DeclaredStorageAccountName?.Trim() ?? string.Empty;
 
     // The one name this engine cannot compose: storage account names are unique across all of Azure, so a person declares it and the deploy creates or adopts it.
-    // See eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name. Null until declared, which the step reports as awaiting a person.
+    // See decision-the-storage-account-is-created-under-the-declared-name. Null until declared, which the step reports as awaiting a person.
     public string? DeclaredStorageAccountName { get; init; }
 
     // API Management requires an owner's name and address; declared in the local settings file, never tracked, and the person deploying when not declared.
@@ -140,7 +140,7 @@ public sealed record DeployContext(
     public string? PublisherEmail { get; init; }
 
     // The catalog's default family's newest model at the time the context is built, which Deploy All writes for the function app,
-    // because it does not read the manifest. eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices
+    // because it does not read the manifest. decision-the-model-catalog-declares-the-choices-and-their-prices
     public string BaselineModel { get; init; } = DeployManifest.Catalog().DefaultModel;
 
     // The models the summary jobs run on, from the catalog's summaryFamilies, which Deploy All writes for the function app for the same reason.

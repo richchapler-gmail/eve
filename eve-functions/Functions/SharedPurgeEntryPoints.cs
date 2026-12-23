@@ -8,7 +8,7 @@ using System.Threading.Tasks;
 namespace maas.Functions;
 
 // shared-purge-transcripts, -graph, -logs and -costs: each receives userId, exceptUserId, userIdStartsWith or everyone, empties one kind of record (PurgeRecordedData's groups) for whom it names, and returns what it sent and any failures.
-// Small functions any flow calls, the desktop's Purge page first: eve-documentation/DECISIONS.md#decision-purge-is-a-shared-function-per-kind-of-record
+// Small functions any flow calls, the desktop's Purge page first: decision-purge-is-a-shared-function-per-kind-of-record
 public sealed class SharedPurgeEntryPoints
 {
     public const string PurgeTranscriptsFunctionName = maas.Providers.FunctionAppRoutes.SharedItem + "-" + maas.Providers.FunctionAppRoutes.PurgeTranscriptsFunction;

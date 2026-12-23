@@ -14,7 +14,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The storage account the call handler publishes its package into, created under the declared name when it is missing and adopted when it is there:
-// eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name.
+// decision-the-storage-account-is-created-under-the-declared-name.
 // This step reconciles settings and creates the package container; the role grants are the Role Assignment Call Handler Storage row, because the site's identity does not exist until the Call Handler step.
 public sealed class DeployAzureCallHandlerStorage : IDeployStep
 {

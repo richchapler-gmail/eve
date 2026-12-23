@@ -31,7 +31,7 @@ public static class TrialTable
         => $"{EveTables.Trials} | where TrialId == {KustoText.Quote(trialId)} | order by RecordedAt asc | project {TrialProjection}";
 
     // Every trial of the last 90 days with its latest status, the run it belongs to and when that run (or the trial, if it has none) was first queued.
-    // evaluate-start-trial and evaluate-run-step read it before a queued or resumed trial starts: eve-documentation/DECISIONS.md#decision-trials-play-side-by-side-up-to-a-limit
+    // evaluate-start-trial and evaluate-run-step read it before a queued or resumed trial starts: decision-trials-play-side-by-side-up-to-a-limit
     public static string QueueQuery()
         => $@"let LatestTrials = {EveTables.Trials}
 | where RecordedAt > ago(90d)

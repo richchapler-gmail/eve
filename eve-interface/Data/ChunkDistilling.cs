@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // Gold, Distilled Chunks: Haiku is handed a person's Silver about one subject and writes the atomic facts two or more Bronze chunks in two or more turns support, appended
-// to GoldChunks through the Event Hub, a subject's newest distillation its current Gold. eve-documentation/DECISIONS.md#decision-gold-chunks-are-distilled-by-subject
+// to GoldChunks through the Event Hub, a subject's newest distillation its current Gold. decision-gold-chunks-are-distilled-by-subject
 public static class ChunkDistilling
 {
     public const string FunctionName = "distill_chunks";
@@ -50,7 +50,7 @@ public static class ChunkDistilling
     public const int FewestBehind = 2;
 
     // And for two or more turns: two chunks of one turn are one saying split, and build talk using a dog as its example reached the dog's Gold that way.
-    // eve-documentation/DECISIONS.md#decision-a-gold-fact-was-said-in-two-or-more-turns
+    // decision-a-gold-fact-was-said-in-two-or-more-turns
     public const int FewestTurns = 2;
     public const string OneTurn = "was said in one turn only";
 

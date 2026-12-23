@@ -12,7 +12,7 @@ namespace maas.Deploy;
 
 // The security group whose members may use Eve MCP, locked to the people the manifest declares and the person deploying: missing ones are added, others taken out.
 // Nobody is invited, since the tenant refuses guest invitations; a declared account marked create is made in this tenant, any other one missing fails the row.
-// eve-documentation/DECISIONS.md#decision-eve-users-are-a-security-group-the-gateway-checks
+// decision-eve-users-are-a-security-group-the-gateway-checks
 public sealed class DeployEveUsers : IDeployStep
 {
     public const string StepId = "azure-eve-users";

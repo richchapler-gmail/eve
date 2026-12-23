@@ -10,7 +10,7 @@
     document.body.style.background = surface.background;
 
     // force-graph mutates graphData inputs, so filters reclone from pristine data.
-    // See eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup.
+    // See decision-the-graph-view-receives-data-never-markup.
     var snapshot = { nodes: [], links: [] };
     var authorLegend = [];
 
@@ -560,7 +560,7 @@
     }
 
     // Hover is smaller than the click rail and writes model-authored strings as textContent.
-    // See eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup.
+    // See decision-the-graph-view-receives-data-never-markup.
 
     var hoverCard = document.getElementById("hover");
     var hoverX = 0;

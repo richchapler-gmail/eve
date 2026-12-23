@@ -11,7 +11,7 @@ using maas.Deploy;
 namespace maas.Test;
 
 // Which test classes a change reaches, followed as lineage from the files that changed since the last run that passed, so Run tests what changed.
-// eve-documentation/DECISIONS.md#decision-run-tests-only-the-classes-a-change-reaches
+// decision-run-tests-only-the-classes-a-change-reaches
 public static class TestLineage
 {
     // Drift a file-by-file reading cannot see, a test that breaks through a type it never names, is caught by running everything at least this often.

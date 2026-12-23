@@ -6,7 +6,7 @@ using maas.Diagnostics;
 
 namespace maas.Deploy;
 
-// Holds "it is not there" apart from "I was not allowed to look": eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+// Holds "it is not there" apart from "I was not allowed to look": decision-a-failed-read-is-not-an-empty-result.
 internal readonly record struct DeployProbeRead<T>
 {
     private DeployProbeRead(T? value, DeployStepPresence? unread)
@@ -29,7 +29,7 @@ internal readonly record struct DeployProbeRead<T>
 }
 
 // Shared plumbing for probes, which must never take the tab down: a failure becomes Unknown with a readable reason.
-// See eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses.
+// See decision-a-probe-reports-what-it-saw-and-never-guesses.
 internal static class DeployProbe
 {
     // Probes run on every tab load, so their plumbing must not narrate itself into the deploy log.
@@ -95,7 +95,7 @@ internal static class DeployProbe
     // describing a failure the same way.
     private static string Summarize(Exception exception) => FailureChain.Describe(exception);
 
-    // Ask for the resource rather than whether it exists, because a bool cannot separate a 404 from a refusal: eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+    // Ask for the resource rather than whether it exists, because a bool cannot separate a 404 from a refusal: decision-a-failed-read-is-not-an-empty-result.
     public static async Task<DeployProbeRead<T>> ReadAsync<T>(
         Func<Task<Response<T>>> read,
         string request,

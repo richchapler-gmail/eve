@@ -11,7 +11,7 @@ using maas.Deploy;
 
 namespace maas.Tests;
 
-// The event hub is reached by identity and by nothing else: eve-documentation/DECISIONS.md#decision-records-reach-data-explorer-through-an-event-hub.
+// The event hub is reached by identity and by nothing else: decision-records-reach-data-explorer-through-an-event-hub.
 // Checked against the type rather than the source, so a connection-string constructor fails here however it is spelled.
 public class EventHubIdentityTests
 {
@@ -65,7 +65,7 @@ public class EventHubIdentityTests
 }
 
 // Deploy All and one pressed step apply the same rule to a failed step's outputs:
-// eve-documentation/DECISIONS.md#incident-a-single-deploy-step-recorded-nothing.
+// incident-a-single-deploy-step-recorded-nothing.
 public class DeployResultWriteTests
 {
 

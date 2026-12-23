@@ -1,6 +1,6 @@
 # Deploy All without the desktop: eve-deploy runs the manifest's rows against eve on every merge to main and on demand, and against the test
 # instance, evetest, on every push to a dated branch; the nightly run is started by Data Factory's pipeline_deploy, since every scheduled job is the factory's.
-# eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+# decision-github-deploys-a-second-instance-beside-the-desktops
 name: deploy eve
 
 on:
@@ -89,7 +89,7 @@ jobs:
           if-no-files-found: ignore
 
   # A dated branch deploys to evetest through the test environment, which the deploy identity trusts beside main; until eve-service's person
-  # rows have made and tagged evetestrg, it deploys nothing and gives one notice. eve-documentation/DECISIONS.md#decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
+  # rows have made and tagged evetestrg, it deploys nothing and gives one notice. decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
   deploy-evetest:
     if: github.event_name == 'push' && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -108,7 +108,7 @@ jobs:
         with:
           fetch-depth: 200
       # evetest is one instance, so branches deploy to it in the order they were pushed; a wait on a public repository's runner costs nothing.
-      # eve-documentation/DECISIONS.md#decision-branches-take-turns-on-the-test-instance
+      # decision-branches-take-turns-on-the-test-instance
       - name: wait for the test instance
         if: env.AZURE_CLIENT_ID != ''
         shell: bash

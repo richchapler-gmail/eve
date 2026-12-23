@@ -6,7 +6,7 @@ namespace maas.DeployFromGitHub;
 
 // Another instance's Data Explorer tables copied into the instance this run deploys, as the workflow's identity, which reads the source as a viewer
 // and writes its own database as its admin; every table is checked against what the source gave it, and the run is told on the summary page and in Logs.
-// eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+// decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
 public static class CopyData
 {
     public static async Task<int> RunAsync(string fromPrefix, DateTime? since)

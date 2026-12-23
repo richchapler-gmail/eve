@@ -77,7 +77,7 @@ public sealed partial class MainWindow
     }
 
     // The store is asked before anyone is stopped: one that answers makes the failure a quiet footer line, and only one that does not holds a waiting prompt.
-    // eve-documentation/DECISIONS.md#decision-a-desktop-turn-never-runs-without-memory-because-the-store-was-not-ready
+    // decision-a-desktop-turn-never-runs-without-memory-because-the-store-was-not-ready
     private async Task ReportPrepareFailureAsync(PrepareConversation prepare, PrepareConversationBlocking item)
     {
         try

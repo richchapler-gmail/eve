@@ -47,7 +47,7 @@ public sealed class AnalyzeStore
         }
     }
 
-    // One query per row, run together, so each row can be run on its own: eve-documentation/DECISIONS.md#decision-every-dissect-row-is-its-own-query.
+    // One query per row, run together, so each row can be run on its own: decision-every-dissect-row-is-its-own-query.
     // Live heuristic versions are read first, because a filtering row's query joins to its version's entries.
     public async Task<PromptAnalysis> QueryAsync(
         string prompt,
@@ -135,7 +135,7 @@ public sealed class AnalyzeStore
         => RowAsync(question, prompt, saidAt, timeZone, null, cancellationToken);
 
     // Timed on its own; a row that could not run comes back as a row carrying its reason and the query tried:
-    // eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+    // decision-a-failed-read-is-not-an-empty-result.
     public async Task<IReadOnlyList<AnalyzeFinding>> RowAsync(
         string question,
         string prompt,

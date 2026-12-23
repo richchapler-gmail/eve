@@ -6,7 +6,7 @@ using System.Linq;
 namespace maas.Data;
 
 // Where a remembered turn came from: the channel, who said it, and, for a test's turn, the trial, case and step that planted it.
-// Nodes and Edges carry the turn as TranscriptId, so a node or an edge reaches this by that join: eve-documentation/DECISIONS.md#decision-memory-records-which-test-and-user-made-it
+// Nodes and Edges carry the turn as TranscriptId, so a node or an edge reaches this by that join: decision-memory-records-which-test-and-user-made-it
 public sealed record MemoryOrigin(
     string TurnId,
     string Channel,

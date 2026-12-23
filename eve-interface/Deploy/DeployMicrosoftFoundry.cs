@@ -151,7 +151,7 @@ public sealed class DeployMicrosoftFoundry : IDeployStep
     }
 
 
-    // Reused and reconciled in place, never recreated: eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.
+    // Reused and reconciled in place, never recreated: decision-permanent-resources-are-reported-never-replaced.
     // Returns the reason rather than only logging it, so a step that cannot produce a usable account fails rather than reporting success.
     private static async Task<(CognitiveServicesAccountResource? Account, string? Failure)> EnsureAccountAsync(
         TokenCredential credential,

@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace maas.Functions;
 
 // Private, run by an MCP tool: correct_prompt, enrich_prompt's free spelling pass before parse_nouns and parse_locations read the prompt; the
-// Transcript keeps the words as typed. eve-documentation/DECISIONS.md#decision-cheap-deterministic-work-before-a-model-call
+// Transcript keeps the words as typed. decision-cheap-deterministic-work-before-a-model-call
 public static class CorrectPrompt
 {
     // A word typed in lower case, three letters or more, standing alone: a capital, a digit or an apostrophe beside it means a name, a code or a

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Waits until no other branch's deploy eve run that started before this one is still unfinished, so branches deploy to evetest one at a time
 # in the order they were pushed; prod's runs on main are left out, since prod is another instance with its own queue.
-# eve-documentation/DECISIONS.md#decision-branches-take-turns-on-the-test-instance
+# decision-branches-take-turns-on-the-test-instance
 # Usage: wait-for-test-instance.sh <owner/repo> <this run's id>
 set -euo pipefail
 

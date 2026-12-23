@@ -47,7 +47,7 @@ public sealed record PackedMemory(int Place, double? Score, IReadOnlyList<string
 }
 
 // The recalled memories of a Packed Prompt, transcripts and chunks alike, in the order the recall list ranked them, each under a heading with its
-// place, written by Enrich and read back by the screens. eve-documentation/DECISIONS.md#decision-the-packed-prompt-packs-memories-in-list-order
+// place, written by Enrich and read back by the screens. decision-the-packed-prompt-packs-memories-in-list-order
 public static class PackedMemories
 {
     private static readonly Regex Heading = new(@"^(?:----- Memory (?<place>\d+)(?: \(score: (?<score>[0-9.]+)\))?(?: (?<first>\(.+))?|(?<first>#(?<place>\d+), [A-Za-z]+ \([^()]*\): .*))$", RegexOptions.Compiled);
@@ -70,7 +70,7 @@ public static class PackedMemories
     public const string Header = "Recalled memories, which may or may not bear on the prompt; use what fits and ignore the rest:";
 
     // Said instead before a prompt of several Prompt Chunks, so each is responded to and its own memories are read with it.
-    // eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
+    // decision-each-prompt-chunk-is-recalled-for
     public const string EachHeader = "The prompt in its chunks: respond to each one. Under each are the memories recalled for it, which may or may not bear on it; use what fits and ignore the rest:";
 
     private static readonly Regex PromptChunkHeading = new(@"^Prompt Chunk \d+: ", RegexOptions.Compiled);

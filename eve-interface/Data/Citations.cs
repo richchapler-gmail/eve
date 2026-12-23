@@ -7,7 +7,7 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // get_citation: the exact exchange behind a memory, asked for on demand and never packed. A chat names the memory by its words as the Packed Prompt
-// gave them, or the Transcript page by its turn; only the asking person's own turns are read. eve-documentation/DECISIONS.md#decision-recall-packs-chunks-not-transcripts
+// gave them, or the Transcript page by its turn; only the asking person's own turns are read. decision-recall-packs-chunks-not-transcripts
 public static class Citations
 {
     public const string FunctionName = "get_citation";

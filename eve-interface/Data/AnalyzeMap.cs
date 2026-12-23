@@ -5,7 +5,7 @@ using System.Linq;
 namespace maas.Data;
 
 // What each Analyze row is for: one entry per row, and a row stays only if it becomes a search, a filter or a line.
-// eve-documentation/DECISIONS.md#decision-an-analyze-row-is-a-search-or-a-line
+// decision-an-analyze-row-is-a-search-or-a-line
 
 // The purposes in the words the screen uses, read by the map, the Analyze table and the mini-graph so a row
 // cannot be called one thing in the table and another in the drawing.

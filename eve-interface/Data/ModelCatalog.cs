@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace maas.Data;
 
 // One model Eve may run on, as deploy-manifest.json's models declares it: the id sent, the name shown, who sells it, its family, and the list price.
-// eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices
+// decision-the-model-catalog-declares-the-choices-and-their-prices
 public sealed record CatalogModel(
     string Model,
     string DisplayName,
@@ -214,7 +214,7 @@ public static class ModelRateCards
 }
 
 // The catalog as deploy-manifest.json declares it: the models, each in a family, and the family an unset seat runs.
-// A seat names a family and runs that family's newest model, resolved when the turn is sent or at Deploy All: eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices
+// A seat names a family and runs that family's newest model, resolved when the turn is sent or at Deploy All: decision-the-model-catalog-declares-the-choices-and-their-prices
 public sealed class ModelCatalog
 {
     public ModelCatalog(IReadOnlyList<CatalogModel> models, string defaultFamily, string? restateFamily = null, string? summarizeFamily = null)

@@ -47,7 +47,7 @@ public sealed partial class MainWindow
     private string? _deployResultRunId;
 
     // What the most recent deploy recorded, merged with completed live reads of permanent resources when no file has recorded them.
-    // See eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+    // See decision-a-failed-read-is-not-an-empty-result.
     private IReadOnlyDictionary<string, string> LoadLatestDeployResult()
     {
         var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);

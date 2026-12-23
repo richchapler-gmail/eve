@@ -4,7 +4,7 @@ using System.Linq;
 namespace maas.Data;
 
 // One Chunks row as embed_turn sends it to the records hub: one chunk of one speaker's summary, what kind of chunk it is, its place in that summary
-// and its own vector, so recall can match one chunk rather than a turn's whole summary. eve-documentation/DECISIONS.md#decision-a-summary-is-kept-a-chunk-a-row-in-one-table
+// and its own vector, so recall can match one chunk rather than a turn's whole summary. decision-a-summary-is-kept-a-chunk-a-row-in-one-table
 // Author is TranscriptLanes' UserSummary or EveSummary, as TranscriptEntities names a summary's speaker.
 public sealed record ChunkRecord(
     string TranscriptId, string UserId, string Author, int Position, string Chunk, IReadOnlyList<double> Embedding, System.DateTimeOffset Created, string Kind);

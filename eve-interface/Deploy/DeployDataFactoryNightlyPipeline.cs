@@ -11,7 +11,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The one nightly schedule in Data Factory: a pipeline that runs each nightly job's own pipeline, and the one daily trigger that runs it.
-// eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
+// decision-one-nightly-trigger-runs-every-nightly-job
 public sealed class DeployDataFactoryNightlyPipeline : IDeployStep
 {
     public const string StepId = "data-factory-nightly-pipeline";

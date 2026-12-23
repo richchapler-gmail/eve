@@ -14,7 +14,7 @@ using maas.Diagnostics;
 namespace maas.Tests;
 
 // Every component has a Type of its own, and every line in a turn carries the turn's id and channel.
-// See eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.
+// See decision-logs-is-one-table-typed-by-a-row-value.
 public class OneLogTests
 {
     private sealed class CollectingSink : IAppLogSink

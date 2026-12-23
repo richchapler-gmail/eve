@@ -14,7 +14,7 @@ using maas;
 namespace maas.Tests;
 
 // Each test names the regression it fails on; the table name, query text and failure string live outside MainWindow so they can be reached here.
-// A failed read must not look like an empty one: eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+// A failed read must not look like an empty one: decision-a-failed-read-is-not-an-empty-result.
 public sealed class LogsTabTests
 {
     // Fails if the short line grows long enough that the footer trims it; what the tab hides follows it on the footer line.
@@ -38,7 +38,7 @@ public sealed class LogsTabTests
     }
 
     // WHY SILENCE IS NOT THE MEASURE. Logs takes failures and the narrated types and nothing else, so
-    // a healthy system writes nothing for hours: eve-documentation/DECISIONS.md#decision-what-a-log-row-must-and-must-not-say.
+    // a healthy system writes nothing for hours: decision-what-a-log-row-must-and-must-not-say.
     // What is wrong is a row handed to the sink that never came back confirmed, and that is what is
     // alarmed on.
     [Fact]
@@ -654,7 +654,7 @@ public sealed class ConsolidatedLogGuardTests
         Assert.Equal(3, GraphKeywordFilter.ReachableFrom(ring, "sam", 1)!.Count);
     }
 
-    // Fails if the traversal fans out through the `user` node: eve-documentation/DECISIONS.md#decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it.
+    // Fails if the traversal fans out through the `user` node: decision-graph-traversal-reaches-the-speaker-but-never-expands-through-it.
     // The fixture is that shape on purpose, and the rule is keyed on NormalizedKey because the id can be a hash while only the key reads `user`.
     [Fact]
     public void TheKeywordFilterDoesNotExpandThroughTheSpeaker()

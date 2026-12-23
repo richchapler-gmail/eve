@@ -8,7 +8,7 @@ using maas.Providers;
 namespace maas.Deploy;
 
 // The redo pipeline in Data Factory, run by the nightly pipeline: redo_outdated_turns called as the factory's identity, which summarizes again the
-// newest turns an older rule summarized. eve-documentation/DECISIONS.md#decision-an-old-turn-is-redone-not-edited
+// newest turns an older rule summarized. decision-an-old-turn-is-redone-not-edited
 public sealed class DeployDataFactoryRedoPipeline : DeployDataFactoryFunctionCallPipeline
 {
     public const string StepId = "data-factory-redo-pipeline";

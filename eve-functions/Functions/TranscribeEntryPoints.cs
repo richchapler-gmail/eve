@@ -14,7 +14,7 @@ namespace maas.Functions;
 
 // Transcribe's entry points around TranscribeTurn: send_event, embed_turn and embed_entity_vectors, with the knock and the diagnosis.
 // send_event only puts a turn on the hub; embed_turn reads it off on its own consumer group, embeds it and sends the Transcripts row.
-// eve-documentation/DECISIONS.md#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
+// decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
 // The send and the Event Hub connection are injected, so the whole entry point is tested without a hub.
 public sealed class TranscribeEntryPoints
 {
@@ -209,7 +209,7 @@ public sealed class TranscribeEntryPoints
         // Each speaker's chunks are asked for and embedded while the raw words are, so they cost the turn no time of their own.
         var summaries = SummarizeAsync(row, cancellationToken);
         // The Response is read through its chunks, never matched whole, so its own vector is not made: one embedding call and a
-        // quarter of the row saved a turn. eve-documentation/DECISIONS.md#decision-the-response-is-read-through-its-summary-and-chunks
+        // quarter of the row saved a turn. decision-the-response-is-read-through-its-summary-and-chunks
         var embedding = TranscribeTurn.ResponseNotEmbedded();
         long responseEmbedded = clock.ElapsedMilliseconds;
         var promptEmbedding = await TranscribeTurn.EmbedPromptAsync(row, Embed, cancellationToken).ConfigureAwait(false);
@@ -267,7 +267,7 @@ public sealed class TranscribeEntryPoints
     }
 
     // Private, run by Data Factory: the newest turns summarized under an older rule, each summarized again from its transcript and its chunks
-    // sent, which recall reads in place of the old since Chunks keeps a turn's last summarizing. eve-documentation/DECISIONS.md#decision-an-old-turn-is-redone-not-edited
+    // sent, which recall reads in place of the old since Chunks keeps a turn's last summarizing. decision-an-old-turn-is-redone-not-edited
     public async Task<JsonObject> RedoOutdatedTurnsAsync(JsonObject body, CancellationToken cancellationToken)
     {
         var clock = Stopwatch.StartNew();
@@ -375,7 +375,7 @@ public sealed class TranscribeEntryPoints
                     replies.Add(pieceReply.Trim());
             }
             string reply = string.Join("\n", replies);
-            // No prose summary is kept beside the chunks: recall reads the chunks alone. eve-documentation/DECISIONS.md#decision-recall-reads-chunks-alone
+            // No prose summary is kept beside the chunks: recall reads the chunks alone. decision-recall-reads-chunks-alone
             if (TurnSummary.Clean(reply).Length == 0)
                 return (side.Item2, Error: error, Chunks: (IReadOnlyList<ChunkRecord>)[]);
             var (made, chunkError) = await EmbedChunksAsync(turnId, userId, side.Item3, reply, said, cancellationToken).ConfigureAwait(false);
@@ -437,7 +437,7 @@ public sealed class TranscribeEntryPoints
         => TranscriptPlaceholders.Prompt(JsonKinds.StringOrNull(row["Prompt"]) ?? string.Empty, JsonKinds.StringOrNull(row["Pasted"]) ?? string.Empty);
 
     // restate_turn, private, no route and no tool: the whole turn in one line, a chunk of kind summary at Position 0 beside the person's own,
-    // so recall finds it as it finds a chunk. eve-documentation/DECISIONS.md#decision-every-turn-is-restated-as-one-summary
+    // so recall finds it as it finds a chunk. decision-every-turn-is-restated-as-one-summary
     private async Task<(IReadOnlyList<ChunkRecord> Chunks, string Error)> RestateAsync(
         JsonObject row, string turnId, string userId, string person, DateTimeOffset said, string padding, CancellationToken cancellationToken)
     {
@@ -456,7 +456,7 @@ public sealed class TranscribeEntryPoints
 
     // A summary or restatement asked of the model, or, for a benchmark's history turn, read from SummaryCache when the same question was asked
     // before; a cache that cannot be read or written only costs the model call it would have saved.
-    // eve-documentation/DECISIONS.md#decision-a-benchmark-turn-is-summarized-once-ever
+    // decision-a-benchmark-turn-is-summarized-once-ever
     private async Task<(string Reply, string Error)> AskAsync(
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>> ask, string instruction, JsonObject row, string turnId, string prompt, CancellationToken cancellationToken)
     {
@@ -595,7 +595,7 @@ public sealed class TranscribeEntryPoints
     }
 
     // What a caller is shown: the whole record when it asks for detail, as the desktop does; otherwise one line, since an MCP client draws every field
-    // as a row of its own and pays for each. eve-documentation/DECISIONS.md#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
+    // as a row of its own and pays for each. decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
     public static JsonNode Shown(JsonObject record, bool detail)
     {
         if (detail)

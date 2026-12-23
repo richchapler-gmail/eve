@@ -25,7 +25,7 @@ public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string C
 }
 
 // The chunk pile, and the Chunks block of a Packed Prompt packed before v9: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
-// recall list to sort beside the transcripts. eve-documentation/DECISIONS.md#decision-recall-is-one-list-of-transcripts-and-chunks
+// recall list to sort beside the transcripts. decision-recall-is-one-list-of-transcripts-and-chunks
 public static class ChunkRecall
 {
     public const string Label = "Chunks:";
@@ -110,7 +110,7 @@ public static class ChunkRecall
             $"| where Kind != \"{ChunkKinds.Question}\");",
             // An answer is trusted as far as it was sure: a 0 was "I don't know" and is not recalled; one from before confidence was kept is read from
             // its words, 0 when it said it did not know and Unrated otherwise.
-            // eve-documentation/DECISIONS.md#decision-every-answer-carries-its-confidence
+            // decision-every-answer-carries-its-confidence
             $"let Sure = {EveTables.Transcripts} | where TranscriptId in ((Latest | distinct TranscriptId)) and Role == '{TranscriptRoles.Exchange}'",
             "| summarize Answered = take_any(Answered), Confidence = max(toint(Payload.Confidence)), Response = take_any(Response) by TranscriptId",
             $"| extend Confidence = coalesce(Confidence, iff(Response matches regex {KustoText.Quote(DidNotKnow)}, 0, {Unrated}));",
@@ -118,7 +118,7 @@ public static class ChunkRecall
             // A new turn has no summary, so its entities are the ones found in its own words, and each counts only in a chunk that says it.
             $"let Said = materialize({EveTables.TranscriptEntities} | where TranscriptId in ((Latest | distinct TranscriptId)) | distinct TranscriptId, Entity, Kind);",
             // Each distinct word is scored once and its vector let go before any chunk is joined; carried through the joins, the vectors ran the
-            // cluster out of memory. eve-documentation/DECISIONS.md#platform-a-query-that-runs-out-of-memory-answers-with-no-rows
+            // cluster out of memory. platform-a-query-that-runs-out-of-memory-answers-with-no-rows
             $"let Close = materialize({EveTables.EntityVectors} | where Entity in ((Said | distinct Entity)) | project Entity, Embedding, Join = 1",
             "| join kind=inner hint.strategy=broadcast (Words | project Join = 1, Noun, Kind, WordVector = Embedding) on Join",
             "| project Entity, Noun, Kind, Similarity = series_cosine_similarity(Embedding, WordVector)",
@@ -129,7 +129,7 @@ public static class ChunkRecall
             "| where Chunk contains Entity",
             "| summarize arg_max(Similarity, Entity) by TranscriptId, Position, Noun | project-rename Matched = Entity;",
             // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, by name or by how it sounds, its meaning unread.
-            // eve-documentation/DECISIONS.md#decision-a-subject-is-matched-by-how-it-sounds
+            // decision-a-subject-is-matched-by-how-it-sounds
             // A prompt noun keeps its own spelling, so its weight finds it; any other word of the prompt stands as itself.
             "let SubjectWords = union (Words | project Noun, First = 0), (SaidWords | extend First = 1) | extend Word = tolower(Noun)",
             $"| summarize arg_min(First, Noun) by Word | extend Spoken = {SpokenKey("Word")} | project Noun, Word, Spoken;",

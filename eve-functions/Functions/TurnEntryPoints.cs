@@ -13,7 +13,7 @@ using maas.Providers;
 namespace maas.Functions;
 
 // run_turn: one whole turn in the function app, in the desktop's order with the desktop's stage code: Analyze, Enrich, Submit with its TurnConfigurations row, Transcribe.
-// The memory type picks which of the desktop's prompts answers: eve-documentation/DECISIONS.md#decision-run-turn-is-the-shared-turn
+// The memory type picks which of the desktop's prompts answers: decision-run-turn-is-the-shared-turn
 public sealed class TurnEntryPoints
 {
     public const string FunctionName = FunctionAppRoutes.RunTurnFunction;
@@ -182,7 +182,7 @@ public sealed class TurnEntryPoints
         }
 
         // ---- The instructions every arm carries, so a comparison is memory against no memory and nothing else.
-        // Enrich packs them itself; an arm without Enrich's prompt is given them here, by the same get_instructions enrich_prompt calls. eve-documentation/DECISIONS.md#decision-instructions-are-packed-into-every-prompt
+        // Enrich packs them itself; an arm without Enrich's prompt is given them here, by the same get_instructions enrich_prompt calls. decision-instructions-are-packed-into-every-prompt
         async Task<string> WithInstructionsAsync(string prompt)
         {
             var (instructions, error) = await EnrichPrompt.GetInstructionsAsync(_queryRows, arguments.UserId, cancellationToken).ConfigureAwait(false);
@@ -447,14 +447,14 @@ public sealed record TurnArguments(
     public string Source { get; init; } = string.Empty;
 
     // The earlier turns the caller holds for this thread, each prompt as it was sent; empty is an Unthreaded turn.
-    // The caller holds them because Transcripts is not written fast enough to read back: eve-documentation/DECISIONS.md#decision-the-caller-holds-the-thread
+    // The caller holds them because Transcripts is not written fast enough to read back: decision-the-caller-holds-the-thread
     public IReadOnlyList<ConversationTurn> Thread { get; init; } = Array.Empty<ConversationTurn>();
 
     // Said by the caller rather than read off the thread, because a Threaded thread's first turn has no earlier turns; a caller that says nothing is Unthreaded.
     public string ThreadMode { get; init; } = ThreadModes.Unthreaded;
 
     // The moment the turn is asked as, in place of the clock: a benchmark question's date. The turn is read, dated and recorded
-    // at it and the model is told it; pricing stays at the real time. eve-documentation/DECISIONS.md#decision-longmemeval-is-played-as-its-studies-play-it
+    // at it and the model is told it; pricing stays at the real time. decision-longmemeval-is-played-as-its-studies-play-it
     public DateTimeOffset? AsOf { get; init; }
 
     // A trial's own recall settings from its evaluation; empty is Enrich Settings' saved ones, as chat always uses.

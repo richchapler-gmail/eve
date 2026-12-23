@@ -8,7 +8,7 @@ namespace maas.Data;
 public sealed record ContestStanding(string Source, string QuestionId, bool Contested, string By, string Because, string Reference, DateTimeOffset At);
 
 // The ContestedQuestions table, beside the benchmark's own tables so reloading LongMemEval or another source never overwrites a contest.
-// eve-documentation/DECISIONS.md#decision-contested-questions-are-a-table-of-their-own-that-every-draw-reads
+// decision-contested-questions-are-a-table-of-their-own-that-every-draw-reads
 public static class ContestedQuestionsTable
 {
     // The ids whose latest row for this source, or for every source when none is named, is contested; every benchmark's ids are distinct, so

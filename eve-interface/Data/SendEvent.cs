@@ -13,7 +13,7 @@ namespace maas.Data;
 
 // send_event, private: the one way a record reaches the records hub, compiled into the desktop and the function app alike, each sending under
 // its own identity and never a key. Data Explorer routes each record by its RecordKind:
-// eve-documentation/DECISIONS.md#decision-records-reach-data-explorer-through-an-event-hub.
+// decision-records-reach-data-explorer-through-an-event-hub.
 public sealed class SendEvent : IAsyncDisposable
 {
     private static readonly JsonSerializerOptions SerializerOptions = new()
@@ -46,7 +46,7 @@ public sealed class SendEvent : IAsyncDisposable
     public const string EmbedTurnConnection = "EmbedTurnRecords";
 
     // The hub a lexicon tool sends its job to and run_lexicon_job reads, on the same namespace and connection, so a step that outlasts any call
-    // runs on a trigger the app already holds. eve-documentation/DECISIONS.md#decision-a-lexicon-step-runs-from-its-own-event-hub
+    // runs on a trigger the app already holds. decision-a-lexicon-step-runs-from-its-own-event-hub
     public const string LexiconJobsHubName = "lexicon-jobs";
 
     // The benchmark tools' hub, read by run_benchmark_job, on the same namespace and connection for the same reason.
@@ -58,7 +58,7 @@ public sealed class SendEvent : IAsyncDisposable
     public const string BenchmarkJobsHubSetting = "BENCHMARK_JOBS_HUB_NAME";
 
     // A hub's name in an instance: as it is for the instance that owns the namespace, its own prefix before it for one sharing it.
-    // eve-documentation/DECISIONS.md#decision-a-test-instance-shares-prods-billed-parents
+    // decision-a-test-instance-shares-prods-billed-parents
     public static string HubIn(string hub, string? sharingPrefix) => string.IsNullOrWhiteSpace(sharingPrefix) ? hub : $"{sharingPrefix.Trim()}-{hub}";
 
     // One row as the bytes of one event, its kind stamped so its table's update policy takes it.

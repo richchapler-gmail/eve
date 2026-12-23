@@ -16,7 +16,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The Azure Data Explorer cluster that holds Eve's Kusto database.
-// eve-documentation/DECISIONS.md#decision-the-data-explorer-row-confirms-every-point-it-sets
+// decision-the-data-explorer-row-confirms-every-point-it-sets
 public sealed class DeployAzureDataExplorer : IDeployStep
 {
     public const string StepId = "azure-data-explorer";
@@ -60,7 +60,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
     private static string ClusterUri(DeployContext context) => $"{ClusterPath(context)}?api-version={ClusterApiVersion}";
 
     // Every point the row sets is read back here: the cluster's declared settings, then its principals and database from the template.
-    // eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses
+    // decision-a-probe-reports-what-it-saw-and-never-guesses
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
         {

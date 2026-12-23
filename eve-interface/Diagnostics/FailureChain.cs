@@ -8,7 +8,7 @@ using System.Security.Authentication;
 namespace maas.Diagnostics;
 
 // What actually went wrong, not what wrapped it, since .NET often puts the reason levels below "see inner exception".
-// Every place that turns an exception into words for a person goes through here: eve-documentation/DECISIONS.md#incident-see-inner-exception-is-not-a-diagnosis.
+// Every place that turns an exception into words for a person goes through here: incident-see-inner-exception-is-not-a-diagnosis.
 public static class FailureChain
 {
     // One link's worth of words. Long enough for an Azure detail line, short enough that three links

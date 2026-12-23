@@ -7,7 +7,7 @@ namespace maas.Functions;
 public sealed record TrialFingerprint(string FunctionBuild, string InstructionSha256);
 
 // read_fingerprint: receives nothing; returns the function build and the instruction hash.
-// eve-documentation/DECISIONS.md#decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
+// decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
 public sealed class ReadFingerprint
 {
     private readonly string _functionBuild;

@@ -18,12 +18,12 @@ using static maas.Providers.JsonFields;
 
 namespace maas.Providers;
 
-// A client only: no instruction, model name, KQL or model-bound sentence, all in eve-functions/Functions/EnrichPrompt.cs: eve-documentation/DECISIONS.md#decision-retrieval-belongs-to-enrich-not-to-any-client.
+// A client only: no instruction, model name, KQL or model-bound sentence, all in eve-functions/Functions/EnrichPrompt.cs: decision-retrieval-belongs-to-enrich-not-to-any-client.
 // Free of WinUI and the Azure SDK so eve-tests can link it and drive the real code through a stub handler.
 public sealed class EnrichClient
 {
     // The one enrichment, every channel's: Eve MCP's tool of the name, and the desktop on the same route asking for the whole record.
-    // eve-documentation/DECISIONS.md#decision-enrich-prompt-is-the-one-enrichment
+    // decision-enrich-prompt-is-the-one-enrichment
     public const string FunctionName = "enrich_prompt";
     public const string FingerprintFunctionName = "fnEnrich_Fingerprint";
     // enrich_prompt with a status line each second while it runs, then its whole record; the desktop's, since a tool call cannot stream.
