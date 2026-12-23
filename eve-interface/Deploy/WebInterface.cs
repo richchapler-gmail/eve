@@ -745,7 +745,11 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-settings" class="page" hidden>
-      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button></div>
+      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button><button data-tab="users">Users</button></div>
+      <div class="page-part fill scroll" id="configureUsers" hidden>
+        <div class="lead">Adds a person to eve through add_user: an Entra account at the tenant's default domain, put in Eve Users. The one-time password is shown here once and never kept.</div>
+        <div class="test-box"><div class="test-title">Test: add_user</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><button id="addUserRun" class="std small accent">▶ Add</button></div><div id="addUserResult" class="test-result"></div></div>
+      </div>
       <div class="page-part fill scroll" id="configurePurge" hidden>
         <div class="lead">Empties recorded rows through purge_data, one kind at a time. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Purge</span><button class="std accent" id="purgeRun"><span class="mdl">&#xE74D;</span>Purge</button></div>
@@ -2044,7 +2048,7 @@ let configureTab = "packing";
 
 function openConfigureTab(tab) {
   configureTab = tab;
-  showTab("configureTabs", tab, { packing: "configurePacking", instructions: "configureInstructions", purge: "configurePurge" });
+  showTab("configureTabs", tab, { packing: "configurePacking", instructions: "configureInstructions", purge: "configurePurge", users: "configureUsers" });
   loadConfigure();
 }
 
@@ -2083,7 +2087,7 @@ async function runPurge() {
   $("purgeStatus").textContent = said.join(" | ");
 }
 
-function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "purge" ? drawPurge() : loadInstructions(); }
+function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? Promise.resolve() : loadInstructions(); }
 
 const savedStamp = iso => stamp(iso);
 let instructionsShown = [], instructionEditing = null;
@@ -2953,6 +2957,19 @@ async function checkCache() {
   try { $("cacheCheckResult").textContent = (await callTool("get_cache", { check: text })).message; }
   catch (error) { $("cacheCheckResult").textContent = "check_cache failed. " + error.message; }
   finally { $("cacheCheck").disabled = false; }
+}
+
+// add_user as a chat would call it: the account made and put in Eve Users, its one-time password shown once.
+async function addUser() {
+  const name = $("addUserName").value.trim();
+  if (!name) { $("addUserResult").textContent = "Write the account's name first."; return; }
+  $("addUserRun").disabled = true;
+  $("addUserResult").textContent = "Running add_user";
+  try {
+    const answer = await callTool("add_user", Object.assign({ name: name }, $("addUserDisplayName").value.trim() ? { displayName: $("addUserDisplayName").value.trim() } : {}));
+    $("addUserResult").textContent = [`${answer.userPrincipalName} added to ${answer.group}`, `One-time password: ${answer.oneTimePassword}`, answer.note].join("\n");
+  } catch (error) { $("addUserResult").textContent = "add_user failed. " + error.message; }
+  finally { $("addUserRun").disabled = false; }
 }
 
 // The errors pipeline's own call, run now: what it read and each cause it put on the queue, as the next quarter hour would have.
@@ -4057,6 +4074,7 @@ $("cacheNewer").onclick = () => { if (cachePage > 0) { cachePage--; loadCache();
 $("cacheOlder").onclick = () => { if (cacheMore) { cachePage++; loadCache(); } };
 $("cacheCheck").onclick = checkCache;
 $("triageRun").onclick = triageErrors;
+$("addUserRun").onclick = addUser;
 $("cacheCheckText").onkeydown = event => { if (event.key === "Enter") checkCache(); };
 $("evaluationsRefresh").onclick = loadEvaluations;
 wireTabs("benchmarkTabs", openBenchmarkTab);

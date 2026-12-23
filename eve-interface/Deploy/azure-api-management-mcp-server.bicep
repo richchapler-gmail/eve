@@ -481,6 +481,29 @@ module toolTriageErrors 'azure-api-management-tool-triage-errors.bicep' = {
   ]
 }
 
+module schemaUsers 'azure-api-management-schema-users.bicep' = {
+  name: '${namePrefix}-mcp-schema-users'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolTriageErrors
+  ]
+}
+
+module toolAddUser 'azure-api-management-tool-add-user.bicep' = {
+  name: '${namePrefix}-mcp-tool-add-user'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaUsers
+  ]
+}
+
 module schemaJournal 'azure-api-management-schema-journal.bicep' = {
   name: '${namePrefix}-mcp-schema-journal'
   params: {
@@ -488,7 +511,7 @@ module schemaJournal 'azure-api-management-schema-journal.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolTriageErrors
+    toolAddUser
   ]
 }
 

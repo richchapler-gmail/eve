@@ -572,6 +572,37 @@ public sealed class PolicyExemptionTests
     public void EveUsersTakesNobodyOutWhenNobodyIsDeclared()
         => Assert.Empty(DeployEveUsers.UndeclaredMembers([], Members("""{"value":[{"id":"g1","mail":"alex@contoso.com"},{"id":"me"}]}"""), "me"));
 
+    // add_user takes only a name Entra can make an address of, lowercased, and refuses anything that could reach the filter or the address.
+    [Theory]
+    [InlineData("alex-phone", "alex-phone", "a plain name")]
+    [InlineData("  Alex.Doe ", "alex.doe", "spaces trimmed and capitals lowered")]
+    [InlineData("alex@contoso.com", null, "an address rather than a name")]
+    [InlineData("o'brien", null, "a quote, which would reach Graph's filter")]
+    [InlineData("", null, "nothing given")]
+    public void AddUserTakesOnlyANameEntraCanAddress(string given, string? expected, string equivalenceClass)
+        => Assert.True(maas.Data.AddUser.AccountName(given) == expected, equivalenceClass);
+
+    // Eve Users is named for the instance as the function app is, so the test copy's add_user never adds to prod's group.
+    [Theory]
+    [InlineData("evefunc", "eveusers", "prod")]
+    [InlineData("evetestfunc", "evetestusers", "the test copy")]
+    [InlineData("func", null, "no prefix")]
+    [InlineData(null, null, "not running in Azure")]
+    public void AddUserNamesTheInstancesEveUsers(string? siteName, string? expected, string equivalenceClass)
+        => Assert.True(maas.Data.AddUser.GroupName(siteName) == expected, equivalenceClass);
+
+    // The account is made at the tenant's default domain, enabled, and must change its one-time password at first sign-in.
+    [Fact]
+    public void AddUserMakesTheAccountAtTheDefaultDomainWithAPasswordToChange()
+    {
+        using var organization = System.Text.Json.JsonDocument.Parse("""{"value":[{"verifiedDomains":[{"name":"contoso.com","isDefault":false},{"name":"contoso.onmicrosoft.com","isDefault":true}]}]}""");
+        string domain = Assert.IsType<string>(maas.Data.AddUser.DefaultDomain(organization.RootElement));
+        var body = maas.Data.AddUser.UserBody("alex-phone", "Alex Doe", domain, maas.Data.AddUser.OneTimePassword());
+        Assert.Equal("alex-phone@contoso.onmicrosoft.com", body["userPrincipalName"]!.GetValue<string>());
+        Assert.True(body["passwordProfile"]!["forceChangePasswordNextSignIn"]!.GetValue<bool>());
+        Assert.Equal(16, body["passwordProfile"]!["password"]!.GetValue<string>().Length);
+    }
+
     // An account the manifest marks create is made in this tenant under its name, must change its password at first sign-in, and its password is never repeated.
     [Fact]
     public void EveUsersCreatesTheAccountsMarkedCreateWithAPasswordNobodyIsShown()
