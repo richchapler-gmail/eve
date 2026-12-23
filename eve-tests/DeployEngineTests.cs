@@ -1154,6 +1154,14 @@ public sealed class DeployNamingAndCascadeTests
     public void OnlyAnActiveDeploymentOfTheSameNameIsWaitedOut(int status, string body, bool expected)
         => Assert.Equal(expected, ArmTemplateDeployment.IsDeploymentActive(status, body));
 
+    // A poll answered by a gateway's HTML page failed the nightly pipeline's row on '<', so only ARM's JSON is read as a state.
+    [Theory]
+    [InlineData("{\"properties\":{\"provisioningState\":\"Running\"}}", true)] // ARM's answer, read
+    [InlineData("<html><body>502 Bad Gateway</body></html>", false)] // a gateway's page, read again
+    [InlineData("", false)] // an empty body, read again
+    public void OnlyArmsJsonIsReadAsADeploymentState(string body, bool expected)
+        => Assert.Equal(expected, ArmTemplateDeployment.IsStateReply(body));
+
     // ARM refuses a deployment name over 64 characters, so a long one is cut rather than refused.
     [Fact]
     public void ASharedGroupDeploymentNameFitsArmsLimit()
