@@ -774,6 +774,30 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         => Assert.Throws<InvalidOperationException>(() => DataExplorerSchemaScript.RenameCommand(
             ("LearnState", "TurnId", "TranscriptId"), DataExplorerSchemaScript.ColumnNames("TurnId:string, TranscriptId:string")));
 
+    // An ordered drop runs only while the column stands, and brings the routing function level with the table at once, so the script's update
+    // policy is set against a table that matches it.
+    [Theory]
+    [InlineData("TranscriptId:string, Answered:bool, PromptSummary:string, ResponseSummaryEmbedding:dynamic", 3, "two retired columns standing, dropped, then the function")]
+    [InlineData("TranscriptId:string, Answered:bool", 0, "already dropped, nothing run")]
+    [InlineData(null, 0, "an absent table, made without them by the script")]
+    public void AColumnDropRunsOnlyWhileTheColumnStands(string? schema, int expected, string equivalenceClass)
+    {
+        var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
+        var commands = DataExplorerSchemaScript.DropCommands(EveTables.Transcripts, live, DataExplorerTables.RoutingFunctionCommand(EveTables.Transcripts));
+
+        Assert.True(commands.Count == expected, equivalenceClass);
+        if (expected > 0)
+            Assert.StartsWith($".create-or-alter function with (folder = \"ingestion\"", commands[^1], StringComparison.Ordinal);
+    }
+
+    // Every ordered drop names a column the schema no longer declares, so the script never adds it back.
+    [Fact]
+    public void EveryColumnDropIsAColumnNoLongerDeclared()
+    {
+        foreach (var (table, column) in DataExplorerSchemaScript.ColumnDrops)
+            Assert.DoesNotContain(DataExplorerTables.Tables().Single(definition => definition.Name == table).Columns, declared => declared.Split(':')[0].Trim() == column);
+    }
+
     // Every ordered rename names a column the schema declares under its new name, so the script and the rename agree.
     [Fact]
     public void EveryColumnRenameEndsInADeclaredColumn()
@@ -975,12 +999,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             PromptChunks = [new ChunkShown(0, "The person asks where the dog is", "")],
             PromptTiers = [new ChunkShown(1, "The dog is a husky.", "") { Tier = ChunkTiers.Gold }, new ChunkShown(0, "The dog is a husky.", "") { Tier = ChunkTiers.Silver }],
-            PromptSummary = "An old prose summary"
+            ResponseChunks = [new ChunkShown(0, "The dog is in the yard", "")]
         };
 
         var turn = TranscriptTurnView.Of(exchange, said.AddHours(1), null);
         var bare = TranscriptTurnView.Of(exchange with { PromptChunks = [], PromptTiers = [] }, said.AddHours(1), null);
-        var justChunked = TranscriptTurnView.Of(exchange with { PromptSummary = "" }, said, null);
+        var justChunked = TranscriptTurnView.Of(exchange, said, null);
         var unpacked = TranscriptTurnView.Of(exchange with { PackedPrompt = "", PackerVersion = "" }, said.AddHours(1), null);
 
         Assert.Equal("Memory 1", turn["packed"]!["memories"]![0]!["why"]!["name"]!.GetValue<string>());

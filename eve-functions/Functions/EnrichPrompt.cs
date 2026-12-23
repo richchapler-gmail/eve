@@ -439,8 +439,6 @@ public static class EnrichPrompt
                     ["dateTime"] = said.TimestampText,
                     ["prompt"] = said.Prompt,
                     ["response"] = said.Response,
-                    ["promptSummary"] = said.PromptSummary,
-                    ["responseSummary"] = said.ResponseSummary,
                 }
                 : new JsonObject { ["turnId"] = turnId };
             turn["packReason"] = reason;
@@ -759,8 +757,6 @@ public static class EnrichPrompt
             ["dateTime"] = Text(row, "Timestamp"),
             ["prompt"] = JsonKinds.PythonText(row["Prompt"]),
             ["response"] = JsonKinds.PythonText(row["Response"]),
-            ["promptSummary"] = JsonKinds.PythonText(row["PromptSummary"]),
-            ["responseSummary"] = JsonKinds.PythonText(row["ResponseSummary"]),
         };
         JsonObject MeaningTurn(JsonObject row)
         {
@@ -908,8 +904,6 @@ public static class EnrichPrompt
                 JsonKinds.PythonText(row["Prompt"]), JsonKinds.PythonText(row["Response"]),
                 row["Answered"] is JsonValue answered && answered.TryGetValue(out bool value) ? value : null)
             {
-                PromptSummary = JsonKinds.PythonText(row["PromptSummary"]),
-                ResponseSummary = JsonKinds.PythonText(row["ResponseSummary"]),
                 UserName = Text(row, "UserDisplayName"),
             }).ToList(),
             pileRows.Select(row => new maas.Data.PileScore(Text(row, "TurnId"), Text(row, "Match"), Text(row, "Noun"), Text(row, "Matched"),

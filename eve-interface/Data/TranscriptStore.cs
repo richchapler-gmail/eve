@@ -155,15 +155,10 @@ public sealed class TranscriptStore
                 ResponseTiers = Chunks.Read(row.Raw("ResponseTiers")),
                 PromptEntities = TranscriptEntities.ReadShown(row.Raw("PromptEntities")),
                 ResponseEntities = TranscriptEntities.ReadShown(row.Raw("ResponseEntities")),
-                PromptSummary = row.Text("PromptSummary") ?? string.Empty,
-                ResponseSummary = row.Text("ResponseSummary") ?? string.Empty,
-                Vectors = new TranscriptVectors(WholeOrNull(row.Number("PromptVector")), WholeOrNull(row.Number("ResponseVector")),
-                    WholeOrNull(row.Number("PromptSummaryVector")), WholeOrNull(row.Number("ResponseSummaryVector")))
+                Vectors = new TranscriptVectors(WholeOrNull(row.Number("PromptVector")), WholeOrNull(row.Number("ResponseVector")))
                 {
                     PromptStart = row.Text("PromptVectorStart") ?? string.Empty,
                     ResponseStart = row.Text("ResponseVectorStart") ?? string.Empty,
-                    PromptSummaryStart = row.Text("PromptSummaryVectorStart") ?? string.Empty,
-                    ResponseSummaryStart = row.Text("ResponseSummaryVectorStart") ?? string.Empty,
                 },
                 // A turn through MCP carries no timings of its own, so its bar is enrich_prompt's, read from the Packed Prompt it kept.
                 Timing = new RecordedTurnTiming(
@@ -217,12 +212,9 @@ public sealed record TranscriptExchange(
 
     public RecordedTurnTiming Timing { get; init; } = new(null, []);
 
-    // Each speaker's chunks as embed_turn's model boiled them down, empty until it has, and which of the four texts have a vector.
-    public string PromptSummary { get; init; } = string.Empty;
-    public string ResponseSummary { get; init; } = string.Empty;
     // Whose turn it is, so a turn sent again to embed_turn is recorded as that person's, not as whoever pressed Summarize.
     public string UserId { get; init; } = string.Empty;
-    // When the row holding a summary's vector landed, so how long summarizing takes is measured from the turns themselves.
+    // When the turn's first chunk landed, so how long chunking takes is measured from the turns themselves.
     public DateTimeOffset? SummarizedAt { get; init; }
 
     // What was pasted or attached with the prompt, as send_event was given it; empty when nothing was.
@@ -259,35 +251,26 @@ public sealed record TranscriptExchange(
             .OrderBy(span => span).ToArray();
         return took.Length == 0 ? null : took[took.Length / 2];
     }
-    public TranscriptVectors Vectors { get; init; } = new(null, null, null, null);
+    public TranscriptVectors Vectors { get; init; } = new(null, null);
 }
 
-// How long each of a turn's four vectors is, null where none has been made yet, and each one's first numbers as the page shows them.
-public sealed record TranscriptVectors(long? Prompt, long? Response, long? PromptSummary, long? ResponseSummary)
+// How long each of a turn's two vectors is, null where none has been made yet, and each one's first numbers as the page shows them.
+public sealed record TranscriptVectors(long? Prompt, long? Response)
 {
     public string PromptStart { get; init; } = string.Empty;
     public string ResponseStart { get; init; } = string.Empty;
-    public string PromptSummaryStart { get; init; } = string.Empty;
-    public string ResponseSummaryStart { get; init; } = string.Empty;
 
     // Each text's vector cell beside it, "-0.0422 | -0.0076 …" once made, so what has been vectorized and what has not reads at once;
     // a Response gets none of its own, since recall reads it through its chunks.
     public string PromptCell => Cell(Prompt, PromptStart, Pending);
     public string ResponseCell => Cell(Response, ResponseStart, TranscriptPlaceholders.NotApplicable);
-    public string PromptSummaryCell => Cell(PromptSummary, PromptSummaryStart, SummaryMissing);
-    public string ResponseSummaryCell => Cell(ResponseSummary, ResponseSummaryStart, SummaryMissing);
 
     private static string Cell(long? length, string start, string missing)
         => length is > 0 ? (start.Length > 0 ? start + " …" : $"{length.Value:N0} numbers") : missing;
 
     public const string Pending = "pending";
-    // A side summarized and found to hold nothing worth keeping.
+    // A side chunked and found to hold nothing worth keeping.
     public const string NoFacts = "no meaningful chunks";
-
-    // Summarizing ran once either summary has a vector, so a summary still missing is one the model found nothing to keep in, not one waiting.
-    public bool Summarized => PromptSummary is > 0 || ResponseSummary is > 0;
-
-    private string SummaryMissing => Summarized ? NoFacts : Pending;
 }
 
 // HasMore is answered by the query rather than guessed from Items.Count, so a page that
