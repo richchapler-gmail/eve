@@ -443,6 +443,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void AnErrorsCauseIsItsFirstLineWithIdsAndNumbersMadeHash(string message, string cause, string equivalenceClass)
         => Assert.True(ErrorTriage.Cause(message) == cause, equivalenceClass);
 
+    // A deploy row skipped because a row it needs failed is not a cause of its own, so one failed row puts one item on the queue, not one per row behind it.
+    [Theory]
+    [InlineData("Deploy step data-explorer-table-logs not attempted in 0.0s: Not attempted: Data Explorer Schema failed", true, "a row behind a failed row")]
+    [InlineData("Deploy step api-management-mcp-tools not attempted in 0.0s: Not attempted: waiting on Function App (its sign-in)", true, "a row behind a row that waits")]
+    [InlineData("Deploy step data-explorer-schema not attempted in 0.0s: Not attempted: its dependencies wait on each other", false, "rows that wait on each other, a cause with no other row")]
+    [InlineData("Deploy step data-explorer-schema failed in 23.2s: The ARM deployment evetest-evedec-evetestschema ended Failed", false, "the failed row itself")]
+    public void ARowNotAttemptedBehindAFailureIsNotACause(string message, bool follows, string equivalenceClass)
+    {
+        var row = new ErrorRow(DateTimeOffset.UnixEpoch, "deploy", "github", message);
+        Assert.True(ErrorTriage.FollowsAnotherFailure(row) == follows && (ErrorTriage.Changes(new[] { row }, Array.Empty<QueueItem>(), DateTimeOffset.UnixEpoch).Count == 0) == follows, equivalenceClass);
+    }
+
     // Triage puts a new cause on a new item above every open one, counts only rows its item has not seen on an open item, and reopens a done
     // item when its error comes back, so each cause is one item and a repeat never counts twice.
     [Fact]

@@ -46,6 +46,10 @@ public static class ErrorTriage
     private static readonly Regex Number = new(@"\d+(\.\d+)?", RegexOptions.Compiled);
     private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);
     private static readonly Regex LastSeen = new(@"last seen (?<when>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)", RegexOptions.Compiled);
+    private static readonly Regex NotAttemptedBehind = new(@"Not attempted: (.+ failed|waiting on .+)\s*$", RegexOptions.Compiled);
+
+    // A deploy row not attempted because a row it needs failed is that failure again, which has its own row; one failed schema once put 56 items on the queue.
+    public static bool FollowsAnotherFailure(ErrorRow row) => NotAttemptedBehind.IsMatch(row.Message.Split('\n')[0]);
 
     public static string Query(DateTimeOffset now)
         => string.Join("\n",
@@ -105,6 +109,7 @@ public static class ErrorTriage
     // or a done one reopened at the top, since the error came back.
     public static IReadOnlyList<JsonObject> Changes(IReadOnlyList<ErrorRow> rows, IReadOnlyList<QueueItem> latest, DateTimeOffset now)
     {
+        rows = rows.Where(row => !FollowsAnotherFailure(row)).ToList();
         var byTitle = latest.Where(item => item.Subject == Subject && item.Title.StartsWith(TitlePrefix, StringComparison.Ordinal))
             .GroupBy(item => item.Title, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.OrderByDescending(item => item.SavedAt).First(), StringComparer.Ordinal);

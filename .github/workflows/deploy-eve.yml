@@ -22,11 +22,13 @@ on:
 permissions:
   id-token: write
   contents: read
+  # A branch's run reads the other branches' runs to take its turn on evetest.
+  actions: read
 
-# One run at a time for each instance, and none cancelled midway, since a row stopped halfway through a create leaves Azure to finish it unwatched;
-# a branch's run never waits in prod's queue, where a newer pending run would cancel prod's.
+# None cancelled midway, since a row stopped halfway through a create leaves Azure to finish it unwatched. Prod runs one at a time; each branch
+# queues only behind itself, since GitHub keeps one pending run a group and cancels the rest, which left other branches' test deploys cancelled.
 concurrency:
-  group: ${{ github.ref == 'refs/heads/main' && 'deploy-eve' || 'deploy-evetest' }}
+  group: ${{ github.ref == 'refs/heads/main' && 'deploy-eve' || format('deploy-evetest-{0}', github.ref_name) }}
   cancel-in-progress: false
 
 jobs:
@@ -105,6 +107,14 @@ jobs:
         if: env.AZURE_CLIENT_ID != ''
         with:
           fetch-depth: 200
+      # evetest is one instance, so branches deploy to it in the order they were pushed; a wait on a public repository's runner costs nothing.
+      # eve-documentation/DECISIONS.md#decision-branches-take-turns-on-the-test-instance
+      - name: wait for the test instance
+        if: env.AZURE_CLIENT_ID != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/wait-for-test-instance.sh "${{ github.repository }}" "${{ github.run_id }}"
       - uses: actions/setup-dotnet@v5
         if: env.AZURE_CLIENT_ID != ''
         with:
