@@ -2,6 +2,28 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-22 · Build 1.2026.1222.2206 · Housekeeping 31
+
+**How I audited myself.** Barely. Six days and 235 rounds went by without a housekeeping, and this one measured rather than read: the substrate count, the branches on GitHub, a search for keys and tokens in tracked files, GitHub's own audits on main, and a count of long comments. I did not read the week's code line by line, and I say so rather than grade it as read.
+
+**How I cleaned myself.** Not at all in code. I counted what needs cleaning: 536 old branches waiting on one line from the owner, and 101 comments that run past two lines.
+
+**How efficient I am.** Code is 77,628 lines, 2.0% heavier than at Housekeeping 30, and the function app has 77 functions against 68. The tests grew six times faster than the code, 3,055 cases against 2,731, in the same 39 files, so the per-issue file habit is gone, but the suite is fattening.
+
+**What is wrong with me.**
+- Housekeeping fell behind the build rate: 89 rounds in one day, none of them read back.
+- Three pull requests sit finished, waiting on a Merge press, because arming them is refused to my runs.
+- 536 old branches still wait on the owner's line.
+- The test copy's MCP tools still cannot share the gateway with prod's names.
+
+**Grades since the last card.**
+- **The stabilization run, 2026-12-21 to 22**: B. The test copy deploys again and the Error Manager names causes in minutes, but #513 shipped a cause that was not the cause, and the next three pull requests found the real ones.
+- **The queue and its pages**: B+. The queue is now the one memory the runs share, and what each run did is written on its item.
+- **TranscriptId over TurnId**: B. Done one table at a time as agreed, but the leveling churn on held pull requests cost more runs than the renames.
+- **Housekeeping itself**: D. Skipped for six days of the fastest building yet.
+
+**What changes because of them.** Housekeeping runs when the queue's top is all waiting, as it was tonight, rather than waiting to be asked; the next round, Housekeeping 32, reads the comments and BACKLOG this one only counted.
+
 ## 2026-12-16 · Build 1.2026.1216.851 · Housekeeping 30
 
 **How I audited myself.** I read every line changed since Housekeeping 29, twenty pull requests in a day, for comments, quoting into queries, leaks and placement, and read GitHub's run on main for warnings and the governance audits. I tried to delete the old branches myself and was refused, so the owner gets the line.
