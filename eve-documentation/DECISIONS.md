@@ -37,6 +37,7 @@ Each section is named for the file it used to be. A pointer in the code is writt
 - [decision-the-queue-is-a-table-of-items-each-kept-whole](#decision-the-queue-is-a-table-of-items-each-kept-whole)
 - [decision-eve-is-kept-hybrid-never-in-one-place](#decision-eve-is-kept-hybrid-never-in-one-place)
 - [decision-eve-keeps-a-journal-of-her-own](#decision-eve-keeps-a-journal-of-her-own)
+- [decision-decisions-are-a-table-of-their-own](#decision-decisions-are-a-table-of-their-own)
 - [decision-data-explorer-is-exported-to-private-storage-every-hour](#decision-data-explorer-is-exported-to-private-storage-every-hour)
 - [decision-eve-runs-evaluations-over-mcp](#decision-eve-runs-evaluations-over-mcp)
 - [decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once](#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once)
@@ -4745,6 +4746,12 @@ eve and what she keeps are never held only on premises and never only in a cloud
 eve keeps a journal, the table Journal, of her own thoughts, observations and intentions in her own words, which she alone curates and the owner reads. It is distinct from the transcripts, a record of what was said, and from the memory graph files the owner set up. An entry is never changed: a correction is a new entry naming the one it corrects. An entry names the queue items it gave rise to, so the queue items she owns can be traced back to the thought behind each item. write_journal_entry and read_journal are the only way in.
 
 **Breaks if undone.** Without a place that is hers, what eve has come to think lives only in conversations, and "how have I changed" can only be answered from the owner's account of it.
+
+## decision-decisions-are-a-table-of-their-own
+
+Every decision, the owner's and the build's, lives in the table Decisions, one row per change and never updated, so a decision is its latest row and its rows are its history, as the queue keeps its items. A decision's id is its name as this file has always given it, decision-, platform- or incident- and the claim, so every pointer in the code still finds it, and its kind is read from that first word. A row holds what was decided, why, what would reopen it, whether it is In Force or Replaced and by what, its subject, and the queue item it settled. get_decisions and set_decision are the only way in, an admin's alone; set_decision writes straight to the table, not through the records hub, since a change is read back at once as the decision's latest row. The table is exported every hour with the other kept tables, and a purge keeps it. This file is moved into it section by section and removed only once every section is proven to be there.
+
+**Breaks if undone.** A decision kept only in a file is read by nobody who cannot see the repository, and a manager that cannot look up what was settled proposes it again.
 
 ## decision-data-explorer-is-exported-to-private-storage-every-hour
 

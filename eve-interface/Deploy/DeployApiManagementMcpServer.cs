@@ -54,6 +54,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // eve's journal, read and written, an admin's alone.
     public static IReadOnlyList<string> JournalToolNames { get; } = [maas.Data.JournalTable.ReadFunctionName, maas.Data.JournalTable.WriteFunctionName];
 
+    // Every decision, the owner's and the build's, read and recorded, an admin's alone as the queue is.
+    public static IReadOnlyList<string> DecisionToolNames { get; } = [maas.Data.DecisionsTable.GetFunctionName, maas.Data.DecisionsTable.SetFunctionName];
+
     // Metadata, read by an admin as the web interface's Metadata page does: the excluded words, read and changed, the lexicons' words and the locations.
     public static IReadOnlyList<string> MetadataToolNames { get; } = [maas.Data.ExcludedWordsTable.GetFunctionName, maas.Data.ExcludedWordsTable.SetFunctionName, maas.Data.LexiconWords.GetFunctionName, maas.Data.GeoNamesLocations.ListLocationsFunctionName, maas.Data.NameWords.ListFunctionName];
 
@@ -79,7 +82,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, AddUserToolName, .. JournalToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, AddUserToolName, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -502,7 +505,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames))}"
             });
         }
         catch (OperationCanceledException)

@@ -326,6 +326,23 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	Corrects: string
 )
 
+// Every saved version of every decision, his and the build's, one row per change, never updated: a decision is its latest row by SavedAt.
+// eve-documentation/DECISIONS.md#decision-decisions-are-a-table-of-their-own
+.create-merge table Decisions (
+	DecisionId: string,
+	SavedAt: datetime,
+	SavedBy: string,
+	Kind: string,
+	Title: string,
+	Decided: string,
+	Why: string,
+	ReopensIf: string,
+	Status: string,
+	ReplacedBy: string,
+	Subject: string,
+	ItemId: string
+)
+
 // Every saved version of every queue item, one row per change, never updated: an item is its latest row by SavedAt, and its rows its history.
 // Queue and Tab are no longer written, Owner and Subject having taken their place; they stay because a column only goes on the end.
 // eve-documentation/DECISIONS.md#decision-the-queue-is-a-table-of-items-each-kept-whole

@@ -418,6 +418,40 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void AJournalEntryNeedsWordsAndAKnownKind(string body, string? kind, string equivalenceClass)
         => Assert.True(JournalTable.New(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), DateTimeOffset.UnixEpoch, () => "j-1").Entry?.Kind == kind, equivalenceClass);
 
+    // A decision is written by position, so its append projects Decisions' columns exactly, by name and in order.
+    [Fact]
+    public void ADecisionAppendProjectsTheColumnsDecisionsDeclares()
+    {
+        var decision = new Decision("decision-x", DateTimeOffset.UnixEpoch, "eve", "Decision", "t", "d", "w", "r", DecisionsTable.InForce, "", "s", "q-1");
+        string projected = DecisionsTable.AppendCommand([decision]).Split('\n').Last()["| project ".Length..];
+
+        Assert.Equal(GraphSchemaScript.DeclaredTableColumns(EveTables.Decisions).Select(column => column.Split(':')[0].Trim()),
+            projected.Split(',').Select(column => column.Trim()));
+    }
+
+    // A decision needs an id of hyphenated lowercase words, its title and what was decided; its kind is read from the id's first word, and a
+    // replaced decision names what replaced it.
+    [Theory]
+    [InlineData("""{"decisionId":"platform-x","title":"t","decided":"d"}""", "Platform", "kind read from the id")]
+    [InlineData("""{"decisionId":"cost-x","kind":"Decision","title":"t","decided":"d"}""", "Decision", "kind given for an id that names none")]
+    [InlineData("""{"decisionId":"cost-x","title":"t","decided":"d"}""", null, "no kind given or named by the id")]
+    [InlineData("""{"decisionId":"Decision X","title":"t","decided":"d"}""", null, "an id that is not lowercase and hyphenated")]
+    [InlineData("""{"decisionId":"decision-x","title":"t"}""", null, "nothing decided")]
+    [InlineData("""{"decisionId":"decision-x","title":"t","decided":"d","status":"Replaced"}""", null, "replaced without naming what replaced it")]
+    [InlineData("""{"decisionId":"decision-x","title":"t","decided":"d","status":"Replaced","replacedBy":"decision-y"}""", "Decision", "replaced, naming what replaced it")]
+    public void ANewDecisionNeedsItsIdTitleAndWhatWasDecided(string body, string? kind, string equivalenceClass)
+        => Assert.True(DecisionsTable.Change(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), null, "eve", DateTimeOffset.UnixEpoch).Decision?.Kind == kind, equivalenceClass);
+
+    // A change names only what changes, so the rest is carried from the latest row; put back In Force, it drops what replaced it.
+    [Fact]
+    public void ADecisionChangedKeepsWhatTheChangeLeavesOut()
+    {
+        var latest = new Decision("decision-x", DateTimeOffset.UnixEpoch, "eve", "Decision", "t", "d", "w", "r", DecisionsTable.Replaced, "decision-y", "s", "q-1");
+        var (changed, _) = DecisionsTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"decisionId":"decision-x","status":"In Force"}""")!.AsObject(), latest, "owner", DateTimeOffset.UnixEpoch.AddDays(1));
+
+        Assert.Equal(latest with { SavedAt = DateTimeOffset.UnixEpoch.AddDays(1), SavedBy = "owner", Status = DecisionsTable.InForce, ReplacedBy = "" }, changed);
+    }
+
     // A list moved in at once keeps its shape: a child names its parent by the key the parent gave itself, and one bad item adds nothing.
     [Fact]
     public void ManyItemsAddedAtOnceKeepTheirNestingOrNoneAreAdded()
