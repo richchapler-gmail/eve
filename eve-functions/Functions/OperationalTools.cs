@@ -129,7 +129,7 @@ public sealed class OperationalTools
         if (subject.Length == 0)
             subject = (await _query(ChunkDistilling.PickQuery(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Subject")).FirstOrDefault() ?? string.Empty;
         if (subject.Length == 0)
-            return new JsonObject { ["message"] = "Every subject already has Gold, so nothing was distilled." };
+            return new JsonObject { ["message"] = "Every subject's Gold is as new as its Silver, so nothing was distilled." };
 
         var statements = (await _query(ChunkDistilling.SilverQuery(userId, subject), cancellationToken).ConfigureAwait(false))
             .Select(row => ChunkDistilling.Statement.FromSilver(row.Text("SilverId") ?? string.Empty, row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
@@ -161,6 +161,89 @@ public sealed class OperationalTools
             }).ToArray()),
             ["quarantined"] = new JsonArray(ChunkDistilling.LeftOut(distillates, subject, statements).Select(left => (JsonNode)new JsonObject { ["chunk"] = left.Fact, ["reason"] = left.Reason }).ToArray())
         };
+    }
+
+    // Private, run by Data Factory's medallion pipeline: for the person named, or everyone with Bronze when the factory names no one, Re-Chunk in turn
+    // order until its budget, then Distill the subjects with new Silver, so the medallion runs and catches up without anyone asking.
+    public async Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        DateTimeOffset started = _now();
+        var people = new List<string>();
+        if (Person(body) is { } named)
+            people.Add(named);
+        else
+            people.AddRange((await _query(ChunkRefining.PeopleQuery, cancellationToken).ConfigureAwait(false)).Select(row => row.Text("UserId") ?? string.Empty).Where(id => id.Length > 0));
+
+        var results = new JsonArray();
+        int calls = 0, read = 0, silver = 0, subjects = 0, gold = 0;
+        long left = 0;
+        foreach (string userId in people)
+        {
+            var asking = new JsonObject { [NameAskingUser.UserIdField] = userId };
+            int personCalls = 0, personRead = 0;
+            while (ChunkRefining.MayStart(_now() - started, ChunkRefining.RechunkBudget))
+            {
+                DateTimeOffset? mark = await ReadThroughAsync(userId, cancellationToken).ConfigureAwait(false);
+                var rechunked = await RechunkChunksAsync(asking.DeepClone().AsObject(), cancellationToken).ConfigureAwait(false) as JsonObject;
+                personCalls++;
+                personRead += JsonKinds.TryReadInteger(rechunked?["read"], out long chunks) ? (int)chunks : 0;
+                silver += rechunked?["silver"] is JsonArray written ? written.Count : 0;
+                // Nothing left to read, or a failed or cut-off reply that would fail again the same way this run.
+                if (rechunked?["silver"] is not JsonArray)
+                    break;
+                // The read-through mark reaches the table through the Event Hub; a call before it lands would read the same Bronze again.
+                if (!await MarkMovedAsync(userId, mark, started, cancellationToken).ConfigureAwait(false))
+                    break;
+            }
+
+            var picks = new List<string>();
+            if (ChunkRefining.MayStart(_now() - started, ChunkRefining.RunBudget))
+                picks.AddRange((await _query(ChunkDistilling.PicksQuery(userId, ChunkRefining.MostSubjectsPerRun), cancellationToken).ConfigureAwait(false))
+                    .Select(row => row.Text("Subject") ?? string.Empty).Where(subject => subject.Length > 0));
+            var distilled = new JsonArray();
+            foreach (string subject in picks)
+            {
+                if (!ChunkRefining.MayStart(_now() - started, ChunkRefining.RunBudget))
+                    break;
+                var asked = asking.DeepClone().AsObject();
+                asked[ChunkDistilling.SubjectField] = subject;
+                var answer = await DistillChunksAsync(asked, cancellationToken).ConfigureAwait(false) as JsonObject;
+                int written = answer?["gold"] is JsonArray facts ? facts.Count : 0;
+                subjects++;
+                gold += written;
+                distilled.Add((JsonNode)new JsonObject { ["subject"] = subject, ["gold"] = written, ["message"] = answer?["message"]?.DeepClone() });
+            }
+
+            long personLeft = (await _query(ChunkRefining.BronzeLeftQuery(userId), cancellationToken).ConfigureAwait(false))
+                .Select(row => (long)row.Int("Count")).FirstOrDefault();
+            calls += personCalls;
+            read += personRead;
+            left += personLeft;
+            results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["distilled"] = distilled, ["bronzeLeft"] = personLeft });
+        }
+
+        return new JsonObject
+        {
+            ["people"] = results,
+            ["seconds"] = Math.Round((_now() - started).TotalSeconds),
+            ["message"] = ChunkRefining.Summary(calls, read, silver, subjects, gold, left),
+        };
+    }
+
+    private async Task<DateTimeOffset?> ReadThroughAsync(string userId, CancellationToken cancellationToken)
+        => (await _query(ChunkRefining.ReadThroughQuery(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Time("Since")).FirstOrDefault();
+
+    // Whether the person's read-through mark has moved past where it stood, asked again every few seconds until it has or the Re-Chunk budget is spent.
+    private async Task<bool> MarkMovedAsync(string userId, DateTimeOffset? before, DateTimeOffset started, CancellationToken cancellationToken)
+    {
+        while (ChunkRefining.MayStart(_now() - started, ChunkRefining.RechunkBudget))
+        {
+            DateTimeOffset? now = await ReadThroughAsync(userId, cancellationToken).ConfigureAwait(false);
+            if (now is not null && (before is null || now > before))
+                return true;
+            await Task.Delay(ChunkRefining.MarkPoll, cancellationToken).ConfigureAwait(false);
+        }
+        return false;
     }
 
     // MCP tool: the person asking's next Bronze chunks, in whole turns after their read-through mark, handed to Haiku beside the turns Silver

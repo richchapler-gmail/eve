@@ -544,6 +544,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NightlyRuns.cs" Link="Graph\NightlyRuns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkDistilling.cs" Link="Graph\ChunkDistilling.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRechunking.cs" Link="Graph\ChunkRechunking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRefining.cs" Link="Graph\ChunkRefining.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkPadding.cs" Link="Graph\ChunkPadding.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkingComparison.cs" Link="Graph\ChunkingComparison.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptTurnView.cs" Link="Graph\TranscriptTurnView.cs" />
@@ -644,6 +645,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryOrigin.cs" Link="Testing\MemoryOrigin.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryTrialPipeline.cs" Link="Deploy\DeployDataFactoryTrialPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryWakePipeline.cs" Link="Deploy\DeployDataFactoryWakePipeline.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryMedallionPipeline.cs" Link="Deploy\DeployDataFactoryMedallionPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryErrorsPipeline.cs" Link="Deploy\DeployDataFactoryErrorsPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryFunctionCallPipeline.cs" Link="Deploy\DeployDataFactoryFunctionCallPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryRedoPipeline.cs" Link="Deploy\DeployDataFactoryRedoPipeline.cs" />

@@ -190,6 +190,7 @@ public static class DataFactoryPipelinePublication
     public const string ReadGitHubTokenActivity = "Read the GitHub token";
     public const string StartDeployActivity = "Start deploy eve";
     public const string RedoActivity = "Redo the outdated turns";
+    public const string RefineActivity = "Rechunk and distill the memory";
     public const string TriageErrorsActivity = "Put each error on the queue";
     public const string RestartFunctionAppActivity = "Restart the function app";
     public const string TriageAfterRestartActivity = "Put each error on the queue after the restart";
@@ -376,6 +377,15 @@ public static class DataFactoryPipelinePublication
         ArgumentNullException.ThrowIfNull(redo);
         return BuildFunctionCallContent("redo", redo.Description, RedoActivity, redo.RedoUrl, redo.AuthenticationResource, redo.HttpRequestTimeout,
             redo.References.ActivityTimeout, new JsonObject { ["most"] = redo.Most, ["pipelineRunId"] = "@{pipeline().RunId}" });
+    }
+
+    // One call to refine_chunks as the factory's identity, which rechunks and distills every person's memory within its budget.
+    // decision-the-medallion-runs-on-a-schedule-until-it-catches-up
+    public static string BuildMedallionContent(DataFactoryMedallionSettings medallion)
+    {
+        ArgumentNullException.ThrowIfNull(medallion);
+        return BuildFunctionCallContent("medallion", medallion.Description, RefineActivity, medallion.RefineUrl, medallion.AuthenticationResource, medallion.HttpRequestTimeout,
+            medallion.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
     }
 
     // triage_errors as the factory's identity; when the function app does not answer, the factory restarts it through ARM and calls again,
@@ -1232,6 +1242,14 @@ public sealed record DataFactoryRedoSettings(
     string AuthenticationResource,
     string HttpRequestTimeout,
     int Most);
+
+// The medallion job: the call that rechunks and distills every person's memory each hour.
+public sealed record DataFactoryMedallionSettings(
+    DataFactoryReferences References,
+    string Description,
+    string RefineUrl,
+    string AuthenticationResource,
+    string HttpRequestTimeout);
 
 // The one nightly schedule's pipeline: the names of the job pipelines it runs, and whether the redo is left out while paused.
 public sealed record DataFactoryNightlySettings(
