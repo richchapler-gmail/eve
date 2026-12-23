@@ -130,18 +130,15 @@ public static class WebInterface
   /* hidden always hides, whatever display a class gives, so one tab's boxes never show on another. */
   [hidden] { display: none !important; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
-  /* The build under eve and acting as under the name share one bottom line. */
+  /* The build under eve and the signed-in name share one bottom line. */
   header { height: var(--header); box-sizing: border-box; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 var(--gap-large) var(--gap-small); border-bottom: 1px solid var(--line); }
   header h1 { margin: 0; font-family: "Segoe Script", "Segoe UI", cursive; font-weight: 400; font-size: var(--font-page-heading); line-height: 1; }
   header .name { display: flex; align-items: center; gap: var(--gap-small); }
-  /* One tight line, as Azure's portal: the name at the left, the build under it; at the right who is signed in over whose memory the turn uses,
-     the name pressed for Sign Out. */
+  /* One tight line, as Azure's portal: the name at the left, the build under it; at the right who is signed in, pressed for Sign Out. */
   main { height: calc(100% - var(--header) - var(--footer)); box-sizing: border-box; padding: var(--gap-large) var(--gap-large); }
   .corner { display: flex; align-items: flex-end; gap: var(--gap-large); font-size: var(--font-label); color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
   .corner button.person { font-size: var(--font-control); color: var(--ink-strong); }
-  .corner #acting { font-size: var(--font-caption); color: var(--ink-quiet); }
-  .corner #acting:hover { color: var(--ink-strong); }
   /* The page's foot holds Zoom at its centre, out of the way of who is signed in. */
   footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--line); }
   footer.page-foot label { display: flex; align-items: center; gap: var(--gap-medium); font-size: var(--font-label); color: var(--ink-quiet); }
@@ -683,9 +680,8 @@ public static class WebInterface
 <script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button><button class="link" id="acting">nothing is captured until you sign in</button></div></div></header>
+<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
-<div id="actingMenu" class="popover menu" hidden><button class="link" id="actingMe"></button><br><button class="link" id="actingEve">Eve</button></div>
 <div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="link" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
 <div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><button class="link" id="whyClose">Close</button></div><div id="whyList"></div></div>
 <div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
@@ -989,10 +985,6 @@ function personName() {
   if (claims.name && claims.email) return `${claims.name} (${claims.email})`;
   return claims.name || claims.email || "Signed In";
 }
-
-// Whom the person acts as: themselves, or Eve, to see and empty her queue; kept for this visit.
-const actingEve = () => sessionStorage.getItem("maas.actingEve") === "1";
-const actingAs = () => "acting as " + (actingEve() ? "Eve" : (tokenClaims().email || "Me"));
 
 function signOut() {
   sessionStorage.clear();
@@ -3117,12 +3109,12 @@ const DASHBOARD_WIDGETS = [
     draw: async () => drawInFlight($("dashboardInFlight")) },
   { id: "dashboardBurndown", title: "Burndown", about: "Items remaining at each day's end this week, eve's and yours, against the ideal line to none by Sunday, from the Queue", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawBurndown($("dashboardBurndown"), await callTool("get_queue_items", { burndown: BURNDOWN_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
-  { id: "dashboardQueue", title: "Queue", about: "The open items of whom you are acting as, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
+  { id: "dashboardQueue", title: "Queue", about: "Your open items, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const answer = await callTool("get_queue_items", {});
       queueYou = answer.you || queueYou;
       queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
-      const items = queueAll.filter(item => actingEve() ? item.owner === "Eve" : item.owner !== "Eve");
+      const items = queueAll.filter(item => item.owner !== "Eve");
       const openOnPage = id => { queueOpenAfterLoad = id; location.hash = "#queue/todo"; };
       drawQueueTree($("dashboardQueue"), items, { open: openOnPage, add: () => { location.hash = "#queue/todo"; }, drag: false, fields: true });
     } },
@@ -3193,7 +3185,7 @@ async function loadDashboard() {
 // history read there; dragged onto another, an item takes that one's position and parent; a child sits under its parent, indented.
 let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "";
 // The Queue as a protocol's own page: its states, To Do, Pending and Done, are its children in the side bar. Who filters it to Eve, the person or
-// Both, grouped under each, so no item carries an owner pill; it starts as whom the person is acting as, so each empties their own.
+// Both, grouped under each, so no item carries an owner pill; it starts on the person, so each empties their own.
 const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
 const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
 // Who said or saved a thing, by name: the signed-in person's sign-in id reads as their name from the token; another id stays as it is.
@@ -3240,7 +3232,7 @@ function drawQueueFilter() {
   const who = $("queueWhoFilter");
   if (!who.options.length) {
     who.innerHTML = `<option value="Eve">Eve</option><option value="me">${escapeText(queueMe())}</option><option value="${QUEUE_BOTH}">Both</option>`;
-    who.value = actingEve() ? "Eve" : "me";
+    who.value = "me";
   }
   const subjects = [...new Set(queueAll.map(queueSubjectOf))].sort((a, b) => a === NO_SUBJECT ? 1 : b === NO_SUBJECT ? -1 : a.localeCompare(b));
   const chosen = $("queueSubjectFilter").value;
@@ -3488,7 +3480,7 @@ async function dropQueueNode(movedId, targetId, zone) {
   const materialize = async id => {
     if (!id.startsWith("subject:")) return id;
     const subject = id.slice(8);
-    const answer = await callTool("set_queue_item", { title: queuePretty(subject), subject: subject, owner: actingEve() ? "Eve" : (queueYou || "Owner"),
+    const answer = await callTool("set_queue_item", { title: queuePretty(subject), subject: subject, owner: queueYou || "Owner",
       priority: queueAll.reduce((highest, item) => Math.max(highest, item.priority), 0) + 1 });
     return answer.item && answer.item.itemId || "";
   };
@@ -3765,7 +3757,7 @@ async function loadQueue() {
   }
 }
 
-// A new item is written in the details pane, its subject the one chosen at the bar if any, its owner whom the person is acting as.
+// A new item is written in the details pane, its subject the one chosen at the bar if any, its owner the person, until they choose Eve.
 // The subject follows the title, lowercase and hyphenated, until the person types a subject of their own; an existing item's subject follows
 // only while it still reads as its title did.
 function followTitleWithSubject(originalTitle) {
@@ -3787,7 +3779,7 @@ function addQueueItem(prefill) {
     + (group ? `<div class="dim">Inside ${escapeText(group.title)}</div>` : "")
     + `<input id="queueSubject" type="hidden" value="${escapeText(chosen && chosen !== NO_SUBJECT ? chosen : "")}">`
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date">`)
-    + field("Owner", `<select id="queueOwner"><option value="Eve"${actingEve() ? " selected" : ""}>Eve</option><option value="${escapeText(queueYou || "Owner")}"${actingEve() ? "" : " selected"}>${escapeText(queueMe())}</option></select>`) + `</div>`
+    + field("Owner", `<select id="queueOwner"><option value="Eve">Eve</option><option value="${escapeText(queueYou || "Owner")}" selected>${escapeText(queueMe())}</option></select>`) + `</div>`
     + field("Description", `<textarea id="queueDescription" rows="5"></textarea>`)
     + `<div class="detail-buttons"><button class="std accent" id="queueSave"><span class="mdl">&#xE710;</span>Add</button><span class="dim" id="queueDetailStatus"></span></div>`;
   $("queueTitle").focus();
@@ -3965,7 +3957,6 @@ function show() {
   $("signedOut").hidden = signedIn;
   $("signedIn").hidden = !signedIn;
   $("person").textContent = signedIn ? personName() : "Sign In";
-  $("acting").textContent = signedIn ? actingAs() : "nothing is captured until you sign in";
   $("buildLink").hidden = !"__BUILD__".length;
   if (signedIn) openPage();
 }
@@ -4000,16 +3991,6 @@ document.querySelectorAll("[data-filter]").forEach(slot => { slot.outerHTML = fi
 
 window.addEventListener("hashchange", () => { if (token()) openPage(); });
 
-$("acting").onclick = () => { if (!token()) return; $("actingMe").textContent = tokenClaims().email || "Me"; $("actingMenu").hidden = !$("actingMenu").hidden; };
-const chooseActing = eve => {
-  sessionStorage.setItem("maas.actingEve", eve ? "1" : "0");
-  $("actingMenu").hidden = true;
-  $("acting").textContent = actingAs();
-  if ($("queueWhoFilter").options.length) $("queueWhoFilter").value = eve ? "Eve" : "me";
-  if (location.hash.startsWith("#queue")) { queueOpen = null; showQueueEmpty(); showQueueFiltered(); }
-};
-$("actingMe").onclick = () => chooseActing(false);
-$("actingEve").onclick = () => chooseActing(true);
 $("person").onclick = () => { if (token()) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
 $("signOut").onclick = signOut;
 function keepSlider(id, apply) {
@@ -4038,7 +4019,7 @@ document.querySelectorAll("#logsViews button").forEach(button => button.onclick 
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 // Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
 // the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.
-const POPOVERS = [["personMenu", "person"], ["actingMenu", "acting"], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
+const POPOVERS = [["personMenu", "person"], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
 const closePopovers = keep => POPOVERS.forEach(([id, opener]) => { if (!keep || !keep(id, opener)) $(id).hidden = true; });
 document.addEventListener("pointerdown", event => closePopovers((id, opener) => $(id).contains(event.target) || (opener && $(opener).contains(event.target))));
 document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
