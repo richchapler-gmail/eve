@@ -556,7 +556,7 @@ datatable(Id: string, Text: string, Timestamp: datetime, Source: string, Reason:
 // id rather than a turn nobody told. See issue #198.
 .create-merge table Learnings (
 	Timestamp: datetime,
-	TurnId: string,
+	TranscriptId: string,
 	Channel: string,
 	Model: string,
 	Scores: string,
@@ -824,7 +824,7 @@ HeuristicEntries
 // It is also the guard against scoring a turn twice: eve-documentation/archive/DECISIONS-LEARN-2026-11.md#incident-learn-scored-one-turn-twenty-one-times.
 .create-merge table HeuristicScores (
 	Timestamp: datetime,
-	TurnId: string,
+	TranscriptId: string,
 	Channel: string,
 	Model: string,
 	HeuristicId: string,
@@ -843,15 +843,15 @@ Learnings
 | extend HeuristicTimestamp = todatetime(Versions[HeuristicId])
 | project
 	Timestamp,
-	TurnId,
+	TranscriptId,
 	Channel,
 	Model,
 	HeuristicId,
 	HeuristicTimestamp,
 	Score = toreal(Entry.score),
 	Reason = tostring(Entry.reason)
-| join kind=leftanti (HeuristicScores | distinct TurnId, HeuristicId) on TurnId, HeuristicId
-| project Timestamp, TurnId, Channel, Model, HeuristicId, HeuristicTimestamp, Score, Reason
+| join kind=leftanti (HeuristicScores | distinct TranscriptId, HeuristicId) on TranscriptId, HeuristicId
+| project Timestamp, TranscriptId, Channel, Model, HeuristicId, HeuristicTimestamp, Score, Reason
 
 // Enrich's vector recall threshold, seeded once; the Configure tab's Recall group appends the versions after it.
 // eve-documentation/DECISIONS.md#decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold
