@@ -1033,7 +1033,7 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(
             [("id-1", "enrich", "ERROR", "one\ntwo", 12L, "windows", "turn-1", "WORKSTATION"), ("id-2", "enrich", "INFO", "three", 0L, "windows", "turn-1", "WORKSTATION")],
-            rows.Select(row => (row.LogId, row.Type, row.Level, row.Message, row.DurationMs, row.Channel, row.TurnId, row.Source)));
+            rows.Select(row => (row.LogId, row.Type, row.Level, row.Message, row.DurationMs, row.Channel, row.TranscriptId, row.Source)));
         Assert.All(rows, row => Assert.Equal(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), row.Timestamp));
     }
 

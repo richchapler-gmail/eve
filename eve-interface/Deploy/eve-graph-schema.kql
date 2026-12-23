@@ -2,7 +2,7 @@
 // Entity, relationship and attribute kinds are row values, and nothing mirrors to OneLake, because a mirrored table refuses `.delete table .. records`.
 
 // Logs holds every event as one row and its kind is a Type value: decision-logs-is-one-table-typed-by-a-row-value.
-// Channel and TurnId let one query read a whole turn, and unattended work says `system`: decision-narration-is-written-under-the-run-that-caused-it.
+// Channel and TranscriptId let one query read a whole turn, and unattended work says `system`: decision-narration-is-written-under-the-run-that-caused-it.
 .create-merge table Logs (
 	LogId: string,
 	Timestamp: datetime,
@@ -18,7 +18,7 @@
 	DurationMs: long,
 	Detail: dynamic,
 	Channel: string,
-	TurnId: string,
+	TranscriptId: string,
 	Source: string
 )
 

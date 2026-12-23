@@ -55,7 +55,7 @@ public sealed class EventHubAppLogSink : IAppLogSink
             Reason: string.Empty,
             DurationMs: 0,
             Channel: entry.Channel ?? string.Empty,
-            TurnId: entry.TurnId ?? string.Empty,
+            TranscriptId: entry.TurnId ?? string.Empty,
             Source: entry.Source ?? string.Empty);
     }
 }

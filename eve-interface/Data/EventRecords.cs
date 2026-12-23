@@ -33,7 +33,7 @@ public sealed record LogCapture(
     string Reason,
     long DurationMs,
     string Channel,
-    string TurnId,
+    string TranscriptId,
     string Source);
 
 // CostCapture carries the Costs columns by name, one row per model call, typed by fnRouteCosts from the Costs table's own columns.
