@@ -222,11 +222,11 @@ public sealed class DeployTreeEdgeTests
         var roles = DeployManifest.Steps().Where(step => step.RoleAssignment is not null).ToArray();
 
         // A row for the instance GitHub deploys is the desktop's row of the same work, named for that instance; a test instance's row is its
-        // GitHub Deploy twin's, named for the test instance.
+        // GitHub Deploy twin's, named for the test instance, or, with no twin, its own work named for the test instance.
         string Expected(DeployManifestStep step)
-            => step.Instance == DeployManifestStep.TestDeployInstance
+            => step.Instance == DeployManifestStep.TestDeployInstance && !DeployStepCatalog.IsTestOnly(step, DeployManifest.Steps())
                 ? Expected(DeployStepCatalog.TwinOf(step, DeployManifest.Steps())).Replace("github-deploy", "test-deploy", StringComparison.Ordinal)
-                : (step.Instance is null ? "" : "github-deploy-") +
+                : (step.Instance is null ? "" : step.Instance == DeployManifestStep.TestDeployInstance ? "test-deploy-" : "github-deploy-") +
                   new DeployRoleAssignment(_ => null!, RoleAssignmentGrantee.ForKey(step.RoleAssignment!.Grantee, () => null), step.RoleAssignment.Resource).Id;
 
         Assert.NotEmpty(roles);

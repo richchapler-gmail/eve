@@ -90,6 +90,10 @@ public sealed record DeployContext(
     public string ParentPrefix => SharesParents ? SharedParentsPrefix!.Trim() : PermanentPrefix;
     public string ParentResourceGroupName => SharesParents && !string.IsNullOrWhiteSpace(SharedParentsResourceGroupName) ? SharedParentsResourceGroupName!.Trim() : PermanentResourceGroupName;
 
+    // The sharing instance as this context, where what both instances use lives, as the one GitHub deploy identity does; itself when it shares nothing.
+    public DeployContext SharedParentsHome()
+        => SharesParents ? this with { PermanentPrefix = ParentPrefix, DeclaredResourceGroupName = ParentResourceGroupName } : this;
+
     // This context aimed at the GitHub deploy's instance: every name composes from its prefix, and its group and storage are the ones declared for it.
     public DeployContext ForGitHubDeploy()
         => this with { PermanentPrefix = GitHubDeployPrefix, DeclaredStorageAccountName = GitHubDeployStorageAccountName, DeclaredResourceGroupName = GitHubDeployResourceGroupName };

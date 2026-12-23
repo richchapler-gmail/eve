@@ -111,10 +111,12 @@ public static class DeployStepCatalog
                 : step with { RequiredBy = [.. step.RequiredBy, .. step.RequiredByGenerated.SelectMany(id => generatedSteps[id]).Select(generatedStep => generatedStep.Title)] };
 
             // A test instance's row does its GitHub Deploy twin's work, so the two instances are made by one piece of code.
-            var twin = step.Instance == DeployManifestStep.TestDeployInstance ? TwinOf(step, declared) : null;
+            bool testOnly = IsTestOnly(step, declared);
+            var twin = step.Instance == DeployManifestStep.TestDeployInstance && !testOnly ? TwinOf(step, declared) : null;
+            var grantee = step.RoleAssignment is { } named ? RoleAssignmentGrantee.ForKey(named.Grantee, services.SignedInObjectId, services.SignedInApplicationId) : null;
 
             IDeployStep inner = step.RoleAssignment is { } assignment
-                ? new DeployRoleAssignment(credential, RoleAssignmentGrantee.ForKey(assignment.Grantee, services.SignedInObjectId, services.SignedInApplicationId), assignment.Resource)
+                ? new DeployRoleAssignment(credential, testOnly ? grantee!.AtSharedParents() : grantee!, assignment.Resource)
                 : work.TryGetValue(step.Id, out var build) || (twin is not null && work.TryGetValue(twin.Id, out build))
                     ? build()
                     : throw new InvalidOperationException($"deploy-manifest.json declares the row '{step.Id}' and no code does its work.");
@@ -122,6 +124,8 @@ public static class DeployStepCatalog
             // A row for the instance GitHub deploys does its work against that instance, under its own id.
             if (step.Instance == DeployManifestStep.GitHubDeployInstance)
                 inner = DeployInstanceStep.ForGitHubDeploy(step.Id, inner);
+            else if (testOnly)
+                inner = DeployInstanceStep.ForTestDeploy(step.Id, inner, asInstance: true);
             else if (twin is not null)
                 inner = DeployInstanceStep.ForTestDeploy(step.Id, inner, twin.Instance == DeployManifestStep.GitHubDeployInstance);
 
@@ -131,10 +135,18 @@ public static class DeployStepCatalog
         return entries;
     }
 
+    // A test instance's role row with no GitHub Deploy twin grants on test alone, as the deploy identity's invoke role, which prod's registration must never hold.
+    public static bool IsTestOnly(DeployManifestStep step, IReadOnlyList<DeployManifestStep> declared)
+        => step.Instance == DeployManifestStep.TestDeployInstance
+           && step.RoleAssignment is not null
+           && declared.All(candidate => candidate.Id != TwinId(step));
+
+    private static string TwinId(DeployManifestStep step) => step.Id.Replace("test-deploy", "github-deploy", StringComparison.Ordinal);
+
     // The GitHub Deploy row a test instance's row stands in for, named the same with test-deploy where it says github-deploy.
     public static DeployManifestStep TwinOf(DeployManifestStep step, IReadOnlyList<DeployManifestStep> declared)
     {
-        string twinId = step.Id.Replace("test-deploy", "github-deploy", StringComparison.Ordinal);
+        string twinId = TwinId(step);
         return declared.FirstOrDefault(candidate => candidate.Id == twinId)
             ?? throw new InvalidOperationException($"deploy-manifest.json declares the test row '{step.Id}' and no row '{twinId}' does its work.");
     }
