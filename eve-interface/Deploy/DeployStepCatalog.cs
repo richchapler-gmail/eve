@@ -56,6 +56,7 @@ public static class DeployStepCatalog
             [DeployDataFactoryTrialPipeline.StepId] = () => new DeployDataFactoryTrialPipeline(credential),
             [DeployDataFactoryWakePipeline.StepId] = () => new DeployDataFactoryWakePipeline(credential),
             [DeployDataFactoryErrorsPipeline.StepId] = () => new DeployDataFactoryErrorsPipeline(credential),
+            [DeployDataFactoryMedallionPipeline.StepId] = () => new DeployDataFactoryMedallionPipeline(credential),
             [DeployDataFactoryRedoPipeline.StepId] = () => new DeployDataFactoryRedoPipeline(credential),
             [DeployDataFactoryDeployPipeline.StepId] = () => new DeployDataFactoryDeployPipeline(credential),
             [DeployDataFactoryNightlyPipeline.StepId] = () => new DeployDataFactoryNightlyPipeline(credential),

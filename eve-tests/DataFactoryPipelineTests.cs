@@ -618,6 +618,34 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("set_intersect(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))", ChunkTiers.SourceSilverQuery(["t1|UserSummary|0"], "u1"));
     }
 
+    // The medallion's order: a distilled subject is picked again once Silver is rechunked after its newest Gold, by when it was rechunked rather
+    // than when it was said, ahead of subjects never distilled, which go busiest first; a call with no subject takes the first of the same order.
+    [Fact]
+    public void TheMedallionDistillsSubjectsWithNewSilverFirstThenTheBusiestNeverDistilled()
+    {
+        string picks = ChunkDistilling.PicksQuery("u1", ChunkRefining.MostSubjectsPerRun);
+        Assert.Contains("Fresh = countif(isnull(Distilled) or Rechunked > Distilled)", picks);
+        Assert.Contains("| where Fresh > 0", picks);
+        Assert.Contains("| order by NeverDistilled asc, Fresh desc, Facts desc", picks);
+        Assert.Contains($"| take {ChunkRefining.MostSubjectsPerRun}", picks);
+        Assert.Equal(ChunkDistilling.PicksQuery("u1", 1), ChunkDistilling.PickQuery("u1"));
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(picks));
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkRefining.BronzeLeftQuery("u1")));
+        Assert.Contains($"SilverId == '{ChunkRechunking.ReadThroughId}'", ChunkRefining.BronzeLeftQuery("u1"));
+        Assert.Contains($"SilverId == '{ChunkRechunking.ReadThroughId}' | summarize Since = max(ValidFrom)", ChunkRefining.ReadThroughQuery("u1"));
+    }
+
+    // A refine run starts no call past its budget, Re-Chunk's before Distill's, so the call ends before App Service's 230 seconds.
+    [Fact]
+    public void ARefineRunStartsNoCallPastItsBudget()
+    {
+        Assert.True(ChunkRefining.MayStart(TimeSpan.FromSeconds(89), ChunkRefining.RechunkBudget));
+        Assert.False(ChunkRefining.MayStart(ChunkRefining.RechunkBudget, ChunkRefining.RechunkBudget));
+        Assert.True(ChunkRefining.RechunkBudget < ChunkRefining.RunBudget);
+        Assert.True(ChunkRefining.RunBudget + TimeSpan.FromSeconds(60) < TimeSpan.FromSeconds(230));
+        Assert.Equal("Refined: 120 Bronze read in 3 Re-Chunk calls, 40 Silver written, 2 subjects distilled to 7 Gold, 35000 Bronze left", ChunkRefining.Summary(3, 120, 40, 2, 7, 35000));
+    }
+
     // Re-Chunk makes a Bronze chunk stand alone from the turns before it: the prompt shows those turns, the fact names its subject by its plain
     // name, chunks that say the same fact make one row listing every chunk, and a chunk no fact cites passes without becoming Silver.
     [Fact]
@@ -1223,6 +1251,8 @@ public sealed class ProvingRunGuardTests
             DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_errors", DataFactoryPipelinePublication.BuildErrorsContent(
             DeployDataFactoryErrorsPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
+        yield return ("evepipeline_medallion", DataFactoryPipelinePublication.BuildMedallionContent(
+            DeployDataFactoryMedallionPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_redo", DataFactoryPipelinePublication.BuildRedoContent(
             DeployDataFactoryRedoPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_deploy", DataFactoryPipelinePublication.BuildDeployContent(
@@ -1364,6 +1394,18 @@ public sealed class ProvingRunGuardTests
         Assert.All(calls, call => Assert.Equal("MSI", call.Authentication));
         var values = Strings(JsonDocument.Parse(content).RootElement).ToArray();
         Assert.DoesNotContain(values, value => value.Contains("vault.azure.net", StringComparison.Ordinal) || value.Contains("api.github.com", StringComparison.Ordinal));
+    }
+
+    // The medallion is one call to refine_chunks as the factory's identity every hour, so memory is refined without anyone asking.
+    [Fact]
+    public void TheMedallionCallsRefineChunksAsTheFactoryEveryHour()
+    {
+        string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
+        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
+        Assert.Equal((DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
+        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/refine_chunks/invoke", content, StringComparison.Ordinal);
+        var parameters = DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal(("Hour", 1), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.

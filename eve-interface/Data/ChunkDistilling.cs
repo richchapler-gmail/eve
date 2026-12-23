@@ -27,14 +27,23 @@ public static class ChunkDistilling
         + "disagree over time, write how often each holds rather than choosing one. A statement may support more than one fact. Leave out what only "
         + "one statement says. Never join statements of different speakers in one fact: what eve advised stays eve's. Reply with JSON alone: {\"facts\":[{\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"statements\":[1,2]}]}";
 
-    // A person's subject that the most of their current Silver names and that has no Gold yet, so a run with no subject given picks it.
-    public static string PickQuery(string userId)
+    // A person's subject to distill next, the first of PicksQuery, so a call with no subject given takes it.
+    public static string PickQuery(string userId) => PicksQuery(userId, 1);
+
+    // A person's subjects whose Silver was rechunked after their newest Gold, the most such Silver first, then subjects with no Gold yet, busiest
+    // first, so a distilled subject gets fresh Gold when new Silver arrives and the backlog is worked down after it. Rechunked, not ValidFrom, since
+    // old Bronze rechunked today is new Silver that was said long ago.
+    public static string PicksQuery(string userId, int count)
         => string.Join("\n",
-            $"let Distilled = {EveTables.GoldChunks} | where UserId == {KustoText.Quote(userId)} | distinct Subject;",
+            $"let Golds = {EveTables.GoldChunks} | where UserId == {KustoText.Quote(userId)} | summarize Distilled = max(Distilled) by Subject = tolower(Subject);",
             $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Subject)",
-            "| summarize Facts = count() by Subject = tolower(Subject)",
-            "| where Subject !in (Distilled)",
-            "| top 1 by Facts desc",
+            "| extend Subject = tolower(Subject)",
+            "| join kind=leftouter Golds on Subject",
+            "| summarize Facts = count(), Fresh = countif(isnull(Distilled) or Rechunked > Distilled), Distilled = max(Distilled) by Subject",
+            "| where Fresh > 0",
+            "| extend NeverDistilled = isnull(Distilled)",
+            "| order by NeverDistilled asc, Fresh desc, Facts desc",
+            $"| take {Math.Max(1, count).ToString(CultureInfo.InvariantCulture)}",
             "| project Subject");
 
     // The person's current Silver about the subject, by the subject Re-Chunk gave it or by its words, newest kept when there are more than a call reads.
