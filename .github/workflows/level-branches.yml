@@ -7,7 +7,8 @@ name: level branches
 on:
   push:
     branches: [main]
-  pull_request_target:
+  # Not pull_request_target, which GitHub blocks by default in a public repository: eve-documentation/DECISIONS.md#platform-pull-request-target-is-blocked-in-a-public-repository
+  pull_request:
     types: [auto_merge_enabled]
   workflow_dispatch:
     inputs:
@@ -34,7 +35,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
-      # Never checked out or run: pull_request_target only names which pull request to level.
+      # The pull request's own code is never run: its event only names which pull request to level.
       ONE_PULL: ${{ github.event.pull_request.number || inputs.pull }}
       MANIFEST: eve-interface/Package.appxmanifest
       CHANGELOG: eve-documentation/CHANGELOG.md
@@ -57,6 +58,10 @@ jobs:
           fi
           while read -r number branch; do
             git checkout --quiet -B "$branch" "origin/$branch"
+            # A branch already holding main makes no merge, so there is nothing to abort.
+            if git merge-base --is-ancestor origin/main HEAD; then
+              echo "#$number $branch: already level with main, left as it is"; continue
+            fi
             if git merge --no-ff --no-commit --quiet origin/main >/dev/null 2>&1; then
               git merge --abort; echo "#$number $branch: merges cleanly, left as it is"; continue
             fi
