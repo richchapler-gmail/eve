@@ -83,6 +83,7 @@ public static class DeployContextBuilder
             DeclaredStorageAccountName = storageAccountName,
             PublisherName = DeclaredSettings.Text(declared, "apiManagementPublisherName") ?? "eve",
             PublisherEmail = DeclaredSettings.Text(declared, "apiManagementPublisherEmail") ?? signedInUser,
+            TrustedDeviceKey = DeclaredSettings.Text(declared, HearthDevice.TrustedKeySetting),
 
             // Declared when the group is not named for the prefix, so the desktop can be pointed at an instance like the one GitHub deploys.
             DeclaredResourceGroupName = DeclaredSettings.Text(declared, "resourceGroup"),

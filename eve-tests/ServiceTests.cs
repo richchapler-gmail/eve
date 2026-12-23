@@ -635,6 +635,45 @@ public sealed class ServiceTests
     public void NoKeyIsTrustedFromARowThatHoldsNone(string? message, string equivalenceClass)
         => Assert.True(maas.Deploy.HearthDevice.ModulusFromMessage(message) is null, equivalenceClass);
 
+    // Hearth's first key is pinned and kept, and a new one waits for the owner's setting, so a machine calling itself Hearth cannot become it.
+    [Theory]
+    [InlineData(null, false, null, null, maas.Deploy.HearthDevice.KeyChoice.MakeUnmatchable, "none held and none sent")]
+    [InlineData("unmatchable", false, null, null, maas.Deploy.HearthDevice.KeyChoice.Keep, "the unmatchable key held and none sent")]
+    [InlineData("unmatchable", false, "first", null, maas.Deploy.HearthDevice.KeyChoice.Take, "the first key taken over the unmatchable one")]
+    [InlineData(null, false, "first", null, maas.Deploy.HearthDevice.KeyChoice.Take, "the first key taken with nothing held")]
+    [InlineData("first", true, "first", null, maas.Deploy.HearthDevice.KeyChoice.Keep, "the same key kept")]
+    [InlineData("first", true, null, null, maas.Deploy.HearthDevice.KeyChoice.Keep, "the pinned key kept while Logs are unread")]
+    [InlineData("first", true, "other", null, maas.Deploy.HearthDevice.KeyChoice.Refuse, "a different key refused")]
+    [InlineData("first", true, "other", "THUMB-FIRST", maas.Deploy.HearthDevice.KeyChoice.Refuse, "a different key refused when the setting names another")]
+    [InlineData("first", true, "other", "thumb-other", maas.Deploy.HearthDevice.KeyChoice.Take, "a new key taken once the setting names its thumbprint, case aside")]
+    public void HearthsFirstKeyIsPinnedAndANewOneWaitsForTheOwner(string? held, bool pinned, string? latest, string? trusted, maas.Deploy.HearthDevice.KeyChoice expected, string equivalenceClass)
+    {
+        var logged = latest is null ? null : new maas.Deploy.HearthDevice.LoggedKey(latest, "THUMB-" + latest.ToUpperInvariant());
+        Assert.True(maas.Deploy.HearthDevice.Choose(held, pinned, logged, trusted) == expected, equivalenceClass);
+    }
+
+    // The pinned tag on the gateway's named value is what tells a device's key from the unmatchable one, so it is read from the reply as the gateway writes it.
+    [Theory]
+    [InlineData("{\"properties\":{\"value\":\"k\",\"tags\":[\"pinned\"]}}", "k", true, "a pinned key")]
+    [InlineData("{\"properties\":{\"value\":\"k\",\"tags\":[]}}", "k", false, "the unmatchable key, no tag")]
+    [InlineData("{\"properties\":{\"value\":\"k\"}}", "k", false, "a key written before keys were pinned")]
+    [InlineData("{}", null, false, "no properties")]
+    public void TheHeldKeyIsReadWithWhetherItIsPinned(string json, string? value, bool pinned, string equivalenceClass)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        Assert.True(maas.Deploy.HearthDevice.HeldFromNamedValue(document.RootElement) == (value, pinned), equivalenceClass);
+    }
+
+    // The thumbprint Hearth shows is the one read from its row, so the owner can match the two before trusting a new key.
+    [Fact]
+    public void TheThumbprintIsReadFromTheRowWithItsKey()
+    {
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        byte[] certificate = DeviceKey.PublicCertificate(key, "test-device", new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero));
+        using var expected = new System.Security.Cryptography.X509Certificates.X509Certificate2(certificate);
+        Assert.Equal(expected.Thumbprint, maas.Deploy.HearthDevice.KeyFromMessage(MakeDeviceKey.Message(certificate))!.Thumbprint);
+    }
+
     // The door checks the device's token against the trusted key and takes away any person, channel or admin a caller claims, so it reaches no memory.
     [Fact]
     public void TheDeviceDoorAdmitsOnlyHearthsKeyAndNamesNoOne()

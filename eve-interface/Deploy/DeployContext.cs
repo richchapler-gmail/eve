@@ -141,6 +141,9 @@ public sealed record DeployContext(
 
     // API Management requires an owner's name and address; declared in the local settings file, never tracked, and the person deploying when not declared.
     public string? PublisherName { get; init; }
+
+    // The thumbprint of a new key Hearth's door may trust in place of the one pinned, set only on the owner's word after a rebuild.
+    public string? TrustedDeviceKey { get; init; }
     public string? PublisherEmail { get; init; }
 
     // The catalog's default family's newest model at the time the context is built, which Deploy All writes for the function app,
