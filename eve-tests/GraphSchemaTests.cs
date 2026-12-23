@@ -881,6 +881,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Theory]
     [InlineData(EveTables.TurnConfigurations, "a routed table renamed alone")]
     [InlineData(EveTables.Logs, "the table every sender writes narration to")]
+    [InlineData(EveTables.Costs, "the table every model call writes to, from the function app and the desktop")]
     public void ARenamedRoutedColumnReadsItsFormerFieldToo(string table, string equivalenceClass)
         => Assert.True(
             (DataExplorerTables.RoutingFunctionCommand(table) ?? string.Empty).Contains("TranscriptId = coalesce(tostring(Record[\"TranscriptId\"]), tostring(Record[\"TurnId\"]))", StringComparison.Ordinal),

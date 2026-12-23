@@ -141,7 +141,7 @@ public sealed class DataExplorerCostStore
             // Missing historical values read as measured because every writer has always set this flag.
             row.Bool("Measured") ?? true,
             row.Text("CallId") ?? string.Empty,
-            row.Text("TurnId") ?? string.Empty)).ToList();
+            row.Text("TranscriptId") ?? string.Empty)).ToList();
     }
 
     // Query the whole rates table so each call is priced against the row that was effective when it ran.
