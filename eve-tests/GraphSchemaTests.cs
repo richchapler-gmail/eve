@@ -1980,14 +1980,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(-2, FontScale.Step("-2")); // the smallest of the five
     }
 
-    // Storage is a protocol with its own item, as Memory is: Folders and Rules show the eight folders and the naming rules the sorter files by,
-    // written into the page from StorageLayout, so the page never keeps a second copy of them.
+    // Memory is a navigation group: Conversations holds what was said, and Documents shows the eight folders and the naming rules the sorter
+    // files by, written into the page from StorageLayout, so the page never keeps a second copy of them.
     [Fact]
-    public void StorageShowsTheEightFoldersAndTheRulesTheSorterFilesBy()
+    public void DocumentsUnderMemoryShowTheEightFoldersAndTheRulesTheSorterFilesBy()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("<section id=\"page-storage\"", page, StringComparison.Ordinal);
+        Assert.Contains("const GROUPS = [\"Memory\", ", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Memory\", name: \"Conversations\", id: \"memory\"", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Memory\", name: \"Documents\", id: \"documents\"", page, StringComparison.Ordinal);
+        Assert.Contains("<section id=\"page-documents\"", page, StringComparison.Ordinal);
         Assert.Contains("children: [[\"folders\", \"Folders\"], [\"rules\", \"Rules\"]]", page, StringComparison.Ordinal);
         Assert.Contains("const STORAGE_LAYOUT = " + StorageLayout.Json() + ";", page, StringComparison.Ordinal);
         Assert.Equal(8, StorageLayout.Folders.Select(folder => folder.Name).Distinct().Count());
