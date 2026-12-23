@@ -47,6 +47,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The queue of eve's work and the owner's, read and changed, the queue manager's turn entered, and Logs' errors put on it, an admin's alone.
     public static IReadOnlyList<string> QueueToolNames { get; } = [maas.Data.QueueTable.GetFunctionName, maas.Data.QueueTable.SetFunctionName, maas.Data.QueueAsks.FunctionName, maas.Data.ErrorTriage.FunctionName];
 
+    // Who may use eve, one Entra account added to Eve Users, an admin's alone.
+    public const string AddUserToolName = maas.Data.AddUser.FunctionName;
+
     // eve's journal, read and written, an admin's alone.
     public static IReadOnlyList<string> JournalToolNames { get; } = [maas.Data.JournalTable.ReadFunctionName, maas.Data.JournalTable.WriteFunctionName];
 
@@ -75,7 +78,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. JournalToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, AddUserToolName, .. JournalToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
