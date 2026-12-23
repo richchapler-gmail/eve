@@ -1614,7 +1614,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
         Walk(document.RootElement);
 
-        Assert.Equal(6, displayNames.Count);
+        Assert.Equal(7, displayNames.Count);
         Assert.All(displayNames, name => Assert.Equal("[parameters('displayName')]", name));
     }
 

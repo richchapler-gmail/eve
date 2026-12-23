@@ -10,6 +10,8 @@ public sealed class MakeDeviceKey(string deployExecutable, string tenantId, stri
     private string? _lastMessage;
     private DateTimeOffset? _lastSent;
 
+    public const string CertificateFile = "device-certificate.cer";
+
     public string Name => "Make Device Key";
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
