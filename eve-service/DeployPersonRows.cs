@@ -10,7 +10,7 @@ public sealed class DeployPersonRows(string deployExecutable, string tenantId, s
     private DateTimeOffset? _lastSucceeded;
     private string? _lastCommit;
 
-    public string Name => "Deploy Person Rows";
+    public string Name => DeviceJobs.DeployPersonRows;
 
     // Due on main's first commit since the last run, or a day after it, as GitHub's deploy runs on a merge and at night.
     public static bool IsDue(string? lastCommit, string? mainCommit, DateTimeOffset? lastSucceeded, DateTimeOffset now)

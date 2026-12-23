@@ -231,6 +231,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Equal(reads, names.Contains(DataFactoryPipelinePublication.ReadTestAzureCostsActivity));
         Assert.Equal(reads, content.Contains("/resourceGroups/evetestrg/providers/Microsoft.CostManagement/query", StringComparison.Ordinal));
+
+        // The manifest's declaration follows the same context, or prod's deploy reports the pipeline it just wrote as not verifying.
+        var verdict = PermanentResourceCheck.Evaluate(
+            DataFactoryPipelinePublication.Observe(content, null),
+            DeployManifest.SettingsFor(DeployDataFactoryCostsPipeline.StepId, context));
+        Assert.Equal(PermanentResourceOutcome.PresentAndCorrect, verdict.Outcome);
+
         if (!reads)
             return;
 
