@@ -2742,15 +2742,18 @@ zero. Without this, every morning round's first local deploy fails before the ap
 
 ## platform-the-tenant-stops-the-cluster-every-morning
 
-The cluster is stopped every day at 08:50 UTC (04:50 Eastern) by `MCAPSGovernance-AutomationApp`, Microsoft's
-cost-governance automation for this tenant; the cluster's Activity log shows it as on 18, 19
-and 20 October 2026. It is a Microsoft policy that cannot be changed or exempted, and nothing in the deploy can
-switch it off; `enableAutoStop` has no bearing on it.
+The cluster is stopped every night at about 06:45 UTC (00:45 Central): Logs show it found stopped from 06:45Z on 16 December
+2026 and failing from 06:46:40Z on 21, 06:47:59Z on 22 and 06:47:58Z on 23 December. In October the stop came at 08:50 UTC
+from `MCAPSGovernance-AutomationApp`, Microsoft's cost-governance automation for this tenant, as the cluster's Activity log
+showed on 18, 19 and 20 October; the Activity log names who stops it now. It is a Microsoft policy that cannot be changed or
+exempted, and nothing in the deploy can switch it off; `enableAutoStop` has no bearing on it.
 
-So the first use of each day finds the cluster stopped, and Prepare starts it and waits, about ten minutes. The owner
-chose to live with that rather than schedule a morning start. Do not chase the overnight stop again, and do not
-read a morning failure from evefunctionapp as a defect: those are Prepare's repeated asks
-while the cluster is still coming up.
+So every night the cluster is gone for 20 to 25 minutes, until the wake's Prepare starts it; Prepare writes a Logs row of Type
+prepare each time it asks for a start, so the outage's end is read. A stopped cluster's host does not resolve, so every tool
+answers DataExplorerStoppedFailure's sentence, and triage_errors files the host-not-found rows and the timeouts in the ten
+minutes before them as one cause, "Error in Data Explorer: stopped". The owner chose to live with the stop rather than
+schedule a start. Do not chase the overnight stop again, and do not read a failure from evefunctionapp in that window as a
+defect: those are callers asking while the cluster is stopped or still coming up.
 ---
 
 ## platform-set-or-replace-needs-table-admin

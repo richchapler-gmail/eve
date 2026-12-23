@@ -210,6 +210,7 @@ public class ConnectionAndProbeGuardTests
     {
         { new HttpRequestException("No such host is known. (evedec.westus3.kusto.windows.net:443)", new SocketException((int)SocketError.HostNotFound)), true, "host not found against a Kusto host" },
         { new HttpRequestException(HttpRequestError.NameResolutionError, "Name or service not known (evedec.westus3.kusto.windows.net:443)"), true, "name resolution as .NET classifies it, against a Kusto host" },
+        { new HttpRequestException("Name or service not known (evedec.westus3.kusto.windows.net:443)"), true, "Linux's words for an unresolved host, with no classification, against a Kusto host" },
         { new HttpRequestException("No such host is known. (evefunc.azurewebsites.net:443)", new SocketException((int)SocketError.HostNotFound)), false, "host not found against a host that is not Kusto" },
         { new HttpRequestException("An existing connection was forcibly closed (evedec.westus3.kusto.windows.net:443)", new SocketException((int)SocketError.ConnectionReset)), false, "another socket error against the Kusto host" },
         { new HttpRequestException("Response status code does not indicate success: 403 (Forbidden)."), false, "an unrelated HttpRequestException" },

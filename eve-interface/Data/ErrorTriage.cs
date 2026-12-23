@@ -78,6 +78,22 @@ public static class ErrorTriage
 
     public static string Title(ErrorRow row) => $"{TitlePrefix}{(row.Type.Length > 0 ? row.Type : "eve")}: {Cause(row.Message)}";
 
+    // A stopped cluster fails every caller at once, first as timeouts while it stops and then as a host that does not resolve; all of it is one cause.
+    // eve-documentation/DECISIONS.md#platform-the-tenant-stops-the-cluster-every-morning
+    public const string DataExplorerStoppedTitle = TitlePrefix + "Data Explorer: stopped";
+    public static readonly TimeSpan StopLeadIn = TimeSpan.FromMinutes(10);
+    private const string DataExplorerTimeout = "Azure Data Explorer did not answer within";
+
+    // Each row's title, a timeout counted with the stop when a host-not-found against the cluster follows it within the lead-in.
+    public static Func<ErrorRow, string> Titles(IReadOnlyList<ErrorRow> rows)
+    {
+        var stops = rows.Where(row => maas.Diagnostics.DataExplorerStoppedFailure.MessageMatches(row.Message)).Select(row => row.Timestamp).ToList();
+        return row => maas.Diagnostics.DataExplorerStoppedFailure.MessageMatches(row.Message)
+                      || (row.Message.Contains(DataExplorerTimeout, StringComparison.Ordinal) && stops.Any(stop => stop >= row.Timestamp && stop - row.Timestamp <= StopLeadIn))
+            ? DataExplorerStoppedTitle
+            : Title(row);
+    }
+
     // When the item last counted a row, from its description, or when it was saved if the description does not say.
     public static DateTimeOffset LastSeenOf(QueueItem item)
         => LastSeen.Match(item.Description) is { Success: true } found
@@ -96,7 +112,7 @@ public static class ErrorTriage
             .Select(item => item.Priority).DefaultIfEmpty(0).Min() - 0.001;
 
         var changes = new List<JsonObject>();
-        foreach (var cause in rows.GroupBy(Title, StringComparer.Ordinal))
+        foreach (var cause in rows.GroupBy(Titles(rows), StringComparer.Ordinal))
         {
             byTitle.TryGetValue(cause.Key, out var item);
             // Last seen is written to the second, so a row is compared to the second too, or the row it was stamped from counts again every run.
