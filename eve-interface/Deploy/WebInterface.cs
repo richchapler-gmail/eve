@@ -714,7 +714,7 @@ public static class WebInterface
         <div id="locationsTree" class="location-lines"></div>
       </div>
       <div class="page-part fill" id="metadataNames" hidden>
-        <div class="lead">Names are a kind of noun: a capitalized word no lexicon knows, found in your own turns. Block one that is not a name; it joins the Exclusions and leaves the graph.</div>
+        <div class="lead">Names are a kind of noun: a capitalized word no lexicon knows, found in your own transcripts. Block one that is not a name; it joins the Exclusions and leaves the graph.</div>
         <div class="body-line quiet-line" id="namesStatus"></div>
         <div class="fill" id="namesTable"></div>
       </div>
@@ -739,7 +739,7 @@ public static class WebInterface
             <div class="body-line" id="purgeStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePacking">
-        <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next turn once saved.</div>
+        <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next transcript once saved.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Packing</span><button class="std accent" id="packingSave"><span class="mdl">&#xE74E;</span>Save</button></div>
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div id="summaryModels"></div><div class="hint-line" id="summaryModelsChosenIn"></div><div class="body-line" id="packingStatus"></div></div></div>
       </div>
@@ -1363,7 +1363,7 @@ async function loadCost() {
     $("cards").innerHTML = card("Month-to-Date (MTD)", cost.monthToDate) + card("Projected Month", cost.projectedMonth)
       + (cost.vendors ? vendorCard("Anthropic", "Anthropic's cost report", cost.vendors.anthropic) + vendorCard("Azure", "Azure Cost Management", cost.vendors.azure) : "");
     const left = cost.month ? ` | Days Left: ${cost.month.remainingDays} of ${cost.month.daysInMonth}` : "";
-    $("perTurn").textContent = `Per Turn: ${cost.perTurn && cost.perTurn.amount !== null ? dollars(cost.perTurn.amount) : "no turns yet"}${left}`;
+    $("perTurn").textContent = `Per Transcript: ${cost.perTurn && cost.perTurn.amount !== null ? dollars(cost.perTurn.amount) : "no transcripts yet"}${left}`;
     drawChart($("chart"), cost.days);
     pieChart($("paid"), (cost.paid || []).map(part => ({ name: part.name, value: part.cost })), dollars);
     lastTree = cost.tree || [];
@@ -1588,7 +1588,7 @@ const DOCUMENTATION = [
   ["Report Card", "eve-documentation/REPORTCARD.md", "Eve grading herself after each housekeeping: how she audited and cleaned herself, how efficient she is, what is wrong with her and what changes because of it."],
   ["Read Me", "README.md", "What eve is and how the repository is laid out: the projects, what each does and where to start."],
   ["eve-interface", "eve-interface/README.md", "The desktop app: one window that keeps itself current, shows What's New and installs the service; every page is on the web interface."],
-  ["eve-functions", "eve-functions/README.md", "The function app in Azure: the stages every turn shares, from enriching the prompt to recording the transcript, and the MCP tools behind them."],
+  ["eve-functions", "eve-functions/README.md", "The function app in Azure: the stages every transcript shares, from enriching the prompt to recording the transcript, and the MCP tools behind them."],
   ["eve-deploy", "eve-deploy/README.md", "Deploy All: the steps GitHub runs on every merge to main and nightly to stand up and update eve in Azure."],
   ["eve-service", "eve-service/README.md", "The service on a device: the jobs that need that device, keeping itself and the desktop app current, and the eve icon in the notification area."],
   ["eve-tests", "eve-tests/README.md", "The test suite: how it calls the real code with no network, how to run it, and the rules a test must keep."],
@@ -1916,8 +1916,8 @@ async function loadNames() {
     $("namesStatus").textContent = names.length ? `${names.length.toLocaleString()} names` : (answer.message || "No names found yet");
     dataTable($("namesTable"), [
       { field: "name", headerName: "Name" },
-      { field: "turns", headerName: "Turns", maxWidth: 110 },
-      { field: "byPerson", headerName: "Yours", maxWidth: 110, headerTooltip: "Turns where you said it, not eve" },
+      { field: "turns", headerName: "Transcripts", maxWidth: 110 },
+      { field: "byPerson", headerName: "Yours", maxWidth: 110, headerTooltip: "Transcripts where you said it, not eve" },
       { field: "last", headerName: "Last", valueFormatter: cell => cell.value ? formatWhen(cell.value) : "" },
       { headerName: "", field: "name", maxWidth: 110, sortable: false, filter: false, cellRenderer: cell => {
           const button = document.createElement("button");
@@ -2035,8 +2035,8 @@ function openConfigureTab(tab) {
 
 // Purge: the kinds ticked, emptied for whom Whose names, one purge_data call each; for one person Transcripts goes last, since their other rows are
 // found through them, and for everyone first. Costs are everyone's, so they are offered only for everyone. The first press arms it, the second runs it.
-const PURGE_KINDS = [["transcripts", "Transcripts", "every past turn: what was said and what it ran on"], ["graph", "Graph", "the nouns, links and locations taken from past turns"],
-  ["logs", "Logs", "the record of what went wrong"], ["costs", "Costs", "what each turn cost, everyone's only"]];
+const PURGE_KINDS = [["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"], ["graph", "Graph", "the nouns, links and locations taken from past transcripts"],
+  ["logs", "Logs", "the record of what went wrong"], ["costs", "Costs", "what each transcript cost, everyone's only"]];
 let purgeArmed = false;
 
 function drawPurge() {
@@ -2154,7 +2154,7 @@ async function saveEnrichSettings() {
   try {
     const answer = await callTool("set_enrich_settings", change);
     drawEnrichSettings(answer);
-    $("packingStatus").textContent = answer.saved === false ? answer.message : "Saved. The next turn on every channel packs with it.";
+    $("packingStatus").textContent = answer.saved === false ? answer.message : "Saved. The next transcript on every channel packs with it.";
     markUpdated($("packingStatus"));
   } catch (error) { $("packingStatus").textContent = "The recall settings could not be saved: " + error.message; }
 }
@@ -2638,7 +2638,7 @@ let turnPage = 0, turnMore = false, turnShown = null, turnTimer = null;
 function drawTurn(turn, host) {
   const into = host || $("turnView");
   if (!host) turnShown = turn;
-  if (!turn) { into.innerHTML = `<div class="note">No turns recorded${!host && $("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
+  if (!turn) { into.innerHTML = `<div class="note">No transcripts recorded${!host && $("turnSearch").value.trim() ? " that hold that" : ""}.</div>`; return; }
   const packed = turn.packed;
   const memoryRole = memory => memory.kind === "conversation" ? "conversation" : "chunk";
   const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
@@ -2652,7 +2652,7 @@ function drawTurn(turn, host) {
     + turnSide(turn.response, "Response", true)
     + lanes + turnTimeline(turn.timeline) + `</div>`
     + (turn.footer.length ? `<div class="footer">${turn.footer.map(part => `<span class="pill pill-fit tpill"><b>${escapeText(part.header)}</b>: ${escapeText(part.value)}</span>`).join("")}</div>` : "")
-    + `<div class="when" title="When this turn was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
+    + `<div class="when" title="When this was said"><span>◷ ${escapeText(turnWhen(turn.timestamp))}</span></div></div>`;
 }
 
 async function loadTurn(quiet) {
@@ -2662,7 +2662,7 @@ async function loadTurn(quiet) {
     if (answer.message) { $("turnStatus").textContent = answer.message; return; }
     turnMore = !!answer.more;
     drawTurn(answer.turn);
-    $("turnStatus").textContent = (answer.turn ? `Turn ${(turnPage + 1).toLocaleString()}` : "No rows") + ($("turnSearch").value.trim() ? ` | Search: ${$("turnSearch").value.trim()}` : "");
+    $("turnStatus").textContent = (answer.turn ? `Transcript ${(turnPage + 1).toLocaleString()}` : "No rows") + ($("turnSearch").value.trim() ? ` | Search: ${$("turnSearch").value.trim()}` : "");
     $("turnNewer").disabled = turnPage === 0; $("turnOlder").disabled = !turnMore;
     markUpdated($("turnStatus"));
   } catch (error) { $("turnStatus").textContent = "get_transcript_turn failed: " + error.message; }
@@ -2730,7 +2730,7 @@ function drawMostFrequent(snapshot) {
   const nodes = ((snapshot && snapshot.nodes) || []).filter(node => String(node.id).toLowerCase() !== "user")
     .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, rows);
   if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; return; }
-  stackedBarChart(element, nodes.map(node => node.label), [{ name: "Turns", values: nodes.map(node => node.count || 0) }], value => Number(value).toLocaleString("en-US"),
+  stackedBarChart(element, nodes.map(node => node.label), [{ name: "Transcripts", values: nodes.map(node => node.count || 0) }], value => Number(value).toLocaleString("en-US"),
     { horizontal: true, legend: false, ink: "#d6e2ee", onPick: index => { $("graphSearch").value = nodes[index].label; loadGraph(); } });
 }
 
@@ -2760,7 +2760,7 @@ function openNodeMenu(message) {
 async function readGraphSelection(pressed) {
   const box = $("graphSelection");
   if (!pressed.node && !pressed.edge) { box.innerHTML = ""; return; }
-  box.innerHTML = `<div class="heading">Selection</div><div class="heading">${escapeText(pressed.node || pressed.edge)}</div><div class="row-label">Status</div><div class="row-text">Reading transcript turns...</div>`;
+  box.innerHTML = `<div class="heading">Selection</div><div class="heading">${escapeText(pressed.node || pressed.edge)}</div><div class="row-label">Status</div><div class="row-text">Reading transcripts</div>`;
   try {
     const detail = await callTool("get_graph_selection", pressed);
     if (detail.message) { box.innerHTML = `<div class="heading">Selection</div><div class="note">${escapeText(detail.message)}</div>`; return; }
@@ -2810,7 +2810,7 @@ function openHeaderFilter(anchor, spec, redraw) {
 
 const stamp = iso => iso ? formatWhen(iso) : "";
 let chunksPage = 0, chunksMore = false, chunksTier = "Transcripts", chunksSearch = "";
-const chunkSources = row => [Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Turns: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
+const chunkSources = row => [Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Transcripts: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
 const turnRange = (first, last) => { const from = first ? formatDate(first) : "", to = last ? formatDate(last) : ""; return !from || from === to ? to : `${from} to ${to}`; };
 const CHUNK_STAGES = ["Transcripts", "Bronze", "Silver", "Gold"];
 // A fact Re-Chunk kept out of Silver reads with the gate it failed, so the Silver tier shows why it was left out.
@@ -2842,11 +2842,11 @@ async function loadChunkTier() {
   if (answer.message) return answer;
   chunkCounts = answer.tiers || {};
   dataTable($("chunksTable"), [
-    { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a turn's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
+    { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a transcript's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
     { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; Quarantined is a fact Re-Chunk kept out of Silver" },
     { field: "Chunk", flex: 1, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
-    { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Silver, Bronze chunks and turns behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
-    { field: "TurnRange", headerName: "Turn Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last turn behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
+    { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Silver, Bronze chunks and transcripts behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
+    { field: "TurnRange", headerName: "Transcript Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last transcript behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
   ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
   return answer;
 }
@@ -2880,7 +2880,7 @@ async function openChunkSources(row) {
         `<div class="source"><span class="dim">${escapeText(stamp(fact.Rechunked))} | ${escapeText(fact.Subject || "")} | ${escapeText(fact.Kind || "")}</span><br>${escapeText(fact.Chunk || "")}</div>`)) : "")
       + (chunks.length ? section("Bronze", chunks.length, Number(row.SourceBronze || 0), chunks.map(chunk =>
         `<div class="source"><span class="dim">${escapeText(stamp(chunk.Created))} | ${escapeText(whoName(chunk.Who))} | ${escapeText(chunk.Kind || "")}</span><br>${escapeText(chunk.Chunk || "")}</div>`)) : "")
-      + section("Turns", turns.length, Number(row.SourceTurns || 0), turns.map(turn =>
+      + section("Transcripts", turns.length, Number(row.SourceTurns || 0), turns.map(turn =>
         `<div class="source"><span class="dim">${escapeText(stamp(turn.Timestamp))}</span><br><b>Prompt:</b> ${escapeText(turn.Prompt || "")}<br><b>Response:</b> ${escapeText(turn.Response || "")}</div>`));
   } catch (error) { list.textContent = "get_chunks failed: " + error.message; }
 }
