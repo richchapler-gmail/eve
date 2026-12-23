@@ -63,7 +63,8 @@ public static class DataExplorerSchemaScript
     [
         ("LearnState", "TurnId", "TranscriptId"),
         ("Learnings", "TurnId", "TranscriptId"),
-        ("HeuristicScores", "TurnId", "TranscriptId")
+        ("HeuristicScores", "TurnId", "TranscriptId"),
+        ("TrialSteps", "TurnId", "TranscriptId")
     ];
 
     // A column a person has ordered dropped, with what it held, run before the script, since the script's update policy is checked against the

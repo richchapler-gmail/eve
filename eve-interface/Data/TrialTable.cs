@@ -23,7 +23,7 @@ public static class TrialTable
         "ParentTrialId, RunNumber, EveBuild, FunctionBuild, InstructionSha256, LearnHeuristicsVersion, BatteryRunId, RecordedAt";
 
     private const string StepProjection =
-        "TrialId, StepNumber, Attempt, Kind, Status, StartedAt, EndedAt, ConversationId, SessionId, TurnId, Prompt, PackedPrompt, Response, " +
+        "TrialId, StepNumber, Attempt, Kind, Status, StartedAt, EndedAt, ConversationId, SessionId, TranscriptId, Prompt, PackedPrompt, Response, " +
         "ExpectedAnswer, Model, Tokens = tostring(Tokens), CostUsd, Stages = tostring(Stages), Error, RecordedAt";
 
     // Every row of one trial, oldest first, so TrialHistory can see when it was queued and last resumed.
@@ -153,11 +153,11 @@ datatable(TrialId: string, EvaluationId: string, EvaluationVersion: int, Evaluat
             Time(row.RecordedAt));
 
         return $@".set-or-append {EveTables.TrialSteps} <|
-datatable(TrialId: string, StepNumber: int, Attempt: int, Kind: string, Status: string, StartedAt: datetime, EndedAt: datetime, ConversationId: string, SessionId: string, TurnId: string, Prompt: string, PackedPrompt: string, Response: string, ExpectedAnswer: string, Model: string, TokensJson: string, CostUsd: real, StagesJson: string, Error: string, RecordedAt: datetime)
+datatable(TrialId: string, StepNumber: int, Attempt: int, Kind: string, Status: string, StartedAt: datetime, EndedAt: datetime, ConversationId: string, SessionId: string, TranscriptId: string, Prompt: string, PackedPrompt: string, Response: string, ExpectedAnswer: string, Model: string, TokensJson: string, CostUsd: real, StagesJson: string, Error: string, RecordedAt: datetime)
 [
     {values}
 ]
-| project TrialId, StepNumber, Attempt, Kind, Status, StartedAt, EndedAt, ConversationId, SessionId, TurnId, Prompt, PackedPrompt, Response, ExpectedAnswer, Model, Tokens = parse_json(TokensJson), CostUsd, Stages = parse_json(StagesJson), Error, RecordedAt";
+| project TrialId, StepNumber, Attempt, Kind, Status, StartedAt, EndedAt, ConversationId, SessionId, TranscriptId, Prompt, PackedPrompt, Response, ExpectedAnswer, Model, Tokens = parse_json(TokensJson), CostUsd, Stages = parse_json(StagesJson), Error, RecordedAt";
     }
 
     // What the pipeline appends when its loop stops short of done: the trial's latest row again, failed, unless it had already finished.
@@ -220,7 +220,7 @@ datatable(TrialId: string, StepNumber: int, Attempt: int, Kind: string, Status: 
             EndedAt = row.Time("EndedAt"),
             ConversationId = row.Text("ConversationId") ?? string.Empty,
             SessionId = row.Text("SessionId") ?? string.Empty,
-            TurnId = row.Text("TurnId") ?? string.Empty,
+            TurnId = row.Text("TranscriptId") ?? string.Empty,
             Prompt = row.Text("Prompt") ?? string.Empty,
             PackedPrompt = row.Text("PackedPrompt") ?? string.Empty,
             Response = row.Text("Response") ?? string.Empty,
