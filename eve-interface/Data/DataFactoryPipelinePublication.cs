@@ -57,6 +57,14 @@ public static class DataFactoryPipelinePublication
     public const string SkipAnthropicCostsActivity = "Skip Anthropic costs without an admin key";
     public const string FailAnthropicQueryActivity = "Fail on the Anthropic cost query";
 
+    // The test copy's group is read beside the instance's own, and its name does not start with "Query ", so it is not retried: until its grant is made
+    // the read is refused, and a refusal is skipped rather than holding the run twenty minutes or failing it.
+    public const string ReadTestAzureCostsActivity = "Read Azure costs of the test copy";
+    public const string CheckTestAzureCostsActivity = "Check test copy costs fit one page";
+    public const string AppendTestAzureCostsActivity = "Append test copy costs";
+    public const string FailTestAzureCostsActivity = "Fail on more test copy cost pages";
+    public const string SkipTestAzureCostsActivity = "Skip test copy costs it cannot read";
+
     // The trial pipeline's activities: an Until that calls evaluate-start-trial until the trial is ready, then one that advances it a step per pass, each waiting as long as the function says.
     public const string StartWithTrialActivity = "Start with the requested trial";
     public const string StartUntilReadyActivity = "Start until ready";
@@ -89,9 +97,11 @@ public static class DataFactoryPipelinePublication
 
     // The one variable the costs pipeline sets, so a skipped Anthropic branch says in the monitor why it was skipped.
     public const string AnthropicCostsSkippedVariable = "anthropicCostsSkippedReason";
+    public const string TestCostsSkippedVariable = "testCostsSkippedReason";
 
     // Error codes the costs pipeline fails with, so a run's failure says which branch stopped and why.
     public const string AzureCostsMorePagesError = "AzureCostsMorePages";
+    public const string TestAzureCostsMorePagesError = "TestAzureCostsMorePages";
     public const string AnthropicCostsQueryFailedError = "AnthropicCostsQueryFailed";
     public const string AnthropicCostsMorePagesError = "AnthropicCostsMorePages";
 
@@ -124,7 +134,7 @@ public static class DataFactoryPipelinePublication
     {
         ArgumentNullException.ThrowIfNull(costs);
 
-        foreach (var (address, what) in new[] { (costs.CostQueryUrl, "Cost Management query"), (costs.AdminKeySecretUrl, "Anthropic admin key") })
+        foreach (var (address, what) in new[] { (costs.CostQueryUrl, "Cost Management query"), (costs.AdminKeySecretUrl, "Anthropic admin key"), (costs.TestCostQueryUrl ?? costs.CostQueryUrl, "test copy's Cost Management query") })
         {
             if (!Uri.TryCreate(address, UriKind.Absolute, out _))
                 throw new InvalidOperationException($"The costs pipeline cannot be built: the {what} address '{address}' is not an absolute URL.");
@@ -168,6 +178,22 @@ public static class DataFactoryPipelinePublication
                     AnthropicCostsQueryFailedError),
                 SkippedCondition);
 
+            if (costs.TestCostQueryUrl is { } testCostQueryUrl)
+            {
+                WriteWebCall(writer, ReadTestAzureCostsActivity, null, "POST", testCostQueryUrl, [("Content-Type", "application/json")],
+                    body => WriteAzureCostQuery(body), costs.ManagementResource, secureInput: false, secureOutput: false, costs);
+                WriteIfCondition(writer, CheckTestAzureCostsActivity, ReadTestAzureCostsActivity, CostCaptureCommands.AzureCostsFitOnePageExpression(ReadTestAzureCostsActivity),
+                    inner => WriteCommand(inner, AppendTestAzureCostsActivity, costs.AppendTestAzureCostsCommand!, costs.References, null, SucceededCondition),
+                    inner => WriteFail(inner, FailTestAzureCostsActivity, null, SucceededCondition,
+                        "Azure Cost Management returned more than one page for the test copy's group, so nothing of it was appended rather than part of the window. "
+                        + "Run the pipeline again with a smaller windowDays.",
+                        TestAzureCostsMorePagesError));
+                WriteSetVariable(writer, SkipTestAzureCostsActivity, TestCostsSkippedVariable,
+                    "The test copy's Azure costs were not read, so the Cost page shows the instance's own group alone this run: the factory needs Cost Management Reader on the test group, "
+                    + $"granted by the person row Test Deploy Role Assignment Data Factory Resource Group. Cost Management said: @{{activity('{ReadTestAzureCostsActivity}').error.message}}",
+                    CheckTestAzureCostsActivity, SkippedCondition);
+            }
+
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", CostsConcurrency);
 
@@ -180,6 +206,12 @@ public static class DataFactoryPipelinePublication
             writer.WriteStartObject(AnthropicCostsSkippedVariable);
             writer.WriteString("type", "String");
             writer.WriteEndObject();
+            if (costs.TestCostQueryUrl is not null)
+            {
+                writer.WriteStartObject(TestCostsSkippedVariable);
+                writer.WriteString("type", "String");
+                writer.WriteEndObject();
+            }
             writer.WriteEndObject();
 
             writer.WriteEndObject();
@@ -889,12 +921,12 @@ public static class DataFactoryPipelinePublication
         writer.WriteEndObject();
     }
 
-    private static void WriteSetVariable(Utf8JsonWriter writer, string name, string variableName, string value)
+    private static void WriteSetVariable(Utf8JsonWriter writer, string name, string variableName, string value, string? dependsOn = null, string condition = SucceededCondition)
     {
         writer.WriteStartObject();
         writer.WriteString("name", name);
         writer.WriteString("type", SetVariableActivityType);
-        WriteDependsOn(writer, null, SucceededCondition);
+        WriteDependsOn(writer, dependsOn, condition);
 
         writer.WriteStartObject("typeProperties");
         writer.WriteString("variableName", variableName);
@@ -1202,7 +1234,9 @@ public sealed record DataFactoryCostsSettings(
     string HttpRequestTimeout,
     string AppendAzureCostsCommand,
     string AppendAnthropicCostsCommand,
-    int DefaultWindowDays);
+    int DefaultWindowDays,
+    string? TestCostQueryUrl = null,
+    string? AppendTestAzureCostsCommand = null);
 
 // Everything the trial pipeline needs: where evaluate-run-step answers, the audience its token is for, and the command that marks a trial failed when the loop stops short.
 public sealed record DataFactoryTrialSettings(
