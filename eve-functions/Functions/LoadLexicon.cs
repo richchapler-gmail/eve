@@ -31,12 +31,11 @@ public sealed class LoadLexicon
     public static readonly IReadOnlyList<string> Actions = [Download, Stage, Import];
 
     private readonly IDownloadStore _store;
-    private readonly Func<string, CancellationToken, Task> _send;
+    private readonly LoadJobRunner _jobs;
     private readonly Func<string, CancellationToken, Task<string>> _command;
     private readonly Func<string, CancellationToken, Task<string>> _query;
     private readonly Func<CancellationToken, Task<string>> _ingestionResources;
     private readonly Action<string> _info;
-    private readonly Action<string> _error;
 
     // send puts a job on the hub; command and query send to Data Explorer and answer the response text, throwing when it refuses;
     // ingestionResources asks the cluster's ingestion endpoint for the temporary storage it lends.
@@ -44,12 +43,11 @@ public sealed class LoadLexicon
         Func<string, CancellationToken, Task<string>> query, Func<CancellationToken, Task<string>> ingestionResources, Action<string> info, Action<string> error)
     {
         _store = store;
-        _send = send;
+        _jobs = new LoadJobRunner(store, send, info, error);
         _command = command;
         _query = query;
         _ingestionResources = ingestionResources;
         _info = info;
-        _error = error;
     }
 
     public static LoadLexicon Over(IDownloadStore store, Func<string, CancellationToken, Task> send, DataExplorerCalls kusto, Action<string> info, Action<string> error)
@@ -60,7 +58,6 @@ public sealed class LoadLexicon
 
     public static string FunctionName(string action) => $"{action}_lexicon";
 
-    // Download, stage and import of one lexicon share a claim, since each reads what the one before it writes.
     public static string ClaimName(LexiconDefinition definition) => $"lexicon-{definition.Key.ToLowerInvariant()}";
 
     public static string BlobPath(LexiconDefinition definition, string file) => $"{definition.Key.ToLowerInvariant()}/{file}";
@@ -77,13 +74,9 @@ public sealed class LoadLexicon
         return new LexiconJob(action, definition.Key, JsonKinds.StringOrNull(body[NameAskingUser.UserIdField]));
     }
 
-    public static string Serialize(LexiconJob job) => JsonSerializer.Serialize(job);
+    public static string Serialize(LexiconJob job) => LoadJobRunner.Serialize(job);
 
-    public static LexiconJob? Parse(string message)
-    {
-        try { return JsonSerializer.Deserialize<LexiconJob>(message); }
-        catch (JsonException) { return null; }
-    }
+    public static LexiconJob? Parse(string message) => LoadJobRunner.Parse<LexiconJob>(message);
 
     public static string Started(LexiconJob job) => job.Action switch
     {
@@ -95,44 +88,26 @@ public sealed class LoadLexicon
     public async Task<JsonNode?> StartAsync(string action, JsonObject body, CancellationToken cancellationToken)
     {
         var job = Request(action, body);
-        await _send(Serialize(job), cancellationToken).ConfigureAwait(false);
-        _info($"{FunctionName(job.Action)}: {job.Lexicon} sent to run{(job.RequestedBy is { } by ? $" for {by}" : string.Empty)}");
-        return JsonValue.Create(Started(job));
+        return await _jobs.StartAsync(FunctionName(job.Action), job.Lexicon, job.RequestedBy, Serialize(job), Started(job), cancellationToken).ConfigureAwait(false);
     }
 
-    // A failure is written to Logs and not thrown, so a 3 GB download is never run again unasked.
-    public async Task RunAsync(string message, CancellationToken cancellationToken)
+    public Task RunAsync(string message, CancellationToken cancellationToken)
     {
         var job = Parse(message);
         var definition = LexiconDefinitions.Find(job?.Lexicon);
         if (job is null || definition is null || !Actions.Contains(job.Action))
         {
-            _error($"{RunJobFunctionName}: a message that names no known lexicon step was dropped");
-            return;
+            _jobs.Dropped(RunJobFunctionName, "lexicon");
+            return Task.CompletedTask;
         }
 
-        string name = FunctionName(job.Action);
-        try
+        string action = job.Action;
+        return _jobs.RunAsync(FunctionName(action), definition.Key, ClaimName(definition), token => action switch
         {
-            await using var claim = await _store.TryClaimAsync(ClaimName(definition), cancellationToken).ConfigureAwait(false);
-            if (claim is null)
-            {
-                _info($"{name}: {definition.Key} has a step running already, so this one was not started; ask again once it finishes");
-                return;
-            }
-
-            string done = job.Action switch
-            {
-                Download => await DownloadAsync(definition, cancellationToken).ConfigureAwait(false),
-                Stage => await StageAsync(definition, cancellationToken).ConfigureAwait(false),
-                _ => await ImportAsync(definition, cancellationToken).ConfigureAwait(false)
-            };
-            _info($"{name}: {done}");
-        }
-        catch (Exception exception)
-        {
-            _error($"{name}: {definition.Key} failed: {BulkIngestCommands.RemoveSignatures(exception.Message)}");
-        }
+            Download => DownloadAsync(definition, token),
+            Stage => StageAsync(definition, token),
+            _ => ImportAsync(definition, token)
+        }, cancellationToken);
     }
 
     // A file is fetched only when its source has changed since the copy kept, and the rows are made again only when a file was fetched.

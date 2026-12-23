@@ -38,23 +38,20 @@ public sealed class LoadBenchmark
     private const long ChunkChars = 64L * 1024 * 1024;
 
     private readonly IDownloadStore _store;
-    private readonly Func<string, CancellationToken, Task> _send;
+    private readonly LoadJobRunner _jobs;
     private readonly DataExplorerCalls _kusto;
     private readonly Action<string> _info;
-    private readonly Action<string> _error;
 
     public LoadBenchmark(IDownloadStore store, Func<string, CancellationToken, Task> send, DataExplorerCalls kusto, Action<string> info, Action<string> error)
     {
         _store = store;
-        _send = send;
+        _jobs = new LoadJobRunner(store, send, info, error);
         _kusto = kusto;
         _info = info;
-        _error = error;
     }
 
     public static string FunctionName(string action) => $"{action}_benchmark";
 
-    // Download, import and stage of one set share a claim, since each reads what the one before it writes.
     public static string ClaimName(LongMemEvalFlavor flavor) => $"benchmark-{flavor.Id}";
 
     // The job a tool's call asks for; a set not in LongMemEvalPublication.Flavors is refused before anything is sent.
@@ -69,13 +66,9 @@ public sealed class LoadBenchmark
         return new BenchmarkJob(action, flavor.Id, JsonKinds.StringOrNull(body[NameAskingUser.UserIdField]));
     }
 
-    public static string Serialize(BenchmarkJob job) => JsonSerializer.Serialize(job);
+    public static string Serialize(BenchmarkJob job) => LoadJobRunner.Serialize(job);
 
-    public static BenchmarkJob? Parse(string message)
-    {
-        try { return JsonSerializer.Deserialize<BenchmarkJob>(message); }
-        catch (JsonException) { return null; }
-    }
+    public static BenchmarkJob? Parse(string message) => LoadJobRunner.Parse<BenchmarkJob>(message);
 
     public static string Started(BenchmarkJob job)
     {
@@ -91,44 +84,26 @@ public sealed class LoadBenchmark
     public async Task<JsonNode?> StartAsync(string action, JsonObject body, CancellationToken cancellationToken)
     {
         var job = Request(action, body);
-        await _send(Serialize(job), cancellationToken).ConfigureAwait(false);
-        _info($"{FunctionName(job.Action)}: {job.Set} sent to run{(job.RequestedBy is { } by ? $" for {by}" : string.Empty)}");
-        return JsonValue.Create(Started(job));
+        return await _jobs.StartAsync(FunctionName(job.Action), job.Set, job.RequestedBy, Serialize(job), Started(job), cancellationToken).ConfigureAwait(false);
     }
 
-    // A failure is written to Logs and not thrown, so a long download is never run again unasked.
-    public async Task RunAsync(string message, CancellationToken cancellationToken)
+    public Task RunAsync(string message, CancellationToken cancellationToken)
     {
         var job = Parse(message);
         var flavor = BenchmarkFiles.Find(job?.Set);
         if (job is null || flavor is null || !Actions.Contains(job.Action))
         {
-            _error($"{RunJobFunctionName}: a message that names no known benchmark step was dropped");
-            return;
+            _jobs.Dropped(RunJobFunctionName, "benchmark");
+            return Task.CompletedTask;
         }
 
-        string name = FunctionName(job.Action);
-        try
+        string action = job.Action;
+        return _jobs.RunAsync(FunctionName(action), flavor.Title, ClaimName(flavor), token => action switch
         {
-            await using var claim = await _store.TryClaimAsync(ClaimName(flavor), cancellationToken).ConfigureAwait(false);
-            if (claim is null)
-            {
-                _info($"{name}: {flavor.Title} has a step running already, so this one was not started; ask again once it finishes");
-                return;
-            }
-
-            string done = job.Action switch
-            {
-                Download => await DownloadAsync(flavor, cancellationToken).ConfigureAwait(false),
-                Import => await ImportAsync(flavor, cancellationToken).ConfigureAwait(false),
-                _ => await StageAsync(flavor, cancellationToken).ConfigureAwait(false)
-            };
-            _info($"{name}: {done}");
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            _error($"{name}: {flavor.Title} failed: {BulkIngestCommands.RemoveSignatures(exception.Message)}");
-        }
+            Download => DownloadAsync(flavor, token),
+            Import => ImportAsync(flavor, token),
+            _ => StageAsync(flavor, token)
+        }, cancellationToken);
     }
 
     // Each file is fetched only when its source has changed since the copy kept.
