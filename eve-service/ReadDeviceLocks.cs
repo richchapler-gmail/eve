@@ -24,6 +24,10 @@ public sealed class ReadDeviceLocks(string deployExecutable, string tenantId, st
         _lastSent = now();
     }
 
+    // The locks read now, as the status job answers them to eve.
+    public static async Task<string> ReadMessageAsync(CancellationToken cancellationToken)
+        => Message(Parse(await ReadAsync(cancellationToken)));
+
     public static bool IsDue(string? lastMessage, string message, DateTimeOffset? lastSent, DateTimeOffset now)
         => lastMessage != message || lastSent is null || now - lastSent.Value >= TimeSpan.FromDays(1);
 

@@ -36,6 +36,25 @@ public sealed class HearthWork
     public const string JobField = "job";
     public const string AskedAtField = "askedAt";
     public const string AnswerField = "answer";
+    public const string WorkField = "work";
+
+    // The one machine whose key the gateway's device door trusts, named as Hearth's rebuild names it (tools/hearth/autounattend.xml).
+    public const string DeviceName = "Hearth";
+
+    // The door's path, beside the web interface's, which is the instance's prefix, since two APIs cannot share one path.
+    public static string DevicePath(string prefix) => prefix + "-device";
+
+    // The door's address as Hearth's service reaches it, worked out from the web interface's address it is already given; null when that is no
+    // single-segment https address, so a device given nothing usable never calls out.
+    public static string? DeviceRouteFromWebInterface(string? webInterface)
+    {
+        if (!Uri.TryCreate(webInterface, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            return null;
+        string prefix = uri.AbsolutePath.Trim('/');
+        if (prefix.Length == 0 || prefix.Contains('/'))
+            return null;
+        return $"{uri.GetLeftPart(UriPartial.Authority)}/{DevicePath(prefix)}";
+    }
 
     // How long a chat waits for Hearth, and how long an unanswered request stays: past that the asker has given up, so Hearth is not handed it.
     public static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(30);
@@ -89,9 +108,9 @@ public sealed class HearthWork
                 await _store.DeleteRequestAsync(id, cancellationToken).ConfigureAwait(false);
                 continue;
             }
-            return new JsonObject { ["work"] = JsonNode.Parse(request) };
+            return new JsonObject { [WorkField] = JsonNode.Parse(request) };
         }
-        return new JsonObject { ["work"] = null };
+        return new JsonObject { [WorkField] = null };
     }
 
     // Private, run by Hearth's service through the gateway's device route: its answer to one request, kept for the asker; an id eve never made is refused.

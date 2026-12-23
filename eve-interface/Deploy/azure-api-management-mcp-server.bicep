@@ -24,6 +24,7 @@ param oauthRegisterPolicy string
 param oauthAuthorizePolicy string
 param oauthCallbackPolicy string
 param oauthTokenPolicy string
+param devicePolicy string
 
 module apiRest 'azure-api-management-api-rest.bicep' = {
   name: '${namePrefix}-mcp-api-rest'
@@ -1205,3 +1206,46 @@ module apiWebInterface 'azure-api-management-api-web-interface.bicep' = {
   }
 }
 
+module apiDevice 'azure-api-management-api-device.bicep' = {
+  name: '${namePrefix}-mcp-api-device'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    displayName: shared ? '${namePrefix} Eve Device' : 'Eve Device'
+    functionAppHost: functionAppHost
+  }
+}
+
+module policyDevice 'azure-api-management-policy-device.bicep' = {
+  name: '${namePrefix}-mcp-policy-device'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    devicePolicy: devicePolicy
+  }
+  dependsOn: [
+    apiDevice
+  ]
+}
+
+module operationTakeHearthWork 'azure-api-management-operation-take-hearth-work.bicep' = {
+  name: '${namePrefix}-mcp-operation-take-hearth-work'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    policyDevice
+  ]
+}
+
+module operationCompleteHearthWork 'azure-api-management-operation-complete-hearth-work.bicep' = {
+  name: '${namePrefix}-mcp-operation-complete-hearth-work'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    operationTakeHearthWork
+  ]
+}

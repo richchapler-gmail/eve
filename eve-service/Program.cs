@@ -33,7 +33,30 @@ if (builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } deployExecu
     builder.Services.AddSingleton(new SignIn(deployExecutable, tenantId));
     builder.Services.AddSingleton<IServiceJob>(new UpdateDesktop(deployExecutable, tenantId, subscriptionId, UpdateDesktop.IsDesktopOpen));
     builder.Services.AddSingleton<IServiceJob>(new ReadDeviceLocks(deployExecutable, tenantId, subscriptionId, () => DateTimeOffset.UtcNow));
-    builder.Services.AddSingleton<IServiceJob>(new MakeDeviceKey(deployExecutable, tenantId, subscriptionId, Path.Combine(installFolder, "device-certificate.cer"), () => DateTimeOffset.UtcNow));
+    builder.Services.AddSingleton<IServiceJob>(new MakeDeviceKey(deployExecutable, tenantId, subscriptionId, Path.Combine(installFolder, MakeDeviceKey.CertificateFile), () => DateTimeOffset.UtcNow));
+    // Eve Remote: Hearth alone calls out for eve's requests, through the door beside the web interface it is given.
+    if (TakeHearthWork.IsHearth(Environment.MachineName) && maas.Data.HearthWork.DeviceRouteFromWebInterface(builder.Configuration["Eve:WebInterface"]) is { } deviceRoute)
+    {
+        string certificatePath = Path.Combine(installFolder, MakeDeviceKey.CertificateFile);
+        // One signing a few minutes rather than one a poll, since each is a call into the TPM; the token lives five.
+        (string Token, DateTimeOffset Until)? held = null;
+        string? Token(string audience)
+        {
+            var now = DateTimeOffset.UtcNow;
+            if (held is { } kept && kept.Until > now)
+                return kept.Token;
+            if (!File.Exists(certificatePath))
+                return null;
+            using var key = DeviceKey.OpenOrCreate(new System.Security.Cryptography.CngProvider(DeviceKey.PlatformProvider));
+            string made = DeviceKey.Token(key, File.ReadAllBytes(certificatePath), audience, now, Guid.NewGuid().ToString("N"));
+            held = (made, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
+            return made;
+        }
+        async Task<System.Text.Json.Nodes.JsonObject> Status(CancellationToken cancellationToken)
+            => TakeHearthWork.Status(Environment.MachineName, runningBuild, TimeSpan.FromMilliseconds(Environment.TickCount64), await ReadDeviceLocks.ReadMessageAsync(cancellationToken));
+        builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
+    }
 }
 // Last in the pass, since an update ends this copy once the new one is built.
 if (builder.Configuration["Eve:Repository"] is { Length: > 0 } followed)
