@@ -306,6 +306,14 @@ public static class WebInterface
   .score .numbers { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .score .equation { grid-column: 2 / span 3; font-size: var(--font-label); color: var(--panel-quiet); margin-bottom: var(--gap-small); user-select: text; }
   .score .equation .total { font-weight: 400; font-size: var(--font-body); color: var(--panel-ink); }
+  /* A prompt of several Prompt Chunks shows its math: a column of scores for each chunk, the sum last, the chunk a memory was packed for in bold. */
+  .chunk-math { display: grid; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
+  .chunk-math .said { grid-column: 1 / -1; color: var(--panel-ink); font-weight: 600; margin-top: var(--gap-small); }
+  .chunk-math .tpill { max-width: 420px; }
+  .chunk-math .number { text-align: right; color: var(--panel-quiet); font-variant-numeric: tabular-nums; }
+  .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
+  .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
+  .chunk-math .heading { text-align: right; color: var(--panel-quiet); }
   .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; align-items: flex-start; min-width: 0; }
   .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .timeline .lane { position: relative; height: 16px; }
@@ -852,7 +860,7 @@ public static class WebInterface
     </section>
     <section id="page-interface" class="page" hidden>
       <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
-      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span class="status" id="interfaceStatus"></span></div>
+      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="cornerSteps"><button class="std small" data-step="-1">Square</button><button class="std small" data-step="0">Soft</button><button class="std small" data-step="1">Round</button></span><span class="cassette" id="outlineSteps"><button class="std small" data-step="-1">Thin</button><button class="std small" data-step="0">Fine</button><button class="std small" data-step="1">Bold</button></span><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
@@ -2610,6 +2618,19 @@ function turnScores(scores) {
   }).join("");
 }
 
+// Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk and their sum last, so the pack's
+// ranking reads as arithmetic; a memory packed before scores were added up shows its score as its sum.
+function promptChunkMath(chunks) {
+  const count = chunks.length;
+  const headings = `<span></span>${chunks.map(chunk => `<span class="heading" title="${escapeText(chunk.text)}">S${chunk.number}</span>`).join("")}<span class="heading number sum">Sum</span>`;
+  const rows = chunks.map(chunk => `<div class="said">Prompt Chunk ${chunk.number}: ${escapeText(chunk.text)}</div>`
+    + (chunk.memories.length ? chunk.memories.map(memory => `<span class="pill pill-fit tpill kind" title="${escapeText(memory.chunk)}"><span class="words">${escapeText(memory.chunk)}</span><span class="pill kindbox">${escapeText(memory.kind)}</span></span>`
+      + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")
+      + `<span class="number sum">${escapeText(memory.sum)}</span>`).join("")
+      : `<div class="text missing" style="grid-column: 1 / -1">Nothing was packed for it</div>`)).join("");
+  return `<div class="chunk-math" style="grid-template-columns: minmax(0, 1fr) repeat(${count}, auto) auto">${headings}${rows}</div>`;
+}
+
 // The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above
 // Async and the clock between them, each step in its colour where it ran, and under each stretch the legend of its steps in the order they ran.
 function turnTimeline(timeline) {
@@ -2652,6 +2673,7 @@ function drawTurn(turn, host) {
   const packedInner = `<div class="stack" title="${escapeText(packed.why)}">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true, "instruction")).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
+    + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks) : ""}`
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
@@ -3343,7 +3365,7 @@ function openInterfaceTab(tab) {
   const today = new Date().toISOString();
   const example = (itemId, title, more) => Object.assign({ itemId: itemId, title: title, description: "An example item, never saved", status: "Open", savedAt: today }, more || {});
   const section = (title, note, inner) => `<div class="panel"><div class="panel-title">${escapeText(title)}: ${escapeText(note)}</div><div class="pill-area">${inner}</div></div>`;
-  $("interfaceStatus").textContent = "Spacing and Colours apply to every page and are kept in this browser";
+  $("interfaceStatus").textContent = "Spacing, Corners, Outline and Colours apply to every page and are kept in this browser";
   if (tab === "colour") {
     const swatch = (role, where) => `<div class="body-line"><span class="colour-swatch" style="background: var(--${role})"></span>${escapeText(role[0].toUpperCase() + role.slice(1))}: ${escapeText(where)}, ${escapeText(getComputedStyle(document.documentElement).getPropertyValue("--" + role).trim())}</div>`;
     $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Roles: each thing on a page takes one, so Dark or Light changes them together</div>`
@@ -3409,12 +3431,18 @@ function applyColours(choice) {
   return kept;
 }
 
-// Spacing, the multiple every gap, padding and table row is drawn at: Tight, Normal or Roomy, kept in this browser alone as Zoom is.
-const SPACINGS = { "-1": 0.75, "0": 1, "1": 1.25 };
-function applySpacing(step) {
-  const kept = SPACINGS[String(step)] !== undefined ? String(step) : "0";
-  document.documentElement.style.setProperty("--spacing", String(SPACINGS[kept]));
-  document.querySelectorAll("#spacingSteps button").forEach(button => button.classList.toggle("down", button.dataset.step === kept));
+// Each setting of three steps sets one value on the page's root, so every page follows it, and is kept in this browser alone as Zoom is:
+// Spacing, the multiple every gap, padding and table row is drawn at; Corners, the one radius; Outline, the one line's weight.
+const STEP_SETTINGS = {
+  spacing: { variable: "--spacing", steps: { "-1": "0.75", "0": "1", "1": "1.25" } },
+  corner: { variable: "--corner-radius", steps: { "-1": "0px", "0": "6px", "1": "12px" } },
+  outline: { variable: "--outline-weight", steps: { "-1": ".5px", "0": "1px", "1": "2px" } }
+};
+function applyStepSetting(name, step) {
+  const setting = STEP_SETTINGS[name];
+  const kept = setting.steps[String(step)] !== undefined ? String(step) : "0";
+  document.documentElement.style.setProperty(setting.variable, setting.steps[kept]);
+  document.querySelectorAll(`#${name}Steps button`).forEach(button => button.classList.toggle("down", button.dataset.step === kept));
   return kept;
 }
 
@@ -3975,8 +4003,11 @@ function keepSlider(id, apply) {
   try { apply(localStorage.getItem("eve." + id) || "0"); } catch (error) { apply("0"); }
 }
 keepSlider("magnification", applyMagnification);
-document.querySelectorAll("#spacingSteps button").forEach(button => button.onclick = () => { const step = applySpacing(button.dataset.step); try { localStorage.setItem("eve.spacing", step); } catch (error) { /* the setting lasts the visit */ } });
-try { applySpacing(localStorage.getItem("eve.spacing") || "0"); } catch (error) { applySpacing("0"); }
+// Outline was drawn at .5px before it was a setting, so a browser that never picked one keeps Thin.
+Object.entries({ spacing: "0", corner: "0", outline: "-1" }).forEach(([name, first]) => {
+  document.querySelectorAll(`#${name}Steps button`).forEach(button => button.onclick = () => { const step = applyStepSetting(name, button.dataset.step); try { localStorage.setItem("eve." + name, step); } catch (error) { /* the setting lasts the visit */ } });
+  try { applyStepSetting(name, localStorage.getItem("eve." + name) || first); } catch (error) { applyStepSetting(name, first); }
+});
 document.querySelectorAll("#colourSteps button").forEach(button => button.onclick = () => {
   const kept = applyColours(button.dataset.colours);
   try { localStorage.setItem("eve.colours", kept); } catch (error) { /* the setting lasts the visit */ }

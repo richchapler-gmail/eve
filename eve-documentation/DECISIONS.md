@@ -3626,7 +3626,8 @@ A turn's memory is its chunks: one model call per side, the person's and the ans
 Both summary jobs run on Haiku: Restate, the one-line "Asked: … Answered: …", and Summarize, which breaks each side into fact, opinion,
 preference, plan and question lines. The choice is `summaryFamilies` in deploy-manifest.json, a family per job, resolved to its newest model at
 Deploy All and written to the function app as `MAAS_RESTATE_MODEL` and `MAAS_SUMMARIZE_MODEL`, so moving a job is a one-word change in the
-repository. TurnSummary's two ids are the fallback only while a setting is unset. Each job writes its own Costs Caller, `restate` or
+repository. Re-Chunk, Distill Chunks and the queue manager run on the restate model too (`FunctionSettings.RestateModelInForce`), and the
+Silver and Gold rows they write name it. TurnSummary's two ids are the fallback only while a setting is unset. Each job writes its own Costs Caller, `restate` or
 `summarize`, with the model it ran on, so the Costs page shows what each job spends. The web Configure page's Packing tab shows each job's model.
 Summarize runs Haiku at its lowest effort, thinking left on: on ten of the owner's turns in December 2026 it filed 7 plans and 5 preferences
 where thinking off called nearly every line a fact, for about 1.7 times the cost, some $0.0005 a turn; the owner chose it. Restate, dormant,
