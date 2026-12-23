@@ -82,6 +82,71 @@ public class ConnectionAndProbeGuardTests
         Assert.Equal(1, attempts);
     }
 
+    // An HttpClient timeout is a cancellation with a TimeoutException inside; it must be retried like any slow transport, not thrown past the guard as if the caller stopped.
+    [Fact]
+    public async Task AProbeTimeoutIsRetriedAsATransportFailure()
+    {
+        int attempts = 0;
+
+        var presence = await DeployProbe.GuardAsync(() =>
+        {
+            attempts++;
+
+            if (attempts == 1)
+                throw new TaskCanceledException(
+                    "The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.",
+                    new TimeoutException("The operation was canceled."));
+
+            return Task.FromResult(DeployStepPresence.Exists("evekv"));
+        }, TimeSpan.Zero);
+
+        Assert.Equal(2, attempts);
+        Assert.Equal(DeployStepPresenceState.Exists, presence.State);
+    }
+
+    // A cancellation with no timeout inside is the caller stopping, and the guard must let it go.
+    [Fact]
+    public async Task AProbeCancelledByItsCallerIsNotRetried()
+    {
+        int attempts = 0;
+
+        await Assert.ThrowsAsync<OperationCanceledException>(() => DeployProbe.GuardAsync(() =>
+        {
+            attempts++;
+            throw new OperationCanceledException();
+        }, TimeSpan.Zero));
+
+        Assert.Equal(1, attempts);
+    }
+
+    // A Deploy All row whose ARM call waited out its timeout runs once more, so one slow answer does not fail a whole run.
+    [Theory]
+    [InlineData(true, 2, "timeout")] // An HttpClient timeout, the burst that failed four person rows at once
+    [InlineData(false, 1, "refusal")] // A refusal is an answer and is not asked again
+    public async Task ADeployRowIsRunOnceMoreOnlyAfterATransportFailure(bool transport, int expectedAttempts, string equivalenceClass)
+    {
+        int attempts = 0;
+        int retries = 0;
+        Exception first = transport
+            ? new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 30 seconds elapsing.", new TimeoutException())
+            : new InvalidOperationException("The client does not have authorization to perform action.");
+
+        try
+        {
+            await RetryDeployStep.RunAsync(() =>
+            {
+                attempts++;
+                return attempts == 1 ? Task.FromException<bool>(first) : Task.FromResult(true);
+            }, _ => retries++);
+        }
+        catch (InvalidOperationException) when (!transport)
+        {
+        }
+
+        Assert.True(expectedAttempts == attempts, equivalenceClass);
+        Assert.Equal(expectedAttempts - 1, retries);
+    }
+
     // The wrapper withholds the reason, and "see inner exception" is not a diagnosis.
     [Fact]
     public async Task TheInnerExceptionIsReportedAndNotOnlyTheWrapper()
