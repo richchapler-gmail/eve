@@ -124,7 +124,7 @@ public static class TurnTimingAnalysis
         {
             long from = Math.Max(realMs, (long)(said - start).TotalMilliseconds);
             long to = Math.Max(from, (long)(done - start).TotalMilliseconds);
-            after.Add(new TimelineStep("summarize and embed", from, to - from));
+            after.Add(new TimelineStep("chunk and embed", from, to - from));
         }
         return new TurnTimeline(start,
         [

@@ -264,7 +264,7 @@ public sealed record TranscriptExchange(
     public IReadOnlyList<EntityShown> PromptEntities { get; init; } = [];
     public IReadOnlyList<EntityShown> ResponseEntities { get; init; } = [];
 
-    // A turn this young with no summary is still being summarized; one older was never sent, or failed.
+    // A turn this young with no summary and no chunks is still being chunked; one older was never sent, or failed.
     public static readonly TimeSpan StillSummarizing = TimeSpan.FromMinutes(5);
 
     // How long summarizing took on the turns at hand, the median, so the expectation comes from what eve has been doing and not from a guess;
@@ -288,9 +288,10 @@ public sealed record TranscriptVectors(long? Prompt, long? Response, long? Promp
     public string PromptSummaryStart { get; init; } = string.Empty;
     public string ResponseSummaryStart { get; init; } = string.Empty;
 
-    // Each text's vector cell beside it, "-0.0422 | -0.0076 …" once made, so what has been vectorized and what has not reads at once.
+    // Each text's vector cell beside it, "-0.0422 | -0.0076 …" once made, so what has been vectorized and what has not reads at once;
+    // a Response gets none of its own, since recall reads it through its chunks.
     public string PromptCell => Cell(Prompt, PromptStart, Pending);
-    public string ResponseCell => Cell(Response, ResponseStart, Pending);
+    public string ResponseCell => Cell(Response, ResponseStart, TranscriptPlaceholders.NotApplicable);
     public string PromptSummaryCell => Cell(PromptSummary, PromptSummaryStart, SummaryMissing);
     public string ResponseSummaryCell => Cell(ResponseSummary, ResponseSummaryStart, SummaryMissing);
 

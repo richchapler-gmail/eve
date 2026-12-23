@@ -102,7 +102,7 @@ public static class WebInterface
      so a new page or chart takes this look without styling of its own. */
   /* Colours are four roles, Background, Surface, Foreground and Selected; Colours on Manage's Interface page picks Dark or Light, which turns
      Background, Surface and Foreground and the ink on each together, and every page draws from the roles rather than naming a colour itself. */
-  :root { --background: #0f1b2d; --surface: #1a2a42; --field: #223551; --tint: #1f3049; --chosen: #2c4468; --surface-ink: #e8eef6; --surface-quiet: #9fb3cc; --link: #8fbfff; --code-ink: #e0a060; --selected: #23446e; --button: #2f6fb3; --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35);
+  :root { --background: #0f1b2d; --surface: #1a2a42; --field: #223551; --tint: #1f3049; --chosen: #2c4468; --surface-ink: #e8eef6; --surface-quiet: #9fb3cc; --response-ink: #8fe0b0; color-scheme: dark; --link: #8fbfff; --code-ink: #e0a060; --selected: #23446e; --button: #2f6fb3; --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35);
           --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: var(--background); --raised: #162741; --line: #23344d;
           --panel: var(--surface); --accent: var(--selected); --control-line: #3d5578; --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: #2c4062; --control-ink: var(--surface-ink); --header: 56px;
           /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
@@ -121,11 +121,13 @@ public static class WebInterface
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
   :root[data-colours="light"] { --background: #eef2f7; --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
           --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35);
-          --surface: #fff; --field: #fff; --tint: #f1f3f6; --chosen: #e7ecf3; --surface-ink: #1b2738; --surface-quiet: #5b6b80; --link: #0f4c93; --code-ink: #8a4b00;
+          --surface: #fff; --field: #fff; --tint: #f1f3f6; --chosen: #e7ecf3; --surface-ink: #1b2738; --surface-quiet: #5b6b80; --response-ink: #0e6b3f; color-scheme: light; --link: #0f4c93; --code-ink: #8a4b00;
           --control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }
   /* On a light Background, Selected keeps its white words and Eve's mark is drawn dark. */
   :root[data-colours="light"] #nav a.current:not(.top) { color: #fff; } :root[data-colours="light"] #nav .nav-mark { filter: invert(1); }
   html, body { height: 100%; }
+  /* hidden always hides, whatever display a class gives, so one tab's boxes never show on another. */
+  [hidden] { display: none !important; }
   body { margin: 0; font-family: "Segoe UI", system-ui, sans-serif; background: var(--ground); color: var(--ink); overflow: hidden; }
   /* The build under eve and acting as under the name share one bottom line. */
   header { height: var(--header); box-sizing: border-box; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 var(--gap-large) var(--gap-small); border-bottom: 1px solid var(--line); }
@@ -274,7 +276,7 @@ public static class WebInterface
   .turn .value { background: var(--field); border-radius: var(--corner-radius); padding: 2px var(--gap-large) 2px var(--gap-small); display: flex; gap: var(--gap-medium); align-items: flex-start; min-width: 0; cursor: pointer; }
   .turn .value .text { flex: 1; min-width: 0; font-size: var(--font-label); line-height: 1.15; color: var(--panel-ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .turn .value .text.one { max-height: 38px; overflow-y: auto; }
-  .turn .value .text.response { color: #0e6b3f; }
+  .turn .value .text.response { color: var(--response-ink); }
   .turn .value .text.packed { color: var(--panel-quiet); }
   .turn .value .text.missing { color: var(--panel-quiet); }
   .turn .vector { font-family: Consolas, monospace; font-size: var(--font-caption); color: var(--panel-quiet); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 40%; }
@@ -285,6 +287,9 @@ public static class WebInterface
   .tpill .words { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .tpill.kind { background: var(--field); padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) 10px; }
   .pill .kindbox { background: var(--tint); color: var(--panel-quiet); }
+  /* A tier's badge keeps its tier's own colour, not the tint every other badge takes. */
+  .pill .pill.tier-Bronze { background: #f1d8c2; } .pill .pill.tier-Silver { background: #e2e5ea; } .pill .pill.tier-Gold { background: #f6e7a8; }
+  .pill .pill:is(.tier-Bronze, .tier-Silver, .tier-Gold) { color: #1b2738; }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
@@ -296,7 +301,7 @@ public static class WebInterface
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: var(--gap-medium); align-items: center; font-size: var(--font-label); line-height: 1.15; }
   .score .bar { height: 9px; background: var(--tint); border-radius: var(--corner-radius); }
-  .score .bar span { display: block; height: 100%; background: #1f4466; border-radius: var(--corner-radius); }
+  .score .bar span { display: block; height: 100%; background: var(--button); border-radius: var(--corner-radius); }
   .score .tpill { max-width: 420px; }
   .score .numbers { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .score .equation { grid-column: 2 / span 3; font-size: var(--font-label); color: var(--panel-quiet); margin-bottom: var(--gap-small); user-select: text; }
@@ -314,7 +319,7 @@ public static class WebInterface
   .turn .lanes .label { height: 16px; padding-top: 3px; box-sizing: border-box; margin-top: 0; }
   .turn .footer { display: flex; flex-wrap: wrap; gap: var(--gap-small); margin: var(--gap-small) 0 0 120px; }
   .turn .when { position: absolute; right: -5px; bottom: -5px; background: var(--field); border-radius: var(--corner-radius); }
-  .turn .when span { display: inline-block; font-size: var(--font-label); padding: 0 var(--gap-small) 1px; border-radius: var(--corner-radius); color: #3e6a93; background: rgba(62, 106, 147, 0.12); border: 1px solid rgba(62, 106, 147, 0.55); }
+  .turn .when span { display: inline-block; font-size: var(--font-label); padding: 0 var(--gap-small) 1px; border-radius: var(--corner-radius); color: var(--panel-quiet); border: 1px solid var(--panel-line); }
   .graph-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--gap-medium); background: #0b1622; border-radius: var(--corner-radius); padding: var(--gap-medium); }
   .graph-page.collapsed { grid-template-columns: minmax(0, 1fr) 40px; }
   .graph-stage { position: relative; min-height: 0; }
@@ -649,7 +654,7 @@ public static class WebInterface
     --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: var(--control-line); color: var(--panel-ink);
   }
   /* A pale box keeps the dark ink in Dark and Light alike, since its own colour does not change with them. */
-  .tier-Transcripts, .tier-Bronze, .tier-Silver, .tier-Gold, .tpill.packed-conversation, .tpill.packed-prompt, .location-pill, .exclusion-area.excluded,
+  .tier-Transcripts, .tier-Bronze, .tier-Silver, .tier-Gold, .tpill.packed-instruction, .tpill.packed-chunk, .tpill.packed-conversation, .tpill.packed-prompt, .tpill.copied, .location-pill, .exclusion-area.excluded,
   .exclusion-area.proposed, .contest-box, .callout, .instruction-card, .rules .match {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: var(--control-line); --link: #0f4c93; color: var(--panel-ink);
   }
