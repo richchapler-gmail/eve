@@ -4,15 +4,16 @@ using System.Security.Cryptography.X509Certificates;
 namespace maas.Service;
 
 // The device's TPM key made once and its public certificate sent to eve's Logs, Type service, so the gateway can be told which device to trust
-// without anyone at its screen; sent at start and once a day, as the reading is not news otherwise.
-public sealed class MakeDeviceKey(string deployExecutable, string tenantId, string subscriptionId, string certificatePath, Func<DateTimeOffset> now) : IServiceJob
+// without anyone at its screen; sent at start and once a day, as the reading is not news otherwise. Hearth names no eve-deploy, since sending
+// needs the owner's Azure sign-in, so it only makes and keeps its key and certificate, which the owner carries at the sitting.
+public sealed class MakeDeviceKey(string? deployExecutable, string? tenantId, string? subscriptionId, string certificatePath, Func<DateTimeOffset> now) : IServiceJob
 {
     private string? _lastMessage;
     private DateTimeOffset? _lastSent;
 
     public const string CertificateFile = "device-certificate.cer";
 
-    public string Name => "Make Device Key";
+    public string Name => DeviceJobs.MakeDeviceKey;
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     public async Task RunAsync(CancellationToken cancellationToken)
@@ -27,10 +28,12 @@ public sealed class MakeDeviceKey(string deployExecutable, string tenantId, stri
         {
             throw new InvalidOperationException($"No key could be made in this device's TPM: {exception.Message}");
         }
+        if (deployExecutable is not { } executable || tenantId is not { } tenant || subscriptionId is not { } subscription)
+            return;
         string message = Message(certificate);
         if (!ReadDeviceLocks.IsDue(_lastMessage, message, _lastSent, now()))
             return;
-        var finished = await RunDeploy.RunAsync(deployExecutable, tenantId, subscriptionId, ["service-info", message], cancellationToken);
+        var finished = await RunDeploy.RunAsync(executable, tenant, subscription, ["service-info", message], cancellationToken);
         if (finished.ExitCode != 0)
             throw new InvalidOperationException($"eve-deploy service-info exited {finished.ExitCode}: {DeployPersonRows.Reason(finished.Error) ?? DeployPersonRows.Reason(finished.Output)}");
         _lastMessage = message;

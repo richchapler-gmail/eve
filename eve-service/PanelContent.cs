@@ -23,9 +23,12 @@ public static class PanelContent
     private static readonly Regex ExceptionName = new(@"^(?:\w+\.)*\w+Exception(?: \([^)]*\))?: ", RegexOptions.Compiled);
     private static readonly Regex FirstSentence = new(@"^.+?[.!?](?=\s+[A-Z])", RegexOptions.Compiled | RegexOptions.Singleline);
 
-    // Whether eve is current, the build itself standing above it: "Up to date, checked 11:08 AM", "Updating: 1.2026.1222.526", or why neither is known.
+    // Whether eve is current, the build itself standing above it: "Up to date, checked 11:08 AM", "Updating: 1.2026.1222.526", a newer build not
+    // yet passed, or why neither is known.
     public static string Status(string available, DateTimeOffset? lookedAt = null)
         => available == ServiceState.NothingNewer ? "Up to date" + (lookedAt is { } at ? $", checked {Clock(at)}" : string.Empty)
+            : available.StartsWith("Build ", StringComparison.Ordinal) && available.EndsWith(ServiceState.WaitingForChecks, StringComparison.Ordinal) ? "Waiting on checks: " + available["Build ".Length..^ServiceState.WaitingForChecks.Length]
+            : available.StartsWith("Build ", StringComparison.Ordinal) && available.EndsWith(ServiceState.FailedChecks, StringComparison.Ordinal) ? "Checks failed: " + available["Build ".Length..^ServiceState.FailedChecks.Length]
             : available.StartsWith("Build ", StringComparison.Ordinal) ? "Updating: " + available["Build ".Length..].Replace(ServiceState.Installing, string.Empty, StringComparison.Ordinal)
             : available.Length > 0 ? char.ToUpperInvariant(available[0]) + available[1..] : "Not looked yet";
 

@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -46,12 +48,15 @@ public static class TakeHearthWork
             : new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob}" };
     }
 
-    // The status job: which machine, which build, how long since it started, and its locks as Read Device Locks last read them.
-    public static JsonObject Status(string machineName, string build, TimeSpan upFor, string locks) => new()
+    // The status job: which machine, which build and what update it sees, how long since it started, its locks read now, and every job whose
+    // last pass failed with why, since Hearth writes nothing to Logs itself.
+    public static JsonObject Status(string machineName, string build, TimeSpan upFor, string locks, string update = "", IEnumerable<JobResult>? lastPass = null) => new()
     {
         ["machine"] = machineName,
         ["build"] = build,
+        ["update"] = update,
         ["upFor"] = $"{(int)upFor.TotalDays}d {upFor.Hours}h {upFor.Minutes}m",
         ["locks"] = locks,
+        ["failing"] = new JsonArray((lastPass ?? Enumerable.Empty<JobResult>()).Where(job => !job.Succeeded).Select(job => (JsonNode?)JsonValue.Create($"{job.Name}: {job.Detail}")).ToArray()),
     };
 }
