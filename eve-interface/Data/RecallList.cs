@@ -165,6 +165,15 @@ public static class RecallList
         return said;
     }
 
+    // Which Prompt Chunks say one of the prompt's nouns or places themselves; one that says none names nothing to remember and recalls nothing, unless
+    // none of them names anything, when every one recalls as before. eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
+    public static IReadOnlyList<bool> NamesSomething(IReadOnlyList<string> promptChunks, IEnumerable<string> nouns)
+    {
+        var words = (nouns ?? []).Distinct(StringComparer.Ordinal).ToList();
+        var names = promptChunks.Select(chunk => words.Any(word => ChunkPrompt.Says(chunk, word))).ToList();
+        return names.Contains(true) ? names : promptChunks.Select(_ => true).ToList();
+    }
+
     // The pile as one Prompt Chunk sees it: how close that chunk came, and only the words it says.
     public static IReadOnlyList<ChunkCandidate> For(IReadOnlyList<ChunkCandidate> chunks, int index, IReadOnlySet<string> words)
         => chunks.Select(chunk => chunk with
