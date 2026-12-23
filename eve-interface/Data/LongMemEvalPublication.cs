@@ -21,7 +21,7 @@ public sealed record LongMemEvalFlavor(string Id, string Name, string FileName, 
     public string? CompanionUrl { get; init; }
 
     // One set from each benchmark that the dissertation's question sets are drawn from: the setting its studies report on, at the smallest size
-    // that tests memory rather than the context window. eve-documentation/DECISIONS.md#decision-the-base-five-are-one-set-from-each-benchmark
+    // that tests memory rather than the context window. decision-the-base-five-are-one-set-from-each-benchmark
     public bool IsBase { get; init; }
 
     public string? CompanionFileName => CompanionUrl is null ? null : CompanionUrl[(CompanionUrl.LastIndexOf('/') + 1)..];
@@ -58,7 +58,7 @@ public sealed record LongMemEvalQuestion(
 }
 
 // LongMemEval as Eve stores it: the files its page downloads, the rows an import adds to Questions and Conversations, and the reads its page makes.
-// eve-documentation/DECISIONS.md#decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
+// decision-longmemeval-is-downloaded-and-imported-at-the-top-of-questions
 public static class LongMemEvalPublication
 {
     public const string SourceRepository = "xiaowu0162/longmemeval-cleaned";
@@ -165,7 +165,7 @@ public static class LongMemEvalPublication
            [new("Flavor", ConstantValue: flavor.Id), new("Instance", Path: "$")]);
 
     // Exact, never dcount: dcount estimates, and past a few hundred ids it is off by enough to fail the check; LoCoMo's 1,540 read as 1,546.
-    // eve-documentation/DECISIONS.md#platform-dcount-is-an-estimate
+    // platform-dcount-is-an-estimate
     public static string StagedQuestionsQuery(LongMemEvalFlavor flavor)
         => $"{InstancesTable(flavor)} | summarize Count = count_distinct(tostring(Instance.question_id))";
 
@@ -274,7 +274,7 @@ public static class LongMemEvalPublication
     };
 
     // Only the questions stage_benchmark has made ready, so an evaluation asks what is staged and never stages its own:
-    // eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand
+    // decision-a-benchmark-is-staged-once-and-copied-on-demand
     private static string ReadyFilter(string flavor, bool readyOnly)
         => readyOnly ? $" | where QuestionId in ({EveTables.StagedBenchmarkTurns} | where Flavor == {KustoText.Quote(flavor)} | distinct QuestionId)" : string.Empty;
 

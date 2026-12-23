@@ -10,7 +10,7 @@ namespace maas.Tests;
 public sealed class GraphBrowserCollection { }
 
 // The Graph view's readers, its wire format and the page that draws it; an empty read, a failed read and no store
-// stay three states: eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+// stay three states: decision-a-failed-read-is-not-an-empty-result.
 [Collection(nameof(GraphBrowserCollection))]
 public sealed class GraphViewTests
 {
@@ -23,7 +23,7 @@ public sealed class GraphViewTests
 
     // ---- the four states stay four states --------------------------------------------------------
 
-    // A read that succeeded with nothing, a read that failed and no store at all are three claims with three remedies: eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+    // A read that succeeded with nothing, a read that failed and no store at all are three claims with three remedies: decision-a-failed-read-is-not-an-empty-result.
     [Fact]
     public void EachOutcomeKeepsItsOwnState()
     {
@@ -71,7 +71,7 @@ public sealed class GraphViewTests
 
     // ---- the wire format --------------------------------------------------------------------------
 
-    // Attributes cross as JSON data, never interpolated into script: eve-documentation/DECISIONS.md#decision-the-graph-view-receives-data-never-markup.
+    // Attributes cross as JSON data, never interpolated into script: decision-the-graph-view-receives-data-never-markup.
     // The serializer keeps attributes as data for the renderer to display safely.
     [Fact]
     public void AttributesAreSentAsDataSoTheHoverCardCanShowThem()
@@ -645,7 +645,7 @@ public sealed class MemoryOriginTests
 }
 
 // Guards authorship from the node read paths through to the colour on the screen.
-// See eve-documentation/DECISIONS.md#decision-authorship-is-projected-on-read.
+// See decision-authorship-is-projected-on-read.
 public sealed class GraphAuthorColourTests
 {
     // Order is the definition: a backfilled row also reads Author=user, so testing author before origin would draw an unwitnessed graph as witnessed.

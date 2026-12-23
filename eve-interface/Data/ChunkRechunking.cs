@@ -8,7 +8,7 @@ using System.Text;
 namespace maas.Data;
 
 // Silver, Re-Chunk: Haiku reads each Bronze chunk beside the turns around its own, Silver Padding, and rewrites it to stand alone, its subject named and only a
-// detail those turns hold added; a row that fails a gate is quarantined with its reason. eve-documentation/DECISIONS.md#decision-silver-is-a-bronze-chunk-made-to-stand-alone
+// detail those turns hold added; a row that fails a gate is quarantined with its reason. decision-silver-is-a-bronze-chunk-made-to-stand-alone
 public static class ChunkRechunking
 {
     public const string FunctionName = "rechunk_chunks";

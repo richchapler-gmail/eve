@@ -105,12 +105,12 @@ public static class DataFactoryPipelinePublication
     // "Whatever happened, carry on": a refused reporting write must not stop the work it reports on.
     public const string CompletedCondition = "Completed";
 
-    // A log write is the same row every time, so retrying a throttled one is safe: eve-documentation/DECISIONS.md#platform-kusto-throttles-the-log-write.
+    // A log write is the same row every time, so retrying a throttled one is safe: platform-kusto-throttles-the-log-write.
     public const int LogWriteRetryCount = 3;
     public const int LogWriteRetryIntervalSeconds = 30;
 
     // A cost read writes nothing, so repeating it is safe; Cost Management answers 429 when a shared tenant has spent its query quota, and the quota
-    // refills in minutes, so the read waits five minutes between tries. eve-documentation/DECISIONS.md#platform-cost-management-throttles-with-429
+    // refills in minutes, so the read waits five minutes between tries. platform-cost-management-throttles-with-429
     public const int CostReadRetryCount = 4;
     public const int CostReadRetryIntervalSeconds = 300;
 
@@ -118,7 +118,7 @@ public static class DataFactoryPipelinePublication
     public static string AdminKeyReadFailedExpression
         => $"@equals(activity('{ReadAdminKeyActivity}').Status, '{FailedCondition}')";
 
-    // Captures a trailing window of Azure and Anthropic cost into Kusto, each branch on its own: eve-documentation/DECISIONS.md#decision-costs-are-captured-by-the-factory-and-only-read-by-the-desktop.
+    // Captures a trailing window of Azure and Anthropic cost into Kusto, each branch on its own: decision-costs-are-captured-by-the-factory-and-only-read-by-the-desktop.
     // A branch that would append only part of its window fails by name instead, because a partial capture would read as the whole of that day.
     public static string BuildCostsContent(DataFactoryCostsSettings costs)
     {
@@ -157,7 +157,7 @@ public static class DataFactoryPipelinePublication
                     + $"One page holds {CostCaptureCommands.AnthropicBucketsPerPage} days; run the pipeline again with windowDays at most {CostCaptureCommands.AnthropicBucketsPerPage}, or in slices with windowEndDaysAgo.",
                     AnthropicCostsMorePagesError));
 
-            // The admin key is optional, so an unread key ends the branch in a no-op and the run succeeds: eve-documentation/DECISIONS.md#decision-the-admin-key-is-read-by-the-pipeline-at-run-time.
+            // The admin key is optional, so an unread key ends the branch in a no-op and the run succeeds: decision-the-admin-key-is-read-by-the-pipeline-at-run-time.
             // Only leaves decide a run and a skipped leaf is judged by its parent, so this hangs on the last activity's Skipped edge rather than on the key read's Failed edge.
             WriteIfCondition(writer, CheckAdminKeyReadActivity, CheckAnthropicCostsActivity, AdminKeyReadFailedExpression,
                 inner => WriteSetVariable(inner, SkipAnthropicCostsActivity, AnthropicCostsSkippedVariable,
@@ -203,7 +203,7 @@ public static class DataFactoryPipelinePublication
     public const string DataFactoryApiVersion = "2018-06-01";
 
     // Two calls: the token from Key Vault as the factory's identity, its output kept secure, then GitHub's workflow_dispatch with it, its
-    // input kept secure; GitHub answers 204 and runs the workflow itself. eve-documentation/DECISIONS.md#decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
+    // input kept secure; GitHub answers 204 and runs the workflow itself. decision-scheduled-work-is-staged-in-the-database-and-the-model-runs-once
     public static string BuildDeployContent(DataFactoryDeploySettings deploy)
     {
         ArgumentNullException.ThrowIfNull(deploy);
@@ -262,7 +262,7 @@ public static class DataFactoryPipelinePublication
 
     // The one nightly schedule's pipeline: each job's own pipeline run to completion behind its own queue item, the costs and the redo side by
     // side since neither reads what the other writes, then the validation once both have finished, whatever they did, so a deploy never lands
-    // mid-batch; the redo is left out while it is paused. eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
+    // mid-batch; the redo is left out while it is paused. decision-one-nightly-trigger-runs-every-nightly-job
     public static string BuildNightlyContent(DataFactoryNightlySettings nightly)
     {
         ArgumentNullException.ThrowIfNull(nightly);
@@ -283,7 +283,7 @@ public static class DataFactoryPipelinePublication
     }
 
     // One job behind its scheduled-jobs item: the item read, the job's pipeline run only while it is Open, then the run saved back onto the item,
-    // failed or not. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
+    // failed or not. decision-a-data-factory-job-runs-while-its-queue-item-is-open
     private static void WriteQueueGatedJob(Utf8JsonWriter writer, string job, string pipeline, string read, string check, string record, string[] after,
         DataFactoryReferences references)
     {
@@ -300,7 +300,7 @@ public static class DataFactoryPipelinePublication
     }
 
     // True unless the item names a status other than Open; no item, or a read that failed, runs the job as before, so a queue that cannot be
-    // read never stops the night. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
+    // read never stops the night. decision-a-data-factory-job-runs-while-its-queue-item-is-open
     public static string OpenExpression(string readActivity)
         => $"@equals(coalesce(activity('{readActivity}').output?.firstRow?.Status, '{ScheduledJobItems.OpenStatus}'), '{ScheduledJobItems.OpenStatus}')";
 
@@ -361,7 +361,7 @@ public static class DataFactoryPipelinePublication
 
     // One call to prepare_conversation as the factory's identity, which starts the cluster when it is stopped and answers at once when it runs;
     // a Dev cluster stops itself when idle and Azure withdraws its host name, so every tool fails until something starts it.
-    // eve-documentation/DECISIONS.md#decision-data-factory-keeps-data-explorer-awake
+    // decision-data-factory-keeps-data-explorer-awake
     public static string BuildWakeContent(DataFactoryWakeSettings wake)
     {
         ArgumentNullException.ThrowIfNull(wake);
@@ -370,7 +370,7 @@ public static class DataFactoryPipelinePublication
     }
 
     // One call to redo_outdated_turns as the factory's identity, with the most turns a night may redo.
-    // eve-documentation/DECISIONS.md#decision-an-old-turn-is-redone-not-edited
+    // decision-an-old-turn-is-redone-not-edited
     public static string BuildRedoContent(DataFactoryRedoSettings redo)
     {
         ArgumentNullException.ThrowIfNull(redo);
@@ -418,7 +418,7 @@ public static class DataFactoryPipelinePublication
                 }, ErrorsRetryIntervalSeconds);
 
             // Beside the triage: each schedule's first run that failed this quarter hour is rerun once from where it failed.
-            // eve-documentation/DECISIONS.md#decision-the-errors-pipeline-reruns-a-scheduled-run-once
+            // decision-the-errors-pipeline-reruns-a-scheduled-run-once
             WriteManagedIdentityPost(writer, ReadFailedRunsActivity, null, SucceededCondition, queryRunsUrl, errors.ManagementResource, errors.HttpRequestTimeout,
                 errors.References.ActivityTimeout, 0, new JsonObject
                 {
@@ -544,7 +544,7 @@ public static class DataFactoryPipelinePublication
     }
 
     // A trial as a job: evaluate-start-trial until it is ready, then evaluate-run-step does one step per call and says how long to wait before the next; the loop ends when it says done.
-    // eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
+    // decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
     public static string BuildTrialContent(DataFactoryTrialSettings trial)
     {
         ArgumentNullException.ThrowIfNull(trial);

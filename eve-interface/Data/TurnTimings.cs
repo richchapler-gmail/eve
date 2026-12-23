@@ -11,7 +11,7 @@ namespace maas.Data;
 public sealed record TimingSpan(string Stage, string Step, long StartMs, long Ms);
 
 // Every stage a turn passes through, timed on one clock that starts when the prompt is complete, the same on both channels.
-// eve-documentation/DECISIONS.md#decision-every-turn-records-its-timings
+// decision-every-turn-records-its-timings
 public sealed class TurnTimings
 {
     public const string Analyze = "Analyze";

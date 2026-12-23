@@ -18,7 +18,7 @@ using ThreadModes = maas.Providers.ThreadModes;
 namespace maas.Functions;
 
 // The fnGenerate call: Anthropic's Messages API called directly with an API key, one request, no retry and no context assembly beyond the thread the caller sends.
-// The one door every model call goes through: eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
+// The one door every model call goes through: decision-fngenerate-is-the-one-model-door-and-never-retries.
 public static partial class GenerateModelCall
 {
     public const string AnthropicBaseUri = "https://api.anthropic.com";
@@ -47,7 +47,7 @@ public static partial class GenerateModelCall
     });
 
     // The tag Instruction asks for when Eve cannot answer; fnGenerate takes it off and says answered false, so no reader sees it and recall leaves
-    // the turn out. eve-documentation/DECISIONS.md#decision-a-turn-eve-could-not-answer-is-not-recalled
+    // the turn out. decision-a-turn-eve-could-not-answer-is-not-recalled
     public const string NoAnswerTag = "[no answer]";
 
     // The answer without a closing tag, and whether there was none.
@@ -177,7 +177,7 @@ public static partial class GenerateModelCall
     }
 
     // No system parameter; the thread's earlier turns, when sent, go first as user and assistant messages, then this turn's one user message.
-    // A Threaded call asks for automatic caching, so the next turn reads this one's messages at the cache-read rate: eve-documentation/DECISIONS.md#decision-a-threaded-call-is-cached-and-an-unthreaded-one-is-not
+    // A Threaded call asks for automatic caching, so the next turn reads this one's messages at the cache-read rate: decision-a-threaded-call-is-cached-and-an-unthreaded-one-is-not
     public static JsonObject BuildPayload(
         string text, string? model, int maxTokens = DefaultMaxTokens, IReadOnlyList<ConversationTurn>? thread = null, string? instruction = "",
         bool threaded = false)
@@ -198,7 +198,7 @@ public static partial class GenerateModelCall
         return payload;
     }
 
-    // Each earlier user message is rebuilt with BuildInput, so the model sees the bytes that turn was sent with: eve-documentation/DECISIONS.md#decision-a-threaded-turn-resends-each-earlier-turn-as-it-was-sent
+    // Each earlier user message is rebuilt with BuildInput, so the model sees the bytes that turn was sent with: decision-a-threaded-turn-resends-each-earlier-turn-as-it-was-sent
     // A turn with no prompt or no answer is left out, because the Messages API refuses empty content.
     public static JsonArray BuildMessages(string text, IReadOnlyList<ConversationTurn>? thread, string? instruction = "")
     {
@@ -239,7 +239,7 @@ public static partial class GenerateModelCall
         return text.ToString();
     }
 
-    // inputTokens is everything sent, and the cache numbers are a breakdown of it: eve-documentation/DECISIONS.md#decision-token-counts-split-input-and-output-with-cache-inside-input.
+    // inputTokens is everything sent, and the cache numbers are a breakdown of it: decision-token-counts-split-input-and-output-with-cache-inside-input.
     public static JsonObject NormalizeUsage(JsonNode? root)
     {
         if ((root as JsonObject)?["usage"] is not JsonObject usage)

@@ -77,7 +77,7 @@ public sealed class DeployPermanentResourceGroup : IDeployStep
                 log.Detail("First run against this subscription: the group does not exist yet and is being created. Every later run finds it and changes nothing.");
 
             // Made from its Bicep file at the subscription when missing; one that exists is read, never rewritten, so an identity that holds roles only
-            // inside it can run this row. A group in another region is reported, not a divergence: eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.
+            // inside it can run this row. A group in another region is reported, not a divergence: decision-permanent-resources-are-reported-never-replaced.
             if (!existed)
             {
                 using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);

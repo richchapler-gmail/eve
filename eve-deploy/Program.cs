@@ -25,7 +25,7 @@ catch (Exception exception) when (Environment.GetEnvironmentVariable("GITHUB_ACT
 static async Task<int> RunAsync(string[] args)
 {
     // all runs Deploy All headless against the instance GitHub deploys; web-interface writes the page's policy for the workflow to put to the gateway.
-    // Both run the same code the desktop's Deploy All runs. eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+    // Both run the same code the desktop's Deploy All runs. decision-github-deploys-a-second-instance-beside-the-desktops
     if (args is ["all", string runFolder])
         return await DeployAll.RunAsync(runFolder == "none" ? null : runFolder);
     // person runs only the rows a person must run, signed in as the owner on his device; eve-service runs it there.
@@ -58,7 +58,7 @@ static async Task<int> RunAsync(string[] args)
         return await DeployAll.CheckNamesAsync();
     if (args is ["health"])
         return await DeployAll.CheckHealthAsync();
-    // load-decisions copies DECISIONS.md into the Decisions table and proves it there, until the file is retired.
+    // load-decisions copied DECISIONS.md into the Decisions table; the file is retired, and the command waits on the owner's word to go.
     if (args is ["load-decisions", string decisionsPath])
         return await LoadDecisions.RunAsync(decisionsPath);
     if (args is ["copy-data", string fromPrefix])

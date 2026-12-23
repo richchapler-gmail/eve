@@ -1,5 +1,5 @@
 # Every push built and tested on Windows as test.ps1 does, so a change that does not compile is found before the owner's Update.
-# eve-documentation/DECISIONS.md#decision-every-push-is-built-and-tested-on-github
+# decision-every-push-is-built-and-tested-on-github
 name: build and test
 
 # On push, not on pull request, since a pull request's checks are its head commit's and running on both billed every push twice at the Windows runner's
@@ -81,7 +81,7 @@ jobs:
           EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
         run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- test-report TestResults
       # A workflow_dispatch run's check has no pull request, and main's ruleset held such a branch as "expected" though it passed, so the run's
-      # own verdict is posted as the status build-and-test: eve-documentation/DECISIONS.md#platform-a-dispatched-check-does-not-satisfy-a-required-check
+      # own verdict is posted as the status build-and-test: platform-a-dispatched-check-does-not-satisfy-a-required-check
       - name: post the verdict to the pull request's gate
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !cancelled()
         shell: pwsh

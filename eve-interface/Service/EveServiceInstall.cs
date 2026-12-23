@@ -13,7 +13,7 @@ namespace maas.Service;
 
 // eve-service on this device, put in place by the desktop as an update is: published from the clone with eve-deploy beside it, started at the
 // owner's sign-in as his own account, since its job signs in through his Azure CLI, and published again whenever the running build moves.
-// eve-documentation/DECISIONS.md#platform-a-packaged-app-cannot-install-into-appdata-or-register-an-any-user-logon-task
+// platform-a-packaged-app-cannot-install-into-appdata-or-register-an-any-user-logon-task
 public static partial class EveServiceInstall
 {
     public const string TaskName = "eve";

@@ -5,7 +5,7 @@ using System.Windows.Forms;
 namespace maas.Service;
 
 // The panel the tray icon opens, laid out as OneDrive's: eve and her build, whether it is current, tabs for What's New and Errors, and Open,
-// Settings and Quit. It hides when focus leaves it. eve-documentation/DECISIONS.md#decision-the-tray-opens-a-panel-laid-out-as-onedrives
+// Settings and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class TrayPanel : Form
 {
     public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit);

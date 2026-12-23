@@ -95,7 +95,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public const string ForwardedTokenHeader = "Ocp-Apim-Subscription-Key";
 
     // A tool call with one argument rides in the same header, after this marker, since the gateway sends that argument's bare value as the body.
-    // eve-documentation/DECISIONS.md#platform-a-lone-tool-argument-reaches-the-api-as-its-bare-value
+    // platform-a-lone-tool-argument-reaches-the-api-as-its-bare-value
     public const string ArgumentsMarker = " eve-arguments:";
 
     public static readonly string ForwardedHeaderExpression = $$"""
@@ -133,11 +133,11 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     private const string PageTemplateResource = "eve.Deploy.azure-api-management-operation-web-interface-page.json";
 
     // What the gateway last took from the whole template, kept on the gateway so a run from anywhere can read it.
-    // eve-documentation/DECISIONS.md#decision-the-gateway-is-republished-only-when-what-it-serves-changed
+    // decision-the-gateway-is-republished-only-when-what-it-serves-changed
     public static string PublishedName(DeployContext context) => $"{context.PermanentPrefix}-mcp-published";
 
     // The template, every policy it is given and the Azure values it was given, the web interface's page not among them; equal means the tools
-    // would not change. eve-documentation/DECISIONS.md#decision-the-gateway-is-republished-only-when-what-it-serves-changed
+    // would not change. decision-the-gateway-is-republished-only-when-what-it-serves-changed
     public string Published(DeployContext context, string functionAppHost, string clientId, string usersGroupId)
         => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(
             PublishesTools(context) + "\n" + functionAppHost + "\n" + clientId + "\n" + usersGroupId)))[..32].ToLowerInvariant();
@@ -211,7 +211,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     };
 
     // A tool's name is unique across one gateway, so an instance sharing another's leads its tools with its prefix; one with its own keeps the function's name.
-    // eve-documentation/DECISIONS.md#platform-api-management-refuses-two-mcp-tools-of-one-name
+    // platform-api-management-refuses-two-mcp-tools-of-one-name
     public static string ToolNamePrefix(DeployContext context) => context.SharesParents ? context.PermanentPrefix + "_" : "";
 
     // Checks the token the MCP server forwarded, names its person to the function app and calls as the gateway; a call with no valid token, such as one straight to /functions, is refused here.

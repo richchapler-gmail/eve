@@ -16,7 +16,7 @@ public sealed record TranscriptSource(
     double Score);
 
 // Renders recalled turns as the block injected into the transcript arm's prompt, without an evaluator summary.
-// See eve-documentation/DECISIONS.md#decision-the-comparison-arms-score-per-turn-and-share-scaffolding.
+// See decision-the-comparison-arms-score-per-turn-and-share-scaffolding.
 public static class TranscriptContextBlock
 {
     // The same budget the graph block uses. Two arms rationed differently would differ in how much

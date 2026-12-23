@@ -21,7 +21,7 @@ public sealed record TurnRecord
     public string TurnId { get; init; } = string.Empty;
 
     // The turn before this one in its conversation, empty for the first, so recall reaches the pair before by its id.
-    // eve-documentation/DECISIONS.md#decision-a-turn-records-the-turn-before-it
+    // decision-a-turn-records-the-turn-before-it
     public string PreviousTurnId { get; init; } = string.Empty;
 
     public string Channel { get; init; } = string.Empty;
@@ -85,7 +85,7 @@ public sealed record TurnRecord
 
     public string StopReason { get; init; } = string.Empty;
 
-    // False when Eve said she could not answer, so recall leaves the turn out; eve-documentation/DECISIONS.md#decision-a-turn-eve-could-not-answer-is-not-recalled
+    // False when Eve said she could not answer, so recall leaves the turn out; decision-a-turn-eve-could-not-answer-is-not-recalled
     public bool Answered { get; init; } = true;
 
     public string ConfigRow { get; init; } = string.Empty;
@@ -98,11 +98,11 @@ public sealed record TurnRecord
     public JsonNode? Timings { get; init; }
 
     // Which trial, case and step made this turn, said by the test persona; null on a turn no test made.
-    // eve-documentation/DECISIONS.md#decision-memory-records-which-test-and-user-made-it
+    // decision-memory-records-which-test-and-user-made-it
     public TrialOrigin? Test { get; init; }
 
     // Threaded or Unthreaded, and how many earlier turns went with the prompt; the thread itself is the rows sharing ConversationId.
-    // eve-documentation/DECISIONS.md#decision-a-threads-turns-share-one-conversation-id
+    // decision-a-threads-turns-share-one-conversation-id
     public string Thread { get; init; } = string.Empty;
 
     public long ThreadTurns { get; init; }

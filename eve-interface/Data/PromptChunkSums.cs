@@ -14,7 +14,7 @@ public sealed record PromptChunkMemory(int Place, string Kind, string Chunk, IRe
 public sealed record PromptChunkShown(int Number, string Text, IReadOnlyList<PromptChunkMemory> Memories);
 
 // A Packed Prompt of several Prompt Chunks read back for the Transcripts page: each chunk, the memories recalled for it and every one's score for
-// each chunk with its sum, so the page shows the math the pack was ranked by. eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
+// each chunk with its sum, so the page shows the math the pack was ranked by. decision-each-prompt-chunk-is-recalled-for
 public static class PromptChunkSums
 {
     private static readonly Regex ChunkLine = new(@"^Prompt Chunk (?<number>\d+): (?<text>.*)$", RegexOptions.Compiled);

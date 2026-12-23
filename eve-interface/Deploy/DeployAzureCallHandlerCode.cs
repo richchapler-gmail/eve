@@ -122,7 +122,7 @@ public sealed class DeployAzureCallHandlerCode : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(_credentialFactory(context.TenantId), PublishClientTimeout, cancellationToken);
 
             // Ask what is already deployed before building anything, of the source rather than the package, which is not reproducible.
-            // The linked eve-interface sources are hashed too, since the functions compile them; Flex discards the deployment message: eve-documentation/DECISIONS.md#decision-one-source-fingerprint-decides-whether-a-step-rebuilds.
+            // The linked eve-interface sources are hashed too, since the functions compile them; Flex discards the deployment message: decision-one-source-fingerprint-decides-whether-a-step-rebuilds.
             string fingerprint = SourceFingerprint.ShortOfProject(projectFile, SourceFingerprint.BuildOutputDirectories);
 
             log.Detail($"The call handler source, with the {SourceFingerprint.LinkedCompileFiles(projectFile).Count:N0} eve-interface file(s) it links, hashes to {fingerprint}.");
@@ -582,7 +582,7 @@ public sealed class DeployAzureCallHandlerCode : IDeployStep
     // ---- the deployed function --------------------------------------------------------------------
 
     // What ARM said about the function, kept apart: a refused read is not an absent function, and only absent is worth waiting on.
-    // See eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+    // See decision-a-failed-read-is-not-an-empty-result.
     private enum FunctionRead
     {
         Present,

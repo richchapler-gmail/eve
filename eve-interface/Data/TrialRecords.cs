@@ -5,7 +5,7 @@ using System.Linq;
 namespace maas.Data;
 
 // One row of Trials: a trial's state at one moment, append-only, so a trial is the latest row for its TrialId.
-// The fingerprint columns say which Eve the trial played against: eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
+// The fingerprint columns say which Eve the trial played against: decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
 public sealed record TrialRow
 {
     public string TrialId { get; init; } = string.Empty;
@@ -145,7 +145,7 @@ public static class TrialStepStatuses
     public static bool IsDone(string? status) => status is Succeeded or Skipped;
 }
 
-// The automated persona a test's turns are said by: each trial is its own user, so a trial recalls only what it planted: eve-documentation/DECISIONS.md#decision-memory-records-which-test-and-user-made-it
+// The automated persona a test's turns are said by: each trial is its own user, so a trial recalls only what it planted: decision-memory-records-which-test-and-user-made-it
 public static class AutomatedPersona
 {
     public static string UserIdFor(string trialId) => trialId;
@@ -227,7 +227,7 @@ public static class RunOrders
 }
 
 // Which trial a queued or resumed trial must wait for: up to MostAtOnce play side by side, the earliest run's first.
-// eve-documentation/DECISIONS.md#decision-trials-play-side-by-side-up-to-a-limit
+// decision-trials-play-side-by-side-up-to-a-limit
 public static class TrialQueue
 {
     // Six keeps model calls and the Dev cluster's writes under what they take.

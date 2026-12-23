@@ -65,7 +65,7 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
 
     // Waits for this process to end, swaps the published folders in, records what is installed and starts the new copy itself. A move that fails,
     // or one that lands inside a folder it could not clear, records nothing and leaves a reason, so the next pass reports it and builds again.
-    // See eve-documentation/DECISIONS.md#platform-a-scheduled-task-ignores-a-run-asked-for-by-its-own-child
+    // See platform-a-scheduled-task-ignores-a-run-asked-for-by-its-own-child
     public static string SwapScript(string folder, int processId, string commit, string build, string fromBuild) => $"""
         @echo off
         :wait

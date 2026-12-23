@@ -4,11 +4,11 @@ using System.Text;
 
 namespace maas.Data;
 
-// Kusto literals, written here and nowhere else: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
+// Kusto literals, written here and nowhere else: decision-data-explorer-names-and-escaping-are-declared-once.
 public static class KustoText
 {
     // The one string literal, double-quoted with a backslash before a quote, a backslash or a control character, never a doubled quote,
-    // which joins 'I''m' into "Im": eve-documentation/DECISIONS.md#incident-a-doubled-quote-drops-the-apostrophe
+    // which joins 'I''m' into "Im": incident-a-doubled-quote-drops-the-apostrophe
     public static string Quote(string? value)
     {
         if (value == null)

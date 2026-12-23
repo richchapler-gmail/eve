@@ -6,7 +6,7 @@ using System.Linq;
 namespace maas.Data;
 
 // What one model's tokens cost, per million tokens, from the date that price took effect, so a call is priced at the rate in force when it ran.
-// Four rates because cache reads and writes are priced in opposite directions: eve-documentation/DECISIONS.md#decision-token-counts-split-input-and-output-with-cache-inside-input.
+// Four rates because cache reads and writes are priced in opposite directions: decision-token-counts-split-input-and-output-with-cache-inside-input.
 public sealed record CostRate(
     string Model,
     DateTimeOffset EffectiveFrom,

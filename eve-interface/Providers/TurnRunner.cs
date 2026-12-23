@@ -105,8 +105,8 @@ public static class TurnRunner
         return outcome with { ConfigurationOutcome = configurationOutcome };
     }
 
-    // personPrompt and enrichedPrompt stay two arguments, eve-documentation/DECISIONS.md#decision-the-persons-words-and-the-packed-prompt-stay-two-values;
-    // thread is the earlier turns, empty when Unthreaded, eve-documentation/DECISIONS.md#decision-threaded-means-eve-sends-the-earlier-turns-on-every-vendor.
+    // personPrompt and enrichedPrompt stay two arguments, decision-the-persons-words-and-the-packed-prompt-stay-two-values;
+    // thread is the earlier turns, empty when Unthreaded, decision-threaded-means-eve-sends-the-earlier-turns-on-every-vendor.
     public static async Task<Completion> RunAsync(
         GenerateClient processor,
         string personPrompt,
@@ -305,7 +305,7 @@ public static class TurnRunner
     }
 
     // Every column is written, the retired Refine, Judge, Repack and Learn as "":
-    // eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append.
+    // decision-schema-changes-may-only-append.
     // baselineModel is the default family's exact id at the time of the turn, which Baseline records; Thinking is "" for the model's default.
     internal static TurnConfigurationCapture BuildConfigurationRecord(
         string submitModel,

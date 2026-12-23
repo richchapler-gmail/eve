@@ -8,7 +8,7 @@ namespace maas.Functions;
 
 // judge_response: receives the question, the expected answer, the response and the judge model; makes the judge's one model call through fnGenerate,
 // so its Costs row is written like any other's, under the Caller "judge", and returns the scores, each reason and the cost.
-// eve-documentation/DECISIONS.md#decision-the-response-judge-grades-each-benchmark-answer-once
+// decision-the-response-judge-grades-each-benchmark-answer-once
 // The judge's reply read into scores: null scores with the problem when the reply was refused or could not be read.
 public sealed record JudgeScore(JudgeReply Reply, JudgmentScores? Scores, string Problem)
 {
@@ -49,7 +49,7 @@ public sealed class JudgeResponse
     }
 
     // The note on why a run's passes differ, on the run's Judge model, through the same one call as a judgment; it writes no score.
-    // eve-documentation/DECISIONS.md#decision-a-run-is-a-row-of-its-own-beside-its-evaluation
+    // decision-a-run-is-a-row-of-its-own-beside-its-evaluation
     public Task<JudgeReply> NoteAsync(string prompt, string model, string runId, CancellationToken cancellationToken)
         => AskAsync(prompt, RunNote.Instruction, RunNote.MaxTokens, RunNote.Caller, "note", model, runId, cancellationToken);
 

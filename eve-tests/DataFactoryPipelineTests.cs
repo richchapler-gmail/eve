@@ -1112,7 +1112,7 @@ public sealed class ProvingRunGuardTests
     }
 
     // NO GENERATED QUERY BINDS A KQL KEYWORD, because Kusto reports it as "The incomplete fragment is
-    // unexpected" without naming the word: eve-documentation/DECISIONS.md#platform-kusto-keywords-cannot-be-let-names.
+    // unexpected" without naming the word: platform-kusto-keywords-cannot-be-let-names.
     [Fact]
     public void NoGeneratedQueryBindsAKustoKeyword()
     {

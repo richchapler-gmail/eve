@@ -14,12 +14,12 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The factory the cost capture and the trial pipeline run in, with its own identity and the Azure Data Explorer linked service and dataset its pipelines read and write through.
-// Its own row, with the pipelines after the code and the roles they call with: eve-documentation/DECISIONS.md#decision-the-data-factory-pipelines-come-after-the-code-and-the-roles-they-call-with.
+// Its own row, with the pipelines after the code and the roles they call with: decision-the-data-factory-pipelines-come-after-the-code-and-the-roles-they-call-with.
 public sealed class DeployAzureDataFactory : IDeployStep
 {
     public const string StepId = "azure-data-factory";
 
-    // Each resource its own Bicep file: eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+    // Each resource its own Bicep file: decision-infrastructure-is-bicep-one-file-per-resource
     public const string FactoryTemplate = "eve.Deploy.azure-data-factory.json";
     public const string LinkedServiceTemplate = "eve.Deploy.azure-data-factory-linked-service.json";
     public const string DatasetTemplate = "eve.Deploy.azure-data-factory-dataset.json";

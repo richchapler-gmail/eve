@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace maas.Functions;
 
 // run_turn's HTTP entry point, on the invoke pattern and the Functions.Invoke check every other item uses.
-// eve-documentation/DECISIONS.md#decision-run-turn-is-the-shared-turn
+// decision-run-turn-is-the-shared-turn
 public sealed class TurnFunctions
 {
     private const string RoutePrefix = "turn/functions/";

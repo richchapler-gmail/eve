@@ -124,7 +124,7 @@ public static class TrialRequests
     }
 
     // Every trial one Play asks for, queued together so they play side by side: one run, each pass a replicate holding every trial, numbered by
-    // RunNumber. eve-documentation/DECISIONS.md#decision-a-run-plays-its-trials-in-passes
+    // RunNumber. decision-a-run-plays-its-trials-in-passes
     public static IReadOnlyList<TrialRow> EveryTrial(TrialRow first, Func<string> newTrialId, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(first);

@@ -9,4 +9,4 @@ Chat clients ignore hooks; there the tool description's instruction to call enri
 - `hooks/hooks.json`: the hook, a direct MCP tool call over the server's own connection and sign-in, given 60 seconds for a cold start
 
 send_event is still called by the model, since the hook that runs after an answer is not given the prompt it answered.
-See `eve-documentation/DECISIONS.md#decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp`.
+See `decision-the-packed-prompt-is-guaranteed-by-a-hook-over-mcp`.

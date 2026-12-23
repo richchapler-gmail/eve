@@ -6,7 +6,7 @@ namespace maas.Data;
 
 // The steps a trial plays, four or five per question built from a benchmark evaluation's question ids.
 // Built rather than saved, so the evaluation stays the benchmark's ids and a trial still decides every step from its snapshot alone:
-// eve-documentation/DECISIONS.md#decision-longmemeval-is-played-as-its-studies-play-it
+// decision-longmemeval-is-played-as-its-studies-play-it
 public static class PlayedSteps
 {
     public static IReadOnlyList<EvaluationStep> Of(Evaluation? evaluation)

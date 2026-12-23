@@ -15,7 +15,7 @@
   </PropertyGroup>
 
 
-  <!-- Play's call to the parked start_evaluation, kept out of the build with it: eve-documentation/DECISIONS.md#incident-durable-functions-took-the-function-app-down -->
+  <!-- Play's call to the parked start_evaluation, kept out of the build with it: incident-durable-functions-took-the-function-app-down -->
   <ItemGroup>
     <Compile Remove="Data\EvaluationStart.cs" />
     <None Include="Data\EvaluationStart.cs" />

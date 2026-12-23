@@ -32,7 +32,7 @@ public sealed record DeployStepServices(
 public sealed record DeployCatalogEntry(DeployManifestStep Declared, IReadOnlyList<IDeployStep> Steps);
 
 // Which class does each row's work, declared once so every eve-deploy run, on GitHub or the owner's device, builds the same steps.
-// eve-documentation/DECISIONS.md#decision-the-deploy-manifest-declares-every-row
+// decision-the-deploy-manifest-declares-every-row
 public static class DeployStepCatalog
 {
     public static IReadOnlyList<DeployCatalogEntry> Build(DeployStepServices services)

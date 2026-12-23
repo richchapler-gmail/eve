@@ -16,7 +16,7 @@ public sealed record Evaluation
     [JsonPropertyOrder(4)] public EvaluationCategory Category { get; init; }
     [JsonPropertyOrder(5)] public string Model { get; init; } = string.Empty;
     // Absent from versions saved since build 1.2026.1021.1901: Run plays every trial. Older versions keep theirs and Run ignores it.
-    // eve-documentation/DECISIONS.md#decision-an-evaluation-records-its-trials
+    // decision-an-evaluation-records-its-trials
     [JsonPropertyOrder(6)] public MemoryParameter? MemoryType { get; init; }
     // How many passes one run plays, each pass every trial once; the run's score per memory averages them. Stored as Runs so saved versions still read.
     [JsonPropertyOrder(7)] public int Runs { get; init; } = 1;
@@ -32,12 +32,12 @@ public sealed record Evaluation
     [JsonPropertyOrder(10)] public string? Source { get; init; }
     [JsonPropertyOrder(11)] public DateTimeOffset SavedAt { get; init; }
     [JsonPropertyOrder(12)] public string SavedBy { get; init; } = string.Empty;
-    // "Threaded" or absent, which is Unthreaded; every trial plays the evaluation the same way: eve-documentation/DECISIONS.md#decision-a-test-case-says-whether-its-turns-are-threaded
+    // "Threaded" or absent, which is Unthreaded; every trial plays the evaluation the same way: decision-a-test-case-says-whether-its-turns-are-threaded
     [JsonPropertyOrder(14)] public string? Thread { get; init; }
-    // Present when the questions come from a published benchmark rather than from the steps: eve-documentation/DECISIONS.md#decision-evaluations-are-data-made-in-the-app
+    // Present when the questions come from a published benchmark rather than from the steps: decision-evaluations-are-data-made-in-the-app
     [JsonPropertyOrder(15)] public EvaluationBenchmark? Benchmark { get; init; }
     // The trials the evaluation is played with, in TrialRequests.MemoryParameters' order; absent from versions saved before it was asked, which play every trial.
-    // eve-documentation/DECISIONS.md#decision-an-evaluation-records-its-trials
+    // decision-an-evaluation-records-its-trials
     [JsonPropertyOrder(16)] public IReadOnlyList<MemoryParameter>? Trials { get; init; }
     // Set on the version that deletes it: the evaluation leaves the Trials page, and its runs and scores stay for Scores.
     [JsonPropertyOrder(17)] public DateTimeOffset? DeletedAt { get; init; }
@@ -49,7 +49,7 @@ public sealed record Evaluation
     [JsonPropertyOrder(20)] public int? RecallPackedTurns { get; init; }
     [JsonPropertyOrder(21)] public double? RecallEveWeight { get; init; }
     [JsonPropertyOrder(22)] public int? RecallTurnsBefore { get; init; }
-    // Present when the questions are written by hand and asked of the runner's own memory: eve-documentation/DECISIONS.md#decision-a-personal-evaluation-asks-your-own-memory
+    // Present when the questions are written by hand and asked of the runner's own memory: decision-a-personal-evaluation-asks-your-own-memory
     [JsonPropertyOrder(23)] public PersonalQuestions? Personal { get; init; }
     [JsonIgnore] public RecallOverrides Recall => new(RecallSimilarity, RecallPackedTurns, RecallEveWeight, RecallTurnsBefore);
 
@@ -71,7 +71,7 @@ public sealed record EvaluationBenchmark
     [JsonPropertyOrder(5)] public int? QuestionSet { get; init; }
     [JsonPropertyOrder(6)] public string? QuestionSetVersion { get; init; }
     // Seconds a trial waits after its history is recorded and before it asks, the same for every question; absent or 0 is no wait. Saved with the
-    // evaluation, so each run's snapshot names it. eve-documentation/DECISIONS.md#decision-a-benchmark-question-pauses-before-it-is-asked
+    // evaluation, so each run's snapshot names it. decision-a-benchmark-question-pauses-before-it-is-asked
     [JsonPropertyOrder(7)] public int? PauseSeconds { get; init; }
     // Whether its contested questions are drawn and played too; absent is no, so every evaluation saved before it leaves them out as it did.
     [JsonPropertyOrder(8)] public bool? IncludeContested { get; init; }
@@ -133,7 +133,7 @@ public enum EvaluationCategory
 }
 
 // The memory parameters an evaluation is run under, as stored: none (Ephemeral) and Eve's own, persistent, with transcript recall part of Persistent.
-// A trial stored as vendor names no trial, since there is no vendor trial: eve-documentation/DECISIONS.md#decision-there-is-no-vendor-arm-until-vendor-memory-can-be-shown
+// A trial stored as vendor names no trial, since there is no vendor trial: decision-there-is-no-vendor-arm-until-vendor-memory-can-be-shown
 public enum MemoryParameter
 {
     None,
@@ -148,10 +148,10 @@ public enum EvaluationStepKind
     Wait,
     WaitUntilRecorded,
 
-    // Writes a benchmark question's history into memory as the benchmark gives it, with no model call: eve-documentation/DECISIONS.md#decision-longmemeval-is-played-as-its-studies-play-it
+    // Writes a benchmark question's history into memory as the benchmark gives it, with no model call: decision-longmemeval-is-played-as-its-studies-play-it
     LoadHistory,
 
-    // Grades the question step before it against its expected answer, one model call, after the answer is in: eve-documentation/DECISIONS.md#decision-the-response-judge-grades-each-benchmark-answer-once
+    // Grades the question step before it against its expected answer, one model call, after the answer is in: decision-the-response-judge-grades-each-benchmark-answer-once
     Judge
 }
 

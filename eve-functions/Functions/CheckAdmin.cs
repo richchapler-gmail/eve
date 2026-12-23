@@ -2,7 +2,7 @@ namespace maas.Functions;
 
 // Who may load a lexicon: an admin asking through the gateway, which says so in Eve-Admin after reading its own list, or eve herself,
 // a managed identity that names no one. A person signed in to the desktop is refused, since loading is eve's work and not the console's.
-// eve-documentation/DECISIONS.md#decision-only-an-admin-or-eve-loads-a-lexicon
+// decision-only-an-admin-or-eve-loads-a-lexicon
 public static class CheckAdmin
 {
     public static CallerCheckResult Run(CallerCheckResult caller, string? forwardedUser, string? forwardedChannel, string? forwardedAdmin)

@@ -68,7 +68,7 @@ public static class PromptPacker
     public const string Version = "v13";
 }
 
-// TurnConfigurationCapture carries every TurnConfigurations column by name, the retired seats as "": eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append.
+// TurnConfigurationCapture carries every TurnConfigurations column by name, the retired seats as "": decision-schema-changes-may-only-append.
 public sealed record TurnConfigurationCapture(
     DateTimeOffset Timestamp,
     string TurnId,

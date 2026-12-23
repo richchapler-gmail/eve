@@ -208,7 +208,7 @@ public sealed class AnalyzeQueryTests
     }
 
     // A role added to AnalyzeRole that feeds neither the query nor the pack fails here.
-    // eve-documentation/DECISIONS.md#decision-an-analyze-row-is-a-search-or-a-line
+    // decision-an-analyze-row-is-a-search-or-a-line
     [Fact]
     public void Every_entry_feeds_the_query_or_the_pack()
     {

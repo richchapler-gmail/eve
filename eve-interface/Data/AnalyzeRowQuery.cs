@@ -105,7 +105,7 @@ public static class AnalyzeRowQuery
     public const string VersionMarker = "{version}";
 
     // The whole query as it runs, so pasting it into Data Explorer returns what the screen shows; entries are joined
-    // from HeuristicEntries, never typed here. eve-documentation/DECISIONS.md#decision-the-substance-query-scores-phrases-first-through-leftouter-joins
+    // from HeuristicEntries, never typed here. decision-the-substance-query-scores-phrases-first-through-leftouter-joins
     public const string SubstanceQuery = """
 let heuristic = "substance";
 let version = {version};

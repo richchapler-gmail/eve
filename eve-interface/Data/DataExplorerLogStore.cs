@@ -14,7 +14,7 @@ using maas.Diagnostics;
 
 namespace maas.Data;
 
-// Read path for the one Logs table, filterable by Type: eve-documentation/DECISIONS.md#decision-logs-is-one-table-typed-by-a-row-value.
+// Read path for the one Logs table, filterable by Type: decision-logs-is-one-table-typed-by-a-row-value.
 // Writes go through the records Event Hub; this only queries.
 public sealed class DataExplorerLogStore
 {

@@ -6,7 +6,7 @@ using System.Linq;
 namespace maas.Data;
 
 // An evaluation made from LongMemEval questions drawn at random, from one set and optionally one type: it names them by the benchmark's ids and carries no steps,
-// because the questions and their histories are the benchmark's. eve-documentation/DECISIONS.md#decision-evaluations-are-data-made-in-the-app
+// because the questions and their histories are the benchmark's. decision-evaluations-are-data-made-in-the-app
 public static class LongMemEvalEvaluation
 {
     // What New draws unless told otherwise: one question, so a first look costs one answer and one judgment.

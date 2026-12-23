@@ -11,7 +11,7 @@ namespace maas.Test;
 public sealed record GovernanceFinding(string Category, string Where, string What);
 
 // One category's verdict for a Run: clean, or its findings, each a row of Logs, so what eve holds herself to beyond working code is checked every
-// time. eve-documentation/DECISIONS.md#decision-every-run-audits-governance-beside-the-tests
+// time. decision-every-run-audits-governance-beside-the-tests
 public sealed record GovernanceResult(string Category, int FilesRead, IReadOnlyList<GovernanceFinding> Findings)
 {
     private const int FindingsNamed = 10;

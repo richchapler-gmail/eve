@@ -35,7 +35,7 @@ public sealed class TranscribeFunctions
 
     // embed_turn, on its own consumer group of the records hub: each turn send_event put there, embedded and sent on as its Transcripts row.
     // Its name starts with a letter, not the two underscores of a private function, because Azure Functions refuses any other.
-    // eve-documentation/DECISIONS.md#decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
+    // decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
     [Function(EmbedTurnFunctionName)]
     public async Task EmbedTurnAsync(
         [EventHubTrigger("%" + maas.Data.SendEvent.RecordsHubSetting + "%", Connection = maas.Data.SendEvent.EmbedTurnConnection, ConsumerGroup = maas.Data.SendEvent.EmbedTurnConsumerGroup, IsBatched = true)] string[] records,
@@ -49,7 +49,7 @@ public sealed class TranscribeFunctions
     public const string EmbedTurnFunctionName = "embed_turn";
 
     // embed_entity_vectors, which a live turn runs after its send and a trial when a question's history has landed, on a route so the Test page and
-    // a backfill call the same function. eve-documentation/DECISIONS.md#decision-every-embedding-is-made-in-the-function-app
+    // a backfill call the same function. decision-every-embedding-is-made-in-the-function-app
     [Function(EmbedEntityVectors.FunctionName)]
     public Task<IActionResult> EmbedEntityVectorsAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + EmbedEntityVectors.FunctionName + "/invoke")] HttpRequest request,

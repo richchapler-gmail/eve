@@ -500,7 +500,7 @@ public class DeploySurfaceTests
         Assert.Equal("atlasasp", renamed.CallHandlerPlanName);
     }
 
-    // The storage account name is unique across Azure, so it is adopted, not composed: eve-documentation/DECISIONS.md#decision-the-storage-account-is-created-under-the-declared-name.
+    // The storage account name is unique across Azure, so it is adopted, not composed: decision-the-storage-account-is-created-under-the-declared-name.
     [Fact]
     public void TheStorageAccountNameIsDeclaredRatherThanComposed()
     {

@@ -18,7 +18,7 @@ public static class KustoRequest
     private static readonly HttpClient SharedClient = new();
 
     // A store's v2 read on the desktop: one client for every store, the cached credential, the runtime retry policy.
-    // The function app passes its own KustoQuery instead, so its process keeps one client: eve-documentation/DECISIONS.md#decision-the-function-app-reads-data-explorer-through-one-client
+    // The function app passes its own KustoQuery instead, so its process keeps one client: decision-the-function-app-reads-data-explorer-through-one-client
     public static KustoQuery Query(string queryUri, string database, TokenCredential credential)
     {
         var endpoint = new Uri(queryUri.TrimEnd('/') + "/v2/rest/query");

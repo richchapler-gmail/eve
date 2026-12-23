@@ -5,7 +5,7 @@ namespace maas.Data;
 
 // The common Type every benchmark's question is given beside its own category, so a question set can draw by Type across benchmarks. The five are
 // LongMemEval's five memory abilities, the field's most cited list.
-// eve-documentation/DECISIONS.md#decision-every-benchmark-shares-one-questions-table-and-one-conversations-table
+// decision-every-benchmark-shares-one-questions-table-and-one-conversations-table
 public static class BenchmarkTypes
 {
     public const string InformationExtraction = "information extraction";

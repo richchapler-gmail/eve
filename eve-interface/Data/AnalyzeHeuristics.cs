@@ -6,7 +6,7 @@ using System.Linq;
 namespace maas.Data;
 
 // Which stage runs a heuristic: one table holds every stage's, and the Stage column keeps them apart.
-// The table's Learn rows are left unread: eve-documentation/DECISIONS.md#decision-learn-is-buried-until-it-comes-back-with-a-purpose
+// The table's Learn rows are left unread: decision-learn-is-buried-until-it-comes-back-with-a-purpose
 public static class HeuristicStages
 {
     public const string Analyze = "Analyze";
@@ -108,7 +108,7 @@ public static class HeuristicEdit
     // The one sentence a save refuses on: a version with no reason is a change nobody can account for later.
     public const string ReasonRequired = "A reason is needed before this can be saved.";
 
-    // Column order is the table's, because `.set-or-append` matches positionally: eve-documentation/DECISIONS.md#platform-set-or-append-matches-columns-by-position.
+    // Column order is the table's, because `.set-or-append` matches positionally: platform-set-or-append-matches-columns-by-position.
     // Entries first, because entries with no version row are read by nothing; Words is null because the entries are rows.
 	public static IReadOnlyList<string> AppendCommands(
 		AnalyzeHeuristic live,

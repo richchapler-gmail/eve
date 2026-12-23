@@ -13,7 +13,7 @@ public sealed record ExcludedWord(string Word, bool Excluded, string By, string 
 public sealed record ProposedExclusion(string Word, string Because);
 
 // The stop list: words that never become a node or an edge, whatever the lexicons say, found as they come and kept apart from the
-// lexicons so a reload never touches them. eve-documentation/DECISIONS.md#decision-excluded-words-are-a-stop-list-found-as-they-come
+// lexicons so a reload never touches them. decision-excluded-words-are-a-stop-list-found-as-they-come
 public static class ExcludedWordsTable
 {
     public const string GetFunctionName = "get_excluded_words";

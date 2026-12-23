@@ -6,7 +6,7 @@ using maas.Deploy;
 namespace maas.Tests;
 
 // Guards the permanent-resource pattern; an unconvergeable difference must beat a convergeable one.
-// See eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.
+// See decision-permanent-resources-are-reported-never-replaced.
 public sealed class PermanentResourceTests
 {
     private const string Region = "westus3";

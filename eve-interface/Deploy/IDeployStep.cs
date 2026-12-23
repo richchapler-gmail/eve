@@ -48,7 +48,7 @@ public interface IDeployStep
     string ResourceType => "";
 
     // Exactly what this step publishes, as text, so its lineage is that text rather than the whole source it is written in; null follows the source.
-    // eve-documentation/DECISIONS.md#decision-a-deploy-step-runs-only-when-its-lineage-changed
+    // decision-a-deploy-step-runs-only-when-its-lineage-changed
     string? Publishes(DeployContext context) => null;
 
     // The class that does the work, whose own source file is part of its lineage; a wrapper answers its inner step's.
@@ -86,7 +86,7 @@ public interface IDeployStep
     Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken);
 }
 
-// See eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses.
+// See decision-a-probe-reports-what-it-saw-and-never-guesses.
 public enum DeployStepPresenceState
 {
     // Read live and matched declared intent, or no settings were declared so existence is the whole check.
@@ -135,7 +135,7 @@ public sealed record DeployStepPresence(DeployStepPresenceState State, string De
     public static DeployStepPresence NotProven(string reason) => new(DeployStepPresenceState.NotProven, reason);
 
 
-    // eve-documentation/DECISIONS.md#decision-a-row-waiting-on-configure-reads-configuration-pending
+    // decision-a-row-waiting-on-configure-reads-configuration-pending
     public static DeployStepPresence AwaitingConfiguration(string reason) => new(DeployStepPresenceState.ConfigurationPending, reason);
 
     // A refusal, in any of the shapes Azure states one, kept in one place because the shapes vary by service.

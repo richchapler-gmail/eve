@@ -14,8 +14,8 @@ using TranscribeOutcome = maas.Providers.TranscribeOutcome;
 namespace maas.Functions;
 
 // evaluate-run-step: reads one trial's rows, has the piece for the step DecideNextEvaluationStep names do it, writes its rows, and says when to call again.
-// The pieces are their own classes and write no trial rows: eve-documentation/DECISIONS.md#decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
-// One step per call, because an evaluation spans real time and no single HTTP call may: eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
+// The pieces are their own classes and write no trial rows: decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
+// One step per call, because an evaluation spans real time and no single HTTP call may: decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
 public sealed class TrialEntryPoints
 {
     // The longest a pipeline's Wait is asked for at once; a longer wait is several slices, each re-checked against the clock.
@@ -197,7 +197,7 @@ public sealed class TrialEntryPoints
     }
 
     // evaluate-start-trial: reads the trial and its evaluation, waits its turn in the queue and stamps the build; answers ready, or done, or the minutes to wait.
-    // The pipeline calls it until ready before its advance loop: eve-documentation/DECISIONS.md#decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
+    // The pipeline calls it until ready before its advance loop: decision-a-test-run-is-a-data-factory-job-advancing-one-step-at-a-time
     public async Task<JsonObject> StartTrialAsync(JsonObject body, CancellationToken cancellationToken)
     {
         var started = await StartAsync(TrialIdOf(body), cancellationToken);
@@ -267,7 +267,7 @@ public sealed class TrialEntryPoints
 
     // The run's last trial to finish writes the run's finished row, with the note on why its passes differ when it has more than one.
     // The trial is already finished, so a run row that cannot be written leaves the run read from its trials, as runs before the table are.
-    // eve-documentation/DECISIONS.md#decision-a-run-is-a-row-of-its-own-beside-its-evaluation
+    // decision-a-run-is-a-row-of-its-own-beside-its-evaluation
     private async Task FinishRunIfLastAsync(TrialRow finished, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (finished.RunId.Length == 0 || _store.ReadRunTrialsAsync is not { } readRun || _store.AppendRunAsync is not { } appendRun)
@@ -524,7 +524,7 @@ public sealed class TrialEntryPoints
     }
 
     // A personal question asked as the person who started the trial, of that person's own memory, now, and not remembered.
-    // eve-documentation/DECISIONS.md#decision-a-personal-evaluation-asks-your-own-memory
+    // decision-a-personal-evaluation-asks-your-own-memory
     private async Task<TrialStepRow> PersonalQuestionAsync(
         TrialRow trial, Evaluation evaluation, EvaluationStep step, TrialStepRow started, DateTimeOffset now, CancellationToken cancellationToken)
     {

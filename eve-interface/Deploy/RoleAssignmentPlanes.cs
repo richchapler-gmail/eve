@@ -174,7 +174,7 @@ public static class RoleAssignmentPlanes
         return reads;
     }
 
-    // `.add`, never `.set`: eve-documentation/DECISIONS.md#platform-kusto-grants-use-add-never-set.
+    // `.add`, never `.set`: platform-kusto-grants-use-add-never-set.
     private static async Task<IReadOnlyList<string>> ApplyKustoAsync(
         TokenCredential credential,
         DeployContext context,

@@ -98,7 +98,7 @@ public static class QuestionWords
     public static string IsNounKql => $"{TagsInclude(NounParts)} and {NoGrammarKql} and Leans in (\"\", \"NOUN\") and strlen(Word) >= {ShortestWord}";
 
     // A name is a kind of noun: a capitalized word no lexicon knows and the stop list does not hold, such as Blu or XOXO.
-    // eve-documentation/DECISIONS.md#decision-a-name-is-a-capitalized-word-no-lexicon-knows
+    // decision-a-name-is-a-capitalized-word-no-lexicon-knows
     public const int ShortestName = 2;
     public static string IsNameKql => $"TaggedBy == \"none\" and Capitalized and strlen(Word) >= {ShortestName}";
 

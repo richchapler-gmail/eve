@@ -3,7 +3,7 @@
 namespace maas.Tests;
 
 // Guards dependency behavior by building the same deploy-step rows the Deploy page draws.
-// See eve-documentation/DECISIONS.md#decision-the-deploy-tree-is-the-execution-plan.
+// See decision-the-deploy-tree-is-the-execution-plan.
 public sealed class DeployTreeEdgeTests
 {
     // Ticking a child shows its parents as partly ticked without running them, so selecting one row never deploys its parents.

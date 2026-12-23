@@ -14,7 +14,7 @@ using maas.Data;
 namespace maas.Tests;
 
 // Guards which Kusto responses are tried again; both directions fail quietly, as an empty result that reads as an empty corpus.
-// See eve-documentation/DECISIONS.md#platform-kusto-clients-clone-rows-and-retry-only-transient-statuses.
+// See platform-kusto-clients-clone-rows-and-retry-only-transient-statuses.
 public sealed class KustoRetryTests
 {
     // ---- what is retried ---------------------------------------------------------------------------
@@ -230,7 +230,7 @@ public sealed class KustoRetryTests
     }
 }
 
-// Rows read from a Kusto response must outlive the document they were parsed from: eve-documentation/DECISIONS.md#platform-json-elements-do-not-outlive-their-document.
+// Rows read from a Kusto response must outlive the document they were parsed from: platform-json-elements-do-not-outlive-their-document.
 // KustoTable is the one reader every store goes through, so the rule is held there.
 public sealed class KustoTableLifetimeTests
 {
@@ -433,7 +433,7 @@ public sealed class KustoTableLifetimeTests
     }
 }
 
-// Guards the escaping every read path builds its `| where` predicates from: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
+// Guards the escaping every read path builds its `| where` predicates from: decision-data-explorer-names-and-escaping-are-declared-once.
 public sealed class KustoTextTests
 {
     // ---- the one literal ---------------------------------------------------------------------------

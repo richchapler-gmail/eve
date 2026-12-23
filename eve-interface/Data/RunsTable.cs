@@ -26,7 +26,7 @@ public sealed record RunRow
 }
 
 // The Runs table: a run's queued row written at Play, its finished row written by evaluate-run-step when its last trial ends.
-// eve-documentation/DECISIONS.md#decision-a-run-is-a-row-of-its-own-beside-its-evaluation
+// decision-a-run-is-a-row-of-its-own-beside-its-evaluation
 public static class RunsTable
 {
     private const string Columns =

@@ -10,7 +10,7 @@ namespace maas.Functions;
 
 // read_logs, Eve MCP's tool for what eve wrote to Logs: the same query the Logs page runs, every value through LogQuery's quoting and never spliced in. It
 // answers whoever Eve MCP admits, Eve Users, the owner's accounts alone today:
-// eve-documentation/DECISIONS.md#decision-read-logs-reads-what-the-logs-page-reads
+// decision-read-logs-reads-what-the-logs-page-reads
 public sealed class ReadLogs
 {
     public const int DefaultMinutes = 60;

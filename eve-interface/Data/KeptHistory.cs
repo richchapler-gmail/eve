@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace maas.Data;
 
 // A benchmark conversation's history embedded once, as a kept user of its own, and copied by Data Explorer into each trial's user, so no run embeds
-// it again and no trial recalls another's question. eve-documentation/DECISIONS.md#decision-a-benchmark-history-is-embedded-once-and-copied
+// it again and no trial recalls another's question. decision-a-benchmark-history-is-embedded-once-and-copied
 public static class KeptHistory
 {
     // A kept user's id starts with this, so no trial's purge, which goes by the trial's own prefix, reaches it.

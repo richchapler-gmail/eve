@@ -21,7 +21,7 @@ public sealed record EntityVectorRecord(string Entity, IReadOnlyList<double> Emb
 
 // TranscriptEntities: each turn's nouns and places as it said them, a row each; EntityVectors: each distinct text's vector once, so "England" said
 // in forty turns is embedded once rather than copied with every turn.
-// eve-documentation/DECISIONS.md#decision-a-turns-entities-are-embedded-as-said
+// decision-a-turns-entities-are-embedded-as-said
 public static class TranscriptEntities
 {
     public const string Table = EveTables.TranscriptEntities;

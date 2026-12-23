@@ -12,7 +12,7 @@ namespace maas.Data;
 public sealed record DevilsAdvocateVerdict(string Label, string Verdict, string Because, string Turns);
 
 // The devil's advocate: one call, on the question Worst Response picked and its haystack alone; information for the owner, never a contest by
-// itself. eve-documentation/DECISIONS.md#decision-the-devils-advocate-judges-the-worst-responses-question
+// itself. decision-the-devils-advocate-judges-the-worst-responses-question
 public static class DevilsAdvocate
 {
     public const string Caller = "devils-advocate";

@@ -10,7 +10,7 @@ namespace maas.Data;
 public sealed record MemoryAgentBenchRow(string Context, IReadOnlyList<string> Questions, IReadOnlyList<IReadOnlyList<string>> Answers, string Source);
 
 // MemoryAgentBench's rows rewritten as LongMemEval instances, each chunk a session a minute after the last, so a later fact is later in time.
-// eve-documentation/DECISIONS.md#decision-memoryagentbench-is-fed-in-chunks-of-about-4000-tokens
+// decision-memoryagentbench-is-fed-in-chunks-of-about-4000-tokens
 public static class MemoryAgentBenchConversion
 {
     public const string Benchmark = "MemoryAgentBench";

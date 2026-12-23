@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace maas.Data;
 
 // Kept away from the transport so a test can check the query text and the rows without a network; Data Explorer
-// owns the reading itself: eve-documentation/DECISIONS.md#decision-dissection-is-pure-kql.
+// owns the reading itself: decision-dissection-is-pure-kql.
 public static class AnalyzeQuery
 {
     // The question names the desktop asks for by name; the rest are read and carried but never singled
@@ -105,7 +105,7 @@ public static class AnalyzeQuery
 }
 
 // How, Matched and the runnable Query travel with the Finding so a reading can be argued with, not only believed.
-// Unread is set only on a row that did not run: eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+// Unread is set only on a row that did not run: decision-a-failed-read-is-not-an-empty-result.
 public sealed record AnalyzeFinding(
     string Question,
     string Finding,

@@ -24,7 +24,7 @@ public sealed record LexiconDefinition(string Key, string Name, string License, 
 }
 
 // Every lexicon eve can load, by key; a new lexicon is one more entry and its converter, and the three tools need nothing else.
-// eve-documentation/DECISIONS.md#decision-a-lexicon-is-loaded-by-its-definition-alone
+// decision-a-lexicon-is-loaded-by-its-definition-alone
 public static class LexiconDefinitions
 {
     // The MCP tools and the functions behind them, one name each.

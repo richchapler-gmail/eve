@@ -12,7 +12,7 @@ using Azure.Core;
 namespace maas.Deploy;
 
 // One secret copied from another vault as the person, value, content type and expiry alike, so an instance that replaces another takes its keys
-// without anyone pasting one. eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+// without anyone pasting one. decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
 public static class KeyVaultSecretCopy
 {
     private const string VaultScope = "https://vault.azure.net/.default";

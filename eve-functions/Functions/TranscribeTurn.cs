@@ -76,7 +76,7 @@ public static class TranscribeTurn
                 completed[proper] = Text(completed, lower);
 
         // How sure the answer was, 0 to 100, as the chat said it; 0 is "I don't know", so the turn is not recalled as an answer.
-        // eve-documentation/DECISIONS.md#decision-every-answer-carries-its-confidence
+        // decision-every-answer-carries-its-confidence
         if (completed["Confidence"] is null && completed["confidence"] is { } said)
             completed["Confidence"] = said.DeepClone();
         if (Confidence(completed) is 0 && completed["Answered"] is null)
@@ -202,10 +202,10 @@ public static class TranscribeTurn
             ["PackerVersion"] = Text(turn, "PackerVersion"),
             ["Payload"] = payload,
             // Columns of their own, captured once as the row is written, so recall filters and follows them without parsing Payload.
-            // eve-documentation/DECISIONS.md#decision-a-turn-records-the-turn-before-it
+            // decision-a-turn-records-the-turn-before-it
             ["UserId"] = Text(turn, "UserId"),
             ["PreviousTurnId"] = Text(turn, "PreviousTurnId"),
-            // eve-documentation/DECISIONS.md#decision-a-turn-eve-could-not-answer-is-not-recalled
+            // decision-a-turn-eve-could-not-answer-is-not-recalled
             ["Answered"] = turn["Answered"] is null || Flag(turn, "Answered"),
             [RecordKindField] = TranscriptKind,
         };

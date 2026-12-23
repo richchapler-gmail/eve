@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 namespace maas.Data;
 
 // BEAM's conversations, gathered by Download from one scale's chat.json and probing_questions.json, rewritten as LongMemEval instances.
-// eve-documentation/DECISIONS.md#decision-beam-is-read-from-its-repository-at-a-fixed-commit
+// decision-beam-is-read-from-its-repository-at-a-fixed-commit
 public static class BEAMConversion
 {
     public const string Benchmark = "BEAM";

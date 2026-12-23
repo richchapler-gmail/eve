@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace maas;
 
 // No model is compiled in: a seat names a family in deploy-manifest.json's models, and the baseline is the catalog's default family's newest model.
-// See eve-documentation/DECISIONS.md#decision-the-model-catalog-declares-the-choices-and-their-prices.
+// See decision-the-model-catalog-declares-the-choices-and-their-prices.
 public static class AnsweringModels
 {
     // Whether a model call ran on the baseline or on something chosen instead, in the same two words the

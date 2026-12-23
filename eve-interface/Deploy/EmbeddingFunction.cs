@@ -4,7 +4,7 @@ using System;
 namespace maas.Deploy;
 
 // The embedding model's routes: DirectEndpoint for embed_text in the function app, which makes every vector, and fnEmbed's, the cluster's own,
-// which nothing calls now. eve-documentation/DECISIONS.md#decision-every-embedding-is-made-in-the-function-app
+// which nothing calls now. decision-every-embedding-is-made-in-the-function-app
 public static class EmbeddingFunction
 {
     public const string Name = "fnEmbed";

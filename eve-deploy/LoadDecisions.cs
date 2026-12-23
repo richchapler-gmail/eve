@@ -4,8 +4,8 @@ using maas.Diagnostics;
 
 namespace maas.DeployFromGitHub;
 
-// DECISIONS.md copied into the Decisions table and proven there, section for section and word for word, so the file can be retired once the table holds
-// it; run on main whenever the file changes until then. Written straight to the table, as set_decision writes, since the proof reads it back at once.
+// DECISIONS.md copied into the Decisions table and proven there, section for section and word for word; the file is retired, so this runs only on
+// demand against an old checkout. Written straight to the table, as set_decision writes, since the proof reads it back at once.
 public static class LoadDecisions
 {
     // Kept small, since every section is a whole body of text and one command holds them all.

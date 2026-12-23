@@ -8,14 +8,14 @@ using global::Azure.Identity;
 namespace maas.Azure;
 
 // The person's one browser sign-in on this device, its record in %LOCALAPPDATA%\eve and its tokens in the "eve-foundry" cache, read by the desktop
-// and by eve-deploy for the service: eve-documentation/DECISIONS.md#decision-the-desktop-writes-its-sign-in-where-the-service-reads-it.
+// and by eve-deploy for the service: decision-the-desktop-writes-its-sign-in-where-the-service-reads-it.
 public static class PersonSignIn
 {
     public const string TokenCacheName = "eve-foundry";
     private static readonly string[] ManagementScopes = ["https://management.azure.com/.default"];
 
     // Through the browser alone, as the Azure CLI public client the application registration pre-authorizes:
-    // eve-documentation/DECISIONS.md#decision-callers-sign-in-as-themselves, #platform-the-windows-account-broker-cannot-always-add-an-account.
+    // decision-callers-sign-in-as-themselves, #platform-the-windows-account-broker-cannot-always-add-an-account.
     public static InteractiveBrowserCredentialOptions Options(string tenantId, AuthenticationRecord? record, bool disableAutomaticAuthentication) => new()
     {
         TenantId = tenantId.Trim(),

@@ -1,5 +1,5 @@
 # The desktop's instance's Data Explorer tables copied into the instance GitHub deploys, on demand only, since a copy is run at a cutover and not on every merge.
-# eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+# decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
 name: copy into eve
 
 on:

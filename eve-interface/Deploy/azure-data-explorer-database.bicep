@@ -1,4 +1,4 @@
-// Eve's database on the cluster, deployed after azure-data-explorer.bicep by the same row; ten years kept, a month hot: eve-documentation/DECISIONS.md#decision-memory-is-kept-ten-years.
+// Eve's database on the cluster, deployed after azure-data-explorer.bicep by the same row; ten years kept, a month hot: decision-memory-is-kept-ten-years.
 metadata description = 'Eve\'s Data Explorer database; every table and function in it is a row of its own.'
 
 param clusterName string

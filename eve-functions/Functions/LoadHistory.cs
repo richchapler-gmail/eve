@@ -21,7 +21,7 @@ public sealed record HistoryLoaded(int Loaded, int Total, int Sessions, string U
 
 // load_history: receives the trial, the question read for it and how far an earlier call got; writes the next slice of its LongMemEval sessions
 // into Transcripts as the question's own user at the benchmark's dates, and returns where it got to. Ephemeral loads nothing, because it reads no memory.
-// eve-documentation/DECISIONS.md#decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
+// decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
 public sealed class LoadHistory
 {
     // How many exchanges one call loads; a longer history is loaded over several calls, each picking up where the last stopped.

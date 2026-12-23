@@ -15,7 +15,7 @@ public sealed record LexiconJob(string Action, string Lexicon, string? Requested
 
 // Private, run by an MCP tool: download_lexicon, stage_lexicon and import_lexicon each send a job to the lexicon-jobs hub and answer at once,
 // since a download can outlast any call; run_lexicon_job does the step and writes how it went to Logs under import.
-// eve-documentation/DECISIONS.md#decision-a-lexicon-step-runs-from-its-own-event-hub
+// decision-a-lexicon-step-runs-from-its-own-event-hub
 public sealed class LoadLexicon
 {
     public const string DownloadFunctionName = LexiconDefinitions.DownloadFunctionName;
@@ -111,7 +111,7 @@ public sealed class LoadLexicon
     }
 
     // A file is fetched only when its source has changed since the copy kept, and the rows are made again only when a file was fetched.
-    // eve-documentation/DECISIONS.md#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes
+    // decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes
     public async Task<string> DownloadAsync(LexiconDefinition definition, CancellationToken cancellationToken)
     {
         int fetched = 0;

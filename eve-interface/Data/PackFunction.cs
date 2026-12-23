@@ -3,7 +3,7 @@
 namespace maas.Data;
 
 // What recall ranks with: the settings' lets, the names its rows carry, and fnPack's name, kept only so Deploy can drop the KQL function
-// RankTurns replaced. eve-documentation/DECISIONS.md#decision-enrich-calls-fnpack
+// RankTurns replaced. decision-enrich-calls-fnpack
 public static class PackFunction
 {
     public const string Name = "fnPack";

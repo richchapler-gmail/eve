@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace maas.Data;
 
-// Whether a model call may reason before it answers, and what each model takes to stop it: eve-documentation/DECISIONS.md#platform-each-model-turns-thinking-off-its-own-way.
+// Whether a model call may reason before it answers, and what each model takes to stop it: platform-each-model-turns-thinking-off-its-own-way.
 // In Data so Configure and fnGenerate read one set of names.
 public static class ModelThinking
 {

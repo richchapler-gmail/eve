@@ -6,7 +6,7 @@ using maas.Test;
 namespace maas.DeployFromGitHub;
 
 // GitHub's test run on main, written to Logs as the desktop's Run wrote it, so the web's Logs shows every merge's verdict, each failure and the
-// governance audits under Type test without the desktop: eve-documentation/DECISIONS.md#decision-every-run-audits-governance-beside-the-tests
+// governance audits under Type test without the desktop: decision-every-run-audits-governance-beside-the-tests
 public static class TestReport
 {
     public static async Task<int> RunAsync(string resultsFolder)

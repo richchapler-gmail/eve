@@ -16,7 +16,7 @@ public sealed record EvaluationBox(string Level, string Heading, string Detail, 
 }
 
 // An evaluation as the nesting the dissertation names: Evaluation, Trials, Questions, Sessions, Conversations, Turns.
-// eve-documentation/DECISIONS.md#decision-evaluation-is-benchmark-evaluation-trial-parameters-prompt-response-judgment-answer
+// decision-evaluation-is-benchmark-evaluation-trial-parameters-prompt-response-judgment-answer
 public static class EvaluationStructure
 {
     // How the session that asks a benchmark's question ends its line, so the page can set the wait before it.

@@ -10,7 +10,7 @@ namespace maas.Data;
 // One journal entry: a thought, an observation or an intention of eve's, its topics, and the queue items it gave rise to or concerns.
 public sealed record JournalEntry(string EntryId, DateTimeOffset WrittenAt, string Kind, string Text, IReadOnlyList<string> Topics, IReadOnlyList<string> ItemIds, string Corrects);
 
-// write_journal_entry's and read_journal's writing and reading of Journal. eve-documentation/DECISIONS.md#decision-eve-keeps-a-journal-of-her-own
+// write_journal_entry's and read_journal's writing and reading of Journal. decision-eve-keeps-a-journal-of-her-own
 public static class JournalTable
 {
     public const string WriteFunctionName = "write_journal_entry";

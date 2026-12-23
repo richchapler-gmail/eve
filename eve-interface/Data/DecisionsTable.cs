@@ -11,7 +11,7 @@ public sealed record Decision(string DecisionId, DateTimeOffset SavedAt, string 
     string ReopensIf, string Status, string ReplacedBy, string Subject, string ItemId);
 
 // get_decisions' and set_decision's reading and writing of Decisions: a change is a new row for the same id, never an update, so a decision's
-// history reads in order. eve-documentation/DECISIONS.md#decision-decisions-are-a-table-of-their-own
+// history reads in order. decision-decisions-are-a-table-of-their-own
 public static class DecisionsTable
 {
     public const string GetFunctionName = "get_decisions";

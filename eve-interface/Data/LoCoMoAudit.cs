@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace maas.Data;
 
 // LoCoMo's answer-key audit, read from one fixed commit so the same rows come back every time, and turned into contests that set its
-// questionable questions aside. eve-documentation/DECISIONS.md#decision-a-contest-sets-a-questionable-question-aside
+// questionable questions aside. decision-a-contest-sets-a-questionable-question-aside
 public static class LoCoMoAudit
 {
     public const string Commit = "9493fb4b4af4256ed17a18e8fd0b3cfdeec29539";

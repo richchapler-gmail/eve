@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 namespace maas.Data;
 
 // MCP tool: add_user makes one Entra account at the tenant's default domain and puts it in Eve Users, as the function app's own identity,
-// which holds User Administrator in Entra by the owner's one grant. eve-documentation/DECISIONS.md#decision-eve-adds-people-as-her-own-identity
+// which holds User Administrator in Entra by the owner's one grant. decision-eve-adds-people-as-her-own-identity
 public sealed class AddUser
 {
     public const string FunctionName = "add_user";

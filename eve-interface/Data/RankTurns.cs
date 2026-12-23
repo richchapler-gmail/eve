@@ -44,7 +44,7 @@ public sealed record RankInputs(
 }
 
 // rank_turns: which past turns a prompt packs and why, ranked by each turn's Word Sum, in C# beside the steps that read for it rather than inside one
-// Data Explorer query. It writes the rows fnPack wrote, so everything that read fnPack reads it. eve-documentation/DECISIONS.md#decision-orchestration-lives-in-the-function-app
+// Data Explorer query. It writes the rows fnPack wrote, so everything that read fnPack reads it. decision-orchestration-lives-in-the-function-app
 public static class RankTurns
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -63,7 +63,7 @@ public static class RankTurns
         var said = inputs.Said.GroupBy(turn => turn.TurnId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var evidence = said.Values.Where(turn => turn.CanBeEvidence).Select(turn => turn.TurnId).ToHashSet(StringComparer.Ordinal);
 
-        // A place inside the prompt's place is found by the prompt's word for it at 1.0: eve-documentation/DECISIONS.md#decision-a-place-within-the-prompts-place-is-a-hit
+        // A place inside the prompt's place is found by the prompt's word for it at 1.0: decision-a-place-within-the-prompts-place-is-a-hit
         var withinPile = inputs.Within.Where(row => evidence.Contains(row.TurnId))
             .Join(inputs.PromptWithin, row => row.Within, prompt => prompt.Within, (row, prompt) => (row.TurnId, prompt.Noun, row.Entity), StringComparer.Ordinal)
             .GroupBy(row => (row.TurnId, row.Noun))
@@ -74,13 +74,13 @@ public static class RankTurns
             .Select(group => group.OrderByDescending(score => score.Similarity).First())
             .ToList();
 
-        // Each word's weight is one over the share of turns, as a percent, that it clears the rarity bar in: eve-documentation/DECISIONS.md#decision-recall-ranks-a-turn-by-its-word-sum
+        // Each word's weight is one over the share of turns, as a percent, that it clears the rarity bar in: decision-recall-ranks-a-turn-by-its-word-sum
         int turnCount = byTerm.Select(score => score.TurnId).Distinct(StringComparer.Ordinal).Count();
         var weights = byTerm.GroupBy(score => score.Noun, StringComparer.Ordinal).ToDictionary(group => group.Key, group =>
         {
             int found = group.Where(score => score.Similarity >= settings.RarityBar).Select(score => score.TurnId).Distinct(StringComparer.Ordinal).Count();
             double share = Math.Round(100.0 * Math.Max(found, 1) / Math.Max(turnCount, 1), 2);
-            // Rarer counts more, and a word the lexicons doubt is a noun counts less: eve-documentation/DECISIONS.md#decision-a-noun-counts-as-much-as-the-lexicons-agree
+            // Rarer counts more, and a word the lexicons doubt is a noun counts less: decision-a-noun-counts-as-much-as-the-lexicons-agree
             return (Share: share, Weight: Math.Round(inputs.ShareOf(group.Key) / share, 6));
         }, StringComparer.Ordinal);
         var sentence = inputs.Pile.Where(score => score.Match.EndsWith(">" + PackFunction.SentenceMatch, StringComparison.Ordinal))
@@ -215,7 +215,7 @@ public static class RankTurns
     }
 
     // The turns before one packed turn, nearest first: the turn it recorded following, or else the latest earlier one in its conversation, as
-    // many as asked. eve-documentation/DECISIONS.md#decision-a-turn-records-the-turn-before-it
+    // many as asked. decision-a-turn-records-the-turn-before-it
     public static IReadOnlyList<(string TurnId, int Hop)> WalkBack(string turnId, IReadOnlyDictionary<string, SaidTurn> said, int turnsBefore)
     {
         var walked = new List<(string, int)>();

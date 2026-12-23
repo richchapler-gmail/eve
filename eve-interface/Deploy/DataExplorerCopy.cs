@@ -10,7 +10,7 @@ using maas.Data;
 namespace maas.Deploy;
 
 // Every table one instance's Data Explorer database holds, copied into the same table of another's by a cross-cluster query run on the receiving
-// cluster, so an instance starts with the past of the one it replaces. eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+// cluster, so an instance starts with the past of the one it replaces. decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
 public static class DataExplorerCopy
 {
     public sealed record Column(string Name, string Type);
@@ -96,7 +96,7 @@ public static class DataExplorerCopy
             + "| summarize take_any(*) by CopyRowKey | project-away CopyRowKey";
 
     // Every policy turned on, or null when none is off: the schema declares every update policy on, so the copy ends with them on whatever it found,
-    // and a copy that was stopped part-way, as by closing the app, is repaired by the next. eve-documentation/DECISIONS.md#decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+    // and a copy that was stopped part-way, as by closing the app, is repaired by the next. decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
     public static string? Enabled(string? policy)
     {
         if (string.IsNullOrWhiteSpace(policy) || JsonNode.Parse(policy) is not JsonArray policies || policies.Count == 0)

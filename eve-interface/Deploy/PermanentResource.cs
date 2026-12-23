@@ -7,7 +7,7 @@ using System.Text.Json;
 namespace maas.Deploy;
 
 // A resource that outlives the deployment that created it, the one place prior state may matter, confined to steps that declare DeployTarget.Permanent.
-// Nothing here drops and recreates: eve-documentation/DECISIONS.md#decision-permanent-resources-are-reported-never-replaced.
+// Nothing here drops and recreates: decision-permanent-resources-are-reported-never-replaced.
 
 // Why a setting is in the checked set. The kind decides what happens when the observed value does
 // not match, so it is a rule rather than a label.

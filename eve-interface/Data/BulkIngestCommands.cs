@@ -86,7 +86,7 @@ public static class BulkIngestCommands
         => $"{description}: Throttled at Data Explorer's ingestion limit, sending again in {(int)wait.TotalSeconds}s, attempt {throttled + 1} of {ThrottleAttempts + 1}, elapsed {Clock(elapsed)}";
 
     // Data Explorer stops a command it throttles rather than holding it, so it is sent again after a wait that doubles to five minutes;
-    // the waits add to about half an hour, and past them the load fails with what it met. eve-documentation/DECISIONS.md#platform-a-throttled-data-explorer-command-is-stopped-not-queued
+    // the waits add to about half an hour, and past them the load fails with what it met. platform-a-throttled-data-explorer-command-is-stopped-not-queued
     public const int ThrottleAttempts = 10;
 
     public static TimeSpan? ThrottleWait(int throttled)

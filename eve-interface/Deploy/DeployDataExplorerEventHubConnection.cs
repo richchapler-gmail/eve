@@ -12,14 +12,14 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // Azure Data Explorer's reader on the Event Hub: the cluster's receiver grant and the data connection that lands every record in EventHubRecords.
-// eve-documentation/DECISIONS.md#decision-records-reach-data-explorer-through-an-event-hub
+// decision-records-reach-data-explorer-through-an-event-hub
 public sealed class DeployDataExplorerEventHubConnection : IDeployStep
 {
     public const string StepId = "data-explorer-event-hub-connection";
     public const string RecordsConnectionName = "eventhubrecords";
 
     // An instance sharing another's cluster names its connection for itself: Data Explorer refused the test database's "eventhubrecords" while the name was prod's.
-    // eve-documentation/DECISIONS.md#platform-data-explorer-refuses-to-rewrite-a-matching-data-connection
+    // platform-data-explorer-refuses-to-rewrite-a-matching-data-connection
     public static string DataConnectionName(DeployContext context)
         => context.SharesParents ? $"{context.PermanentPrefix}-{RecordsConnectionName}" : RecordsConnectionName;
 
@@ -129,7 +129,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
             // A connection that already matches is not written again: Data Explorer refuses a second PUT of the test database's connection by name.
-            // eve-documentation/DECISIONS.md#platform-data-explorer-refuses-to-rewrite-a-matching-data-connection
+            // platform-data-explorer-refuses-to-rewrite-a-matching-data-connection
             using (var existing = await http.GetAsync(DataConnectionUri(context), cancellationToken))
             {
                 string reason = await WhyWrittenAsync(existing, context, cancellationToken);

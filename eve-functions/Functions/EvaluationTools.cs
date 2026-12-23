@@ -15,7 +15,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // eve's evaluations over MCP, so she lists, writes, runs and reads them herself: the same tables, checks and trial pipeline the desktop's
-// Evaluations page uses, and the page's Run calls run_evaluation too. eve-documentation/DECISIONS.md#decision-eve-runs-evaluations-over-mcp
+// Evaluations page uses, and the page's Run calls run_evaluation too. decision-eve-runs-evaluations-over-mcp
 public sealed class EvaluationTools
 {
     public const string ListFunctionName = EvaluationToolNames.List;

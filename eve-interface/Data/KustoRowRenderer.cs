@@ -7,7 +7,7 @@ using System.Text.Json;
 
 namespace maas.Data;
 
-// Renders rows as Kusto ingest commands, where a quoting bug silently corrupts memory: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
+// Renders rows as Kusto ingest commands, where a quoting bug silently corrupts memory: decision-data-explorer-names-and-escaping-are-declared-once.
 // Dynamic columns travel as JSON strings and a trailing project converts them and fixes the column order.
 public static class KustoRowRenderer
 {
@@ -45,7 +45,7 @@ public static class KustoRowRenderer
     }
 
     // One row per model API call, in the same command shape as RenderLogs, with no dynamic columns and nothing priced on the way in.
-    // See eve-documentation/DECISIONS.md#decision-costs-store-tokens-and-money-is-derived-on-read.
+    // See decision-costs-store-tokens-and-money-is-derived-on-read.
     public static string RenderCosts(IReadOnlyList<CostEntry> rows, string tableName)
     {
         if (rows.Count == 0)

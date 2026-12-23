@@ -19,7 +19,7 @@ public sealed record BenchmarkJob(string Action, string Set, string? RequestedBy
 // Private, run by an MCP tool: download_benchmark, import_benchmark and stage_benchmark each send a job to the benchmark-jobs hub and answer at
 // once, since a set can outlast any call; run_benchmark_job does the step and writes how it went to Logs under import. A set's files are kept
 // in the benchmarks container and fetched again only when their source changes, so the desktop's folder is not needed.
-// eve-documentation/DECISIONS.md#decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes
+// decision-a-download-is-kept-in-storage-and-fetched-again-only-when-its-source-changes
 public sealed class LoadBenchmark
 {
     public const string DownloadFunctionName = BenchmarkFiles.DownloadFunctionName;

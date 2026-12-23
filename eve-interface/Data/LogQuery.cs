@@ -49,7 +49,7 @@ public static class LogQuery
     public static IReadOnlyList<string> ReferencedColumns =>
         ProjectedColumns.Concat(FilteredColumns).Distinct(StringComparer.Ordinal).ToList();
 
-    // A table name is declared once: eve-documentation/DECISIONS.md#decision-data-explorer-names-and-escaping-are-declared-once.
+    // A table name is declared once: decision-data-explorer-names-and-escaping-are-declared-once.
     // The environment variable stays as a deliberate escape hatch for pointing the tab at a copy of the table.
     public static string ResolveTableName(Func<string, string?>? readEnvironment = null)
     {
@@ -119,7 +119,7 @@ public static class LogQuery
             filters.Add($"| where Timestamp >= {KustoText.Time(start)}");
 
         // Filtered in Kusto before `take`, because filtering after it gives short pages and stalls the cursor.
-        // Deploy matches its current spelling only: eve-documentation/DECISIONS.md#decision-the-log-filter-matches-deploy-on-its-current-spelling.
+        // Deploy matches its current spelling only: decision-the-log-filter-matches-deploy-on-its-current-spelling.
         string levels = string.Join(", ", LogLevels.Written.Select(level => KustoText.Quote(level.ToLowerInvariant())));
         string narrated = string.Join(
             ", ",

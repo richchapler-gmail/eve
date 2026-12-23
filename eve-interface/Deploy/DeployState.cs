@@ -13,7 +13,7 @@ namespace maas.Deploy;
 public delegate string? DeployCapture<in T>(T value);
 
 // The file the deployment engine writes what it discovered into. What a person declared lives in the tracked appsettings.json instead.
-// See eve-documentation/DECISIONS.md#decision-one-key-one-home-in-the-deploy-state-file.
+// See decision-one-key-one-home-in-the-deploy-state-file.
 public static class DeployState
 {
     public const string FileName = "eve-deploy.result.json";
@@ -118,7 +118,7 @@ public static class DeployState
         catch (Exception ex)
         {
             // No file and an unreadable file are different claims: a machine that has never deployed has no file, and a file that cannot be parsed is a fault.
-            // See eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+            // See decision-a-failed-read-is-not-an-empty-result.
             return Snapshot.Empty with { Path = path, Problem = $"{ex.GetType().Name}: {ex.Message}" };
         }
     }
@@ -178,7 +178,7 @@ public static class DeployState
     }
 
     // Changes some values and leaves everything else alone; the caller does not choose a file, and each key is routed home by DeclaredKeys.
-    // See eve-documentation/DECISIONS.md#decision-one-key-one-home-in-the-deploy-state-file.
+    // See decision-one-key-one-home-in-the-deploy-state-file.
     public static bool Update(Action<JsonObject> apply, out string failure)
     {
         lock (Writing)

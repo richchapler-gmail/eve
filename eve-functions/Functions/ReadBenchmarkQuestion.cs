@@ -6,7 +6,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // read_benchmark_question: receives the benchmark and a question id; returns the question with its expected answer, date and sessions, or why it could not.
-// eve-documentation/DECISIONS.md#decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
+// decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
 public sealed class ReadBenchmarkQuestion
 {
     private readonly Func<string, string, CancellationToken, Task<BenchmarkQuestion?>>? _read;

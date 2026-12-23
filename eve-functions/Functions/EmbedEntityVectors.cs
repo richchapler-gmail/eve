@@ -12,7 +12,7 @@ namespace maas.Functions;
 
 // embed_entity_vectors: receives the turns, or the user, whose nouns and places want vectors, and how long to wait for those turns to land;
 // embeds through embed_text each text EntityVectors does not hold and sends each vector to the records hub, where EntityVectors' policy only
-// routes it, since an update policy cannot call out. eve-documentation/DECISIONS.md#decision-every-embedding-is-made-in-the-function-app
+// routes it, since an update policy cannot call out. decision-every-embedding-is-made-in-the-function-app
 public sealed class EmbedEntityVectors
 {
     public const string FunctionName = "embed_entity_vectors";

@@ -14,7 +14,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // The managed identity GitHub signs in as to run the steps that have moved off the desktop, trusting only this repository's main branch, so no
-// password is stored. Its roles are the Role Assignment GitHub Deploy rows'. eve-documentation/DECISIONS.md#decision-deploy-all-moves-to-github-one-step-at-a-time
+// password is stored. Its roles are the Role Assignment GitHub Deploy rows'. decision-deploy-all-moves-to-github-one-step-at-a-time
 public sealed class DeployGitHubDeployIdentity : IDeployStep
 {
     public const string StepId = "github-deploy-identity";
@@ -50,7 +50,7 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
     public static string IdentityResourceId(DeployContext context) => DeployManifest.ArmIdFor(StepId, context);
 
     // How GitHub names the repository's main branch in the token it hands Azure: each name followed by its immutable id.
-    // eve-documentation/DECISIONS.md#platform-github-names-a-repository-by-its-ids-in-a-token
+    // platform-github-names-a-repository-by-its-ids-in-a-token
     public static string Subject(string repository, long ownerId, long repositoryId)
     {
         string[] parts = repository.Split('/');
@@ -75,7 +75,7 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
     }
 
     // Kept on disk for a day, since each person run is a new process and GitHub allows sixty unsigned reads an hour from one address.
-    // eve-documentation/DECISIONS.md#platform-github-allows-sixty-unsigned-api-reads-an-hour
+    // platform-github-allows-sixty-unsigned-api-reads-an-hour
     public static readonly TimeSpan SubjectKeptFor = TimeSpan.FromDays(1);
 
     private static async Task<string> SubjectOfAsync(string repository, CancellationToken cancellationToken)

@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 namespace maas.Deploy;
 
 // An ARM role assignment made from the Bicep file for its scope's resource type, deployed into the scope's own group, so every grant is a
-// template like every resource. eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+// template like every resource. decision-infrastructure-is-bicep-one-file-per-resource
 public static class RoleAssignmentTemplate
 {
     // Each resource type a grant in the manifest is scoped to, and its file; a scope with no provider is its resource group.

@@ -5,7 +5,7 @@ using System.Windows.Forms;
 namespace maas.Service;
 
 // The eve icon in the notification area while the service runs: pressed with either button, it opens the panel, laid out as OneDrive's, that holds
-// everything the right-click menu once did. eve-documentation/DECISIONS.md#decision-the-tray-opens-a-panel-laid-out-as-onedrives
+// everything the right-click menu once did. decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class Tray : ApplicationContext
 {
     private readonly NotifyIcon _icon;

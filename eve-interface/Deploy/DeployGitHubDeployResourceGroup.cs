@@ -15,7 +15,7 @@ namespace maas.Deploy;
 // The empty resource group GitHub deploys its instance into, made by the person because the GitHub identity holds no role above it, and tagged with
 // the directory ids that instance reads, since the identity holds no directory permission either, and the publisher API Management requires,
 // which lives in the untracked settings file GitHub never sees.
-// eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+// decision-github-deploys-a-second-instance-beside-the-desktops
 public sealed class DeployGitHubDeployResourceGroup : IDeployStep
 {
     public const string StepId = "github-deploy-resource-group";

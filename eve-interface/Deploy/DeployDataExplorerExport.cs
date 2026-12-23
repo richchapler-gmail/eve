@@ -14,7 +14,7 @@ namespace maas.Deploy;
 
 // Version zero of protecting Data Explorer: each kept table's rows exported every hour as Parquet into a private container of the storage
 // account, as the cluster's own identity, reaching the account through a managed private endpoint of its own since tenant policy keeps the
-// account closed to public networks. eve-documentation/DECISIONS.md#decision-data-explorer-is-exported-to-private-storage-every-hour
+// account closed to public networks. decision-data-explorer-is-exported-to-private-storage-every-hour
 public sealed class DeployDataExplorerExport : IDeployStep
 {
     public const string StepId = "data-explorer-export";
@@ -42,7 +42,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
     public TimeSpan ProbeTimeout => TimeSpan.FromSeconds(120);
 
     // Each resource its own template and deployment, in order: the cluster's private endpoint, the blob service's soft delete, then the
-    // container. eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+    // container. decision-infrastructure-is-bicep-one-file-per-resource
     public static IReadOnlyList<(string Template, string DeploymentName, Dictionary<string, System.Text.Json.Nodes.JsonNode?> Parameters)> Deployments(DeployContext context)
     {
         string cluster = DeployAzureDataExplorer.ClusterName(context);

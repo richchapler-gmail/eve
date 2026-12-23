@@ -30,7 +30,7 @@ public sealed record CostTurn(string TurnId, DateTimeOffset Timestamp, string Ch
 public sealed record CostManifestResource(string Id, string Name, string ArmId, CostTieOff TieOff = CostTieOff.Shared);
 
 // Which turns a resource's Azure cost is charged to, declared per resource in the deploy manifest as costTieOff.
-// eve-documentation/DECISIONS.md#decision-the-manifest-declares-which-channel-a-resources-cost-belongs-to
+// decision-the-manifest-declares-which-channel-a-resources-cost-belongs-to
 public enum CostTieOff
 {
     // Every turn. A resource the manifest does not declare has no tie-off and is in no turn's cost.

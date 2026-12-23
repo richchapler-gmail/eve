@@ -14,7 +14,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // Azure Data Explorer's REST routes as the function app's managed identity, sending each request exactly once.
-// KustoStore retries, and a retried .set-or-append can write a Costs or HeuristicScores row twice: eve-documentation/DECISIONS.md#decision-fngenerate-is-the-one-model-door-and-never-retries.
+// KustoStore retries, and a retried .set-or-append can write a Costs or HeuristicScores row twice: decision-fngenerate-is-the-one-model-door-and-never-retries.
 public sealed class NonRetryingKustoClient
 {
     public const string QueryV2Path = "/v2/rest/query";
@@ -124,7 +124,7 @@ public sealed record KustoReply(int Status, JsonNode? Body, string Text)
     public bool IsSuccess => Status >= 200 && Status < 300;
 
     // Why a reply that answered 200 did not finish, in the cluster's words, or null when it did or was refused outright.
-    // eve-documentation/DECISIONS.md#platform-a-query-that-runs-out-of-memory-answers-with-no-rows
+    // platform-a-query-that-runs-out-of-memory-answers-with-no-rows
     public string? Unfinished => IsSuccess ? KustoTable.Unfinished(Text) : null;
 
     // This reply when the cluster finished it; one it gave up on throws with its words, so a failed read never looks like nothing found.

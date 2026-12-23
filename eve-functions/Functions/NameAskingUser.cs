@@ -4,7 +4,7 @@ using System.Text.Json.Nodes;
 namespace maas.Functions;
 
 // Whose memory a call reads and writes, decided from the caller's own token rather than from what a model or a client wrote in the body.
-// eve-documentation/DECISIONS.md#decision-the-function-app-names-whose-memory-from-the-callers-token
+// decision-the-function-app-names-whose-memory-from-the-callers-token
 public static class NameAskingUser
 {
     public const string UserIdField = "userId";

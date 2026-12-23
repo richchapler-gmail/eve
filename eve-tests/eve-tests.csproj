@@ -39,7 +39,7 @@
   </ItemGroup>
 
   <!-- The linked eve-interface and eve-functions source is compiled once, in eve-deploy, and referenced here, so a run does not compile it twice.
-       eve-documentation/DECISIONS.md#decision-each-project-builds-on-its-own-before-the-tests -->
+       decision-each-project-builds-on-its-own-before-the-tests -->
   <ItemGroup>
     <ProjectReference Include="..\eve-deploy\eve-deploy.csproj" />
   </ItemGroup>

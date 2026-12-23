@@ -23,7 +23,7 @@ public static class KustoDatabasePrincipals
 
     public sealed record Principal(string Role, string Fqn, string ObjectId);
 
-    // Null rather than an empty list: eve-documentation/DECISIONS.md#decision-a-failed-read-is-not-an-empty-result.
+    // Null rather than an empty list: decision-a-failed-read-is-not-an-empty-result.
     public static IReadOnlyList<Principal>? Parse(string? response)
     {
         if (string.IsNullOrWhiteSpace(response))
@@ -105,7 +105,7 @@ public static class KustoDatabasePrincipals
         => !string.IsNullOrWhiteSpace(table) && HoldsExactly(principals, identifier, role, reported => $"Table {table} {reported}");
 
     // The docs show `Materialized View V Admin`, but the deployed read has not matched it yet, so any view-scoped form counts and a Database row never does.
-    // eve-documentation/DECISIONS.md#platform-a-materialized-view-admin-reads-back-from-its-own-show
+    // platform-a-materialized-view-admin-reads-back-from-its-own-show
     public static bool HoldsOnMaterializedView(IReadOnlyList<Principal> principals, string identifier, string view, string role)
     {
         if (string.IsNullOrWhiteSpace(view) || string.IsNullOrWhiteSpace(identifier) || !Reported.TryGetValue(role, out string? reported))

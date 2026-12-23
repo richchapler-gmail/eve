@@ -21,7 +21,7 @@ public sealed record TextEmbedding(List<double>? Vector, string Refusal);
 public delegate Task<IReadOnlyList<TextEmbedding>> EmbedTexts(IReadOnlyList<string> texts, CancellationToken cancellationToken);
 
 // embed_text: the vectors a waiting person needs, from text-embedding-3-large called directly as the app's identity. Private: called in-process,
-// no route and no MCP tool. eve-documentation/DECISIONS.md#decision-every-embedding-is-made-in-the-function-app
+// no route and no MCP tool. decision-every-embedding-is-made-in-the-function-app
 public sealed class EmbedText
 {
     public const string Scope = "https://cognitiveservices.azure.com/.default";

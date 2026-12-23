@@ -55,7 +55,7 @@ public static class PurgeRecordedData
         ByUser: false);
 
     // What the graph holds that its capture rule would not take from the turns now: deleted row by row rather than emptied, for everyone
-    // whoever asks, since the rule is everyone's. eve-documentation/DECISIONS.md#decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds
+    // whoever asks, since the rule is everyone's. decision-a-changed-capture-rule-is-applied-to-the-graph-it-already-holds
     public static readonly PurgeGroup Rejected = new(
         "Rejected",
         "the nodes and edges the graph's capture rule would not take from the turns now",
@@ -63,7 +63,7 @@ public static class PurgeRecordedData
         ByUser: false);
 
     // The reports scheduled runs recorded as turns before they logged instead: each copied to a Logs row first, then its turn and what stands
-    // on it alone deleted, for everyone whoever asks. eve-documentation/DECISIONS.md#decision-a-scheduled-run-logs-and-never-writes-memory
+    // on it alone deleted, for everyone whoever asks. decision-a-scheduled-run-logs-and-never-writes-memory
     public static readonly PurgeGroup Scheduled = new(
         "Scheduled",
         "the reports scheduled runs recorded as turns, kept as Logs rows, and what was made from them alone",
@@ -96,16 +96,16 @@ public static class PurgeRecordedData
     public static readonly IReadOnlyList<string> CapturedTables = [EveTables.AzureCosts, EveTables.AnthropicCosts];
 
     // Written by a person on the Testing tab or on Enrich's Instructions page, or by a run started there; a purge isolates one run from the next, so the cases, the measurements and the instructions must outlive it.
-    // eve-documentation/DECISIONS.md#decision-test-telemetry-survives-the-purge
+    // decision-test-telemetry-survives-the-purge
     // ContestedQuestions among them, because a contest is a person's judgment of the benchmark and no run should erase it.
     public static readonly IReadOnlyList<string> AuthoredTables = [EveTables.Evaluations, EveTables.Runs, EveTables.Reports, EveTables.Trials, EveTables.TrialSteps, EveTables.Judgments, EveTables.Instructions, EveTables.AssistantNames, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.QueueItems, EveTables.Journal, EveTables.Decisions, EveTables.Thumbs];
 
     // A benchmark's questions made ready by Stage, and the summaries of their turns kept once, master data no purge box empties; Purge on
-    // Benchmarks takes a set's with its questions. eve-documentation/DECISIONS.md#decision-a-benchmark-is-staged-once-and-copied-on-demand
+    // Benchmarks takes a set's with its questions. decision-a-benchmark-is-staged-once-and-copied-on-demand
     public static readonly IReadOnlyList<string> StagedTables = [EveTables.StagedBenchmarkTurns, EveTables.SummaryCache];
 
     // What Learn wrote, kept whole and unread until Learn comes back, so no box empties it.
-    // eve-documentation/DECISIONS.md#decision-learn-is-buried-until-it-comes-back-with-a-purpose
+    // decision-learn-is-buried-until-it-comes-back-with-a-purpose
     public static readonly IReadOnlyList<string> BuriedTables = [EveTables.Learnings, EveTables.LearnState, EveTables.HeuristicScores];
 
     // The view over Nodes keeps its own materialized rows, so the graph would still show the old nouns without this.
@@ -128,13 +128,13 @@ public static class PurgeRecordedData
             .ToArray();
 
     // Data Explorer will not drop Nodes extents that NodeFirstAndLastSeen has not yet processed, which is the case for a few seconds after a turn lands;
-    // a failure for that reason is a wait, not a fault. eve-documentation/DECISIONS.md#platform-a-materialized-view-holds-its-source-until-it-catches-up
+    // a failure for that reason is a wait, not a fault. platform-a-materialized-view-holds-its-source-until-it-catches-up
     public static bool IsWaitingOnTheView(string failure)
         => failure.Contains("conflicts with materialized view", StringComparison.OrdinalIgnoreCase);
 
     // ---- one user's rows --------------------------------------------------------------------------------
     // Every other table names a turn and only Transcripts says whose it was, so a user's purge reads their turns first and deletes by them.
-    // eve-documentation/DECISIONS.md#decision-a-user-purge-deletes-by-the-turns-transcripts-says-are-theirs
+    // decision-a-user-purge-deletes-by-the-turns-transcripts-says-are-theirs
 
     // Soft delete names its rows by literal, because its predicate may read only the table it deletes from; this keeps each command short.
     public const int TurnsPerCommand = 500;

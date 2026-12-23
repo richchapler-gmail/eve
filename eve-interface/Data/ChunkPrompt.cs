@@ -6,7 +6,7 @@ using System.Text.RegularExpressions;
 namespace maas.Data;
 
 // Private, run by an MCP tool: chunk_prompt, a long rambling prompt cut into its Prompt Chunks with no model call, each recalled for on its own.
-// eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
+// decision-each-prompt-chunk-is-recalled-for
 public static class ChunkPrompt
 {
     // A piece of fewer words says too little to be recalled for, so it goes with its neighbour.

@@ -26,7 +26,7 @@ public enum BadgeState
     Confirmed,
 
     // We tried and reached no verdict: refused, timed out or transport failure. That is a statement about our knowledge, not about the resource.
-    // See eve-documentation/DECISIONS.md#decision-a-probe-reports-what-it-saw-and-never-guesses.
+    // See decision-a-probe-reports-what-it-saw-and-never-guesses.
     FailedToConfirm,
 
     NotProven,

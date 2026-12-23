@@ -282,7 +282,7 @@ public sealed class DeployResultContractTests
     }
 }
 
-// Guards the deployment state file: eve-documentation/DECISIONS.md#decision-one-key-one-home-in-the-deploy-state-file.
+// Guards the deployment state file: decision-one-key-one-home-in-the-deploy-state-file.
 public sealed class DeployStateTests
 {
     private static string TempDirectory()
@@ -519,7 +519,7 @@ public sealed class DeployRoundTests
     public void A_deploy_is_due_when_never_recorded_and_never_on_no_source(string? current, string? lastDeployed, bool due)
         => Assert.Equal(due, DeploySource.IsDue(current, lastDeployed));
 
-    // A moved file is a changed context even with identical bytes: eve-documentation/DECISIONS.md#decision-one-source-fingerprint-decides-whether-a-step-rebuilds.
+    // A moved file is a changed context even with identical bytes: decision-one-source-fingerprint-decides-whether-a-step-rebuilds.
     [Fact]
     public void AMovedFileFingerprintsDifferently()
     {
@@ -539,7 +539,7 @@ public sealed class DeployRoundTests
         Assert.NotEqual(SourceFingerprint.Of(a.Root), SourceFingerprint.Of(b.Root));
     }
 
-    // Build output is not source, since dotnet publish stamps every assembly: eve-documentation/DECISIONS.md#decision-one-source-fingerprint-decides-whether-a-step-rebuilds.
+    // Build output is not source, since dotnet publish stamps every assembly: decision-one-source-fingerprint-decides-whether-a-step-rebuilds.
     [Fact]
     public void BuildOutputDoesNotChangeTheFingerprint()
     {

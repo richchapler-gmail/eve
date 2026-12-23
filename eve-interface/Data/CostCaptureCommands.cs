@@ -9,7 +9,7 @@ public static class CostCaptureCommands
     public const string WindowDaysParameter = "windowDays";
     public const string WindowEndDaysAgoParameter = "windowEndDaysAgo";
 
-    // A week re-read every day covers Azure's lag of up to 72 hours and most restatements: eve-documentation/DECISIONS.md#decision-a-cost-capture-rereads-a-trailing-window-and-readers-take-the-latest.
+    // A week re-read every day covers Azure's lag of up to 72 hours and most restatements: decision-a-cost-capture-rereads-a-trailing-window-and-readers-take-the-latest.
     public const int DefaultWindowDays = 7;
 
     // The most daily buckets Anthropic's cost report returns on one page; the request asks for all of them.

@@ -1,5 +1,5 @@
 // The identity GitHub signs in as to deploy, with no stored password: a managed identity that trusts only the repository's main branch and its test environment.
-// eve-documentation/DECISIONS.md#decision-deploy-all-moves-to-github-one-step-at-a-time
+// decision-deploy-all-moves-to-github-one-step-at-a-time
 metadata description = 'The identity GitHub signs in as to deploy; its roles are granted by the Role Assignment GitHub Deploy rows.'
 
 param identityName string

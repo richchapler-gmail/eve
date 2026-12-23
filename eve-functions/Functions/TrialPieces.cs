@@ -8,7 +8,7 @@ namespace maas.Functions;
 
 // The pieces a trial's steps call, one delegate each, so each is its own class, testable alone and callable from another host;
 // inputs and results are records, so a piece can be moved behind a serialized boundary without changing its shape.
-// eve-documentation/DECISIONS.md#decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
+// decision-run-evaluation-orchestrates-pieces-that-know-no-trial-tables
 public sealed record TrialPieces(
     Func<CancellationToken, Task<TrialFingerprint>> ReadFingerprint,
     Func<LoadHistoryRequest, CancellationToken, Task<HistoryLoaded>> LoadHistory,

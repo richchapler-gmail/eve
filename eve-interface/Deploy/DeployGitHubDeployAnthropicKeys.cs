@@ -15,7 +15,7 @@ using Azure.Core;
 namespace maas.Deploy;
 
 // The Anthropic keys copied from this desktop's vault into the vault of the instance GitHub deploys, as the person, so nobody pastes a key and
-// GitHub's identity never reads one. eve-documentation/DECISIONS.md#decision-github-deploys-a-second-instance-beside-the-desktops
+// GitHub's identity never reads one. decision-github-deploys-a-second-instance-beside-the-desktops
 public sealed class DeployGitHubDeployAnthropicKeys : IDeployStep
 {
     public const string StepId = "github-deploy-anthropic-keys";

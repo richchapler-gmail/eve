@@ -9,13 +9,13 @@ using System.Text.RegularExpressions;
 namespace maas.Deploy;
 
 // Every table's and function's commands as one database script, applied by ARM in one call, so the cluster runs them in order itself and Deploy
-// sends no command at a time to throttle. eve-documentation/DECISIONS.md#decision-the-database-schema-is-one-arm-script
+// sends no command at a time to throttle. decision-the-database-schema-is-one-arm-script
 public static class DataExplorerSchemaScript
 {
     public static string ScriptName(DeployContext context) => $"{context.PermanentPrefix}schema";
 
     // The verbs an ARM database script accepts; a seed (.set-or-append), a .drop or a .rename it refuses.
-    // eve-documentation/DECISIONS.md#platform-an-arm-database-script-takes-only-create-and-alter
+    // platform-an-arm-database-script-takes-only-create-and-alter
     private static readonly HashSet<string> ScriptVerbs = new(StringComparer.Ordinal) { ".create", ".create-or-alter", ".create-merge", ".alter", ".alter-merge", ".enable", ".add", "let" };
 
     // A command the script cannot hold runs in its own row after the script: a verb it refuses, a cluster-level one, and an async one,
@@ -58,7 +58,7 @@ public static class DataExplorerSchemaScript
         => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)))[..16].ToLowerInvariant();
 
     // A column a person has ordered renamed, run before the script so its create-merge finds the new name and adds no empty one beside the old.
-    // eve-documentation/DECISIONS.md#decision-a-column-rename-runs-before-the-schema-script
+    // decision-a-column-rename-runs-before-the-schema-script
     public static readonly IReadOnlyList<(string Table, string From, string To)> ColumnRenames =
     [
         ("LearnState", "TurnId", "TranscriptId"),
@@ -68,7 +68,7 @@ public static class DataExplorerSchemaScript
     ];
 
     // A column a person has ordered dropped, with what it held, run before the script, since the script's update policy is checked against the
-    // table and cannot be set while the table still has a column its function no longer writes. eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append
+    // table and cannot be set while the table still has a column its function no longer writes. decision-schema-changes-may-only-append
     public static readonly IReadOnlyList<(string Table, string Column)> ColumnDrops =
     [
         ("Transcripts", "PromptSummary"),

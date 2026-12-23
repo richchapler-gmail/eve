@@ -5,7 +5,7 @@ using System.Linq;
 namespace maas.Data;
 
 // The tagged Brown Corpus, a word/code pair to each token: each token's word and its code as the standard type.
-// eve-documentation/DECISIONS.md#decision-brown-is-mapped-to-universal-dependencies-tags
+// decision-brown-is-mapped-to-universal-dependencies-tags
 public static class ConvertBrown
 {
     private static readonly IReadOnlyDictionary<string, string> Types = Map(

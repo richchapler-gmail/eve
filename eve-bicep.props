@@ -1,7 +1,7 @@
 <Project>
   <!--
     Azure infrastructure is written in Bicep and compiled to ARM JSON before the build embeds it, so a step deploys a template by the same
-    eve.Deploy.<name>.json resource it always has. eve-documentation/DECISIONS.md#decision-infrastructure-is-bicep-one-file-per-resource
+    eve.Deploy.<name>.json resource it always has. decision-infrastructure-is-bicep-one-file-per-resource
   -->
   <PropertyGroup>
     <BicepJsonFolder>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(BaseIntermediateOutputPath)', 'bicep'))</BicepJsonFolder>
