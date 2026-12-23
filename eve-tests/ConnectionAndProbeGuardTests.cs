@@ -267,9 +267,11 @@ public class ConnectionAndProbeGuardTests
 
     // The chain a lost handshake throws in practice. The socket's words are inside the IOException's,
     // so the chain reads as two causes rather than three.
-    [Fact]
+    [SkippableFact]
     public void TheChainALostHandshakeThrowsReadsAsTwoCauses()
     {
+        Skip.IfNot(OperatingSystem.IsWindows(), "socket error 10054 reads \"forcibly closed by the remote host\" only on Windows; Linux words it differently");
+
         string described = FailureChain.Describe(new HttpRequestException(
             "The SSL connection could not be established, see inner exception.",
             new IOException(

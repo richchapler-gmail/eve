@@ -153,9 +153,11 @@ public sealed class ServiceTests
 
     // The task starts at this account's own sign-in, the one logon trigger a standard user may register, and runs from beside the clone, outside
     // the AppData the packaged desktop's writes are hidden in.
-    [Fact]
+    [SkippableFact]
     public void TheTaskStartsAtThisAccountsSignInFromBesideTheClone()
     {
+        Skip.IfNot(OperatingSystem.IsWindows(), "the service is a Windows scheduled task, and its paths are joined by Windows' separator");
+
         string executable = EveServiceInstall.ServiceExecutable(@"C:\repos\eve");
         var task = System.Xml.Linq.XDocument.Parse(EveServiceInstall.TaskXml(@"DOMAIN\person", executable));
         System.Xml.Linq.XNamespace ns = "http://schemas.microsoft.com/windows/2004/02/mit/task";

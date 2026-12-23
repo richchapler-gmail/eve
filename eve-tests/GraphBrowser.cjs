@@ -23,6 +23,8 @@ async function run() {
         '--disable-background-networking', '--disable-component-update', '--disable-sync',
         '--no-default-browser-check', '--enable-unsafe-swiftshader', '--use-angle=swiftshader',
         '--user-data-dir=' + profile, 'about:blank'];
+    // A cloud worker runs as root, where Chromium refuses to start sandboxed; Windows never takes this path.
+    if (process.platform !== 'win32' && process.getuid && process.getuid() === 0) browserArguments.unshift('--no-sandbox');
     let browser = startDirectly(browserPath, browserArguments);
     let brokeAway = false;
     let socket;

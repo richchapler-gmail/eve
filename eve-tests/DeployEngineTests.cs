@@ -19,9 +19,11 @@ namespace maas.Tests;
 public class DeployStateWriteTests
 {
     // A refusal that does not clear is reported the first time rather than turned into a half-written file.
-    [Fact]
+    [SkippableFact]
     public void A_refusal_is_reported_and_leaves_the_file_that_was_there()
     {
+        Skip.IfNot(OperatingSystem.IsWindows(), "the refusal is a file held open with FileShare.None, which locks only on Windows; elsewhere the lock is advisory and the write goes through");
+
         string directory = TempDirectory();
 
         try

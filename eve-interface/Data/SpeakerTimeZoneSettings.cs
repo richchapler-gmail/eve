@@ -39,7 +39,9 @@ public static class SpeakerTimeZoneSettings
 
         foreach (var zone in TimeZoneInfo.GetSystemTimeZones())
         {
-            if (TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out string? iana) && IsAllowed(iana))
+            // Windows lists its own ids and Linux lists IANA's, so a zone already named in IANA is taken as it is.
+            string? iana = zone.HasIanaId ? zone.Id : TimeZoneInfo.TryConvertWindowsIdToIanaId(zone.Id, out string? converted) ? converted : null;
+            if (IsAllowed(iana))
                 zones.Add(iana!);
         }
 
