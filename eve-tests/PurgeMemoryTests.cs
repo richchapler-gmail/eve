@@ -88,7 +88,7 @@ public sealed class PurgeMemoryTests
     // shared-purge-logs and shared-purge-costs each empty their own one table and nothing else.
     [Theory]
     [InlineData("logs")] // the record of what went wrong
-    [InlineData("costs")] // what each turn cost
+    [InlineData("costs")] // what each transcript cost
     public async Task SharedPurgeLogsAndCostsSendTheirOwnCommandsAlone(string kind)
     {
         var sent = new List<string>();
