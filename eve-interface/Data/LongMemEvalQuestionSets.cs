@@ -119,7 +119,7 @@ public static class QuestionSetVersionTable
         => $@".set-or-append {EveTables.QuestionSetVersions} <|
 datatable(Version: string, CreatedAt: datetime, CreatedBy: string)
 [
-    {KustoText.Quote(version)}, datetime({createdAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)}), {KustoText.Quote(createdBy)}
+    {KustoText.Quote(version)}, {KustoText.Time(createdAt)}, {KustoText.Quote(createdBy)}
 ]";
 
     public static IReadOnlyList<string> Read(IReadOnlyList<KustoRow> rows)

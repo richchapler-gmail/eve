@@ -116,7 +116,7 @@ public static class HeuristicEdit
 		string table = EveTables.Heuristics,
 		string entryTable = EveTables.HeuristicEntries)
 	{
-		string moment = $"datetime({at.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.fffffffZ})";
+		string moment = KustoText.Time(at);
 
 		var rows = entries
 			.Select((entry, position) =>

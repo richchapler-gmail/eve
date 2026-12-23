@@ -595,18 +595,11 @@ public sealed class GenerateFunctionTests
         Assert.Equal((0L, 0L, 0L, 0L, false), (row.InputTokens, row.CacheWriteTokens, row.CacheReadTokens, row.OutputTokens, row.Measured));
     }
 
-    // A timestamp that is not ISO is refused, so text cannot break out of the command it is written into.
-    [Theory]
-    [InlineData("2026-10-02 12:00:00")] // a space instead of the T
-    [InlineData("2026-10-02T12:00:00Z\"), \"x")] // a quote that would start a second value
-    public void A_timestamp_that_is_not_iso_is_refused_rather_than_written(string timestamp)
-        => Assert.Throws<ArgumentException>(() => GenerateModelCall.UtcLiteral(timestamp));
-
-    // A timestamp has six fractional digits, as Python wrote them, so old and new rows sort together.
+    // A timestamp is whole microseconds, as Python wrote them, so old and new rows sort together.
     [Fact]
-    public void The_timestamp_carries_six_fractional_digits_as_python_wrote_it()
-        => Assert.Equal("2026-10-02T12:00:00.123456Z",
-            GenerateModelCall.UtcText(new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc).AddTicks(1_234_567)));
+    public void The_timestamp_carries_whole_microseconds_as_python_wrote_it()
+        => Assert.Equal(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero).AddTicks(1_234_560),
+            GenerateModelCall.UtcMoment(new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc).AddTicks(1_234_567)));
 
     // A successful call is always recorded, with whatever usage it had.
     [Fact]
@@ -1360,7 +1353,7 @@ public sealed class GenerateFunctionTests
 
     private static maas.Data.CostCapture CostRecord(string caller = "submit", string turnId = "turn-1", JsonObject? usage = null)
         => GenerateModelCall.BuildCostRecord(
-            "2026-10-02T12:00:00.000000Z", "abc123", caller, "relay", "claude-haiku-4-5-20251001",
+            new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), "abc123", caller, "relay", "claude-haiku-4-5-20251001",
             usage ?? new JsonObject
             {
                 ["inputTokens"] = 273,

@@ -34,7 +34,7 @@ public static class InstructionTable
     // Column order is the table's, because .set-or-append matches positionally.
     public static string AppendCommand(Instruction instruction)
     {
-        string savedAt = $"datetime({instruction.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})";
+        string savedAt = KustoText.Time(instruction.SavedAt);
         return $@".set-or-append {EveTables.Instructions} <|
 datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: string, Retired: bool, For: string)
 [

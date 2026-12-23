@@ -122,6 +122,6 @@ public static class ContestedQuestionsTable
            "datatable(Source: string, QuestionId: string, Contested: bool, ContestedBy: string, ContestedBecause: string, Reference: string, ContestedAt: datetime)\n[\n" +
            string.Join(",\n", rows.Select(row =>
                $"\t{KustoText.Quote(row.Source)}, {KustoText.Quote(row.QuestionId)}, {(row.Contested ? "true" : "false")}, {KustoText.Quote(row.By)}, " +
-               $"{KustoText.Quote(row.Because.Trim())}, {KustoText.Quote(row.Reference)}, datetime({row.At.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.fffffffZ})")) +
+               $"{KustoText.Quote(row.Because.Trim())}, {KustoText.Quote(row.Reference)}, {KustoText.Time(row.At)}")) +
            "\n]";
 }

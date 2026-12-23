@@ -33,29 +33,6 @@ public static class AnalyzeQuery
     public static string Moment(DateTimeOffset saidAt)
         => $"datetime({saidAt.ToUniversalTime().ToString("yyyy-MM-dd HH:mm:ss", CultureInfo.InvariantCulture)})";
 
-    // KQL takes backslash escapes inside a quoted literal, so a prompt with a quote or a backslash in it
-    // is escaped rather than stripped; a stripped prompt would not be the sentence that was asked about.
-    public static string Literal(string? value)
-    {
-        var builder = new StringBuilder("\"");
-
-        foreach (char character in value ?? string.Empty)
-        {
-            if (character is '\\' or '"')
-                builder.Append('\\');
-
-            builder.Append(character switch
-            {
-                '\r' => "\\r",
-                '\n' => "\\n",
-                '\t' => "\\t",
-                _ => character.ToString()
-            });
-        }
-
-        return builder.Append('"').ToString();
-    }
-
     // Dynamic columns arrive as JSON text, not as arrays, because the row reader hands back the raw cell.
     public static IReadOnlyList<string> ReadArray(string? cell)
     {

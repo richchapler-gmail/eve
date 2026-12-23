@@ -53,12 +53,11 @@ public static class JournalTable
     public static string AppendCommand(JournalEntry entry)
     {
         ArgumentNullException.ThrowIfNull(entry);
-        string at = entry.WrittenAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture);
         return string.Join("\n",
             $".set-or-append {EveTables.Journal} <|",
             "datatable(EntryId: string, WrittenAt: datetime, Kind: string, Text: string, TopicsJson: string, ItemIdsJson: string, Corrects: string)",
             "[",
-            $"    {KustoText.Quote(entry.EntryId)}, datetime({at}), {KustoText.Quote(entry.Kind)}, {KustoText.Quote(entry.Text)}, "
+            $"    {KustoText.Quote(entry.EntryId)}, {KustoText.Time(entry.WrittenAt)}, {KustoText.Quote(entry.Kind)}, {KustoText.Quote(entry.Text)}, "
                 + $"{KustoText.Quote(JsonSerializer.Serialize(entry.Topics))}, {KustoText.Quote(JsonSerializer.Serialize(entry.ItemIds))}, {KustoText.Quote(entry.Corrects)}",
             "]",
             "| project EntryId, WrittenAt, Kind, Text, Topics = parse_json(TopicsJson), ItemIds = parse_json(ItemIdsJson), Corrects");
