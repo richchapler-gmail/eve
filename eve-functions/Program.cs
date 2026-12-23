@@ -26,9 +26,9 @@ public static class Program
 
         // The shared writer for the lines the host writes itself, built on first use and handed to the HTTP edge, so every function's failure reaches
         // Logs once any function has asked for it. eve-documentation/DECISIONS.md#decision-narration-is-written-under-the-run-that-caused-it
-        builder.Services.AddSingleton(_ =>
+        builder.Services.AddSingleton(provider =>
         {
-            var log = CreateAppLog();
+            var log = CreateAppLog(provider.GetRequiredService<FunctionSettings>(), provider.GetRequiredService<TokenCredential>());
             AnswerInvoke.FailureLog = log;
             return log;
         });
@@ -56,7 +56,7 @@ public static class Program
         services.AddSingleton(_ => SendEvent.WithoutRetries(
             credential,
             () => FunctionSettings.Required(settings.EventHubNamespace, FunctionSettings.EventHubNamespaceSetting),
-            () => FunctionSettings.Required(settings.EventHubName, FunctionSettings.EventHubNameSetting),
+            () => FunctionSettings.Required(settings.EventHubName, SendEvent.RecordsHubSetting),
             TranscribeEntryPoints.HopTimeout));
 
         services.AddSingleton(provider => new GenerateEntryPoints(
@@ -290,23 +290,20 @@ public static class Program
     }
 
     // An unconfigured writer is not fatal: the work is the job, narrating it is not, and ILogger still gets every line.
-    private static AppLog CreateAppLog()
+    private static AppLog CreateAppLog(FunctionSettings settings, TokenCredential credential)
     {
         // A function app's machine name is a worker's, so it names itself; a request that names its sender is logged under that instead.
         AppLog.HostSource = "eve-functions";
         var log = new AppLog { Component = LogTypes.Prepare };
 
-        string? fullyQualifiedNamespace = Environment.GetEnvironmentVariable("EVENT_HUB_NAMESPACE");
-        string? eventHubName = Environment.GetEnvironmentVariable("EVENT_HUB_NAME");
-
-        if (string.IsNullOrWhiteSpace(fullyQualifiedNamespace) || string.IsNullOrWhiteSpace(eventHubName))
+        if (string.IsNullOrWhiteSpace(settings.EventHubNamespace) || string.IsNullOrWhiteSpace(settings.EventHubName))
             return log;
 
         try
         {
-            // The Function App's own managed identity. No key is held here.
+            // The function app's own managed identity, the cached one every other call uses. No key is held here.
             log.StreamTo(new EventHubAppLogSink(
-                new SendEvent(new DefaultAzureCredential(), fullyQualifiedNamespace, eventHubName)));
+                new SendEvent(credential, settings.EventHubNamespace, settings.EventHubName)));
         }
         catch (Exception)
         {

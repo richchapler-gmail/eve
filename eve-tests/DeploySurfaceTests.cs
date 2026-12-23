@@ -170,7 +170,7 @@ public class DeploySurfaceTests
         => Assert.Empty(FunctionAppSettingRemoval.NamesToRemove(
         [
             maas.Functions.FunctionSettings.KustoQueryUriSetting, maas.Functions.FunctionSettings.KustoDatabaseSetting, maas.Functions.FunctionSettings.KeyVaultUriSetting,
-            maas.Functions.FunctionSettings.AnthropicSecretNameSetting, maas.Functions.FunctionSettings.EventHubNamespaceSetting, maas.Functions.FunctionSettings.EventHubNameSetting,
+            maas.Functions.FunctionSettings.AnthropicSecretNameSetting, maas.Functions.FunctionSettings.EventHubNamespaceSetting, maas.Data.SendEvent.RecordsHubSetting,
             maas.Functions.FunctionSettings.CallerRoleSetting, maas.Functions.FunctionSettings.DataExplorerClusterIdSetting, maas.Functions.FunctionSettings.BaselineModelSetting,
             maas.Functions.FunctionSettings.RestateModelSetting, maas.Functions.FunctionSettings.SummarizeModelSetting, maas.Functions.FunctionSettings.CallHandlerSourceSetting
         ], FunctionAppSettingRemoval.DeclaredSettingNames));
