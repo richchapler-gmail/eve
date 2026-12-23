@@ -1980,6 +1980,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(-2, FontScale.Step("-2")); // the smallest of the five
     }
 
+    // Storage is a protocol with its own item, as Memory is: Folders and Rules show the eight folders and the naming rules the sorter files by,
+    // written into the page from StorageLayout, so the page never keeps a second copy of them.
+    [Fact]
+    public void StorageShowsTheEightFoldersAndTheRulesTheSorterFilesBy()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("<section id=\"page-storage\"", page, StringComparison.Ordinal);
+        Assert.Contains("children: [[\"folders\", \"Folders\"], [\"rules\", \"Rules\"]]", page, StringComparison.Ordinal);
+        Assert.Contains("const STORAGE_LAYOUT = " + StorageLayout.Json() + ";", page, StringComparison.Ordinal);
+        Assert.Equal(8, StorageLayout.Folders.Select(folder => folder.Name).Distinct().Count());
+        Assert.Equal("Inbox", StorageLayout.Folders[0].Name); // where every file lands before it is sorted
+        Assert.All(StorageLayout.Rules, rule => Assert.False(string.IsNullOrWhiteSpace(rule.AppliesTo)));
+    }
+
     // Activity sits under Manage and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
