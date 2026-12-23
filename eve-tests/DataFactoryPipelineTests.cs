@@ -1235,8 +1235,8 @@ public sealed class ProvingRunGuardTests
         Assert.Throws<InvalidOperationException>(() => DeployDataFactoryDeployPipeline.RepositoryOf(_ => null));
     }
 
-    // One schedule runs every nightly job: the costs (behind its queue item's gate) and the redo side by side, since neither reads what the other
-    // writes, then Validate eve once both have finished whatever they did, so a deploy never lands mid-batch and a failed capture still leaves the night validated.
+    // One schedule runs every nightly job, each behind its own queue item's gate: the costs and the redo side by side, since neither reads what the
+    // other writes, then Validate eve once both have finished whatever they did, so a deploy never lands mid-batch and a failed capture still leaves the night validated.
     [Fact]
     public void TheNightlyRunsCostsAndRedoSideBySideThenValidatesEve()
     {
@@ -1245,7 +1245,8 @@ public sealed class ProvingRunGuardTests
         Assert.Equal(
             [(DataFactoryPipelinePublication.CaptureCostsActivity, "evepipeline_costs"), (DataFactoryPipelinePublication.SummarizeOutdatedTurnsActivity, "evepipeline_redo"), (DataFactoryPipelinePublication.ValidateEveActivity, "evepipeline_deploy")],
             pipelines.Select(activity => (activity.Name!, activity.Reference!)));
-        Assert.Equal([[], ["Read the costs capture on the queue:Completed"], [], ["Check the costs capture is open on the queue:Completed", "Summarize outdated turns:Completed"]], DependsOn(content));
+        Assert.Equal([[], ["Read the costs capture on the queue:Completed"], [], ["Read the redo on the queue:Completed"], [],
+            ["Read the validation on the queue:Completed", "Check the costs capture is open on the queue:Completed", "Check the redo is open on the queue:Completed"]], DependsOn(content));
     }
 
     // While summaries are retired the redo is paused: the night runs the costs, then Validate eve after them alone, and pays no model to
@@ -1256,12 +1257,14 @@ public sealed class ProvingRunGuardTests
         string content = DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create()) with { RedoPaused = true });
         Assert.Equal(
             [DataFactoryPipelinePublication.ReadCostsCaptureItemActivity, DataFactoryPipelinePublication.CheckCostsCaptureOpenActivity, DataFactoryPipelinePublication.CaptureCostsActivity,
-             DataFactoryPipelinePublication.RecordCostsCaptureActivity, DataFactoryPipelinePublication.ValidateEveActivity],
+             DataFactoryPipelinePublication.RecordCostsCaptureActivity, DataFactoryPipelinePublication.ReadValidationItemActivity, DataFactoryPipelinePublication.CheckValidationOpenActivity,
+             DataFactoryPipelinePublication.ValidateEveActivity, DataFactoryPipelinePublication.RecordValidationActivity],
             DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name!));
-        Assert.Equal([[], ["Read the costs capture on the queue:Completed"], ["Check the costs capture is open on the queue:Completed"]], DependsOn(content));
+        Assert.Equal([[], ["Read the costs capture on the queue:Completed"], [],
+            ["Read the validation on the queue:Completed", "Check the costs capture is open on the queue:Completed"]], DependsOn(content));
     }
 
-    // The queue is the schedule: the capture runs only while its scheduled-jobs item is Open, the item read by subject and title through the
+    // The queue is the schedule: each nightly job runs only while its scheduled-jobs item is Open, the item read by subject and title through the
     // factory's dataset, and every run, failed or not, is saved back onto that item's latest row with its status and run id.
     [Fact]
     public void TheCostsCaptureRunsWhileItsQueueItemIsOpenAndIsRecordedOnIt()
@@ -1284,7 +1287,12 @@ public sealed class ProvingRunGuardTests
 
         Assert.Equal(
             "@equals(coalesce(activity('Read the costs capture on the queue').output?.firstRow?.Status, 'Open'), 'Open')",
-            DataFactoryPipelinePublication.CostsCaptureOpenExpression);
+            DataFactoryPipelinePublication.OpenExpression(DataFactoryPipelinePublication.ReadCostsCaptureItemActivity));
+
+        var validation = activities.Single(activity => activity.Name == DataFactoryPipelinePublication.ReadValidationItemActivity);
+        Assert.Equal((DataFactoryPipelinePublication.LookupActivityType, DataFactoryPipelinePublication.DataExplorerSourceType), (validation.Type, validation.SourceType));
+        Assert.Equal(DataFactoryPipelinePublication.CommandActivityType,
+            activities.Single(activity => activity.Name == DataFactoryPipelinePublication.RecordValidationActivity).Type);
     }
 
     private static string[][] DependsOn(string content)
