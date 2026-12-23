@@ -2,10 +2,14 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-23 · Build 1.2026.1223.1716 · ⚠️ A pass stolen from Hearth stops working within minutes, even one made to last for years
+### 2026-12-23 · Build 1.2026.1223.1741 · ⚠️ A pass stolen from Hearth stops working within minutes, even one made to last for years
 
 Queue item q-3676391f5a, the Security Manager's fifth finding on Eve Remote (q-c6dc297d08), following build 1.2026.1223.1354, which opened the device door. The door checked a token's signature, audience and expiry but not how long it was made to last, so someone who once ran code on Hearth could have signed one good for years. HearthDevice.Policy now refuses with 401 any token with more than ten minutes left, measured from now since whoever signs a token also writes its nbf; Hearth's service signs its own for five. PolicyRequiresDeviceKey reads a door without the limit as out of date. Still open, found on the way: many five-minute tokens signed ahead, each dated for a later day, would each pass in its own window; closing that takes a number the door makes fresh, to be designed with the command tool. Tests: one case more; on Linux 3,193 passed, 26 skipped.
 Substrate: Azure unchanged (one check more in an existing policy); Data Explorer unchanged; code about 15 lines more; tests one case more.
+### 2026-12-23 · Build 1.2026.1223.1713 · An update like today's failed one is stopped before it reaches the live eve
+
+Queue items q-0ce54d826c and q-1ae34573c3, following build 1.2026.1223.1634, which declared five activities only prod's costs pipeline builds after main's deploy had failed on them, and build 1.2026.1223.1638, the one-command check. eve-tests: DeployContexts gains Prod and TestCopy, and one theory builds each of the eight Data Factory pipelines for both and compares it, and its trigger, with the manifest; with that build's token taken out of the manifest it fails on prod's costs pipeline alone, as main did. PermanentDivergence says a list's difference first, what it has too many of and what it lacks, since a failure is cut at 200 characters and the five names never showed. tools/check-before-push.sh also builds the linked eve-interface source without implicit usings, through a throwaway copy of eve-deploy's project it deletes, so a missing using fails there and not on GitHub, as it did twice on #605. Files eve-linked-source.props does not link, and XAML, are still GitHub's alone to compile. Tests: 3,218 cases before, 3,237 after; on Linux 3,211 passed, 26 skipped.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 35 lines more; tests nineteen cases more, two facts replaced by the theory.
 
 ### 2026-12-23 · Build 1.2026.1223.1638 · Every worker checks its work with one command before it sends it
 

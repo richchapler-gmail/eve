@@ -64,6 +64,22 @@ internal static class DeployContexts
             PublisherName = "Alex Doe",
             PublisherEmail = "alex@contoso.com"
         };
+
+    // Prod as appsettings.json declares it, its own group and a test copy beside it that shares its parents, so what only prod builds is built in a
+    // test: incident-a-branch-only-instance-cannot-prove-what-only-prod-builds
+    public static maas.Deploy.DeployContext Prod()
+        => Create() with
+        {
+            DeclaredResourceGroupName = "everg",
+            TestDeployPrefix = "evetest",
+            TestDeployStorageAccountName = "evetestst",
+            TestDeployDeclaredResourceGroupName = "evetestrg",
+            TestDeploySharedParentsPrefix = "eve",
+            TestDeploySharedParentsResourceGroupName = "everg"
+        };
+
+    // The test copy a branch's test deploy writes, made from prod's context as eve-deploy makes it.
+    public static maas.Deploy.DeployContext TestCopy() => Prod().AsTestDeploy().ForGitHubDeploy();
 }
 
 // A step log that keeps every line, so a test can assert on what the deploy engine reported.

@@ -14,6 +14,16 @@ python3 tools/check-linked-source.py
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
 dotnet build eve-functions/eve-functions.csproj -nologo -v q
 
+# eve-interface has no implicit usings while every project built above has them, so a file missing a using compiles here and fails GitHub's build;
+# a throwaway twin of eve-deploy compiles the linked files as eve-interface does.
+twin=eve-deploy-explicit-usings
+rm -rf "$twin"
+trap 'rm -rf "$twin"' EXIT
+mkdir "$twin"
+sed -e 's#<ImplicitUsings>enable#<ImplicitUsings>disable#' -e 's#<OutputType>Exe#<OutputType>Library#' \
+    -e 's#</PropertyGroup>#  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n  </PropertyGroup>#' eve-deploy/eve-deploy.csproj > "$twin/$twin.csproj"
+dotnet build "$twin/$twin.csproj" -nologo -v q
+
 # eve-tests targets net8.0 and apt installs only the .NET 10 runtime; the graph's browser tests use the Chromium Playwright installs, if there is one.
 export DOTNET_ROLL_FORWARD=Major
 if [ -z "${EVE_GRAPH_BROWSER:-}" ]; then
