@@ -595,18 +595,11 @@ public sealed class GenerateFunctionTests
         Assert.Equal((0L, 0L, 0L, 0L, false), (row.InputTokens, row.CacheWriteTokens, row.CacheReadTokens, row.OutputTokens, row.Measured));
     }
 
-    // A timestamp that is not ISO is refused, so text cannot break out of the command it is written into.
-    [Theory]
-    [InlineData("2026-10-02 12:00:00")] // a space instead of the T
-    [InlineData("2026-10-02T12:00:00Z\"), \"x")] // a quote that would start a second value
-    public void A_timestamp_that_is_not_iso_is_refused_rather_than_written(string timestamp)
-        => Assert.Throws<ArgumentException>(() => GenerateModelCall.UtcLiteral(timestamp));
-
-    // A timestamp has six fractional digits, as Python wrote them, so old and new rows sort together.
+    // A timestamp is whole microseconds, as Python wrote them, so old and new rows sort together.
     [Fact]
-    public void The_timestamp_carries_six_fractional_digits_as_python_wrote_it()
-        => Assert.Equal("2026-10-02T12:00:00.123456Z",
-            GenerateModelCall.UtcText(new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc).AddTicks(1_234_567)));
+    public void The_timestamp_carries_whole_microseconds_as_python_wrote_it()
+        => Assert.Equal(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero).AddTicks(1_234_560),
+            GenerateModelCall.UtcMoment(new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc).AddTicks(1_234_567)));
 
     // A successful call is always recorded, with whatever usage it had.
     [Fact]
@@ -823,6 +816,21 @@ public sealed class GenerateFunctionTests
         var step = Assert.Single(report.Steps);
         Assert.Equal((PrepareStepReport.Blocking, PrepareStepReport.Starting), (step.Kind, step.State));
         Assert.Equal("Stopped", report.ClusterState);
+    }
+
+    // A start asked of a stopped cluster is one Logs line, and a running cluster writes none, so the end of a nightly stop is read rather than guessed.
+    [Theory]
+    [InlineData("Stopped", 1, "a stopped cluster asked to start")]
+    [InlineData("Running", 0, "a running cluster, nothing started")]
+    public async Task Prepare_logs_each_start_it_asks_for(string clusterState, int lines, string equivalenceClass)
+    {
+        var logged = new List<string>();
+        var prepare = new PrepareEntryPoints("evedec", _ => Task.FromResult(clusterState), _ => Task.CompletedTask,
+            new List<(string Name, Func<CancellationToken, Task> Work)>(), logged.Add);
+
+        await prepare.PrepareConversationAsync(CancellationToken.None);
+
+        Assert.True(logged.Count == lines && logged.All(line => line == PrepareEntryPoints.StartedLine("evedec")), equivalenceClass);
     }
 
     // Prepare does not ask a starting cluster to start again and warms nothing yet.
@@ -1067,6 +1075,16 @@ public sealed class GenerateFunctionTests
         Assert.Equal(
             """{"status":"Failed","output":null,"errors":[{"errorCode":"InternalError","message":"InvalidOperationException: the vault refused","properties":{"error_type":"InvalidOperationException","error_message":"the vault refused"}}]}""",
             answer.Envelope.ToJsonString());
+    }
+
+    // A stopped cluster reaches an MCP caller as the one sentence that says so, never the host-not-found the function app's Linux words it as.
+    [Fact]
+    public async Task A_stopped_cluster_answers_with_the_one_sentence()
+    {
+        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, "{}",
+            (_, _) => throw new HttpRequestException("Name or service not known (evedec.westus3.kusto.windows.net:443)"), CancellationToken.None);
+
+        Assert.Equal(maas.Diagnostics.DataExplorerStoppedFailure.Sentence, answer.Envelope["errors"]![0]!["message"]!.GetValue<string>());
     }
 
     // Every function that answers writes a line with its time, so Logs shows the function app at work; read_logs writes none, or reading Logs would fill them.
@@ -1335,7 +1353,7 @@ public sealed class GenerateFunctionTests
 
     private static maas.Data.CostCapture CostRecord(string caller = "submit", string turnId = "turn-1", JsonObject? usage = null)
         => GenerateModelCall.BuildCostRecord(
-            "2026-10-02T12:00:00.000000Z", "abc123", caller, "relay", "claude-haiku-4-5-20251001",
+            new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), "abc123", caller, "relay", "claude-haiku-4-5-20251001",
             usage ?? new JsonObject
             {
                 ["inputTokens"] = 273,

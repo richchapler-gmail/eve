@@ -44,20 +44,7 @@ public sealed class SharedPurgeEntryPoints
     public static SharedPurgeEntryPoints Kusto(NonRetryingKustoClient kusto)
     {
         ArgumentNullException.ThrowIfNull(kusto);
-        return new SharedPurgeEntryPoints(
-            async (command, token) =>
-            {
-                var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(command, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
-                if (!reply.IsSuccess)
-                    throw new InvalidOperationException($"Azure Data Explorer refused it ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-            },
-            async (query, token) =>
-            {
-                var reply = await KustoThrottle.SendAsync(attempt => kusto.QueryV1Async(query, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
-                if (!reply.IsSuccess)
-                    throw new InvalidOperationException($"Azure Data Explorer refused the query ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-                return maas.Data.KustoTable.Read(reply.Text).Select(row => row.Text("Id") ?? string.Empty).Where(id => id.Length > 0).ToArray();
-            });
+        return new SharedPurgeEntryPoints(DataExplorerCalls.TableCommand(kusto), DataExplorerCalls.IdQuery(kusto));
     }
 
     // Whose rows the caller asked to purge; a field that is not a non-empty string is not there, and exceptUserId wins over userId as the narrower loss.

@@ -31,7 +31,7 @@ public static class EvaluationTable
     public static string AppendCommand(Evaluation evaluation)
     {
         var tidy = EvaluationJson.Tidy(evaluation);
-        string savedAt = $"datetime({tidy.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})";
+        string savedAt = KustoText.Time(tidy.SavedAt);
         string category = JsonSerializer.Serialize(tidy.Category, EvaluationCategoryOptions).Trim('"');
 
         return $@".set-or-append {EveTables.Evaluations} <|

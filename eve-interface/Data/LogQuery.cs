@@ -87,11 +87,11 @@ public static class LogQuery
 
         // Strictly less-than, so the boundary row is not returned twice.
         if (before is { } cursor)
-            filters.Add($"| where Timestamp < datetime({cursor.UtcDateTime:yyyy-MM-ddTHH:mm:ss.fffffffZ})");
+            filters.Add($"| where Timestamp < {KustoText.Time(cursor)}");
 
         // Strictly greater-than, for the same reason in the other direction.
         if (after is { } newest)
-            filters.Add($"| where Timestamp > datetime({newest.UtcDateTime:yyyy-MM-ddTHH:mm:ss.fffffffZ})");
+            filters.Add($"| where Timestamp > {KustoText.Time(newest)}");
 
         // A catch-up read is ascending, so a burst bigger than one page cannot leave a hole the cursor has
         // already passed; the caller reverses, so every read still hands back newest first.
@@ -116,7 +116,7 @@ public static class LogQuery
 
         // The time range comes first, so Kusto narrows by time before it reads Level, Type and LogId.
         if (since is { } start)
-            filters.Add($"| where Timestamp >= datetime({start.UtcDateTime:yyyy-MM-ddTHH:mm:ss.fffffffZ})");
+            filters.Add($"| where Timestamp >= {KustoText.Time(start)}");
 
         // Filtered in Kusto before `take`, because filtering after it gives short pages and stalls the cursor.
         // Deploy matches its current spelling only: eve-documentation/DECISIONS.md#decision-the-log-filter-matches-deploy-on-its-current-spelling.

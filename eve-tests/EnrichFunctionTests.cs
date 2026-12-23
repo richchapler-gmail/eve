@@ -1029,18 +1029,13 @@ public sealed class EnrichFunctionTests
         using var source = maas.Diagnostics.AppLog.From("WORKSTATION");
         var rows = EnrichPrompt.BuildLogRecords(
             [new JsonObject { ["level"] = "ERROR", ["message"] = "one\ntwo", ["durationMs"] = 12 }, new JsonObject { ["message"] = "three" }],
-            "windows", "turn-1", "2026-10-02T12:00:00.000000Z", ["id-1", "id-2"]);
+            "windows", "turn-1", new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), ["id-1", "id-2"]);
 
         Assert.Equal(
             [("id-1", "enrich", "ERROR", "one\ntwo", 12L, "windows", "turn-1", "WORKSTATION"), ("id-2", "enrich", "INFO", "three", 0L, "windows", "turn-1", "WORKSTATION")],
             rows.Select(row => (row.LogId, row.Type, row.Level, row.Message, row.DurationMs, row.Channel, row.TurnId, row.Source)));
         Assert.All(rows, row => Assert.Equal(new DateTimeOffset(2026, 10, 2, 12, 0, 0, TimeSpan.Zero), row.Timestamp));
     }
-
-    // A timestamp that is not ISO is refused, so text cannot break out of the command it is written into.
-    [Fact]
-    public void A_timestamp_that_is_not_iso_is_refused_rather_than_written()
-        => Assert.Throws<EnrichFailure>(() => EnrichPrompt.UtcLiteral("2026-10-02\"); .drop table Logs"));
 
     // The client reads steps by these names, so the function and EnrichClient must spell them alike.
     [Fact]

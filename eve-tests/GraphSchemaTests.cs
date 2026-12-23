@@ -481,6 +481,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
 
+    // A stopped cluster is one cause: its host-not-found rows, whichever tool or Type wrote them, and the timeouts in the ten minutes before
+    // them share one title, while a timeout with no stop after it stays a cause of its own.
+    [Theory]
+    [InlineData("06:40", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s.", "Error in Data Explorer: stopped", "a timeout in the lead-in to the stop")]
+    [InlineData("06:48", "read_logs failed: HttpRequestException: Name or service not known (evedec.westus3.kusto.windows.net:443)", "Error in Data Explorer: stopped", "the host not resolving, in Linux's words")]
+    [InlineData("06:20", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s.", "Error in function: get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within # s.", "a timeout long before the stop")]
+    public void AStoppedClusterIsOneCause(string minute, string message, string title, string equivalenceClass)
+    {
+        ErrorRow Row(string when, string text) => new(DateTimeOffset.Parse($"2026-12-23T{when}:00Z", System.Globalization.CultureInfo.InvariantCulture), "function", "eve-functions", text);
+        var rows = new[] { Row(minute, message), Row("06:48", "get_queue_items failed: HttpRequestException: Name or service not known (evedec.westus3.kusto.windows.net:443)") };
+
+        Assert.True(ErrorTriage.Titles(rows)(rows[0]) == title, equivalenceClass);
+    }
+
     // The errors pipeline's call after a restart names why the first call failed, and that restart becomes a cause of its own; a body
     // without the field, as every ordinary quarter hour sends, adds no row.
     [Theory]
@@ -2536,6 +2550,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain(store.Fetched, path => path.StartsWith("perltqa/", StringComparison.Ordinal));
         Assert.Contains(store.Fetched, path => path.StartsWith("locomo/", StringComparison.Ordinal));
         Assert.Equal(new[] { maas.Functions.LoadBenchmark.ClaimName(LongMemEvalPublication.Flavor("perltqa")) }, store.Claimed);
+    }
+
+    // A lexicon and a benchmark set start through the one job runner: the job goes to its hub as sent, and one Logs line names the step,
+    // the source and who asked.
+    [Fact]
+    public async System.Threading.Tasks.Task ALexiconAndABenchmarkStartTheSameWay()
+    {
+        var store = new DownloadStoreDouble();
+        var sent = new System.Collections.Generic.List<string>();
+        var said = new System.Collections.Generic.List<string>();
+        System.Threading.Tasks.Task Send(string message, System.Threading.CancellationToken _) { sent.Add(message); return System.Threading.Tasks.Task.CompletedTask; }
+        var lexicon = new maas.Functions.LoadLexicon(store, Send, (_, _) => throw new InvalidOperationException("refused"), (_, _) => throw new InvalidOperationException("refused"),
+            _ => System.Threading.Tasks.Task.FromResult(string.Empty), said.Add, said.Add);
+        var benchmark = new maas.Functions.LoadBenchmark(store, Send,
+            new maas.Functions.DataExplorerCalls((_, _) => throw new InvalidOperationException("refused"), (_, _) => throw new InvalidOperationException("refused"),
+                _ => System.Threading.Tasks.Task.FromResult(string.Empty)), said.Add, said.Add);
+        var asked = System.Text.Json.Nodes.JsonNode.Parse("""{"lexicon":"Treebank","set":"perltqa","userId":"4c2b6e1a"}""")!.AsObject();
+
+        await lexicon.StartAsync("download", asked, System.Threading.CancellationToken.None);
+        await benchmark.StartAsync("download", asked, System.Threading.CancellationToken.None);
+
+        Assert.Equal(2, sent.Count);
+        Assert.Equal(new maas.Functions.LexiconJob("download", "Treebank", "4c2b6e1a"), maas.Functions.LoadLexicon.Parse(sent[0]));
+        Assert.Equal(new maas.Functions.BenchmarkJob("download", "perltqa", "4c2b6e1a"), maas.Functions.LoadBenchmark.Parse(sent[1]));
+        Assert.Equal(new[] { "download_lexicon: Treebank sent to run for 4c2b6e1a", "download_benchmark: perltqa sent to run for 4c2b6e1a" }, said);
     }
 
     // A set's revision is BEAM's fixed commit, or the version its main file was fetched at, so an import knows when the files moved on.

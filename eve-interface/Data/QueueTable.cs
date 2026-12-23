@@ -76,7 +76,7 @@ public static class QueueTable
         if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"replace_regex(tolower(trim(@'[\\s_-]+', Subject)), @'[\\s_-]+', '-') == {KustoText.Quote(SubjectFor(subject))}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
-        string before = asOf is { } moment ? $" | where SavedAt <= datetime({moment.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})" : string.Empty;
+        string before = asOf is { } moment ? $" | where SavedAt <= {KustoText.Time(moment)}" : string.Empty;
         return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
@@ -295,7 +295,7 @@ public static class QueueTable
             throw new ArgumentException("An append with no rows would write nothing and still look like a write.", nameof(items));
         var rows = items.Select(item => string.Join(", ",
             KustoText.Quote(item.ItemId),
-            $"datetime({item.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})",
+            $"{KustoText.Time(item.SavedAt)}",
             KustoText.Quote(item.SavedBy), KustoText.Quote(item.Owner), KustoText.Quote(item.Subject), KustoText.Quote(item.Title),
             KustoText.Quote(item.Description), $"real({item.Priority.ToString("R", CultureInfo.InvariantCulture)})",
             KustoText.Quote(item.Status), KustoText.Quote(item.WaitingOn), KustoText.Quote(item.Recurrence), KustoText.Quote(item.ParentId),

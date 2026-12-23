@@ -31,6 +31,12 @@ public static class DataFactoryPipelinePublication
     public const string ReadCostsCaptureItemActivity = "Read the costs capture on the queue";
     public const string CheckCostsCaptureOpenActivity = "Check the costs capture is open on the queue";
     public const string RecordCostsCaptureActivity = "Record the costs capture on the queue";
+    public const string ReadRedoItemActivity = "Read the redo on the queue";
+    public const string CheckRedoOpenActivity = "Check the redo is open on the queue";
+    public const string RecordRedoActivity = "Record the redo on the queue";
+    public const string ReadValidationItemActivity = "Read the validation on the queue";
+    public const string CheckValidationOpenActivity = "Check the validation is open on the queue";
+    public const string RecordValidationActivity = "Record the validation on the queue";
 
     public const string LinkedServiceReferenceType = "LinkedServiceReference";
 
@@ -192,6 +198,15 @@ public static class DataFactoryPipelinePublication
     public const string KeepFirstScheduledRunsActivity = "Keep each first scheduled run";
     public const string RerunEachActivity = "Rerun each from where it failed";
     public const string RerunFailedRunActivity = "Rerun one failed run";
+    public const string ReadFailedGitHubRunsActivity = "Read the failed GitHub runs on main";
+    public const string KeepFirstGitHubAttemptsActivity = "Keep each first failed attempt";
+    public const string RerunEachGitHubRunActivity = "Rerun each failed GitHub run";
+    public const string RerunGitHubRunActivity = "Rerun the failed jobs of one GitHub run";
+    public const string CheckGitHubTokenReadActivity = "Check whether the GitHub token read failed";
+    public const string SkipGitHubRerunsActivity = "Skip GitHub reruns without a token";
+    public const string FailGitHubRerunsActivity = "Fail on the read of the GitHub runs";
+    public const string GitHubRerunsSkippedVariable = "gitHubRerunsSkippedReason";
+    public const string GitHubRerunsFailedError = "GitHubRerunsFailed";
     public const string FilterActivityType = "Filter";
     public const string ForEachActivityType = "ForEach";
     public const string DataFactoryApiVersion = "2018-06-01";
@@ -254,10 +269,9 @@ public static class DataFactoryPipelinePublication
         });
     }
 
-    // The one nightly schedule's pipeline: each job's own pipeline run to completion, the costs and the redo side by side since neither reads
-    // what the other writes, then the validation once both have finished, whatever they did, so a deploy never lands mid-batch; the redo is
-    // left out while it is paused.
-    // eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
+    // The one nightly schedule's pipeline: each job's own pipeline run to completion behind its own queue item, the costs and the redo side by
+    // side since neither reads what the other writes, then the validation once both have finished, whatever they did, so a deploy never lands
+    // mid-batch; the redo is left out while it is paused. eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
     public static string BuildNightlyContent(DataFactoryNightlySettings nightly)
     {
         ArgumentNullException.ThrowIfNull(nightly);
@@ -266,31 +280,38 @@ public static class DataFactoryPipelinePublication
             writer.WriteStartObject("properties");
             writer.WriteString("description", nightly.Description);
             writer.WriteStartArray("activities");
-            WriteLookup(writer, ReadCostsCaptureItemActivity, ScheduledJobItems.StatusQuery(CaptureCostsActivity), nightly.References);
-            WriteIfCondition(writer, CheckCostsCaptureOpenActivity, ReadCostsCaptureItemActivity, CostsCaptureOpenExpression,
-                inner =>
-                {
-                    WriteExecutePipeline(inner, CaptureCostsActivity, nightly.CostsPipeline, []);
-                    WriteCommand(inner, RecordCostsCaptureActivity,
-                        ScheduledJobItems.RecordRunCommand(CaptureCostsActivity, $"@{{activity('{CaptureCostsActivity}').Status}}", "@{pipeline().RunId}"),
-                        nightly.References, CaptureCostsActivity, CompletedCondition);
-                },
-                _ => { },
-                CompletedCondition);
+            WriteQueueGatedJob(writer, CaptureCostsActivity, nightly.CostsPipeline, ReadCostsCaptureItemActivity, CheckCostsCaptureOpenActivity, RecordCostsCaptureActivity, [], nightly.References);
             if (!nightly.RedoPaused)
-                WriteExecutePipeline(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, []);
-            WriteExecutePipeline(writer, ValidateEveActivity, nightly.DeployPipeline,
-                nightly.RedoPaused ? new[] { CheckCostsCaptureOpenActivity } : new[] { CheckCostsCaptureOpenActivity, SummarizeOutdatedTurnsActivity });
+                WriteQueueGatedJob(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, ReadRedoItemActivity, CheckRedoOpenActivity, RecordRedoActivity, [], nightly.References);
+            WriteQueueGatedJob(writer, ValidateEveActivity, nightly.DeployPipeline, ReadValidationItemActivity, CheckValidationOpenActivity, RecordValidationActivity,
+                nightly.RedoPaused ? [CheckCostsCaptureOpenActivity] : [CheckCostsCaptureOpenActivity, CheckRedoOpenActivity], nightly.References);
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
         });
     }
 
-    // True unless the item names a status other than Open; no item, or a read that failed, runs the capture as before, so a queue that cannot
-    // be read never stops the night. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
-    public static string CostsCaptureOpenExpression
-        => $"@equals(coalesce(activity('{ReadCostsCaptureItemActivity}').output?.firstRow?.Status, '{ScheduledJobItems.OpenStatus}'), '{ScheduledJobItems.OpenStatus}')";
+    // One job behind its scheduled-jobs item: the item read, the job's pipeline run only while it is Open, then the run saved back onto the item,
+    // failed or not. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
+    private static void WriteQueueGatedJob(Utf8JsonWriter writer, string job, string pipeline, string read, string check, string record, string[] after,
+        DataFactoryReferences references)
+    {
+        WriteLookup(writer, read, ScheduledJobItems.StatusQuery(job), references);
+        WriteIfCondition(writer, check, [read, .. after], OpenExpression(read),
+            inner =>
+            {
+                WriteExecutePipeline(inner, job, pipeline, []);
+                WriteCommand(inner, record, ScheduledJobItems.RecordRunCommand(job, $"@{{activity('{job}').Status}}", "@{pipeline().RunId}"),
+                    references, job, CompletedCondition);
+            },
+            _ => { },
+            CompletedCondition);
+    }
+
+    // True unless the item names a status other than Open; no item, or a read that failed, runs the job as before, so a queue that cannot be
+    // read never stops the night. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
+    public static string OpenExpression(string readActivity)
+        => $"@equals(coalesce(activity('{readActivity}').output?.firstRow?.Status, '{ScheduledJobItems.OpenStatus}'), '{ScheduledJobItems.OpenStatus}')";
 
     // A Lookup through the factory's one Data Explorer dataset, the first row only, since each query here answers one row or none.
     private static void WriteLookup(Utf8JsonWriter writer, string name, string query, DataFactoryReferences references)
@@ -380,6 +401,8 @@ public static class DataFactoryPipelinePublication
 
         if (string.IsNullOrWhiteSpace(errors.FactoryArmId) || !errors.FactoryArmId.StartsWith("/subscriptions/", StringComparison.Ordinal))
             throw new InvalidOperationException("The errors pipeline cannot be built: the factory's ARM id was not resolved, so its failed runs could not be read or rerun.");
+        if (!Uri.TryCreate(errors.TokenSecretUrl, UriKind.Absolute, out _) || !Uri.TryCreate(errors.GitHubRunsUrl, UriKind.Absolute, out _))
+            throw new InvalidOperationException("The errors pipeline cannot be built: the vault's GitHub token or GitHub's runs address is not an absolute URL, so main's failed runs could not be rerun.");
 
         string management = errors.ManagementResource.TrimEnd('/');
         string restartUrl = $"{management}{errors.FunctionAppArmId}/restart?synchronous=true&api-version={FunctionAppRestartApiVersion}";
@@ -439,10 +462,108 @@ public static class DataFactoryPipelinePublication
             writer.WriteEndObject();
             writer.WriteEndObject();
 
+            WriteGitHubReruns(writer, errors);
+
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
+
+            writer.WriteStartObject("variables");
+            writer.WriteStartObject(GitHubRerunsSkippedVariable);
+            writer.WriteString("type", "String");
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+
             writer.WriteEndObject();
         });
+    }
+
+    // Beside the factory's own: each run on main whose first attempt failed this quarter hour has its failed jobs rerun once, with the token the
+    // vault holds for Validate eve; an instance whose vault holds no token skips this and still succeeds. eve-documentation/DECISIONS.md#decision-the-errors-pipeline-reruns-a-scheduled-run-once
+    private static void WriteGitHubReruns(Utf8JsonWriter writer, DataFactoryErrorsSettings errors)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", ReadGitHubTokenActivity);
+        writer.WriteString("type", WebActivityType);
+        WriteDependsOn(writer, null, SucceededCondition);
+        WritePolicy(writer, errors.References.ActivityTimeout, 0, secureInput: false, secureOutput: true);
+        writer.WriteStartObject("typeProperties");
+        writer.WriteString("method", "GET");
+        writer.WriteString("url", errors.TokenSecretUrl);
+        writer.WriteString("httpRequestTimeout", errors.HttpRequestTimeout);
+        writer.WriteStartObject("authentication");
+        writer.WriteString("type", ManagedIdentityAuthenticationType);
+        writer.WriteString("resource", errors.KeyVaultResource);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+
+        WriteGitHubCall(writer, ReadFailedGitHubRunsActivity, ReadGitHubTokenActivity, "GET", $"{errors.GitHubRunsUrl}?branch=main&status=failure&per_page=100", null, errors);
+
+        writer.WriteStartObject();
+        writer.WriteString("name", KeepFirstGitHubAttemptsActivity);
+        writer.WriteString("type", FilterActivityType);
+        WriteDependsOn(writer, ReadFailedGitHubRunsActivity, SucceededCondition);
+        writer.WriteStartObject("typeProperties");
+        WriteExpression(writer, "items", $"@activity('{ReadFailedGitHubRunsActivity}').output.workflow_runs");
+        WriteExpression(writer, "condition", FirstFailedGitHubAttemptCondition);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+
+        writer.WriteStartObject();
+        writer.WriteString("name", RerunEachGitHubRunActivity);
+        writer.WriteString("type", ForEachActivityType);
+        WriteDependsOn(writer, KeepFirstGitHubAttemptsActivity, SucceededCondition);
+        writer.WriteStartObject("typeProperties");
+        writer.WriteBoolean("isSequential", true);
+        WriteExpression(writer, "items", $"@activity('{KeepFirstGitHubAttemptsActivity}').output.Value");
+        writer.WriteStartArray("activities");
+        WriteGitHubCall(writer, RerunGitHubRunActivity, null, "POST", $"{errors.GitHubRunsUrl}/@{{item().id}}/rerun-failed-jobs",
+            new JsonObject { ["enable_debug_logging"] = false }, errors);
+        writer.WriteEndArray();
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+
+        // Only leaves decide a run and a skipped leaf is judged by its parent, so this hangs on the ForEach's Skipped edge, as the costs pipeline's key check does.
+        WriteIfCondition(writer, CheckGitHubTokenReadActivity, RerunEachGitHubRunActivity, $"@equals(activity('{ReadGitHubTokenActivity}').Status, '{FailedCondition}')",
+            inner => WriteSetVariable(inner, SkipGitHubRerunsActivity, GitHubRerunsSkippedVariable,
+                $"GitHub's failed runs were not rerun because the vault holds no GitHub token this factory may read. Key Vault said: @{{activity('{ReadGitHubTokenActivity}').error.message}}"),
+            inner => WriteFail(inner, FailGitHubRerunsActivity, null, SucceededCondition,
+                $"GitHub refused the read of main's failed runs made with the vault's token, so none was rerun. GitHub said: @{{activity('{ReadFailedGitHubRunsActivity}').error.message}}",
+                GitHubRerunsFailedError),
+            SkippedCondition);
+    }
+
+    // A run on main that failed on its first attempt and finished in the quarter hour before the trigger fired; a rerun is attempt two, so it is never taken again.
+    public static string FirstFailedGitHubAttemptCondition =>
+        $"@and(equals(item().run_attempt, 1), greaterOrEquals(ticks(item().updated_at), ticks(addMinutes(pipeline().TriggerTime, -{ErrorsWindowMinutes}))))";
+
+    // A call to GitHub's API with the token read from the vault, sent as a header and so kept out of the run's recorded input.
+    private static void WriteGitHubCall(Utf8JsonWriter writer, string name, string? dependsOn, string method, string url, JsonObject? body, DataFactoryErrorsSettings errors)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", name);
+        writer.WriteString("type", WebActivityType);
+        WriteDependsOn(writer, dependsOn, SucceededCondition);
+        WritePolicy(writer, errors.References.ActivityTimeout, 0, secureInput: true, secureOutput: false);
+        writer.WriteStartObject("typeProperties");
+        writer.WriteString("method", method);
+        writer.WriteString("url", url);
+        writer.WriteString("httpRequestTimeout", errors.HttpRequestTimeout);
+        writer.WriteStartObject("headers");
+        writer.WriteString("Authorization", $"@{{concat('Bearer ', activity('{ReadGitHubTokenActivity}').output.value)}}");
+        writer.WriteString("Accept", "application/vnd.github+json");
+        writer.WriteString("X-GitHub-Api-Version", "2022-11-28");
+        writer.WriteString("User-Agent", "eve-data-factory");
+        if (body is not null)
+            writer.WriteString("Content-Type", "application/json");
+        writer.WriteEndObject();
+        if (body is not null)
+        {
+            writer.WritePropertyName("body");
+            body.WriteTo(writer);
+        }
+        writer.WriteEndObject();
+        writer.WriteEndObject();
     }
 
     // The trigger's interval, so each failed run falls in one quarter hour's window and is read once.
@@ -807,11 +928,31 @@ public static class DataFactoryPipelinePublication
         Action<Utf8JsonWriter> ifTrue,
         Action<Utf8JsonWriter> ifFalse,
         string condition = SucceededCondition)
+        => WriteIfCondition(writer, name, [dependsOn], expression, ifTrue, ifFalse, condition);
+
+    private static void WriteIfCondition(
+        Utf8JsonWriter writer,
+        string name,
+        string[] dependsOn,
+        string expression,
+        Action<Utf8JsonWriter> ifTrue,
+        Action<Utf8JsonWriter> ifFalse,
+        string condition = SucceededCondition)
     {
         writer.WriteStartObject();
         writer.WriteString("name", name);
         writer.WriteString("type", ConditionActivityType);
-        WriteDependsOn(writer, dependsOn, condition);
+        writer.WriteStartArray("dependsOn");
+        foreach (string activity in dependsOn)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("activity", activity);
+            writer.WriteStartArray("dependencyConditions");
+            writer.WriteStringValue(condition);
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
 
         writer.WriteStartObject("typeProperties");
 
@@ -1181,7 +1322,7 @@ public sealed record DataFactoryWakeSettings(
     string HttpRequestTimeout);
 
 // The errors job: the call that puts each cause of Logs' errors on one queue item, every fifteen minutes, the function app it restarts when that call fails,
-// and the factory whose failed scheduled runs it reruns once.
+// the factory whose failed scheduled runs it reruns once, and the token and repository with which main's failed GitHub runs are rerun once.
 public sealed record DataFactoryErrorsSettings(
     DataFactoryReferences References,
     string Description,
@@ -1190,7 +1331,10 @@ public sealed record DataFactoryErrorsSettings(
     string HttpRequestTimeout,
     string FunctionAppArmId,
     string ManagementResource,
-    string FactoryArmId);
+    string FactoryArmId,
+    string TokenSecretUrl,
+    string KeyVaultResource,
+    string GitHubRunsUrl);
 
 // The nightly redo job: the call that summarizes again the turns an older rule summarized, at most Most a night.
 public sealed record DataFactoryRedoSettings(

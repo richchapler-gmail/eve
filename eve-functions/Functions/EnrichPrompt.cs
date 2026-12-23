@@ -1299,10 +1299,8 @@ public static class EnrichPrompt
             .ToList();
 
     // Enrich's lines as Logs rows, sent through the Event Hub as the app's own narration is, typed by fnLogsFromEventHub.
-    public static IReadOnlyList<maas.Data.LogCapture> BuildLogRecords(IReadOnlyList<JsonObject> lines, string? channel, string? turnId, string timestamp, IReadOnlyList<string> logIds)
-    {
-        var at = DateTimeOffset.Parse(UtcLiteral(timestamp), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
-        return lines.Select((line, index) => new maas.Data.LogCapture(
+    public static IReadOnlyList<maas.Data.LogCapture> BuildLogRecords(IReadOnlyList<JsonObject> lines, string? channel, string? turnId, DateTimeOffset at, IReadOnlyList<string> logIds)
+        => lines.Select((line, index) => new maas.Data.LogCapture(
             index < logIds.Count ? logIds[index] : $"{turnId}-{index}",
             at,
             JsonKinds.FirstText(line["type"]) is { Length: > 0 } type ? type : LogTypeEnrich,
@@ -1317,15 +1315,6 @@ public static class EnrichPrompt
             channel ?? string.Empty,
             turnId ?? string.Empty,
             maas.Diagnostics.AppLog.CurrentSource)).ToList();
-    }
-
-    // Refused rather than cleaned, so a timestamp is only ever an ISO instant.
-    public static string UtcLiteral(string text)
-    {
-        if (KqlLiteral.NotIsoCharacter.IsMatch(text))
-            throw new EnrichFailure(StepEnrich, $"Refusing to write a timestamp that is not ISO-8601: '{text}'");
-        return text;
-    }
 }
 
 // A failed Enrich step with its user-visible reason.

@@ -18,7 +18,6 @@ public sealed record FunctionSettings(
     public const string KeyVaultUriSetting = "MAAS_KEY_VAULT_URI";
     public const string AnthropicSecretNameSetting = "MAAS_ANTHROPIC_SECRET_NAME";
     public const string EventHubNamespaceSetting = "EVENT_HUB_NAMESPACE";
-    public const string EventHubNameSetting = "EVENT_HUB_NAME";
     public const string CallerRoleSetting = "MAAS_CALLER_ROLE";
     public const string DataExplorerClusterIdSetting = "MAAS_DATA_EXPLORER_CLUSTER_ID";
     public const string BaselineModelSetting = "MAAS_BASELINE_MODEL";
@@ -71,7 +70,7 @@ public sealed record FunctionSettings(
             Value(KeyVaultUriSetting),
             Value(AnthropicSecretNameSetting),
             Value(EventHubNamespaceSetting),
-            Value(EventHubNameSetting),
+            Value(maas.Data.SendEvent.RecordsHubSetting),
             Value(CallerRoleSetting))
         {
             DataExplorerClusterId = Value(DataExplorerClusterIdSetting),

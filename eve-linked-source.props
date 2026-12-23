@@ -366,6 +366,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\CheckAdmin.cs" Link="Functions\Functions\CheckAdmin.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\LoadLexicon.cs" Link="Functions\Functions\LoadLexicon.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\LoadBenchmark.cs" Link="Functions\Functions\LoadBenchmark.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\LoadJobRunner.cs" Link="Functions\Functions\LoadJobRunner.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\KeepDownloads.cs" Link="Functions\Functions\KeepDownloads.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DataExplorerCalls.cs" Link="Functions\Functions\DataExplorerCalls.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DownloadFreshness.cs" Link="Deploy\DownloadFreshness.cs" />
