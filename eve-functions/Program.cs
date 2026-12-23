@@ -178,16 +178,9 @@ public static class Program
         // The judge reaches the model through the same GenerateEntryPoints, so its call writes its own Costs row, and prices it from the same Rates.
         services.AddSingleton(provider =>
         {
-            var kusto = provider.GetRequiredService<NonRetryingKustoClient>();
             return new JudgeResponse(
                 provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync,
-                async token =>
-                {
-                    var reply = await kusto.QueryV2Async(CostQuery.BuildRates(EveTables.Rates), GenerateEntryPoints.LedgerTimeout, token).ConfigureAwait(false);
-                    if (!reply.IsSuccess)
-                        throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status} to the Rates read: {JsonKinds.Truncate(reply.Text, 300)}");
-                    return CostRateTable.ParseRates(reply.Finished().Text);
-                });
+                DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()));
         });
 
         services.AddSingleton(provider => SharedPurgeEntryPoints.Kusto(provider.GetRequiredService<NonRetryingKustoClient>()));
@@ -215,50 +208,23 @@ public static class Program
         {
             var kusto = provider.GetRequiredService<NonRetryingKustoClient>();
             return new EvaluationTools(
-                async (csl, token) =>
-                {
-                    var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
-                    if (!reply.IsSuccess)
-                        throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
-                    return KustoTable.Read(reply.Finished().Text);
-                },
-                async (csl, token) =>
-                {
-                    var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
-                    if (!reply.IsSuccess)
-                        throw new InvalidOperationException($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-                },
+                DataExplorerCalls.TableQuery(kusto),
+                DataExplorerCalls.TableCommand(kusto),
                 (trial, token) => EvaluationTools.StartTrialAsync(http, credential, settings.DataExplorerClusterId, trial, token),
                 EvaluationTools.EmbeddedCatalog(),
                 TrialEntryPoints.FunctionBuild(settings));
         });
 
         // The queue's and the journal's tools read and append their tables through the same Kusto client, a write the cluster refuses thrown, not swallowed.
-        Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> TableQuery(NonRetryingKustoClient kusto) => async (csl, token) =>
-        {
-            var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
-            if (!reply.IsSuccess)
-                throw Refusal($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
-            return KustoTable.Read(reply.Finished().Text);
-        };
-        Func<string, CancellationToken, Task> TableCommand(NonRetryingKustoClient kusto) => async (csl, token) =>
-        {
-            var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
-            if (!reply.IsSuccess)
-                throw Refusal($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
-        };
-        // A status a later ask may not get is its own refusal, so triage_errors can wait it out rather than have the function app restarted.
-        static InvalidOperationException Refusal(string message, int status)
-            => KustoRetry.IsTransient((System.Net.HttpStatusCode)status) ? new DataExplorerUnavailableException(message) : new InvalidOperationException(message);
-        services.AddSingleton(provider => new QueueItems(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+        services.AddSingleton(provider => new QueueItems(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: ModelWithUsageThrough(provider, settings.RestateModelInForce, QueueAsks.MaxTokens, QueueAsks.Caller), askModel: settings.RestateModelInForce));
-        services.AddSingleton(provider => new TriageErrors(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new Journal(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new ExcludedWords(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new Metadata(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new ConfigureTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+        services.AddSingleton(provider => new TriageErrors(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new Journal(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new ExcludedWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             models: ConfigureAnswer.SummaryModels(settings.SummarizeModel, settings.RestateModel)));
-        services.AddSingleton(provider => new BenchmarkTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         Func<string, CancellationToken, Task<string>> TextQuery(NonRetryingKustoClient kusto) => async (csl, token) =>
         {
             var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
@@ -266,7 +232,7 @@ public static class Program
                 throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
             return reply.Finished().Text;
         };
-        services.AddSingleton(provider => new OperationalTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+        services.AddSingleton(provider => new OperationalTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             distill: ModelThrough(provider, settings.RestateModelInForce, ChunkDistilling.MaxTokens, ChunkDistilling.Caller),
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync,

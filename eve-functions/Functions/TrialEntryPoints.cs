@@ -78,20 +78,7 @@ public sealed class TrialEntryPoints
     {
         ArgumentNullException.ThrowIfNull(kusto);
         ArgumentNullException.ThrowIfNull(sendRecords);
-        return TrialStore.Kusto(
-            async (csl, token) =>
-            {
-                var reply = await kusto.QueryV2Async(csl, KustoTimeout, token).ConfigureAwait(false);
-                if (!reply.IsSuccess)
-                    throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
-                return KustoTable.Read(reply.Finished().Text);
-            },
-            async (csl, token) =>
-            {
-                var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, KustoTimeout, attempt), token).ConfigureAwait(false);
-                if (!reply.IsSuccess)
-                    throw new InvalidOperationException($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-            }) with
+        return TrialStore.Kusto(DataExplorerCalls.TableQuery(kusto), DataExplorerCalls.TableCommand(kusto)) with
         {
             AppendJudgmentAsync = (judgment, token) => sendRecords([SendEvent.Encode(ResponseJudge.BuildRecord(judgment), SendEvent.JudgmentKind)], token),
         };
@@ -106,26 +93,9 @@ public sealed class TrialEntryPoints
         ArgumentNullException.ThrowIfNull(transcribe);
         ArgumentNullException.ThrowIfNull(judge);
         // One way to run a command and one to read ids, shared by the history's load and its kept copy.
-        async Task Command(string command, CancellationToken token)
-        {
-            var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(command, KustoTimeout, attempt), token).ConfigureAwait(false);
-            if (!reply.IsSuccess)
-                throw new InvalidOperationException($"Azure Data Explorer refused it ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-        }
-        async Task<IReadOnlyList<string>> ReadIds(string query, CancellationToken token)
-        {
-            var reply = await KustoThrottle.SendAsync(attempt => kusto.QueryV1Async(query, KustoTimeout, attempt), token).ConfigureAwait(false);
-            if (!reply.IsSuccess)
-                throw new InvalidOperationException($"Azure Data Explorer refused the query ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-            return KustoTable.Read(reply.Text).Select(row => row.Text("Id") ?? string.Empty).Where(id => id.Length > 0).ToArray();
-        }
-        async Task<IReadOnlyList<KustoRow>> ReadRows(string query, CancellationToken token)
-        {
-            var reply = await KustoThrottle.SendAsync(attempt => kusto.QueryV1Async(query, KustoTimeout, attempt), token).ConfigureAwait(false);
-            if (!reply.IsSuccess)
-                throw new InvalidOperationException($"Azure Data Explorer refused the query ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-            return KustoTable.Read(reply.Text);
-        }
+        var sendCommand = DataExplorerCalls.TableCommand(kusto);
+        var readIds = DataExplorerCalls.IdQuery(kusto);
+        var readRows = DataExplorerCalls.RowQuery(kusto);
         // A history turn is sent as every channel's is, and embed_turn embeds it off the hub; CheckRecorded waits for it to land.
         async Task<TranscribeOutcome> SendHistoryTurn(TurnRecord record, CancellationToken token)
         {
@@ -137,13 +107,13 @@ public sealed class TrialEntryPoints
         }
         return TrialPieces.Local(
             new ReadFingerprint(functionBuild),
-            new LoadHistory(turns.RecordAsync, async (text, token) => (await transcribe.Embed([text], token).ConfigureAwait(false))[0].Vector, ReadIds, Command),
+            new LoadHistory(turns.RecordAsync, async (text, token) => (await transcribe.Embed([text], token).ConfigureAwait(false))[0].Vector, readIds, sendCommand),
             new ReadBenchmarkQuestion(store.ReadBenchmarkQuestionAsync),
             new CheckRecorded(store.IsRecordedAsync),
             turns.RunTurnAsync,
             judge.JudgeAsync,
             judge.NoteAsync,
-            new CopyBenchmarkQuestions(ReadRows, ReadIds, SendHistoryTurn,
+            new CopyBenchmarkQuestions(readRows, readIds, SendHistoryTurn,
                 (userId, token) => transcribe.EntityVectors.RunAsync(null, userId, TimeSpan.Zero, token)));
     }
 

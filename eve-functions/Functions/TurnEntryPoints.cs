@@ -103,13 +103,7 @@ public sealed class TurnEntryPoints
             TranscribeClient.Create(TranscribeClient.BuildFunctionAppInvokeUri(InvokeInProcess.Host, TranscribeClient.SendFunctionName), NoToken, handler),
             (cues, conversationId, userId, maxResults, token) => transcriptStore.Value.RecallTurnsAsync(cues, conversationId, userId, maxResults, token),
             (row, token) => sendRecords([SendEvent.Encode(row, SendEvent.TurnConfigurationKind)], token),
-            async token =>
-            {
-                var reply = await kusto.QueryV2Async(CostQuery.BuildRates(EveTables.Rates), GenerateEntryPoints.LedgerTimeout, token).ConfigureAwait(false);
-                if (!reply.IsSuccess)
-                    throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status} to the Rates read: {JsonKinds.Truncate(reply.Text, 300)}");
-                return CostRateTable.ParseRates(reply.Finished().Text);
-            },
+            DataExplorerCalls.Rates(kusto),
             settings.BaselineModel,
             functionBuild,
             queryRows: enrich.QueryRowsAsync);

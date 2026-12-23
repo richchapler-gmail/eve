@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using maas.Data;
@@ -44,4 +46,69 @@ public sealed record DataExplorerCalls(
             (query, token) => Read(attempt => kusto.QueryV1Async(query, KustoTimeout, attempt), token),
             token => Read(attempt => ingestion.CommandAsync(BulkIngestCommands.IngestionResourcesCommand, KustoTimeout, attempt), token));
     }
+
+    // The function app's tools read and write their tables these ways and no other, so every path waits out a stopped cluster alike.
+    private static readonly TimeSpan TableTimeout = TimeSpan.FromSeconds(60);
+
+    public static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> TableQuery(NonRetryingKustoClient kusto)
+    {
+        ArgumentNullException.ThrowIfNull(kusto);
+        return async (csl, token) =>
+        {
+            var reply = await kusto.QueryV2Async(csl, TableTimeout, token).ConfigureAwait(false);
+            if (!reply.IsSuccess)
+                throw Refusal($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
+            return KustoTable.Read(reply.Finished().Text);
+        };
+    }
+
+    // A throttled command sent again, since the cluster refused it before it ran.
+    public static Func<string, CancellationToken, Task> TableCommand(NonRetryingKustoClient kusto)
+    {
+        ArgumentNullException.ThrowIfNull(kusto);
+        return async (csl, token) =>
+        {
+            var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, TableTimeout, attempt), token).ConfigureAwait(false);
+            if (!reply.IsSuccess)
+                throw Refusal($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
+        };
+    }
+
+    // Rows by the v1 endpoint, a throttled read sent again, as the purge and a trial's history read them.
+    public static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> RowQuery(NonRetryingKustoClient kusto)
+    {
+        ArgumentNullException.ThrowIfNull(kusto);
+        return async (query, token) =>
+        {
+            var reply = await KustoThrottle.SendAsync(attempt => kusto.QueryV1Async(query, TableTimeout, attempt), token).ConfigureAwait(false);
+            if (!reply.IsSuccess)
+                throw Refusal($"Azure Data Explorer refused the query ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
+            return KustoTable.Read(reply.Text);
+        };
+    }
+
+    // The Id column of a query's rows, empty ids left out.
+    public static Func<string, CancellationToken, Task<IReadOnlyList<string>>> IdQuery(NonRetryingKustoClient kusto)
+    {
+        var rows = RowQuery(kusto);
+        return async (query, token) => (await rows(query, token).ConfigureAwait(false))
+            .Select(row => row.Text("Id") ?? string.Empty).Where(id => id.Length > 0).ToArray();
+    }
+
+    // The whole Rates table, as the judge and a turn price their calls.
+    public static Func<CancellationToken, Task<CostRateTable>> Rates(NonRetryingKustoClient kusto)
+    {
+        ArgumentNullException.ThrowIfNull(kusto);
+        return async token =>
+        {
+            var reply = await kusto.QueryV2Async(CostQuery.BuildRates(EveTables.Rates), GenerateEntryPoints.LedgerTimeout, token).ConfigureAwait(false);
+            if (!reply.IsSuccess)
+                throw Refusal($"Azure Data Explorer answered {reply.Status} to the Rates read: {JsonKinds.Truncate(reply.Text, 300)}", reply.Status);
+            return CostRateTable.ParseRates(reply.Finished().Text);
+        };
+    }
+
+    // A status a later ask may not get is its own refusal, so triage_errors can wait it out rather than have the function app restarted.
+    private static InvalidOperationException Refusal(string message, int status)
+        => KustoRetry.IsTransient((System.Net.HttpStatusCode)status) ? new DataExplorerUnavailableException(message) : new InvalidOperationException(message);
 }

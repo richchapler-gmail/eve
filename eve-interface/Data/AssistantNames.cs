@@ -34,7 +34,7 @@ public static class AssistantNames
         => $@".set-or-append {EveTables.AssistantNames} <|
 datatable(UserId: string, Name: string, SavedAt: datetime, SavedBy: string)
 [
-    {KustoText.Quote(userId ?? string.Empty)}, {KustoText.Quote((name ?? string.Empty).Trim())}, datetime({savedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)}), {KustoText.Quote(savedBy ?? string.Empty)}
+    {KustoText.Quote(userId ?? string.Empty)}, {KustoText.Quote((name ?? string.Empty).Trim())}, {KustoText.Time(savedAt)}, {KustoText.Quote(savedBy ?? string.Empty)}
 ]";
 
     // The name in force from what LatestQuery returned, eve when nothing was chosen or the read failed.
