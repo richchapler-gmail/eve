@@ -710,10 +710,10 @@
         {
           "path": "activity.names",
           "kind": "required",
-          "expected": "Query Azure costs, Check Azure costs fit one page, Append Azure costs, Fail on more Azure cost pages, Read Anthropic admin key, Query Anthropic costs, Check Anthropic costs fit one page, Append Anthropic costs, Fail on more Anthropic cost pages, Check whether the admin key read failed, Skip Anthropic costs without an admin key, Fail on the Anthropic cost query",
+          "expected": "Query Azure costs, Check Azure costs fit one page, Append Azure costs, Fail on more Azure cost pages, Read Anthropic admin key, Query Anthropic costs, Check Anthropic costs fit one page, Append Anthropic costs, Fail on more Anthropic cost pages, Check whether the admin key read failed, Skip Anthropic costs without an admin key, Fail on the Anthropic cost query{testCopyCostsActivities}",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because this is the declaration of what the cost capture consists of, in run order with each check's two outcomes flattened after it; losing a check appends part of a window as if it were whole, and losing the admin key's check either fails every run while the optional key is unset or lets a refused cost report pass quietly"
+          "reason": "necessary because this is the declaration of what the cost capture consists of, in run order with each check's two outcomes flattened after it, then the test copy's read where this instance reads one; losing a check appends part of a window as if it were whole, and losing the admin key's check either fails every run while the optional key is unset or lets a refused cost report pass quietly"
         },
         {
           "path": "activity.type",
