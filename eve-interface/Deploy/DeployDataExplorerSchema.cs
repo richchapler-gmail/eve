@@ -94,8 +94,8 @@ public sealed class DeployDataExplorerSchema : IDeployStep
         {
             string? schema = await kusto.ReadExistingSchemaAsync(rename.Table, cancellationToken);
             var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
-            if (DataExplorerSchemaScript.RenameCommand(rename, live) is { } command)
-                await kusto.ExecuteAsync($"Renaming {rename.Table}.{rename.From} to {rename.To}", command, cancellationToken);
+            foreach (string command in DataExplorerSchemaScript.RenameCommands(rename, live, DataExplorerTables.RoutingFunctionCommand(rename.Table)))
+                await kusto.ExecuteAsync(command.StartsWith(".rename ", StringComparison.Ordinal) ? $"Renaming {rename.Table}.{rename.From} to {rename.To}" : $"Declaring {rename.Table}'s routing function with the new name", command, cancellationToken);
         }
         foreach (string table in DataExplorerSchemaScript.ColumnDrops.Select(drop => drop.Table).Distinct(StringComparer.Ordinal))
         {
