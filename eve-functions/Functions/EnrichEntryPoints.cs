@@ -117,7 +117,7 @@ public sealed class EnrichEntryPoints
     {
         try
         {
-            var rows = EnrichPrompt.BuildLogRecords([CallLine(shown)], channel ?? string.Empty, turnId ?? string.Empty, GenerateModelCall.UtcText(_utcNow()), [_newLogId()]);
+            var rows = EnrichPrompt.BuildLogRecords([CallLine(shown)], channel ?? string.Empty, turnId ?? string.Empty, GenerateModelCall.UtcMoment(_utcNow()), [_newLogId()]);
             await _sendRecords(rows.Select(row => maas.Data.SendEvent.Encode(row, maas.Data.SendEvent.LogKind)).ToList(), cancellationToken).ConfigureAwait(false);
             return null;
         }
@@ -485,7 +485,7 @@ public sealed class EnrichEntryPoints
                 lines,
                 channel ?? string.Empty,
                 turnId ?? string.Empty,
-                GenerateModelCall.UtcText(_utcNow()),
+                GenerateModelCall.UtcMoment(_utcNow()),
                 lines.Select(_ => _newLogId()).ToList());
 
             await _sendRecords(rows.Select(row => maas.Data.SendEvent.Encode(row, maas.Data.SendEvent.LogKind)).ToList(), cancellationToken).ConfigureAwait(false);

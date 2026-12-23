@@ -18,7 +18,7 @@ public static class RecallSetting
     // One version row, appended; Stage and Purpose say Enrich packs with it. The value is written as the caller spells it.
     public static string AppendCommand(string heuristicId, string text, string value, string reason, DateTimeOffset at)
     {
-        string moment = $"datetime({at.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.fffffffZ})";
+        string moment = KustoText.Time(at);
 
         return $@".set-or-append {EveTables.Heuristics} <|
 datatable(Id: string, Text: string, Timestamp: datetime, Source: string, Reason: string, Retired: bool, Stage: string, Purpose: string, Words: dynamic, Threshold: real)

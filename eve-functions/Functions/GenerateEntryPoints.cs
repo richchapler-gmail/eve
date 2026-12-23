@@ -129,7 +129,7 @@ public sealed class GenerateEntryPoints
         try
         {
             var row = GenerateModelCall.BuildCostRecord(
-                GenerateModelCall.UtcText(_utcNow()),
+                GenerateModelCall.UtcMoment(_utcNow()),
                 _newCallId(),
                 caller ?? string.Empty,
                 channel ?? string.Empty,

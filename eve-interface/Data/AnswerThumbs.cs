@@ -28,7 +28,7 @@ public static class AnswerThumbs
             "datatable(ThumbedAt: datetime, TrialId: string, QuestionId: string, Thumb: string, ThumbedBy: string)",
             "[",
             "    " + string.Join(", ",
-                $"datetime({at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})",
+                KustoText.Time(at),
                 KustoText.Quote(trialId), KustoText.Quote(questionId), KustoText.Quote(thumb), KustoText.Quote(thumbedBy)),
             "]",
             "| project ThumbedAt, TrialId, QuestionId, Thumb, ThumbedBy");

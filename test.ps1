@@ -43,6 +43,23 @@ if ($env:EVE_BUILD_SINCE) {
 	Write-Host "changed since $($env:EVE_BUILD_SINCE): building $(($projects | ForEach-Object { $_.Name }) -join ', ')" -ForegroundColor Cyan
 }
 
+# A type eve-deploy needs from a file eve-linked-source.props does not link is found in a second, before any build, and by workers with no .NET.
+# eve-documentation/DECISIONS.md#decision-a-missed-link-is-caught-without-dotnet
+# Windows' Store alias answers to python without being Python, so a candidate counts only once it runs.
+$python = @('python', 'python3') | Where-Object {
+	(Get-Command $_ -ErrorAction SilentlyContinue) -and $(try { & $_ -c 'import sys' 2>$null; $LASTEXITCODE -eq 0 } catch { $false })
+} | Select-Object -First 1
+
+if ($python) {
+	& $python (Join-Path $root 'tools\check-linked-source.py') $root
+	if ($LASTEXITCODE -ne 0) {
+		Write-Host 'eve-deploy will not compile: add the files named above to eve-linked-source.props. Nothing is built until it does.' -ForegroundColor Red
+		exit 1
+	}
+} else {
+	Write-Host 'linked source not checked: no Python found' -ForegroundColor Yellow
+}
+
 $buildWatch = [Diagnostics.Stopwatch]::StartNew()
 
 # The projects build at the same time, each in its own process, since none references another listed here; eve-tests references eve-deploy,

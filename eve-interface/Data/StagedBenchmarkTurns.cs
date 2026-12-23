@@ -21,7 +21,6 @@ public static class StagedBenchmarkTurns
     public static string StageCommand(string flavorId, int pass, DateTimeOffset stagedAt)
     {
         string flavor = KustoText.Quote(flavorId);
-        string at = stagedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture);
         return $".set-or-append async {EveTables.StagedBenchmarkTurns} <|\n" +
                $"{EveTables.Questions}\n" +
                $"| where Flavor == {flavor} and hash(QuestionId, {Passes}) == {pass}\n" +
@@ -38,7 +37,7 @@ public static class StagedBenchmarkTurns
                "| extend Day = replace_string(extract(@'\\d{4}/\\d{2}/\\d{2}', 0, SessionDate), '/', '-'), Clock = extract(@'\\d{1,2}:\\d{2}', 0, SessionDate)\n" +
                "| extend Timestamp = coalesce(todatetime(strcat(Day, ' ', iff(isempty(Clock), '00:00', Clock))), datetime(1970-01-01))\n" +
                "| project Flavor, QuestionId, SessionNumber = toint(Position + 1), SessionId, SessionKey, SessionDate, Timestamp, ExchangeNumber = toint(ExchangeNumber), " +
-               $"Prompt, Response, StagedAt = datetime({at})";
+               $"Prompt, Response, StagedAt = {KustoText.Time(stagedAt)}";
     }
 
     // The questions ready, counted exactly, since an estimate past a few hundred is off: eve-documentation/DECISIONS.md#platform-dcount-is-an-estimate

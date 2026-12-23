@@ -176,6 +176,7 @@ public sealed class DeployTreeEdgeTests
     [InlineData("data-factory-costs-pipeline", "role-assignment-data-factory-key-vault", true)] // and reads the admin key as the factory
     [InlineData("data-factory-errors-pipeline", "role-assignment-data-factory-function-app", true)] // the proving run may restart the function app as the factory
     [InlineData("data-factory-errors-pipeline", "role-assignment-data-factory-data-factory", true)] // and reads and reruns the factory's failed runs as the factory
+    [InlineData("data-factory-errors-pipeline", "role-assignment-data-factory-key-vault", true)] // and reads the GitHub token it reruns main's failed runs with as the factory
     [InlineData("data-factory-costs-pipeline", "data-explorer-table-azurecosts", true)] // and appends to the table it captures into
     [InlineData("data-factory-costs-pipeline", "azure-anthropic-admin-key", false)] // the optional key never holds the capture back
     [InlineData("data-factory-trial-pipeline", "azure-call-handler-code", true)] // the job advances through evaluate-run-step, which the code publishes

@@ -73,7 +73,7 @@ public static class ExcludedWordsTable
            "datatable(Word: string, Excluded: bool, ExcludedBy: string, ExcludedBecause: string, ExcludedAt: datetime)\n[\n" +
            string.Join(",\n", rows.Select(row =>
                $"\t{KustoText.Quote(Key(row.Word))}, {(row.Excluded ? "true" : "false")}, {KustoText.Quote(row.By)}, " +
-               $"{KustoText.Quote(row.Because.Trim())}, datetime({row.At.ToUniversalTime():yyyy-MM-ddTHH:mm:ss.fffffffZ})")) +
+               $"{KustoText.Quote(row.Because.Trim())}, {KustoText.Time(row.At)}")) +
            "\n]";
 
     // The proposals not yet on the list, so one excluded drops out of the proposals.

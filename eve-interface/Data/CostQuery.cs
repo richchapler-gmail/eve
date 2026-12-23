@@ -72,10 +72,10 @@ public static class CostQuery
         var filters = new List<string>();
 
         if (since is { } floor)
-            filters.Add($"| where Timestamp >= datetime({Kusto(floor)})");
+            filters.Add($"| where Timestamp >= {KustoText.Time(floor)}");
 
         if (before is { } cursor)
-            filters.Add($"| where Timestamp < datetime({Kusto(cursor)})");
+            filters.Add($"| where Timestamp < {KustoText.Time(cursor)}");
 
         if (!string.IsNullOrWhiteSpace(caller))
             filters.Add($"| where Caller == {KustoText.Quote(caller.Trim())}");
@@ -143,12 +143,12 @@ public static class CostQuery
            + "| order by UsageDate asc, Description asc";
 
     private static string LatestCaptureOfEachDay(string tableName, DateOnly since)
-        => $"let costDays = {tableName} | where UsageDate >= datetime({Kusto(StartOf(since))}); "
+        => $"let costDays = {tableName} | where UsageDate >= {KustoText.Time(StartOf(since))}; "
            + "costDays | join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by UsageDate) on UsageDate, CapturedAt ";
 
     // One row per exchange, grouped as the Transcripts tab groups them, so a row without a TurnId is still a turn; its ExchangeId stands in, matching no Costs row.
     public static string BuildTurns(string transcriptsTableName, DateOnly since)
-        => $"{transcriptsTableName} | where Timestamp >= datetime({Kusto(StartOf(since))}) "
+        => $"{transcriptsTableName} | where Timestamp >= {KustoText.Time(StartOf(since))} "
            + $"| where Role != '{TranscriptRoles.Feedback}' and isnotempty(ExchangeId) "
            + "| summarize Timestamp = min(Timestamp), TurnId = max(TranscriptId), Channel = max(tostring(Payload.Channel)) by ExchangeId "
            + "| extend TurnId = iif(isempty(TurnId), ExchangeId, TurnId) "
@@ -162,7 +162,4 @@ public static class CostQuery
     // Ordered oldest-first, stated rather than left to Kusto, and re-sorted newest-first by CostRateTable.
     public static string BuildRates(string tableName)
         => $"{tableName} | project {string.Join(", ", RateColumns)} | order by Model asc, EffectiveFrom asc";
-
-    private static string Kusto(DateTimeOffset value)
-        => value.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture);
 }

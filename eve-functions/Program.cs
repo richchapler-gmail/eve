@@ -26,9 +26,9 @@ public static class Program
 
         // The shared writer for the lines the host writes itself, built on first use and handed to the HTTP edge, so every function's failure reaches
         // Logs once any function has asked for it. eve-documentation/DECISIONS.md#decision-narration-is-written-under-the-run-that-caused-it
-        builder.Services.AddSingleton(_ =>
+        builder.Services.AddSingleton(provider =>
         {
-            var log = CreateAppLog();
+            var log = CreateAppLog(provider.GetRequiredService<FunctionSettings>(), provider.GetRequiredService<TokenCredential>());
             AnswerInvoke.FailureLog = log;
             return log;
         });
@@ -56,7 +56,7 @@ public static class Program
         services.AddSingleton(_ => SendEvent.WithoutRetries(
             credential,
             () => FunctionSettings.Required(settings.EventHubNamespace, FunctionSettings.EventHubNamespaceSetting),
-            () => FunctionSettings.Required(settings.EventHubName, FunctionSettings.EventHubNameSetting),
+            () => FunctionSettings.Required(settings.EventHubName, SendEvent.RecordsHubSetting),
             TranscribeEntryPoints.HopTimeout));
 
         services.AddSingleton(provider => new GenerateEntryPoints(
@@ -178,16 +178,9 @@ public static class Program
         // The judge reaches the model through the same GenerateEntryPoints, so its call writes its own Costs row, and prices it from the same Rates.
         services.AddSingleton(provider =>
         {
-            var kusto = provider.GetRequiredService<NonRetryingKustoClient>();
             return new JudgeResponse(
                 provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync,
-                async token =>
-                {
-                    var reply = await kusto.QueryV2Async(CostQuery.BuildRates(EveTables.Rates), GenerateEntryPoints.LedgerTimeout, token).ConfigureAwait(false);
-                    if (!reply.IsSuccess)
-                        throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status} to the Rates read: {JsonKinds.Truncate(reply.Text, 300)}");
-                    return CostRateTable.ParseRates(reply.Finished().Text);
-                });
+                DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()));
         });
 
         services.AddSingleton(provider => SharedPurgeEntryPoints.Kusto(provider.GetRequiredService<NonRetryingKustoClient>()));
@@ -215,50 +208,23 @@ public static class Program
         {
             var kusto = provider.GetRequiredService<NonRetryingKustoClient>();
             return new EvaluationTools(
-                async (csl, token) =>
-                {
-                    var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
-                    if (!reply.IsSuccess)
-                        throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
-                    return KustoTable.Read(reply.Finished().Text);
-                },
-                async (csl, token) =>
-                {
-                    var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
-                    if (!reply.IsSuccess)
-                        throw new InvalidOperationException($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}");
-                },
+                DataExplorerCalls.TableQuery(kusto),
+                DataExplorerCalls.TableCommand(kusto),
                 (trial, token) => EvaluationTools.StartTrialAsync(http, credential, settings.DataExplorerClusterId, trial, token),
                 EvaluationTools.EmbeddedCatalog(),
                 TrialEntryPoints.FunctionBuild(settings));
         });
 
         // The queue's and the journal's tools read and append their tables through the same Kusto client, a write the cluster refuses thrown, not swallowed.
-        Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> TableQuery(NonRetryingKustoClient kusto) => async (csl, token) =>
-        {
-            var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
-            if (!reply.IsSuccess)
-                throw Refusal($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
-            return KustoTable.Read(reply.Finished().Text);
-        };
-        Func<string, CancellationToken, Task> TableCommand(NonRetryingKustoClient kusto) => async (csl, token) =>
-        {
-            var reply = await KustoThrottle.SendAsync(attempt => kusto.CommandAsync(csl, TrialEntryPoints.KustoTimeout, attempt), token).ConfigureAwait(false);
-            if (!reply.IsSuccess)
-                throw Refusal($"Azure Data Explorer refused the write ({reply.Status}): {JsonKinds.Truncate(reply.Text, 400)}", reply.Status);
-        };
-        // A status a later ask may not get is its own refusal, so triage_errors can wait it out rather than have the function app restarted.
-        static InvalidOperationException Refusal(string message, int status)
-            => KustoRetry.IsTransient((System.Net.HttpStatusCode)status) ? new DataExplorerUnavailableException(message) : new InvalidOperationException(message);
-        services.AddSingleton(provider => new QueueItems(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+        services.AddSingleton(provider => new QueueItems(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: ModelWithUsageThrough(provider, settings.RestateModelInForce, QueueAsks.MaxTokens, QueueAsks.Caller), askModel: settings.RestateModelInForce));
-        services.AddSingleton(provider => new TriageErrors(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new Journal(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new ExcludedWords(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new Metadata(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new ConfigureTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+        services.AddSingleton(provider => new TriageErrors(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new Journal(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new ExcludedWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             models: ConfigureAnswer.SummaryModels(settings.SummarizeModel, settings.RestateModel)));
-        services.AddSingleton(provider => new BenchmarkTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         Func<string, CancellationToken, Task<string>> TextQuery(NonRetryingKustoClient kusto) => async (csl, token) =>
         {
             var reply = await kusto.QueryV2Async(csl, TrialEntryPoints.KustoTimeout, token).ConfigureAwait(false);
@@ -266,7 +232,7 @@ public static class Program
                 throw new InvalidOperationException($"Azure Data Explorer answered {reply.Status}: {JsonKinds.Truncate(reply.Text, 400)}");
             return reply.Finished().Text;
         };
-        services.AddSingleton(provider => new OperationalTools(TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+        services.AddSingleton(provider => new OperationalTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             distill: ModelThrough(provider, settings.RestateModelInForce, ChunkDistilling.MaxTokens, ChunkDistilling.Caller),
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync,
@@ -324,23 +290,20 @@ public static class Program
     }
 
     // An unconfigured writer is not fatal: the work is the job, narrating it is not, and ILogger still gets every line.
-    private static AppLog CreateAppLog()
+    private static AppLog CreateAppLog(FunctionSettings settings, TokenCredential credential)
     {
         // A function app's machine name is a worker's, so it names itself; a request that names its sender is logged under that instead.
         AppLog.HostSource = "eve-functions";
         var log = new AppLog { Component = LogTypes.Prepare };
 
-        string? fullyQualifiedNamespace = Environment.GetEnvironmentVariable("EVENT_HUB_NAMESPACE");
-        string? eventHubName = Environment.GetEnvironmentVariable("EVENT_HUB_NAME");
-
-        if (string.IsNullOrWhiteSpace(fullyQualifiedNamespace) || string.IsNullOrWhiteSpace(eventHubName))
+        if (string.IsNullOrWhiteSpace(settings.EventHubNamespace) || string.IsNullOrWhiteSpace(settings.EventHubName))
             return log;
 
         try
         {
-            // The Function App's own managed identity. No key is held here.
+            // The function app's own managed identity, the cached one every other call uses. No key is held here.
             log.StreamTo(new EventHubAppLogSink(
-                new SendEvent(new DefaultAzureCredential(), fullyQualifiedNamespace, eventHubName)));
+                new SendEvent(credential, settings.EventHubNamespace, settings.EventHubName)));
         }
         catch (Exception)
         {

@@ -50,7 +50,7 @@ public static class ErrorTriage
     public static string Query(DateTimeOffset now)
         => string.Join("\n",
             $"{EveTables.Logs}",
-            $"| where Timestamp > datetime({(now - Window).UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffffffZ", CultureInfo.InvariantCulture)})",
+            $"| where Timestamp > {KustoText.Time(now - Window)}",
             "| where tolower(Level) == 'error'",
             $"| where Type != {KustoText.Quote(FunctionName)}",
             "| project Timestamp, Type, Source, Message",

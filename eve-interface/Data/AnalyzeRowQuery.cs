@@ -261,7 +261,7 @@ print spoken = spoken
 
         if (row.Whole is { } whole)
         {
-            string written = whole.Replace(SentenceMarker, AnalyzeQuery.Literal(prompt), StringComparison.Ordinal);
+            string written = whole.Replace(SentenceMarker, KustoText.Quote(prompt), StringComparison.Ordinal);
 
             if (written.Contains(VersionMarker, StringComparison.Ordinal))
             {
@@ -269,7 +269,7 @@ print spoken = spoken
                     throw new InvalidOperationException(
                         $"The '{question}' row joins to one version of a heuristic, and no version of it was read.");
 
-                written = written.Replace(VersionMarker, VersionLiteral(version.Timestamp), StringComparison.Ordinal);
+                written = written.Replace(VersionMarker, KustoText.Time(version.Timestamp), StringComparison.Ordinal);
             }
 
             return Readable(written.Trim());
@@ -282,7 +282,7 @@ print spoken = spoken
         foreach (var step in steps.Where(step => step.Kql.StartsWith("let ", StringComparison.Ordinal)))
             query.AppendLine(Substituted(step.Kql.Trim(), saidAt, timeZone));
 
-        query.Append("print s = ").Append(AnalyzeQuery.Literal(prompt)).AppendLine();
+        query.Append("print s = ").Append(KustoText.Quote(prompt)).AppendLine();
 
         foreach (var step in steps.Where(step => !step.Kql.StartsWith("let ", StringComparison.Ordinal)))
             query.AppendLine(Substituted(step.Kql.Trim(), saidAt, timeZone));
@@ -292,11 +292,6 @@ print spoken = spoken
 
         return Readable(query.ToString());
     }
-
-    // To the tick, unlike AnalyzeQuery.Moment: the join is on equality, and two versions saved in one second
-    // would otherwise both match.
-    public static string VersionLiteral(DateTimeOffset version)
-        => $"datetime({version.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ss.fffffff", CultureInfo.InvariantCulture)}Z)";
 
     // WHAT MAKES AN ENTRY A PHRASE: a space in it. One rule, asked here and nowhere else, so the
     // query, the Configure box and the saved version cannot disagree about which list an entry is in.
@@ -356,7 +351,7 @@ print spoken = spoken
         => Replace(
             Replace(kql, AnalyzeSteps.SaidAtParameter, AnalyzeQuery.Moment(saidAt)),
             AnalyzeSteps.TimeZoneParameter,
-            AnalyzeQuery.Literal(timeZone));
+            KustoText.Quote(timeZone));
 
     // On a word boundary, so a parameter's name inside a longer one is left alone.
     private static string Replace(string kql, string name, string value)

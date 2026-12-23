@@ -42,15 +42,6 @@ public sealed class AnalyzeQueryTests
         return new PromptAnalysis(findings, TimeSpan.Zero, versions.Count == 0 ? null : versions);
     }
 
-    // A prompt is not sanitised into something else before it is asked about: the sentence the function
-    // reads has to be the sentence that was typed, quotes and all.
-    [Theory]
-    [InlineData("say \"hello\"", "\"say \\\"hello\\\"\"")] // a quote is escaped
-    [InlineData("back\\slash", "\"back\\\\slash\"")] // a backslash is escaped
-    [InlineData("two\nlines", "\"two\\nlines\"")] // a newline is escaped by name
-    public void LiteralEscapesRatherThanStrips(string value, string expected)
-        => Assert.Equal(expected, AnalyzeQuery.Literal(value));
-
     // A dynamic cell is read as the array Data Explorer sends, so a finding's words survive the read.
     [Fact]
     public void ReadArrayTakesTheDynamicCellAsItArrives()

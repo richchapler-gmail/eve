@@ -441,22 +441,16 @@ public static partial class GenerateModelCall
     // ---- the ledger row ----
     // The door writes the row and nobody else, so a caller that fails after the model answered cannot lose the charge.
 
-    // Six fractional digits, as Python's %f writes them.
-    public static string UtcText(DateTime moment)
-        => moment.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss.ffffff'Z'", CultureInfo.InvariantCulture);
-
-    // Refused rather than cleaned, so a timestamp is only ever an ISO instant.
-    public static string UtcLiteral(string text)
+    // Whole microseconds, as Python's %f wrote them, so old and new rows sort together.
+    public static DateTimeOffset UtcMoment(DateTime moment)
     {
-        if (KqlLiteral.NotIsoCharacter.IsMatch(text))
-            throw new ArgumentException($"A timestamp must be an ISO instant, not '{text}'.");
-
-        return $"datetime({text})";
+        DateTime utc = moment.ToUniversalTime();
+        return new DateTimeOffset(utc.AddTicks(-(utc.Ticks % 10)), TimeSpan.Zero);
     }
 
     // One Costs row, sent through the Event Hub and typed by fnRouteCosts, so a call's charge is never a command Data Explorer can throttle.
     public static maas.Data.CostCapture BuildCostRecord(
-        string timestamp,
+        DateTimeOffset timestamp,
         string callId,
         string? caller,
         string? channel,
@@ -465,9 +459,8 @@ public static partial class GenerateModelCall
         string? turnId = "")
     {
         usage ??= new JsonObject();
-        UtcLiteral(timestamp);
         return new maas.Data.CostCapture(
-            DateTimeOffset.Parse(timestamp, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal),
+            timestamp,
             callId,
             caller ?? string.Empty,
             channel ?? string.Empty,
@@ -610,11 +603,4 @@ public sealed record GenerateArguments(
                 JsonKinds.StringOrNull(turn["response"]) ?? string.Empty))
             .ToArray();
     }
-}
-
-// The ISO-instant check every function core makes before a timestamp goes into a command built by concatenation.
-internal static class KqlLiteral
-{
-    // A character no ISO-8601 instant holds, so a timestamp carrying one never reaches a command as written.
-    public static readonly Regex NotIsoCharacter = new(@"[^0-9T:\-.Z]", RegexOptions.CultureInvariant);
 }
