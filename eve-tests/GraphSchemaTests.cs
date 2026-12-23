@@ -1816,7 +1816,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
         Assert.Contains("children: [[\"transcripts\", \"Transcripts\"], [\"graph\", \"Graph\"], [\"cache\", \"Cache\"]] },", page, StringComparison.Ordinal);
-        Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-page-heading);", page, StringComparison.Ordinal);
+        Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-panel-heading);", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
     }

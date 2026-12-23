@@ -262,7 +262,7 @@ public static class WebInterface
   .pill[draggable="true"] { cursor: grab; user-select: none; } .pill[data-open]:hover, .pill[draggable="true"]:hover { border-color: var(--accent); }
   .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; margin-bottom: var(--gap-medium); }
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
-  :where(.tier-pills) .pill { font-size: var(--font-page-heading); color: #000; cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--accent); outline-offset: 1px; }
+  :where(.tier-pills) .pill { font-size: var(--font-panel-heading); color: #000; cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--accent); outline-offset: 1px; }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
   .tier-Transcripts { background: #fdf3d0; } .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
   .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
@@ -536,7 +536,7 @@ public static class WebInterface
   .detail-buttons { display: flex; gap: var(--gap-medium); align-items: center; }
   .detail-section { font-weight: 400; margin-top: var(--gap-small); border-top: 1px solid var(--panel-line); padding-top: var(--gap-small); }
   .history-row { margin: 2px 0; } .history-row .when { color: var(--panel-quiet); }
-  .timeline { display: flex; flex-direction: column; gap: var(--gap-small); } .timeline input[type=range] { width: 100%; }
+  .history-timeline { display: flex; flex-direction: column; gap: var(--gap-small); } .history-timeline input[type=range] { width: 100%; }
   .timeline-at { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); } .timeline-at .when { color: var(--panel-quiet); }
   .queue-as-of { display: inline-flex; align-items: center; gap: var(--gap-small); } .queue-as-of input { width: 160px; }
   .timeline-at .changed { font-weight: 600; } .timeline-at .comment-text { margin-top: var(--gap-small); }
@@ -828,7 +828,7 @@ public static class WebInterface
         <div class="graph-side" id="graphSide"><button class="graph-collapse" id="graphCollapse" title="Collapse the search">›</button><div class="graph-side-name" id="graphSideName">Search</div>
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
-              <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo"><span class="glyph">⌕</span>Go</button></div>
+              <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
             <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="chart" id="graphFrequent"></div></div>
@@ -3542,7 +3542,7 @@ async function openQueueDetail(itemId) {
     + (item.status === "Dropped" ? "" : `<button class="std" id="queueDelete" title="Drop it from every list but Done, its history kept; choosing its Status again brings it back"><span class="mdl">&#xE74D;</span>Delete</button>`) + `</div>`
     + `<div id="queueComments" class="dim">Reading its comments</div>`
     + `<div class="detail-section">History</div>`
-    + `<div class="timeline" id="queueTimelineBox" hidden><input type="range" id="queueTimeline" min="0" max="0" step="1" value="0" aria-label="Timeline" title="Move to see the item as it stood at each change"><div id="queueTimelineAt" class="timeline-at"></div></div>`
+    + `<div class="history-timeline" id="queueTimelineBox" hidden><input type="range" id="queueTimeline" min="0" max="0" step="1" value="0" aria-label="Timeline" title="Move to see the item as it stood at each change"><div id="queueTimelineAt" class="timeline-at"></div></div>`
     + `<div id="queueHistory" class="dim">Reading its history</div>`;
   $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
   followTitleWithSubject(item.title);
