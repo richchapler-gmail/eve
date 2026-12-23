@@ -246,13 +246,17 @@ public sealed class SignedInUserAccessTests
         Assert.Equal(new[] { "• Release 1 itself", "• Release 1 change 2" }, releases[1].Changes);
     }
 
-    // A change does not repeat the build its release is headed by, and a warning sign in its subject stays one.
-    [Fact]
-    public void WhatsNewDropsTheBuildFromEachChange()
+    // The build and the pull request are said once, in the release's heading, and never again in a change, and a warning sign in its subject stays one.
+    [Theory]
+    [InlineData("Build 1.2026.1211.917: ⚠️ Big change: get_prices", "Build 1.2026.1211.917")]               // the build before the words
+    [InlineData("⚠️ Big change: get_prices (build 1.2026.1211.917) (#561)", "Build 1.2026.1211.917 · #561")] // the build after them, then the pull request
+    public void WhatsNewSaysTheBuildAndPullRequestOnceInTheHeading(string subject, string heading)
     {
-        string log = "@M\tb1\t2026-12-11T09:17:00-06:00\n+  <Identity Version=\"1.2026.1211.917\" />\n@C\tb1\tBuild 1.2026.1211.917: ⚠️ Big change: get_prices\n";
+        string log = "@M\tb1\t2026-12-11T09:17:00-06:00\n+  <Identity Version=\"1.2026.1211.917\" />\n@C\tb1\t" + subject + "\n";
 
-        Assert.Equal(new[] { "• ⚠️ Big change: get_prices" }, BuildNumber.WhatsNew(log)[0].Changes);
+        var release = BuildNumber.WhatsNew(log)[0];
+        Assert.Equal(new[] { "• ⚠️ Big change: get_prices" }, release.Changes);
+        Assert.Equal(heading, release.Heading);
     }
 
     // Nothing is shown when the build had no git, or git said only that it could not answer.

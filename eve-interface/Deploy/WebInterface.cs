@@ -32,7 +32,7 @@ public static class WebInterface
 
     // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
     public static string WhatsNewJson(IReadOnlyList<WhatsNewRelease>? releases)
-        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { build = release.Build, when = release.When, changes = release.Changes }))
+        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { heading = release.Heading, when = release.When, changes = release.Changes }))
             .Replace("@", "\\u0040", StringComparison.Ordinal);
 
     // The desktop's Graph page itself, its renderer unchanged, as the web Graph tab's frame: the WebView's message channel stood in for by the
@@ -214,7 +214,7 @@ public static class WebInterface
   /* The build at the left and when at the right of one row, both on its bottom. */
   .release .release-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 var(--gap-medium); }
   .release .item-title { margin-top: 0; font-size: var(--font-body); font-weight: 400; } .release .item-date { font-size: var(--font-caption); padding-bottom: 2px; white-space: nowrap; }
-  .release ul.item-bullets { list-style: none; padding-left: 0; } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
+  .release ul.item-bullets { list-style: none; padding-left: 0; font-size: var(--font-caption); } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
   .release .copied { font-size: var(--font-label); font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
@@ -1108,7 +1108,7 @@ const formatWhen = value => formatDate(value) + " " + formatClock(value);
 // A chart's axis of hours names each hour alone, 5 PM, since a clock per bar would not fit.
 const formatHour = value => new Date(value).toLocaleTimeString("en-US", { hour: "numeric" });
 // Every page with live data reads it again on this one interval while it is open and its Auto Refresh is on.
-const AUTO_REFRESH_MILLISECONDS = 20000;
+const AUTO_REFRESH_MILLISECONDS = 20000, DAY_MILLISECONDS = 86400000;
 // A day as Dec 9, read in UTC since the dates are UTC days.
 const shortDate = day => formatDate(String(day).slice(0, 10) + "T00:00:00Z", "UTC");
 
@@ -1198,16 +1198,16 @@ function stackedBarChart(element, categories, series, format, settings) {
 }
 
 // The web interface's line chart, drawn by Chart.js: each series a stepped line over dates, since a price holds until the next one replaces it,
-// with the same small quiet legend below; every chart of a value over time draws through it.
-function lineChart(element, series, format) {
+// or straight or dashed where its series says so; every chart of a value over time draws through it, a tick a day with settings.daily.
+function lineChart(element, series, format, settings) {
   chartIn(element, {
     type: "line",
-    data: { datasets: series.map((line, index) => ({ label: line.name, data: line.points, stepped: true, borderColor: seriesColor(line.name, index),
-      backgroundColor: seriesColor(line.name, index), pointRadius: 3, borderWidth: 2 })) },
+    data: { datasets: series.map((line, index) => ({ label: line.name, data: line.points, stepped: !line.straight, borderDash: line.dashed ? [6, 4] : [], borderColor: seriesColor(line.name, index),
+      backgroundColor: seriesColor(line.name, index), pointRadius: line.dashed ? 0 : 3, borderWidth: 2 })) },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
       scales: {
-        x: { type: "linear", grid: { display: false }, ticks: { font: CHART_FONT, color: roleColour("panel-quiet"), maxTicksLimit: 6, callback: value => shortDate(new Date(value).toISOString()) } },
+        x: { type: "linear", bounds: settings && settings.daily ? "data" : "ticks", grid: { display: false }, ticks: { font: CHART_FONT, color: roleColour("panel-quiet"), maxTicksLimit: 6, stepSize: settings && settings.daily ? DAY_MILLISECONDS : undefined, callback: value => shortDate(new Date(value).toISOString()) } },
         y: { beginAtZero: true, grid: { color: roleColour("panel-line") }, border: { display: false }, ticks: { font: CHART_FONT, color: roleColour("panel-quiet"), callback: value => format(value), maxTicksLimit: 5 } }
       },
       plugins: {
@@ -1279,17 +1279,21 @@ function drawJobChart(element, answer) {
     jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars);
 }
 
-// Burndown: each day's completed items, eve's and the person's, on the standard bar chart; its status says what the days opened and what is open now.
-const BURNDOWN_DAYS = 14;
+// Burndown, as Scrum draws it: the items remaining at each day's end this week, Monday to Sunday, eve's and the person's together, against the
+// ideal line from what remained when the week began down to none at its end.
+const BURNDOWN_DAYS = 8;
 function drawBurndown(element, answer) {
-  const rows = answer.days || [], you = answer.you || "";
-  const whose = owner => owner === "Eve" ? "eve" : owner === you ? "You" : owner;
-  const dates = [...new Set(rows.map(row => row.date))], names = [...new Set(rows.map(row => whose(row.owner)))];
-  const total = (picked, field) => picked.reduce((sum, row) => sum + (row[field] || 0), 0);
-  stackedBarChart(element, dates.map(shortDate), names.map(name => ({ name: name, values: dates.map(date => total(rows.filter(row => row.date === date && whose(row.owner) === name), "completed")) })),
-    count => Number(count).toLocaleString());
-  const status = $("dashboardBurndownStatus");
-  if (status) status.textContent = `Opened: ${total(rows, "opened")} | Completed: ${total(rows, "completed")} | Open: ${total(rows.filter(row => row.date === dates[dates.length - 1]), "open")}`;
+  const rows = answer.days || [], total = (picked, field) => picked.reduce((sum, row) => sum + (row[field] || 0), 0);
+  const at = date => Date.parse(date + "T00:00:00Z"), today = at(rows[rows.length - 1].date);
+  const start = today - ((new Date(today).getUTCDay() + 6) % 7 + 1) * DAY_MILLISECONDS, end = start + 7 * DAY_MILLISECONDS;
+  const week = rows.filter(row => at(row.date) >= start), dates = [...new Set(week.map(row => row.date))];
+  const remaining = dates.map(date => ({ x: at(date), y: total(week.filter(row => row.date === date), "open") }));
+  lineChart(element, [
+    { name: "Remaining", points: remaining, straight: true },
+    { name: "Ideal", points: [{ x: start, y: remaining[0].y }, { x: end, y: 0 }], straight: true, dashed: true }
+  ], count => Math.round(count).toLocaleString(), { daily: true });
+  const status = $("dashboardBurndownStatus"), worked = week.filter(row => at(row.date) > start);
+  if (status) status.textContent = `Remaining: ${remaining[remaining.length - 1].y} | Started: ${remaining[0].y} | Opened: ${total(worked, "opened")} | Completed: ${total(worked, "completed")}`;
 }
 
 function drawChart(element, days) {
@@ -1691,11 +1695,11 @@ async function loadDiagram() {
 const WHATS_NEW = __WHATSNEW__;
 
 // A release pressed is copied whole, its build, when and changes, so it can be pasted into a chat.
-const releaseText = release => `Build ${release.build}, ${release.when}\n${release.changes.map(change => "- " + change.replace(/^• /, "")).join("\n")}`;
+const releaseText = release => `${release.heading}, ${release.when}\n${release.changes.map(change => "- " + change.replace(/^• /, "")).join("\n")}`;
 
 function whatsNewHtml(from, to) {
   return WHATS_NEW.length === 0 ? "<div class=\"item-date\">Nothing listed for this build.</div>"
-    : WHATS_NEW.map((release, index) => [release, index]).slice(from, to).map(([release, index]) => `<div class="release" data-release="${index}" title="Press to copy"><div class="release-head"><div class="item-title">Build ${escapeText(release.build)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div></div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
+    : WHATS_NEW.map((release, index) => [release, index]).slice(from, to).map(([release, index]) => `<div class="release" data-release="${index}" title="Press to copy"><div class="release-head"><div class="item-title">${escapeText(release.heading)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div></div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
 }
 
 // Five releases a page, as the desktop shows them, with Newer and Older under them.
@@ -3105,7 +3109,7 @@ const DASHBOARD_WIDGETS = [
     draw: async () => drawWhatsNext($("dashboardNext")) },
   { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawInFlight($("dashboardInFlight")) },
-  { id: "dashboardBurndown", title: "Burndown", about: "Items completed each of the last fourteen days, eve's and yours, with how many were opened and are still open, from the Queue", body: "chart", position: { w: 8, h: 6 },
+  { id: "dashboardBurndown", title: "Burndown", about: "Items remaining at each day's end this week, eve's and yours, against the ideal line to none by Sunday, from the Queue", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawBurndown($("dashboardBurndown"), await callTool("get_queue_items", { burndown: BURNDOWN_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
   { id: "dashboardQueue", title: "Queue", about: "The open items of whom you are acting as, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
@@ -3669,32 +3673,19 @@ async function drawWhatsNext(element, count, skip) {
   });
 }
 
-// In Flight, on the Dashboard and as the Queue's tab: what eve is at work on now, each item as get_queue_items gives it, a run's or a
-// conversation's alike, and each scheduled pipeline running now as get_nightly gives it; each says how long it has run and, from how long such
-// work took before, how long it has left. When nothing is, it says when each scheduled job runs next and what each worker will take up.
+// In Flight, on the Dashboard and as the Queue's tab: the work under way, each item as get_queue_items gives it and each open pull request, with
+// how long it has run and has left. Who does it, a scheduled job or an agent, is on Activity and never here.
 // It answers with the ids of the items it drew, so Active leaves them out of What's Next.
 async function drawInFlight(element) {
   element.dataset.inFlight = "drawing";
-  const [answer, nightly, jobs, next, pulls] = await Promise.all([callTool("get_queue_items", { inFlight: true }), callTool("get_nightly", {}).catch(() => ({ schedules: [] })),
-    scheduledJobs().catch(() => []), callTool("get_queue_items", { next: WHATS_NEXT_COUNT }).catch(() => ({ items: [] })),
+  const [answer, pulls] = await Promise.all([callTool("get_queue_items", { inFlight: true }),
     callTool("get_logs", { range: "Last 7 Days", types: "test", search: PULL_REQUESTS_OPEN, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }))]);
-  const running = (nightly.schedules || []).filter(schedule => schedule.latest && ["InProgress", "Queued"].includes(schedule.latest.status));
   const lines = (answer.items || []).map(item => `<div class="queue-node">${queuePill(item, "", "", { inFlight: true })}</div>`)
-    .concat(running.map(schedule => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(schedule.purpose || "")}">`
-      + queuePillText(schedule.pipeline, [escapeText(schedule.latest.status === "Queued" ? "Queued" : "Running"), inFlightTime(schedule.latest.start, null)]) + `</span></div>`))
     .concat(openPullRequests(pulls.rows || []).map(pull => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(pull.check)}">`
       + queuePillText(`#${pull.number} ${pull.title}`, [escapeText(pull.check)]) + `</span></div>`));
   // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
   if (!element.dataset.inFlight) return [];
-  if (!lines.length) {
-    const waiting = [...(next.items || [])];
-    lines.push(...jobs.map(({ item, next: at }) => {
-      const takes = /^hourly/i.test(item.title) ? waiting.shift() : null;
-      return `<div class="queue-node"><span class="pill pill-full" title="${escapeText(item.description || "")}">`
-        + queuePillText(item.title, [escapeText(at ? "Next " + formatClock(at) : item.recurrence), takes ? escapeText(takes.title) : ""]) + `</span></div>`;
-    }));
-  }
-  element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">No scheduled jobs recorded</div>`}</div>`;
+  element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">Nothing in flight</div>`}</div>`;
   element.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
   element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => {
     if (location.hash.startsWith("#queue")) { openQueueDetail(pill.dataset.open); return; }

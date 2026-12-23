@@ -46,18 +46,19 @@ public static class BuildNumber
             int until = index + 1 < builds.Count ? commits.FindIndex(commit => commit.Hash == builds[index + 1].Hash) : commits.Count;
             if (from < 0 || until < 0 || until < from)
                 break;
-            var changes = commits.Skip(from).Take(until - from).Select(commit => commit.Subject)
+            var subjects = commits.Skip(from).Take(until - from).Select(commit => commit.Subject)
                 .Where(subject => subject.Length > 0 && !subject.StartsWith("BACKLOG", StringComparison.Ordinal) && !GitComplaint(subject))
-                .Take(WhatsNewCount)
-                .Select(subject => "• " + BuildPrefix.Replace(subject, string.Empty))
-                .ToArray();
-            releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].At, changes));
+                .Take(WhatsNewCount).ToArray();
+            var changes = subjects.Select(subject => "• " + PullRequestTag.Replace(BuildTag.Replace(subject, string.Empty), string.Empty)).ToArray();
+            var pullRequests = subjects.Select(subject => PullRequestTag.Match(subject)).Where(tag => tag.Success).Select(tag => tag.Groups[1].Value).Distinct();
+            releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].At, changes) { PullRequests = string.Join(", ", pullRequests) });
         }
         return releases;
     }
 
-    // A commit's subject opens with its build, which the release's heading already shows.
-    private static readonly System.Text.RegularExpressions.Regex BuildPrefix = new(@"^Build [0-9.]+:\s*", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    // A commit's subject names its build, before or after its words, which the release's heading already shows, and ends with its pull request.
+    private static readonly System.Text.RegularExpressions.Regex BuildTag = new(@"^Build [0-9.]+:\s*|\s*\(build [0-9.]+\)", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex PullRequestTag = new(@"\s*\((#\d+)\)\s*$", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
     private static readonly System.Text.RegularExpressions.Regex VersionLine = new("Version=\"([0-9.]+)\"", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
@@ -69,6 +70,11 @@ public static class BuildNumber
 // One release in What's New: its build number, when it was made and its changes as bullets.
 public sealed record WhatsNewRelease(string Build, DateTimeOffset? At, IReadOnlyList<string> Changes)
 {
+    // The pull requests it came from, "#561", shown once beside the build rather than in each change; empty when no change names one.
+    public string PullRequests { get; init; } = "";
+
+    public string Heading => PullRequests.Length == 0 ? $"Build {Build}" : $"Build {Build} · {PullRequests}";
+
     // As a person writes it, "December 10, 2026 2:35pm Central", on this machine's clock and named by its zone.
     public string When => At is { } at ? Written(at, TimeZoneInfo.Local) : "time unknown";
 
