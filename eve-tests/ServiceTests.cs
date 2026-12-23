@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using maas.Service;
 
 namespace maas.Tests;
@@ -462,5 +463,49 @@ public sealed class ServiceTests
     {
         var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
         Assert.Equal(due, ReadDeviceLocks.IsDue(lastMessage, "same", hoursAgo is null ? null : now.AddHours(-hoursAgo.Value), now));
+    }
+
+    // The gateway will trust a device by a token its TPM key signed: one that checks against the public certificate alone, and dies in five minutes.
+    [Fact]
+    public void ADevicesTokenChecksAgainstItsPublicCertificate()
+    {
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        byte[] certificate = DeviceKey.PublicCertificate(key, "test-device", now);
+        string[] parts = DeviceKey.Token(key, certificate, "https://gateway.example", now, "nonce-1").Split('.');
+
+        using var known = new System.Security.Cryptography.X509Certificates.X509Certificate2(certificate);
+        Assert.False(known.HasPrivateKey);
+        Assert.Equal(known.Thumbprint, DeviceKey.Thumbprint(certificate));
+        using var publicKey = known.GetRSAPublicKey()!;
+        Assert.True(publicKey.VerifyData(System.Text.Encoding.ASCII.GetBytes($"{parts[0]}.{parts[1]}"), DeviceKey.Decode(parts[2]),
+            System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1));
+        using var header = System.Text.Json.JsonDocument.Parse(DeviceKey.Decode(parts[0]));
+        Assert.Equal("RS256", header.RootElement.GetProperty("alg").GetString());
+        Assert.Equal(DeviceKey.Encode(Convert.FromHexString(known.Thumbprint)), header.RootElement.GetProperty("x5t").GetString());
+        using var payload = System.Text.Json.JsonDocument.Parse(DeviceKey.Decode(parts[1]));
+        Assert.Equal("https://gateway.example", payload.RootElement.GetProperty("aud").GetString());
+        Assert.Equal(300, payload.RootElement.GetProperty("exp").GetInt64() - payload.RootElement.GetProperty("iat").GetInt64());
+    }
+
+    // The certificate is kept, since a new one each pass would change the thumbprint the gateway trusts; a new key, after the TPM is cleared, gets a new one.
+    [Fact]
+    public void ADevicesCertificateIsKeptUntilItsKeyChanges()
+    {
+        string path = Path.Combine(Path.GetTempPath(), $"device-certificate-{Guid.NewGuid():n}.cer");
+        try
+        {
+            using var key = System.Security.Cryptography.RSA.Create(2048);
+            var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+            byte[] first = MakeDeviceKey.KeptCertificate(key, path, "test-device", now);
+            Assert.Equal(first, MakeDeviceKey.KeptCertificate(key, path, "test-device", now.AddDays(1)));
+            using var cleared = System.Security.Cryptography.RSA.Create(2048);
+            Assert.NotEqual(first, MakeDeviceKey.KeptCertificate(cleared, path, "test-device", now.AddDays(2)));
+            Assert.StartsWith($"Device key: thumbprint {DeviceKey.Thumbprint(first)}, held by the TPM, certificate MII", MakeDeviceKey.Message(first));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 }
