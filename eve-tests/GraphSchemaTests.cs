@@ -2547,6 +2547,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(new[] { maas.Functions.LoadBenchmark.ClaimName(LongMemEvalPublication.Flavor("perltqa")) }, store.Claimed);
     }
 
+    // A lexicon and a benchmark set start through the one job runner: the job goes to its hub as sent, and one Logs line names the step,
+    // the source and who asked.
+    [Fact]
+    public async System.Threading.Tasks.Task ALexiconAndABenchmarkStartTheSameWay()
+    {
+        var store = new DownloadStoreDouble();
+        var sent = new System.Collections.Generic.List<string>();
+        var said = new System.Collections.Generic.List<string>();
+        System.Threading.Tasks.Task Send(string message, System.Threading.CancellationToken _) { sent.Add(message); return System.Threading.Tasks.Task.CompletedTask; }
+        var lexicon = new maas.Functions.LoadLexicon(store, Send, (_, _) => throw new InvalidOperationException("refused"), (_, _) => throw new InvalidOperationException("refused"),
+            _ => System.Threading.Tasks.Task.FromResult(string.Empty), said.Add, said.Add);
+        var benchmark = new maas.Functions.LoadBenchmark(store, Send,
+            new maas.Functions.DataExplorerCalls((_, _) => throw new InvalidOperationException("refused"), (_, _) => throw new InvalidOperationException("refused"),
+                _ => System.Threading.Tasks.Task.FromResult(string.Empty)), said.Add, said.Add);
+        var asked = System.Text.Json.Nodes.JsonNode.Parse("""{"lexicon":"Treebank","set":"perltqa","userId":"4c2b6e1a"}""")!.AsObject();
+
+        await lexicon.StartAsync("download", asked, System.Threading.CancellationToken.None);
+        await benchmark.StartAsync("download", asked, System.Threading.CancellationToken.None);
+
+        Assert.Equal(2, sent.Count);
+        Assert.Equal(new maas.Functions.LexiconJob("download", "Treebank", "4c2b6e1a"), maas.Functions.LoadLexicon.Parse(sent[0]));
+        Assert.Equal(new maas.Functions.BenchmarkJob("download", "perltqa", "4c2b6e1a"), maas.Functions.LoadBenchmark.Parse(sent[1]));
+        Assert.Equal(new[] { "download_lexicon: Treebank sent to run for 4c2b6e1a", "download_benchmark: perltqa sent to run for 4c2b6e1a" }, said);
+    }
+
     // A set's revision is BEAM's fixed commit, or the version its main file was fetched at, so an import knows when the files moved on.
     [Theory]
     [InlineData("beam-100k", "\"etag\"", BEAMConversion.Commit)] // read at a fixed commit
