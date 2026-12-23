@@ -81,7 +81,7 @@ public static class MemoryOriginReader
         foreach (var row in detail.Rows)
         {
             rows.Add(row);
-            if (row.Label == "TurnId" && byTurn.TryGetValue(row.Text, out var origin))
+            if (row.Label == "TranscriptId" && byTurn.TryGetValue(row.Text, out var origin))
                 rows.Add(new GraphNodeDetailRow("Origin", origin.Line()));
         }
 

@@ -40,7 +40,7 @@ public sealed class Metadata
     {
         string userId = body[NameAskingUser.UserIdField] is JsonValue user && user.TryGetValue(out string? id) ? id ?? string.Empty : string.Empty;
         if (userId.Length == 0)
-            return new JsonObject { ["names"] = new JsonArray(), ["message"] = "No person was named by the gateway, so there are no turns to read names from." };
+            return new JsonObject { ["names"] = new JsonArray(), ["message"] = "No person was named by the gateway, so there are no transcripts to read names from." };
         return NameWords.Answer(await _query(NameWords.ListQuery(userId), cancellationToken).ConfigureAwait(false));
     }
 }

@@ -35,7 +35,7 @@ public sealed class QueueItems
             return new JsonObject { ["entered"] = 0, ["message"] = "No person was named, so no turn is read." };
         var rows = await _query(QueueAsks.TurnQuery(person, Text(body, "search")), cancellationToken).ConfigureAwait(false);
         if (rows.Count == 0 || rows[0].Text("Prompt") is not { Length: > 0 } prompt)
-            return new JsonObject { ["entered"] = 0, ["message"] = "No turn of yours was found, so nothing was entered." };
+            return new JsonObject { ["entered"] = 0, ["message"] = "No transcript of yours was found, so nothing was entered." };
         var turn = new QueueAsks.Turn(rows[0].Text("ExchangeId") ?? string.Empty, prompt, (rows[0].Time("Timestamp") ?? _now()).UtcDateTime);
 
         var open = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false))

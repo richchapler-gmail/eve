@@ -356,7 +356,7 @@ public static class PurgeRecordedData
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            return [$"reading the scheduled runs' turns: {ex.Message}"];
+            return [$"reading the scheduled runs' transcripts: {ex.Message}"];
         }
 
         if (turnIds.Count == 0)
