@@ -1,0 +1,36 @@
+# A run on main whose first attempt failed has its failed jobs rerun once, as soon as it finishes, so a passing blip does not wait on a worker:
+# eve-documentation/DECISIONS.md#decision-the-errors-pipeline-reruns-a-scheduled-run-once
+name: rerun failed on main
+
+# workflow_run starts on an event, not a clock, and on a public repository's standard runner costs nothing, where the factory billed every quarter hour.
+on:
+  workflow_run:
+    workflows: ['build and test', 'deploy eve', 'level branches']
+    types: [completed]
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  rerun-failed-on-main:
+    if: github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'failure' && github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # A run on a commit main has moved past is left alone: deploy eve's runs queue, so its rerun would put older code back live after the newer deploy.
+      - name: rerun the failed jobs once, unless main has moved past
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+          RUN_NAME: ${{ github.event.workflow_run.name }}
+        run: |
+          main_sha=$(gh api "repos/$REPOSITORY/commits/main" --jq .sha)
+          if [ "$main_sha" != "$RUN_SHA" ]; then
+            echo "$RUN_NAME $RUN_ID failed on $RUN_SHA, which main has moved past to $main_sha: left alone"
+            exit 0
+          fi
+          gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
+          echo "$RUN_NAME $RUN_ID failed on its first attempt: its failed jobs are running again"
