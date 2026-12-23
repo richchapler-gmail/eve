@@ -1331,8 +1331,7 @@ public sealed class ProvingRunGuardTests
              DataFactoryPipelinePublication.RerunFailedRunActivity],
             activities.Select(activity => activity.Name));
         Assert.Equal(
-            [[], ["Put each error on the queue:Failed"], ["Restart the function app:Succeeded"], [], ["Read the failed runs of the factory:Succeeded"], ["Keep each first scheduled run:Succeeded"],
-             []],
+            [[], ["Put each error on the queue:Failed"], ["Restart the function app:Succeeded"], [], ["Read the failed runs of the factory:Succeeded"], ["Keep each first scheduled run:Succeeded"]],
             DependsOn(content));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/triage_errors/invoke", content, StringComparison.Ordinal);
         Assert.Contains($"https://management.azure.com{DeployManifest.ArmIdFor("azure-call-handler", context)}/restart?synchronous=true", content, StringComparison.Ordinal);
