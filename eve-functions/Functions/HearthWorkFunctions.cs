@@ -1,0 +1,45 @@
+using System.Threading.Tasks;
+using maas.Data;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Azure.Functions.Worker;
+using Microsoft.Extensions.Logging;
+
+namespace maas.Functions;
+
+// Eve Remote's HTTP entry points: get_hearth_status on the route Eve MCP's tool calls, an admin's alone, and the two routes Hearth's
+// service reaches through the gateway's device route, which the function app admits only from the gateway's own identity.
+public sealed class HearthWorkFunctions
+{
+    private readonly HearthWork _work;
+    private readonly FunctionSettings _settings;
+    private readonly ILogger<HearthWorkFunctions> _log;
+
+    public HearthWorkFunctions(HearthWork work, FunctionSettings settings, ILogger<HearthWorkFunctions> log)
+    {
+        _work = work;
+        _settings = settings;
+        _log = log;
+    }
+
+    // get_hearth_status, MCP tool: Hearth asked how it is, its answer or why none came.
+    [Function(HearthWork.GetStatusFunctionName)]
+    public Task<IActionResult> GetStatusAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.GetStatusFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.GetStatusFunctionName, _work.GetStatusAsync, context.CancellationToken, adminOnly: true);
+
+    // take_hearth_work, private, run by Hearth's service: the oldest request still wanted.
+    [Function(HearthWork.TakeFunctionName)]
+    public Task<IActionResult> TakeAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.TakeFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.TakeFunctionName, _work.TakeAsync, context.CancellationToken);
+
+    // complete_hearth_work, private, run by Hearth's service: its answer to one request.
+    [Function(HearthWork.CompleteFunctionName)]
+    public Task<IActionResult> CompleteAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.CompleteFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.CompleteFunctionName, _work.CompleteAsync, context.CancellationToken);
+}

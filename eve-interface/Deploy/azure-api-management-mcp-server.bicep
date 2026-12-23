@@ -719,6 +719,29 @@ module toolPurgeData 'azure-api-management-tool-purge-data.bicep' = {
   ]
 }
 
+module schemaHearth 'azure-api-management-schema-hearth.bicep' = {
+  name: '${namePrefix}-mcp-schema-hearth'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolPurgeData
+  ]
+}
+
+module toolGetHearthStatus 'azure-api-management-tool-get-hearth-status.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-hearth-status'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaHearth
+  ]
+}
+
 module schemaBenchmarks 'azure-api-management-schema-benchmarks.bicep' = {
   name: '${namePrefix}-mcp-schema-benchmarks'
   params: {
