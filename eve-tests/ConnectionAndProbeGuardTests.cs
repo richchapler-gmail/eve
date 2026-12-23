@@ -489,6 +489,18 @@ public class ConnectionAndProbeGuardTests
             return Task.FromResult(script[Math.Min(Calls, script.Length) - 1](request));
         }
     }
+
+    // Throws each exception in turn, one per token asked for, so a row's first call can fail differently from its second.
+    private sealed class FailingCredential(params Exception[] failures) : TokenCredential
+    {
+        public int Calls { get; private set; }
+
+        public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
+            => throw failures[Math.Min(Calls++, failures.Length - 1)];
+
+        public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken)
+            => new(GetToken(requestContext, cancellationToken));
+    }
 }
 
 // Whether a refusal flattens into absence, asked of the SDK through a transport answering with a fixed status, and how a probe's result is narrated.
@@ -586,18 +598,6 @@ public class ProbeAbsenceVersusRefusalTests
         var client = new ArmClient(new FixedCredential(), "00000000-0000-0000-0000-000000000000", options);
 
         return client.GetResourceGroupResource(new ResourceIdentifier(GroupId)).GetWebSites();
-    }
-
-    // Throws each exception in turn, one per token asked for, so a row's first call can fail differently from its second.
-    private sealed class FailingCredential(params Exception[] failures) : TokenCredential
-    {
-        public int Calls { get; private set; }
-
-        public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
-            => throw failures[Math.Min(Calls++, failures.Length - 1)];
-
-        public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken)
-            => new(GetToken(requestContext, cancellationToken));
     }
 
     private sealed class FixedCredential : TokenCredential
