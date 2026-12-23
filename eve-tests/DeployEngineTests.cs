@@ -761,12 +761,14 @@ public sealed class DeploySkipUnchangedTests
     }
 
     private static string Module(string name, string body, params string[] dependsOn)
-        => $$"""{"type":"Microsoft.Resources/deployments","apiVersion":"2022-09-01","name":"[format('{0}-{{name}}', parameters('namePrefix'))]","properties":{"template":{"body":"{{body}}"},"parameters":{"toolNamePrefix":{"value":"[parameters('toolNamePrefix')]"}}},"dependsOn":[{{string.Join(",", dependsOn.Select(Reference))}}]}""";
+        => "{\"type\":\"Microsoft.Resources/deployments\",\"apiVersion\":\"2022-09-01\",\"name\":\"[format('{0}-" + name + "', parameters('namePrefix'))]\","
+            + "\"properties\":{\"template\":{\"body\":\"" + body + "\"},\"parameters\":{\"toolNamePrefix\":{\"value\":\"[parameters('toolNamePrefix')]\"}}},"
+            + "\"dependsOn\":[" + string.Join(",", dependsOn.Select(Reference)) + "]}";
 
     private static string Reference(string name) => "\"[resourceId('Microsoft.Resources/deployments', format('{0}-" + name + "', parameters('namePrefix')))]\"";
 
     private static string Chain(string middleBody)
-        => $$"""{"resources":[{{Module("schema", "s")}},{{Module("tool-a", middleBody, "schema")}},{{Module("tool-b", "b", "tool-a")}}]}""";
+        => "{\"resources\":[" + Module("schema", "s") + "," + Module("tool-a", middleBody, "schema") + "," + Module("tool-b", "b", "tool-a") + "]}";
 
     private static readonly Dictionary<string, string> ChainParameters = new() { ["namePrefix"] = "evetest", ["toolNamePrefix"] = "evetest_" };
 
@@ -791,7 +793,7 @@ public sealed class DeploySkipUnchangedTests
     public void AModuleAfterOneNotWrittenWaitsOnWhatThatOneWaitedOn()
     {
         var first = ArmTemplateDeployment.KeepChangedModules(Chain("a"), ChainParameters, null);
-        var changedLast = $$"""{"resources":[{{Module("schema", "s2")}},{{Module("tool-a", "a", "schema")}},{{Module("tool-b", "b2", "tool-a")}}]}""";
+        var changedLast = "{\"resources\":[" + Module("schema", "s2") + "," + Module("tool-a", "a", "schema") + "," + Module("tool-b", "b2", "tool-a") + "]}";
         var plan = ArmTemplateDeployment.KeepChangedModules(changedLast, ChainParameters, first.Digests.ToHashSet());
         Assert.Equal(2, plan.Written.Count);
         Assert.Equal(new[] { "[resourceId('Microsoft.Resources/deployments', format('{0}-schema', parameters('namePrefix')))]" }, DependsOn(plan.Template, "tool-b"));
