@@ -674,6 +674,20 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             ChunkRechunking.Placeholder, ChunkRechunking.AboutEve], outcome.Quarantine.Select(row => row.Reason));
     }
 
+    // Re-Chunk runs on the restate model Deploy All wrote, not a constant, so a Silver row and the read-through mark name the model that made them.
+    [Fact]
+    public void ARechunkedRowNamesTheModelItWasMadeBy()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = new List<ChunkRechunking.Bronze> { new("t1", TranscriptLanes.UserSummaryAuthor, 0, "fact", "Rex loves snow.", day, []) };
+        var refinements = new List<ChunkRechunking.Refinement> { new("Rex", "Rex loves snow.", "fact", true, [1]) };
+
+        var row = Assert.Single(ChunkRechunking.Gate("u1", chunks, refinements, day, "claude-sonnet-5-5").Rows);
+
+        Assert.Equal(("claude-sonnet-5-5", "claude-sonnet-5-5", ChunkRechunking.Model),
+            (row.Model, ChunkRechunking.ReadThrough("u1", chunks, day, "claude-sonnet-5-5").Model, Assert.Single(ChunkRechunking.Gate("u1", chunks, refinements, day).Rows).Model));
+    }
+
     // "Blu was born on a certain date" reached Gold: a fact whose detail a placeholder stands in for is matched as whole words, never inside another word.
     [Theory]
     [InlineData("Rex was born on a certain date.", "a certain")]      // the Gold row that was found
