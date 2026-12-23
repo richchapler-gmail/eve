@@ -32,7 +32,7 @@ public static class WebInterface
 
     // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
     public static string WhatsNewJson(IReadOnlyList<WhatsNewRelease>? releases)
-        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { build = release.Build, when = release.When, changes = release.Changes }))
+        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { heading = release.Heading, when = release.When, changes = release.Changes }))
             .Replace("@", "\\u0040", StringComparison.Ordinal);
 
     // The desktop's Graph page itself, its renderer unchanged, as the web Graph tab's frame: the WebView's message channel stood in for by the
@@ -101,9 +101,9 @@ public static class WebInterface
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
   /* Colours are four roles, Background, Surface, Foreground and Selected; Colours on Manage's Interface page picks Dark or Light, which turns
-     Background, Surface and Foreground and the ink on each together, and every page draws from the roles rather than naming a colour itself. */
-  :root { --background: #0f1b2d; --surface: #1a2a42; --field: #223551; --tint: #1f3049; --chosen: #2c4468; --surface-ink: #e8eef6; --surface-quiet: #9fb3cc; --response-ink: #8fe0b0; color-scheme: dark; --link: #8fbfff; --code-ink: #e0a060; --selected: #23446e; --button: #2f6fb3; --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35);
-          --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --ground: var(--background); --raised: #162741; --line: #23344d;
+     Surface and Foreground and the ink on each together, Background staying dark blue behind the frame, and every page draws from the roles rather than naming a colour itself. */
+  :root { --background: #0f1b2d; --surface: #1a2a42; --field: #223551; --tint: #1f3049; --chosen: #2c4468; --surface-ink: #e8eef6; --surface-quiet: #9fb3cc; --response-ink: #8fe0b0; color-scheme: dark; --link: #8fbfff; --code-ink: #e0a060; --selected: #23446e; --button: #2f6fb3;
+          --ground: var(--background);
           --panel: var(--surface); --accent: var(--selected); --control-line: #3d5578; --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: #2c4062; --control-ink: var(--surface-ink); --header: 56px;
           /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
           --magnification: 1; __FONTSIZES__
@@ -119,12 +119,13 @@ public static class WebInterface
           --foreground: #c8d6e8; --outline-weight: .5px; --outline: var(--outline-weight) solid var(--foreground);
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
-  :root[data-colours="light"] { --background: #eef2f7; --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
+  /* The frame, the header, the side bar and the foot, is dark blue in Dark and Light alike; it holds these inks itself, so Light changes the pages alone. */
+  :root, body > header, #nav, footer.page-foot { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
+  body > header, #nav, footer.page-foot { color: var(--ink); color-scheme: dark; }
+  :root[data-colours="light"] { --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
           --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35);
           --surface: #fff; --field: #fff; --tint: #f1f3f6; --chosen: #e7ecf3; --surface-ink: #1b2738; --surface-quiet: #5b6b80; --response-ink: #0e6b3f; color-scheme: light; --link: #0f4c93; --code-ink: #8a4b00;
           --control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }
-  /* On a light Background, Selected keeps its white words; eve's mark is navy ink on white metal, so it reads on both. */
-  :root[data-colours="light"] #nav a.current:not(.top) { color: #fff; }
   html, body { height: 100%; }
   /* hidden always hides, whatever display a class gives, so one tab's boxes never show on another. */
   [hidden] { display: none !important; }
@@ -214,7 +215,7 @@ public static class WebInterface
   /* The build at the left and when at the right of one row, both on its bottom. */
   .release .release-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 var(--gap-medium); }
   .release .item-title { margin-top: 0; font-size: var(--font-body); font-weight: 400; } .release .item-date { font-size: var(--font-caption); padding-bottom: 2px; white-space: nowrap; }
-  .release ul.item-bullets { list-style: none; padding-left: 0; } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
+  .release ul.item-bullets { list-style: none; padding-left: 0; font-size: var(--font-caption); } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
   .release .copied { font-size: var(--font-label); font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
@@ -262,7 +263,7 @@ public static class WebInterface
   .pill[draggable="true"] { cursor: grab; user-select: none; } .pill[data-open]:hover, .pill[draggable="true"]:hover { border-color: var(--accent); }
   .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; margin-bottom: var(--gap-medium); }
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
-  :where(.tier-pills) .pill { font-size: var(--font-page-heading); color: #000; cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--accent); outline-offset: 1px; }
+  :where(.tier-pills) .pill { font-size: var(--font-panel-heading); color: #000; cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--accent); outline-offset: 1px; }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
   .tier-Transcripts { background: #fdf3d0; } .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
   .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
@@ -307,9 +308,9 @@ public static class WebInterface
   .score .equation { grid-column: 2 / span 3; font-size: var(--font-label); color: var(--panel-quiet); margin-bottom: var(--gap-small); user-select: text; }
   .score .equation .total { font-weight: 400; font-size: var(--font-body); color: var(--panel-ink); }
   /* A prompt of several Prompt Chunks shows its math: a column of scores for each chunk, the sum last, the chunk a memory was packed for in bold. */
-  .chunk-math { display: grid; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
+  .chunk-math { display: grid; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
   .chunk-math .said { grid-column: 1 / -1; color: var(--panel-ink); font-weight: 600; margin-top: var(--gap-small); }
-  .chunk-math .tpill { max-width: 420px; }
+  .chunk-math .tpill { max-width: 560px; }
   .chunk-math .number { text-align: right; color: var(--panel-quiet); font-variant-numeric: tabular-nums; }
   .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
   .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
@@ -536,7 +537,7 @@ public static class WebInterface
   .detail-buttons { display: flex; gap: var(--gap-medium); align-items: center; }
   .detail-section { font-weight: 400; margin-top: var(--gap-small); border-top: 1px solid var(--panel-line); padding-top: var(--gap-small); }
   .history-row { margin: 2px 0; } .history-row .when { color: var(--panel-quiet); }
-  .timeline { display: flex; flex-direction: column; gap: var(--gap-small); } .timeline input[type=range] { width: 100%; }
+  .history-timeline { display: flex; flex-direction: column; gap: var(--gap-small); } .history-timeline input[type=range] { width: 100%; }
   .timeline-at { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); } .timeline-at .when { color: var(--panel-quiet); }
   .queue-as-of { display: inline-flex; align-items: center; gap: var(--gap-small); } .queue-as-of input { width: 160px; }
   .timeline-at .changed { font-weight: 600; } .timeline-at .comment-text { margin-top: var(--gap-small); }
@@ -828,7 +829,7 @@ public static class WebInterface
         <div class="graph-side" id="graphSide"><button class="graph-collapse" id="graphCollapse" title="Collapse the search">›</button><div class="graph-side-name" id="graphSideName">Search</div>
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
-              <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo"><span class="glyph">⌕</span>Go</button></div>
+              <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
             <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="chart" id="graphFrequent"></div></div>
@@ -1108,7 +1109,7 @@ const formatWhen = value => formatDate(value) + " " + formatClock(value);
 // A chart's axis of hours names each hour alone, 5 PM, since a clock per bar would not fit.
 const formatHour = value => new Date(value).toLocaleTimeString("en-US", { hour: "numeric" });
 // Every page with live data reads it again on this one interval while it is open and its Auto Refresh is on.
-const AUTO_REFRESH_MILLISECONDS = 20000;
+const AUTO_REFRESH_MILLISECONDS = 20000, DAY_MILLISECONDS = 86400000;
 // A day as Dec 9, read in UTC since the dates are UTC days.
 const shortDate = day => formatDate(String(day).slice(0, 10) + "T00:00:00Z", "UTC");
 
@@ -1198,16 +1199,16 @@ function stackedBarChart(element, categories, series, format, settings) {
 }
 
 // The web interface's line chart, drawn by Chart.js: each series a stepped line over dates, since a price holds until the next one replaces it,
-// with the same small quiet legend below; every chart of a value over time draws through it.
-function lineChart(element, series, format) {
+// or straight or dashed where its series says so; every chart of a value over time draws through it, a tick a day with settings.daily.
+function lineChart(element, series, format, settings) {
   chartIn(element, {
     type: "line",
-    data: { datasets: series.map((line, index) => ({ label: line.name, data: line.points, stepped: true, borderColor: seriesColor(line.name, index),
-      backgroundColor: seriesColor(line.name, index), pointRadius: 3, borderWidth: 2 })) },
+    data: { datasets: series.map((line, index) => ({ label: line.name, data: line.points, stepped: !line.straight, borderDash: line.dashed ? [6, 4] : [], borderColor: seriesColor(line.name, index),
+      backgroundColor: seriesColor(line.name, index), pointRadius: line.dashed ? 0 : 3, borderWidth: 2 })) },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
       scales: {
-        x: { type: "linear", grid: { display: false }, ticks: { font: CHART_FONT, color: roleColour("panel-quiet"), maxTicksLimit: 6, callback: value => shortDate(new Date(value).toISOString()) } },
+        x: { type: "linear", bounds: settings && settings.daily ? "data" : "ticks", grid: { display: false }, ticks: { font: CHART_FONT, color: roleColour("panel-quiet"), maxTicksLimit: 6, stepSize: settings && settings.daily ? DAY_MILLISECONDS : undefined, callback: value => shortDate(new Date(value).toISOString()) } },
         y: { beginAtZero: true, grid: { color: roleColour("panel-line") }, border: { display: false }, ticks: { font: CHART_FONT, color: roleColour("panel-quiet"), callback: value => format(value), maxTicksLimit: 5 } }
       },
       plugins: {
@@ -1279,25 +1280,30 @@ function drawJobChart(element, answer) {
     jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars);
 }
 
-// Burndown: each day's completed items, eve's and the person's, on the standard bar chart; its status says what the days opened and what is open now.
-const BURNDOWN_DAYS = 14;
+// Burndown, as Scrum draws it: the items remaining at each day's end this week, Monday to Sunday, eve's and the person's together, against the
+// ideal line from what remained when the week began down to none at its end.
+const BURNDOWN_DAYS = 8;
 function drawBurndown(element, answer) {
-  const rows = answer.days || [], you = answer.you || "";
-  const whose = owner => owner === "Eve" ? "eve" : owner === you ? "You" : owner;
-  const dates = [...new Set(rows.map(row => row.date))], names = [...new Set(rows.map(row => whose(row.owner)))];
-  const total = (picked, field) => picked.reduce((sum, row) => sum + (row[field] || 0), 0);
-  stackedBarChart(element, dates.map(shortDate), names.map(name => ({ name: name, values: dates.map(date => total(rows.filter(row => row.date === date && whose(row.owner) === name), "completed")) })),
-    count => Number(count).toLocaleString());
-  const status = $("dashboardBurndownStatus");
-  if (status) status.textContent = `Opened: ${total(rows, "opened")} | Completed: ${total(rows, "completed")} | Open: ${total(rows.filter(row => row.date === dates[dates.length - 1]), "open")}`;
+  const rows = answer.days || [], total = (picked, field) => picked.reduce((sum, row) => sum + (row[field] || 0), 0);
+  const at = date => Date.parse(date + "T00:00:00Z"), today = at(rows[rows.length - 1].date);
+  const start = today - ((new Date(today).getUTCDay() + 6) % 7 + 1) * DAY_MILLISECONDS, end = start + 7 * DAY_MILLISECONDS;
+  const week = rows.filter(row => at(row.date) >= start), dates = [...new Set(week.map(row => row.date))];
+  const remaining = dates.map(date => ({ x: at(date), y: total(week.filter(row => row.date === date), "open") }));
+  lineChart(element, [
+    { name: "Remaining", points: remaining, straight: true },
+    { name: "Ideal", points: [{ x: start, y: remaining[0].y }, { x: end, y: 0 }], straight: true, dashed: true }
+  ], count => Math.round(count).toLocaleString(), { daily: true });
+  const status = $("dashboardBurndownStatus"), worked = week.filter(row => at(row.date) > start);
+  if (status) status.textContent = `Remaining: ${remaining[remaining.length - 1].y} | Started: ${remaining[0].y} | Opened: ${total(worked, "opened")} | Completed: ${total(worked, "completed")}`;
 }
 
-function drawChart(element, days) {
-  const recent = days.slice(-5);
-  stackedBarChart(element, recent.map(day => shortDate(day.date)), [
-    { name: "Anthropic", values: recent.map(day => day.claude) },
-    { name: "Azure", values: recent.map(day => day.azure) }
-  ], dollars);
+// The last five days' bill by service, the biggest at the bottom of each bar and the small ones together as Other.
+const COST_SERVICES = 6;
+function drawChart(element, answer) {
+  const days = (answer.days || []).slice(-5), services = (answer.services || []).map(service => ({ name: service.service, values: service.amounts.slice(-5) }));
+  const small = services.slice(COST_SERVICES);
+  stackedBarChart(element, days.map(day => shortDate(day.date)), services.slice(0, COST_SERVICES)
+    .concat(small.length ? [{ name: "Other", values: days.map((day, index) => small.reduce((sum, service) => sum + service.values[index], 0)) }] : []), dollars);
 }
 
 // A figure with "at least" when it is a floor and how it was reached on hover, as the desktop's tooltips say.
@@ -1383,7 +1389,7 @@ async function loadCost() {
       + (cost.vendors ? vendorCard("Anthropic", "Anthropic's cost report", cost.vendors.anthropic) + vendorCard("Azure", "Azure Cost Management", cost.vendors.azure) : "");
     const left = cost.month ? ` | Days Left: ${cost.month.remainingDays} of ${cost.month.daysInMonth}` : "";
     $("perTurn").textContent = `Per Transcript: ${cost.perTurn && cost.perTurn.amount !== null ? dollars(cost.perTurn.amount) : "no transcripts yet"}${left}`;
-    drawChart($("chart"), cost.days);
+    drawChart($("chart"), cost);
     pieChart($("paid"), (cost.paid || []).map(part => ({ name: part.name, value: part.cost })), dollars);
     lastTree = cost.tree || [];
     drawTree();
@@ -1691,11 +1697,11 @@ async function loadDiagram() {
 const WHATS_NEW = __WHATSNEW__;
 
 // A release pressed is copied whole, its build, when and changes, so it can be pasted into a chat.
-const releaseText = release => `Build ${release.build}, ${release.when}\n${release.changes.map(change => "- " + change.replace(/^• /, "")).join("\n")}`;
+const releaseText = release => `${release.heading}, ${release.when}\n${release.changes.map(change => "- " + change.replace(/^• /, "")).join("\n")}`;
 
 function whatsNewHtml(from, to) {
   return WHATS_NEW.length === 0 ? "<div class=\"item-date\">Nothing listed for this build.</div>"
-    : WHATS_NEW.map((release, index) => [release, index]).slice(from, to).map(([release, index]) => `<div class="release" data-release="${index}" title="Press to copy"><div class="release-head"><div class="item-title">Build ${escapeText(release.build)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div></div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
+    : WHATS_NEW.map((release, index) => [release, index]).slice(from, to).map(([release, index]) => `<div class="release" data-release="${index}" title="Press to copy"><div class="release-head"><div class="item-title">${escapeText(release.heading)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div></div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
 }
 
 // Five releases a page, as the desktop shows them, with Newer and Older under them.
@@ -2622,17 +2628,19 @@ function turnScores(scores) {
   }).join("");
 }
 
+const packedIndex = (memory, memories) => memories.findIndex(packed => packed.chunk === memory.chunk);
+
 // Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk and their sum last, so the pack's
-// ranking reads as arithmetic; a memory packed before scores were added up shows its score as its sum.
-function promptChunkMath(chunks) {
+// ranking reads as arithmetic; a memory packed before scores were added up shows its score as its sum. Each is the one pill it has on the page.
+function promptChunkMath(chunks, memories, role) {
   const count = chunks.length;
   const headings = `<span></span>${chunks.map(chunk => `<span class="heading" title="${escapeText(chunk.text)}">S${chunk.number}</span>`).join("")}<span class="heading number sum">Sum</span>`;
   const rows = chunks.map(chunk => `<div class="said">Prompt Chunk ${chunk.number}: ${escapeText(chunk.text)}</div>`
-    + (chunk.memories.length ? chunk.memories.map(memory => `<span class="pill pill-fit tpill kind" title="${escapeText(memory.chunk)}"><span class="words">${escapeText(memory.chunk)}</span><span class="pill kindbox">${escapeText(memory.kind)}</span></span>`
+    + (chunk.memories.length ? chunk.memories.map(memory => packedPill(memories[packedIndex(memory, memories)] || memory, packedIndex(memory, memories), role(memory))
       + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")
       + `<span class="number sum">${escapeText(memory.sum)}</span>`).join("")
       : `<div class="text missing" style="grid-column: 1 / -1">Nothing was packed for it</div>`)).join("");
-  return `<div class="chunk-math" style="grid-template-columns: minmax(0, 1fr) repeat(${count}, auto) auto">${headings}${rows}</div>`;
+  return `<div class="chunk-math" style="grid-template-columns: fit-content(560px) repeat(${count}, auto) auto">${headings}${rows}</div>`;
 }
 
 // The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above
@@ -2674,10 +2682,12 @@ function drawTurn(turn, host) {
   const packed = turn.packed;
   const memoryRole = memory => memory.kind === "conversation" ? "conversation" : "chunk";
   const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
+  // A memory shown under its Prompt Chunk is not shown again above it.
+  const under = new Set((packed.promptChunks || []).flatMap(chunk => chunk.memories.map(memory => packedIndex(memory, packed.memories))));
   const packedInner = `<div class="stack" title="${escapeText(packed.why)}">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true, "instruction")).join("")}</div>` : ""}`
-    + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
-    + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks) : ""}`
+    + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
+    + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
@@ -3096,8 +3106,8 @@ async function copyLogs(errorsOnly) {
 // The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
-  { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by vendor, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
-    draw: async () => drawChart($("dashboardCost"), (await callTool("get_cost", { days: 5 })).days) },
+  { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
+    draw: async () => drawChart($("dashboardCost"), await callTool("get_cost", { days: 5 })) },
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawJobChart($("dashboardJobs"), await callTool("get_cost", { days: 5 })) },
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
@@ -3105,7 +3115,7 @@ const DASHBOARD_WIDGETS = [
     draw: async () => drawWhatsNext($("dashboardNext")) },
   { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawInFlight($("dashboardInFlight")) },
-  { id: "dashboardBurndown", title: "Burndown", about: "Items completed each of the last fourteen days, eve's and yours, with how many were opened and are still open, from the Queue", body: "chart", position: { w: 8, h: 6 },
+  { id: "dashboardBurndown", title: "Burndown", about: "Items remaining at each day's end this week, eve's and yours, against the ideal line to none by Sunday, from the Queue", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawBurndown($("dashboardBurndown"), await callTool("get_queue_items", { burndown: BURNDOWN_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
   { id: "dashboardQueue", title: "Queue", about: "The open items of whom you are acting as, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
@@ -3386,7 +3396,7 @@ function openInterfaceTab(tab) {
   if (tab === "colour") {
     const swatch = (role, where) => `<div class="body-line"><span class="colour-swatch" style="background: var(--${role})"></span>${escapeText(role[0].toUpperCase() + role.slice(1))}: ${escapeText(where)}, ${escapeText(getComputedStyle(document.documentElement).getPropertyValue("--" + role).trim())}</div>`;
     $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Roles: each thing on a page takes one, so Dark or Light changes them together</div>`
-      + swatch("background", "behind the side bar and every page, dark in Dark and light in Light") + swatch("surface", "a page, a panel and a pill, dark in Dark and white in Light")
+      + swatch("background", "behind the header, the side bar and every page, dark blue in Dark and Light alike") + swatch("surface", "a page, a panel and a pill, dark in Dark and white in Light")
       + swatch("foreground", "the outline of every box, control and pill, light in Dark and black in Light") + swatch("selected", "the page open in the side bar, a pressed key, a pressed queue item, a chosen location or question set") + `</div>`;
     return;
   }
@@ -3533,7 +3543,7 @@ async function openQueueDetail(itemId) {
     + (item.status === "Dropped" ? "" : `<button class="std" id="queueDelete" title="Drop it from every list but Done, its history kept; choosing its Status again brings it back"><span class="mdl">&#xE74D;</span>Delete</button>`) + `</div>`
     + `<div id="queueComments" class="dim">Reading its comments</div>`
     + `<div class="detail-section">History</div>`
-    + `<div class="timeline" id="queueTimelineBox" hidden><input type="range" id="queueTimeline" min="0" max="0" step="1" value="0" aria-label="Timeline" title="Move to see the item as it stood at each change"><div id="queueTimelineAt" class="timeline-at"></div></div>`
+    + `<div class="history-timeline" id="queueTimelineBox" hidden><input type="range" id="queueTimeline" min="0" max="0" step="1" value="0" aria-label="Timeline" title="Move to see the item as it stood at each change"><div id="queueTimelineAt" class="timeline-at"></div></div>`
     + `<div id="queueHistory" class="dim">Reading its history</div>`;
   $("queueDetailClose").onclick = () => { queueOpen = null; showQueueEmpty(); drawQueue(); };
   followTitleWithSubject(item.title);
@@ -3669,32 +3679,19 @@ async function drawWhatsNext(element, count, skip) {
   });
 }
 
-// In Flight, on the Dashboard and as the Queue's tab: what eve is at work on now, each item as get_queue_items gives it, a run's or a
-// conversation's alike, and each scheduled pipeline running now as get_nightly gives it; each says how long it has run and, from how long such
-// work took before, how long it has left. When nothing is, it says when each scheduled job runs next and what each worker will take up.
+// In Flight, on the Dashboard and as the Queue's tab: the work under way, each item as get_queue_items gives it and each open pull request, with
+// how long it has run and has left. Who does it, a scheduled job or an agent, is on Activity and never here.
 // It answers with the ids of the items it drew, so Active leaves them out of What's Next.
 async function drawInFlight(element) {
   element.dataset.inFlight = "drawing";
-  const [answer, nightly, jobs, next, pulls] = await Promise.all([callTool("get_queue_items", { inFlight: true }), callTool("get_nightly", {}).catch(() => ({ schedules: [] })),
-    scheduledJobs().catch(() => []), callTool("get_queue_items", { next: WHATS_NEXT_COUNT }).catch(() => ({ items: [] })),
+  const [answer, pulls] = await Promise.all([callTool("get_queue_items", { inFlight: true }),
     callTool("get_logs", { range: "Last 7 Days", types: "test", search: PULL_REQUESTS_OPEN, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }))]);
-  const running = (nightly.schedules || []).filter(schedule => schedule.latest && ["InProgress", "Queued"].includes(schedule.latest.status));
   const lines = (answer.items || []).map(item => `<div class="queue-node">${queuePill(item, "", "", { inFlight: true })}</div>`)
-    .concat(running.map(schedule => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(schedule.purpose || "")}">`
-      + queuePillText(schedule.pipeline, [escapeText(schedule.latest.status === "Queued" ? "Queued" : "Running"), inFlightTime(schedule.latest.start, null)]) + `</span></div>`))
     .concat(openPullRequests(pulls.rows || []).map(pull => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(pull.check)}">`
       + queuePillText(`#${pull.number} ${pull.title}`, [escapeText(pull.check)]) + `</span></div>`));
   // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
   if (!element.dataset.inFlight) return [];
-  if (!lines.length) {
-    const waiting = [...(next.items || [])];
-    lines.push(...jobs.map(({ item, next: at }) => {
-      const takes = /^hourly/i.test(item.title) ? waiting.shift() : null;
-      return `<div class="queue-node"><span class="pill pill-full" title="${escapeText(item.description || "")}">`
-        + queuePillText(item.title, [escapeText(at ? "Next " + formatClock(at) : item.recurrence), takes ? escapeText(takes.title) : ""]) + `</span></div>`;
-    }));
-  }
-  element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">No scheduled jobs recorded</div>`}</div>`;
+  element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">Nothing in flight</div>`}</div>`;
   element.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
   element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => {
     if (location.hash.startsWith("#queue")) { openQueueDetail(pill.dataset.open); return; }

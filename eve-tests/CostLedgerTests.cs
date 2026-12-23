@@ -1123,9 +1123,29 @@ public sealed class CostMoneyTests
 
         var jobs = CostAnswer.Answer(analysis, today, 2, [])["jobs"]!.AsArray();
 
-        Assert.Equal(["Summarize Transcript", "Enrich Prompt", "enrich_node"], jobs.Select(job => job!["job"]!.GetValue<string>()));
+        Assert.Equal(["Chunk Transcript", "Enrich Prompt", "enrich_node"], jobs.Select(job => job!["job"]!.GetValue<string>()));
         Assert.Equal([1m, 2m], jobs[0]!["amounts"]!.AsArray().Select(amount => amount!.GetValue<decimal>()));
         Assert.Equal([0m, 1m], jobs[1]!["amounts"]!.AsArray().Select(amount => amount!.GetValue<decimal>()));
+    }
+
+    // get_cost's services are each day's bill by service, a resource named by its id's type, two of one type together, the biggest first, and a
+    // type with no name shown as billed.
+    [Fact]
+    public void GetCostSplitsEachDaysBillByService()
+    {
+        var captured = new DateTimeOffset(2026, 3, 12, 0, 0, 0, TimeSpan.Zero);
+        var today = new DateOnly(2026, 3, 11);
+        AzureCostRow Row(int day, string type, string name, decimal cost)
+            => new(captured, new DateOnly(2026, 3, day), $"/subscriptions/s/resourceGroups/g/providers/{type}/{name}", "m", cost, "USD");
+        var analysis = new CostAnalysis(new CostAnalysisInputs([], CostRateTable.Empty,
+            [Row(10, "Microsoft.Kusto/clusters", "one", 9m), Row(11, "microsoft.kusto/clusters", "one", 8m), Row(11, "microsoft.kusto/clusters", "two", 1m),
+             Row(11, "Microsoft.Storage/storageAccounts", "files", 2m), Row(11, "microsoft.new/things", "thing", 1m)], [], [], []));
+
+        var services = CostAnswer.Answer(analysis, today, 2, [])["services"]!.AsArray();
+
+        Assert.Equal(["Data Explorer", "Storage", "microsoft.new"], services.Select(service => service!["service"]!.GetValue<string>()));
+        Assert.Equal([9m, 9m], services[0]!["amounts"]!.AsArray().Select(amount => amount!.GetValue<decimal>()));
+        Assert.Equal([0m, 2m], services[1]!["amounts"]!.AsArray().Select(amount => amount!.GetValue<decimal>()));
     }
 
     // get_cost's range names the span the vendor totals and the per-turn figure cover, and anything it does not name is the month so far.

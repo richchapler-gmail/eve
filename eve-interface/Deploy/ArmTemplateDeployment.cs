@@ -164,14 +164,24 @@ public static class ArmTemplateDeployment
                 await Task.Delay(PollInterval, cancellationToken);
             // A read lost in transit is read again: the deployment runs on in ARM, and giving up leaves the next deploy refused as DeploymentActive.
             string reply;
+            int status;
             try
             {
                 using var get = await http.GetAsync(uri, cancellationToken);
+                status = (int)get.StatusCode;
                 reply = await get.Content.ReadAsStringAsync(cancellationToken);
             }
             catch (HttpRequestException ex) when (DateTimeOffset.UtcNow - started <= timeout)
             {
                 log.Detail($"{deploymentName}: reading its state failed ({ex.Message}); reading again");
+                continue;
+            }
+            // A gateway between here and ARM can answer with its own HTML error page, which says nothing about the deployment, so it is read again.
+            if (!IsStateReply(reply))
+            {
+                if (DateTimeOffset.UtcNow - started > timeout)
+                    throw new TimeoutException($"The ARM deployment {deploymentName} gave no state for {timeout.TotalMinutes:0} minutes; its last read came back {status}.");
+                log.Detail($"{deploymentName}: reading its state came back {status} with no state; reading again");
                 continue;
             }
             var (state, error) = ReadState(reply);
@@ -268,6 +278,20 @@ public static class ArmTemplateDeployment
         string code = error.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.String ? c.GetString() ?? string.Empty : string.Empty;
         string message = error.TryGetProperty("message", out var m) && m.ValueKind == JsonValueKind.String ? m.GetString() ?? string.Empty : string.Empty;
         return code.Length == 0 ? message : $"{code}: {message}";
+    }
+
+    // True when a poll's reply is JSON, ARM's own answer, rather than a page from something in between.
+    public static bool IsStateReply(string body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            return document.RootElement.ValueKind == JsonValueKind.Object;
+        }
+        catch (JsonException)
+        {
+            return false;
+        }
     }
 
     public static (string State, string Error) ReadState(string body)

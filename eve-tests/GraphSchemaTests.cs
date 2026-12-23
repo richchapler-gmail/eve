@@ -581,14 +581,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked", "building" }, QueueTable.Next(latest, 10).Select(item => item.ItemId));
     }
 
-    // In Flight is each open item whose Progress says a run is at work on it, since the row its present stretch of work began, with the median
+    // In Flight is each open item, never a recurring one, whose Progress says a run is at work on it, since the row its present stretch of work began, with the median
     // of the stretches already finished as how long such work usually takes.
     [Fact]
     public void InFlightIsWorkUnderWaySinceItsStretchBeganWithTheUsualLength()
     {
-        QueueItem Item(string id, string progress, string status = "Open")
-            => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", id, "", 1, status, "", "", "") { Progress = progress };
-        var latest = new[] { Item("building", "Building #424"), Item("merged", "Merged as #423"), Item("dropped", "Building #400", "Dropped"), Item("idle", "") };
+        QueueItem Item(string id, string progress, string status = "Open", string recurrence = "")
+            => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", id, "", 1, status, "", recurrence, "") { Progress = progress };
+        var latest = new[] { Item("building", "Building #424"), Item("merged", "Merged as #423"), Item("dropped", "Building #400", "Dropped"), Item("idle", ""),
+            Item("an-agent", "Running hourly at :52", recurrence: "hourly at :52") };
         var rows = KustoTable.Read("""
             [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"ItemId"},{"ColumnName":"SavedAt"},{"ColumnName":"Progress"}],
               "Rows":[
@@ -1815,7 +1816,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
         Assert.Contains("children: [[\"transcripts\", \"Transcripts\"], [\"graph\", \"Graph\"], [\"cache\", \"Cache\"]] },", page, StringComparison.Ordinal);
-        Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-page-heading);", page, StringComparison.Ordinal);
+        Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-panel-heading);", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
     }
@@ -1890,7 +1891,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
         // Outline was .5px before it was a setting, so a browser that never picked one keeps Thin rather than thickening every line.
         Assert.Contains("Object.entries({ spacing: \"0\", corner: \"0\", outline: \"-1\" })", page, StringComparison.Ordinal);
-        Assert.Contains(":root[data-colours=\"light\"] { --background: #eef2f7;", page, StringComparison.Ordinal);
+        Assert.Contains(":root[data-colours=\"light\"] { --ink-strong: #000;", page, StringComparison.Ordinal);
         Assert.Contains(":root { --background: #0f1b2d; --surface: #1a2a42;", page, StringComparison.Ordinal);
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);
         Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }", page, StringComparison.Ordinal);

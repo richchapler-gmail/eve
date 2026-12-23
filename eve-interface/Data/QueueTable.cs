@@ -110,7 +110,7 @@ public static class QueueTable
         => $"{EveTables.QueueItems} | where SavedAt > ago({InFlightHistoryDays}d) | project ItemId, SavedAt, Progress | order by ItemId asc, SavedAt asc";
 
     // In Flight: each open item a run is at work on now, most important first, with when this stretch of work began and the median minutes a
-    // finished stretch took, so a page says how long it has to go and marks one running slower than usual.
+    // finished stretch took, so a page says how long it has to go. A recurring item is a job or an agent, who works rather than work, so it is left out.
     public static IReadOnlyList<(QueueItem Item, DateTimeOffset Since, double? UsualMinutes)> InFlight(IReadOnlyList<QueueItem> latest, IReadOnlyList<KustoRow> progressRows)
     {
         var started = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
@@ -128,17 +128,17 @@ public static class QueueTable
             if (since is not null) started[rows.Key] = since.Value;
         }
         double? usual = finished.Count == 0 ? null : Median(finished);
-        return latest.Where(item => item.Status is not ("Done" or "Dropped") && IsInFlight(item.Progress))
+        return latest.Where(item => item.Status is not ("Done" or "Dropped") && item.Recurrence.Length == 0 && IsInFlight(item.Progress))
             .OrderBy(item => item.Priority).ThenBy(item => item.SavedAt)
             .Select(item => (item, started.TryGetValue(item.ItemId, out var since) ? since : item.SavedAt, usual)).ToList();
     }
 
     // Burndown reads each item once: when it was opened, when it was first Done and first closed, and whose it is and where it stands now, so a
-    // day's counts come from the queue's own history and an item reopened since is counted open.
+    // day's counts come from the queue's own history and an item reopened since is counted open. A recurring item never finishes, so it is left out.
     public static string BurndownQuery()
-        => $"{EveTables.QueueItems} | extend Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')) | summarize arg_max(SavedAt, Owner, Status), "
+        => $"{EveTables.QueueItems} | extend Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')) | summarize arg_max(SavedAt, Owner, Status, Recurrence), "
             + "Opened = min(SavedAt), Completed = minif(SavedAt, Status == 'Done'), Closed = minif(SavedAt, Status in ('Done', 'Dropped')) by ItemId "
-            + "| project ItemId, Owner, Status, Opened, Completed, Closed";
+            + "| where isempty(Recurrence) | project ItemId, Owner, Status, Opened, Completed, Closed";
 
     public const int BurndownMostDays = 90;
 

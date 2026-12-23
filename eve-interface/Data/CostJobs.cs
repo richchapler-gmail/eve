@@ -13,7 +13,8 @@ public static class CostJobs
         [CostCallers.Submit] = "Generate Response",
         [CostCallers.Generation] = "Generate Response",
         [CostCallers.Enrich] = "Enrich Prompt",
-        [TurnSummary.Caller] = "Summarize Transcript",
+        // The caller keeps its stored name; cutting a transcript into chunks is the work it pays for now that no summary is written.
+        [TurnSummary.Caller] = "Chunk Transcript",
         [TurnSummary.RestateCaller] = "Restate Transcript",
         [CostCallers.Transcript] = "Transcribe Turn",
         [ResponseJudge.Caller] = "Judge Response",
@@ -25,6 +26,7 @@ public static class CostJobs
         [CostCallers.Extraction] = "Extract Memory",
         [ChunkDistilling.Caller] = "Distill Chunks",
         [ChunkRechunking.Caller] = "Re-Chunk",
+        [ChunkingComparison.Caller] = "Compare Chunking",
         [QueueAsks.Caller] = "Queue Manager"
     };
 

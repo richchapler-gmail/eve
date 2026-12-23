@@ -82,6 +82,10 @@ public static class CostAnswer
         {
             ["currency"] = "USD",
             ["days"] = rows,
+            // The same days by service, Data Explorer beside Claude, so the bill says where it went.
+            ["services"] = new JsonArray(CostServices.ByDay(analysis, dates)
+                .Select(service => (JsonNode?)new JsonObject { ["service"] = service.Service, ["amounts"] = new JsonArray(service.Amounts.Select(amount => (JsonNode?)amount).ToArray()) })
+                .ToArray()),
             // The ledger's own price of each job's calls, by the same days, so a job's size is read beside the bill.
             ["jobs"] = new JsonArray(CostJobs.ByDay(analysis.Priced, dates)
                 .Select(job => (JsonNode?)new JsonObject { ["job"] = job.Job, ["amounts"] = new JsonArray(job.Amounts.Select(amount => (JsonNode?)amount).ToArray()) })

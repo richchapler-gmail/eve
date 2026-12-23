@@ -1202,16 +1202,32 @@ public sealed class EnrichFunctionTests
 
         var (_, _, chunks, _, notPacked) = EnrichPrompt.PackList(read, pile, new Dictionary<string, double>(StringComparer.Ordinal));
 
-        Assert.Equal(new[] { ("both", 1, 1.75), ("broad", 1, 1.49), ("l1", 2, 1.2) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
-        Assert.Equal("Σ Sᵢ = 0.1 + 1 + 0.1 = 1.2", chunks[2].Equation); // the lease chunk's own best, packed though its sum is lower; its Word Score counts the lease chunk's own word alone, not dogs
-        Assert.Equal(new[] { "Something was signed.", "Moose is a dog.", "Blu is a dog." }, notPacked.Select(memory => memory!["text"]!.ToString()));
+        Assert.Equal(new[] { ("both", 1, 1.75), ("l1", 2, 1.2) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
+        Assert.Equal("Σ Sᵢ = 0.1 + 1 + 0.1 = 1.2", chunks[1].Equation); // the lease chunk's own best, packed though its sum is lower; its Word Score counts the lease chunk's own word alone, not dogs
+        Assert.Equal(new[] { "Everything is somewhat fine.", "Something was signed.", "Moose is a dog." }, notPacked.Select(memory => memory!["text"]!.ToString()));
 
         string packed = EnrichPrompt.PackPrompt("the whole prompt", null, chunks: chunks, promptChunks: promptChunks);
-        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n#2, Fact (undated): Everything is somewhat fine.\n\n"
-            + "Prompt Chunk 2: is the lease signed yet\n\n#3, Fact (undated): The lease runs a year.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
-        Assert.Equal(new[] { "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 2: is the lease signed yet" },
+        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n"
+            + "Prompt Chunk 2: is the lease signed yet\n\n#2, Fact (undated): The lease runs a year.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
+        Assert.Equal(new[] { "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 2: is the lease signed yet" },
             maas.Data.PackedMemories.Read(packed).Select(memory => memory.PromptChunk));
         Assert.Equal("the whole prompt", maas.Data.PackedMemories.Lead(packed));
+    }
+
+    // At most cap memories are packed under one Prompt Chunk however many match it, and past its own best a memory must stand two standard deviations
+    // over that chunk's mean, so a word half the memories share packs one and a rare match packs the cap.
+    [Theory]
+    [InlineData(5, 3)]  // five of forty stand out: the cap of them
+    [InlineData(20, 1)] // half match, so none stands out: its own best alone
+    public void One_prompt_chunk_packs_the_few_that_stand_out(int matching, int packed)
+    {
+        var chunks = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Memory {index}.", maas.Data.ChunkKinds.Fact, 0, [])).ToArray();
+        maas.Data.RecallEntry[] List(Func<int, double> score) => chunks.Select((chunk, index) => maas.Data.RecallList.Chunk(chunk with { PromptSimilarity = score(index) }, new Dictionary<string, double>())).ToArray();
+
+        var result = maas.Data.RecallList.PackSum([List(index => index < matching ? 0.9 : 0.1), List(_ => 0.1)], chunks, 0.5, 3);
+
+        Assert.Equal(packed, result.Chunks.Count);
+        Assert.All(result.Chunks, chunk => Assert.Equal(1, chunk.PromptChunk));
     }
 
     // A prompt of several chunks is embedded whole and chunk by chunk in one call, and the one pile read scores every chunk.
