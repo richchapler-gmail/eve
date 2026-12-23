@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 using maas.Data;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -137,10 +138,10 @@ public sealed class DeployDataFactoryDeployPipeline : IDeployStep
             log.Error($"The deploy pipeline {pipelineName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"The deploy pipeline {pipelineName} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"The deploy pipeline {pipelineName} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 

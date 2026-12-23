@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -136,10 +137,10 @@ public sealed class DeployRoleAssignment : IDeployStep
             log.Error($"{Name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"{Name} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"{Name} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 }

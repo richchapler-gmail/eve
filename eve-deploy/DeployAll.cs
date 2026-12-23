@@ -112,7 +112,7 @@ public static class DeployAll
             }
             catch (Exception ex)
             {
-                Record(step, "Failed", ex.Message, clock.Elapsed, failed: true);
+                Record(step, "Failed", FailureChain.Describe(ex), clock.Elapsed, failed: true);
                 return false;
             }
         }

@@ -6,6 +6,7 @@ using Azure;
 using Azure.Core;
 using Azure.ResourceManager;
 using Azure.ResourceManager.Resources;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -107,10 +108,10 @@ public sealed class DeployPermanentResourceGroup : IDeployStep
             log.Error($"Permanent resource group {groupName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"Permanent resource group {groupName} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"Permanent resource group {groupName} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 }

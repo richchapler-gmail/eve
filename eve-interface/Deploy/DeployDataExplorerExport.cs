@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 using maas.Data;
+using maas.Diagnostics;
 
 namespace maas.Deploy;
 
@@ -149,10 +150,10 @@ public sealed class DeployDataExplorerExport : IDeployStep
             log.Error("The export was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"The export failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"The export failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 

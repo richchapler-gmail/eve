@@ -7,6 +7,7 @@ using Azure;
 using Azure.Core;
 using Azure.ResourceManager;
 using Azure.ResourceManager.Resources;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -135,10 +136,10 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
             log.Error($"Resource group {name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"Resource group {name} failed: {ex.Message}");
-            return DeployStepResult.Failed(ex.Message);
+            log.Error($"Resource group {name} failed: {FailureChain.Describe(ex)}");
+            return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
 }
