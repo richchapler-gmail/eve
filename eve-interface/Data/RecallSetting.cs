@@ -15,15 +15,15 @@ public static class RecallSetting
     public static string LiveThresholdKql(string heuristicId)
         => $"toreal(toscalar({EveTables.Heuristics} | where Id == {KustoText.Quote(heuristicId)} | summarize arg_max(Timestamp, Threshold, Retired) | where Retired == false | project Threshold))";
 
-    // One version row, appended; Stage and Purpose say Enrich packs with it. The value is written as the caller spells it.
-    public static string AppendCommand(string heuristicId, string text, string value, string reason, DateTimeOffset at)
+    // One version row, appended; Stage says which step reads it, Enrich unless named. The value is written as the caller spells it.
+    public static string AppendCommand(string heuristicId, string text, string value, string reason, DateTimeOffset at, string stage = HeuristicStages.Enrich)
     {
         string moment = KustoText.Time(at);
 
         return $@".set-or-append {EveTables.Heuristics} <|
 datatable(Id: string, Text: string, Timestamp: datetime, Source: string, Reason: string, Retired: bool, Stage: string, Purpose: string, Words: dynamic, Threshold: real)
 [
-	{KustoText.Quote(heuristicId)}, {KustoText.Quote(text)}, {moment}, {KustoText.Quote(HeuristicEdit.ByOwner)}, {KustoText.Quote(reason.Trim())}, false, {KustoText.Quote(HeuristicStages.Enrich)}, {KustoText.Quote(AnalyzePurpose.PromptPacking)}, dynamic(null), real({value})
+	{KustoText.Quote(heuristicId)}, {KustoText.Quote(text)}, {moment}, {KustoText.Quote(HeuristicEdit.ByOwner)}, {KustoText.Quote(reason.Trim())}, false, {KustoText.Quote(stage)}, {KustoText.Quote(AnalyzePurpose.PromptPacking)}, dynamic(null), real({value})
 ]";
     }
 }

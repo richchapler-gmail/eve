@@ -13,6 +13,9 @@ public static class HeuristicStages
 
     public const string Enrich = "Enrich";
 
+    // The chunkers' settings, Bronze Padding and Silver Padding; not one of All, so the Heuristics tab sorts it after them.
+    public const string Chunk = "Chunk";
+
     public static readonly IReadOnlyList<string> All = [Analyze, Enrich];
 
     // Where a stage's heuristics sit on the Heuristics tab, in the order a turn runs them.

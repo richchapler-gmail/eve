@@ -7,7 +7,7 @@ using System.Text;
 
 namespace maas.Data;
 
-// Silver, Re-Chunk: Haiku reads each Bronze chunk beside the two turns before its own and rewrites it to stand alone, its subject named and only a
+// Silver, Re-Chunk: Haiku reads each Bronze chunk beside the turns around its own, Silver Padding, and rewrites it to stand alone, its subject named and only a
 // detail those turns hold added; a row that fails a gate is quarantined with its reason. eve-documentation/DECISIONS.md#decision-silver-is-a-bronze-chunk-made-to-stand-alone
 public static class ChunkRechunking
 {
@@ -15,7 +15,9 @@ public static class ChunkRechunking
     public const string Caller = "rechunk-chunks";
     public const string Model = TurnSummary.RestateModel;
     public const int MostChunksPerCall = 40;
+    // Silver Padding's defaults, the turns read before and after a chunk's own when none is saved.
     public const int TurnsBefore = 2;
+    public const int TurnsAfter = 0;
     public const int MostCharactersPerTurn = 600;
     public const int MaxTokens = 4000;
 
@@ -28,8 +30,8 @@ public static class ChunkRechunking
     // Every chunking step is concise, faithful, never over-asserting or adding anything new, one fact a chunk.
     public const string Instruction =
         "You are given numbered chunks from one person's conversations with eve, each marked with who said it (the person, eve, or both for a "
-        + "turn's summary), its kind and the day it was said, and beneath it up to two turns that came before it. Rewrite each chunk worth keeping "
-        + "as one short sentence that stands alone: name its subject in full, never he, she, it, they or that, using the turns before it to tell who "
+        + "turn's summary), its kind and the day it was said, and beneath it the turns that came before it and, where given, after it. Rewrite each chunk worth keeping "
+        + "as one short sentence that stands alone: name its subject in full, never he, she, it, they or that, using the turns around it to tell who "
         + "or what is meant; add a date, number or name only when those turns say it, and leave out a fact whose date, name or detail is missing rather than write 'a certain date' or 'someone'; say nothing stronger than was said and add nothing else. "
         + "One fact a sentence: split a chunk holding two. Leave out a chunk worth nothing on its own, such as a greeting, an okay or a passing remark. "
         + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
@@ -42,6 +44,9 @@ public static class ChunkRechunking
 
     public sealed record Bronze(string TranscriptId, string Author, int Position, string Kind, string Chunk, DateTime Created, IReadOnlyList<PriorTurn> Before)
     {
+        // The turns said after the chunk's own, read only when Silver Padding After is above zero.
+        public IReadOnlyList<PriorTurn> After { get; init; } = [];
+
         public string Key => $"{TranscriptId}|{Author}|{Position.ToString(CultureInfo.InvariantCulture)}";
     }
 
@@ -115,17 +120,21 @@ public static class ChunkRechunking
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created");
 
-    // Each chunk's own turn and when it was said, Row own, and the person's exchanges from the two before the earliest through the latest, Row turn.
-    public static string TurnsQuery(string userId, IReadOnlyList<string> transcriptIds)
-        => string.Join("\n",
+    // Each chunk's own turn and when it was said, Row own, and the person's exchanges from `before` ahead of the earliest through `after` past the
+    // latest, Row turn.
+    public static string TurnsQuery(string userId, IReadOnlyList<string> transcriptIds, int before = TurnsBefore, int after = TurnsAfter)
+        => string.Join("\n", new[] {
             $"let Own = {EveTables.Transcripts} | where TranscriptId in ({string.Join(", ", transcriptIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))}) | summarize At = min(Timestamp) by TranscriptId;",
             "let Earliest = toscalar(Own | summarize min(At));",
             "let Newest = toscalar(Own | summarize max(At));",
-            $"let Exchanges = {EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and Timestamp <= Newest",
+            $"let Exchanges = {EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))}",
             "  | summarize arg_min(Timestamp, Prompt, Response) by ExchangeId;",
             "union (Own | project Row = 'own', TranscriptId, Timestamp = At, Prompt = '', Response = ''),",
-            $"  (Exchanges | where Timestamp < Earliest | top {TurnsBefore.ToString(CultureInfo.InvariantCulture)} by Timestamp desc | project Row = 'turn', TranscriptId = '', Timestamp, Prompt, Response),",
-            "  (Exchanges | where Timestamp >= Earliest | project Row = 'turn', TranscriptId = '', Timestamp, Prompt, Response)");
+            // A leg of no turns is left out rather than asked for as top 0.
+            before > 0 ? $"  (Exchanges | where Timestamp < Earliest | top {before.ToString(CultureInfo.InvariantCulture)} by Timestamp desc | project Row = 'turn', TranscriptId = '', Timestamp, Prompt, Response)," : "",
+            after > 0 ? $"  (Exchanges | where Timestamp > Newest | top {after.ToString(CultureInfo.InvariantCulture)} by Timestamp asc | project Row = 'turn', TranscriptId = '', Timestamp, Prompt, Response)," : "",
+            "  (Exchanges | where Timestamp between (Earliest .. Newest) | project Row = 'turn', TranscriptId = '', Timestamp, Prompt, Response)",
+        }.Where(line => line.Length > 0));
 
     // Each Silver fact's current version, its newest Rechunked, for the ids a call made, so Revise can reopen what Silver already holds.
     public static string CurrentQuery(string userId, IReadOnlyList<string> silverIds)
@@ -134,12 +143,17 @@ public static class ChunkRechunking
             "| summarize arg_max(Rechunked, *) by SilverId",
             "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Rechunked");
 
-    // Each chunk given the turns said before its own, at most TurnsBefore of them, so Haiku can tell who or what a pronoun means.
-    public static IReadOnlyList<Bronze> WithTurnsBefore(IReadOnlyList<Bronze> chunks, IReadOnlyDictionary<string, DateTime> ownTurn, IReadOnlyList<PriorTurn> turns)
+    // Each chunk given the turns said around its own, `before` ahead and `after` past, so Haiku can tell who or what a pronoun means.
+    public static IReadOnlyList<Bronze> WithTurnsAround(IReadOnlyList<Bronze> chunks, IReadOnlyDictionary<string, DateTime> ownTurn, IReadOnlyList<PriorTurn> turns,
+        int before = TurnsBefore, int after = TurnsAfter)
         => chunks.Select(chunk =>
         {
             DateTime said = ownTurn.TryGetValue(chunk.TranscriptId, out var at) ? at : chunk.Created;
-            return chunk with { Before = turns.Where(turn => turn.Said < said).OrderBy(turn => turn.Said).TakeLast(TurnsBefore).ToList() };
+            return chunk with
+            {
+                Before = turns.Where(turn => turn.Said < said).OrderBy(turn => turn.Said).TakeLast(Math.Max(0, before)).ToList(),
+                After = turns.Where(turn => turn.Said > said).OrderBy(turn => turn.Said).Take(Math.Max(0, after)).ToList(),
+            };
         }).ToList();
 
     // The mark the next call starts after: the newest Bronze this call read, written as a Silver row of no subject that no reader counts.
@@ -157,8 +171,10 @@ public static class ChunkRechunking
         {
             var chunk = chunks[index];
             text.Append(CultureInfo.InvariantCulture, $"{index + 1}. [{ChunkDistilling.Speaker(chunk.Author)}, {chunk.Kind}, said {Day(chunk.Created)}] {chunk.Chunk.Trim()}\n");
-            foreach (var turn in chunk.Before.OrderBy(turn => turn.Said).TakeLast(TurnsBefore))
+            foreach (var turn in chunk.Before.OrderBy(turn => turn.Said))
                 text.Append(CultureInfo.InvariantCulture, $"   Turn before, {Day(turn.Said)}: person: {Cut(turn.Prompt)} | eve: {Cut(turn.Response)}\n");
+            foreach (var turn in chunk.After.OrderBy(turn => turn.Said))
+                text.Append(CultureInfo.InvariantCulture, $"   Turn after, {Day(turn.Said)}: person: {Cut(turn.Prompt)} | eve: {Cut(turn.Response)}\n");
         }
         return text.ToString();
     }

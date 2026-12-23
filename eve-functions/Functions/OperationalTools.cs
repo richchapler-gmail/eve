@@ -163,8 +163,8 @@ public sealed class OperationalTools
         };
     }
 
-    // MCP tool: the person asking's next Bronze chunks, in whole turns after their read-through mark, handed to Haiku beside the two turns before
-    // each, gated, and appended to SilverChunks through the Event Hub with what failed a gate to SilverQuarantine.
+    // MCP tool: the person asking's next Bronze chunks, in whole turns after their read-through mark, handed to Haiku beside the turns Silver
+    // Padding names around each, gated, and appended to SilverChunks through the Event Hub with what failed a gate to SilverQuarantine.
     public async Task<JsonNode?> RechunkChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
@@ -177,9 +177,13 @@ public sealed class OperationalTools
         if (read.Count == 0)
             return new JsonObject { ["read"] = 0, ["message"] = subject.Length > 0 ? $"No Bronze chunk names {subject}, so nothing was read." : "Every Bronze chunk is already rechunked, so nothing was read." };
 
+        var padding = await Task.WhenAll(new[] { RecallRankSetting.SilverPaddingBefore, RecallRankSetting.SilverPaddingAfter }
+            .Select(setting => _query(setting.LiveQuery, cancellationToken))).ConfigureAwait(false);
+        int before = RecallRankSetting.SilverPaddingBefore.Count(padding[0]);
+        int after = RecallRankSetting.SilverPaddingAfter.Count(padding[1]);
         var own = new Dictionary<string, DateTime>(StringComparer.Ordinal);
         var turns = new List<ChunkRechunking.PriorTurn>();
-        foreach (var row in await _query(ChunkRechunking.TurnsQuery(userId, read.Select(chunk => chunk.TranscriptId).ToList()), cancellationToken).ConfigureAwait(false))
+        foreach (var row in await _query(ChunkRechunking.TurnsQuery(userId, read.Select(chunk => chunk.TranscriptId).ToList(), before, after), cancellationToken).ConfigureAwait(false))
         {
             DateTime said = (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime;
             if (row.Text("Row") == "own")
@@ -187,7 +191,7 @@ public sealed class OperationalTools
             else
                 turns.Add(new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, said));
         }
-        var chunks = ChunkRechunking.WithTurnsBefore(read, own, turns);
+        var chunks = ChunkRechunking.WithTurnsAround(read, own, turns, before, after);
 
         var (text, error) = await _rechunk(ChunkRechunking.Instruction, ChunkRechunking.Prompt(chunks), cancellationToken).ConfigureAwait(false);
         if (error.Length > 0)
