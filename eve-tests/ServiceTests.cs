@@ -525,6 +525,87 @@ public sealed class ServiceTests
         public Task WriteAnswerAsync(string id, string answer, CancellationToken cancellationToken) { Answers[id] = answer; return Task.CompletedTask; }
         public Task<string?> TakeAnswerAsync(string id, CancellationToken cancellationToken)
             => Task.FromResult(Answers.Remove(id, out var answer) ? answer : null);
+
+        // Hearth called in a moment ago unless a test says otherwise, as it does every few seconds.
+        public readonly Dictionary<string, string> Records = new() { [maas.Data.HearthWork.LastCalledRecord] = "2026-12-23T17:59:30.0000000+00:00" };
+        public int RecordsWritten;
+        public Task<string?> ReadRecordAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Records.GetValueOrDefault(name));
+        public Task WriteRecordAsync(string name, string record, CancellationToken cancellationToken) { Records[name] = record; RecordsWritten++; return Task.CompletedTask; }
+        public Task DeleteRecordAsync(string name, CancellationToken cancellationToken) { Records.Remove(name); return Task.CompletedTask; }
+    }
+
+    // Stop holds against everything that could go round it: work already waiting, a new request, a call from Hearth and an answer to work it took
+    // before; Start lets it work again with nothing from before still waiting, and each is logged once.
+    [Fact]
+    public async Task AStoppedHearthIsAskedHandedAndHeardNothingUntilItIsStarted()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        store.Clock = () => now;
+        var logged = new List<string>();
+        int waits = 0;
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => { waits++; now += wait; return Task.CompletedTask; }, logged.Add);
+        var nothing = new System.Text.Json.Nodes.JsonObject();
+        var asker = new System.Text.Json.Nodes.JsonObject { ["userId"] = "test-person" };
+        string taken = Guid.NewGuid().ToString("N"), waiting = Guid.NewGuid().ToString("N");
+        store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
+
+        await hearth.StopAsync(asker, CancellationToken.None);
+        now += TimeSpan.FromMinutes(2);
+        var again = await hearth.StopAsync(asker, CancellationToken.None);
+
+        Assert.Equal("2026-12-23T18:00:00.0000000+00:00", again!["stoppedAt"]!.GetValue<string>());
+        Assert.Empty(store.Requests);
+        var status = await hearth.GetStatusAsync(nothing, CancellationToken.None);
+        Assert.False(status!["answered"]!.GetValue<bool>());
+        Assert.True(status["stopped"]!.GetValue<bool>());
+        Assert.Equal(0, waits);
+
+        store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
+        Assert.Null((await hearth.TakeAsync(nothing, CancellationToken.None))!["work"]);
+        await hearth.CompleteAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = taken, ["answer"] = "late" }, CancellationToken.None);
+        Assert.Empty(store.Answers);
+
+        await hearth.StartAsync(asker, CancellationToken.None);
+        Assert.Empty(store.Requests);
+        store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
+        Assert.Equal(waiting, (await hearth.TakeAsync(nothing, CancellationToken.None))!["work"]!["id"]!.GetValue<string>());
+        Assert.Equal(["Hearth stopped by test-person", "Hearth started by test-person"], logged);
+    }
+
+    // A Hearth that is not calling in cannot answer, so the asker is told at once, asking and leaving nothing.
+    [Theory]
+    [InlineData(null, "never called in", "no call yet, as before its service is installed")]
+    [InlineData("2026-12-23T17:50:00.0000000+00:00", "stopped calling in", "a last call ten minutes old")]
+    public async Task AHearthNotCallingInIsNotWaitedFor(string? lastCalled, string reason, string equivalenceClass)
+    {
+        var store = new HeldHearthWork();
+        store.Records.Clear();
+        if (lastCalled is not null)
+            store.Records[maas.Data.HearthWork.LastCalledRecord] = lastCalled;
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => throw new InvalidOperationException("waited"));
+
+        var answer = await hearth.GetStatusAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.True(answer!["reason"]!.GetValue<string>().Contains(reason, StringComparison.Ordinal), equivalenceClass);
+        Assert.Equal(lastCalled, answer["lastCalledAt"]?.GetValue<string>());
+        Assert.Empty(store.Requests);
+    }
+
+    // Hearth calls every five seconds, and a write each time would be seventeen thousand a day, so its last call is kept once a minute.
+    [Fact]
+    public async Task HearthsLastCallIsKeptOnceAMinute()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => Task.CompletedTask);
+
+        for (int call = 0; call < 24; call++, now += TimeSpan.FromSeconds(5))
+            await hearth.TakeAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.Equal(2, store.RecordsWritten);
+        Assert.Equal("2026-12-23T18:01:30.0000000+00:00", store.Records[maas.Data.HearthWork.LastCalledRecord]);
     }
 
     // A status asked is taken by Hearth, answered, and the answer reaches the asker once, with the request gone: the whole round trip eve makes.

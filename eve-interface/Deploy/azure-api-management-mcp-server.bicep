@@ -1022,6 +1022,31 @@ module toolSetDecision 'azure-api-management-tool-set-decision.bicep' = {
   ]
 }
 
+module toolStopHearth 'azure-api-management-tool-stop-hearth.bicep' = {
+  name: '${namePrefix}-mcp-tool-stop-hearth'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolGetHearthStatus
+    toolSetDecision
+  ]
+}
+
+module toolStartHearth 'azure-api-management-tool-start-hearth.bicep' = {
+  name: '${namePrefix}-mcp-tool-start-hearth'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolStopHearth
+  ]
+}
+
 module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   name: '${namePrefix}-mcp-policy-mcp-server'
   params: {
@@ -1079,6 +1104,8 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolAddQuestionSetVersion
     toolGetDecisions
     toolSetDecision
+    toolStopHearth
+    toolStartHearth
   ]
 }
 
