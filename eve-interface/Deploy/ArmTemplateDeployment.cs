@@ -88,7 +88,9 @@ public static class ArmTemplateDeployment
             if (resource["type"]?.GetValue<string>() != "Microsoft.Resources/deployments")
                 continue;
             string text = resource.ToJsonString();
-            var named = parameters.Where(pair => text.Contains($"parameters('{pair.Key}')", StringComparison.Ordinal)).OrderBy(pair => pair.Key, StringComparer.Ordinal);
+            // System.Text.Json writes an apostrophe as \u0027, so a parameter is found by either spelling.
+            var named = parameters.Where(pair => text.Contains($"parameters('{pair.Key}')", StringComparison.Ordinal)
+                || text.Contains($"parameters(\\u0027{pair.Key}\\u0027)", StringComparison.Ordinal)).OrderBy(pair => pair.Key, StringComparer.Ordinal);
             string digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(Encoding.UTF8.GetBytes(
                 key + "\n" + text + "\n" + string.Join("\n", named.Select(pair => pair.Key + "=" + pair.Value)))))[..8].ToLowerInvariant();
             var dependsOn = (resource["dependsOn"] as JsonArray)?.Select(node => node!.GetValue<string>()).ToList() ?? new List<string>();
