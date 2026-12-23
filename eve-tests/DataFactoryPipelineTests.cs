@@ -217,6 +217,41 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal([DataFactoryPipelinePublication.QueryAnthropicCostsActivity, DataFactoryPipelinePublication.QueryAzureCostsActivity], retried.Order(StringComparer.Ordinal));
     }
 
+    // The instance that runs schedules reads the test copy's group beside its own, and a refused read is skipped by a leaf that succeeds, so the
+    // run before the grant is made still captures prod; the test copy itself, which shares parents, reads nothing more.
+    [Theory]
+    [InlineData(null, false)]          // no test copy declared: one Azure read
+    [InlineData("evetestrg", true)]    // a test copy beside prod: its group read too
+    [InlineData("everg", false)]       // the test group named as prod's own: not read twice
+    public void TheCostsPipelineReadsTheTestCopysGroupBesideItsOwn(string? testGroup, bool reads)
+    {
+        var context = DeployContexts.Create() with { DeclaredResourceGroupName = "everg", TestDeployDeclaredResourceGroupName = testGroup };
+        string content = DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(context));
+        var names = DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name).ToArray();
+
+        Assert.Equal(reads, names.Contains(DataFactoryPipelinePublication.ReadTestAzureCostsActivity));
+        Assert.Equal(reads, content.Contains("/resourceGroups/evetestrg/providers/Microsoft.CostManagement/query", StringComparison.Ordinal));
+
+        // The manifest's declaration follows the same context, or prod's deploy reports the pipeline it just wrote as not verifying.
+        var verdict = PermanentResourceCheck.Evaluate(
+            DataFactoryPipelinePublication.Observe(content, null),
+            DeployManifest.SettingsFor(DeployDataFactoryCostsPipeline.StepId, context));
+        Assert.Equal(PermanentResourceOutcome.PresentAndCorrect, verdict.Outcome);
+
+        if (!reads)
+            return;
+
+        using var document = JsonDocument.Parse(content);
+        var skip = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+            .Single(activity => activity.GetProperty("name").GetString() == DataFactoryPipelinePublication.SkipTestAzureCostsActivity);
+        var edge = skip.GetProperty("dependsOn")[0];
+        Assert.Equal(DataFactoryPipelinePublication.CheckTestAzureCostsActivity, edge.GetProperty("activity").GetString());
+        Assert.Equal(DataFactoryPipelinePublication.SkippedCondition, edge.GetProperty("dependencyConditions")[0].GetString());
+
+        var testCopy = context.AsTestDeploy().ForGitHubDeploy();
+        Assert.Null(DeployDataFactoryCostsPipeline.TestCostQueryUrl(testCopy));
+    }
+
     // The costs trigger is started after every write, so it is stopped for the write only when the factory would refuse to update it running.
     [Theory]
     [InlineData(null, false)] // no trigger yet: nothing to stop
