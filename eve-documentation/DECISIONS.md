@@ -1981,10 +1981,11 @@ named for what it moves, that checks the shape it expects before the first comma
 other: see `decision-data-explorer-names-follow-microsofts-capitalized-form`. This rule still stops an
 unplanned rename, which is the one that loses data.
 
-A column the owner has ordered dropped is the same: it is named in its table's deploy row as a
-`.drop column … ifexists` before the row's update policy is altered, so the routing function and the
-table agree, and the drop finds nothing on every run after. Transcripts' four prose-summary columns
-went this way. This rule still stops a drop nobody ordered.
+A column the owner has ordered dropped is the same: it is named in `DataExplorerSchemaScript.ColumnDrops`
+and dropped before the schema script, followed at once by the table's routing function, since the
+script's `.alter table … policy update` is refused while the table still has a column its function no
+longer writes, and an ARM database script cannot hold a `.drop`. Each drop runs only while its column
+stands. Transcripts' four prose-summary columns went this way. This rule still stops a drop nobody ordered.
 
 No table is mirrored to OneLake, and that is what keeps deletion possible: a mirrored table refuses
 `.delete table. records`, so adding a mirroring policy takes away retention, correction by

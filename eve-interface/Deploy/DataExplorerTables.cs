@@ -103,10 +103,6 @@ public static class DataExplorerTables
         "Prompt:string, PromptEmbedding:dynamic, PackedPrompt:string, Response:string, ResponseEmbedding:dynamic, " +
         "PackerVersion:string, Payload:dynamic, UserId:string, PreviousTurnId:string, Answered:bool";
 
-    // The prose summaries recall stopped reading, dropped on the owner's word; each drop finds nothing once it has run.
-    // eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append
-    public static readonly IReadOnlyList<string> RetiredTranscriptsColumns = ["PromptSummary", "PromptSummaryEmbedding", "ResponseSummary", "ResponseSummaryEmbedding"];
-
     // ---- the tables -----------------------------------------------------------------------------------
 
     // Built once, because every row asks for its definition on every check and the script cannot change while the app runs.
@@ -130,8 +126,6 @@ public static class DataExplorerTables
             Table(EveTables.Transcripts, DataExplorerTableKind.Transcripts, TranscriptsColumns(),
             [
                 ($"creating {EveTables.Transcripts}", $".create-merge table {EveTables.Transcripts} ({TranscriptsSchema})"),
-                // Before the routing function is altered, so the function and the table it writes have the same columns.
-                .. RetiredTranscriptsColumns.Select(column => ($"dropping the retired {EveTables.Transcripts}.{column}", $".drop column {EveTables.Transcripts}.{column} ifexists")),
                 .. TranscriptsVectorEncoding.Commands().Select(command => ($"storing {command.Split(' ')[2]} as {TranscriptsVectorEncoding.EncodingType}", command)),
                 PolicyFunction(TranscriptsFunction, "Transcript records from the Event Hub, typed by the Transcripts columns.", TranscriptsFunctionBody()),
                 UpdatePolicyCommand(EveTables.Transcripts, RecordsTable, TranscriptsFunction),
@@ -555,6 +549,12 @@ public static class DataExplorerTables
             """;
         return "{\n" + tagged + "\n" + rest + "\n}";
     }
+
+    // The command that declares a table's routing function, so a column drop run before the script can bring the function level with it at once.
+    public static string? RoutingFunctionCommand(string table)
+        => Tables().FirstOrDefault(definition => definition.Name == table && definition.UpdatePolicy is not null) is { UpdatePolicy: { } policy } found
+            ? found.Commands.Select(command => command.Command).FirstOrDefault(command => command.StartsWith(".create-or-alter function ", StringComparison.Ordinal) && command.Contains($" {policy.Function}()", StringComparison.Ordinal))
+            : null;
 
     private static (string, string) PolicyFunction(string name, string docstring, string body)
         => ($"declaring {name}", $".create-or-alter function with (folder = \"ingestion\", docstring = \"{docstring}\", skipvalidation = true) {name}() {body}");

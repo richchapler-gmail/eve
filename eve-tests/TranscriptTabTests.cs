@@ -49,7 +49,7 @@ public sealed class TranscriptTabTests
         string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 50);
         foreach (string column in new[] { "array_length(PromptEmbedding)", "array_length(ResponseEmbedding)" })
             Assert.Contains(column, query);
-        Assert.DoesNotContain(maas.Deploy.DataExplorerTables.RetiredTranscriptsColumns, column => query.Contains(column, StringComparison.Ordinal));
+        Assert.DoesNotContain(maas.Deploy.DataExplorerSchemaScript.ColumnDrops, drop => query.Contains(drop.Column, StringComparison.Ordinal));
     }
 
     // A blank search is the same query as no search, so clearing the box returns the recent turns.
