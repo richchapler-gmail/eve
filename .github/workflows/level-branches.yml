@@ -7,7 +7,8 @@ name: level branches
 on:
   push:
     branches: [main]
-  pull_request_target:
+  # Not pull_request_target, which GitHub blocks by default in a public repository: eve-documentation/DECISIONS.md#platform-pull-request-target-is-blocked-in-a-public-repository
+  pull_request:
     types: [auto_merge_enabled]
   workflow_dispatch:
     inputs:
@@ -34,7 +35,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
-      # Never checked out or run: pull_request_target only names which pull request to level.
+      # The pull request's own code is never run: its event only names which pull request to level.
       ONE_PULL: ${{ github.event.pull_request.number || inputs.pull }}
       MANIFEST: eve-interface/Package.appxmanifest
       CHANGELOG: eve-documentation/CHANGELOG.md
