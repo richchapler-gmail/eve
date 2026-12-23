@@ -614,7 +614,6 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("Subject =~ \"Rex\" or Chunk has \"Rex\"", ChunkDistilling.SilverQuery("u1", " Rex "));
         Assert.Contains($"order by Naming desc, Created desc | take {ChunkRechunking.MostTurnsPerCall}", ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.Contains($"| top {ChunkRechunking.MostChunksPerCall} by Created desc", ChunkRechunking.BronzeQuery("u1", "Rex"));
-        Assert.Contains($"Prompt startswith \"{QueueAsks.ScheduledPrefix}\"", ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.DoesNotContain(ChunkRechunking.ReadThroughId, ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.Contains("set_intersect(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))", ChunkTiers.SourceSilverQuery(["t1|UserSummary|0"], "u1"));
     }
@@ -673,6 +672,20 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Empty(outcome.Rows);
         Assert.Equal([ChunkRechunking.NoSubject, ChunkRechunking.NoBronze, ChunkRechunking.MixedSpeakers, ChunkRechunking.SubjectUnnamed, ChunkRechunking.MoreThanOneFact,
             ChunkRechunking.Placeholder, ChunkRechunking.AboutEve], outcome.Quarantine.Select(row => row.Reason));
+    }
+
+    // Re-Chunk runs on the restate model Deploy All wrote, not a constant, so a Silver row and the read-through mark name the model that made them.
+    [Fact]
+    public void ARechunkedRowNamesTheModelItWasMadeBy()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = new List<ChunkRechunking.Bronze> { new("t1", TranscriptLanes.UserSummaryAuthor, 0, "fact", "Rex loves snow.", day, []) };
+        var refinements = new List<ChunkRechunking.Refinement> { new("Rex", "Rex loves snow.", "fact", true, [1]) };
+
+        var row = Assert.Single(ChunkRechunking.Gate("u1", chunks, refinements, day, "claude-sonnet-5-5").Rows);
+
+        Assert.Equal(("claude-sonnet-5-5", "claude-sonnet-5-5", ChunkRechunking.Model),
+            (row.Model, ChunkRechunking.ReadThrough("u1", chunks, day, "claude-sonnet-5-5").Model, Assert.Single(ChunkRechunking.Gate("u1", chunks, refinements, day).Rows).Model));
     }
 
     // "Blu was born on a certain date" reached Gold: a fact whose detail a placeholder stands in for is matched as whole words, never inside another word.
@@ -805,7 +818,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"{EveTables.Transcripts} | where Role != '{TranscriptRoles.Feedback}' | summarize Chunks = count_distinct(ExchangeId) | extend Tier = '{ChunkTiers.Transcripts}'", query);
     }
 
-    // The Chunks page's Sources and Turn Range read the same columns from every tier, so a tier that left one out would show blank, not fail.
+    // The Chunks page's Sources and Transcript Range read the same columns from every tier, so a tier that left one out would show blank, not fail.
     [Fact]
     public void EveryChunkTierGivesItsSourcesAndTurnRange()
     {

@@ -19,6 +19,8 @@ public sealed class OperationalTools
     private readonly Func<CancellationToken, Task<JsonNode?>> _readNightly;
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _distill;
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _rechunk;
+    // The model distill and rechunk are called on, so the rows they write name the model that made them.
+    private readonly string _restateModel;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
 
@@ -26,8 +28,10 @@ public sealed class OperationalTools
         Func<DateTimeOffset>? now = null, Func<CancellationToken, Task<JsonNode?>>? readNightly = null,
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null,
-        Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null)
+        Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null,
+        string restateModel = ChunkRechunking.Model)
     {
+        _restateModel = restateModel;
         _compare = compare ?? ((_, _, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _rechunk = rechunk ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _distill = distill ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
@@ -45,7 +49,7 @@ public sealed class OperationalTools
     public async Task<JsonNode?> GetTranscriptTurnAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
-            return new JsonObject { ["message"] = "No person was named, so no turns are read." };
+            return new JsonObject { ["message"] = "No person was named, so no transcripts are read." };
         int page = OperationalAnswer.Page(body);
         string raw = await _text(TranscriptPageQuery.Build(EveTables.Transcripts, page, 1, OperationalAnswer.Search(body), null, [userId]), cancellationToken).ConfigureAwait(false);
         var exchanges = TranscriptStore.ParseExchanges(raw);
@@ -140,7 +144,7 @@ public sealed class OperationalTools
             return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = "Distilling failed: " + error };
 
         var distillates = ChunkDistilling.Parse(text);
-        var golds = ChunkDistilling.Distill(userId, subject, statements, distillates, _now().UtcDateTime);
+        var golds = ChunkDistilling.Distill(userId, subject, statements, distillates, _now().UtcDateTime, _restateModel);
         if (golds.Count > 0)
             await _sendRecords(golds.Select(gold => SendEvent.Encode(gold.Row, SendEvent.GoldChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
         return new JsonObject
@@ -194,18 +198,18 @@ public sealed class OperationalTools
         // A reply cut off at MaxTokens never closes its JSON and parses to nothing; read as an answer, every chunk would pass as worth nothing alone.
         if (refinements.Count == 0 && !text.TrimEnd().EndsWith('}'))
             return new JsonObject { ["read"] = chunks.Count, ["reply"] = text.Length <= 4000 ? text : text[..4000], ["message"] = $"Re-Chunk read no facts in the model's reply of {text.Length} characters, so nothing was written; it may have been cut off." };
-        var outcome = ChunkRechunking.Gate(userId, chunks, refinements, rechunked);
+        var outcome = ChunkRechunking.Gate(userId, chunks, refinements, rechunked, _restateModel);
         IReadOnlyList<ChunkRechunking.SilverRow> current = outcome.Rows.Count == 0 ? [] : (await _query(ChunkRechunking.CurrentQuery(userId, outcome.Rows.Select(row => row.SilverId).ToList()), cancellationToken).ConfigureAwait(false))
             .Select(row => new ChunkRechunking.SilverRow(userId, row.Text("SilverId") ?? string.Empty, row.Text("Subject") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
                 row.Text("Kind") ?? string.Empty, row.Flag("Lasting"), 0, row.Strings("BronzeKeys"), row.Strings("TranscriptIds"),
-                (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, null, true, ChunkRechunking.Model, (row.Time("Rechunked") ?? DateTimeOffset.MinValue).UtcDateTime))
+                (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, null, true, _restateModel, (row.Time("Rechunked") ?? DateTimeOffset.MinValue).UtcDateTime))
             .ToList();
         var written = ChunkRechunking.Revise(current, outcome.Rows);
 
         // A subject's turns are read out of order, so they leave the read-through mark where the next call in order expects it.
         var records = written.Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind))
             .Concat(outcome.Quarantine.Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)))
-            .Concat(subject.Length > 0 ? Array.Empty<byte[]>() : new[] { SendEvent.Encode(ChunkRechunking.ReadThrough(userId, chunks, rechunked), SendEvent.SilverChunkKind) })
+            .Concat(subject.Length > 0 ? Array.Empty<byte[]>() : new[] { SendEvent.Encode(ChunkRechunking.ReadThrough(userId, chunks, rechunked, _restateModel), SendEvent.SilverChunkKind) })
             .ToList();
         await _sendRecords(records, cancellationToken).ConfigureAwait(false);
         return new JsonObject
@@ -230,7 +234,7 @@ public sealed class OperationalTools
     public async Task<JsonNode?> CompareChunkingModelsAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
-            return new JsonObject { ["message"] = "No person was named, so no turns are read." };
+            return new JsonObject { ["message"] = "No person was named, so no transcripts are read." };
         int asked = ChunkingComparison.TurnsAsked(body[ChunkingComparison.TurnsField] is JsonValue count && count.TryGetValue(out int number) ? number : null);
         var ids = OperationalAnswer.Strings(body, ChunkingComparison.TranscriptIdsField);
         var rows = _query(ChunkingComparison.TurnsQuery(userId, asked, ids), cancellationToken);
@@ -241,7 +245,7 @@ public sealed class OperationalTools
             .OrderBy(turn => turn.Said)
             .ToList();
         if (turns.Count == 0)
-            return new JsonObject { ["message"] = "No turn of the person asking was found, so nothing was chunked." };
+            return new JsonObject { ["message"] = "No transcript of the person asking was found, so nothing was chunked." };
         var rates = CostRateTable.FromRateRows(await ratesRead.ConfigureAwait(false));
         string person = turns.Select(turn => turn.Person.Trim()).LastOrDefault(name => name.Length > 0) ?? string.Empty;
 
@@ -322,7 +326,7 @@ public sealed class OperationalTools
     {
         string? userId = body[NameAskingUser.UserIdField] is JsonValue user && user.TryGetValue(out string? id) && !string.IsNullOrWhiteSpace(id) ? id : null;
         if (userId is null)
-            return new JsonObject { ["message"] = "No person was named, so no turns are read." };
+            return new JsonObject { ["message"] = "No person was named, so no transcripts are read." };
         return OperationalAnswer.Rows(await _query(OperationalAnswer.TranscriptsQuery(userId, body), cancellationToken).ConfigureAwait(false),
             OperationalAnswer.Page(body), OperationalAnswer.TranscriptColumns, ["Timestamp"]);
     }

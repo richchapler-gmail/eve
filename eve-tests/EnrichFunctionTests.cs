@@ -1144,9 +1144,6 @@ public sealed class EnrichFunctionTests
         // The prompt's own words join a subject too, a prompt noun keeping its spelling, since the parse makes no noun of "blue" in "What is blue like?".
         Assert.Contains("let SaidWords = datatable(Noun:string) [\"what\", \"is\", \"blue\", \"like\"];", query, StringComparison.Ordinal);
         Assert.Contains("| summarize arg_min(First, Noun) by Word", query, StringComparison.Ordinal);
-        // A scheduled run's own report is never read as a memory.
-        Assert.Contains("and TranscriptId !in (ScheduledTurns)", query, StringComparison.Ordinal);
-        Assert.Contains(maas.Data.QueueAsks.ScheduledTurns("ash"), query, StringComparison.Ordinal);
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
         // A subject's Gold and Silver are numbered best-known first, by the Bronze behind each, so a tie among them goes to what was said most.
         Assert.Contains($"| order by Count desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);
@@ -1441,6 +1438,28 @@ public sealed class EnrichFunctionTests
     [InlineData("score 0.61", null)] // an older turn's text, not in three parts
     public void A_score_is_drawn_in_its_named_parts(string equation, string? expected)
         => Assert.Equal(expected, maas.Data.RecallEquation.Parts(equation) is { } parts ? $"{parts.Words}|{parts.Meaning}|{parts.Formula}|{parts.Score}" : null);
+
+    // The Transcripts page shows a prompt of several Prompt Chunks as its math: each chunk with the memories packed under it, each memory's score
+    // for every chunk read from its Σ line and their sum; one with no Σ line keeps its score as its sum, and a prompt of one chunk shows none.
+    [Fact]
+    public void Each_Prompt_Chunk_shows_its_memories_scores_and_sums()
+    {
+        string packed = string.Join("\n", maas.Data.PackedMemories.EachHeader,
+            "Prompt Chunk 1: what about the dogs", "", "#1, Preference (202612061706): the dogs eat at six", "",
+            "Prompt Chunk 2: and the lease", "", "#2, Fact (202612070900): the lease ends in May", "",
+            "Prompt Chunk 3: and the weather", "");
+        string notSent = string.Join("\n",
+            "Memory 1, a saved fact: score 1.3000, from its words", "  Recalled for Prompt Chunk 1: what about the dogs", "  Its words: 0.9000", "  Its meaning: 0.5000",
+            "  Equation: Σ Sᵢ = 0.9 + 0.4 + 0 = 1.3",
+            "", "Memory 2, a saved fact: score 1.2000, from its meaning", "  Its words: 0.1000", "  Its meaning: 1.0000");
+
+        var chunks = maas.Data.PromptChunkSums.Of(packed, maas.Data.RecallScoreLines.Read(notSent));
+
+        Assert.Equal(["1 what about the dogs: #1 preference the dogs eat at six 0.9+0.4+0=1.3", "2 and the lease: #2 fact the lease ends in May =1.2", "3 and the weather: "],
+            chunks.Select(chunk => $"{chunk.Number} {chunk.Text}: " + string.Join(" ", chunk.Memories.Select(memory => $"#{memory.Place} {memory.Kind} {memory.Chunk} {string.Join("+", memory.Scores)}={memory.Sum}"))));
+        Assert.Empty(maas.Data.PromptChunkSums.Of("Prompt Chunk 1: what about the dogs\n\n#1, Preference (202612061706): the dogs eat at six", []));
+        Assert.Null(maas.Data.PromptChunkSums.Parts("W = 0.41 | P = 0.61 | S = max(W, P) = 0.61"));
+    }
 
     // A score written as its sum, each matched word's similarity times its rarity over every word's rarity, beside the prompt's cosine, and read
     // back onto the packed memory it sits under with its tier, never onto one left out, so the Transcript page shows how each score was made.

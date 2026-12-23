@@ -100,11 +100,8 @@ public static class ChunkRecall
                 ? "let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [];"
                 : $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
             $"let SaidWords = datatable(Noun:string) [{string.Join(", ", named)}];",
-            QueueAsks.ScheduledTurns(userId),
             $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\") and TranscriptId != {KustoText.Quote(currentTurnId)}",
-            // A scheduled run's report says what it did about a subject, never what the subject is, so its chunks are not memories.
-            "  and TranscriptId !in (ScheduledTurns)",
             // Each side numbers its chunks from 1, so the answer's are set past the person's or the two sides would collapse into one.
             $"| extend Written = ingestion_time(), Position = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position + {AnswerPositions}, Position));",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",

@@ -92,8 +92,7 @@ public static class ChunkRechunking
     }
 
     // The person's Bronze written after their read-through mark, each chunk as recall reads it, its latest write, in whole turns, oldest first; with a
-    // subject, the chunks naming it in the turns that name it most, read-through mark or not and the scheduled runs' own turns left out, since the
-    // newest turns naming a subject were the runs reporting on it, not the person saying anything of it.
+    // subject, the chunks naming it in the turns that name it most, read-through mark or not.
     public static string BronzeQuery(string userId, string subject = "")
         => subject.Trim().Length == 0 ? string.Join("\n",
             $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
@@ -105,8 +104,7 @@ public static class ChunkRechunking
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created")
         : string.Join("\n",
-            QueueAsks.ScheduledTurns(userId),
-            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and TranscriptId !in (ScheduledTurns) | extend Written = ingestion_time()",
+            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
             $"  | where Chunk has {KustoText.Quote(subject.Trim())};",
             // top sorts by one column only, so two are ordered and then taken.
@@ -145,8 +143,8 @@ public static class ChunkRechunking
         }).ToList();
 
     // The mark the next call starts after: the newest Bronze this call read, written as a Silver row of no subject that no reader counts.
-    public static SilverRow ReadThrough(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked)
-        => new(userId, ReadThroughId, string.Empty, string.Empty, string.Empty, false, 0, [], [], chunks.Max(chunk => chunk.Created), null, false, Model, rechunked);
+    public static SilverRow ReadThrough(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked, string model = Model)
+        => new(userId, ReadThroughId, string.Empty, string.Empty, string.Empty, false, 0, [], [], chunks.Max(chunk => chunk.Created), null, false, model, rechunked);
 
     // Silver's current facts, a version each SilverId's newest, the read-through marks and the fold's old rows left out.
     public static string CurrentRows
@@ -180,7 +178,7 @@ public static class ChunkRechunking
 
     // The gates between Bronze and Silver: a fact enters Silver only with a subject it names, one sentence, its detail, one speaker, no talk of eve's build and a Bronze chunk behind it;
     // one that fails is quarantined with its reason rather than lost, and facts that say the same thing become one row listing every chunk.
-    public static Outcome Gate(string userId, IReadOnlyList<Bronze> chunks, IReadOnlyList<Refinement> refinements, DateTime rechunked)
+    public static Outcome Gate(string userId, IReadOnlyList<Bronze> chunks, IReadOnlyList<Refinement> refinements, DateTime rechunked, string model = Model)
     {
         var made = new List<SilverRow>();
         var quarantine = new List<Quarantined>();
@@ -204,7 +202,7 @@ public static class ChunkRechunking
                 continue;
             }
             string kind = refinement.Kind.Length > 0 ? refinement.Kind : behind[^1].Kind;
-            made.Add(Row(userId, subject, fact, kind, refinement.Lasting, behind.Select(chunk => (chunk.Key, chunk.TranscriptId, chunk.Created)), rechunked));
+            made.Add(Row(userId, subject, fact, kind, refinement.Lasting, behind.Select(chunk => (chunk.Key, chunk.TranscriptId, chunk.Created)), rechunked, model));
         }
         var rows = made.GroupBy(row => row.SilverId, StringComparer.Ordinal).Select(same => Joined(same.First(), same.Skip(1))).ToList();
         var cited = refinements.SelectMany(refinement => refinement.Chunks).Where(number => number <= chunks.Count).ToHashSet();
@@ -245,11 +243,11 @@ public static class ChunkRechunking
         return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
     }
 
-    private static SilverRow Row(string userId, string subject, string fact, string kind, bool lasting, IEnumerable<(string Key, string TranscriptId, DateTime Created)> behind, DateTime rechunked)
+    private static SilverRow Row(string userId, string subject, string fact, string kind, bool lasting, IEnumerable<(string Key, string TranscriptId, DateTime Created)> behind, DateTime rechunked, string model)
     {
         var sources = behind.ToList();
         return new SilverRow(userId, SilverIdOf(userId, subject, fact), subject, fact, kind, lasting, sources.Count, sources.Select(source => source.Key).ToList(),
-            sources.Select(source => source.TranscriptId).Distinct(StringComparer.Ordinal).ToList(), sources.Min(source => source.Created), null, true, Model, rechunked);
+            sources.Select(source => source.TranscriptId).Distinct(StringComparer.Ordinal).ToList(), sources.Min(source => source.Created), null, true, model, rechunked);
     }
 
     private static SilverRow Joined(SilverRow first, IEnumerable<SilverRow> others)

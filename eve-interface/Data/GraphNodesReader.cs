@@ -111,22 +111,22 @@ public static class GraphNodeDetails
         var rows = new List<GraphNodeDetailRow>
         {
             new("Speaker", node.Author),
-            new("Turns", node.Turns.ToString("N0", CultureInfo.CurrentCulture)),
+            new("Transcripts", node.Turns.ToString("N0", CultureInfo.CurrentCulture)),
             new("Occurrences", node.Occurrences.ToString("N0", CultureInfo.CurrentCulture)),
             new("First seen", formatTime(node.First)),
             new("Last seen", formatTime(node.Last)),
-            new(null, "Turns that mention this name")
+            new(null, "Transcripts that mention this name")
         };
 
         if (turns.Count == 0)
         {
-            rows.Add(new(null, "No matching transcript turns were found."));
+            rows.Add(new(null, "No matching transcripts were found."));
         }
         else
         {
             foreach (var turn in turns)
             {
-                rows.Add(new("TurnId", turn.TurnId));
+                rows.Add(new("TranscriptId", turn.TurnId));
                 rows.Add(new("Prompt", turn.Prompt));
             }
         }
@@ -199,7 +199,7 @@ public sealed class GraphNodesReader
 | project name = Id, Turns, Occurrences, First, Last, Author
 | order by name asc";
 
-    private string BuildEveryonesNodesQuery() => $@"{GraphUserScope.ScheduledLet(_transcriptsTable)}let authors = {_nodesTable}
+    private string BuildEveryonesNodesQuery() => $@"let authors = {_nodesTable}
 {GraphUserScope.SpokenByUser}
 | summarize Turns = dcount(TranscriptId), Occurrences = count(), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")) by Id = NodeId;
 {_nodesView}
@@ -292,16 +292,12 @@ turnIds
 public static class GraphUserScope
 {
     public static string TurnsLet(IReadOnlyCollection<string>? userIds, string transcriptsTable)
-        => ScheduledLet(transcriptsTable) + (userIds is null ? string.Empty : userIds.Count == 1
+        => (userIds is null ? string.Empty : userIds.Count == 1
             ? $"let userTurns = {transcriptsTable} | where {TranscriptUser.Is(KustoText.Quote(userIds.First()))} | distinct TranscriptId;\n"
             : $"let userTurns = {transcriptsTable} | where {TranscriptUser.IsAnyOf(string.Join(", ", userIds.Select(KustoText.Quote)))} | distinct TranscriptId;\n");
 
-    // A scheduled run records its own report as the person's turn; those words are eve's, so the graph leaves them out as recall does.
-    public static string ScheduledLet(string transcriptsTable)
-        => $"let ScheduledTurns = {transcriptsTable} | where ExchangeId in (({transcriptsTable} | where Role == '{TranscriptRoles.Exchange}' and Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)} | distinct ExchangeId)) | distinct TranscriptId;\n";
-
     public static string Where(IReadOnlyCollection<string>? userIds) => userIds is null ? string.Empty : "| where TranscriptId in (userTurns)";
 
-    // Only the words the person said: the model's words echo the person back to themselves, and a scheduled run's report is eve's, not theirs.
-    public const string SpokenByUser = "| where isempty(Author) or tolower(Author) == \"user\"\n| where TranscriptId !in (ScheduledTurns)";
+    // Only the words the person said: the model's words echo the person back to themselves.
+    public const string SpokenByUser = "| where isempty(Author) or tolower(Author) == \"user\"";
 }

@@ -498,7 +498,7 @@ public sealed class TurnRecordTests
         Assert.Equal(new[] { ("embed prompt", 0L, 1293L), ("recall turns", 1293L, 1L), ("query transcripts", 1314L, 2340L), ("pack prompt", 6125L, 40L) },
             timeline.Rows[0].Steps.Select(step => (step.Name, step.StartMs, step.Ms)));
         // Async starts when the turn was recorded, on the same clock
-        Assert.Equal(("summarize and embed", 7165L, 12500L), timeline.Rows[1].Steps.Select(step => (step.Name, step.StartMs, step.Ms)).Single());
+        Assert.Equal(("chunk and embed", 7165L, 12500L), timeline.Rows[1].Steps.Select(step => (step.Name, step.StartMs, step.Ms)).Single());
         var pending = TurnTimingAnalysis.Timeline(turn, said, null, null);
         Assert.Equal(("Async: pending", 0), (pending.Rows[1].Title, pending.Rows[1].Steps.Count));
         // Real-Time ends before Async begins, so each is its own stretch and the gap between them is cut out

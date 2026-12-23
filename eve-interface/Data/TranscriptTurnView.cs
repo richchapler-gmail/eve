@@ -18,16 +18,18 @@ public static class TranscriptTurnView
     {
         ArgumentNullException.ThrowIfNull(exchange);
         var vectors = exchange.Vectors;
-        bool summarized = exchange.PromptSummary.Length > 0 || exchange.ResponseSummary.Length > 0 || vectors.Summarized;
+        bool summarized = exchange.PromptSummary.Length > 0 || exchange.ResponseSummary.Length > 0 || vectors.Summarized
+            || exchange.PromptChunks.Count > 0 || exchange.ResponseChunks.Count > 0;
         bool summarizing = !summarized && now - exchange.Timestamp < TranscriptExchange.StillSummarizing;
-        string summarizingText = usual is { } typical ? $"Summarizing: usually {Math.Max(1, (int)Math.Round(typical.TotalSeconds))}s" : "Summarizing";
+        string summarizingText = usual is { } typical ? $"Chunking: usually {Math.Max(1, (int)Math.Round(typical.TotalSeconds))}s" : "Chunking";
         string missing = summarized ? TranscriptVectors.NoFacts : summarizing ? summarizingText : TranscriptVectors.Pending;
 
         bool hasPacked = exchange.PackedPrompt.Length > 0;
         var (sent, notSent) = PackedPromptReport.Halves(PackedPromptReport.WithoutHeading(exchange.PackedPrompt));
         var memories = PackedMemories.Read(sent);
         var timeline = TurnTimingAnalysis.Timeline(exchange.Timing, exchange.Timestamp, exchange.SummarizedAt, exchange.PackedPromptAt);
-        var scores = RecallScoreLines.Read(notSent).Select(line => (Place: Place(line), Score: Score(line, memories))).ToList();
+        var scoreLines = RecallScoreLines.Read(notSent);
+        var scores = scoreLines.Select(line => (Place: Place(line), Score: Score(line, memories))).ToList();
 
         return new JsonObject
         {
@@ -49,6 +51,15 @@ public static class TranscriptTurnView
                 {
                     ["kind"] = pill.Kind, ["chunk"] = pill.Chunk, ["tip"] = pill.Tip,
                     ["why"] = scores.FirstOrDefault(score => score.Place == pill.Place && pill.Place > 0).Score?.DeepClone()
+                }).ToArray()),
+                // The math of a prompt of several Prompt Chunks: each chunk, the memories packed under it, and every one's score for each chunk and their sum.
+                ["promptChunks"] = new JsonArray((hasPacked ? PromptChunkSums.Of(sent, scoreLines) : []).Select(chunk => (JsonNode?)new JsonObject
+                {
+                    ["number"] = chunk.Number, ["text"] = chunk.Text,
+                    ["memories"] = new JsonArray(chunk.Memories.Select(memory => (JsonNode?)new JsonObject
+                    {
+                        ["place"] = memory.Place, ["kind"] = memory.Kind, ["chunk"] = memory.Chunk, ["scores"] = Strings(memory.Scores), ["sum"] = memory.Sum
+                    }).ToArray())
                 }).ToArray()),
                 ["text"] = hasPacked ? RunReview.PackedMarkdown(PackedMemories.Lead(PackedInstructions.Without(sent))) : TranscriptPlaceholders.PackedPromptMissing(exchange.PackerVersion.Length > 0),
                 ["why"] = notSent.Length > 0 ? TranscriptPlaceholders.WhyBrief(notSent) : TranscriptPlaceholders.WhyPacked(hasPacked)

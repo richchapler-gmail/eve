@@ -17,13 +17,6 @@ public static class QueueAsks
     public const string Model = TurnSummary.RestateModel;
     public const int MaxTokens = 2000;
 
-    // The Hourly and other scheduled runs record their own turns with a prompt that opens this way; they are eve's, not the person's asks.
-    public const string ScheduledPrefix = ScheduledRun.Prefix;
-
-    // The person's turns that were a scheduled run's own report, as a KQL let named ScheduledTurns, so what a run said of its work is never read as what the person said.
-    public static string ScheduledTurns(string userId)
-        => $"let ScheduledTurns = {EveTables.Transcripts} | where ExchangeId in (({EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and Prompt startswith {KustoText.Quote(ScheduledPrefix)} | distinct ExchangeId)) | distinct TranscriptId;";
-
     public const string Instruction =
         "You are eve's queue manager. You are given the queue's open items, each as its id, subject and title, and then one turn the person said "
         + "to eve. Find every ask, correction or decision in the turn about what eve should do, build, change or stop: leave out questions answered "
@@ -44,13 +37,13 @@ public static class QueueAsks
     public const string NotHisWords = "quotes words the turn does not hold";
     public const string NoTitle = "is new and has no title";
 
-    // The person's newest exchange, or the newest whose prompt holds search, leaving out the scheduled runs' own turns.
+    // The person's newest exchange, or the newest whose prompt holds search; a scheduled run's report is a Logs row, never a turn.
     public static string TurnQuery(string userId, string? search)
     {
         string holds = string.IsNullOrWhiteSpace(search) ? string.Empty : $" and Prompt contains {KustoText.Quote(search.Trim())}";
         return string.Join("\n",
             $"{EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))}",
-            $"| where isnotempty(Prompt) and not(Prompt startswith {KustoText.Quote(ScheduledPrefix)}){holds}",
+            $"| where isnotempty(Prompt){holds}",
             "| summarize arg_min(Timestamp, Prompt) by ExchangeId",
             "| top 1 by Timestamp desc",
             "| project ExchangeId, Timestamp, Prompt");

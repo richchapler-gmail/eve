@@ -350,6 +350,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStepState.cs" Link="Deploy\DeployStepState.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeploySelection.cs" Link="Deploy\DeploySelection.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployProbe.cs" Link="Deploy\DeployProbe.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RetryDeployStep.cs" Link="Deploy\RetryDeployStep.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\KustoScriptSplitter.cs" Link="Deploy\KustoScriptSplitter.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\GraphSchemaScript.cs" Link="Deploy\GraphSchemaScript.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Import\FetchFile.cs" Link="Import\FetchFile.cs" />
@@ -543,6 +544,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRechunking.cs" Link="Graph\ChunkRechunking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkingComparison.cs" Link="Graph\ChunkingComparison.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptTurnView.cs" Link="Graph\TranscriptTurnView.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptChunkSums.cs" Link="Graph\PromptChunkSums.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PromptCorrection.cs" Link="Graph\PromptCorrection.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphDrawing.cs" Link="Graph\GraphDrawing.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LogsPage.cs" Link="Graph\LogsPage.cs" />

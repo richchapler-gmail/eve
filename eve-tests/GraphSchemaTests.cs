@@ -344,13 +344,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
     }
 
-    // The queue manager reads the person's own newest turn, never the scheduled runs' turns, which are eve's and recorded under the same person.
+    // The queue manager reads the person's own newest turn holding the search, the one turn whose asks it enters.
     [Fact]
-    public void TheQueueManagerReadsThePersonsTurnAndNotTheScheduledRuns()
+    public void TheQueueManagerReadsThePersonsNewestTurnHoldingTheSearch()
     {
         string query = QueueAsks.TurnQuery("user-1", "burndown");
 
-        Assert.Contains($"not(Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)})", query);
         Assert.Contains($"Prompt contains {KustoText.Quote("burndown")}", query);
         Assert.Contains("top 1 by Timestamp desc", query);
     }
@@ -929,7 +928,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var turn = TranscriptTurnView.Of(exchange, said.AddMinutes(minutesOld), null);
 
         Assert.True(spinning == turn["prompt"]!["chunksSpinning"]!.GetValue<bool>(), equivalenceClass);
-        Assert.Equal(spinning ? "Summarizing" : TranscriptVectors.Pending, turn["prompt"]!["chunksText"]!.GetValue<string>());
+        Assert.Equal(spinning ? "Chunking" : TranscriptVectors.Pending, turn["prompt"]!["chunksText"]!.GetValue<string>());
         Assert.Equal("In the yard.", turn["response"]!["text"]!.GetValue<string>());
         Assert.Equal("dog", turn["prompt"]!["entities"]![0]!["entity"]!.GetValue<string>());
         Assert.False(turn["packed"]!["has"]!.GetValue<bool>());
@@ -954,21 +953,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var turn = TranscriptTurnView.Of(exchange, said.AddHours(1), null);
         var bare = TranscriptTurnView.Of(exchange with { PromptChunks = [], PromptTiers = [] }, said.AddHours(1), null);
+        var justChunked = TranscriptTurnView.Of(exchange with { PromptSummary = "" }, said, null);
         var unpacked = TranscriptTurnView.Of(exchange with { PackedPrompt = "", PackerVersion = "" }, said.AddHours(1), null);
 
         Assert.Equal("Memory 1", turn["packed"]!["memories"]![0]!["why"]!["name"]!.GetValue<string>());
         Assert.Equal("How memories were picked: the 5 best.", turn["packed"]!["why"]!.GetValue<string>());
         Assert.Equal("└ Chunked (1)", turn["prompt"]!["chunksLabel"]!.GetValue<string>());
+        Assert.False(justChunked["prompt"]!["chunksSpinning"]!.GetValue<bool>() || justChunked["response"]!["chunksSpinning"]!.GetValue<bool>());
         Assert.Equal([ChunkTiers.Bronze, ChunkTiers.Silver, ChunkTiers.Gold], turn["prompt"]!["chunks"]!.AsArray().Select(chunk => chunk!["tier"]!.GetValue<string>()));
         Assert.Equal(TranscriptVectors.NoFacts, bare["prompt"]!["chunksText"]!.GetValue<string>());
         Assert.Equal(TranscriptPlaceholders.NotApplicable, unpacked["packed"]!["why"]!.GetValue<string>());
     }
 
-    // The Prompt's Corrected row reads what the turn kept of the spelling pass: the prompt with each changed word marked, no changes, not kept for a
-    // turn packed before the pass was kept, and not applicable with nothing packed.
+    // The Prompt's Corrected row reads what the turn kept of the spelling pass: the prompt with each changed word marked, not kept for a
+    // turn packed before the pass was kept, and not applicable with nothing to correct or nothing packed.
     [Theory]
     [InlineData("• corrected: where is the dog\n• corrected words: teh → the, dgo → dog", "", "where is |the*| |dog*", "a turn whose words were changed")]
-    [InlineData("• corrected: no changes", "no changes", "", "a turn spelled right")]
+    [InlineData("• corrected: no changes", "not applicable", "", "a turn spelled right")]
     [InlineData("", "not kept", "", "a turn packed before the pass was kept")]
     [InlineData(null, "not applicable", "", "a turn with nothing packed")]
     public void ATranscriptTurnShowsThePromptTheParseRead(string? bullets, string state, string parts, string equivalenceClass)
@@ -1775,7 +1776,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(-2, FontScale.Step("-2")); // the smallest of the five
     }
 
-    // Activity sits under Manage and reads eve's scheduled runs through get_transcripts, the MCP tool, so the page and a chat see the same runs.
+    // Activity sits under Manage and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
     {
@@ -1783,7 +1784,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Manage\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
-        Assert.Contains("callTool(\"get_transcripts\", { page: page, search: ACTIVITY_PREFIX })", page, StringComparison.Ordinal);
+        Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
     }
 
     // Transcripts is one page for every tier: a row of extra-large pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
@@ -1856,7 +1857,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // The Interface page draws each Primitive on its own tab with the functions the pages call, the Filter's by filterPrimitive, and its queue
     // tree never drags, since a drop writes to the real queue; Dark or Light sits beside Spacing and turns Background, Surface and Foreground
-    // together; a pressed key and a pressed queue item both draw Selected, so what is chosen reads alike.
+    // together; Corners and Outline sit beside them as settings of three steps; a pressed key and a pressed queue item both draw Selected.
     [Fact]
     public void TheInterfacePageDrawsThePillWithThePagesOwnFunctions()
     {
@@ -1865,6 +1866,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span>", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"cassette\" id=\"cornerSteps\"><button class=\"std small\" data-step=\"-1\">Square</button><button class=\"std small\" data-step=\"0\">Soft</button><button class=\"std small\" data-step=\"1\">Round</button></span>", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"cassette\" id=\"outlineSteps\"><button class=\"std small\" data-step=\"-1\">Thin</button>", page, StringComparison.Ordinal);
+        Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
+        // Outline was .5px before it was a setting, so a browser that never picked one keeps Thin rather than thickening every line.
+        Assert.Contains("Object.entries({ spacing: \"0\", corner: \"0\", outline: \"-1\" })", page, StringComparison.Ordinal);
         Assert.Contains(":root[data-colours=\"light\"] { --background: #eef2f7;", page, StringComparison.Ordinal);
         Assert.Contains(":root { --background: #0f1b2d; --surface: #1a2a42;", page, StringComparison.Ordinal);
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);

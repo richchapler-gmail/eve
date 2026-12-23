@@ -17,10 +17,12 @@ public sealed class QueueItems
     private readonly Func<string, CancellationToken, Task> _command;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
+    private readonly string _askModel;
 
     public QueueItems(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
-        Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null)
+        Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null, string askModel = QueueAsks.Model)
     {
+        _askModel = askModel;
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _now = now ?? (() => DateTimeOffset.UtcNow);
@@ -35,13 +37,13 @@ public sealed class QueueItems
             return new JsonObject { ["entered"] = 0, ["message"] = "No person was named, so no turn is read." };
         var rows = await _query(QueueAsks.TurnQuery(person, Text(body, "search")), cancellationToken).ConfigureAwait(false);
         if (rows.Count == 0 || rows[0].Text("Prompt") is not { Length: > 0 } prompt)
-            return new JsonObject { ["entered"] = 0, ["message"] = "No turn of yours was found, so nothing was entered." };
+            return new JsonObject { ["entered"] = 0, ["message"] = "No transcript of yours was found, so nothing was entered." };
         var turn = new QueueAsks.Turn(rows[0].Text("ExchangeId") ?? string.Empty, prompt, (rows[0].Time("Timestamp") ?? _now()).UtcDateTime);
 
         var open = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false))
             .Where(item => item.Status is not ("Done" or "Dropped")).ToList();
         var (text, error, inputTokens, outputTokens) = await _ask(QueueAsks.Instruction, QueueAsks.Prompt(turn, open), cancellationToken).ConfigureAwait(false);
-        var usage = new JsonObject { ["model"] = QueueAsks.Model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens, ["costsCaller"] = QueueAsks.Caller };
+        var usage = new JsonObject { ["model"] = _askModel, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens, ["costsCaller"] = QueueAsks.Caller };
         if (error.Length > 0)
             return new JsonObject { ["entered"] = 0, ["turn"] = turn.ExchangeId, ["usage"] = usage, ["message"] = "The queue manager's call failed: " + error };
 

@@ -32,13 +32,13 @@ public static class ChunkingComparison
 
     public static int TurnsAsked(int? asked) => Math.Clamp(asked is > 0 ? asked.Value : DefaultTurns, 1, MostTurns);
 
-    // The person's newest exchanges, or the ones named, the scheduled runs' own reports left out since they are not the person saying anything.
+    // The person's newest exchanges, or the ones named.
     public static string TurnsQuery(string userId, int turns, IReadOnlyList<string> transcriptIds)
         => string.Join("\n",
             $"{EveTables.Transcripts} | where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and isnotempty(Prompt)",
             transcriptIds.Count > 0
                 ? $"| where TranscriptId in ({string.Join(", ", transcriptIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})"
-                : $"| where not(Prompt startswith {KustoText.Quote(QueueAsks.ScheduledPrefix)})",
+                : string.Empty,
             "| extend Person = tostring(Payload.UserDisplayName), Pasted = tostring(Payload.Pasted)",
             "| summarize arg_min(Timestamp, TranscriptId, Prompt, Pasted, Response, Person) by ExchangeId",
             $"| top {(transcriptIds.Count > 0 ? MostTurns : turns).ToString(CultureInfo.InvariantCulture)} by Timestamp desc",
