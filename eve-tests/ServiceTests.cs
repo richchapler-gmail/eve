@@ -1,3 +1,4 @@
+using System.Security.Cryptography.X509Certificates;
 using maas.Service;
 
 namespace maas.Tests;
