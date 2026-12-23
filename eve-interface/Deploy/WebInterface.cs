@@ -83,7 +83,8 @@ public static class WebInterface
             .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal)
             .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal)
             .Replace("__FONTSIZES__", FontScale.CssSizes(), StringComparison.Ordinal)
-            .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal);
+            .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal)
+            .Replace("__STORAGELAYOUT__", StorageLayout.Json(), StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -842,6 +843,17 @@ public static class WebInterface
       </div>
       <div class="updated" data-updated></div>
     </section>
+    <section id="page-storage" class="page" hidden>
+      <div class="page-part fill" id="storageFolders">
+        <div class="panel fill" id="storageFoldersTable"></div>
+        <div class="table-footer"><span class="status" id="storageFoldersStatus"></span></div>
+      </div>
+      <div class="page-part fill" id="storageRules" hidden>
+        <div class="panel fill" id="storageRulesTable"></div>
+        <div class="table-footer"><span class="status" id="storageRulesStatus"></span></div>
+      </div>
+      <div class="updated" data-updated></div>
+    </section>
     <section id="page-activity" class="page" hidden>
       <div class="toolbar"><span class="status" id="activityStatus"></span><button class="std small at-right" id="activityRefresh" title="Read the scheduled jobs and their runs again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
       <div class="panel activity-jobs"><div class="panel-title">Scheduled Jobs</div><div id="activityJobs"></div></div>
@@ -1468,6 +1480,8 @@ const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
   { group: "", name: "Memory", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts"),
     children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["cache", "Cache"]] },
+  { group: "", name: "Storage", id: "storage", load: () => openStorageTab(storageTab), open: child => openStorageTab(child || "folders"),
+    children: [["folders", "Folders"], ["rules", "Rules"]] },
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "active"; loadQueue(); },
     children: [["active", "Active"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
@@ -1652,6 +1666,43 @@ async function loadRules() {
     $("rulesStatus").textContent = `${path} from main`;
     markUpdated($("rulesStatus"));
   } catch (error) { $("rulesStatus").textContent = `${name} could not be read: ` + error.message; }
+}
+
+// Storage as a protocol: Hearth's folders and naming rules as StorageLayout holds them for the sorter, written into the page at deploy, so
+// the page shows the rules the sorter follows and needs no read of its own. Files, read through get_files, follow once Hearth holds them.
+const STORAGE_LAYOUT = __STORAGELAYOUT__;
+let storageTab = "folders";
+const storageFilter = { folder: "", appliesTo: [], rule: "" };
+
+function openStorageTab(tab) {
+  storageTab = tab === "rules" ? "rules" : "folders";
+  $("storageFolders").hidden = storageTab !== "folders";
+  $("storageRules").hidden = storageTab !== "rules";
+  return storageTab === "folders" ? drawStorageFolders() : drawStorageRules();
+}
+
+function drawStorageFolders() {
+  const search = storageFilter.folder.toLowerCase();
+  const rows = STORAGE_LAYOUT.folders.filter(row => !search || [row.name, row.holds, row.sortedBy].some(text => text.toLowerCase().includes(search)));
+  dataTable($("storageFoldersTable"), [
+    { field: "name", width: 170, flex: 0, headerComponent: headerFilter({ title: "Folder", value: () => storageFilter.folder, apply: value => { storageFilter.folder = value; drawStorageFolders(); } }) },
+    { field: "holds", headerName: "What Belongs", flex: 2, wrapText: true, autoHeight: true },
+    { field: "sortedBy", headerName: "Sorted By", flex: 1, wrapText: true, autoHeight: true, cellClass: "dim" }
+  ], rows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+  $("storageFoldersStatus").textContent = `Folders: ${rows.length === STORAGE_LAYOUT.folders.length ? "" : rows.length + " of "}${STORAGE_LAYOUT.folders.length} in ${STORAGE_LAYOUT.root} | Files: counted once Hearth holds them`;
+}
+
+function drawStorageRules() {
+  const search = storageFilter.rule.toLowerCase();
+  const rows = STORAGE_LAYOUT.rules.filter(row => (!storageFilter.appliesTo.length || storageFilter.appliesTo.includes(row.appliesTo))
+    && (!search || [row.rule, row.example].some(text => text.toLowerCase().includes(search))));
+  dataTable($("storageRulesTable"), [
+    { field: "appliesTo", width: 150, flex: 0, headerComponent: headerFilter({ title: "Applies To", multi: () => [...new Set(STORAGE_LAYOUT.rules.map(row => row.appliesTo))],
+      value: () => storageFilter.appliesTo.join(", "), chosen: () => storageFilter.appliesTo, apply: value => { storageFilter.appliesTo = value; drawStorageRules(); } }) },
+    { field: "rule", flex: 2, wrapText: true, autoHeight: true, headerComponent: headerFilter({ title: "Rule", value: () => storageFilter.rule, apply: value => { storageFilter.rule = value; drawStorageRules(); } }) },
+    { field: "example", headerName: "Example", flex: 1, wrapText: true, autoHeight: true, cellClass: "dim" }
+  ], rows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+  $("storageRulesStatus").textContent = `Rules: ${rows.length === STORAGE_LAYOUT.rules.length ? "" : rows.length + " of "}${STORAGE_LAYOUT.rules.length}`;
 }
 
 // Every decision as its latest row from get_decisions, newest first, filtered from its headings in the page since one read holds them all;
