@@ -173,9 +173,18 @@ public static class RecallList
             Terms = chunk.Terms.Where(term => words.Contains(term.Noun)).ToArray(),
         }).ToArray();
 
+    public const double PackDeviations = 2;
+
+    // Under this many scores a mean and its spread say little, so a small memory packs by the bar and the cap alone.
+    public const int FewestToMeasure = 30;
+
+    // The score a memory must reach to be packed for one Prompt Chunk beside its own best; zero where there is too little to measure.
+    public static double Line(IReadOnlyList<RecallEntry> list)
+        => list.Count < FewestToMeasure ? 0 : Math.Min(1, RankTurns.PackLine(list.Select(entry => entry.Score).ToList(), PackDeviations));
+
     // One list for a prompt of several chunks, both ways of choosing at once: each Prompt Chunk's own best memory is packed, so none it asks about is
-    // crowded out, then the highest sums of a memory's scores against every Prompt Chunk, cap for each Prompt Chunk in all, each under the one it came
-    // closest to. Every score is added; only a memory under the bar on every one is left out.
+    // crowded out, then the highest sums of a memory's scores against every Prompt Chunk, each under the one it came closest to and at most cap under
+    // any one. Past a chunk's own best, a memory must stand PackDeviations over the mean of that chunk's scores, so a common word packs nothing by itself.
     // eve-documentation/DECISIONS.md#decision-each-prompt-chunk-is-recalled-for
     public static RecallPacked PackSum(IReadOnlyList<IReadOnlyList<RecallEntry>> lists, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap)
     {
@@ -199,15 +208,20 @@ public static class RecallList
             if (best is not null)
                 own.Add((best.TurnId, best.Position ?? 0));
         }
-        int room = cap * lists.Count - own.Count;
+        var lines = lists.Select(Line).ToList();
+        // Each chunk's own best holds a place under the chunk it is set out beneath, which a sum packed first cannot take.
+        var room = Enumerable.Range(0, lists.Count).Select(index => cap - summed.Count(item => item.Index == index && own.Contains((item.Entry.TurnId, item.Entry.Position ?? 0)))).ToArray();
         var packedChunks = new List<RecalledChunk>();
         var listed = new List<(RecallEntry Entry, bool Packed, string Why)>();
         foreach (var (entry, closest, index) in summed)
         {
             bool isOwn = own.Contains((entry.TurnId, entry.Position ?? 0));
-            string why = closest < bar ? $"under the {Text(bar)} bar on every Prompt Chunk" : !isOwn && room <= 0 ? $"past the {cap * lists.Count} packed" : string.Empty;
+            string why = closest < bar ? $"under the {Text(bar)} bar on every Prompt Chunk"
+                : isOwn ? string.Empty
+                : closest < lines[index] ? $"under Prompt Chunk {index + 1}'s line of {Text(lines[index])}"
+                : room[index] <= 0 ? $"past the {cap} packed for Prompt Chunk {index + 1}" : string.Empty;
             if (why.Length == 0 && !isOwn)
-                room--;
+                room[index]--;
             listed.Add((entry, why.Length == 0, why));
             if (why.Length > 0)
                 continue;
