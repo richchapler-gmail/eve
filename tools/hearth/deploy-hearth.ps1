@@ -22,6 +22,9 @@ $EveFolder = Join-Path $env:ProgramData 'eve\Hearth'
 $Wallpaper = Join-Path $EveFolder 'lamp.png'
 # Windows keeps an accent as ABGR; this is eve's amber, RGB 0xE8A33C.
 $AccentAbgr = 0xFF3CA3E8
+# eve's own administrator account on Hearth, so the owner's Microsoft account need not stay signed in on it.
+$AccountName = 'eve'
+$AccountSecret = Join-Path $EveFolder 'eve-account.secret'
 
 # The 32 apps removed by hand on 2026-12-23; Claude, Edge and WebView2, Terminal, Notepad, Photos, Paint, Snipping Tool, Calculator, the Store
 # and OneDrive stay, since Claude needs Edge's engine and the Store updates what stays.
@@ -185,6 +188,47 @@ function Invoke-Locks {
 	Write-Outcome $outcome
 }
 
+function Invoke-Account {
+	$changes = @()
+	$account = Get-LocalUser -Name $AccountName -ErrorAction SilentlyContinue
+	if (-not $account) {
+		if (-not $Check) {
+			# A password no person ever sees: 32 random characters, kept only as a machine-bound DPAPI blob that SYSTEM and administrators may read.
+			$bytes = New-Object byte[] 24
+			[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+			$plain = [Convert]::ToBase64String($bytes)
+			$account = New-LocalUser -Name $AccountName -FullName $AccountName -Description "eve's own account on Hearth" -Password (ConvertTo-SecureString $plain -AsPlainText -Force) -PasswordNeverExpires -AccountNeverExpires
+			Add-Type -AssemblyName System.Security
+			New-Item -ItemType Directory -Path $EveFolder -Force | Out-Null
+			$sealed = [Security.Cryptography.ProtectedData]::Protect([Text.Encoding]::UTF8.GetBytes($plain), $null, 'LocalMachine')
+			[IO.File]::WriteAllBytes($AccountSecret, $sealed)
+			$plain = $null
+			icacls $AccountSecret /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' | Out-Null
+		}
+		$changes += "account $AccountName made"
+	}
+	elseif (-not $account.Enabled) {
+		if (-not $Check) { Enable-LocalUser -Name $AccountName }
+		$changes += "account $AccountName enabled"
+	}
+	# Administrators by its well-known SID, since the group's name is translated on a Windows set up in another language.
+	$administrators = Get-LocalGroup -SID 'S-1-5-32-544'
+	# Get-LocalGroupMember throws on a group holding a deleted account's SID, so membership is then judged by the add itself.
+	$isMember = $false
+	try { $isMember = $account -and @(Get-LocalGroupMember -Group $administrators | Where-Object { $_.SID -eq $account.SID }).Count -gt 0 } catch { }
+	if (-not $isMember) {
+		$added = $true
+		if (-not $Check) {
+			try { Add-LocalGroupMember -Group $administrators -Member $AccountName }
+			catch [Microsoft.PowerShell.Commands.MemberExistsException] { $added = $false }
+		}
+		if ($added) { $changes += "$AccountName an administrator" }
+	}
+	$outcome = Format-Row 'Account' $changes
+	if ($account -and -not (Test-Path $AccountSecret)) { $outcome += " | $AccountName's password not kept on Hearth: made by hand, so eve cannot sign in as it" }
+	Write-Outcome $outcome
+}
+
 function Invoke-Reach {
 	$changes = @()
 	$winget = Get-Command winget -ErrorAction SilentlyContinue
@@ -204,7 +248,7 @@ function Invoke-Reach {
 	Write-Outcome $outcome
 }
 
-$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Reach = ${function:Invoke-Reach} }
+$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Account = ${function:Invoke-Account}; Reach = ${function:Invoke-Reach} }
 
 $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $elevated -and -not $Check) { throw 'Deploy Hearth changes the machine, so it runs from Windows PowerShell opened as administrator, or with -Check' }

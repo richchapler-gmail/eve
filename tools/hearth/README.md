@@ -8,6 +8,7 @@ Deploy Hearth: what makes an empty Windows 11 Pro box into Hearth, eve's home ma
   - **Look**: eve's lamp on the desktop and the lock screen, dark, amber accent, taskbar to the left, search box, task view and widgets off
   - **Lean**: the 32 apps taken off on December 23, for every account, new ones included
   - **Locks**: Remote Desktop on with sign-in first and the home network only, every firewall on, Windows asking before administrator commands; disk encryption and Secure Boot are read and said, never changed here
+  - **Account**: eve's own local account, an administrator, its password random, never shown, and kept on Hearth sealed to the machine where only SYSTEM and administrators can read it
   - **Reach**: Claude, Git and the .NET 8 SDK from winget, and whether eve-service is installed
 - **draw-lamp.ps1**: eve's wallpaper, drawn rather than downloaded
 
@@ -22,4 +23,4 @@ The locks are read every day after this by eve-service's Read Device Locks, whic
 5. Turn on BitLocker from Settings, saving the recovery key to the Microsoft account; sign in to Claude.
 6. Restart once so the name takes, then run `deploy-hearth.ps1 -Check`: every row says unchanged.
 
-Not yet here: eve's own account on Hearth and Eve Remote's service, which come with Eve Remote, and bringing back eve's memory and the owner's files, which come with the backup.
+Not yet here: Eve Remote's service, and signing Hearth in as eve rather than the owner, which come with Eve Remote, and bringing back eve's memory and the owner's files, which come with the backup.
