@@ -9,7 +9,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tools: get_instructions and set_instruction, the instructions packed into every prompt; get_enrich_settings and set_enrich_settings, the
-// six settings Enrich packs by, with the models summaries run on beside them to read. Each change is a new version row, written straight to its
+// six settings Enrich packs by and the chunkers' padding, with the models summaries run on beside them to read. Each change is a new version row, written straight to its
 // table since the page reads it back the moment it saves.
 public sealed class ConfigureTools
 {

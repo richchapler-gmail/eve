@@ -6,8 +6,8 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// What the web interface's Configure page reads and writes: the instructions in force, and Enrich's six packing settings, each saved as a new
-// version row as the desktop saves it, so the page and the desktop read one history.
+// What the web interface's Configure page reads and writes: the instructions in force, Enrich's six packing settings and the chunkers' Bronze
+// Padding and Silver Padding, each saved as a new version row as the desktop saves it, so the page and the desktop read one history.
 public static class ConfigureAnswer
 {
     public const string GetInstructionsFunctionName = InstructionTable.InForceFunction;
@@ -49,7 +49,7 @@ public static class ConfigureAnswer
         return (id ?? InstructionTable.NewId(text!, now), text, retired, null);
     }
 
-    // The six settings Enrich packs by, each its live value or its default when none was ever saved, with its bounds, its step, whether it reads
+    // The settings Enrich packs by and the chunkers pad by, each its live value or its default when none was ever saved, with its bounds, its step, whether it reads
     // as a percent, what it does, and when and by whom it was last saved, as the desktop's Packing page drew them.
     public sealed record Setting(string Key, string Name, double Value, double Least, double Most, double Step, string Meaning, bool Percent = false,
         string HistoryName = "", DateTimeOffset? SavedAt = null, string Source = "");
@@ -58,6 +58,7 @@ public static class ConfigureAnswer
     [
         RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery, RecallPrecedingTurns.LiveQuery,
         RecallEveWeight.LiveQuery, RecallRankSetting.RarityBar.LiveQuery, RecallRankSetting.PackDeviations.LiveQuery,
+        RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery,
     ];
 
     public static IReadOnlyList<Setting> Settings(IReadOnlyList<IReadOnlyList<KustoRow>> live)
@@ -68,6 +69,9 @@ public static class ConfigureAnswer
         var weight = RecallEveWeight.Read(live[3]);
         var rarity = RecallRankSetting.RarityBar.Read(live[4]);
         var deviations = RecallRankSetting.PackDeviations.Read(live[5]);
+        var bronze = RecallRankSetting.BronzePadding.Read(live[6]);
+        var silverBefore = RecallRankSetting.SilverPaddingBefore.Read(live[7]);
+        var silverAfter = RecallRankSetting.SilverPaddingAfter.Read(live[8]);
         return
         [
             new("similarityThreshold", "Similarity threshold", similarity?.Threshold ?? RecallSimilarity.Default, 0, 1, 0.01,
@@ -82,8 +86,17 @@ public static class ConfigureAnswer
                 "How close a word must be to count as found when its rarity is weighed. High makes rare words count more.", true, "rarity bar", rarity?.Timestamp, rarity?.Source ?? ""),
             new("packDeviations", "Pack Deviations", deviations?.Value ?? RecallRankSetting.PackDeviations.Default, 0, 3, 0.25,
                 "Packs only a Word Sum this many standard deviations over the mean. Zero packs by the cap alone.", false, "pack deviations", deviations?.Timestamp, deviations?.Source ?? ""),
+            Padding("bronzePadding", "Bronze Padding", RecallRankSetting.BronzePadding, bronze,
+                "Transcripts before each new one the live chunker reads, so it, them and yes say what they mean. Zero reads none."),
+            Padding("silverPaddingBefore", "Silver Padding Before", RecallRankSetting.SilverPaddingBefore, silverBefore,
+                "Transcripts before each one Re-Chunk reads to make its memories stand alone."),
+            Padding("silverPaddingAfter", "Silver Padding After", RecallRankSetting.SilverPaddingAfter, silverAfter,
+                "Transcripts after each one Re-Chunk reads, since by then the rest of the conversation is there."),
         ];
     }
+
+    private static Setting Padding(string key, string name, RecallRankSetting setting, RecallRankSetting.Version? live, string meaning)
+        => new(key, name, live?.Value ?? setting.Default, setting.Least, setting.Most, 1, meaning, false, setting.Noun, live?.Timestamp, live?.Source ?? "");
 
     // A model a summary job runs on, shown beside the packing settings to read, not to change: deploy-manifest.json's summaryFamilies is where
     // it is chosen, so the choice lives in the repository and Deploy All writes it. eve-documentation/DECISIONS.md#decision-every-summary-job-runs-on-haiku
@@ -138,6 +151,9 @@ public static class ConfigureAnswer
                 "rarityBar" => RecallRankSetting.RarityBar.Problem(typed, SavedOnWeb, out double rarity) ?? Add(RecallRankSetting.RarityBar.AppendCommand(rarity, SavedOnWeb, now)),
                 "packDeviations" => RecallRankSetting.PackDeviations.Problem(typed, SavedOnWeb, out double deviations)
                     ?? Add(RecallRankSetting.PackDeviations.AppendCommand(deviations, SavedOnWeb, now)),
+                "bronzePadding" => Rank(RecallRankSetting.BronzePadding, typed),
+                "silverPaddingBefore" => Rank(RecallRankSetting.SilverPaddingBefore, typed),
+                "silverPaddingAfter" => Rank(RecallRankSetting.SilverPaddingAfter, typed),
                 _ => null,
             };
             if (problem is not null)
@@ -146,5 +162,6 @@ public static class ConfigureAnswer
         return (commands.Count == 0 ? [] : commands, commands.Count == 0 ? "Nothing was saved: every setting given is already live." : null);
 
         string? Add(string command) { commands.Add(command); return null; }
+        string? Rank(RecallRankSetting setting, string typed) => setting.Problem(typed, SavedOnWeb, out double count) ?? Add(setting.AppendCommand(count, SavedOnWeb, now));
     }
 }

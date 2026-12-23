@@ -356,7 +356,8 @@ public sealed class TranscribeEntryPoints
             ["Prompt"] = person,
             ["Response"] = TurnSummary.AnswerSpeaker,
         };
-        var restated = RestateAsync(row, turnId, userId, person, said, cancellationToken);
+        string padding = await BronzePaddingAsync(row, turnId, userId, said, cancellationToken).ConfigureAwait(false);
+        var restated = RestateAsync(row, turnId, userId, person, said, padding, cancellationToken);
         var sides = await Task.WhenAll(new[] { ("Prompt", "PromptSummary", TranscriptLanes.UserSummaryAuthor), ("Response", "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
         {
             string text = side.Item1 == "Prompt" ? SaidOf(row) : JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
@@ -367,7 +368,7 @@ public sealed class TranscribeEntryPoints
             string error = string.Empty;
             foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1]))
             {
-                (string pieceReply, string pieceError) = await AskAsync(_summarize, TurnSummary.Instruction, row, turnId, piece, cancellationToken).ConfigureAwait(false);
+                (string pieceReply, string pieceError) = await AskAsync(_summarize, TurnSummary.Instruction, row, turnId, ChunkPadding.Padded(piece, padding), cancellationToken).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)
                     error = pieceError;
                 if (TurnSummary.Clean(pieceReply).Length > 0)
@@ -394,6 +395,27 @@ public sealed class TranscribeEntryPoints
         return (columns, chunks, clock.ElapsedMilliseconds);
     }
 
+    // Bronze Padding's block: the person's transcripts just before this one, a plain read and never a model call; a benchmark's turn is never
+    // padded, so its summaries stay cached, and a read that fails or finds nothing chunks the turn without it rather than waiting.
+    private async Task<string> BronzePaddingAsync(JsonObject row, string turnId, string userId, DateTimeOffset said, CancellationToken cancellationToken)
+    {
+        string channel = JsonKinds.StringOrNull(row["Channel"]) ?? JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["Channel"]) ?? string.Empty;
+        if (userId.Trim().Length == 0 || SummaryCache.Keeps(channel))
+            return string.Empty;
+        try
+        {
+            var rows = await QueryRowsAsync(ChunkPadding.BronzeQuery(userId, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, turnId, said), cancellationToken).ConfigureAwait(false);
+            return ChunkPadding.Block(rows.Select(found => new ChunkRechunking.PriorTurn(JsonKinds.StringOrNull(found["Prompt"]) ?? string.Empty,
+                JsonKinds.StringOrNull(found["Response"]) ?? string.Empty,
+                DateTime.TryParse(JsonKinds.StringOrNull(found["Timestamp"]), System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : DateTime.MinValue)));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return string.Empty;
+        }
+    }
+
     // A person's name as their own turns last recorded it, empty when none did or the read fails; a missing name never stops a summary.
     private async Task<string> PersonNameAsync(string userId, CancellationToken cancellationToken)
     {
@@ -417,14 +439,14 @@ public sealed class TranscribeEntryPoints
     // restate_turn, private, no route and no tool: the whole turn in one line, a chunk of kind summary at Position 0 beside the person's own,
     // so recall finds it as it finds a chunk. eve-documentation/DECISIONS.md#decision-every-turn-is-restated-as-one-summary
     private async Task<(IReadOnlyList<ChunkRecord> Chunks, string Error)> RestateAsync(
-        JsonObject row, string turnId, string userId, string person, DateTimeOffset said, CancellationToken cancellationToken)
+        JsonObject row, string turnId, string userId, string person, DateTimeOffset said, string padding, CancellationToken cancellationToken)
     {
         // A turn of only a picture or a paste is still a turn: it is restated from what was attached, and skipped only when neither side said anything.
         string prompt = SaidOf(row);
         string response = JsonKinds.StringOrNull(row["Response"]) ?? string.Empty;
         if (_restate is null || (string.IsNullOrWhiteSpace(prompt) && string.IsNullOrWhiteSpace(response)))
             return ([], string.Empty);
-        var (reply, error) = await AskAsync(_restate, TurnSummary.RestateInstruction, row, turnId, TurnSummary.RestatePrompt(prompt, response, person), cancellationToken).ConfigureAwait(false);
+        var (reply, error) = await AskAsync(_restate, TurnSummary.RestateInstruction, row, turnId, ChunkPadding.Padded(TurnSummary.RestatePrompt(prompt, response, person), padding), cancellationToken).ConfigureAwait(false);
         string line = TurnSummary.Restatement(reply);
         if (line.Length == 0)
             return ([], error);

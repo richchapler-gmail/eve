@@ -2039,7 +2039,7 @@ async function setExclusions(words, excluded, because) {
 }
 
 
-// Configure as the desktop drew it: Packing, Enrich's six settings each a callout with its slider, through get_enrich_settings and
+// Configure as the desktop drew it: Packing, Enrich's six settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
 // set_enrich_settings, and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
 // set_instruction; each change a new version as the desktop saved it.
 let configureTab = "packing";

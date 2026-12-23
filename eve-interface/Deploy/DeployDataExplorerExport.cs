@@ -215,9 +215,10 @@ public sealed class DeployDataExplorerExport : IDeployStep
             parts.Add($"at {time.UtcDateTime:yyyy-MM-dd HH:mm}Z");
         if (run.IsDisabled)
             parts.Add("disabled");
-        var failure = failuresResponse is null ? null : KustoTable.Read(failuresResponse).FirstOrDefault();
-        if (failure is not null)
+        IReadOnlyList<KustoRow> failures = failuresResponse is null ? Array.Empty<KustoRow>() : KustoTable.Read(failuresResponse);
+        if (failures.Count > 0)
         {
+            var failure = failures[0];
             string details = (failure.Text("Details") ?? "").ReplaceLineEndings(" ").Trim();
             if (details.Length > FailureDetailLength)
                 details = details[..FailureDetailLength];

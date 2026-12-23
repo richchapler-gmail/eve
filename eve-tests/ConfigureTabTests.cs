@@ -446,7 +446,7 @@ public sealed class InstructionsTabTests
     [Fact]
     public void SetEnrichSettingsWritesOnlyWhatChangedAndRefusesOutOfBounds()
     {
-        IReadOnlyList<IReadOnlyList<KustoRow>> none = [[], [], [], [], [], []];
+        IReadOnlyList<IReadOnlyList<KustoRow>> none = ConfigureAnswer.SettingQueries.Select(_ => (IReadOnlyList<KustoRow>)[]).ToList();
         var live = ConfigureAnswer.Settings(none);
 
         var (one, nothingRefused) = ConfigureAnswer.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"mostPacked":7,"similarityThreshold":0.5}""")!.AsObject(), live, none, Now);
@@ -458,6 +458,24 @@ public sealed class InstructionsTabTests
         Assert.Empty(none2);
         Assert.StartsWith("Similarity threshold:", outOfBounds);
         Assert.NotNull(unchanged);
+    }
+
+    // Bronze Padding and Silver Padding are counts of transcripts the chunkers read: a whole count in bounds is saved under the Chunk stage, a part
+    // of one or one past the bound is refused, and with nothing saved each reads its default, one before for Bronze and two before, none after, for Silver.
+    [Theory]
+    [InlineData("bronzePadding", 2, null, "a whole count in bounds")]
+    [InlineData("bronzePadding", 1.5, "Bronze Padding: The bronze padding is a count of transcripts, so it must be a whole number.", "part of a transcript")]
+    [InlineData("silverPaddingAfter", 6, "Silver Padding After: The silver padding after must be from 0.0 to 5.0.", "past the bound")]
+    public void ThePaddingSettingsSaveAWholeCountOfTranscripts(string key, double value, string? refusal, string equivalenceClass)
+    {
+        IReadOnlyList<IReadOnlyList<KustoRow>> none = ConfigureAnswer.SettingQueries.Select(_ => (IReadOnlyList<KustoRow>)[]).ToList();
+        var live = ConfigureAnswer.Settings(none);
+
+        var (commands, refused) = ConfigureAnswer.Change(new System.Text.Json.Nodes.JsonObject { [key] = value }, live, none, Now);
+
+        Assert.True(refusal == refused, equivalenceClass + ": " + refused);
+        Assert.True(refusal is not null || commands.Single().Contains($"\"{HeuristicStages.Chunk}\"", System.StringComparison.Ordinal), equivalenceClass);
+        Assert.Equal((1, 2, 0), (RecallRankSetting.BronzePadding.Count([]), RecallRankSetting.SilverPaddingBefore.Count([]), RecallRankSetting.SilverPaddingAfter.Count([])));
     }
 
     // A retired version and an empty one are not in force, so the tab and the packing never see them.
