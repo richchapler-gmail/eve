@@ -184,7 +184,7 @@ public static class ArmTemplateDeployment
                 log.Detail($"{deploymentName}: reading its state came back {status} with no state; reading again");
                 continue;
             }
-            var (state, error) = ReadState(reply);
+            var (state, _) = ReadState(reply);
 
             if (string.Equals(state, "Succeeded", StringComparison.OrdinalIgnoreCase))
             {
@@ -195,7 +195,7 @@ public static class ArmTemplateDeployment
             if (state is "Failed" or "Canceled")
             {
                 string inner = await FailedOperationsAsync(http, uri, depth: 0, cancellationToken);
-                throw new InvalidOperationException($"The ARM deployment {deploymentName} ended {state}: {error}{(inner.Length == 0 ? string.Empty : $"; failed operations: {inner}")}");
+                throw new InvalidOperationException(FailureMessage(deploymentName, reply, inner));
             }
 
             if (DateTimeOffset.UtcNow - started > timeout)
@@ -292,6 +292,23 @@ public static class ArmTemplateDeployment
         {
             return false;
         }
+    }
+
+    // The failed operations lead, since Logs keep only the first 200 characters of a link and ARM's own error is a generic pointer to them;
+    // of that error only its code and correlation id stay, last, so a cut drops them first.
+    public static string FailureMessage(string deploymentName, string stateReply, string failedOperations)
+    {
+        var (state, error) = ReadState(stateReply);
+        if (failedOperations.Length == 0)
+            return $"The ARM deployment {deploymentName} ended {state}: {error}";
+
+        using var document = JsonDocument.Parse(stateReply);
+        var properties = document.RootElement.TryGetProperty("properties", out var p) && p.ValueKind == JsonValueKind.Object ? p : default;
+        string Read(JsonElement element, string name) => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.String ? found.GetString() ?? string.Empty : string.Empty;
+        string code = properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty("error", out var e) ? Read(e, "code") : string.Empty;
+        string correlation = Read(properties, "correlationId");
+        string tail = string.Join(", ", new[] { code, correlation.Length == 0 ? string.Empty : $"correlation {correlation}" }.Where(part => part.Length > 0));
+        return $"The ARM deployment {deploymentName} ended {state}: {failedOperations}{(tail.Length == 0 ? string.Empty : $"; {tail}")}";
     }
 
     public static (string State, string Error) ReadState(string body)
