@@ -10,6 +10,10 @@ on:
   # Not pull_request_target, which GitHub blocks by default in a public repository: eve-documentation/DECISIONS.md#platform-pull-request-target-is-blocked-in-a-public-repository
   pull_request:
     types: [auto_merge_enabled]
+  # GitHub starts no pull_request run while the pull request is in conflict, the very case leveling is for, so armed ones are also swept each quarter hour:
+  # eve-documentation/DECISIONS.md#platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
+  schedule:
+    - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       pull:
