@@ -57,6 +57,29 @@ public sealed class AnsweringModelTests
     public void AFamilyResolvesToItsNewestModel(string? seat, string sent)
         => Assert.Equal(sent, TwoSonnets().ModelFor(seat));
 
+    // A judge keeps the model its family is held on, so old scores stay comparable when the family's newest moves on.
+    [Theory]
+    [InlineData("Sonnet", "claude-sonnet-5")] // a held family judges on the held model, not its newest
+    [InlineData("sonnet", "claude-sonnet-5")] // the same family in another case
+    [InlineData("Haiku", "claude-haiku-5-5")] // a family with nothing held judges on its newest
+    [InlineData("gpt-42", "gpt-42")] // an id no family covers is sent as stored
+    public void AJudgeRunsOnTheModelItsFamilyIsHeldOn(string seat, string sent)
+        => Assert.Equal(sent, new ModelCatalog(TwoSonnets().Models, "Sonnet", judgeModels: new Dictionary<string, string> { ["Sonnet"] = "claude-sonnet-5" }).JudgeModelFor(seat));
+
+    // The manifest's own hold reaches the catalog: the default judge stays on the model past scores were given by, while a seat runs the newest.
+    [Fact]
+    public void TheManifestHoldsTheDefaultJudgeWhileItsFamilyMovesOn()
+    {
+        var catalog = DeployManifest.Catalog();
+        Assert.Equal(("claude-sonnet-5-5", catalog.Newest("Sonnet").Model), (catalog.JudgeModelFor(ResponseJudge.DefaultFamily), catalog.ModelFor("Sonnet")));
+        Assert.NotEqual("claude-sonnet-5-5", catalog.ModelFor("Sonnet"));
+    }
+
+    // A hold for a family the catalog lacks would never be read, so it stops the deploy.
+    [Fact]
+    public void AJudgeHeldForAFamilyTheCatalogLacksIsRefused()
+        => Assert.Throws<InvalidOperationException>(() => new ModelCatalog(TwoSonnets().Models, "Sonnet", judgeModels: new Dictionary<string, string> { ["Mistral"] = "mistral-1" }));
+
     // A seat stored as an exact id, as every seat was before seats named families, reads as the family whose ids share its prefix.
     [Theory]
     [InlineData("claude-sonnet-5", "Sonnet")] // the old baseline id, no longer in the catalog

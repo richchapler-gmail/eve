@@ -39,7 +39,8 @@ public static class ModelThinking
         ("claude-haiku-5-5", new ThinkingRequest("disabled", null, "thinking disabled")),
         // Opus 5.5 refuses every off switch, so off is its lowest effort.
         ("claude-opus-5-5", new ThinkingRequest(null, "low", "effort low; this model cannot turn thinking off")),
-        // Sonnet 5.6 always thinks, so off is its lowest effort too.
+        // The 5.6 models always think and refuse between_tools, so off is their lowest effort too.
+        ("claude-opus-5-6", new ThinkingRequest(null, "low", "effort low; this model cannot turn thinking off")),
         ("claude-sonnet-5-6", new ThinkingRequest(null, "low", "effort low; this model cannot turn thinking off")),
     ];
 

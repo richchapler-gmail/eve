@@ -26,9 +26,11 @@ Read this whole page before judging any cost. Every complaint you bring cites th
 - **C10 Every change has a cost**: A deploy, a new job or a new resource that raised the bill is traced to its change with proof, and the rise is weighed against what the change bought (Well-Architected principle 1, communicate the cost impact of design changes).
 - **C11 Review on a rhythm, settle once**: Cost is read every day, a settled question is not raised again unless what would reopen it has happened, and each complaint ends in a decision recorded on its item (FinOps, the Operate phase; Well-Architected principle 5, review continuously).
 - **C12 Never spend to save, never change to save**: The Cost Manager reads and complains; changing a resource, a model or a setting is the workers' or the owner's (FinOps principle, a central team enables and others act).
+- **C13 The newest version of each model eve pays for**: A version left behind costs the same and answers worse, so each kind of model is run on its newest (decision-eve-stays-on-the-latest-model-of-each-kind-she-uses).
 
 ## How a run uses this
 
+- **Once a run, for C13**: Read the model table on https://platform.claude.com/docs/en/about-claude/pricing and compare it with `models` in eve-interface/Deploy/deploy-manifest.json, a line per family. When a family has a newer version, open one queue item, subject models, owner Eve, naming it, its four prices and what its migration guide says breaks, unless one is open already; nothing newer is not mentioned. `judgeModels` and the embedding model are held on purpose and are not reported.
 - **Before a complaint**: Check it against C1, C3 and C4, in that order.
 - **On every complaint**: Its dollars a month, the rules it cites, the proof, and the cheapest fix that keeps the answer as good.
 - **On a settled question**: Reopen it only by its own "Reopens if", per C11.

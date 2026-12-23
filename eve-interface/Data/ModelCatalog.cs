@@ -217,7 +217,8 @@ public static class ModelRateCards
 // A seat names a family and runs that family's newest model, resolved when the turn is sent or at Deploy All: decision-the-model-catalog-declares-the-choices-and-their-prices
 public sealed class ModelCatalog
 {
-    public ModelCatalog(IReadOnlyList<CatalogModel> models, string defaultFamily, string? restateFamily = null, string? summarizeFamily = null)
+    public ModelCatalog(IReadOnlyList<CatalogModel> models, string defaultFamily, string? restateFamily = null, string? summarizeFamily = null,
+        IReadOnlyDictionary<string, string>? judgeModels = null)
     {
         ArgumentNullException.ThrowIfNull(models);
 
@@ -227,7 +228,13 @@ public sealed class ModelCatalog
                 $"The default family \"{defaultFamily}\" has no model in the catalog, so an unset seat would run on nothing and nothing would price it.");
         RestateFamily = SummaryFamily(restateFamily, "restate");
         SummarizeFamily = SummaryFamily(summarizeFamily, "summarize");
+        _judgeModels = new Dictionary<string, string>(judgeModels ?? new Dictionary<string, string>(), StringComparer.OrdinalIgnoreCase);
+        if (_judgeModels.Keys.FirstOrDefault(family => !Families.Contains(family, StringComparer.OrdinalIgnoreCase)) is { } unknown)
+            throw new InvalidOperationException($"judgeModels names \"{unknown}\", and the catalog has no such family.");
     }
+
+    // The exact model each family judges on, where one is held: decision-a-benchmarks-judge-is-held-while-its-family-moves-on
+    private readonly IReadOnlyDictionary<string, string> _judgeModels;
 
     // The family a summary job runs on, the default family when none is named; one the catalog lacks stops the deploy rather than run unpriced.
     private string SummaryFamily(string? named, string job)
@@ -286,6 +293,10 @@ public sealed class ModelCatalog
         return FamilyOf(seat) is { } family ? Newest(family).Model : seat.Trim();
     }
 
+    // The exact model a judge seat runs: the one held for its family, or what any seat resolves to when none is.
+    public string JudgeModelFor(string? seat)
+        => FamilyOf(seat) is { } family && _judgeModels.TryGetValue(family, out string? held) ? held : ModelFor(seat);
+
     // "claude-sonnet-" for claude-sonnet-5-5 in Sonnet: the id up to and including the family's name and the dash after it.
     private static string? IdPrefix(CatalogModel model)
     {
@@ -316,7 +327,12 @@ public sealed class ModelCatalog
             summarize = jobs.TryGetProperty("summarize", out JsonElement s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
         }
 
-        return new ModelCatalog(models, defaultFamily, restate, summarize);
+        // Entries that are not a family's model id are comments, as $comment is.
+        var judges = manifest.TryGetProperty("judgeModels", out JsonElement held) && held.ValueKind == JsonValueKind.Object
+            ? held.EnumerateObject().Where(entry => !entry.Name.StartsWith('$')).ToDictionary(entry => entry.Name, entry => entry.Value.GetString() ?? string.Empty)
+            : null;
+
+        return new ModelCatalog(models, defaultFamily, restate, summarize, judges);
     }
 
     private static CatalogModel ReadModel(JsonElement element, string source)
