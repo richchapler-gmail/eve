@@ -50,8 +50,7 @@ static async Task<int> RunAsync(string[] args)
         await maas.Azure.PersonSignIn.SignInAsync(DeployAll.Required("AZURE_TENANT_ID"), CancellationToken.None);
         return 0;
     }
-    // update-desktop installs the desktop's newer build, a branch under test included, from the clone beside eve-installed; eve-service runs it
-    // while the desktop is closed.
+    // update-desktop installs main's newer desktop build from the clone beside eve-installed; eve-service runs it while the desktop is closed.
     if (args is ["update-desktop"])
         return await UpdateDesktop.RunAsync();
     if (args is ["names"])

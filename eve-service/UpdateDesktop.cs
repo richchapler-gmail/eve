@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace maas.Service;
 
-// The desktop kept current while it is closed, with the build it would take itself, a branch under test included; open, it updates itself,
+// The desktop kept current with main while it is closed, never a branch nobody merged; open, it updates itself, a branch under test included,
 // so the service leaves it alone then rather than closing it. A build it installs is written to Logs, since a pass that succeeds is otherwise silent.
 public sealed class UpdateDesktop(string deployExecutable, string tenantId, string subscriptionId, Func<bool> desktopOpen) : IServiceJob
 {
@@ -10,7 +10,7 @@ public sealed class UpdateDesktop(string deployExecutable, string tenantId, stri
     // The line eve-deploy update-desktop prints when it installed a newer build, the rest of it the row's detail.
     public const string UpdatedPrefix = "Desktop updated: ";
 
-    public string Name => "Update Desktop";
+    public string Name => DeviceJobs.UpdateDesktop;
 
     public static bool IsDesktopOpen()
     {

@@ -2,7 +2,7 @@ using System.Diagnostics;
 
 namespace maas.Service;
 
-// The service keeps itself on main: when main moves past the commit it was built from, it builds main in a clone of its own beside the install,
+// The service keeps itself on main: when main moves past the commit it was built from and that commit passed, it builds main in a clone of its own beside the install,
 // hands the swap to a script that waits for it to exit, and is started again by its own scheduled task. The desktop is no longer needed for it.
 public sealed class UpdateSelf(string repository, string installFolder) : IServiceJob
 {
@@ -15,7 +15,7 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
     // Windows can hold a just-ended process's folder a moment after its id leaves tasklist, so the move aside is tried for a minute.
     public const int MoveAsideTries = 30;
 
-    public string Name => "Update";
+    public string Name => DeviceJobs.Update;
 
     public async Task RunAsync(CancellationToken cancellationToken)
     {
@@ -33,6 +33,16 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
         {
             ServiceState.SetBuilds(installed, ServiceState.NothingNewer);
             return;
+        }
+        // Only a commit whose build and test and deploy both succeeded is run, since publishing it runs its build targets on this device.
+        switch (GitHubMain.Verdict(await GitHubMain.CheckRunsAsync(repository, main, cancellationToken)))
+        {
+            case MainVerdict.Waiting:
+                ServiceState.SetBuilds(installed, $"Build {mainBuild ?? main[..7]}{ServiceState.WaitingForChecks}");
+                return;
+            case MainVerdict.Failed:
+                ServiceState.SetBuilds(installed, $"Build {mainBuild ?? main[..7]}{ServiceState.FailedChecks}");
+                return;
         }
         ServiceState.SetBuilds(installed, $"Build {mainBuild ?? main[..7]}{ServiceState.Installing}");
 

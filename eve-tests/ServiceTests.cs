@@ -680,4 +680,47 @@ public sealed class ServiceTests
         var refused = await TakeHearthWork.AnswerAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["job"] = "format-disk" }, Status, CancellationToken.None);
         Assert.Contains("no job named format-disk", refused["refused"]!.GetValue<string>());
     }
+
+    // Hearth runs nothing that needs the owner's Azure sign-in, whatever its settings name; any other device runs his rows only with all of them.
+    [Theory]
+    [InlineData(true, true, true, true, "Make Device Key,Poll Hearth Work,Update", "Hearth, even given the owner's settings")]
+    [InlineData(true, false, false, true, "Make Device Key,Update", "Hearth with no door to call")]
+    [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Make Device Key,Update", "the owner's laptop")]
+    [InlineData(false, false, true, true, "Update", "a device that names no eve-deploy, tenant or subscription")]
+    [InlineData(false, true, true, false, "", "a device that follows no repository")]
+    public void HearthRunsOnlyWhatNeedsNoAzureSignIn(bool isHearth, bool namesOwnersAzure, bool hasDoor, bool followsRepository, string expected, string equivalenceClass)
+        => Assert.True(expected == string.Join(",", DeviceJobs.Planned(isHearth, namesOwnersAzure, hasDoor, followsRepository)), equivalenceClass);
+
+    // Only the newest run of each required check is its verdict, so a rerun that passed lets the update through and one still running holds it.
+    [Theory]
+    [InlineData("""{"check_runs":[{"id":2,"name":"build-and-test","status":"completed","conclusion":"success"},{"id":3,"name":"deploy-eve","status":"completed","conclusion":"success"}]}""", MainVerdict.Passed, "both passed")]
+    [InlineData("""{"check_runs":[{"id":2,"name":"build-and-test","status":"completed","conclusion":"success"},{"id":3,"name":"deploy-eve","status":"in_progress","conclusion":null}]}""", MainVerdict.Waiting, "the deploy still running")]
+    [InlineData("""{"check_runs":[{"id":2,"name":"build-and-test","status":"completed","conclusion":"success"}]}""", MainVerdict.Waiting, "the deploy not started")]
+    [InlineData("""{"check_runs":[{"id":2,"name":"build-and-test","status":"completed","conclusion":"failure"},{"id":3,"name":"deploy-eve","status":"completed","conclusion":"skipped"}]}""", MainVerdict.Failed, "build and test failed")]
+    [InlineData("""{"check_runs":[{"id":2,"name":"build-and-test","status":"completed","conclusion":"failure"},{"id":5,"name":"build-and-test","status":"completed","conclusion":"success"},{"id":3,"name":"deploy-eve","status":"completed","conclusion":"success"}]}""", MainVerdict.Passed, "a rerun passed after a failure")]
+    [InlineData(null, MainVerdict.Waiting, "GitHub could not be read")]
+    public void MainIsTakenOnlyOnceItsChecksPassed(string? checkRuns, MainVerdict verdict, string equivalenceClass)
+        => Assert.True(verdict == GitHubMain.Verdict(checkRuns), equivalenceClass);
+
+    // A newer build not yet passed is named in the panel as waiting or failed, never as updating.
+    [Theory]
+    [InlineData("Build 1.2026.1223.1616, waiting on checks", "Waiting on checks: 1.2026.1223.1616")] // its checks still running
+    [InlineData("Build 1.2026.1223.1616, checks failed", "Checks failed: 1.2026.1223.1616")]         // its checks failed
+    public void ThePanelSaysANewerBuildWaitsOnItsChecks(string available, string expected)
+        => Assert.Equal(expected, PanelContent.Status(available));
+
+    // Hearth writes nothing to Logs, so a failed job reaches eve in the status answer.
+    [Fact]
+    public void HearthsStatusNamesEveryJobThatFailed()
+    {
+        var status = TakeHearthWork.Status("test-device", "1.2026.1223.1616", TimeSpan.FromMinutes(5), "Device locks: none open", "nothing newer",
+            [new("Update", false, "git fetch exited 128"), new("Make Device Key", true, "")]);
+        Assert.Equal(["Update: git fetch exited 128"], status["failing"]!.AsArray().Select(item => item!.GetValue<string>()));
+        Assert.Equal("nothing newer", status["update"]!.GetValue<string>());
+    }
+
+    // Unattended, the desktop is updated from main alone, so a branch nobody merged is never installed as the owner.
+    [Fact]
+    public void TheClosedDesktopFollowsMainAlone()
+        => Assert.Equal(maas.Deploy.UpdateTrack.Main, maas.DeployFromGitHub.UpdateDesktop.Track);
 }
