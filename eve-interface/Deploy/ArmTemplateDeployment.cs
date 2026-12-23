@@ -18,6 +18,12 @@ public static class ArmTemplateDeployment
 {
     private const string DeploymentApiVersion = "2021-04-01";
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
+    private const int MaxLostReads = 5;
+    private const int MaxActiveWaits = 60;
+
+    // ARM refuses a PUT over a deployment of the same name that is still running with 409 and the code DeploymentActive.
+    public static bool IsDeploymentActive(int statusCode, string body)
+        => statusCode == 409 && body.Contains("\"DeploymentActive\"", StringComparison.Ordinal);
 
     public static string ReadEmbedded(string logicalName)
     {
@@ -134,20 +140,44 @@ public static class ArmTemplateDeployment
         CancellationToken cancellationToken)
     {
         log.Step($"Deploying the ARM template as {deploymentName}");
-        using (var put = await http.PutAsync(uri, new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), cancellationToken))
+        var started = DateTimeOffset.UtcNow;
+        for (int attempt = 0; ; attempt++)
         {
-            if (!put.IsSuccessStatusCode)
-                throw new InvalidOperationException($"The ARM deployment {deploymentName} was refused: {(int)put.StatusCode} {DeployArm.Trim(await put.Content.ReadAsStringAsync(cancellationToken))}");
+            using var put = await http.PutAsync(uri, new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), cancellationToken);
+            if (put.IsSuccessStatusCode)
+                break;
+            string refusal = await put.Content.ReadAsStringAsync(cancellationToken);
+            // A deploy before this one that lost its poll leaves its deployment running under the same name, so this one waits it out rather than fail.
+            if (attempt < MaxActiveWaits && IsDeploymentActive((int)put.StatusCode, refusal) && DateTimeOffset.UtcNow - started <= timeout)
+            {
+                log.Detail($"{deploymentName} is still running from an earlier deploy; waiting for it to end");
+                await Task.Delay(PollInterval, cancellationToken);
+                continue;
+            }
+            throw new InvalidOperationException($"The ARM deployment {deploymentName} was refused: {(int)put.StatusCode} {DeployArm.Trim(refusal)}");
         }
 
         // Asked at once and then every interval, since a small deployment such as one role assignment has often finished by the first read.
-        var started = DateTimeOffset.UtcNow;
+        started = DateTimeOffset.UtcNow;
+        int lostReads = 0;
         for (int read = 0; ; read++)
         {
             if (read > 0)
                 await Task.Delay(PollInterval, cancellationToken);
-            using var get = await http.GetAsync(uri, cancellationToken);
-            var (state, error) = ReadState(await get.Content.ReadAsStringAsync(cancellationToken));
+            string reply;
+            try
+            {
+                using var get = await http.GetAsync(uri, cancellationToken);
+                reply = await get.Content.ReadAsStringAsync(cancellationToken);
+                lostReads = 0;
+            }
+            // A read lost on the way leaves the deployment running in Azure, so it is read again rather than fail the row and collide with the next deploy.
+            catch (HttpRequestException ex) when (++lostReads <= MaxLostReads)
+            {
+                log.Detail($"{deploymentName} could not be read, reading again: {ex.Message}");
+                continue;
+            }
+            var (state, error) = ReadState(reply);
 
             if (string.Equals(state, "Succeeded", StringComparison.OrdinalIgnoreCase))
             {
