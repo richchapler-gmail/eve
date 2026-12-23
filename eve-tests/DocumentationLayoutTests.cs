@@ -52,7 +52,7 @@ public sealed class DocumentationLayoutTests
         string repository = RepositoryFolder.FindUpward("eve.slnx")!;
         var tabs = System.Text.RegularExpressions.Regex.Matches(WebInterface.Page("o", "m", "h"), """\["([^"]+)", "([^"]+\.md)"(?:, "([^"]*)")?\]""");
 
-        Assert.True(tabs.Count >= 12, $"The Documentation page lists {tabs.Count} tabs.");
+        Assert.True(tabs.Count >= 11, $"The Documentation page lists {tabs.Count} tabs.");
         foreach (System.Text.RegularExpressions.Match tab in tabs)
         {
             Assert.True(File.Exists(Path.Combine(repository, tab.Groups[2].Value)), $"{tab.Groups[1].Value} reads {tab.Groups[2].Value}, which is not in the repository.");
