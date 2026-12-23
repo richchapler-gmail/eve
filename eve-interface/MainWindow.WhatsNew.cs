@@ -54,7 +54,7 @@ public sealed partial class MainWindow
             var heading = new Grid();
             heading.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
             heading.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-            heading.Children.Add(new TextBlock { Text = $"Build {release.Build}", FontSize = (double)Application.Current.Resources["BodyFontSize"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = ink, VerticalAlignment = VerticalAlignment.Bottom });
+            heading.Children.Add(new TextBlock { Text = release.Heading, FontSize = (double)Application.Current.Resources["BodyFontSize"], FontWeight = Microsoft.UI.Text.FontWeights.SemiBold, Foreground = ink, VerticalAlignment = VerticalAlignment.Bottom });
             var when = new TextBlock { Text = release.When, FontSize = (double)Application.Current.Resources["HintFontSize"], Foreground = quiet, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(StyleSizes.GapMedium, 0, 0, 2) };
             Grid.SetColumn(when, 1);
             heading.Children.Add(when);
@@ -70,7 +70,7 @@ public sealed partial class MainWindow
                 Padding = new Thickness(StyleSizes.GapMedium, StyleSizes.GapSmall, StyleSizes.GapMedium, StyleSizes.GapSmall),
                 Child = card
             };
-            string copy = string.Join("\n", new[] { $"Build {release.Build}", release.When }.Concat(changes.Select(line => "- " + line)));
+            string copy = string.Join("\n", new[] { release.Heading, release.When }.Concat(changes.Select(line => "- " + line)));
             frame.Tapped += (_, _) =>
             {
                 var package = new Windows.ApplicationModel.DataTransfer.DataPackage();

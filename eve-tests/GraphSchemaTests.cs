@@ -581,14 +581,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked", "building" }, QueueTable.Next(latest, 10).Select(item => item.ItemId));
     }
 
-    // In Flight is each open item whose Progress says a run is at work on it, since the row its present stretch of work began, with the median
+    // In Flight is each open item, never a recurring one, whose Progress says a run is at work on it, since the row its present stretch of work began, with the median
     // of the stretches already finished as how long such work usually takes.
     [Fact]
     public void InFlightIsWorkUnderWaySinceItsStretchBeganWithTheUsualLength()
     {
-        QueueItem Item(string id, string progress, string status = "Open")
-            => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", id, "", 1, status, "", "", "") { Progress = progress };
-        var latest = new[] { Item("building", "Building #424"), Item("merged", "Merged as #423"), Item("dropped", "Building #400", "Dropped"), Item("idle", "") };
+        QueueItem Item(string id, string progress, string status = "Open", string recurrence = "")
+            => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", id, "", 1, status, "", recurrence, "") { Progress = progress };
+        var latest = new[] { Item("building", "Building #424"), Item("merged", "Merged as #423"), Item("dropped", "Building #400", "Dropped"), Item("idle", ""),
+            Item("an-agent", "Running hourly at :52", recurrence: "hourly at :52") };
         var rows = KustoTable.Read("""
             [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"ItemId"},{"ColumnName":"SavedAt"},{"ColumnName":"Progress"}],
               "Rows":[
