@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Text.Json;
 using System.Threading;
@@ -81,7 +82,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
         return (Text("forceUpdateTag"), Text("provisioningState"));
     }
 
-    // Each ordered rename the live table still needs, run one at a time so a deploy stopped part way resumes; a cluster not yet made has nothing to rename.
+    // Each ordered rename and drop the live table still needs, run one at a time so a deploy stopped part way resumes; a cluster not yet made has none.
     private async Task RenameColumnsAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         var credential = _credentialFactory(context.TenantId);
@@ -95,6 +96,13 @@ public sealed class DeployDataExplorerSchema : IDeployStep
             var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
             if (DataExplorerSchemaScript.RenameCommand(rename, live) is { } command)
                 await kusto.ExecuteAsync($"Renaming {rename.Table}.{rename.From} to {rename.To}", command, cancellationToken);
+        }
+        foreach (string table in DataExplorerSchemaScript.ColumnDrops.Select(drop => drop.Table).Distinct(StringComparer.Ordinal))
+        {
+            string? schema = await kusto.ReadExistingSchemaAsync(table, cancellationToken);
+            var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
+            foreach (string command in DataExplorerSchemaScript.DropCommands(table, live, DataExplorerTables.RoutingFunctionCommand(table)))
+                await kusto.ExecuteAsync(command.StartsWith(".drop ", StringComparison.Ordinal) ? $"Dropping {command.Split(' ')[2]}, as the owner ordered" : $"Declaring {table}'s routing function without the dropped columns", command, cancellationToken);
         }
     }
 

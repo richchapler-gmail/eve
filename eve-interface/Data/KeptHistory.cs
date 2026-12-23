@@ -96,6 +96,5 @@ public static class KeptHistory
 
     // The columns the copy writes, in its order; it must be Transcripts' own, or the append lands words in the wrong columns.
     public static readonly IReadOnlyList<string> CopiedColumns =
-        ["TranscriptId", "Timestamp", "ConversationId", "ExchangeId", "Role", "Prompt", "PromptEmbedding", "PackedPrompt", "Response", "ResponseEmbedding", "PackerVersion", "Payload", "UserId", "PreviousTurnId", "Answered",
-         "PromptSummary", "PromptSummaryEmbedding", "ResponseSummary", "ResponseSummaryEmbedding"];
+        ["TranscriptId", "Timestamp", "ConversationId", "ExchangeId", "Role", "Prompt", "PromptEmbedding", "PackedPrompt", "Response", "ResponseEmbedding", "PackerVersion", "Payload", "UserId", "PreviousTurnId", "Answered"];
 }

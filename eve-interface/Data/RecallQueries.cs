@@ -55,9 +55,9 @@ public static class RecallQueries
         => string.Join("\n",
             $"let userIds = {Users(userId)};",
             $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
-            SaidKql("ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary, UserDisplayName",
+            SaidKql("ConversationId, PreviousTurnId, Prompt, Response, Answered, UserDisplayName",
                 "UserDisplayName = tostring(Payload.UserDisplayName)"),
-            "| project TurnId, Timestamp, ConversationId, PreviousTurnId, Prompt, Response, Answered, PromptSummary, ResponseSummary, UserDisplayName");
+            "| project TurnId, Timestamp, ConversationId, PreviousTurnId, Prompt, Response, Answered, UserDisplayName");
 
     // Each vector is inline in ChunkRecall's read, so words are capped and cut to five places, or the query passes 2 MB.
     public const int MostWordsSearched = 30;

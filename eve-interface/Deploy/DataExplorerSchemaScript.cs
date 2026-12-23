@@ -66,6 +66,29 @@ public static class DataExplorerSchemaScript
         ("HeuristicScores", "TurnId", "TranscriptId")
     ];
 
+    // A column a person has ordered dropped, with what it held, run before the script, since the script's update policy is checked against the
+    // table and cannot be set while the table still has a column its function no longer writes. eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append
+    public static readonly IReadOnlyList<(string Table, string Column)> ColumnDrops =
+    [
+        ("Transcripts", "PromptSummary"),
+        ("Transcripts", "PromptSummaryEmbedding"),
+        ("Transcripts", "ResponseSummary"),
+        ("Transcripts", "ResponseSummaryEmbedding")
+    ];
+
+    // The commands one table's ordered drops need against its live columns: none when the table is absent or already dropped, otherwise each
+    // drop and then the table's routing function, so the update policy writes the columns the table has a moment later, not after the script.
+    public static IReadOnlyList<string> DropCommands(string table, IReadOnlyCollection<string>? liveColumns, string? routingFunction)
+    {
+        if (liveColumns is null)
+            return [];
+        var drops = ColumnDrops.Where(drop => drop.Table == table && liveColumns.Contains(drop.Column, StringComparer.Ordinal))
+            .Select(drop => $".drop column {drop.Table}.{drop.Column} ifexists").ToList();
+        if (drops.Count > 0 && routingFunction is not null)
+            drops.Add(routingFunction);
+        return drops;
+    }
+
     // The one command a rename needs against the table's live columns: none when the table is absent or already renamed, and a refusal
     // when both names hold a column, since joining them is a person's decision, not a deploy's.
     public static string? RenameCommand((string Table, string From, string To) rename, IReadOnlyCollection<string>? liveColumns)

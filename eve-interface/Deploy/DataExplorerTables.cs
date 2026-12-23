@@ -101,8 +101,7 @@ public static class DataExplorerTables
     internal const string TranscriptsSchema =
         "TranscriptId:string, Timestamp:datetime, ConversationId:string, ExchangeId:string, Role:string, " +
         "Prompt:string, PromptEmbedding:dynamic, PackedPrompt:string, Response:string, ResponseEmbedding:dynamic, " +
-        "PackerVersion:string, Payload:dynamic, UserId:string, PreviousTurnId:string, Answered:bool, " +
-        "PromptSummary:string, PromptSummaryEmbedding:dynamic, ResponseSummary:string, ResponseSummaryEmbedding:dynamic";
+        "PackerVersion:string, Payload:dynamic, UserId:string, PreviousTurnId:string, Answered:bool";
 
     // ---- the tables -----------------------------------------------------------------------------------
 
@@ -338,9 +337,7 @@ public static class DataExplorerTables
     // A new turn's nouns and places, found by the rules Nodes is written by, a turn already found finding nothing.
     public static string TranscriptEntitiesFromTranscriptsBody()
         => "{\n"
-            + $"let Texts = union ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.UserAuthor}\", Text = Prompt), ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.EveAuthor}\", Text = Response),\n"
-            + $"    ({EveTables.Transcripts} | where isnotempty(PromptSummary) | project TranscriptId, Author = \"{TranscriptLanes.UserSummaryAuthor}\", Text = PromptSummary),\n"
-            + $"    ({EveTables.Transcripts} | where isnotempty(ResponseSummary) | project TranscriptId, Author = \"{TranscriptLanes.EveSummaryAuthor}\", Text = ResponseSummary);\n"
+            + $"let Texts = union ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.UserAuthor}\", Text = Prompt), ({EveTables.Transcripts} | project TranscriptId, Author = \"{TranscriptLanes.EveAuthor}\", Text = Response);\n"
             + EntitiesFound()
             + "Found\n"
             + $"| where TranscriptId !in (({EveTables.TranscriptEntities} | where TranscriptId in ((Texts | distinct TranscriptId)) | distinct TranscriptId))\n"
@@ -552,6 +549,12 @@ public static class DataExplorerTables
             """;
         return "{\n" + tagged + "\n" + rest + "\n}";
     }
+
+    // The command that declares a table's routing function, so a column drop run before the script can bring the function level with it at once.
+    public static string? RoutingFunctionCommand(string table)
+        => Tables().FirstOrDefault(definition => definition.Name == table && definition.UpdatePolicy is not null) is { UpdatePolicy: { } policy } found
+            ? found.Commands.Select(command => command.Command).FirstOrDefault(command => command.StartsWith(".create-or-alter function ", StringComparison.Ordinal) && command.Contains($" {policy.Function}()", StringComparison.Ordinal))
+            : null;
 
     private static (string, string) PolicyFunction(string name, string docstring, string body)
         => ($"declaring {name}", $".create-or-alter function with (folder = \"ingestion\", docstring = \"{docstring}\", skipvalidation = true) {name}() {body}");

@@ -1981,6 +1981,12 @@ named for what it moves, that checks the shape it expects before the first comma
 other: see `decision-data-explorer-names-follow-microsofts-capitalized-form`. This rule still stops an
 unplanned rename, which is the one that loses data.
 
+A column the owner has ordered dropped is the same: it is named in `DataExplorerSchemaScript.ColumnDrops`
+and dropped before the schema script, followed at once by the table's routing function, since the
+script's `.alter table … policy update` is refused while the table still has a column its function no
+longer writes, and an ARM database script cannot hold a `.drop`. Each drop runs only while its column
+stands. Transcripts' four prose-summary columns went this way. This rule still stops a drop nobody ordered.
+
 No table is mirrored to OneLake, and that is what keeps deletion possible: a mirrored table refuses
 `.delete table. records`, so adding a mirroring policy takes away retention, correction by
 removal and any delete-my-data request, from a one-line command that does not look like it costs
@@ -4891,7 +4897,7 @@ Data Explorer answers 200 as soon as a query starts, so one that runs past a mem
 
 ## decision-recall-reads-chunks-alone
 
-Recall is about chunks alone. embed_turn writes no prose summary: Transcripts' PromptSummary and ResponseSummary stay empty for new turns and get no vector, which saves two embedding calls a turn, and each side's chunks are sent as before. enrich_prompt searches no transcript: no query_transcript pile and no whole prompt against each turn's vectors, two Data Explorer reads off every prompt that fed nothing packed once a whole transcript stopped being packed (decision-recall-packs-chunks-not-transcripts). Recall's bar, cap and turns before are read from the settings rather than from RankTurns' rows. The person's turns are still read, by id and never searched, so an unrefined Bronze chunk carries its two turns before (decision-an-unrefined-chunk-carries-its-turns-before). query_transcript and RecallQueries.Pile are deleted on the owner's word; the summary columns and the rows written before stay, since old rows still hold summaries and the schema only appends (decision-schema-changes-may-only-append). What breaks if undone: a summary column and two transcript reads spend calls and time on every turn and prompt for a lane nothing packs.
+Recall is about chunks alone. embed_turn makes no prose summary and no summary vector, which saves two embedding calls a turn, and each side's chunks are sent as before. enrich_prompt searches no transcript: no query_transcript pile and no whole prompt against each turn's vectors, two Data Explorer reads off every prompt that fed nothing packed once a whole transcript stopped being packed (decision-recall-packs-chunks-not-transcripts). Recall's bar, cap and turns before are read from the settings rather than from RankTurns' rows. The person's turns are still read, by id and never searched, so an unrefined Bronze chunk carries its two turns before (decision-an-unrefined-chunk-carries-its-turns-before). query_transcript and RecallQueries.Pile are deleted on the owner's word, and so are Transcripts' PromptSummary, PromptSummaryEmbedding, ResponseSummary and ResponseSummaryEmbedding with the old summaries they held, dropped by the Transcripts deploy row (decision-schema-changes-may-only-append). What breaks if undone: a summary column and two transcript reads spend calls and time on every turn and prompt for a lane nothing packs.
 
 ---
 

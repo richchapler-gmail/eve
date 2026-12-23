@@ -18,8 +18,7 @@ public static class TranscriptTurnView
     {
         ArgumentNullException.ThrowIfNull(exchange);
         var vectors = exchange.Vectors;
-        bool summarized = exchange.PromptSummary.Length > 0 || exchange.ResponseSummary.Length > 0 || vectors.Summarized
-            || exchange.PromptChunks.Count > 0 || exchange.ResponseChunks.Count > 0;
+        bool summarized = exchange.PromptChunks.Count > 0 || exchange.ResponseChunks.Count > 0;
         bool summarizing = !summarized && now - exchange.Timestamp < TranscriptExchange.StillSummarizing;
         string summarizingText = usual is { } typical ? $"Chunking: usually {Math.Max(1, (int)Math.Round(typical.TotalSeconds))}s" : "Chunking";
         string missing = summarized ? TranscriptVectors.NoFacts : summarizing ? summarizingText : TranscriptVectors.Pending;
@@ -38,10 +37,10 @@ public static class TranscriptTurnView
             ["headline"] = exchange.Timing.HasTimings ? TurnTimingAnalysis.Seconds(TurnTimingAnalysis.AnswerMs(exchange.Timing)) : "",
             ["prompt"] = Side(TranscriptPlaceholders.Prompt(exchange.Prompt, exchange.Pasted), exchange.Prompt.Trim().Length > 0 ? vectors.PromptCell : "",
                 exchange.PromptEntities, exchange.PromptChunks, exchange.PromptTiers,
-                missing, summarizing && exchange.PromptSummary.Length == 0, PromptCorrection.Read(exchange.PackedPrompt, hasPacked)),
+                missing, summarizing, PromptCorrection.Read(exchange.PackedPrompt, hasPacked)),
             ["response"] = Side(MarkdownPlainText.Strip(exchange.Response), vectors.ResponseCell,
                 exchange.ResponseEntities, exchange.ResponseChunks, exchange.ResponseTiers,
-                missing, summarizing && exchange.ResponseSummary.Length == 0),
+                missing, summarizing),
             // Each memory packed carries its own why, its score line, so the page shows it on the pill rather than in a box of its own.
             ["packed"] = new JsonObject
             {
