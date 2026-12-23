@@ -1380,13 +1380,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // Set up is not running: an export is judged by its last run as `.show continuous-exports` returns it.
     [Theory]
-    [InlineData("Completed", 1, false, false, "a run in the last hour is clean")]
-    [InlineData("Failed", 1, false, true, "a failed run fails")]
-    [InlineData("Completed", 3, false, true, "a run older than two intervals fails as stale")]
-    [InlineData("Completed", 1, true, true, "a disabled export fails")]
-    [InlineData(null, null, false, false, "a new export not yet run only waits")]
-    [InlineData("Completed", -1, false, false, "an export of an empty table, its last run the year 1, only waits")]
-    public void AnExportIsJudgedByItsLastRun(string? result, int? hoursAgo, bool disabled, bool failing, string equivalenceClass)
+    [InlineData("Completed", 1, false, 0L, 0, false, "a run in the last hour is clean")]
+    [InlineData("Failed", 1, false, 0L, 0, true, "a failed run fails")]
+    [InlineData("Completed", 3, false, 0L, 0, true, "a run older than two intervals fails as stale")]
+    [InlineData("Completed", 1, true, 0L, 0, true, "a disabled export fails")]
+    [InlineData(null, null, false, 0L, 0, false, "a new export not yet run only waits")]
+    [InlineData("Completed", -1, false, 0L, 0, false, "an export never run of an empty table only waits")]
+    [InlineData("Completed", -1, false, 356L, 1, false, "an export never run of a table whose oldest row is younger than two intervals only waits")]
+    [InlineData("Completed", -1, false, 356L, 3, true, "an export never run of a table whose oldest row is older than two intervals fails")]
+    public void AnExportIsJudgedByItsLastRun(string? result, int? hoursAgo, bool disabled, long tableRows, int oldestHoursAgo, bool failing, string equivalenceClass)
     {
         var now = new DateTimeOffset(2026, 12, 22, 15, 0, 0, TimeSpan.Zero);
         string time = hoursAgo is null ? "null" : hoursAgo < 0 ? "\"0001-01-01T00:00:00Z\"" : $"\"{now.AddHours(-hoursAgo.Value):O}\"";
@@ -1396,7 +1398,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             : $"[\"Export{table}\",\"Completed\",\"{now.AddMinutes(-20):O}\",false]"));
         string show = $$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Name"},{"ColumnName":"LastRunResult"},{"ColumnName":"LastRunTime"},{"ColumnName":"IsDisabled"}],"Rows":[{{rows}}]}]""";
 
-        var (line, failingTables) = DeployDataExplorerExport.DescribeExportRuns(DeployDataExplorerExport.ReadExportRuns(show), now);
+        var holdings = new Dictionary<string, DeployDataExplorerExport.TableHolding>
+        {
+            ["Journal"] = new(tableRows, tableRows == 0 ? (DateTimeOffset?)null : now.AddHours(-oldestHoursAgo))
+        };
+
+        var (line, failingTables) = DeployDataExplorerExport.DescribeExportRuns(DeployDataExplorerExport.ReadExportRuns(show), now, holdings);
 
         Assert.True(failingTables.Contains("Journal") == failing, equivalenceClass);
         Assert.StartsWith("Exports: ", line);
@@ -1429,6 +1436,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True(expected == DeployDataExplorerExport.DescribeFailure("Decisions", run, failures), equivalenceClass);
         Assert.Equal(".show continuous-export ExportDecisions failures | top 1 by Timestamp desc | project Timestamp, FailureKind, Details", DeployDataExplorerExport.FailuresCommand("Decisions"));
+    }
+
+    // An export that never ran over a table holding rows says so with the count and since when, and its holding is read from the table itself.
+    [Fact]
+    public void AnExportNeverRunSaysHowMuchItsTableHolds()
+    {
+        var run = new DeployDataExplorerExport.ExportRun("ExportDecisions", null, new DateTimeOffset(1, 1, 1, 0, 0, 0, TimeSpan.Zero), false);
+        var holding = DeployDataExplorerExport.ReadHolding("""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Rows"},{"ColumnName":"Oldest"}],"Rows":[[356,"2026-12-23T14:39:10Z"]]}]""");
+
+        Assert.Equal("Decisions: never run, table holds 356 rows since 14:39Z", DeployDataExplorerExport.DescribeFailure("Decisions", run, null, holding));
+        Assert.Equal("Decisions | summarize Rows = count(), Oldest = min(ingestion_time())", DeployDataExplorerExport.HoldingQuery("Decisions"));
     }
 
     // Every parameter each template declares is supplied, so a deployment cannot fail on a missing value.
