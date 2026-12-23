@@ -123,7 +123,8 @@ public static class Program
             http,
             provider.GetRequiredService<AnthropicKeyCache>(),
             provider.GetRequiredService<NonRetryingKustoClient>(),
-            provider.GetRequiredService<SendEvent>().ConnectAsync));
+            provider.GetRequiredService<SendEvent>().ConnectAsync,
+            line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Prepare)));
 
         services.AddSingleton(provider =>
         {
