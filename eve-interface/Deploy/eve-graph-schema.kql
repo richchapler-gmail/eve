@@ -230,7 +230,7 @@
 // Transcripts is not touched: what was said and what it ran on are two questions.
 .create-merge table TurnConfigurations (
 	Timestamp: datetime,
-	TurnId: string,
+	TranscriptId: string,
 	Channel: string,
 	Baseline: string,
 	EnrichModel: string,

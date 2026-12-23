@@ -71,7 +71,7 @@ public static class PromptPacker
 // TurnConfigurationCapture carries every TurnConfigurations column by name, the retired seats as "": decision-schema-changes-may-only-append.
 public sealed record TurnConfigurationCapture(
     DateTimeOffset Timestamp,
-    string TurnId,
+    string TranscriptId,
     string Channel,
     string Baseline,
     string EnrichModel,

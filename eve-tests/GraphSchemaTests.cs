@@ -864,6 +864,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         => Assert.Throws<InvalidOperationException>(() => DataExplorerSchemaScript.RenameCommand(
             ("LearnState", "TurnId", "TranscriptId"), DataExplorerSchemaScript.ColumnNames("TurnId:string, TranscriptId:string")));
 
+    // A rename on a table fed from the Event Hub declares its routing function again at once, so rows routed before the script runs still land.
+    [Theory]
+    [InlineData("TurnId:string, Channel:string", 2, "the old name standing, renamed, then the function")]
+    [InlineData("TranscriptId:string, Channel:string", 0, "already renamed, nothing run")]
+    [InlineData(null, 0, "an absent table, made with the new name by the script")]
+    public void AColumnRenameOnARoutedTableDeclaresItsFunctionAgain(string? schema, int expected, string equivalenceClass)
+    {
+        var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
+        var commands = DataExplorerSchemaScript.RenameCommands(("TurnConfigurations", "TurnId", "TranscriptId"), live, DataExplorerTables.RoutingFunctionCommand(EveTables.TurnConfigurations) ?? string.Empty);
+
+        Assert.True(commands.Count == expected, equivalenceClass);
+    }
+
+    // A routed table's renamed column reads its new field first and its former one after, so a desktop not yet updated still lands its id.
+    [Fact]
+    public void ARenamedRoutedColumnReadsItsFormerFieldToo()
+        => Assert.Contains(
+            "TranscriptId = coalesce(tostring(Record[\"TranscriptId\"]), tostring(Record[\"TurnId\"]))",
+            DataExplorerTables.RoutingFunctionCommand(EveTables.TurnConfigurations) ?? string.Empty);
+
     // An ordered drop runs only while the column stands, and brings the routing function level with the table at once, so the script's update
     // policy is set against a table that matches it.
     [Theory]

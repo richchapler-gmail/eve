@@ -64,7 +64,8 @@ public static class DataExplorerSchemaScript
         ("LearnState", "TurnId", "TranscriptId"),
         ("Learnings", "TurnId", "TranscriptId"),
         ("HeuristicScores", "TurnId", "TranscriptId"),
-        ("TrialSteps", "TurnId", "TranscriptId")
+        ("TrialSteps", "TurnId", "TranscriptId"),
+        ("TurnConfigurations", "TurnId", "TranscriptId")
     ];
 
     // A column a person has ordered dropped, with what it held, run before the script, since the script's update policy is checked against the
@@ -102,6 +103,19 @@ public static class DataExplorerSchemaScript
             throw new InvalidOperationException($"{rename.Table} holds both {rename.From} and {rename.To}, so neither is renamed; join them by hand first.");
         return hasFrom ? $".rename column {rename.Table}.{rename.From} to {rename.To}" : null;
     }
+
+    // A rename's commands: the rename, then the table's routing function declared again at once, since the old one still writes the old name
+    // and every Event Hub row routed before the schema script runs would otherwise be refused.
+    public static IReadOnlyList<string> RenameCommands((string Table, string From, string To) rename, IReadOnlyCollection<string>? liveColumns, string? routingFunction)
+    {
+        if (RenameCommand(rename, liveColumns) is not { } command)
+            return [];
+        return routingFunction is null ? new[] { command } : new[] { command, routingFunction };
+    }
+
+    // The former name of each renamed column of a table, by its new name, so a sender not yet moved still lands its field.
+    public static IReadOnlyDictionary<string, string> FormerNames(string table)
+        => ColumnRenames.Where(rename => rename.Table == table).ToDictionary(rename => rename.To, rename => rename.From, StringComparer.Ordinal);
 
     // The column names of a schema as `.show table T cslschema` gives it, "Name:type, Name:type".
     public static IReadOnlyList<string> ColumnNames(string cslSchema)

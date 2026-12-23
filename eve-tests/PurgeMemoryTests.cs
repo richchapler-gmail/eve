@@ -247,7 +247,7 @@ public sealed class PurgeMemoryTests
         Assert.Equal(
             [
                 ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.TranscriptId) in (\"turn-1\", \"turn-2\") or tostring(Record.TurnId) in (\"turn-1\", \"turn-2\")",
-                ".delete table TurnConfigurations records <| TurnConfigurations | where TurnId in (\"turn-1\", \"turn-2\")",
+                ".delete table TurnConfigurations records <| TurnConfigurations | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table Chunks records <| Chunks | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table SilverChunks records <| SilverChunks | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table SilverQuarantine records <| SilverQuarantine | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",

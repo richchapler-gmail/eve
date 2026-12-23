@@ -303,13 +303,13 @@ public static class DataExplorerTables
     private static IReadOnlyList<string> Split(string schema) => schema.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     // Typed out of the whole record by the target table's declared columns, so the projection cannot drift from the schema.
-    public static string ProjectionFromRecord(IEnumerable<string> declaredColumns)
+    // A renamed column reads its new name first and its former name after, so a sender not yet updated still lands its field.
+    public static string ProjectionFromRecord(IEnumerable<string> declaredColumns, IReadOnlyDictionary<string, string>? formerNames = null)
         => string.Join(", ", declaredColumns.Select(column =>
         {
             string[] parts = column.Split(':', StringSplitOptions.TrimEntries);
             string name = parts[0];
-            string field = $"Record[\"{name}\"]";
-            string value = parts[1].ToLowerInvariant() switch
+            string Typed(string field) => parts[1].ToLowerInvariant() switch
             {
                 "string" => $"tostring({field})",
                 "datetime" => $"todatetime({field})",
@@ -320,6 +320,9 @@ public static class DataExplorerTables
                 "dynamic" => field,
                 string other => throw new InvalidOperationException($"No conversion is declared for the column type {other} of {name}.")
             };
+            string value = Typed($"Record[\"{name}\"]");
+            if (formerNames is not null && formerNames.TryGetValue(name, out string? former))
+                value = $"coalesce({value}, {Typed($"Record[\"{former}\"]")})";
             return $"{name} = {value}";
         }));
 
@@ -345,7 +348,7 @@ public static class DataExplorerTables
             + "}";
 
     private static string RoutedBody(string table, string kind)
-        => $"{{\n{RecordsTable}\n| where tostring(Record[\"{SendEvent.RecordKindField}\"]) == \"{kind}\"\n| project {ProjectionFromRecord(GraphSchemaScript.DeclaredTableColumns(table))}\n}}";
+        => $"{{\n{RecordsTable}\n| where tostring(Record[\"{SendEvent.RecordKindField}\"]) == \"{kind}\"\n| project {ProjectionFromRecord(GraphSchemaScript.DeclaredTableColumns(table), DataExplorerSchemaScript.FormerNames(table))}\n}}";
 
     // Fuzzy, with an empty leg, so the view reads with any of the four loaded, or none, rather than failing.
     public static string LexiconBody()
