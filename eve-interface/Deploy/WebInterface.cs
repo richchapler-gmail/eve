@@ -61,7 +61,7 @@ public static class WebInterface
     public static string GraphPageJson()
         => System.Text.Json.JsonSerializer.Serialize(GraphPage()).Replace("</", "<\\/", StringComparison.Ordinal).Replace("@", "\\u0040", StringComparison.Ordinal);
 
-    // The repository whose diagram the Diagram page draws, as GitHub's deploy names it; empty when deployed from elsewhere, and the page says so.
+    // The repository whose diagram the Diagrams page draws, as GitHub's deploy names it; empty when deployed from elsewhere, and the page says so.
     // eve-documentation/DECISIONS.md#decision-the-diagram-is-read-from-github-not-packaged
     public static string DiagramUrl(string repository)
         => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/eve-documentation/eveDiagram.drawio";
@@ -655,9 +655,11 @@ public static class WebInterface
   }
   /* What is pressed takes Selected and white ink, a queue item and its subject's heading as a question set is. */
   .qs-row.set.chosen, .subject-head.chosen, .pill-full.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; color: #fff; }
-  /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold. */
-  #diagramView { min-width: 0; min-height: 0; overflow: auto; background: #fff; }
+  /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold; it sits on Surface, not a white sheet. */
+  #diagramView { min-width: 0; min-height: 0; overflow: auto; background: var(--surface); }
   #diagramView .mxgraph { width: 100%; max-width: 100%; }
+  /* In Dark the drawing's light boxes and black ink are turned dark and light, keeping each role's hue, since the file is drawn for a white page. */
+  :root:not([data-colours="light"]) #diagramView .mxgraph svg { filter: invert(1) hue-rotate(180deg); }
   /* Every box, panel, widget, card, button and field is outlined by the one --outline, as every pill is, so they read alike on every page. */
   .panel, .card, .toolbar, .release, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: var(--outline); }
 </style>
@@ -1450,7 +1452,7 @@ const PAGES = [
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
-  { group: "Manage", name: "Diagram", id: "diagram", load: loadDiagram },
+  { group: "Manage", name: "Diagrams", id: "diagram", load: loadDiagram },
   { group: "Manage", name: "Interface", id: "interface", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },
   { group: "Manage", name: "Documentation", id: "documentation", load: loadRules },
   { group: "Evaluate", name: "Evaluations", id: "evaluations", load: loadEvaluations },
