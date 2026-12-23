@@ -7,6 +7,11 @@ Every round of work on eve, newest first. Each entry says what the round was and
 q-fa594e7f05, now that a memory's score adds up over the Prompt Chunks (q-eab67f6941, #508 and #511). On the web Transcripts page, a prompt of several Prompt Chunks shows under Packed each Prompt Chunk on its own line, the memories packed for it under it, and beside each memory its score for every chunk, the chunk it was packed for in bold, then their sum in the last column. The numbers are read from each memory's Equation line in the Packed Prompt's Not Sent half (Σ Sᵢ = 0.62 + 0.41 + 0.1 = 1.13), so nothing new is recorded; a memory with no Σ line shows its own score as its sum, and a prompt of one chunk shows no table. New: PromptChunkSums (eve-interface/Data), PackedMemories.PromptChunkLines, and get_transcript_turn's packed.promptChunks. The desktop's turn box is unchanged. Deploy All publishes the function app and the web page. Not compiled here (no .NET); GitHub's build and test is the first compile. Tests: one case added, Each_Prompt_Chunk_shows_its_memories_scores_and_sums.
 Substrate: Azure, Data Explorer unchanged; code 92 lines more, one file added; tests one case more.
 
+### 2026-12-22 · Build 1.2026.1222.1948 · Last Updated reads as the build number does
+
+Last Updated, at the foot of the web page's side bar, was already Extra Small but in full white, so it read larger than the build number at the head, the same size in the quiet ink. It takes the quiet ink too. Deploy All publishes the web page only. Tests unchanged.
+Substrate: Azure, Data Explorer unchanged; code one word; tests unchanged.
+
 ### 2026-12-22 · Build 1.2026.1222.1940 · eve's mark is the bolt hand, writing
 
 The mark at the foot of the web page's side bar is a new drawing the owner had made from his own mechanical hand: bolt fingers, hex nut knuckles and a gear at the wrist, holding a pen as a person writes. The ground around it is cut away, the metal kept white and the ink set in the page's navy with a thin white rim, so one picture reads on Dark and Light and Light's inversion of it goes. The arm fades out at the page's edge. The browser tab keeps the script e, since at 16 and 32 pixels the hand turns to grey. The device's own icons are unchanged. Deploy All publishes the web page only. Tests unchanged.

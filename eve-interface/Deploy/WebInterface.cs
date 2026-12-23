@@ -655,7 +655,7 @@ public static class WebInterface
   .updated { display: none; }
   /* eve's goal under her mark, as the owner set it; a goal to argue over time, so it is one line of the page and nothing reads it. */
   #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-small); }
-  #nav #navUpdated { font-size: var(--font-caption); color: var(--ink-strong); text-align: center; margin-bottom: var(--gap-medium); min-height: 13px; }
+  #nav #navUpdated { font-size: var(--font-caption); color: var(--ink-quiet); text-align: center; margin-bottom: var(--gap-medium); min-height: 13px; }
   /* A box on Surface takes Surface's ink, even inside a blue box whose words are white, so its words follow Dark or Light. */
   .release, .test-box, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
   .subject-head, .white-box, .add-box, .set-detail .qs-row, .answer-card .bubble {
