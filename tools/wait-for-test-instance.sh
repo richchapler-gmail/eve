@@ -18,10 +18,10 @@ elapsed() { local seconds=$(( $(date +%s) - started )); printf '%d:%02d' $(( sec
 
 while true; do
   # Every unfinished run of this workflow on a branch, created before this one and within three hours of it; a tie on the second goes to the lower run id.
-  ahead=$(for status in queued in_progress waiting pending requested; do
-      gh api "repos/$repository/actions/workflows/deploy-eve.yml/runs?status=$status&per_page=100" \
-        --jq ".workflow_runs[] | select(.head_branch != \"main\" and .id != $own_run and .created_at > \"$oldest_counted\") | select(.created_at < \"$own_created\" or (.created_at == \"$own_created\" and .id < $own_run)) | \"\(.id) \(.head_branch)\""
-    done | sort -u)
+  # Asked in one question, since a run moving from pending to in progress between a question for each was in neither answer.
+  ahead=$(gh api "repos/$repository/actions/workflows/deploy-eve.yml/runs?per_page=100" \
+    --jq ".workflow_runs[] | select(.status != \"completed\" and .head_branch != \"main\" and .id != $own_run and .created_at > \"$oldest_counted\") | select(.created_at < \"$own_created\" or (.created_at == \"$own_created\" and .id < $own_run)) | \"\(.id) \(.head_branch)\"" | sort -u) \
+    || ahead="0 unread" # a question GitHub did not answer is asked again, never read as nobody ahead
 
   if [ -z "$ahead" ]; then
     echo "Test instance: free, elapsed $(elapsed)"
