@@ -63,7 +63,7 @@ public sealed class PurgeMemory
         if (_groups.Contains(maas.Purge.PurgeRecordedData.Scheduled))
         {
             if (_readIds is null)
-                return new PurgeOutcome(sent, ["the function app was built without a way to read rows, so the scheduled runs' turns cannot be found"]);
+                return new PurgeOutcome(sent, ["the function app was built without a way to read rows, so the scheduled runs' transcripts cannot be found"]);
             return new PurgeOutcome(sent, await maas.Purge.PurgeRecordedData.RunScheduledAsync(Execute, _readIds, cancellationToken).ConfigureAwait(false));
         }
 
@@ -71,7 +71,7 @@ public sealed class PurgeMemory
             return new PurgeOutcome(sent, await maas.Purge.PurgeRecordedData.RunAsync(Execute, _groups, cancellationToken).ConfigureAwait(false));
 
         if (_readIds is null)
-            return new PurgeOutcome(sent, ["the function app was built without a way to read turns, so one user's rows cannot be found"]);
+            return new PurgeOutcome(sent, ["the function app was built without a way to read transcripts, so one user's rows cannot be found"]);
 
         return new PurgeOutcome(sent, await maas.Purge.PurgeRecordedData.RunForUserAsync(Execute, _readIds, _groups, whose, cancellationToken).ConfigureAwait(false));
     }

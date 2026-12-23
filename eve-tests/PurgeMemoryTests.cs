@@ -331,7 +331,7 @@ public sealed class PurgeMemoryTests
         => Assert.Equal("Transcripts | where (UserId == \"o'brien\" or (isempty(UserId) and tostring(Payload.UserId) == \"o'brien\")) | summarize by Id = TranscriptId",
             maas.Purge.PurgeRecordedData.UserTurnsQuery("o'brien"));
 
-    // A function app built without a way to read turns says so rather than purging everyone instead.
+    // A function app built without a way to read transcripts says so rather than purging everyone instead.
     [Fact]
     public async Task WithoutAWayToReadTurnsAUsersPurgeSendsNothing()
     {
@@ -339,7 +339,7 @@ public sealed class PurgeMemoryTests
         var outcome = await new PurgeMemory((command, _) => { sent.Add(command); return Task.CompletedTask; }).PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
         Assert.Empty(sent);
-        Assert.Equal("the function app was built without a way to read turns, so one user's rows cannot be found", Assert.Single(outcome.Failures));
+        Assert.Equal("the function app was built without a way to read transcripts, so one user's rows cannot be found", Assert.Single(outcome.Failures));
     }
 
     // The shared functions read whose rows from the body; a field that is not a non-empty string is not there.

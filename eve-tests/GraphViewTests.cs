@@ -321,11 +321,11 @@ public sealed class GraphViewTests
 
         Assert.Equal("dog", detail.Title);
         Assert.Contains(detail.Rows, row => row.Label == "Speaker" && row.Text == "Eve");
-        Assert.Contains(detail.Rows, row => row.Label == "Turns" && row.Text == "2");
+        Assert.Contains(detail.Rows, row => row.Label == "Transcripts" && row.Text == "2");
         Assert.Contains(detail.Rows, row => row.Label == "Occurrences" && row.Text == "3");
         Assert.Contains(detail.Rows, row => row.Label == "First seen" && row.Text == "2026-10-11 19:00:00 CDT");
         Assert.Contains(detail.Rows, row => row.Label == "Last seen" && row.Text == "2026-10-11 22:00:00 CDT");
-        Assert.Contains(detail.Rows, row => row.Label == "TurnId" && row.Text == "turn-1");
+        Assert.Contains(detail.Rows, row => row.Label == "TranscriptId" && row.Text == "turn-1");
         Assert.Contains(detail.Rows, row => row.Label == "Prompt" && row.Text == "dog listened");
     }
 
@@ -453,7 +453,7 @@ public sealed class GraphViewTests
         Assert.Contains(detail.Rows, row => row.Label == "likes" && row.Text == "2");
         Assert.Contains(detail.Rows, row => row.Label == "knows" && row.Text == "1");
         Assert.Contains(detail.Rows, row => row.Label == "Authors" && row.Text == "User, Eve");
-        Assert.Equal(["turn-new", "turn-old"], detail.Rows.Where(row => row.Label == "TurnId").Select(row => row.Text));
+        Assert.Equal(["turn-new", "turn-old"], detail.Rows.Where(row => row.Label == "TranscriptId").Select(row => row.Text));
         Assert.Contains(detail.Rows, row => row.Label == "Prompt" && row.Text == "new prompt");
 
         var node = new GraphNodeSummary("dog", 2, 3, DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch, "Both");

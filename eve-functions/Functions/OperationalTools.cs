@@ -45,7 +45,7 @@ public sealed class OperationalTools
     public async Task<JsonNode?> GetTranscriptTurnAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
-            return new JsonObject { ["message"] = "No person was named, so no turns are read." };
+            return new JsonObject { ["message"] = "No person was named, so no transcripts are read." };
         int page = OperationalAnswer.Page(body);
         string raw = await _text(TranscriptPageQuery.Build(EveTables.Transcripts, page, 1, OperationalAnswer.Search(body), null, [userId]), cancellationToken).ConfigureAwait(false);
         var exchanges = TranscriptStore.ParseExchanges(raw);
@@ -230,7 +230,7 @@ public sealed class OperationalTools
     public async Task<JsonNode?> CompareChunkingModelsAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
-            return new JsonObject { ["message"] = "No person was named, so no turns are read." };
+            return new JsonObject { ["message"] = "No person was named, so no transcripts are read." };
         int asked = ChunkingComparison.TurnsAsked(body[ChunkingComparison.TurnsField] is JsonValue count && count.TryGetValue(out int number) ? number : null);
         var ids = OperationalAnswer.Strings(body, ChunkingComparison.TranscriptIdsField);
         var rows = _query(ChunkingComparison.TurnsQuery(userId, asked, ids), cancellationToken);
@@ -241,7 +241,7 @@ public sealed class OperationalTools
             .OrderBy(turn => turn.Said)
             .ToList();
         if (turns.Count == 0)
-            return new JsonObject { ["message"] = "No turn of the person asking was found, so nothing was chunked." };
+            return new JsonObject { ["message"] = "No transcript of the person asking was found, so nothing was chunked." };
         var rates = CostRateTable.FromRateRows(await ratesRead.ConfigureAwait(false));
         string person = turns.Select(turn => turn.Person.Trim()).LastOrDefault(name => name.Length > 0) ?? string.Empty;
 
@@ -322,7 +322,7 @@ public sealed class OperationalTools
     {
         string? userId = body[NameAskingUser.UserIdField] is JsonValue user && user.TryGetValue(out string? id) && !string.IsNullOrWhiteSpace(id) ? id : null;
         if (userId is null)
-            return new JsonObject { ["message"] = "No person was named, so no turns are read." };
+            return new JsonObject { ["message"] = "No person was named, so no transcripts are read." };
         return OperationalAnswer.Rows(await _query(OperationalAnswer.TranscriptsQuery(userId, body), cancellationToken).ConfigureAwait(false),
             OperationalAnswer.Page(body), OperationalAnswer.TranscriptColumns, ["Timestamp"]);
     }
