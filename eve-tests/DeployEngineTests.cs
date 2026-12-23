@@ -1185,6 +1185,31 @@ public sealed class DeployNamingAndCascadeTests
         Assert.Equal("ValidationError: Tool name is taken", failed.Message);
     }
 
+    // Logs keep 200 characters of a link and ARM's DeploymentFailed text alone is longer, so the failed operation leads and survives the cut.
+    [Fact]
+    public void AFailedDeploymentsOperationSurvivesTheCutInLogs()
+    {
+        const string reply = """
+            {"properties":{"provisioningState":"Failed","correlationId":"c0ffee00-0000-4000-8000-000000000001",
+              "error":{"code":"DeploymentFailed","target":"/subscriptions/s/resourceGroups/evetestrg/providers/Microsoft.Resources/deployments/evetest-evedec-evetestschema",
+                "message":"At least one resource deployment operation failed. Please list deployment operations for details. Please see https://aka.ms/arm-deployment-operations for usage details.",
+                "details":[{"code":"BadRequest","message":"See the operations."}]}}}
+            """;
+        const string operation = "Microsoft.Kusto/clusters/databases/scripts evedec/evetestdedb/schema: BadRequest: Column is in use";
+
+        string logged = maas.Diagnostics.FailureChain.Describe(
+            new InvalidOperationException(ArmTemplateDeployment.FailureMessage("evetest-evedec-evetestschema", reply, operation)));
+
+        Assert.Contains(operation, logged, StringComparison.Ordinal);
+        Assert.DoesNotContain("list deployment operations", logged, StringComparison.Ordinal);
+    }
+
+    // With no operations to read, ARM's own error is all there is, so it is kept whole.
+    [Fact]
+    public void AFailedDeploymentWithNoOperationsKeepsArmsOwnError()
+        => Assert.Equal("The ARM deployment d ended Canceled: {\"code\":\"Canceled\"}",
+            ArmTemplateDeployment.FailureMessage("d", "{\"properties\":{\"provisioningState\":\"Canceled\",\"error\":{\"code\":\"Canceled\"}}}", string.Empty));
+
     // A test instance names and finds the three hourly-billed parents by prod's prefix and group, and everything of its own by its own, so it
     // costs nothing idle; prod, sharing nothing, names both from its own prefix exactly as before.
     [Fact]
