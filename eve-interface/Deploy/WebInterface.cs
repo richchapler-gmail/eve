@@ -319,7 +319,7 @@ public static class WebInterface
   .turn .lanes .label { height: 16px; padding-top: 3px; box-sizing: border-box; margin-top: 0; }
   .turn .footer { display: flex; flex-wrap: wrap; gap: var(--gap-small); margin: var(--gap-small) 0 0 120px; }
   .turn .when { position: absolute; right: -5px; bottom: -5px; background: var(--field); border-radius: var(--corner-radius); }
-  .turn .when span { display: inline-block; font-size: var(--font-label); padding: 0 var(--gap-small) 1px; border-radius: var(--corner-radius); color: var(--panel-quiet); border: 1px solid var(--panel-line); }
+  .turn .when span { display: inline-block; font-size: var(--font-label); padding: 0 var(--gap-small) 1px; border-radius: var(--corner-radius); color: var(--panel-quiet); border: var(--outline); }
   .graph-page { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: var(--gap-medium); background: #0b1622; border-radius: var(--corner-radius); padding: var(--gap-medium); }
   .graph-page.collapsed { grid-template-columns: minmax(0, 1fr) 40px; }
   .graph-stage { position: relative; min-height: 0; }
