@@ -108,6 +108,24 @@ public sealed record DataExplorerCalls(
         };
     }
 
+    // The linked stores' reads (Analyze, transcript recall, Costs and Rates) on this one client, a transient status sent again by KustoRetry's rule.
+    // Only reads come here; a write keeps its single send: eve-documentation/DECISIONS.md#decision-the-function-app-reads-data-explorer-through-one-client
+    public static KustoQuery StoreQuery(NonRetryingKustoClient kusto)
+    {
+        // A whole month of Costs is the longest of these reads, and each waited this long on the desktop's client.
+        var storeTimeout = TimeSpan.FromSeconds(100);
+        ArgumentNullException.ThrowIfNull(kusto);
+        return async (csl, token) =>
+        {
+            var reply = await KustoRetry.SendAsync(
+                attempt => kusto.QueryV2Async(csl, storeTimeout, attempt),
+                static answer => (System.Net.HttpStatusCode)answer.Status,
+                KustoRetryPolicy.Runtime,
+                cancellationToken: token).ConfigureAwait(false);
+            return new KustoAnswer(reply.Status, ((System.Net.HttpStatusCode)reply.Status).ToString(), reply.Text);
+        };
+    }
+
     // A status a later ask may not get is its own refusal, so triage_errors can wait it out rather than have the function app restarted.
     private static InvalidOperationException Refusal(string message, int status)
         => KustoRetry.IsTransient((System.Net.HttpStatusCode)status) ? new DataExplorerUnavailableException(message) : new InvalidOperationException(message);

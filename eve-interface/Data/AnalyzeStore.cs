@@ -2,15 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
-using System.Net;
-using System.Net.Http;
-using System.Net.Http.Headers;
-using System.Text;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-using maas.Azure;
 using maas.Diagnostics;
 
 namespace maas.Data;
@@ -19,18 +13,18 @@ namespace maas.Data;
 // It is read-only and costs nothing: no model is called, here or in Data Explorer.
 public sealed class AnalyzeStore
 {
-    private static readonly HttpClient _httpClient = new();
-
-    private readonly Uri _queryEndpoint;
     private readonly string _databaseName;
-    private readonly TokenCredential _credential;
+    private readonly KustoQuery _query;
 
     public AnalyzeStore(string queryUri, string databaseName, TokenCredential credential)
+        : this(databaseName, KustoRequest.Query(queryUri, databaseName, credential))
     {
-        var baseUri = new Uri(queryUri.TrimEnd('/') + "/");
-        _queryEndpoint = new Uri(baseUri, "v2/rest/query");
+    }
+
+    public AnalyzeStore(string databaseName, KustoQuery query)
+    {
         _databaseName = databaseName;
-        _credential = CachingTokenCredential.Wrap(credential);
+        _query = query ?? throw new ArgumentNullException(nameof(query));
     }
 
     public string DatabaseName => _databaseName;
@@ -166,7 +160,7 @@ public sealed class AnalyzeStore
 
         var timer = Stopwatch.StartNew();
 
-        // One more try, only for the transport: KustoRetry already retries transient statuses, and a refusal
+        // One more try, only for the transport: the query already retries transient statuses, and a refusal
         // is a fact about the query that a second call would only repeat.
         for (int attempt = 1; ; attempt++)
         {
@@ -198,7 +192,7 @@ public sealed class AnalyzeStore
     }
 
     // Two: the one the row was asked for and the one the transport is given to make good on. More than
-    // that belongs in KustoRetry, which is where the service's own transient statuses are already waited on.
+    // that belongs in the query's retry, which is where the service's own transient statuses are already waited on.
     private const int RowAttempts = 2;
 
     // A second try is reported even when it worked, because it is evidence about the transport.
@@ -207,36 +201,13 @@ public sealed class AnalyzeStore
 
     private async Task<IReadOnlyList<KustoRow>> ReadAsync(string csl, CancellationToken cancellationToken)
     {
-        string requestJson = JsonSerializer.Serialize(new { db = _databaseName, csl });
+        var answer = await _query(csl, cancellationToken).ConfigureAwait(false);
 
-        var token = await _credential.GetTokenAsync(
-            new TokenRequestContext([DataExplorerScopes.Kusto]),
-            cancellationToken).ConfigureAwait(false);
-
-        using var response = await KustoRetry.SendAsync(
-            innerToken => _httpClient.SendAsync(CreateRequest(requestJson, token.Token), innerToken),
-            KustoRetryPolicy.Runtime,
-            cancellationToken: cancellationToken).ConfigureAwait(false);
-
-        string responseText = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-
-        if (!response.IsSuccessStatusCode)
+        if (!answer.IsSuccess)
             throw new AnalyzeQueryException(
-                $"Data Explorer answered {(int)response.StatusCode} {response.ReasonPhrase} for an Analyze row. db={_databaseName}; response={Truncate(responseText)}");
+                $"Data Explorer answered {answer.Status} {answer.Reason} for an Analyze row. db={_databaseName}; response={Truncate(answer.Text)}");
 
-        return KustoTable.Read(responseText);
-    }
-
-    private HttpRequestMessage CreateRequest(string requestJson, string token)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, _queryEndpoint)
-        {
-            Content = new StringContent(requestJson, Encoding.UTF8, "application/json"),
-            Version = HttpVersion.Version11,
-            VersionPolicy = HttpVersionPolicy.RequestVersionExact
-        };
-        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        return request;
+        return KustoTable.Read(answer.Text);
     }
 
     private static string Truncate(string value)

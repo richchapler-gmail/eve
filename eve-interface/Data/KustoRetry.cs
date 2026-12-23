@@ -36,25 +36,37 @@ public static class KustoRetry
 
     // Takes a factory rather than a request, because a request cannot be sent twice and callers differ on what is rebuilt per attempt.
     // Returns the last failed response rather than throwing so exhausted retries stay visible; a transport failure is retried too and the last attempt still throws.
-    public static async Task<HttpResponseMessage> SendAsync(
+    public static Task<HttpResponseMessage> SendAsync(
         Func<CancellationToken, Task<HttpResponseMessage>> send,
         KustoRetryPolicy policy,
         Action<int, HttpStatusCode, TimeSpan>? onRetry = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null,
         CancellationToken cancellationToken = default)
+        => SendAsync(send, static response => response.StatusCode, policy, static response => response.Dispose(), onRetry, delay, cancellationToken);
+
+    // The same loop over any answer that carries a status, so the function app's own client retries a read by this rule and no other.
+    public static async Task<TAnswer> SendAsync<TAnswer>(
+        Func<CancellationToken, Task<TAnswer>> send,
+        Func<TAnswer, HttpStatusCode> statusOf,
+        KustoRetryPolicy policy,
+        Action<TAnswer>? discard = null,
+        Action<int, HttpStatusCode, TimeSpan>? onRetry = null,
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(send);
+        ArgumentNullException.ThrowIfNull(statusOf);
         ArgumentNullException.ThrowIfNull(policy);
 
         delay ??= static (wait, token) => Task.Delay(wait, token);
 
         for (int attempt = 1; ; attempt++)
         {
-            HttpResponseMessage response;
+            TAnswer answer;
 
             try
             {
-                response = await send(cancellationToken);
+                answer = await send(cancellationToken);
             }
             catch (HttpRequestException) when (attempt < policy.MaxAttempts)
             {
@@ -64,12 +76,13 @@ public static class KustoRetry
                 continue;
             }
 
-            if (attempt >= policy.MaxAttempts || !IsTransient(response.StatusCode))
-                return response;
+            var status = statusOf(answer);
+            if (attempt >= policy.MaxAttempts || !IsTransient(status))
+                return answer;
 
             var wait = policy.DelayBeforeAttempt(attempt + 1);
-            onRetry?.Invoke(attempt, response.StatusCode, wait);
-            response.Dispose();
+            onRetry?.Invoke(attempt, status, wait);
+            discard?.Invoke(answer);
 
             await delay(wait, cancellationToken);
         }
