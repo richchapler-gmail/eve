@@ -860,7 +860,7 @@ public static class WebInterface
     </section>
     <section id="page-interface" class="page" hidden>
       <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
-      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span class="status" id="interfaceStatus"></span></div>
+      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="cornerSteps"><button class="std small" data-step="-1">Square</button><button class="std small" data-step="0">Soft</button><button class="std small" data-step="1">Round</button></span><span class="cassette" id="outlineSteps"><button class="std small" data-step="-1">Thin</button><button class="std small" data-step="0">Fine</button><button class="std small" data-step="1">Bold</button></span><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
@@ -3365,7 +3365,7 @@ function openInterfaceTab(tab) {
   const today = new Date().toISOString();
   const example = (itemId, title, more) => Object.assign({ itemId: itemId, title: title, description: "An example item, never saved", status: "Open", savedAt: today }, more || {});
   const section = (title, note, inner) => `<div class="panel"><div class="panel-title">${escapeText(title)}: ${escapeText(note)}</div><div class="pill-area">${inner}</div></div>`;
-  $("interfaceStatus").textContent = "Spacing and Colours apply to every page and are kept in this browser";
+  $("interfaceStatus").textContent = "Spacing, Corners, Outline and Colours apply to every page and are kept in this browser";
   if (tab === "colour") {
     const swatch = (role, where) => `<div class="body-line"><span class="colour-swatch" style="background: var(--${role})"></span>${escapeText(role[0].toUpperCase() + role.slice(1))}: ${escapeText(where)}, ${escapeText(getComputedStyle(document.documentElement).getPropertyValue("--" + role).trim())}</div>`;
     $("interfaceView").innerHTML = `<div class="panel"><div class="panel-title">Roles: each thing on a page takes one, so Dark or Light changes them together</div>`
@@ -3431,12 +3431,18 @@ function applyColours(choice) {
   return kept;
 }
 
-// Spacing, the multiple every gap, padding and table row is drawn at: Tight, Normal or Roomy, kept in this browser alone as Zoom is.
-const SPACINGS = { "-1": 0.75, "0": 1, "1": 1.25 };
-function applySpacing(step) {
-  const kept = SPACINGS[String(step)] !== undefined ? String(step) : "0";
-  document.documentElement.style.setProperty("--spacing", String(SPACINGS[kept]));
-  document.querySelectorAll("#spacingSteps button").forEach(button => button.classList.toggle("down", button.dataset.step === kept));
+// Each setting of three steps sets one value on the page's root, so every page follows it, and is kept in this browser alone as Zoom is:
+// Spacing, the multiple every gap, padding and table row is drawn at; Corners, the one radius; Outline, the one line's weight.
+const STEP_SETTINGS = {
+  spacing: { variable: "--spacing", steps: { "-1": "0.75", "0": "1", "1": "1.25" } },
+  corner: { variable: "--corner-radius", steps: { "-1": "0px", "0": "6px", "1": "12px" } },
+  outline: { variable: "--outline-weight", steps: { "-1": ".5px", "0": "1px", "1": "2px" } }
+};
+function applyStepSetting(name, step) {
+  const setting = STEP_SETTINGS[name];
+  const kept = setting.steps[String(step)] !== undefined ? String(step) : "0";
+  document.documentElement.style.setProperty(setting.variable, setting.steps[kept]);
+  document.querySelectorAll(`#${name}Steps button`).forEach(button => button.classList.toggle("down", button.dataset.step === kept));
   return kept;
 }
 
@@ -3997,8 +4003,11 @@ function keepSlider(id, apply) {
   try { apply(localStorage.getItem("eve." + id) || "0"); } catch (error) { apply("0"); }
 }
 keepSlider("magnification", applyMagnification);
-document.querySelectorAll("#spacingSteps button").forEach(button => button.onclick = () => { const step = applySpacing(button.dataset.step); try { localStorage.setItem("eve.spacing", step); } catch (error) { /* the setting lasts the visit */ } });
-try { applySpacing(localStorage.getItem("eve.spacing") || "0"); } catch (error) { applySpacing("0"); }
+// Outline was drawn at .5px before it was a setting, so a browser that never picked one keeps Thin.
+Object.entries({ spacing: "0", corner: "0", outline: "-1" }).forEach(([name, first]) => {
+  document.querySelectorAll(`#${name}Steps button`).forEach(button => button.onclick = () => { const step = applyStepSetting(name, button.dataset.step); try { localStorage.setItem("eve." + name, step); } catch (error) { /* the setting lasts the visit */ } });
+  try { applyStepSetting(name, localStorage.getItem("eve." + name) || first); } catch (error) { applyStepSetting(name, first); }
+});
 document.querySelectorAll("#colourSteps button").forEach(button => button.onclick = () => {
   const kept = applyColours(button.dataset.colours);
   try { localStorage.setItem("eve.colours", kept); } catch (error) { /* the setting lasts the visit */ }
