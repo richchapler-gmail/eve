@@ -64,8 +64,8 @@ public static class PromptPacker
 {
     // v8 packed the recalled turns as one table and chunks as a Chunks block; v9 packs each memory under its place; v10 puts the question last;
     // v11 sets a prompt of several chunks out chunk by chunk, each with its own memories.
-    // v12 packs at most Most Packed under each chunk, where v11 shared the places among them all, and only what stands out for that chunk.
-    public const string Version = "v12";
+    // v12 packs at most Most Packed under each chunk, where v11 shared the places among them all, and only what stands out for that chunk; v13 packs nothing under a chunk that names nothing.
+    public const string Version = "v13";
 }
 
 // TurnConfigurationCapture carries every TurnConfigurations column by name, the retired seats as "": eve-documentation/DECISIONS.md#decision-schema-changes-may-only-append.

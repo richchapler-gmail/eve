@@ -417,7 +417,10 @@ public static class EnrichPrompt
         if (read.PromptChunks.Count > 1)
         {
             var said = maas.Data.RecallList.WordsOfEach(read.PromptChunks, nouns.Concat(chunkCandidates.SelectMany(chunk => chunk.Terms).Select(term => term.Noun)));
-            packed = maas.Data.RecallList.PackSum(said.Select((words, index) => Scored(maas.Data.RecallList.For(chunkCandidates, index, words), nouns.Where(words.Contains))).ToList(),
+            var names = maas.Data.RecallList.NamesSomething(read.PromptChunks, nouns);
+            packed = maas.Data.RecallList.PackSum(said.Select((words, index) => names[index]
+                    ? Scored(maas.Data.RecallList.For(chunkCandidates, index, words), nouns.Where(words.Contains))
+                    : (IReadOnlyList<maas.Data.RecallEntry>)Array.Empty<maas.Data.RecallEntry>()).ToList(),
                 chunkCandidates, read.Threshold, read.Cap);
         }
         else
@@ -1056,7 +1059,10 @@ public static class EnrichPrompt
                 {
                     return ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal), (string?)ExceptionText.Of(exception));
                 }
-                return await QueryChunksAsync(original, vectors[0], ranked.Words, ranked.RarityBar, ranked.EveWeight, user, turnId, kusto, clock, cancellationToken, vectors.Skip(1).ToList()).ConfigureAwait(false);
+                // A Prompt Chunk that names nothing is not searched: its vector is left blank, so the pile scores it 0.
+                var names = maas.Data.RecallList.NamesSomething(ranked.PromptChunks, ranked.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun));
+                var chunkVectors = vectors.Skip(1).Select((vector, index) => index < names.Count && !names[index] ? Array.Empty<double>() : (IReadOnlyList<double>)vector).ToList();
+                return await QueryChunksAsync(original, vectors[0], ranked.Words, ranked.RarityBar, ranked.EveWeight, user, turnId, kusto, clock, cancellationToken, chunkVectors).ConfigureAwait(false);
             }, cancellationToken);
             var (instructions, instructionError) = await instructionsTask.ConfigureAwait(false);
 

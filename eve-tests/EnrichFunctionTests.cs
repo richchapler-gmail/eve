@@ -1202,9 +1202,9 @@ public sealed class EnrichFunctionTests
 
         var (_, _, chunks, _, notPacked) = EnrichPrompt.PackList(read, pile, new Dictionary<string, double>(StringComparer.Ordinal));
 
-        Assert.Equal(new[] { ("both", 1, 1.75), ("l1", 2, 1.2) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
-        Assert.Equal("Σ Sᵢ = 0.1 + 1 + 0.1 = 1.2", chunks[1].Equation); // the lease chunk's own best, packed though its sum is lower; its Word Score counts the lease chunk's own word alone, not dogs
-        Assert.Equal(new[] { "Everything is somewhat fine.", "Something was signed.", "Moose is a dog." }, notPacked.Select(memory => memory!["text"]!.ToString()));
+        Assert.Equal(new[] { ("both", 1, 1.65), ("l1", 2, 1.1) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
+        Assert.Equal("Σ Sᵢ = 0.1 + 1 + 0 = 1.1", chunks[1].Equation); // the lease chunk's own best, packed though its sum is lower; its Word Score counts the lease chunk's own word alone, not dogs, and chunk 3 names nothing so adds 0
+        Assert.Equal(new[] { "Everything is somewhat fine.", "Moose is a dog.", "Blu is a dog." }, notPacked.Select(memory => memory!["text"]!.ToString()));
 
         string packed = EnrichPrompt.PackPrompt("the whole prompt", null, chunks: chunks, promptChunks: promptChunks);
         Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n"
@@ -1212,6 +1212,18 @@ public sealed class EnrichFunctionTests
         Assert.Equal(new[] { "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 2: is the lease signed yet" },
             maas.Data.PackedMemories.Read(packed).Select(memory => memory.PromptChunk));
         Assert.Equal("the whole prompt", maas.Data.PackedMemories.Lead(packed));
+    }
+
+    // A Prompt Chunk that says none of the prompt's nouns or places brings back nothing, unless no chunk names anything, when all recall as before.
+    [Theory]
+    [InlineData("Uh, anyway, it doesn't matter|How are the dogs doing?", "dogs", "false|true", "a filler chunk beside one that names something")]
+    [InlineData("How are they doing?|Tell me more.", "", "true|true", "no chunk names anything, so all recall")]
+    [InlineData("The DOGS are fine|and the lease?", "dogs|lease", "true|true", "every chunk names its own noun, case aside")]
+    [InlineData("the hotdogs are cold|ok then", "dogs", "true|true", "a noun inside a longer word is not said, so no chunk names anything")]
+    public void A_prompt_chunk_that_names_nothing_recalls_nothing(string chunks, string nouns, string expected, string equivalenceClass)
+    {
+        var names = maas.Data.RecallList.NamesSomething(chunks.Split('|'), nouns.Length == 0 ? Array.Empty<string>() : nouns.Split('|'));
+        Assert.True(string.Join("|", names.Select(name => name ? "true" : "false")) == expected, equivalenceClass);
     }
 
     // At most cap memories are packed under one Prompt Chunk however many match it, and past its own best a memory must stand two standard deviations
