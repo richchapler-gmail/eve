@@ -291,7 +291,7 @@ public sealed class OperationalTools
         }).ToArray();
         return new JsonObject
         {
-            ["message"] = $"Compared {turns.Count} turns on {ChunkingComparison.Variants.Count} models; nothing was written to Chunks",
+            ["message"] = $"Compared {turns.Count} transcripts on {ChunkingComparison.Variants.Count} models; nothing was written to Chunks",
             ["models"] = new JsonArray(totals),
             ["turns"] = new JsonArray(outcomes.Select(outcome => (JsonNode)new JsonObject
             {

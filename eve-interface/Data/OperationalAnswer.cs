@@ -53,26 +53,26 @@ public static class OperationalAnswer
 
     public static readonly IReadOnlyList<string> CacheColumns = ["Text", "Created", "Dimensions", "Start"];
 
-    // The graph's nodes, most named first, each with how many turns name it and when last; searched before it is paged.
+    // The graph's nodes, most named first, each with how many transcripts name it and when last; searched before it is paged.
     public static string NodesQuery(JsonObject body)
     {
         string search = Search(body);
         string filter = search.Length == 0 ? string.Empty : $" | where NodeId contains {KustoText.Quote(search)}";
         int skip = Page(body) * Paging.RowsPerPage;
-        return $"{EveTables.Nodes}{filter} | summarize Turns = dcount(TranscriptId), Last = max(Created) by NodeId | order by Turns desc, NodeId asc "
+        return $"{EveTables.Nodes}{filter} | summarize Transcripts = dcount(TranscriptId), Last = max(Created) by NodeId | order by Transcripts desc, NodeId asc "
             + $"| serialize Row = row_number() | where Row > {skip.ToString(CultureInfo.InvariantCulture)} | take {(Paging.RowsPerPage + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
-    public static readonly IReadOnlyList<string> NodeColumns = ["NodeId", "Turns", "Last"];
+    public static readonly IReadOnlyList<string> NodeColumns = ["NodeId", "Transcripts", "Last"];
 
-    // What one node links to and is linked from, each link once with how many turns say it.
+    // What one node links to and is linked from, each link once with how many transcripts say it.
     public static string? EdgesQuery(JsonObject body)
     {
         string? node = body["node"] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
         return node is null ? null
             : $"{EveTables.Edges} | where SourceId == {KustoText.Quote(node)} or TargetId == {KustoText.Quote(node)} "
-              + "| summarize Turns = dcount(TranscriptId) by SourceId, Type, TargetId | order by Turns desc | take 200";
+              + "| summarize Transcripts = dcount(TranscriptId) by SourceId, Type, TargetId | order by Transcripts desc | take 200";
     }
 
-    public static readonly IReadOnlyList<string> EdgeColumns = ["SourceId", "Type", "TargetId", "Turns"];
+    public static readonly IReadOnlyList<string> EdgeColumns = ["SourceId", "Type", "TargetId", "Transcripts"];
 }

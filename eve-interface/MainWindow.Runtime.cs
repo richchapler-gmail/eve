@@ -464,14 +464,14 @@ public sealed partial class MainWindow
         {
             _log.Error(
                 "Enrichment is not configured: no callHandlerHost or callHandlerName was recorded or found live, " +
-                "so the function app's Enrich route is unknown. Deploy the Call Handler step. Turns will record no interpretation.");
+                "so the function app's Enrich route is unknown. Deploy the Call Handler step. Transcripts will record no interpretation.");
             return;
         }
 
         // An explicit off switch: with no fallback behind it, the turn enriches nothing, which makes no enrichment reachable deliberately for diagnosis.
         if (string.Equals(invokeUri, "off", StringComparison.OrdinalIgnoreCase))
         {
-            _log.Info("Enrichment is switched off; turns will record no interpretation.");
+            _log.Info("Enrichment is switched off; transcripts will record no interpretation.");
             return;
         }
 
@@ -479,7 +479,7 @@ public sealed partial class MainWindow
 
         if (tokenProvider is null)
         {
-            _log.Error("Enrichment needs you signed in and the application registration recorded; turns will record no interpretation. Sign in, and deploy the Azure Application Registration step.");
+            _log.Error("Enrichment needs you signed in and the application registration recorded; transcripts will record no interpretation. Sign in, and deploy the Azure Application Registration step.");
             return;
         }
 
@@ -568,7 +568,7 @@ public sealed partial class MainWindow
         {
             _log.Error(
                 "Transcribe is not configured: no callHandlerHost or callHandlerName was recorded or found live, " +
-                "so the function app's Transcribe route is unknown. Deploy the Call Handler step. Turns will not be recorded.");
+                "so the function app's Transcribe route is unknown. Deploy the Call Handler step. Transcripts will not be recorded.");
             return;
         }
 
@@ -576,7 +576,7 @@ public sealed partial class MainWindow
 
         if (tokenProvider is null)
         {
-            _log.Error("Transcribe needs you signed in and the application registration recorded; turns will not be recorded. Sign in, and deploy the Azure Application Registration step.");
+            _log.Error("Transcribe needs you signed in and the application registration recorded; transcripts will not be recorded. Sign in, and deploy the Azure Application Registration step.");
             return;
         }
 

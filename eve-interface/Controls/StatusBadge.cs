@@ -92,7 +92,7 @@ public sealed class StatusBadge : Control
 
             // Who, not what. Violet on purpose, because it is none of the verdict hues and reading it as a state is the mistake it prevents.
             [BadgeState.Entered] = Deploy("\uE823", "ENTERED", 0x3E6A93, 0x8DB6E0,
-                "When this turn was said; the badge's text is the time.", "Segoe MDL2 Assets"),
+                "When this transcript was said; the badge's text is the time.", "Segoe MDL2 Assets"),
 
             [BadgeState.Manual] = Deploy("\uE77B", "MANUAL", 0x6D4AAE, 0xB79CEB,
                 "A person performs this step's work, because Azure exposes no way to automate it. This is not a state and not a failure: the row's own badge beside it says whether the resource has been confirmed, and a manual step reaches CONFIRMED by exactly the same live read as every other step. A run whose only outstanding work is manual is complete.",
@@ -108,18 +108,18 @@ public sealed class StatusBadge : Control
                 "Segoe MDL2 Assets"),
 
             [BadgeState.EnrichWaiting] = Deploy("\u25CB", "WAITING", 0x6B7885, 0x9AA9B8,
-                "Enrich has not been called for this turn yet; the step runs when it is."),
+                "Enrich has not been called for this transcript yet; the step runs when it is."),
 
             [BadgeState.EnrichRunning] = Deploy("\u25B6", "RUNNING", 0x0A6E8A, 0x5FD7FF,
-                "Enrich is running this step for this turn; enrich_prompt_stream says each second how long it has run.",
+                "Enrich is running this step for this transcript; enrich_prompt_stream says each second how long it has run.",
                 theme: StateTheme.Running),
 
             [BadgeState.EnrichDone] = Deploy("\u2713", "DONE", 0x116B5C, 0x6FDCC4,
-                "This step ran for this turn; the row says what it found, and pressing it shows the whole of it.",
+                "This step ran for this transcript; the row says what it found, and pressing it shows the whole of it.",
                 theme: StateTheme.Done),
 
             [BadgeState.EnrichFailed] = Deploy("\u2715", "FAILED", 0xB3261E, 0xFF8A8A,
-                "Enrich did not answer for this turn, so the prompt was sent as typed; the bubble says at which step and why.")
+                "Enrich did not answer for this transcript, so the prompt was sent as typed; the bubble says at which step and why.")
         };
 
     public StatusBadge()

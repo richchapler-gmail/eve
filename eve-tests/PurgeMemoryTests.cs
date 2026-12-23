@@ -420,24 +420,24 @@ public sealed class PurgeMemoryTests
         Assert.All(sent, command => Assert.StartsWith(".delete ", command));
     }
 
-    // The Purge page lists each user by name with their turn count, and by id when the transcripts recorded no name.
+    // The Purge page lists each user by name with their transcript count, and by id when the transcripts recorded no name.
     [Fact]
     public void ThePurgePageListsEachUserByNameOrId()
     {
         var rows = maas.Data.KustoTable.Read("""
-            {"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"UserId"},{"ColumnName":"Turns"},{"ColumnName":"Name"}],
+            {"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"UserId"},{"ColumnName":"Transcripts"},{"ColumnName":"Name"}],
             "Rows":[["oid-1",12,"Alex"],["test-user-1",1,""],["",3,"Nobody"]]}]}
             """);
 
-        Assert.Equal(["Alex (12 turns)", "test-user-1 (1 turn)"], maas.Purge.PurgeUser.Read(rows).Select(user => user.Label));
+        Assert.Equal(["Alex (12 transcripts)", "test-user-1 (1 transcript)"], maas.Purge.PurgeUser.Read(rows).Select(user => user.Label));
     }
 
     // A person recorded with no name, or with their id as one, takes the name Entra holds; a recorded name and an id Entra did not answer for stay.
     [Theory]
-    [InlineData("11110002-0000-4000-8000-000000000002", "", "Alex Doe (adoe@contoso.onmicrosoft.com) (5 turns)")] // recorded without a name
-    [InlineData("11110002-0000-4000-8000-000000000002", "11110002-0000-4000-8000-000000000002", "Alex Doe (adoe@contoso.onmicrosoft.com) (5 turns)")] // its id as its name
-    [InlineData("11110002-0000-4000-8000-000000000002", "Alex", "Alex (5 turns)")] // a recorded name wins
-    [InlineData("eve-run-000000000001", "", "eve-run-000000000001 (5 turns)")] // no name from Entra
+    [InlineData("11110002-0000-4000-8000-000000000002", "", "Alex Doe (adoe@contoso.onmicrosoft.com) (5 transcripts)")] // recorded without a name
+    [InlineData("11110002-0000-4000-8000-000000000002", "11110002-0000-4000-8000-000000000002", "Alex Doe (adoe@contoso.onmicrosoft.com) (5 transcripts)")] // its id as its name
+    [InlineData("11110002-0000-4000-8000-000000000002", "Alex", "Alex (5 transcripts)")] // a recorded name wins
+    [InlineData("eve-run-000000000001", "", "eve-run-000000000001 (5 transcripts)")] // no name from Entra
     public void APersonIsListedByTheNameEntraHolds(string userId, string recorded, string label)
     {
         var names = new System.Collections.Generic.Dictionary<string, string> { ["11110002-0000-4000-8000-000000000002"] = "Alex Doe (adoe@contoso.onmicrosoft.com)" };
