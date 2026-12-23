@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1948 · Last Updated reads as the build number does
+
+Last Updated, at the foot of the web page's side bar, was already Extra Small but in full white, so it read larger than the build number at the head, the same size in the quiet ink. It takes the quiet ink too. Deploy All publishes the web page only. Tests unchanged.
+Substrate: Azure, Data Explorer unchanged; code one word; tests unchanged.
+
 ### 2026-12-22 · Build 1.2026.1222.1940 · eve's mark is the bolt hand, writing
 
 The mark at the foot of the web page's side bar is a new drawing the owner had made from his own mechanical hand: bolt fingers, hex nut knuckles and a gear at the wrist, holding a pen as a person writes. The ground around it is cut away, the metal kept white and the ink set in the page's navy with a thin white rim, so one picture reads on Dark and Light and Light's inversion of it goes. The arm fades out at the page's edge. The browser tab keeps the script e, since at 16 and 32 pixels the hand turns to grey. The device's own icons are unchanged. Deploy All publishes the web page only. Tests unchanged.
