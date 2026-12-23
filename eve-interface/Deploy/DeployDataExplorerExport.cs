@@ -210,9 +210,8 @@ public sealed class DeployDataExplorerExport : IDeployStep
     {
         if (run is null)
             return $"{table}: no export";
-        var parts = new List<string> { $"last run {run.LastRunResult ?? "none"}" };
-        if (run.LastRunTime is { } time)
-            parts.Add($"at {time.UtcDateTime:yyyy-MM-dd HH:mm}Z");
+        string at = run.LastRunTime is { } time ? $" at {time.UtcDateTime:yyyy-MM-dd HH:mm}Z" : "";
+        var parts = new List<string> { $"last run {run.LastRunResult ?? "none"}{at}" };
         if (run.IsDisabled)
             parts.Add("disabled");
         IReadOnlyList<KustoRow> failures = failuresResponse is null ? Array.Empty<KustoRow>() : KustoTable.Read(failuresResponse);
