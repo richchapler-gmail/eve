@@ -1385,10 +1385,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Completed", 3, false, true, "a run older than two intervals fails as stale")]
     [InlineData("Completed", 1, true, true, "a disabled export fails")]
     [InlineData(null, null, false, false, "a new export not yet run only waits")]
+    [InlineData("Completed", -1, false, false, "an export of an empty table, its last run the year 1, only waits")]
     public void AnExportIsJudgedByItsLastRun(string? result, int? hoursAgo, bool disabled, bool failing, string equivalenceClass)
     {
         var now = new DateTimeOffset(2026, 12, 22, 15, 0, 0, TimeSpan.Zero);
-        string time = hoursAgo is null ? "null" : $"\"{now.AddHours(-hoursAgo.Value):O}\"";
+        string time = hoursAgo is null ? "null" : hoursAgo < 0 ? "\"0001-01-01T00:00:00Z\"" : $"\"{now.AddHours(-hoursAgo.Value):O}\"";
         string resultText = result is null ? "null" : $"\"{result}\"";
         string rows = string.Join(",", DeployDataExplorerExport.ExportedTables.Select(table => table == "Journal"
             ? $"[\"ExportJournal\",{resultText},{time},{(disabled ? "true" : "false")}]"
