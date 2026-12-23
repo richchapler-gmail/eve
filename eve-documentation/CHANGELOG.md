@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-22 · Build 1.2026.1222.1950 · The Transcripts page shows a Packed Prompt chunk by chunk, with the math
+
+q-fa594e7f05, now that a memory's score adds up over the Prompt Chunks (q-eab67f6941, #508 and #511). On the web Transcripts page, a prompt of several Prompt Chunks shows under Packed each Prompt Chunk on its own line, the memories packed for it under it, and beside each memory its score for every chunk, the chunk it was packed for in bold, then their sum in the last column. The numbers are read from each memory's Equation line in the Packed Prompt's Not Sent half (Σ Sᵢ = 0.62 + 0.41 + 0.1 = 1.13), so nothing new is recorded; a memory with no Σ line shows its own score as its sum, and a prompt of one chunk shows no table. New: PromptChunkSums (eve-interface/Data), PackedMemories.PromptChunkLines, and get_transcript_turn's packed.promptChunks. The desktop's turn box is unchanged. Deploy All publishes the function app and the web page. Not compiled here (no .NET); GitHub's build and test is the first compile. Tests: one case added, Each_Prompt_Chunk_shows_its_memories_scores_and_sums.
+Substrate: Azure, Data Explorer unchanged; code 92 lines more, one file added; tests one case more.
+
 ### 2026-12-22 · Build 1.2026.1222.1948 · Last Updated reads as the build number does
 
 Last Updated, at the foot of the web page's side bar, was already Extra Small but in full white, so it read larger than the build number at the head, the same size in the quiet ink. It takes the quiet ink too. Deploy All publishes the web page only. Tests unchanged.

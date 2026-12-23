@@ -306,6 +306,14 @@ public static class WebInterface
   .score .numbers { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .score .equation { grid-column: 2 / span 3; font-size: var(--font-label); color: var(--panel-quiet); margin-bottom: var(--gap-small); user-select: text; }
   .score .equation .total { font-weight: 400; font-size: var(--font-body); color: var(--panel-ink); }
+  /* A prompt of several Prompt Chunks shows its math: a column of scores for each chunk, the sum last, the chunk a memory was packed for in bold. */
+  .chunk-math { display: grid; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
+  .chunk-math .said { grid-column: 1 / -1; color: var(--panel-ink); font-weight: 600; margin-top: var(--gap-small); }
+  .chunk-math .tpill { max-width: 420px; }
+  .chunk-math .number { text-align: right; color: var(--panel-quiet); font-variant-numeric: tabular-nums; }
+  .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
+  .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
+  .chunk-math .heading { text-align: right; color: var(--panel-quiet); }
   .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; align-items: flex-start; min-width: 0; }
   .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .timeline .lane { position: relative; height: 16px; }
@@ -2610,6 +2618,19 @@ function turnScores(scores) {
   }).join("");
 }
 
+// Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk and their sum last, so the pack's
+// ranking reads as arithmetic; a memory packed before scores were added up shows its score as its sum.
+function promptChunkMath(chunks) {
+  const count = chunks.length;
+  const headings = `<span></span>${chunks.map(chunk => `<span class="heading" title="${escapeText(chunk.text)}">S${chunk.number}</span>`).join("")}<span class="heading number sum">Sum</span>`;
+  const rows = chunks.map(chunk => `<div class="said">Prompt Chunk ${chunk.number}: ${escapeText(chunk.text)}</div>`
+    + (chunk.memories.length ? chunk.memories.map(memory => `<span class="pill pill-fit tpill kind" title="${escapeText(memory.chunk)}"><span class="words">${escapeText(memory.chunk)}</span><span class="pill kindbox">${escapeText(memory.kind)}</span></span>`
+      + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")
+      + `<span class="number sum">${escapeText(memory.sum)}</span>`).join("")
+      : `<div class="text missing" style="grid-column: 1 / -1">Nothing was packed for it</div>`)).join("");
+  return `<div class="chunk-math" style="grid-template-columns: minmax(0, 1fr) repeat(${count}, auto) auto">${headings}${rows}</div>`;
+}
+
 // The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above
 // Async and the clock between them, each step in its colour where it ran, and under each stretch the legend of its steps in the order they ran.
 function turnTimeline(timeline) {
@@ -2652,6 +2673,7 @@ function drawTurn(turn, host) {
   const packedInner = `<div class="stack" title="${escapeText(packed.why)}">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true, "instruction")).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
+    + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks) : ""}`
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`

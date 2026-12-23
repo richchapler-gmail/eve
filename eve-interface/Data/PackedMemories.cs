@@ -77,6 +77,10 @@ public static class PackedMemories
 
     public static string PromptChunkLine(int number, string text) => $"Prompt Chunk {number.ToString(CultureInfo.InvariantCulture)}: {OneLine(text)}";
 
+    // Every Prompt Chunk's line in a Packed Prompt, in the order said, whether or not a memory was packed under it.
+    public static IReadOnlyList<string> PromptChunkLines(string? packedPrompt)
+        => (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).Where(line => PromptChunkHeading.IsMatch(line)).ToArray();
+
     // A transcript's turn, "(202612061706): Alex: said"; its place and kind are put before it when it leads its memory.
     public static string Said(string when, string who, string said) => $"({Stamp(when)}): {OneLine(who)}: {OneLine(said)}";
 
