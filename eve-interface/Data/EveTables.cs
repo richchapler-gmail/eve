@@ -125,6 +125,10 @@ public static class EveTables
     // eve-documentation/DECISIONS.md#decision-an-answer-gets-a-thumb-and-nothing-more
     public const string Thumbs = "Thumbs";
 
+    // Every decision, the owner's and the build's, append-only and read latest-row-wins, so a decision's history is kept and nobody re-argues it.
+    // eve-documentation/DECISIONS.md#decision-decisions-are-a-table-of-their-own
+    public const string Decisions = "Decisions";
+
     // eve's journal, her own thoughts in her own words, which she alone curates; append-only, a correction a new entry naming the one it corrects.
     // eve-documentation/DECISIONS.md#decision-eve-keeps-a-journal-of-her-own
     public const string Journal = "Journal";

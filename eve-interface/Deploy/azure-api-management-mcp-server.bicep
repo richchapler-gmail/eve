@@ -962,6 +962,42 @@ module toolAddQuestionSetVersion 'azure-api-management-tool-add-question-set-ver
   ]
 }
 
+module schemaDecisions 'azure-api-management-schema-decisions.bicep' = {
+  name: '${namePrefix}-mcp-schema-decisions'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolAddQuestionSetVersion
+  ]
+}
+
+module toolGetDecisions 'azure-api-management-tool-get-decisions.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-decisions'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaDecisions
+  ]
+}
+
+module toolSetDecision 'azure-api-management-tool-set-decision.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-decision'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaDecisions
+    toolGetDecisions
+  ]
+}
+
 module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   name: '${namePrefix}-mcp-policy-mcp-server'
   params: {
@@ -1017,6 +1053,8 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolCompareChunkingModels
     toolSetContest
     toolAddQuestionSetVersion
+    toolGetDecisions
+    toolSetDecision
   ]
 }
 
