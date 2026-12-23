@@ -18,7 +18,6 @@ public static class ArmTemplateDeployment
 {
     private const string DeploymentApiVersion = "2021-04-01";
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
-    private const int MaxLostReads = 5;
     private const int MaxActiveWaits = 60;
 
     // ARM refuses a PUT over a deployment of the same name that is still running with 409 and the code DeploymentActive.
@@ -159,22 +158,20 @@ public static class ArmTemplateDeployment
 
         // Asked at once and then every interval, since a small deployment such as one role assignment has often finished by the first read.
         started = DateTimeOffset.UtcNow;
-        int lostReads = 0;
         for (int read = 0; ; read++)
         {
             if (read > 0)
                 await Task.Delay(PollInterval, cancellationToken);
+            // A read lost in transit is read again: the deployment runs on in ARM, and giving up leaves the next deploy refused as DeploymentActive.
             string reply;
             try
             {
                 using var get = await http.GetAsync(uri, cancellationToken);
                 reply = await get.Content.ReadAsStringAsync(cancellationToken);
-                lostReads = 0;
             }
-            // A read lost on the way leaves the deployment running in Azure, so it is read again rather than fail the row and collide with the next deploy.
-            catch (HttpRequestException ex) when (++lostReads <= MaxLostReads)
+            catch (HttpRequestException ex) when (DateTimeOffset.UtcNow - started <= timeout)
             {
-                log.Detail($"{deploymentName} could not be read, reading again: {ex.Message}");
+                log.Detail($"{deploymentName}: reading its state failed ({ex.Message}); reading again");
                 continue;
             }
             var (state, error) = ReadState(reply);
