@@ -66,6 +66,7 @@ TranscriptPage
 | extend PackedPrompt = iif(isempty(PackedPrompt), coalesce(SavedPackedPrompt, ''), PackedPrompt)
 | extend PackedPromptChars = strlen(PackedPrompt)
 | lookup kind=leftouter ({PageChunks}) on TurnId
+| extend SummarizedAt = coalesce(SummarizedAt, ChunkedAt)
 | lookup kind=leftouter ({PageEntities}) on TurnId
 | lookup kind=leftouter ({PageTiers}) on TurnId
 | lookup kind=leftouter ({EveTables.Costs}
@@ -100,7 +101,7 @@ TranscriptPage
     | extend Item = bag_pack('Position', Position, 'Chunk', Chunk, 'Kind', Kind, 'VectorStart', {VectorStart("Embedding")})
     | summarize PromptChunks = make_list_if(Item, Author == '{TranscriptLanes.UserSummaryAuthor}'),
         ResponseChunks = make_list_if(Item, Author == '{TranscriptLanes.EveSummaryAuthor}'),
-        TurnSummary = take_anyif(Chunk, Author == '{TranscriptLanes.TurnSummaryAuthor}') by TurnId = TranscriptId";
+        TurnSummary = take_anyif(Chunk, Author == '{TranscriptLanes.TurnSummaryAuthor}'), ChunkedAt = max(Written) by TurnId = TranscriptId";
 
     // Each page turn's current Silver facts and Gold rows, on the side whose Bronze they were made from, Silver placed before Gold.
     private static readonly string PageTiers = $@"union
