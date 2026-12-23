@@ -434,4 +434,33 @@ public sealed class ServiceTests
         Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|1.2026.1222.438" }, releases.Select(release => $"{release.Title}|{release.Build}"));
         Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 54, 0, TimeSpan.Zero), releases[0].When);
     }
+
+    // A machine's locks read through Logs: the gaps lead, since they are what the owner acts on, and an account's name never leaves the machine.
+    [Theory]
+    [InlineData( // a fresh machine as Hearth was found: one administrator, Remote Desktop open to any address, administrator commands not asked
+        """{"bitLocker":2,"secureBoot":0,"firewallOff":[],"remoteDesktopDenied":0,"remoteDesktopScopes":"Any","administrators":"DEVICE\\someone","userAccountControl":1,"adminPrompt":0,"antivirus":true,"tamperProtected":true,"signatureAgeDays":0}""",
+        "Device locks: disk not encrypted, Secure Boot off, Remote Desktop open to any address, administrator commands not asked, firewall on, Windows Security on, administrators 1")]
+    [InlineData( // every lock in place, Remote Desktop kept to the home network
+        """{"bitLocker":1,"secureBoot":1,"firewallOff":[],"remoteDesktopDenied":0,"remoteDesktopScopes":["LocalSubnet"],"administrators":["A\\one","A\\two"],"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"signatureAgeDays":1}""",
+        "Device locks: disk encrypted, Secure Boot on, firewall on, Remote Desktop local only, administrator commands asked, Windows Security on, administrators 2")]
+    [InlineData( // nothing could be read: each lock is unknown rather than the reading failing
+        "",
+        "Device locks: disk encryption unknown, Secure Boot unknown, firewall unknown, Remote Desktop's reach unknown, administrator prompt unknown, Windows Security unknown, administrators unknown")]
+    [InlineData( // Remote Desktop refused outright, a firewall profile off and old virus definitions
+        """{"bitLocker":3,"secureBoot":1,"firewallOff":["Public","Private"],"remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":false,"signatureAgeDays":9,"administrators":[]}""",
+        "Device locks: firewall off for Public and Private, Windows Security or tamper protection off, virus definitions 9 days old, disk encrypted, Secure Boot on, Remote Desktop off, administrator commands asked, administrators 0")]
+    public void ADevicesLocksReadAsOneLogsRow(string reading, string message)
+        => Assert.Equal(message, ReadDeviceLocks.Message(ReadDeviceLocks.Parse(reading)));
+
+    // An unchanged reading is not news: it is sent when it changes and once a day, so Logs is not filled every five minutes.
+    [Theory]
+    [InlineData(null, null, true)]           // never sent since the service started
+    [InlineData("same", 1.0, false)]         // unchanged within the day
+    [InlineData("before", 1.0, true)]        // a lock changed
+    [InlineData("same", 24.0, true)]         // a day has passed
+    public void ADevicesLocksAreSentWhenTheyChange(string? lastMessage, double? hoursAgo, bool due)
+    {
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        Assert.Equal(due, ReadDeviceLocks.IsDue(lastMessage, "same", hoursAgo is null ? null : now.AddHours(-hoursAgo.Value), now));
+    }
 }
