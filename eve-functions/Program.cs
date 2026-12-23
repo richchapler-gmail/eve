@@ -78,9 +78,11 @@ public static class Program
         // read_logs reads what the Logs page reads, through the same client every Data Explorer read uses.
         services.AddSingleton(provider => ReadLogs.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
         // get_cost reads the Costs, Rates, AzureCosts, AnthropicCosts and Transcripts tables as the function app's identity, as the desktop's Costs page reads them as the person.
-        services.AddSingleton(new GetCost(() => settings.KustoQueryUri is { Length: > 0 } costUri && settings.KustoDatabase is { Length: > 0 } costDatabase
-            ? new DataExplorerCostStore(costUri, costDatabase, EveTables.Costs, EveTables.Rates, credential)
-            : null));
+        // Its store reads through the one client every Data Explorer read uses, as get_prices' does.
+        DataExplorerCostStore? CostStore(IServiceProvider provider) => settings.KustoQueryUri is { Length: > 0 } && settings.KustoDatabase is { Length: > 0 } costDatabase
+            ? new DataExplorerCostStore(costDatabase, EveTables.Costs, EveTables.Rates, DataExplorerCalls.StoreQuery(provider.GetRequiredService<NonRetryingKustoClient>()))
+            : null;
+        services.AddSingleton(provider => new GetCost(() => CostStore(provider)));
 
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
@@ -91,9 +93,7 @@ public static class Program
             new NonRetryingKustoClient(http, credential, settings.KustoQueryUri is { } queryUri ? BulkIngestCommands.IngestionEndpoint(queryUri) : null, settings.KustoDatabase)));
         // get_prices and set_prices read Rates as get_cost does, and set_prices appends through the same command call the jobs use.
         services.AddSingleton(provider => new Prices(
-            () => settings.KustoQueryUri is { Length: > 0 } pricesUri && settings.KustoDatabase is { Length: > 0 } pricesDatabase
-                ? new DataExplorerCostStore(pricesUri, pricesDatabase, EveTables.Costs, EveTables.Rates, credential)
-                : null,
+            () => CostStore(provider),
             provider.GetRequiredService<DataExplorerCalls>().Command));
         DownloadStorage Store(string container) => new(
             FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), container, credential, http);
@@ -167,7 +167,6 @@ public static class Program
         // run_turn reaches Enrich, fnGenerate and Transcribe through the same singletons their routes use, in this process.
         services.AddSingleton(provider => TurnEntryPoints.Create(
             settings,
-            credential,
             provider.GetRequiredService<NonRetryingKustoClient>(),
             provider.GetRequiredService<EnrichEntryPoints>(),
             provider.GetRequiredService<GenerateEntryPoints>(),
