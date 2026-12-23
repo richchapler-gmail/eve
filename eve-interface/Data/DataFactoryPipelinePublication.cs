@@ -31,6 +31,12 @@ public static class DataFactoryPipelinePublication
     public const string ReadCostsCaptureItemActivity = "Read the costs capture on the queue";
     public const string CheckCostsCaptureOpenActivity = "Check the costs capture is open on the queue";
     public const string RecordCostsCaptureActivity = "Record the costs capture on the queue";
+    public const string ReadRedoItemActivity = "Read the redo on the queue";
+    public const string CheckRedoOpenActivity = "Check the redo is open on the queue";
+    public const string RecordRedoActivity = "Record the redo on the queue";
+    public const string ReadValidationItemActivity = "Read the validation on the queue";
+    public const string CheckValidationOpenActivity = "Check the validation is open on the queue";
+    public const string RecordValidationActivity = "Record the validation on the queue";
 
     public const string LinkedServiceReferenceType = "LinkedServiceReference";
 
@@ -254,10 +260,9 @@ public static class DataFactoryPipelinePublication
         });
     }
 
-    // The one nightly schedule's pipeline: each job's own pipeline run to completion, the costs and the redo side by side since neither reads
-    // what the other writes, then the validation once both have finished, whatever they did, so a deploy never lands mid-batch; the redo is
-    // left out while it is paused.
-    // eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
+    // The one nightly schedule's pipeline: each job's own pipeline run to completion behind its own queue item, the costs and the redo side by
+    // side since neither reads what the other writes, then the validation once both have finished, whatever they did, so a deploy never lands
+    // mid-batch; the redo is left out while it is paused. eve-documentation/DECISIONS.md#decision-one-nightly-trigger-runs-every-nightly-job
     public static string BuildNightlyContent(DataFactoryNightlySettings nightly)
     {
         ArgumentNullException.ThrowIfNull(nightly);
@@ -266,31 +271,38 @@ public static class DataFactoryPipelinePublication
             writer.WriteStartObject("properties");
             writer.WriteString("description", nightly.Description);
             writer.WriteStartArray("activities");
-            WriteLookup(writer, ReadCostsCaptureItemActivity, ScheduledJobItems.StatusQuery(CaptureCostsActivity), nightly.References);
-            WriteIfCondition(writer, CheckCostsCaptureOpenActivity, ReadCostsCaptureItemActivity, CostsCaptureOpenExpression,
-                inner =>
-                {
-                    WriteExecutePipeline(inner, CaptureCostsActivity, nightly.CostsPipeline, []);
-                    WriteCommand(inner, RecordCostsCaptureActivity,
-                        ScheduledJobItems.RecordRunCommand(CaptureCostsActivity, $"@{{activity('{CaptureCostsActivity}').Status}}", "@{pipeline().RunId}"),
-                        nightly.References, CaptureCostsActivity, CompletedCondition);
-                },
-                _ => { },
-                CompletedCondition);
+            WriteQueueGatedJob(writer, CaptureCostsActivity, nightly.CostsPipeline, ReadCostsCaptureItemActivity, CheckCostsCaptureOpenActivity, RecordCostsCaptureActivity, [], nightly.References);
             if (!nightly.RedoPaused)
-                WriteExecutePipeline(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, []);
-            WriteExecutePipeline(writer, ValidateEveActivity, nightly.DeployPipeline,
-                nightly.RedoPaused ? new[] { CheckCostsCaptureOpenActivity } : new[] { CheckCostsCaptureOpenActivity, SummarizeOutdatedTurnsActivity });
+                WriteQueueGatedJob(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, ReadRedoItemActivity, CheckRedoOpenActivity, RecordRedoActivity, [], nightly.References);
+            WriteQueueGatedJob(writer, ValidateEveActivity, nightly.DeployPipeline, ReadValidationItemActivity, CheckValidationOpenActivity, RecordValidationActivity,
+                nightly.RedoPaused ? [CheckCostsCaptureOpenActivity] : [CheckCostsCaptureOpenActivity, CheckRedoOpenActivity], nightly.References);
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
         });
     }
 
-    // True unless the item names a status other than Open; no item, or a read that failed, runs the capture as before, so a queue that cannot
-    // be read never stops the night. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
-    public static string CostsCaptureOpenExpression
-        => $"@equals(coalesce(activity('{ReadCostsCaptureItemActivity}').output?.firstRow?.Status, '{ScheduledJobItems.OpenStatus}'), '{ScheduledJobItems.OpenStatus}')";
+    // One job behind its scheduled-jobs item: the item read, the job's pipeline run only while it is Open, then the run saved back onto the item,
+    // failed or not. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
+    private static void WriteQueueGatedJob(Utf8JsonWriter writer, string job, string pipeline, string read, string check, string record, string[] after,
+        DataFactoryReferences references)
+    {
+        WriteLookup(writer, read, ScheduledJobItems.StatusQuery(job), references);
+        WriteIfCondition(writer, check, [read, .. after], OpenExpression(read),
+            inner =>
+            {
+                WriteExecutePipeline(inner, job, pipeline, []);
+                WriteCommand(inner, record, ScheduledJobItems.RecordRunCommand(job, $"@{{activity('{job}').Status}}", "@{pipeline().RunId}"),
+                    references, job, CompletedCondition);
+            },
+            _ => { },
+            CompletedCondition);
+    }
+
+    // True unless the item names a status other than Open; no item, or a read that failed, runs the job as before, so a queue that cannot be
+    // read never stops the night. eve-documentation/DECISIONS.md#decision-a-data-factory-job-runs-while-its-queue-item-is-open
+    public static string OpenExpression(string readActivity)
+        => $"@equals(coalesce(activity('{readActivity}').output?.firstRow?.Status, '{ScheduledJobItems.OpenStatus}'), '{ScheduledJobItems.OpenStatus}')";
 
     // A Lookup through the factory's one Data Explorer dataset, the first row only, since each query here answers one row or none.
     private static void WriteLookup(Utf8JsonWriter writer, string name, string query, DataFactoryReferences references)
@@ -807,11 +819,31 @@ public static class DataFactoryPipelinePublication
         Action<Utf8JsonWriter> ifTrue,
         Action<Utf8JsonWriter> ifFalse,
         string condition = SucceededCondition)
+        => WriteIfCondition(writer, name, [dependsOn], expression, ifTrue, ifFalse, condition);
+
+    private static void WriteIfCondition(
+        Utf8JsonWriter writer,
+        string name,
+        string[] dependsOn,
+        string expression,
+        Action<Utf8JsonWriter> ifTrue,
+        Action<Utf8JsonWriter> ifFalse,
+        string condition = SucceededCondition)
     {
         writer.WriteStartObject();
         writer.WriteString("name", name);
         writer.WriteString("type", ConditionActivityType);
-        WriteDependsOn(writer, dependsOn, condition);
+        writer.WriteStartArray("dependsOn");
+        foreach (string activity in dependsOn)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("activity", activity);
+            writer.WriteStartArray("dependencyConditions");
+            writer.WriteStringValue(condition);
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+        }
+        writer.WriteEndArray();
 
         writer.WriteStartObject("typeProperties");
 
