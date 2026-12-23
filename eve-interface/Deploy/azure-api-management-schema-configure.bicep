@@ -113,6 +113,18 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'number'
                 description: 'How many standard deviations over the mean a Word Sum must stand to be packed, 0 to 3.'
               }
+              bronzePadding: {
+                type: 'integer'
+                description: 'Bronze Padding: how many transcripts before a new one the live chunker reads beside it, never chunked, 0 to 3.'
+              }
+              silverPaddingBefore: {
+                type: 'integer'
+                description: 'Silver Padding Before: how many transcripts before each one Re-Chunk reads, 0 to 5.'
+              }
+              silverPaddingAfter: {
+                type: 'integer'
+                description: 'Silver Padding After: how many transcripts after each one Re-Chunk reads, 0 to 5.'
+              }
             }
           }
         }

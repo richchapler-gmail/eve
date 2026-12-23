@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${setEnrichSettingsName}'
   properties: {
     displayName: 'set_enrich_settings'
-    description: 'Changes any of Enrich\'s six packing settings, each checked against its bounds and saved as a new version that the next turn packs by. Only an admin may call it. Call it when the person asks to change how memories are packed.'
+    description: 'Changes any of Enrich\'s six packing settings, or Bronze Padding and Silver Padding, the transcripts the chunkers read around each one, each checked against its bounds and saved as a new version that the next turn packs by. Only an admin may call it. Call it when the person asks to change how memories are packed or how much the chunkers read around a transcript.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, setEnrichSettingsName)
   }
   dependsOn: [

@@ -781,8 +781,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t0|UserSummary|2", "t1|UserSummary|0"], version.BronzeKeys);
     }
 
-    // Haiku sees only the turns said before a chunk's own, two at most, and a call marks the newest Bronze it read so the next starts after it,
-    // even when every chunk was worth nothing alone and no Silver row shows it was read.
+    // By default Haiku sees only the turns said before a chunk's own, two at most; Silver Padding After adds the turns after it, shown as turns
+    // after; and a call marks the newest Bronze it read so the next starts after it, even when every chunk was worth nothing alone.
     [Fact]
     public void ReChunkReadsTheTurnsBeforeEachChunkAndMarksHowFarItRead()
     {
@@ -797,11 +797,18 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             new("a", "a", day), new("b", "b", day.AddDays(1)), new("c", "c", day.AddDays(1).AddHours(1)), new("d", "d", day.AddDays(3)),
         };
 
-        var given = ChunkRechunking.WithTurnsBefore(chunks, new Dictionary<string, DateTime> { ["t2"] = day.AddDays(2) }, turns);
+        var given = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, DateTime> { ["t2"] = day.AddDays(2) }, turns);
+        var padded = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, DateTime> { ["t2"] = day.AddDays(2) }, turns, before: 1, after: 1);
         var mark = ChunkRechunking.ReadThrough("u1", chunks, day.AddDays(10));
 
         Assert.Equal(["b", "c"], given[0].Before.Select(turn => turn.Prompt));
         Assert.Equal(["c", "d"], given[1].Before.Select(turn => turn.Prompt));
+        Assert.Empty(given[0].After);
+        Assert.Equal(["c"], padded[0].Before.Select(turn => turn.Prompt));
+        Assert.Equal(["d"], padded[0].After.Select(turn => turn.Prompt));
+        Assert.Contains("   Turn after, 2026-12-04: person: d | eve: d\n", ChunkRechunking.Prompt(padded));
+        Assert.DoesNotContain("Timestamp > Newest", ChunkRechunking.TurnsQuery("u1", ["t2"]));
+        Assert.Contains("Timestamp > Newest | top 1 by Timestamp asc", ChunkRechunking.TurnsQuery("u1", ["t2"], 2, 1));
         Assert.Equal((ChunkRechunking.ReadThroughId, "", day.AddDays(9), false), (mark.SilverId, mark.Subject, mark.ValidFrom, mark.IsCurrent));
         Assert.Contains($"SilverId != '{ChunkRechunking.ReadThroughId}'", ChunkRechunking.CurrentRows);
         Assert.Contains($"top {ChunkRechunking.MostTurnsPerCall} by Created asc", ChunkRechunking.BronzeQuery("u1"));

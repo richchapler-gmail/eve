@@ -436,6 +436,32 @@ public sealed class TranscribeFunctionTests
                 (summaries[0]["Author"]!.GetValue<string>(), summaries[0]["Position"]!.GetValue<int>(), summaries[0]["Kind"]!.GetValue<string>(), summaries[0]["Chunk"]!.GetValue<string>()));
     }
 
+    // Bronze Padding: the live chunker and the restatement read the transcript before ahead of the words, under a line saying it is never
+    // chunked, so "Get rid of them." can say what them is; the read takes the count from the setting in the same query, and keeps to the
+    // turn's own conversation when it names one.
+    [Fact]
+    public async Task Embed_turn_reads_the_transcript_before_ahead_of_the_words()
+    {
+        string frames = RoutedKustoScript.Frames(["Timestamp", "Prompt", "Response"],
+            [["2026-12-22T10:00:00Z", "What about the old summaries?", "The old summaries are still kept beside the chunks."]]);
+        var asked = new List<string>();
+        var host = Host(kusto: new FunctionHttpScript().Reply(200, frames).Reply(200, frames).Reply(200, frames),
+            summarize: (_, text, _) => { lock (asked) asked.Add(text); return Task.FromResult(("fact: Alex wants the old summaries deleted", string.Empty)); },
+            restate: (_, text, _) => { lock (asked) asked.Add(text); return Task.FromResult(("NONE", string.Empty)); });
+
+        await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "Get rid of them.", ["response"] = "Removed the old summaries." }, "claude", CancellationToken.None);
+
+        Assert.Equal(3, asked.Count);
+        Assert.All(asked, text => Assert.StartsWith(maas.Data.ChunkPadding.Heading
+            + "\n  person: What about the old summaries? | eve: The old summaries are still kept beside the chunks.\n\n", text, StringComparison.Ordinal));
+        Assert.Contains(asked, text => text.EndsWith("\nGet rid of them.", StringComparison.Ordinal));
+        Assert.Equal("Speaking: Alex\nyes", maas.Data.ChunkPadding.Padded("Speaking: Alex\nyes", maas.Data.ChunkPadding.Block([])));
+        string query = maas.Data.ChunkPadding.BronzeQuery("person-1", "claude-person-1-20261222", "t-2", DateTimeOffset.Parse("2026-12-22T10:05:00Z"));
+        Assert.Contains("ConversationId == \"claude-person-1-20261222\"", query, StringComparison.Ordinal);
+        Assert.Contains("| where Place <= Count", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("ConversationId", maas.Data.ChunkPadding.BronzeQuery("person-1", "", "t-2", DateTimeOffset.UnixEpoch), StringComparison.Ordinal);
+    }
+
     // embed_turn reads every record on the hub, so it acts only on a turn record and never on its own Transcripts rows, which would loop.
     [Theory]
     [InlineData("""{"RecordKind":"transcript","TranscriptId":"t1"}""", "a Transcripts row, its own output")]

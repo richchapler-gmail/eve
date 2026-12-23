@@ -14,7 +14,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
   name: '${serviceName}/${restApiName}/${getEnrichSettingsName}'
   properties: {
     displayName: 'get_enrich_settings'
-    description: 'The six settings Enrich packs by.'
+    description: 'The six settings Enrich packs by, and Bronze Padding and Silver Padding, what the chunkers read around a transcript.'
     method: 'POST'
     urlTemplate: '/get_enrich_settings/invoke'
     request: {
@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getEnrichSettingsName}'
   properties: {
     displayName: 'get_enrich_settings'
-    description: 'The six settings Enrich packs memories by, each its live value, bounds and what it does. Only an admin may call it. Call it when the person asks how packing is set.'
+    description: 'The six settings Enrich packs memories by, and Bronze Padding and Silver Padding, the transcripts the chunkers read around each one, each its live value, bounds and what it does. Only an admin may call it. Call it when the person asks how packing is set.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getEnrichSettingsName)
   }
   dependsOn: [
