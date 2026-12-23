@@ -1,0 +1,51 @@
+# DECISIONS.md copied into the Decisions table and proven there, on main whenever the file changes and on demand, until the file is retired and the
+# table is the one home of every decision. eve-documentation/DECISIONS.md#decision-decisions-are-a-table-of-their-own
+name: load decisions
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'eve-documentation/DECISIONS.md'
+      - '.github/workflows/load-decisions.yml'
+      - 'eve-deploy/LoadDecisions.cs'
+  workflow_dispatch:
+    inputs:
+      to:
+        description: The prefix of the instance to load; empty for the one GitHub deploys
+        default: ''
+
+permissions:
+  id-token: write
+  contents: read
+
+# A group of its own, since joining deploy-eve's would let a waiting load cancel a waiting deploy; each run writes only the rows the table lacks.
+concurrency:
+  group: load-decisions
+  cancel-in-progress: false
+
+jobs:
+  load-decisions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      EVE_DEPLOY_PREFIX: ${{ inputs.to || vars.EVE_DEPLOY_PREFIX }}
+      TZ: America/Chicago
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: build eve-deploy
+        run: dotnet build eve-deploy/eve-deploy.csproj -c Release -nologo -v quiet
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: load and prove every section
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- load-decisions eve-documentation/DECISIONS.md
