@@ -54,6 +54,7 @@
     <Compile Include="..\eve-service\UpdateSelf.cs" Link="Service\UpdateSelf.cs" />
     <Compile Include="..\eve-service\SendFailureToLogs.cs" Link="Service\SendFailureToLogs.cs" />
     <Compile Include="..\eve-service\SendStartToLogs.cs" Link="Service\SendStartToLogs.cs" />
+    <Compile Include="..\eve-service\ReadDeviceLocks.cs" Link="Service\ReadDeviceLocks.cs" />
     <Compile Include="..\eve-service\RunDeploy.cs" Link="Service\RunDeploy.cs" />
     <Compile Include="..\eve-service\SignIn.cs" Link="Service\SignIn.cs" />
     <Compile Include="..\eve-service\UpdateDesktop.cs" Link="Service\UpdateDesktop.cs" />
