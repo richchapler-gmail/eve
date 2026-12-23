@@ -361,6 +361,7 @@ public static class DeployManifest
             .Replace("{location}", context.Location, StringComparison.Ordinal)
             .Replace("{subscriptionId}", context.SubscriptionId, StringComparison.Ordinal)
             .Replace("{gitHubDeployGroup}", context.GitHubDeployResourceGroupName, StringComparison.Ordinal)
+            .Replace("{testCopyCostsActivities}", DeployDataFactoryCostsPipeline.TestCopyActivityNames(context), StringComparison.Ordinal)
 
             // The Configure tab's values, so the check compares the running resource against what a person chose;
             // each has a default on the context, so none resolves to an empty expectation.

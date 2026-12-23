@@ -73,6 +73,17 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
               + $"/providers/Microsoft.CostManagement/query?api-version={CostManagementApiVersion}"
             : null;
 
+    // The test copy's activities as the manifest's activity.names continues with them, since only the instance that reads its group builds them.
+    public static string TestCopyActivityNames(DeployContext context)
+        => TestCostQueryUrl(context) is null
+            ? string.Empty
+            : ", " + string.Join(", ",
+                DataFactoryPipelinePublication.ReadTestAzureCostsActivity,
+                DataFactoryPipelinePublication.CheckTestAzureCostsActivity,
+                DataFactoryPipelinePublication.AppendTestAzureCostsActivity,
+                DataFactoryPipelinePublication.FailTestAzureCostsActivity,
+                DataFactoryPipelinePublication.SkipTestAzureCostsActivity);
+
     public static string AdminKeySecretUrl(DeployContext context)
         => $"{context.KeyVaultUri}secrets/{DeployAnthropicAdminKey.SecretNameFor(context.PermanentPrefix)}?api-version={KeyVaultApiVersion}";
 
