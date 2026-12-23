@@ -209,6 +209,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         ["oauthAuthorizePolicy"] = EveOAuth.AuthorizePolicy(context, clientId),
         ["oauthCallbackPolicy"] = EveOAuth.CallbackPolicy(context, clientId, usersGroupId),
         ["oauthTokenPolicy"] = EveOAuth.TokenPolicy(context, usersGroupId),
+        ["devicePolicy"] = HearthDevice.Policy(context, clientId),
         ["sharesGateway"] = context.SharesParents ? "true" : "false",
         ["toolNamePrefix"] = ToolNamePrefix(context)
     };
@@ -425,6 +426,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                     return DeployStepPresence.Differs($"the gateway holds no {namedValue}, so its sign-in cannot sign or check a token").Showing([.. evidence]);
             }
 
+            var devicePolicy = await GetAsync(ApisUri(context, $"{HearthDevice.ApiName(context)}/policies/policy", DeployAzureApiManagement.ApiVersion) + "&format=rawxml");
+            if (devicePolicy.Status != HttpStatusCode.OK || !HearthDevice.PolicyRequiresDeviceKey(devicePolicy.Body, context))
+                return DeployStepPresence.Differs($"{HearthDevice.RouteUrl(context)} does not check a device's token against {maas.Data.HearthWork.DeviceName}'s key").Showing([.. evidence]);
+            var deviceKey = await GetAsync(NamedValueUri(context, HearthDevice.KeyNamedValueName(context)));
+            if (deviceKey.Status != HttpStatusCode.OK)
+                return DeployStepPresence.Differs($"the gateway holds no {HearthDevice.KeyNamedValueName(context)}, so the device door has no key to check").Showing([.. evidence]);
+
             evidence.Add($"{McpServerName(context)} requires the gateway's own sign-in, {EveOAuth.Issuer(context)}, carrying {DeployEveUsers.Name(context)}, and {ProtectedResourceUrl(context)} says where");
             return DeployStepPresence.Exists(Endpoint(context)).Showing([.. evidence]);
         });
@@ -471,6 +479,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             await EnsureNamedValueAsync(http, context, EveOAuth.SigningKeyName(context), EveOAuth.NewSigningKey, secret: true, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.BlockedName(context), () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.AdminsName(context), () => FirstAdmins(_signedInObjectId()), secret: false, log, cancellationToken);
+            // Before the republish check, since Hearth's key can change while the template does not, and the policy names it.
+            await HearthDevice.EnsureKeyAsync(http, credential, context, log, cancellationToken);
 
             // Republishing the whole template takes the tools away for its ten minutes, so an unchanged gateway takes only the page, in seconds.
             string published = Published(context, host, clientId, usersGroupId);
@@ -507,6 +517,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Endpoint"] = Endpoint(context),
                 ["Tools"] = string.Join(", ", ToolNames),
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
+                ["Device"] = $"{HearthDevice.RouteUrl(context)} admits only a token signed by {maas.Data.HearthWork.DeviceName}'s key, named in {HearthDevice.KeyNamedValueName(context)}",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
                 ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Append(GetHearthStatusToolName))}"
             });

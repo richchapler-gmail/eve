@@ -17,6 +17,11 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
   </ItemGroup>
 
+  <!-- Eve Remote's names and fields, one copy shared with the function app that hands out the work. -->
+  <ItemGroup>
+    <Compile Include="..\eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="..\eve-interface\Icons\eve.ico" LogicalName="eve.ico" />
   </ItemGroup>

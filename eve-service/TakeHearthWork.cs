@@ -1,0 +1,57 @@
+using System;
+using System.Net;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using maas.Data;
+
+namespace maas.Service;
+
+// Hearth's side of Eve Remote, decided apart from hosting so it is tested on its own: Hearth calls out for eve's oldest request and answers it,
+// so nothing on Hearth listens. `decision-a-device-proves-itself-with-a-token-signed-by-its-tpm-key`
+public static class TakeHearthWork
+{
+    public static readonly TimeSpan PollWait = TimeSpan.FromSeconds(5);
+
+    // Refused at the door means the gateway does not yet trust this key, which changes only at a deploy, so asking every five seconds is noise.
+    public static readonly TimeSpan RefusedWait = TimeSpan.FromMinutes(5);
+
+    public static readonly TimeSpan FailedWait = TimeSpan.FromSeconds(30);
+
+    // Only Hearth calls out for work, so the owner's laptop, which runs the same service, never polls a door that would refuse it.
+    public static bool IsHearth(string machineName) => string.Equals(machineName, HearthWork.DeviceName, StringComparison.OrdinalIgnoreCase);
+
+    // How long to wait after one call: at once again after work, since more may wait; long after a refusal; a while after a failure.
+    public static TimeSpan NextWait(HttpStatusCode? answered, bool hadWork)
+        => answered switch
+        {
+            HttpStatusCode.OK => hadWork ? TimeSpan.Zero : PollWait,
+            HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => RefusedWait,
+            _ => FailedWait,
+        };
+
+    // The request in take_hearth_work's invoke envelope, or null when none waits or the envelope is not one.
+    public static JsonObject? ReadWork(string envelope)
+    {
+        try { return JsonNode.Parse(envelope)?["output"]?[HearthWork.WorkField] as JsonObject; }
+        catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    // What Hearth says to one request: the status job's reading, or a refusal naming the job it does not know, so eve hears why.
+    public static async Task<JsonNode> AnswerAsync(JsonObject work, Func<CancellationToken, Task<JsonObject>> status, CancellationToken cancellationToken)
+    {
+        string? job = work[HearthWork.JobField]?.GetValue<string>();
+        return job == HearthWork.StatusJob
+            ? await status(cancellationToken)
+            : new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob}" };
+    }
+
+    // The status job: which machine, which build, how long since it started, and its locks as Read Device Locks last read them.
+    public static JsonObject Status(string machineName, string build, TimeSpan upFor, string locks) => new()
+    {
+        ["machine"] = machineName,
+        ["build"] = build,
+        ["upFor"] = $"{(int)upFor.TotalDays}d {upFor.Hours}h {upFor.Minutes}m",
+        ["locks"] = locks,
+    };
+}
