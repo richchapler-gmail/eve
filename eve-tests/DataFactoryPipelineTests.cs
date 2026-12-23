@@ -1215,7 +1215,7 @@ public sealed class ProvingRunGuardTests
         yield return ("evepipeline_wake", DataFactoryPipelinePublication.BuildWakeContent(
             DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_errors", DataFactoryPipelinePublication.BuildErrorsContent(
-            DeployDataFactoryErrorsPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id", "owner/repository")));
+            DeployDataFactoryErrorsPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_redo", DataFactoryPipelinePublication.BuildRedoContent(
             DeployDataFactoryRedoPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
         yield return ("evepipeline_deploy", DataFactoryPipelinePublication.BuildDeployContent(
@@ -1323,18 +1323,15 @@ public sealed class ProvingRunGuardTests
     public void TheErrorsJobTriagesRestartsOnlyOnFailureAndRerunsFailedScheduledRunsOnce()
     {
         var context = DeployContexts.Create();
-        string content = DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(context, "evefunc.azurewebsites.net", "client-id", "owner/repository"));
+        string content = DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(context, "evefunc.azurewebsites.net", "client-id"));
         var activities = DataFactoryPipelinePublication.ActivitiesIn(content);
         Assert.Equal(
             [DataFactoryPipelinePublication.TriageErrorsActivity, DataFactoryPipelinePublication.RestartFunctionAppActivity, DataFactoryPipelinePublication.TriageAfterRestartActivity,
              DataFactoryPipelinePublication.ReadFailedRunsActivity, DataFactoryPipelinePublication.KeepFirstScheduledRunsActivity, DataFactoryPipelinePublication.RerunEachActivity,
-             DataFactoryPipelinePublication.RerunFailedRunActivity, DataFactoryPipelinePublication.ReadGitHubTokenActivity, DataFactoryPipelinePublication.ReadGitHubRunsActivity,
-             DataFactoryPipelinePublication.KeepFirstGitHubAttemptsActivity, DataFactoryPipelinePublication.RerunEachGitHubRunActivity, DataFactoryPipelinePublication.RerunGitHubRunActivity,
-             DataFactoryPipelinePublication.CheckGitHubTokenReadActivity, DataFactoryPipelinePublication.SkipGitHubRerunsActivity, DataFactoryPipelinePublication.FailGitHubRerunsActivity],
+             DataFactoryPipelinePublication.RerunFailedRunActivity],
             activities.Select(activity => activity.Name));
         Assert.Equal(
-            [[], ["Put each error on the queue:Failed"], ["Restart the function app:Succeeded"], [], ["Read the failed runs of the factory:Succeeded"], ["Keep each first scheduled run:Succeeded"],
-             [], ["Read the GitHub token:Succeeded"], ["Read the GitHub runs on main:Succeeded"], ["Keep each first failed attempt:Succeeded"], ["Rerun each failed GitHub run:Skipped"]],
+            [[], ["Put each error on the queue:Failed"], ["Restart the function app:Succeeded"], [], ["Read the failed runs of the factory:Succeeded"], ["Keep each first scheduled run:Succeeded"]],
             DependsOn(content));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/triage_errors/invoke", content, StringComparison.Ordinal);
         Assert.Contains($"https://management.azure.com{DeployManifest.ArmIdFor("azure-call-handler", context)}/restart?synchronous=true", content, StringComparison.Ordinal);
@@ -1348,45 +1345,18 @@ public sealed class ProvingRunGuardTests
         Assert.Equal(15, DataFactoryPipelinePublication.ErrorsWindowMinutes);
     }
 
-    // Main's failed GitHub runs are rerun once with the vault's token, sent as a header and never in a recorded input or output, while every
-    // Azure call signs in as the factory; an instance whose vault holds no token skips the reruns rather than failing every quarter hour.
+    // Every call the errors job makes signs in as the factory and none reads a secret, since main's failed GitHub runs are rerun by GitHub's own
+    // workflow and the factory's quarter hour no longer pays for reading them.
     [Fact]
-    public void TheErrorsJobRerunsMainsFailedGitHubRunsOnceWithTheVaultsToken()
+    public void TheErrorsJobSignsInAsTheFactoryAndReadsNoSecret()
     {
         string content = DataFactoryPipelinePublication.BuildErrorsContent(
-            DeployDataFactoryErrorsPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id", "owner/repository"));
+            DeployDataFactoryErrorsPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
         var calls = DataFactoryPipelinePublication.ActivitiesIn(content).Where(activity => activity.Type == DataFactoryPipelinePublication.WebActivityType).ToArray();
-        string[] gitHubCalls = [DataFactoryPipelinePublication.ReadGitHubRunsActivity, DataFactoryPipelinePublication.RerunGitHubRunActivity];
-        Assert.All(calls.Where(call => !gitHubCalls.Contains(call.Name ?? string.Empty)), call => Assert.Equal("MSI", call.Authentication));
-        Assert.All(calls.Where(call => gitHubCalls.Contains(call.Name ?? string.Empty)), call => Assert.Null(call.Authentication));
-
-        var activities = Descend(JsonDocument.Parse(content).RootElement.GetProperty("properties").GetProperty("activities"))
-            .ToDictionary(activity => activity.GetProperty("name").GetString()!);
-        Assert.True(activities[DataFactoryPipelinePublication.ReadGitHubTokenActivity].GetProperty("policy").GetProperty("secureOutput").GetBoolean());
-        Assert.All(gitHubCalls, name => Assert.True(activities[name].GetProperty("policy").GetProperty("secureInput").GetBoolean()));
-
+        Assert.Equal(5, calls.Length);
+        Assert.All(calls, call => Assert.Equal("MSI", call.Authentication));
         var values = Strings(JsonDocument.Parse(content).RootElement).ToArray();
-        Assert.Contains("https://api.github.com/repos/owner/repository/actions/runs?branch=main&per_page=100", values);
-        Assert.Contains("https://api.github.com/repos/owner/repository/actions/runs/@{item().id}/rerun-failed-jobs", values);
-        Assert.Contains(DataFactoryPipelinePublication.FirstFailedGitHubAttemptCondition, values);
-        Assert.Contains("equals(item().run_attempt, 1)", DataFactoryPipelinePublication.FirstFailedGitHubAttemptCondition, StringComparison.Ordinal);
-        Assert.Contains("equals(item().conclusion, 'failure')", DataFactoryPipelinePublication.FirstFailedGitHubAttemptCondition, StringComparison.Ordinal);
-        Assert.Contains($"@equals(activity('{DataFactoryPipelinePublication.ReadGitHubTokenActivity}').Status, 'Failed')", values);
-    }
-
-    // A failed run on a commit main has moved past is superseded and left alone, since its rerun would redeploy older code over newer: the read lists every
-    // run on main, newest first, and the condition keeps only a run on the newest run's commit.
-    [Fact]
-    public void TheErrorsJobLeavesAFailedRunOnACommitMainHasMovedPast()
-    {
-        string condition = DataFactoryPipelinePublication.FirstFailedGitHubAttemptCondition;
-        Assert.Contains(
-            $"equals(item().head_sha, first(activity('{DataFactoryPipelinePublication.ReadGitHubRunsActivity}').output.workflow_runs).head_sha)",
-            condition, StringComparison.Ordinal);
-        string content = DataFactoryPipelinePublication.BuildErrorsContent(
-            DeployDataFactoryErrorsPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id", "owner/repository"));
-        var values = Strings(JsonDocument.Parse(content).RootElement).ToArray();
-        Assert.DoesNotContain(values, value => value.Contains("status=failure", StringComparison.Ordinal));
+        Assert.DoesNotContain(values, value => value.Contains("vault.azure.net", StringComparison.Ordinal) || value.Contains("api.github.com", StringComparison.Ordinal));
     }
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.
