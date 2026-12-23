@@ -33,7 +33,7 @@ public sealed class HearthWorkStorage : IHearthWorkStore
     {
         await _container.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
         var found = new List<(string Id, DateTimeOffset Written)>();
-        await foreach (BlobItem item in _container.GetBlobsAsync(prefix: RequestFolder, cancellationToken: cancellationToken).ConfigureAwait(false))
+        await foreach (BlobItem item in _container.GetBlobsAsync(BlobTraits.None, BlobStates.None, RequestFolder, cancellationToken).ConfigureAwait(false))
             found.Add((item.Name[RequestFolder.Length..], item.Properties.CreatedOn ?? item.Properties.LastModified ?? DateTimeOffset.MinValue));
         found.Sort((a, b) => a.Written.CompareTo(b.Written));
 
