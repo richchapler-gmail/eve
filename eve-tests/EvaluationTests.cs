@@ -949,7 +949,8 @@ public sealed class TrialTests
         Assert.Equal(row, read);
     }
 
-    // A question's step row carries what it expected to hear beside what it heard, unscored, and a priced cost as a real.
+    // A question's step row carries what it expected to hear beside what it heard, unscored, a priced cost as a real,
+    // and its transcript under TranscriptId, the column's name since TrialSteps was renamed.
     [Fact]
     public void AProbeRowCarriesItsExpectedAnswerUnscored()
     {
@@ -957,11 +958,11 @@ public sealed class TrialTests
 
         string command = TrialTable.AppendStepCommand(row);
         var read = Assert.Single(TrialTable.ReadSteps(KustoTable.Read(Frames(
-            ["TrialId", "StepNumber", "Attempt", "Kind", "Status", "ExpectedAnswer", "Response", "CostUsd", "Stages", "RecordedAt"],
-            ["tr-1", 4, 1, "question", "succeeded", "Rex", "Your dog is Rex.", 0.0031, row.StagesJson, Iso(row.RecordedAt)]))));
+            ["TrialId", "StepNumber", "Attempt", "Kind", "Status", "TranscriptId", "ExpectedAnswer", "Response", "CostUsd", "Stages", "RecordedAt"],
+            ["tr-1", 4, 1, "question", "succeeded", "transcript-4", "Rex", "Your dog is Rex.", 0.0031, row.StagesJson, Iso(row.RecordedAt)]))));
 
         Assert.Contains(KustoText.Quote("Rex") + ", " + KustoText.Quote(string.Empty) + ", " + KustoText.Quote(string.Empty) + ", real(0.0031)", command);
-        Assert.Equal(("Rex", 0.0031m, EvaluationStepKind.Question, row.StagesJson), (read.ExpectedAnswer, read.CostUsd, read.StepKind, read.StagesJson));
+        Assert.Equal(("Rex", 0.0031m, EvaluationStepKind.Question, row.StagesJson, "transcript-4"), (read.ExpectedAnswer, read.CostUsd, read.StepKind, read.StagesJson, read.TurnId));
     }
 
     // A trial reads as a row of the comparison: the Eve build, the family, the last question's answer as it was said, nothing marked, and what it cost.

@@ -63,7 +63,8 @@ public static class DataExplorerSchemaScript
     [
         ("LearnState", "TurnId", "TranscriptId"),
         ("Learnings", "TurnId", "TranscriptId"),
-        ("HeuristicScores", "TurnId", "TranscriptId")
+        ("HeuristicScores", "TurnId", "TranscriptId"),
+        ("TrialSteps", "TurnId", "TranscriptId")
     ];
 
     // The one command a rename needs against the table's live columns: none when the table is absent or already renamed, and a refusal

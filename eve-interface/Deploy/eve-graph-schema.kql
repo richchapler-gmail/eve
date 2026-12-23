@@ -452,7 +452,7 @@ datatable(Source: string, QuestionId: string, Contested: bool, ContestedBy: stri
 	EndedAt: datetime,
 	ConversationId: string,
 	SessionId: string,
-	TurnId: string,
+	TranscriptId: string,
 	Prompt: string,
 	PackedPrompt: string,
 	Response: string,
