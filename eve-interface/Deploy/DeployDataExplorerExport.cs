@@ -175,7 +175,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
             .ToList();
 
     // Set up is not the same as running: each kept table's export is judged by its last run, and one that has not run for two intervals is as
-    // failed as one that says so, while one not yet run since it was made is only waiting.
+    // failed as one that says so, while one never run, which the cluster reports as the year 1 until its table holds a row, is only waiting.
     public static (string Line, IReadOnlyList<string> Failing) DescribeExportRuns(IReadOnlyList<ExportRun> runs, DateTimeOffset now)
     {
         var failing = new List<string>();
@@ -185,7 +185,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
             var run = runs.FirstOrDefault(candidate => candidate.Name == ExternalTableName(table));
             if (run is null || run.IsDisabled || string.Equals(run.LastRunResult, "Failed", StringComparison.OrdinalIgnoreCase))
                 failing.Add(table);
-            else if (run.LastRunTime is null)
+            else if (run.LastRunTime is null || run.LastRunTime.Value.Year == 1)
                 waiting.Add(table);
             else if (now - run.LastRunTime.Value > TimeSpan.FromHours(2))
                 failing.Add(table);
