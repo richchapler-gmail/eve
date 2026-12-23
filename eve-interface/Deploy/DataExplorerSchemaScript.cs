@@ -61,7 +61,9 @@ public static class DataExplorerSchemaScript
     // eve-documentation/DECISIONS.md#decision-a-column-rename-runs-before-the-schema-script
     public static readonly IReadOnlyList<(string Table, string From, string To)> ColumnRenames =
     [
-        ("LearnState", "TurnId", "TranscriptId")
+        ("LearnState", "TurnId", "TranscriptId"),
+        ("Learnings", "TurnId", "TranscriptId"),
+        ("HeuristicScores", "TurnId", "TranscriptId")
     ];
 
     // The one command a rename needs against the table's live columns: none when the table is absent or already renamed, and a refusal
