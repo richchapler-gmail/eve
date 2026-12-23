@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-23 · Build 1.2026.1223.1507 · Memory is a heading of its own, with Conversations and Documents under it
+
+Queue item q-eb832ca2fc, its second piece, following up build 1.2026.1223.1433, which put Storage beside Memory; the owner then asked for photos, videos and documents to be forms of memory, so Memory is now a navigation group. Conversations is the item that was Memory, its tabs Transcripts, Graph and Cache, keeping its links; Documents holds Storage's Folders and Rules, still read from StorageLayout; the Storage item is gone and a saved #storage link opens Documents. A browser that kept its own side bar gets the Memory group once. Photos and Videos wait until Hearth holds some. Tests: one case reworded, 3160 as before (not compiled here; the page's script passes node's check).
+Substrate: Azure unchanged; Data Explorer unchanged; code about 10 lines more; tests unchanged.
+
 ### 2026-12-23 · Build 1.2026.1223.1433 · A Storage heading in the side bar shows where every file will go and how it gets its name
 
 Queue item q-eb832ca2fc, its first piece, under the owner's approval of 2026-12-23. Storage is a protocol with its own side bar item beside Memory, its tabs Folders and Rules. New eve-interface/StorageLayout.cs, linked into eve-deploy, holds Hearth's eight folders (Inbox, Documents, Photos, Keepsakes, Family History, Writing, Eve, Archive) with what belongs in each and how it is sorted, and the naming rules of q-0ca8e1413e with invented examples, once, for the sorter to file by; WebInterface writes it into the page at deploy as __STORAGELAYOUT__, as FontScale's steps are, so the page needs no tool of its own and never keeps a second copy. Each tab is a dataTable filtered from its headings. Files and get_files wait on a table of files; the open call on monthly bills is left out until the owner settles it. Not compiled here (no .NET); the page's script passed node --check and the linked-source check passed.
