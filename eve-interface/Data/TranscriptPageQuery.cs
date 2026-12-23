@@ -63,8 +63,8 @@ TranscriptPage
 | lookup kind=leftouter ({PageEntities}) on TurnId
 | lookup kind=leftouter ({PageTiers}) on TurnId
 | lookup kind=leftouter ({EveTables.Costs}
-    | where Caller == '{CostCallers.Submit}' and isnotempty(TurnId)
-    | summarize arg_max(Timestamp, InputTokens, CacheReadTokens, OutputTokens) by TurnId
+    | where Caller == '{CostCallers.Submit}' and isnotempty(TranscriptId)
+    | summarize arg_max(Timestamp, InputTokens, CacheReadTokens, OutputTokens) by TurnId = TranscriptId
     | project TurnId, InputTokens, CacheReadTokens, OutputTokens) on TurnId
 | order by RowNumber asc
 | project Timestamp, ConversationId, ExchangeId, TurnId, Prompt, Pasted, PackedPrompt, Response, PackerVersion, PackedPromptChars, UserDisplayName, UserId, PromptInterpretationKey, Model, Confidence, Channel, Analyze,

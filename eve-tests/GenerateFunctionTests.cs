@@ -584,7 +584,7 @@ public sealed class GenerateFunctionTests
     [Theory]
     [InlineData("turn-77")] // a turn other than the fixture's default
     public void The_turn_the_call_was_made_for_reaches_the_row(string turnId)
-        => Assert.Equal(turnId, CostRecord(turnId: turnId).TurnId);
+        => Assert.Equal(turnId, CostRecord(turnId: turnId).TranscriptId);
 
     // An unmeasured call is recorded as unmeasured, never as free.
     [Fact]

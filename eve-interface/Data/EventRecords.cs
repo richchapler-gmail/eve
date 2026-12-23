@@ -48,7 +48,7 @@ public sealed record CostCapture(
     long CacheReadTokens,
     long OutputTokens,
     bool Measured,
-    string TurnId);
+    string TranscriptId);
 
 public static class TranscriptRoles
 {

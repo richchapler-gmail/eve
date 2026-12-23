@@ -222,7 +222,7 @@
 	CacheReadTokens: int,
 	OutputTokens: int,
 	Measured: bool,
-	TurnId: string
+	TranscriptId: string
 )
 
 // One row per turn: the model each stage ran on, whether that was the baseline or something a caller asked for instead, and how the row came to be known.

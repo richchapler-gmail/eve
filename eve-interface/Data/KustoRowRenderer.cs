@@ -66,9 +66,9 @@ public static class KustoRowRenderer
 
         return Compose(
             tableName,
-            "Timestamp: datetime, CallId: string, Caller: string, Channel: string, Model: string, InputTokens: int, CacheWriteTokens: int, CacheReadTokens: int, OutputTokens: int, Measured: bool, TurnId: string",
+            "Timestamp: datetime, CallId: string, Caller: string, Channel: string, Model: string, InputTokens: int, CacheWriteTokens: int, CacheReadTokens: int, OutputTokens: int, Measured: bool, TranscriptId: string",
             literals,
-            "Timestamp, CallId, Caller, Channel, Model, InputTokens, CacheWriteTokens, CacheReadTokens, OutputTokens, Measured, TurnId");
+            "Timestamp, CallId, Caller, Channel, Model, InputTokens, CacheWriteTokens, CacheReadTokens, OutputTokens, Measured, TranscriptId");
     }
 
     // Serialized with object values so a count stays a JSON number and a summarize over Detail is arithmetic rather than a text parse.

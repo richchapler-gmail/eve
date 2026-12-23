@@ -26,7 +26,7 @@ public static class CostQuery
         "CacheReadTokens",
         "OutputTokens",
         "Measured",
-        "TurnId"
+        "TranscriptId"
     ];
 
     public static readonly IReadOnlyList<string> RateColumns =
