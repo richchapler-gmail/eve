@@ -77,6 +77,10 @@ public sealed class RoleAssignmentGrantee
         _ => throw new InvalidOperationException($"deploy-manifest.json names a role assignment grantee '{key}' that no code reads a principal for.")
     };
 
+    // This grantee read in the instance a test row's instance shares its parents with, since the GitHub deploy identity is prod's and serves test too.
+    public RoleAssignmentGrantee AtSharedParents()
+        => new(Key, Name, (credential, context, waitForDirectory, cancellationToken) => _read(credential, context.SharedParentsHome(), waitForDirectory, cancellationToken));
+
     public static RoleAssignmentGrantee SignedInUser(Func<string?> objectIdReader, Func<string?>? applicationIdReader = null)
         => new("signed-in-user", "You", (_, _, _, _) =>
         {

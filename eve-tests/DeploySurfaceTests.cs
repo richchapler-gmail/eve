@@ -276,9 +276,9 @@ public class DeploySurfaceTests
         Assert.Empty(owners);
     }
 
-    // The function app is reached only by those holding its invoke role: you, the Data Factory and the API Management gateway.
+    // The function app is reached only by those holding its invoke role: you, the Data Factory, the API Management gateway, and on test alone the GitHub deploy identity.
     [Fact]
-    public void TheInvokeRoleIsAssignedToYouTheDataFactoryAndTheGateway()
+    public void TheInvokeRoleIsAssignedToYouTheDataFactoryTheGatewayAndOnTestTheDeployIdentity()
     {
         var holders = DeployManifest.GrantsFor("azure-application-registration", DeployContexts.Create())
             .Where(grant => grant.Mechanism == GrantMechanisms.AppRole && grant.Role == maas.Providers.FunctionAppRoutes.InvokeRole)
@@ -286,8 +286,32 @@ public class DeploySurfaceTests
             .OrderBy(principal => principal, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(["api-management-identity", "data-factory-identity", "signed-in-user"], holders);
+        Assert.Equal(["api-management-identity", "data-factory-identity", "github-deploy-identity", "signed-in-user"], holders);
     }
+
+    // A branch's test deploy calls test as GitHub's identity, which main's deploy also signs in as, so only a test row may grant it the invoke role:
+    // a row for prod or for the GitHub deploy's instance would let a branch's code call prod.
+    [Fact]
+    public void OnlyATestRowGrantsTheDeployIdentityTheInvokeRole()
+    {
+        var steps = DeployManifest.Steps();
+        var granting = steps.Where(step => step.RoleAssignment is { Grantee: "github-deploy-identity", Resource: "Call Handler" }).ToArray();
+
+        var row = Assert.Single(granting);
+        Assert.Equal("test-deploy-role-assignment-github-deploy-call-handler", row.Id);
+        Assert.True(DeployStepCatalog.IsTestOnly(row, steps));
+    }
+
+    // A test deploy fails when test does not answer, and waits rather than fails while the person row granting the deploy identity has not run.
+    [Theory]
+    [InlineData(200, """{"status":"Succeeded","output":{},"errors":[]}""", TestInstanceUse.Outcome.Answered)] // answered
+    [InlineData(200, """{"status":"Failed","output":null,"errors":[]}""", TestInstanceUse.Outcome.Failed)]     // ran and failed inside
+    [InlineData(401, "", TestInstanceUse.Outcome.NotGranted)]                                                     // Easy Auth or CheckCaller refused: not granted yet
+    [InlineData(500, "boom", TestInstanceUse.Outcome.Failed)]                                                     // the function threw
+    [InlineData(0, "timed out", TestInstanceUse.Outcome.Failed)]                                                  // no answer at all
+    [InlineData(200, "not json", TestInstanceUse.Outcome.Failed)]                                                 // an answer no envelope can be read from
+    public void UsingTestJudgesEachAnswer(int status, string body, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.Judge(status, body).Outcome);
 
     // An app role is held only when an assignment names both the resource and the role; either alone is someone else's.
     [Theory]
