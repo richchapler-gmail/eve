@@ -20,8 +20,8 @@ $MachineName = 'Hearth'
 $TimeZone = 'Central Standard Time'
 $EveFolder = Join-Path $env:ProgramData 'eve\Hearth'
 $Wallpaper = Join-Path $EveFolder 'lamp.png'
-# Windows keeps an accent as ABGR; this is eve's amber, RGB 0xE8A33C.
-$AccentAbgr = 0xFF3CA3E8
+# Windows keeps an accent as ABGR; this is eve's amber, RGB 0xE8A33C. Unsigned, as the registry reads back, or it differs on every run.
+$AccentAbgr = [Convert]::ToUInt32('FF3CA3E8', 16)
 # eve's own administrator account on Hearth, so the owner's Microsoft account need not stay signed in on it.
 $AccountName = 'eve'
 $AccountSecret = Join-Path $EveFolder 'eve-account.secret'
@@ -52,7 +52,10 @@ function Write-Outcome([string]$Line) {
 # A registry value set only when it differs; returns its description when it did, or would have under -Check.
 function Set-Value([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord') {
 	$current = $null
-	if (Test-Path $Path) { $current = (Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue).$Name }
+	# A value not there yet reads as nothing, and strict mode refuses a property of nothing, so it is looked for before it is read.
+	$held = $null
+	if (Test-Path $Path) { $held = Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue }
+	if ($held) { $current = $held.$Name }
 	if ($null -ne $current -and "$current" -eq "$Value") { return $null }
 	if (-not $Check) {
 		if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
@@ -236,15 +239,18 @@ function Invoke-Reach {
 		Write-Outcome 'Reach: winget missing, update App Installer from the Store and run again'
 		return
 	}
+	$missing = @()
 	foreach ($package in $Installed) {
 		winget list --id $package --exact --accept-source-agreements | Out-Null
 		if ($LASTEXITCODE -eq 0) { continue }
 		if (-not $Check) { winget install --id $package --exact --silent --accept-package-agreements --accept-source-agreements | Out-Null }
+		if (-not $Check -and $LASTEXITCODE -ne 0) { $missing += $package; continue }
 		$changes += $package
 	}
 	$outcome = Format-Row 'Reach' $changes
-	# eve-service is installed by the desktop from the clone and then keeps itself current; its scheduled task is named eve.
-	if (-not (Get-ScheduledTask -TaskName 'eve' -ErrorAction SilentlyContinue)) { $outcome += ' | eve-service not installed: clone eve and open the desktop once' }
+	if ($missing.Count -gt 0) { $outcome += ' | Not installed: ' + ($missing -join ', ') + ', run again' }
+	# eve-service's scheduled task is named eve. Nothing here installs it on Hearth yet: that is Eve Remote's piece.
+	if (-not (Get-ScheduledTask -TaskName 'eve' -ErrorAction SilentlyContinue)) { $outcome += ' | eve-service not installed: eve cannot reach this machine yet' }
 	Write-Outcome $outcome
 }
 
