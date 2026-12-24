@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -157,11 +158,20 @@ public sealed class HearthWork
         var request = new JsonObject { [IdField] = id, [JobField] = StatusJob, [AskedAtField] = asked.ToString("O") };
         await _store.WriteRequestAsync(id, request.ToJsonString(), cancellationToken).ConfigureAwait(false);
 
-        while (_now() - asked < AnswerWait)
+        try
         {
-            if (await _store.TakeAnswerAsync(id, cancellationToken).ConfigureAwait(false) is { } answer)
-                return new JsonObject { ["answered"] = true, ["askedAt"] = asked.ToString("O"), [StoppedField] = false, [LastCalledField] = lastCalled, [AnswerField] = ParseOrText(answer) };
-            await _delay(AnswerCheck, cancellationToken).ConfigureAwait(false);
+            while (_now() - asked < AnswerWait)
+            {
+                if (await _store.TakeAnswerAsync(id, cancellationToken).ConfigureAwait(false) is { } answer)
+                    return new JsonObject { ["answered"] = true, ["askedAt"] = asked.ToString("O"), [StoppedField] = false, [LastCalledField] = lastCalled, [AnswerField] = ParseOrText(answer) };
+                await _delay(AnswerCheck, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The page that asked was closed.
+            await _store.DeleteRequestAsync(id, CancellationToken.None).ConfigureAwait(false);
+            throw;
         }
 
         // Left for Hearth would be answered to no one, so the request goes with the wait.
@@ -206,6 +216,10 @@ public sealed class HearthWork
         // An answer to work taken before the stop is not heard either.
         if (await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false) is not null)
             return new JsonObject { ["kept"] = null, [StoppedField] = true };
+
+        // The request goes when its asker does, and an answer kept for nobody is never taken away.
+        if (!(await _store.ListRequestsAsync(cancellationToken).ConfigureAwait(false)).Any(request => request.Id == id))
+            return new JsonObject { ["kept"] = null };
 
         await _store.WriteAnswerAsync(id!, answer.ToJsonString(), cancellationToken).ConfigureAwait(false);
         await _store.DeleteRequestAsync(id!, cancellationToken).ConfigureAwait(false);
