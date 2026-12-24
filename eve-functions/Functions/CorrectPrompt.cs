@@ -59,20 +59,29 @@ public static class CorrectPrompt
     // A short word may move one letter, a longer one two, so a typo is fixed without turning one real word into another.
     public static int MaxDistance(string word) => word.Length <= 5 ? 1 : 2;
 
-    private static readonly SemaphoreSlim Loading = new(1, 1);
-    private static SymSpell? _dictionary;
-
-    // The dictionary once per warm worker; one that reads empty is not kept, so a lexicon loaded later is found on the next turn.
-    private static async Task<SymSpell?> DictionaryAsync(EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken)
+    // Brown's and the treebank's counted words, read and built once per warm worker, by whichever prompt asks first.
+    public sealed class SpellingDictionary
     {
-        if (_dictionary is { } ready)
-            return ready;
-        await Loading.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        private readonly object _gate = new();
+        private Task<SymSpell?>? _load;
+
+        // The dictionary where it is already built, or null; asking never waits.
+        public SymSpell? Ready => _load is { IsCompletedSuccessfully: true } load ? load.Result : null;
+
+        // The load, shared by every prompt that arrives while it runs and ended by none of them; one that failed or read no words is tried again.
+        public Task<SymSpell?> LoadAsync(EnrichPrompt.QueryRows kusto)
         {
-            if (_dictionary is { } loaded)
-                return loaded;
-            var rows = await kusto(DictionaryQuery, cancellationToken).ConfigureAwait(false);
+            lock (_gate)
+            {
+                if (_load is null || (_load.IsCompleted && Ready is null))
+                    _load = Task.Run(() => ReadAsync(kusto));
+                return _load;
+            }
+        }
+
+        private static async Task<SymSpell?> ReadAsync(EnrichPrompt.QueryRows kusto)
+        {
+            var rows = await kusto(DictionaryQuery, CancellationToken.None).ConfigureAwait(false);
             if (rows.Count == 0)
                 return null;
             var spelling = new SymSpell(rows.Count, 2);
@@ -82,21 +91,18 @@ public static class CorrectPrompt
                 if (word.Length > 0 && JsonKinds.TryReadPythonFloat(row["Count"], out double count))
                     spelling.CreateDictionaryEntry(word, Math.Max(1L, (long)count));
             }
-            _dictionary = spelling;
             return spelling;
         }
-        finally
-        {
-            Loading.Release();
-        }
     }
+
+    private static readonly SpellingDictionary Shared = new();
 
     // The prompt as it is parsed, and each word changed, a doubled word taken out after the spelling pass; any failure parses the prompt as typed
     // and says why, since a turn never fails on spelling.
     public static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error)> CorrectAsync(
-        string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, string? userId = null)
+        string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, string? userId = null, SpellingDictionary? dictionary = null)
     {
-        var (spelled, fixes, error) = await SpellAsync(text, kusto, cancellationToken, userId).ConfigureAwait(false);
+        var (spelled, fixes, error) = await SpellAsync(text, kusto, cancellationToken, userId, dictionary ?? Shared).ConfigureAwait(false);
         var (undoubled, doubled) = RemoveDoubledWords(spelled);
         if (doubled.Count == 0)
             return (spelled, fixes, error);
@@ -128,7 +134,7 @@ public static class CorrectPrompt
     }
 
     private static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error)> SpellAsync(
-        string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, string? userId)
+        string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, string? userId, SpellingDictionary dictionary)
     {
         var none = new Dictionary<string, string>(StringComparer.Ordinal);
         try
@@ -136,21 +142,26 @@ public static class CorrectPrompt
             var candidates = Candidates(text);
             if (candidates.Count == 0)
                 return (text, none, null);
-            var spelling = await DictionaryAsync(kusto, cancellationToken).ConfigureAwait(false);
-            if (spelling is null)
-                return (text, none, "no counted words in Brown or the treebank");
-
-            var unmatched = candidates.Where(word => !IsCommon(spelling, word)).ToList();
+            // Until the dictionary is built, the lexicons say which words are words, so a prompt spelled right never waits for it:
+            // decision-a-prompt-spelled-right-never-waits-for-the-spelling-dictionary
+            var ready = dictionary.Ready;
+            var loading = dictionary.LoadAsync(kusto);
+            var unmatched = ready is null ? candidates : candidates.Where(word => !IsCommon(ready, word)).ToList();
             if (unmatched.Count == 0)
                 return (text, none, null);
-            var lexiconRead = kusto(KnownQuery(unmatched), cancellationToken);
-            var known = (await lexiconRead.ConfigureAwait(false))
+            var known = (await kusto(KnownQuery(unmatched), cancellationToken).ConfigureAwait(false))
                 .Select(row => JsonKinds.PythonText(row["Known"]).Trim()).ToHashSet(StringComparer.Ordinal);
             if (OwnNamesQuery(unmatched.Where(word => !known.Contains(word)).ToList(), userId) is { } ownNames)
                 known.UnionWith((await kusto(ownNames, cancellationToken).ConfigureAwait(false))
                     .Select(row => JsonKinds.PythonText(row["Known"]).Trim()));
+            var unknown = unmatched.Where(word => !known.Contains(word)).ToList();
+            if (unknown.Count == 0)
+                return (text, none, null);
 
-            var fixes = Suggest(unmatched.Where(word => !known.Contains(word)), word => spelling.Lookup(word, SymSpell.Verbosity.Top, MaxDistance(word))
+            var spelling = ready ?? await loading.WaitAsync(cancellationToken).ConfigureAwait(false);
+            if (spelling is null)
+                return (text, none, "no counted words in Brown or the treebank");
+            var fixes = Suggest(unknown, word => spelling.Lookup(word, SymSpell.Verbosity.Top, MaxDistance(word))
                 .Select(item => (item.term, item.distance)).FirstOrDefault(),
                 word => Split(word, spelling.WordSegmentation(word, 0).segmentedString, part => IsCommon(spelling, part)));
             return (Apply(text, fixes), fixes, null);
