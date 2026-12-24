@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.636 · Settings, Users lists everybody who has used eve, and Add a Person is a button on it
+
+Queue item q-03cd00518d, its first half. The Users tab was a form and no list. list_users, new, an admin's alone, reads Transcripts for each person's name, when they first and last used eve, the channel they last came through and how many transcripts they have, never what was said; an evaluation's made-up people are left out. The tab draws it as the standard table, and add_user's box opens from a button. Not here: a person added who has not used eve yet, and who is an admin, since the first needs a directory read the function app is not granted and the second is held only on the gateway. AddUserFunctions.cs became UsersFunctions.cs, since it holds both. Diagram check: no box for either tool, so none to compare. Tests: one added, one widened to both tools, 3,464 cases from 3,463.
+
+Substrate: Azure one tool and its operation more; Data Explorer unchanged; code about 110 lines more; tests one more.
+
 ### 2026-12-24 · Build 1.2026.1224.620 · The drawing of me shows Hearth: how I reach it, and what stops anyone else
 
 Queue item q-c913034589. eveDiagram.drawio had no box for Hearth or its door on the gateway, noted by four rounds while they built it. One new page, hearth, before triggers: a chat or the Hearth page through Eve MCP to get_hearth_status, stop_hearth and start_hearth; the hearth-work container with its requests, answers, stop and last call; and Hearth's service calling out through Eve Device to take_hearth_work and complete_hearth_work, on a token its security chip signs and a key only the owner names. A stopped Hearth installing nothing is drawn too. Each box was read against its code and is named as the code names it. Drawing only; nothing is published by Deploy All. Tests: unchanged, 3,462 cases.
