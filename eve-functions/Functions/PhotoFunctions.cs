@@ -7,7 +7,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// add_photo's, find_photos' and get_photo's HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the photos are the owner's.
+// add_photo's, find_photos', get_photo's and set_portrait's HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as the photos are the owner's.
 public sealed class PhotoFunctions
 {
     private readonly Photos _photos;
@@ -38,4 +38,10 @@ public sealed class PhotoFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + PhotosTable.GetFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, PhotosTable.GetFunctionName, _photos.GetAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(GraphPortraits.SetFunctionName)]
+    public Task<IActionResult> SetPortraitAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + GraphPortraits.SetFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, GraphPortraits.SetFunctionName, _photos.SetPortraitAsync, context.CancellationToken, adminOnly: true);
 }
