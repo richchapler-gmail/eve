@@ -200,7 +200,7 @@ public static class ChunkRechunking
         var quarantine = new List<Quarantined>();
         foreach (var refinement in refinements)
         {
-            var behind = refinement.Chunks.Where(number => number <= chunks.Count).Select(number => chunks[number - 1]).ToList();
+            var behind = OneSpeaker(refinement.Chunks.Where(number => number <= chunks.Count).Select(number => chunks[number - 1]).ToList());
             string subject = Subject(refinement.Subject);
             string fact = refinement.Fact.Trim();
             string? reason = subject.Length == 0 ? NoSubject
@@ -224,6 +224,14 @@ public static class ChunkRechunking
         var cited = refinements.SelectMany(refinement => refinement.Chunks).Where(number => number <= chunks.Count).ToHashSet();
         var passed = chunks.Where((_, index) => !cited.Contains(index + 1)).Select(chunk => chunk.Key).ToList();
         return new Outcome(rows, quarantine, passed);
+    }
+
+    // A turn's summary retells what both sides said, so Haiku cites it beside the chunk it retells: it is left out where one side's own chunk stands behind
+    // the fact, and the fact is joined across speakers only when the person's words and eve's both do.
+    private static List<Bronze> OneSpeaker(List<Bronze> behind)
+    {
+        var own = behind.Where(chunk => chunk.Author != TranscriptLanes.TurnSummaryAuthor).ToList();
+        return own.Count > 0 ? own : behind;
     }
 
     // A late turn that says a fact Silver already holds reopens it: the new version lists every Bronze chunk behind both and keeps the earliest
