@@ -139,8 +139,9 @@ public static class CheckHealth
     // refine_chunks answers within App Service's 230 seconds, and the factory takes a little on either side of it.
     private static readonly TimeSpan FactoryRunWindow = TimeSpan.FromMinutes(5);
 
-    // A turn's chunks are made after send_event answers and reach the table through the Event Hub, so a run started at once reads nothing.
-    private static readonly TimeSpan BronzeWait = TimeSpan.FromMinutes(2);
+    // A turn's chunks are made after send_event answers and reach the table through the Event Hub, so a run started at once reads nothing;
+    // the first try after a deploy took about two minutes, so the time is printed.
+    private static readonly TimeSpan BronzeWait = TimeSpan.FromMinutes(3);
 
     private static async Task WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, bool sayAgain)
     {
@@ -151,13 +152,18 @@ public static class CheckHealth
 
         var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        string answer = string.Empty;
         while (watch.Elapsed < BronzeWait)
         {
-            if (OneNumber(await client.QueryAsync(maas.Data.ChunkRefining.BronzeLeftQuery(TestInstanceUse.UserId), CancellationToken.None)) > 0)
+            answer = await client.QueryAsync(maas.Data.ChunkRefining.BronzeLeftQuery(TestInstanceUse.UserId), CancellationToken.None);
+            if (OneNumber(answer) is > 0 and var left)
+            {
+                Console.WriteLine($"Learning: {left} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
                 return;
+            }
             await Task.Delay(TimeSpan.FromSeconds(5));
         }
-        Console.WriteLine($"Learning: nothing said to {context.PermanentPrefix} became a memory in {BronzeWait.TotalSeconds:0}s");
+        Console.WriteLine($"Learning: nothing said to {context.PermanentPrefix} became a memory in {BronzeWait.TotalSeconds:0}s; Data Explorer counted {OneNumber(answer)?.ToString() ?? "nothing readable: " + OneLine(answer)}");
     }
 
     // A model's answer varies, so sayings judged wrongly are judged once more before the deploy fails. decision-a-try-has-the-copy-judge-chunks-with-known-answers
