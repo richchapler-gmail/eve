@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1148 · A memory I once called wrong and have since found right is no longer listed as wrong
+
+Queue item q-54c7d3d32c. Re-Chunk is reading every talk again, and reached the quiz turns whose true chunks it had set aside on the morning of December 24. Recall brings them back, since it goes by a chunk's newest reading; the Chunks page still listed them as "is not what its turn said", since its quarantine list goes by a subject's newest reading and the row that bears a chunk out names no subject. The page's list now leaves out a misread chunk whose newest reading bears it out, by the same query recall uses, written once in ChunkRechunking. Rows kept out by a gate are shown as before. The queries were read by Microsoft's KQL analyzer with no problem found; they run against a cluster first on the test copy. Suite 3,609 passed, 27 skipped.
+
+Substrate: Azure unchanged; Data Explorer unchanged; code 6 lines more; tests one assertion more, no case.
+
 ### 2026-12-24 · Build 1.2026.1224.953 · A talk out loud is kept saying by saying, each with its answer and its time
 
 Queue item q-ccbd689a6c, the owner's ask of December 22, agreed by the Worker Manager. Read from one long call on the morning of December 24: the voice side calls no tool, so the working chat sent the talk afterwards, up to a dozen sayings run together as one prompt, none with what was answered to it, all at the time of sending. send_event now takes `call`, a list of what was said, what was answered out loud and when, and records each as a turn of its own at the time it was said, in SpokenCall, new; the message's own turn follows when it holds words. A send with no list does exactly what it did. A time still to come, words for a time, or a time with no offset refuses the whole send, so nothing is half kept or sent twice. The answer says how many sayings were kept.
