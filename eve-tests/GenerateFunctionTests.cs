@@ -1332,6 +1332,7 @@ public sealed class GenerateFunctionTests
     // A developer, a tester or a manager signed in as itself reaches the queue, Logs and decisions and nothing of the owner's, and is known by the gateway's word alone.
     [Theory]
     [InlineData("Developer 2", "set_queue_item", "{}", 200, "a developer writing the queue")]
+    [InlineData("Worker 2", "set_queue_item", "{}", 200, "a developer the gateway's list still names the old way")]
     [InlineData("Cost Manager", "get_cost", "{}", 200, "a manager reading the figures it judges")]
     [InlineData("Developer 2", "get_cost", "{}", 403, "a developer reading another's figures")]
     [InlineData("Developer 2", "get_transcripts", "{}", 403, "a developer reading a person's talks")]
@@ -1346,7 +1347,7 @@ public sealed class GenerateFunctionTests
         var answer = await AnswerInvoke.RunAgentAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", agent, function, body,
             (given, _) => { asking = AgentAccess.Asking(given); return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
 
-        Assert.True(answer.StatusCode == status && asking == (status == 200 ? agent : null), equivalenceClass);
+        Assert.True(answer.StatusCode == status && asking == (status == 200 ? maas.Data.AgentNames.Current(agent) : null), equivalenceClass);
     }
 
     // Logs show a developer what eve did and never a turn's own rows, whatever it asks for or searches; the owner reads them all.
