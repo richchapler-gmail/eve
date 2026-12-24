@@ -1,11 +1,12 @@
 # Deploy All without the desktop: eve-deploy runs the manifest's rows against eve on every merge to main and on demand, and against the test
-# instance, evetest, on every push to a dated branch; the nightly run is started by Data Factory's pipeline_deploy, since every scheduled job is the factory's.
+# instance, evetest, for a branch level branches starts it on, since finished changes are tried together and a push alone takes no turn; the
+# nightly run is started by Data Factory's pipeline_deploy, since every scheduled job is the factory's.
 # decision-github-deploys-a-second-instance-beside-the-desktops
 name: deploy eve
 
 on:
   push:
-    branches: [main, '20*']
+    branches: [main]
     paths-ignore:
       - 'eve-documentation/**'
       - '**/*.md'
@@ -68,9 +69,9 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-  # A dated branch deploys to evetest through the test environment, which the deploy identity trusts beside main; until eve-service's person
+  # A branch deploys to evetest through the test environment, which the deploy identity trusts beside main; until eve-service's person
   # rows have made and tagged evetestrg, it deploys nothing and gives one notice. decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
-  # Pushed by a worker or started by level branches, whose own push starts nothing, so a leveled branch is tried like any other.
+  # Started by level branches, or by Run workflow on a branch whose worker wants it tried before it is finished.
   deploy-evetest:
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -131,3 +132,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           bash tools/mark-ready-to-merge.sh "${{ github.repository }}" "${{ github.sha }}" tried "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+  # A try that ends moves the line by itself: GitHub started nothing when a joined try passed on December 24, 2026, and two finished changes waited on it.
+  # A job of its own, so the one that runs a branch's code cannot start workflows.
+  start-the-line:
+    needs: deploy-evetest
+    if: always() && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: look at the line
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/level-branches.yml/dispatches" -f ref=main
