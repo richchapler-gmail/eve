@@ -1097,6 +1097,20 @@ public sealed class EnrichFunctionTests
         Assert.Equal("Failed to resolve column", result["failure"]!["detail"]!.GetValue<string>());
     }
 
+    // The search of the memories stopped halfway is named for that search, not for the words' step every read's failure is made under.
+    [Fact]
+    public async Task A_stopped_memory_search_names_itself_and_the_limit_it_passed()
+    {
+        var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
+            query.Contains("union Bronze, Silver, Gold", StringComparison.Ordinal)
+                ? throw new EnrichFailure(EnrichPrompt.StepQuery, "Data Explorer did not finish the query.", "Runaway query (E_RUNAWAY_QUERY)")
+                : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
+
+        var enrich = result["steps"]!.AsArray().OfType<JsonObject>().Single(step => step["name"]!.GetValue<string>() == EnrichPrompt.StepEnrich);
+        Assert.Equal("query chunks: Data Explorer did not finish the query. Runaway query (E_RUNAWAY_QUERY)", enrich["chunksError"]!.GetValue<string>());
+    }
+
     // An embed failure outranks an fnPack failure even when both happen, because the embedding is read first.
     [Fact]
     public async Task An_embed_failure_is_reported_before_an_fnpack_failure()
