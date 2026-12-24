@@ -447,14 +447,15 @@ public sealed class ServiceTests
         var releases = PanelContent.Releases(commits);
 
         Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|" }, releases.Select(release => $"{release.Note.Title}|{release.Build}"));
-        Assert.Equal(new ChangeNote("The desktop takes its own Zoom", "Worker 4", "Interface"), releases[0].Note);
+        Assert.Equal(new ChangeNote("The desktop takes its own Zoom", "Developer 4", "Interface"), releases[0].Note);
         Assert.Equal(string.Empty, releases[1].Note.About);
         Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 54, 0, TimeSpan.Zero), releases[0].When);
     }
 
     // Who made a change leaves the front of its title for the small line beneath it, and only a maker's name does.
     [Theory]
-    [InlineData("Worker 4: the panel has icons", "The panel has icons", "Worker 4")] // a worker
+    [InlineData("Developer 4: the panel has icons", "The panel has icons", "Developer 4")] // a developer
+    [InlineData("Worker 4: the panel has icons", "The panel has icons", "Developer 4")] // the same, merged before the word changed
     [InlineData("Hearth 02: only your press opens it", "Only your press opens it", "Hearth 02")] // a team
     [InlineData("eve: the panel has icons", "The panel has icons", "eve")] // the main conversation
     [InlineData("Error Manager: my logs say why", "My logs say why", "Error Manager")] // a manager
@@ -467,6 +468,7 @@ public sealed class ServiceTests
     [InlineData("About: Hardware", "Hardware")] // said
     [InlineData("  about: github", null)] // the line's name is written as it is named
     [InlineData("About: github", "GitHub")] // the word in any case
+    [InlineData("About: Worker", "Developer")] // the word before it changed
     [InlineData("About: Gardening", null)] // a word with no icon
     [InlineData("About: Hardware and its key", null)] // a sentence that happens to begin so
     public void AChangeSaysWhatItIsAbout(string line, string? about)
@@ -479,7 +481,7 @@ public sealed class ServiceTests
 
     // The small line leaves out a maker the change does not name.
     [Theory]
-    [InlineData("Worker 4", "Worker 4 | 8:32 AM | 1.2026.1224.828")] // named
+    [InlineData("Developer 4", "Developer 4 | 8:32 AM | 1.2026.1224.828")] // named
     [InlineData("", "8:32 AM | 1.2026.1224.828")] // not named
     public void AChangesSmallLineSaysWhoWhenAndTheBuild(string maker, string line)
         => Assert.Equal(line, new ChangeNote("Icons", maker, string.Empty).Detail("8:32 AM", "1.2026.1224.828"));
@@ -752,7 +754,7 @@ public sealed class ServiceTests
     [Theory]
     [InlineData("start_hearth", "{}", "Let Hearth work for eve again")]
     [InlineData("purge_data", """{"kind":"graph"}""", "Erase Graph for good: the nouns, links and places taken from past turns, and their vectors")]
-    [InlineData("set_instruction", """{"text":"Be brief","for":"Worker 2"}""", "Add an instruction for Worker 2: Be brief")]
+    [InlineData("set_instruction", """{"text":"Be brief","for":"Developer 2"}""", "Add an instruction for Developer 2: Be brief")]
     [InlineData("set_instruction", """{"id":"be-brief","retired":true,"text":"a kinder telling"}""", "Delete the instruction be-brief")]
     public void AnAskIsSaidInEvesOwnWords(string action, string input, string says)
         => Assert.Equal(says, maas.Data.OwnerPress.Says(action, Body(input)));
