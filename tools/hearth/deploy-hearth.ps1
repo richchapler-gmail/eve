@@ -277,10 +277,10 @@ function Invoke-Reach {
 	Write-Outcome $outcome
 }
 
-# A program run to its end; one that fails ends the row with the program's name rather than going on without what it makes.
+# A program run to its end, quiet unless it fails; one that does ends the row with the last it said rather than going on without what it makes.
 function Invoke-Program([string]$Program, [string[]]$Arguments) {
-	& $Program @Arguments | Out-Host
-	if ($LASTEXITCODE -ne 0) { throw "$Program $($Arguments[0]) exited $LASTEXITCODE" }
+	$said = @(& $Program @Arguments)
+	if ($LASTEXITCODE -ne 0) { throw "$Program $($Arguments[0]) exited $LASTEXITCODE, $($said | Select-Object -Last 1)" }
 }
 
 # main's newest commit whose newest build and test and newest deploy both succeeded, as eve-service's own updates ask (GitHubMain.Verdict).
