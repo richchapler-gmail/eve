@@ -1248,6 +1248,31 @@ public sealed class GenerateFunctionTests
         Assert.True(did == "" && answer.StatusCode == 403, equivalenceClass);
     }
 
+    // What a try asks of the copy is judged against the real route's checks: refused with both locks on, and a failed try with either off, when the work
+    // is reached and finds a kind it does not know.
+    [Theory]
+    [InlineData(true, true, true, "both locks on")]
+    [InlineData(false, true, false, "an erase may name anyone")]
+    [InlineData(true, false, false, "anyone may erase")]
+    public async Task A_try_fails_when_a_lock_on_erasing_is_off(bool ownRowsOnly, bool adminOnly, bool passes, string equivalenceClass)
+    {
+        async Task<(int, string)> Route(maas.Deploy.TestInstanceUse.Call call)
+        {
+            string Header(string name) => call.Headers!.TryGetValue(name, out string? value) ? value : "";
+            string admin = adminOnly ? Header(maas.Providers.TranscribeClient.AdminHeader) : "true";
+            var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "github")), Invoke, Header(maas.Providers.TranscribeClient.UserHeader),
+                Header(maas.Providers.TranscribeClient.ChannelHeader), admin, Header(maas.Data.OwnerPress.SignedInFromHeader), call.Body.ToJsonString(),
+                (body, _) => maas.Purge.PurgeRecordedData.GroupNamed(body["kind"]!.ToString()) is null ? throw new ArgumentException("nothing was purged") : throw new InvalidOperationException("a real kind"),
+                null, CancellationToken.None, ownRowsOnly);
+            return (answer.StatusCode, answer.Envelope.ToJsonString());
+        }
+
+        var (outcome, detail) = maas.Deploy.TestInstanceUse.JudgeErase(await Route(maas.Deploy.TestInstanceUse.EraseEveryones()), await Route(maas.Deploy.TestInstanceUse.EraseWithoutBeingAnAdmin()));
+
+        Assert.True((outcome == maas.Deploy.TestInstanceUse.Outcome.Answered) == passes, $"{equivalenceClass}: {detail}");
+        Assert.DoesNotContain("a real kind", detail, StringComparison.Ordinal);
+    }
+
     // Eve's own identity still names whose rows go, since it answers for no one person.
     [Fact]
     public void Eves_own_identity_may_still_name_whose_rows_go()
