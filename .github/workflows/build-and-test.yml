@@ -54,7 +54,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $shas = gh api "repos/${{ github.repository }}/actions/workflows/build-and-test.yml/runs?branch=main&event=push&status=success&per_page=20" --jq '.workflow_runs[].head_sha'
+          $shas = gh api "repos/${{ github.repository }}/actions/workflows/build-and-test.yml/runs?branch=main&status=success&per_page=20" --jq '.workflow_runs[].head_sha'
           foreach ($sha in $shas) {
             git merge-base --is-ancestor $sha HEAD 2>$null
             if ($LASTEXITCODE -eq 0) { "EVE_BUILD_SINCE=$sha" >> $env:GITHUB_ENV; Write-Host "since $sha"; break }
