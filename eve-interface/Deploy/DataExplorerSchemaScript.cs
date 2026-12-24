@@ -37,7 +37,7 @@ public static class DataExplorerSchemaScript
         foreach (var table in DataExplorerTables.Tables())
         {
             IReadOnlyList<string> commands = (table.Kind is DataExplorerTableKind.TreebankWords or DataExplorerTableKind.WordNetWords)
-                ? [$".create-merge table {table.Name} ({string.Join(", ", table.Columns)})"]
+                ? [$".create-merge table {table.Name} ({string.Join(", ", table.Columns)})", $".alter table {table.Name} docstring \"{table.Name.Split('_')[1]}'s words and the parts it gives them, loaded by Import.\""]
                 : table.Commands.Select(command => command.Command).ToArray();
             owners.Add((table.Name, table.Requires, commands));
         }

@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System;
 using System.Text.Json.Nodes;
 using System.Threading.Tasks;
@@ -30,6 +31,7 @@ public sealed class PrepareFunctions
     }
 
     [Function("PrepareConversation")]
+    [Description("Private: warms the function app before a conversation, so its first answer is not slow.")]
     public Task<IActionResult> PrepareConversationAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + "prepare_conversation/invoke")] HttpRequest request,
         FunctionContext context)
