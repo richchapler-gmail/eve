@@ -87,8 +87,14 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> AssistantNameToolNames { get; } = [maas.Data.AssistantNames.GetFunctionName, maas.Data.AssistantNames.SetFunctionName];
 
+    // Each person's own dictionary, read and changed by that person alone, so no admin list guards it.
+    public static IReadOnlyList<string> DictionaryToolNames { get; } = [maas.Data.DictionaryWordsTable.GetFunctionName, maas.Data.DictionaryWordsTable.SetFunctionName];
+
     // Eve Remote, Hearth asked how it is, stopped and started, an admin's alone as the queue is.
     public static IReadOnlyList<string> HearthToolNames { get; } = [maas.Data.HearthWork.GetStatusFunctionName, maas.Data.HearthWork.StopFunctionName, maas.Data.HearthWork.StartFunctionName];
+
+    // What a chat asked for that only a press on the web page starts, listed for an admin and answered from the page alone.
+    public static IReadOnlyList<string> OwnerPressToolNames { get; } = [maas.Data.OwnerPress.ListFunctionName, maas.Data.OwnerPress.AnswerFunctionName];
 
     // The photos, added, found, shown and put on the graph by an admin alone, as the web interface's Photos page does.
     public static IReadOnlyList<string> PhotoToolNames { get; } = [maas.Data.PhotosTable.AddFunctionName, maas.Data.PhotosTable.FindFunctionName, maas.Data.PhotosTable.GetFunctionName, maas.Data.GraphPortraits.SetFunctionName];
@@ -96,7 +102,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName, .. HearthToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -264,6 +270,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"oid\", \"\"))</value></set-header>"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserNameHeader}\" exists-action=\"override\"><value>@(System.Uri.EscapeDataString(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"name\", \"\")))</value></set-header>"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.AdminHeader}\" exists-action=\"override\"><value>{EveOAuth.AdminExpression(context, TokenVariable)}</value></set-header>"
+            + $"<set-header name=\"{maas.Data.OwnerPress.SignedInFromHeader}\" exists-action=\"override\"><value>{EveOAuth.SignedInFromExpression(TokenVariable)}</value></set-header>"
             + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"delete\" />"
             + $"<{IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
             + $"<set-header name=\"{ChannelPolicy}\" exists-action=\"override\"><value>claude</value></set-header>"
@@ -332,6 +339,11 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static bool PolicyNamesAdmins(string? policyBody, DeployContext context)
         => policyBody is not null && policyBody.Contains(maas.Providers.TranscribeClient.AdminHeader, StringComparison.Ordinal)
             && policyBody.Contains(EveOAuth.AdminsName(context), StringComparison.Ordinal);
+
+    // The REST API's policy must say where each call was signed in, over anything the caller sent, or a chat says it is the page.
+    public static bool PolicyNamesWhereSignedIn(string? policyBody)
+        => policyBody is not null && policyBody.Contains(maas.Data.OwnerPress.SignedInFromHeader, StringComparison.Ordinal)
+            && policyBody.Contains(maas.Data.OwnerPress.SignedInFromClaim, StringComparison.Ordinal);
 
     // The REST API's outbound must unwrap the invoke envelope, or a chat is shown escaped JSON.
     public static bool PolicyShowsPlainOutput(string? policyBody)
@@ -435,6 +447,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             evidence.Add($"{RestApiName(context)} calls the function app with {IdentityPolicy} and names its channel and person");
             if (!PolicyNamesAdmins(policy.Body, context))
                 return DeployStepPresence.Differs($"{RestApiName(context)} does not say who is an admin, so the lexicon tools would refuse everyone through the gateway").Showing([.. evidence]);
+            if (!PolicyNamesWhereSignedIn(policy.Body))
+                return DeployStepPresence.Differs($"{RestApiName(context)} does not say where a call was signed in, so no press on the web page would start anything").Showing([.. evidence]);
             if (!PolicyShowsPlainOutput(policy.Body))
                 return DeployStepPresence.Differs($"{RestApiName(context)} answers a chat with the invoke envelope, not its output as plain text").Showing([.. evidence]);
 
@@ -636,7 +650,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Device"] = $"{HearthDevice.RouteUrl(context)} admits only a token signed by {maas.Data.HearthWork.DeviceName}'s key, named in {HearthDevice.KeyNamedValueName(context)}",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(UserToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(ModelToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Concat(HearthToolNames).Concat(PhotoToolNames).Append(GetDataSizeToolName).Append(GetFunctionsToolName))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(UserToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(ModelToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Concat(HearthToolNames).Concat(OwnerPressToolNames).Concat(PhotoToolNames).Append(GetDataSizeToolName).Append(GetFunctionsToolName))}"
             });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

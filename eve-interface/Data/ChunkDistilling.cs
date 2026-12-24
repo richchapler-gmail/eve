@@ -30,7 +30,7 @@ public static class ChunkDistilling
     // A person's subject to distill next, the first of PicksQuery, so a call with no subject given takes it.
     public static string PickQuery(string userId) => PicksQuery(userId, 1);
 
-    // A person's subjects with Silver rechunked since they were last distilled, the most of it first, then those never distilled, busiest first. Rechunked,
+    // A person's subjects with Silver rechunked since they were last distilled, said in most turns first, then those never distilled the same way. Rechunked,
     // not ValidFrom, since old Bronze rechunked today is new Silver said long ago; a distilled-through mark counts, so a barren subject is not asked again.
     public static string PicksQuery(string userId, int count)
         => string.Join("\n",
@@ -38,7 +38,7 @@ public static class ChunkDistilling
             $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Subject)",
             "| extend Subject = tolower(Subject)",
             "| join kind=leftouter Golds on Subject",
-            "| summarize Facts = count(), Fresh = countif(isnull(Distilled) or Rechunked > Distilled), Distilled = max(Distilled) by Subject",
+            "| summarize Fresh = sumif(array_length(TranscriptIds), isnull(Distilled) or Rechunked > Distilled), Facts = count(), Distilled = max(Distilled) by Subject",
             "| where Fresh > 0",
             "| extend NeverDistilled = isnull(Distilled)",
             "| order by NeverDistilled asc, Fresh desc, Facts desc",

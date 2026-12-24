@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${setInstructionName}'
   properties: {
     displayName: 'set_instruction'
-    description: 'Adds an instruction packed into every prompt, changes one\'s words by its id, or deletes one with retired true; each is a new version, so its history is kept. Only an admin may call it. Call it when the person asks to add, change or remove an instruction.'
+    description: 'Adds an instruction packed into every prompt, changes one\'s words by its id, or deletes one with retired true; each is a new version, so its history is kept. From a chat it only asks: the change is made when the person presses Yes at the top of eve\'s web page, so tell them it waits there. Only an admin may call it. Call it when the person asks to add, change or remove an instruction.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, setInstructionName)
   }
   dependsOn: [

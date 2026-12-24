@@ -85,7 +85,7 @@ check() {
   local said leveled="" branch
   rm -rf "$work/clone"; git clone --quiet "$work/origin" "$work/clone"
   git -C "$work/origin" for-each-ref --format='%(refname:short) %(objectname)' refs/heads > "$work/before"
-  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
+  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 LOOK_AT_RULE_SECONDS=0 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
   while read -r branch commit; do [ "$(tip "$branch")" = "$commit" ] || leveled="$leveled${leveled:+ }$branch"; done < "$work/before"
   if [[ "$said" == *"$2"* && ("$said" == *"(failed)" && -n "${6:-}" || "$said" != *"(failed)" && -z "${6:-}") && "$leveled" == "$3" ]]; then echo "passed: $1"; else echo "FAILED: $1: leveled \"$leveled\", said: $said"; failures=$((failures + 1)); fi
 }
@@ -159,6 +159,16 @@ expect "and so is the list of open changes" "$(grep -c 'pull-requests-to-logs.ym
 expect "main's build and deploy are started and each pull request is closed" "$(grep -oE '(build-and-test|deploy-eve).yml/dispatches -f ref=main|pulls/[0-9]+ -f state=closed' "$work/answers/changed" | paste -sd,)" \
   "build-and-test.yml/dispatches -f ref=main,deploy-eve.yml/dispatches -f ref=main,pulls/7 -f state=closed,pulls/12 -f state=closed"
 
+# A try that shared the test copy says so on its commit, and is started again once, whether the change was joined or keeps its own branch.
+shared() { jq -n --arg address https://example.com/runs/77 '{statuses: [{context: "build-and-test", state: "pending"}, {context: "tried-on-test", state: "pending", target_url: $address}]}' > "$work/answers/status.$1.json"; }
+tries_now() { jq -n --arg sha "$1" --argjson run "$2" '{workflow_runs: [{id: $run, status: "in_progress", head_sha: $sha}]}' > "$work/answers/tries.json"; }
+tries_started() { grep -c "deploy-eve.yml/dispatches -f ref=$1" "$work/answers/changed" || true; }
+both; check "two are joined, to share the copy" "2 changes joined" ""; name=$(joined); shared "$(tip "$name")"; tries_now "$(tip "$name")" 77
+check "a try that shared the copy is started again, though its own run has not ended" "so it is tried again" ""; expect "once more" "$(tries_started "$name")" 2
+tries_now "$(tip "$name")" 78; check "one already going again is left to it" "on its way, so the rest wait" ""; expect "and not started a third time" "$(tries_started "$name")" 2
+answers; workflow; check "a workflow's change is leveled, to share the copy" "#7 first-branch: leveled" first-branch; pull 7 first-branch; shared "$(tip first-branch)"
+check "a workflow's change that shared the copy is tried again too" "so it is tried again" ""; expect "on its own branch" "$(tries_started first-branch)" 2
+
 goes_live() { both; check "two are joined, to go live" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test; }
 building() { jq -n --arg name "$2" '{check_runs: [{name: $name, status: "in_progress", conclusion: null}]}' > "$work/answers/checks.$(tip "$1").json"; }
 third() { commit third-branch 4 third.txt three; pull 13 third-branch; }
@@ -176,9 +186,13 @@ goes_live; mains deploy-eve completed failure 1; echo rerun-failed-jobs > "$work
 
 both; check "two are joined, for main to refuse" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test
 printf '#!/bin/sh\ncat | grep -q refs/heads/main && exit 1; exit 0\n' > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"
+# not_seen <times>: main's rule reads the check as pending that many times, then lets the push in.
+not_seen() { printf '#!/bin/sh\ncat | grep -q refs/heads/main || exit 0\necho . >> "%s"; [ "$(wc -l < "%s")" -gt %s ] || { echo "- Required status check \\"build-and-test\\" is pending."; exit 1; }\n' "$work/asked" "$work/asked" "$1" > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"; rm -f "$work/asked"; }
 check "one main refuses says so and fails the run" "main refused it, so changes go one at a time for a day" "" "" "" failed
-expect "the refusal is marked on it" "$(grep -c 'context=moved-to-main' "$work/answers/changed")" 1
-echo '{"statuses":[{"context":"moved-to-main","state":"failure"}]}' > "$work/answers/status.$(tip "$(joined)").json"; check "after a refusal changes go one at a time" "#7 first-branch: leveled" first-branch
+expect "the refusal is marked on it" "$(grep -c 'context=main-refused' "$work/answers/changed")" 1
+echo '{"statuses":[{"context":"main-refused","state":"failure"}]}' > "$work/answers/status.$(tip "$(joined)").json"; check "after a refusal changes go one at a time" "#7 first-branch: leveled" first-branch
+goes_live; not_seen 2; check "one main has not yet seen pass is pushed again, and goes live" "#12: live with" main; expect "nothing is marked as refused" "$(grep -c 'context=main-refused' "$work/answers/changed" || true)" 0
+goes_live; not_seen 99; check "one main never sees pass is a refusal" "main refused it" "" "" "" failed; expect "after asking six times" "$(wc -l < "$work/asked")" 6
 
 both; commit third-branch 4 third.txt three; commit fourth-branch 5 fourth.txt four; pull 13 third-branch; pull 14 fourth-branch; finished third-branch; finished fourth-branch
 check "four are joined" "4 changes joined" ""

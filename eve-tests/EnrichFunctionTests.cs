@@ -1273,8 +1273,8 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| summarize arg_min(First, Noun) by Word", query, StringComparison.Ordinal);
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
         // A subject's Gold and Silver are numbered best-known first, by the Bronze behind each, so a tie among them goes to what was said most.
-        Assert.Contains($"| order by Count desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);
-        Assert.Contains($"| order by array_length(BronzeKeys) desc, ValidFrom desc\n| serialize Position = toint({maas.Data.ChunkRecall.SilverPositions}", query, StringComparison.Ordinal);
+        Assert.Contains($"| order by array_length(TranscriptIds) desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);
+        Assert.Contains($"| order by array_length(TranscriptIds) desc, ValidFrom desc\n| serialize Position = toint({maas.Data.ChunkRecall.SilverPositions}", query, StringComparison.Ordinal);
         Assert.EndsWith("union Bronze, Silver, Gold", query, StringComparison.Ordinal);
         // A subject's current Silver joins the same way, past Gold's positions, less what a recalled Gold row already holds.
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.SilverPositions} + row_number())", query, StringComparison.Ordinal);
@@ -1292,7 +1292,9 @@ public sealed class EnrichFunctionTests
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
         // A Bronze chunk past the person's read-through mark that no Silver row stands on is unrefined, so it is packed with the turns before its own.
         Assert.Contains("SilverId startswith 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
-        Assert.Contains("| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))", query, StringComparison.Ordinal);
+        // It is asked last, of the rows already kept, and by a join: asked of all of Bronze against one set, every prompt slowed as Silver grew.
+        Assert.Contains("by Closest desc\n| join kind=leftouter Refined on $left.Key == $right.BronzeKey | extend Unrefined = Created > ReadThrough and isempty(BronzeKey)", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n\n", query, StringComparison.Ordinal);
     }
 
     // Every closeness is worked out where the vectors are read and none is carried on, for one thing said or several, with words to match or none;
@@ -1374,7 +1376,7 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(new[] { ("both", 1, 1.65), ("l1", 2, 1.1) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
         Assert.Equal("Σ Sᵢ = 0.1 + 1 + 0 = 1.1", chunks[1].Equation); // the lease chunk's own best, packed though its sum is lower; its Word Score counts the lease chunk's own word alone, not dogs, and chunk 3 names nothing so adds 0
-        Assert.Equal(new[] { "Everything is somewhat fine.", "Moose is a dog.", "Blu is a dog." }, notPacked.Select(memory => memory!["text"]!.ToString()));
+        Assert.Equal(new[] { "Moose is a dog.", "Everything is somewhat fine.", "Blu is a dog.", "XOXO is a dog.", "Something was signed." }, notPacked.Select(memory => memory!["text"]!.ToString()));
 
         string packed = EnrichPrompt.PackPrompt("the whole prompt", null, chunks: chunks, promptChunks: promptChunks);
         Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n"
@@ -1647,6 +1649,40 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(["Blu is a husky.", "Blu is not obedient."], packed.Chunks.Select(chunk => chunk.Chunk));
         Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "a-plan").Why);
+    }
+
+    // Bronze matched by the one word a prompt says all scores 1, so the tie goes to the closest in meaning, for a prompt of one chunk and of several.
+    [Fact]
+    public void A_tie_among_Bronze_goes_to_the_closest_in_meaning()
+    {
+        var word = new[] { new maas.Data.ChunkTerm("instance", 1.0, "instance") };
+        var chunks = new[]
+        {
+            new maas.Data.ChunkCandidate("a-far", 1, null, "An instance of rust was found on the gate.", "fact", 0.2, word),
+            new maas.Data.ChunkCandidate("z-near", 1, null, "A second instance runs only where it is needed.", "fact", 0.4, word),
+        };
+        var entries = chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, new Dictionary<string, double> { ["instance"] = 1.0 })).ToList();
+
+        Assert.Equal("z-near", Assert.Single(maas.Data.RecallList.Pack(entries, chunks, 0.5, 1).Chunks).TurnId);
+        Assert.Equal("z-near", Assert.Single(maas.Data.RecallList.PackSum([entries, []], chunks, 0.5, 1).Chunks).TurnId);
+    }
+
+    // A word no memory holds is weighed as the held ones are on average, so it cannot sink a memory that holds the rest of the prompt; one word
+    // held by few still outweighs one held by many, and where none is held all weigh alike.
+    [Theory]
+    [InlineData("goodness|security|cost", "security|cost", 0.6667, "the words held carry the score, not the one that is nowhere")]
+    [InlineData("goodness|security", "", 0, "a memory holding none of the words")]
+    [InlineData("security|cost", "security|cost", 1, "every word held")]
+    [InlineData("devops|cost", "cost", 0.2, "the rare word, held by one, still leads the common one, held by four")]
+    public void A_word_no_memory_holds_does_not_sink_the_rest(string prompt, string held, double expected, string equivalenceClass)
+    {
+        maas.Data.ChunkCandidate Memory(string id, string words) => new(id, 1, null, id, maas.Data.ChunkKinds.Fact, 0,
+            words.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(word => new maas.Data.ChunkTerm(word, 1.0, word)).ToArray());
+        maas.Data.ChunkCandidate[] pile = [Memory("asked", held), .. Enumerable.Range(1, 4 - (held.Contains("cost") ? 1 : 0)).Select(index => Memory($"m{index}", "security|cost")), Memory("rare", "devops")];
+
+        double score = maas.Data.RecallList.Chunk(pile[0], maas.Data.RecallList.ChunkWeights(pile, prompt.Split('|'), 0.9)).Score;
+
+        Assert.True(Math.Abs(score - expected) < 0.001, $"{equivalenceClass}: {score}");
     }
 
     // A chunk closer than its transcript is packed in its place, and its transcript passed over, so the fact goes in without the turn around it.
@@ -2447,7 +2483,7 @@ public sealed class CorrectPromptTests
                 : query.StartsWith("let Said", StringComparison.Ordinal) ? [new() { ["Known"] = "blu" }] : [];
             return Task.FromResult(rows);
         }
-        var (corrected, _, error) = await CorrectPrompt.CorrectAsync("the blu dog", Kusto, CancellationToken.None, userId, new CorrectPrompt.SpellingDictionary());
+        var (corrected, _, error, _) = await CorrectPrompt.CorrectAsync("the blu dog", Kusto, CancellationToken.None, userId, new CorrectPrompt.SpellingDictionary());
         Assert.Null(error);
         Assert.Equal(expected, corrected);
     }
@@ -2506,7 +2542,26 @@ public sealed class CorrectPromptTests
         string? query = CorrectPrompt.OwnNamesQuery(asked, userId);
         Assert.Equal(asks, query is not null);
         if (query is not null)
-            Assert.Equal(CorrectPrompt.MostOwnNames, query.Split("project Known").Length - 1);
+            Assert.Equal(CorrectPrompt.MostOwnNames, query.Split("(Said |").Length - 1);
+    }
+
+    // A word in the person's dictionary stays as typed and is one of the prompt's nouns, one kept for another reason is not made a noun by it, and a
+    // misspelling beside them is still mended.
+    [Fact]
+    public async Task CorrectAsync_KeepsTheWordsOfThePersonsDictionaryAndSaysWhich()
+    {
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken _)
+        {
+            IReadOnlyList<JsonObject> rows = query == CorrectPrompt.DictionaryQuery
+                ? [new() { ["Word"] = "that", ["Count"] = 1000 }, new() { ["Word"] = "chapter", ["Count"] = 100 }, new() { ["Word"] = "blue", ["Count"] = 100 }]
+                : query.StartsWith("let Said", StringComparison.Ordinal) ? [new() { ["Known"] = "rchapter", ["Own"] = true }, new() { ["Known"] = "blu", ["Own"] = null }] : [];
+            return Task.FromResult(rows);
+        }
+        var (corrected, fixes, error, own) = await CorrectPrompt.CorrectAsync("taht rchapter blu", Kusto, CancellationToken.None, "person-1", new CorrectPrompt.SpellingDictionary());
+        Assert.Null(error);
+        Assert.Equal("that rchapter blu", corrected);
+        Assert.Equal(["taht"], fixes.Keys);
+        Assert.Equal(["rchapter"], own);
     }
 }
 
