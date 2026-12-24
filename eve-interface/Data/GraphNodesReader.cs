@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using maas.Diagnostics;
@@ -34,6 +35,9 @@ public sealed record GraphNodesSnapshot(
     // What failed, kept for the log and never shown; the Reason is the one line a person reads.
     public Exception? Failure { get; init; }
 
+    // The plurals counted under their singular, each with it.
+    public IReadOnlyDictionary<string, string>? Joined { get; init; }
+
     public GraphSnapshot ToGraphSnapshot(GraphEdgesSnapshot? edgeSnapshot = null)
     {
         if (State == GraphSnapshotState.NotConfigured)
@@ -55,7 +59,8 @@ public sealed record GraphNodesSnapshot(
             new Dictionary<string, string>(),
             new GraphRowAuthorship(node.Author),
             Turns: node.Turns,
-            Occurrences: node.Occurrences)).ToArray();
+            Occurrences: node.Occurrences)
+        { SaidAs = PluralForms.SaidAs(node.Name, Joined) is { Count: > 1 } words ? words : [] }).ToArray();
 
         var edges = edgeSnapshot?.Trails.Select(trail => new GraphSnapshotEdge(
             trail.Id,
@@ -106,17 +111,21 @@ public static class GraphNodeDetails
         GraphNodeSummary node,
         IReadOnlyList<GraphNodeTurn> turns,
         Func<DateTimeOffset, string> formatTime,
-        IReadOnlyList<GraphSnapshotEdge>? trails = null)
+        IReadOnlyList<GraphSnapshotEdge>? trails = null,
+        IReadOnlyList<string>? saidAs = null)
     {
-        var rows = new List<GraphNodeDetailRow>
-        {
+        var rows = new List<GraphNodeDetailRow>();
+        if (saidAs is { Count: > 1 })
+            rows.Add(new("Said As", string.Join(", ", saidAs)));
+        rows.AddRange(
+        [
             new("Speaker", node.Author),
             new("Transcripts", node.Turns.ToString("N0", CultureInfo.CurrentCulture)),
             new("Occurrences", node.Occurrences.ToString("N0", CultureInfo.CurrentCulture)),
             new("First seen", formatTime(node.First)),
             new("Last seen", formatTime(node.Last)),
             new(null, "Transcripts that mention this name")
-        };
+        ]);
 
         if (turns.Count == 0)
         {
@@ -174,15 +183,19 @@ public sealed class GraphNodesReader
     private readonly string _nodesTable;
     private readonly string _transcriptsTable;
     private readonly IReadOnlyCollection<string>? _userIds;
+    private readonly IReadOnlyDictionary<string, string>? _joined;
 
-    // userIds narrows the graph to the turns those people spoke, one person or a run's trial users; null reads everyone's.
+    // userIds narrows the graph to the turns those people spoke, one person or a run's trial users; null reads everyone's. joined counts each plural
+    // under its singular, for named people alone.
     public GraphNodesReader(
         Func<string, CancellationToken, Task<string>> executeQuery,
         string nodesView = EveTables.NodeFirstAndLastSeen,
         string nodesTable = EveTables.Nodes,
         string transcriptsTable = EveTables.Transcripts,
-        IReadOnlyCollection<string>? userIds = null)
+        IReadOnlyCollection<string>? userIds = null,
+        IReadOnlyDictionary<string, string>? joined = null)
     {
+        _joined = joined;
         _executeQuery = executeQuery;
         _nodesView = nodesView;
         _nodesTable = nodesTable;
@@ -193,7 +206,7 @@ public sealed class GraphNodesReader
     // One person's nodes are read from Nodes itself, since the view's first and last seen are everyone's.
     public string BuildNodesQuery() => _userIds is null ? BuildEveryonesNodesQuery() : $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{_nodesTable}
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}
+{GraphUserScope.Where(_userIds)}{GraphUserScope.Join(_joined, "NodeId")}
 | summarize Turns = tolong(dcount(TranscriptId)), Occurrences = tolong(count()), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), First = min(Created), Last = max(Created) by Id = NodeId
 | extend Author = case(HasUser == 1 and HasEve == 1, ""Both"", HasEve == 1, ""Eve"", HasUser == 1, ""User"", ""Unknown"")
 | project name = Id, Turns, Occurrences, First, Last, Author
@@ -210,7 +223,7 @@ public sealed class GraphNodesReader
 | order by name asc";
 
     public string BuildNodeTurnsQuery(string name) => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}let turnIds = {_nodesTable}
-| where NodeId == {KustoText.Quote(name)}
+| where NodeId in ({GraphUserScope.Words(name, _joined)})
 {GraphUserScope.SpokenByUser}
 {GraphUserScope.Where(_userIds)}
 | distinct TurnId = TranscriptId;
@@ -231,7 +244,7 @@ turnIds
                 nodes.Count == 0 ? GraphSnapshotState.Empty : GraphSnapshotState.Ready,
                 nodes,
                 null,
-                DateTimeOffset.UtcNow);
+                DateTimeOffset.UtcNow) { Joined = _joined };
         }
         catch (OperationCanceledException)
         {
@@ -297,6 +310,17 @@ public static class GraphUserScope
             : $"let userTurns = {transcriptsTable} | where {TranscriptUser.IsAnyOf(string.Join(", ", userIds.Select(KustoText.Quote)))} | distinct TranscriptId;\n");
 
     public static string Where(IReadOnlyCollection<string>? userIds) => userIds is null ? string.Empty : "| where TranscriptId in (userTurns)";
+
+    // Each named column's plurals read as the singular they are joined under, so what is counted after it is counted once for both.
+    public static string Join(IReadOnlyDictionary<string, string>? joined, params string[] columns)
+        => joined is not { Count: > 0 } ? string.Empty
+            : string.Concat(columns.Select(column => $"\n| extend {column} = coalesce(tostring({Json(joined)}[{column}]), {column})"));
+
+    private static string Json(IReadOnlyDictionary<string, string> joined)
+        => $"dynamic({JsonSerializer.Serialize(joined.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(pair => pair.Key, pair => pair.Value))})";
+
+    // Every word a node was said by, quoted for an in().
+    public static string Words(string node, IReadOnlyDictionary<string, string>? joined) => string.Join(", ", PluralForms.SaidAs(node, joined).Select(KustoText.Quote));
 
     // Only the words the person said: the model's words echo the person back to themselves.
     public const string SpokenByUser = "| where isempty(Author) or tolower(Author) == \"user\"";

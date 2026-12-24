@@ -1236,6 +1236,17 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         }
     }
 
+    // Re-Chunk alone says whether a fact lasts, so a Silver row says it and the other tiers leave it blank rather than guess.
+    [Fact]
+    public void OnlyASilverRowSaysWhetherItsFactLasts()
+    {
+        string query = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone);
+        string silver = query.Split('\n').Single(line => line.Contains("Lasting = "));
+
+        Assert.StartsWith($"({ChunkRechunking.CurrentRows} |", silver);
+        Assert.Contains("Lasting", OperationalAnswer.ChunkColumns);
+    }
+
     // Re-Chunk's quarantine is shown in the Silver tier as it lands: each subject's latest run only, marked Quarantined with its Reason, and never counted as Silver, as TheChunkCountsStartTheFunnelWithTranscripts checks.
     [Fact]
     public void TheSilverTierShowsEachSubjectsLatestQuarantine()
