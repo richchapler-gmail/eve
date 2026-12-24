@@ -335,6 +335,16 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRun("Succeeded", string.Empty, activities).Outcome);
     }
 
+    // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
+    [Theory]
+    [InlineData("success", true, 0, "#684 My web page | five boxes", "Try of evetest: up, passed, #684 My web page | five boxes")] // every row and every question
+    [InlineData("failure", true, 0, "#684 Page", "Try of evetest: up, failed, #684 Page")]                                         // a row failed, the old copy answers
+    [InlineData("success", true, 1, "#684 Page", "Try of evetest: up, failed, #684 Page")]                                         // deployed and gave a wrong answer
+    [InlineData("failure", false, 3, "", "Try of evetest: not answering, failed, a change with no name yet")]                      // down, pushed before its pull request
+    [InlineData("cancelled", true, 0, "#684 Page", null)]                                                                          // stopped, so nothing was tried
+    public void WhatTheTestCopyLastTriedIsOneLine(string rows, bool up, int notAnswering, string change, string? expected)
+        => Assert.Equal(expected, TestInstanceUse.TryLine("evetest", rows, up, notAnswering, change));
+
     // A run that ended badly, one still going and one whose answer is missing are each no answer.
     [Theory]
     [InlineData("Failed")]    // the call was refused or threw
