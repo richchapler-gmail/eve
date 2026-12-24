@@ -851,7 +851,7 @@ __BORROWED__
       <div class="toolbar"><span class="cassette" id="queueStates"><button class="std small down" data-state="active">Active</button><button class="std small" data-state="todo">To Do</button><button class="std small" data-state="pending">Pending</button><button class="std small" data-state="blockers">Blockers</button><button class="std small" data-state="done">Done</button></span></div>
       <div class="toolbar">
         <button id="queueAdd" class="std small"><span class="mdl">&#xE710;</span>Add</button>
-        <button id="queueRefresh" class="std small" title="Read the queue again"><span class="mdl">&#xE72C;</span>Refresh</button>
+        <span data-refresh="queueRefresh" data-what="your queue"></span>
         <span data-filter="queueSearch"></span><span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span><span data-slider="queueAsOf"></span>
         <span class="status" id="queueStatus"></span>
       </div>
@@ -926,14 +926,13 @@ __BORROWED__
     <section id="page-benchmarks" class="page" hidden>
       <div class="tabs" id="benchmarkTabs"><button class="current" data-tab="sets">Benchmarks</button><button data-tab="questions">Questions</button><button data-tab="questionSets">Question Sets</button></div>
       <div class="page-part fill" id="benchmarkSets">
-        <div class="toolbar"><button id="benchmarksRefresh" class="std small"><span class="mdl">&#xE72C;</span> Refresh</button><span class="bar-rule"></span>
-          <button class="std small" data-step="download_benchmark" disabled><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-step="import_benchmark" disabled><span class="mdl">&#xE8B5;</span> Import</button><button class="std small" data-step="stage_benchmark" disabled><span class="mdl">&#xE8F4;</span> Stage</button><button class="std small at-right" data-sources="benchmark" title="Every benchmark set and its state, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button></div>
+        <div class="toolbar"><button class="std small" data-step="download_benchmark" disabled><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-step="import_benchmark" disabled><span class="mdl">&#xE8B5;</span> Import</button><button class="std small" data-step="stage_benchmark" disabled><span class="mdl">&#xE8F4;</span> Stage</button><span data-refresh="benchmarksRefresh" data-what="the benchmarks"></span><button class="std small at-right" data-sources="benchmark" title="Every benchmark set and its state, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button></div>
         <div class="lead" id="benchmarksStatus">Download a set, then import it into Data Explorer and stage it; select a set to see it in detail below. Oracle is the smallest; start there.</div>
         <div class="scroll" id="benchmarkGroups"></div>
         <div class="set-detail fill scroll" id="benchmarkDetail"></div>
       </div>
       <div class="page-part fill" id="benchmarkQuestions" hidden>
-        <div class="toolbar"><button id="questionsRefresh" class="std small"><span class="mdl">&#xE72C;</span> Refresh</button><span data-filter="questionsFlavor"></span>
+        <div class="toolbar"><span data-refresh="questionsRefresh" data-what="the questions"></span><span data-filter="questionsFlavor"></span>
           <label class="check at-right" title="Show the questions in play"><input type="checkbox" id="questionsUncontested" checked>Uncontested</label><label class="check" title="Show the contested questions"><input type="checkbox" id="questionsContested" checked>Contested</label>
           <span data-filter="questionsSearch"></span></div>
         <div class="fill scroll"><div class="question-cards" id="questionCards"></div></div>
@@ -941,8 +940,8 @@ __BORROWED__
       </div>
       <div class="page-part fill" id="benchmarkQuestionSets" hidden>
         <div class="set-line">Sets of <select id="questionSetsFlavor"></select> version <select id="questionSetsVersion" title="Each version is its own shuffle; an evaluation keeps the questions it drew, and scores are compared within one version"></select>
-          <button class="std" id="questionSetsNew" title="Deal the questions into ten new sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are"><span class="mdl">&#xE8B1;</span>New version</button>
-          <button class="std" id="questionSetsRefresh"><span class="mdl">&#xE72C;</span>Refresh</button></div>
+          <button class="std small" id="questionSetsNew" title="Deal the questions into ten new sets with a fresh shuffle, saved as the next version; earlier versions and the evaluations drawn from them stay as they are"><span class="mdl">&#xE8B1;</span>New version</button>
+          <span data-refresh="questionSetsRefresh" data-what="the question sets"></span></div>
         <div class="question-sets fill"><div class="scroll" id="questionSetsTable"></div><div class="question-sets-right"><div id="questionSetsBars"></div><div class="question-set-detail scroll" id="questionSetDetail"></div></div></div>
         <div class="table-footer"><span class="status" id="questionSetsStatus"></span></div>
       </div>
@@ -952,8 +951,8 @@ __BORROWED__
       <div class="tabs" id="evaluationTabs"><button class="current" data-tab="list">Evaluations</button><button data-tab="run">Run</button></div>
       <div class="page-part fill" id="evaluationsListPart">
       <div class="toolbar">
-        <button id="evaluationsRefresh" class="std small"><span class="glyph">↻</span>Refresh</button>
         <button id="evaluationsNew" class="std small" title="Write a new evaluation, starting from the one chosen or from a Smoke Test"><span class="glyph">＋</span>New</button>
+        <span data-refresh="evaluationsRefresh" data-what="the evaluations"></span>
         <span class="status" id="evaluationsStatus"></span>
       </div>
       <div class="panel" id="evaluationsDetail" hidden></div>
@@ -971,7 +970,7 @@ __BORROWED__
       <div class="page-part fill" id="opTranscripts">
         <div class="toolbar">
           <button id="turnCopy" class="std small"><span class="glyph">⧉</span>Copy</button>
-          <button id="turnRefresh" class="std small"><span class="glyph">↻</span>Refresh</button>
+          <span data-refresh="turnRefresh" data-what="the transcripts"></span>
           <span data-filter="turnSearch"></span>
         </div>
         <div class="fill scroll" id="turnView"></div>
@@ -1001,7 +1000,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-photos" class="page" hidden>
-      <div class="toolbar"><span data-filter="photosSearch"></span><button class="std small at-right" id="photosRefresh" title="Read the photos again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="toolbar"><span data-refresh="photosRefresh" data-what="your photos"></span><span data-filter="photosSearch"></span></div>
       <div class="fill scroll photo-cards" id="photoCards"></div>
       <div class="table-footer"><span class="status" id="photosStatus"></span></div>
       <div class="test-box"><div class="test-title">Test: add_photo</div>
@@ -1024,30 +1023,30 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-hearth" class="page" hidden>
-      <div class="toolbar"><span class="status" id="hearthStatus"></span><button class="std small at-right" id="hearthRefresh" title="Ask Hearth again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="toolbar"><span data-refresh="hearthRefresh" data-what="how Hearth is"></span><span class="status" id="hearthStatus"></span></div>
       <div class="blue-box"><div class="box-head"><span class="title">Hearth</span><button class="std accent" id="hearthSwitch" disabled></button></div>
         <div class="white-box"><div id="hearthFacts"></div></div></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-activity" class="page" hidden>
-      <div class="toolbar"><span class="status" id="activityStatus"></span><button class="std small at-right" id="activityRefresh" title="Read the scheduled jobs and their runs again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="toolbar"><span data-refresh="activityRefresh" data-what="the scheduled jobs and their runs"></span><span class="status" id="activityStatus"></span></div>
       <div class="panel activity-jobs"><div class="panel-title">Scheduled Jobs</div><div id="activityJobs"></div></div>
       <div class="panel activity-chart"><div class="panel-title">Last 24 Hours</div><div class="chart" id="activityChart"></div></div>
       <div class="panel fill" id="activityTable"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-managers" class="page" hidden>
-      <div class="toolbar"><span class="status" id="managersStatus"></span><button class="std small at-right" id="managersRefresh" title="Read what each manager wrote again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="toolbar"><span data-refresh="managersRefresh" data-what="what each manager wrote"></span><span class="status" id="managersStatus"></span></div>
       <div class="fill scroll" id="managersView"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-sources" class="page" hidden>
-      <div class="toolbar"><span class="status" id="sourcesStatus"></span><button class="std small at-right" id="sourcesRefresh" title="Read every source again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="toolbar"><span data-refresh="sourcesRefresh" data-what="every source"></span><span class="status" id="sourcesStatus"></span></div>
       <div class="panel fill" id="sourcesTable"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-decisions" class="page" hidden>
-      <div class="toolbar"><span class="status" id="decisionsStatus"></span><button class="std small at-right" id="decisionsRefresh" title="Read every decision again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="toolbar"><span data-refresh="decisionsRefresh" data-what="every decision"></span><span class="status" id="decisionsStatus"></span></div>
       <div class="panel fill" id="decisionsTable"></div>
       <div class="log-detail"><div class="log-detail-head"><span id="decisionHeading">Press a decision to read it whole here, and again to collapse it.</span><button class="std small" id="decisionClose" disabled title="Collapse the decision"><span class="mdl">&#xE711;</span></button></div>
         <div class="log-detail-facts" id="decisionFacts"></div><div class="rules" id="decisionText"></div></div>
@@ -1055,7 +1054,7 @@ __BORROWED__
     </section>
     <section id="page-documentation" class="page" hidden>
       <div class="tabs" id="documentationTabs"></div>
-      <div class="toolbar"><span data-filter="documentationSearch"></span><span class="status" id="rulesStatus"></span><button class="std small at-right" id="rulesReload" title="Read it again"><span class="mdl">&#xE72C;</span> Reload</button></div>
+      <div class="toolbar"><span data-refresh="rulesRefresh" data-what="this page"></span><span data-filter="documentationSearch"></span><span class="status" id="rulesStatus"></span></div>
       <div class="fill scroll rules" id="rulesView"></div>
       <div class="fill" id="tablesRows" hidden></div>
       <div class="fill" id="functionsRows" hidden></div>
@@ -1066,7 +1065,7 @@ __BORROWED__
       <div class="fill scroll" id="interfaceView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
-      <div class="toolbar"><span class="status" id="diagramStatus"></span><button class="std small at-right" id="diagramReload" title="Read the diagram from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
+      <div class="toolbar"><span data-refresh="diagramRefresh" data-what="the diagrams"></span><span class="status" id="diagramStatus"></span></div>
       <div class="tabs" id="diagramTabs"></div>
       <iframe class="fill" id="diagramView" title="Diagram" sandbox="allow-scripts"></iframe>
       <div class="updated" data-updated></div>
@@ -1076,7 +1075,7 @@ __BORROWED__
         <span class="cassette" id="logsViews"><button class="std small down" data-view="all">All</button><button class="std small" data-view="deploy">Deploy</button><button class="std small" data-view="test">Tests</button><button class="std small" data-view="update">Updates</button><button class="std small" data-view="errors">Errors</button></span>
         <button id="logsCopy" class="std small"><span class="mdl">&#xE8C8;</span> Copy</button>
         <button id="logsCopyErrors" class="std small" title="Copy every error in the range, with the Type and search on screen"><span class="mdl">&#xE8C8;</span> Copy Errors</button>
-        <button id="logsRefresh" class="std small"><span class="mdl">&#xE72C;</span> Refresh</button>
+        <span data-refresh="logsRefresh" data-what="the logs"></span>
       </div>
       <div class="deploy-runs" id="deployRuns" data-view-only="deploy" hidden></div>
       <div class="panel fill" id="deployTable" data-view-only="deploy" hidden></div>
@@ -1091,11 +1090,11 @@ __BORROWED__
     <section id="page-cost" class="page" hidden>
       <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button><button data-tab="storage">Storage</button></div>
       <div class="toolbar">
-        <button id="refresh" class="std small"><span class="glyph">↻</span>Refresh</button>
         <button id="copy" class="std small"><span class="glyph">⧉</span>Copy</button>
+        <button class="std small" data-sources="cost" title="The vendors' cost exports this page reads, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button>
+        <span data-refresh="costRefresh" data-what="what eve costs"></span>
         <span class="status" id="status"></span>
         <span data-filter="range"></span>
-        <button class="std small" data-sources="cost" title="The vendors' cost exports this page reads, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button>
       </div>
       <div class="grid-stack fill" id="costSpend"></div>
       <div class="page-part fill" id="costPrices" hidden>
@@ -1258,14 +1257,14 @@ async function callRaw(name, args) {
 async function callToolText(name, args) {
   const result = await callRaw(name, args);
   const text = (result.content || []).filter(part => part.type === "text").map(part => part.text).join("");
-  if (result.isError) throw new Error(text || name + " failed.");
+  if (result.isError) throw new Error(text || name + " failed and gave no reason");
   try { const value = JSON.parse(text); return value && value.output !== undefined ? value.output : value; } catch (error) { return text; }
 }
 
 async function callTool(name, args) {
   const result = await callRaw(name, args);
   const text = (result.content || []).filter(part => part.type === "text").map(part => part.text).join("");
-  if (result.isError) throw new Error(text || name + " failed.");
+  if (result.isError) throw new Error(text || name + " failed and gave no reason");
   let value = JSON.parse(text);
   if (value && value.output !== undefined) value = value.output;
   if (typeof value === "string") value = JSON.parse(value);
@@ -1485,6 +1484,25 @@ function markUpdated(element) {
   if (page && !page.hidden && $("navUpdated")) $("navUpdated").textContent = text;
 }
 
+// Every read of a page goes through readPage: its status line says "Reading your queue", then what read answers, or nothing; null, from a read a newer
+// one has overtaken, leaves the line alone. A failure says what could not be read and what to press.
+async function readPage(status, name, read, quiet) {
+  if (!quiet) status.textContent = "Reading " + name;
+  try {
+    const said = await read();
+    if (said === null) return;
+    status.textContent = said || ""; markUpdated(status);
+  } catch (error) { sayFailed(status, notRead(status, name), error); }
+}
+// A page with no Refresh on screen is read again by the browser's reload.
+function notRead(element, name) {
+  const refresh = [...(element.closest(".page")?.querySelectorAll(".refresh") || [])].some(button => button.offsetParent);
+  return `${name[0].toUpperCase()}${name.slice(1)} could not be read, ${refresh ? "press Refresh" : "reload this page"}`;
+}
+// A failure in plain words, its error on hover alone, since the function that failed has written it to Logs.
+function failedWords(words, error) { return `<span title="${escapeText(error.message)}">${escapeText(words)}</span>`; }
+function sayFailed(element, words, error) { element.innerHTML = failedWords(words, error); }
+
 const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
 const dollars = value => "$" + value.toFixed(2);
 
@@ -1611,8 +1629,7 @@ function drawCopies(cost) {
 
 async function loadCost() {
   if (!costDashboard) addCostWidgets();
-  $("status").textContent = "Reading get_cost";
-  try {
+  await readPage($("status"), "what eve costs", async () => {
     const range = $("range").value;
     const days = { MonthToDate: new Date().getUTCDate(), Last30Days: 30, Last7Days: 7, Last2Days: 2 }[range];
     const cost = await callTool("get_cost", { days: days, range: range });
@@ -1627,10 +1644,7 @@ async function loadCost() {
     drawTree();
     drawCopies(cost);
     $("notes").innerHTML = (cost.notes || []).map(note => `<li>${escapeText(note)}</li>`).join("");
-    $("status").textContent = ""; markUpdated($("status"));
-  } catch (error) {
-    $("status").textContent = "get_cost failed: " + error.message;
-  }
+  });
 }
 
 // Cost's tabs: Spend, what was billed; Prices, what each model costs and has cost, read through get_prices and changed through set_prices; and
@@ -1675,8 +1689,7 @@ function drawStorage() {
 }
 
 async function loadStorage() {
-  $("status").textContent = "Reading get_data_size";
-  try {
+  await readPage($("status"), "what eve stores", async () => {
     const answer = await callTool("get_data_size", {});
     storageRows = answer.tables || [];
     stackedBarChart($("storageChart"), (answer.days || []).map(day => shortDate(day.date)), [{ name: "Writes", values: (answer.days || []).map(day => day.writes) }],
@@ -1684,17 +1697,13 @@ async function loadStorage() {
     drawStorage();
     $("storageStatus").textContent = [`Stored: ${fileSize(answer.bytes)}`, `Kept Fast: ${fileSize(answer.hotBytes)}`, `Added Last Day: ${fileSize(answer.bytesAddedLastDay)}`,
       `Writes Last Day: ${(answer.writesLastDay || 0).toLocaleString()}`].concat(answer.notes || []).join(" | ");
-    $("status").textContent = ""; markUpdated($("status"));
-  } catch (error) {
-    $("status").textContent = "get_data_size failed: " + error.message;
-  }
+  });
 }
 
 const RATE_FIELDS = ["inputPerMillion", "cacheWritePerMillion", "cacheReadPerMillion", "outputPerMillion"];
 
 async function loadPrices() {
-  $("status").textContent = "Reading get_prices";
-  try {
+  await readPage($("status"), "the prices", async () => {
     const prices = await callTool("get_prices", {});
     const models = prices.models || [];
     lineChart($("priceChart"), models.map(model => {
@@ -1706,10 +1715,7 @@ async function loadPrices() {
       + RATE_FIELDS.map(field => `<td class="number"><input class="rate" data-field="${field}" value="${model.current[field]}"></td>`).join("")
       + `<td>${escapeText(model.current.effectiveFrom.slice(0, 10))}</td><td><button class="step" data-save="1">Save</button></td></tr>`).join("");
     $("priceRows").querySelectorAll("button[data-save]").forEach(button => button.onclick = () => savePrice(button.closest("tr")));
-    $("status").textContent = ""; markUpdated($("status"));
-  } catch (error) {
-    $("status").textContent = "get_prices failed: " + error.message;
-  }
+  });
 }
 
 async function savePrice(row) {
@@ -1721,7 +1727,7 @@ async function savePrice(row) {
     $("status").textContent = answer.message;
     if (answer.saved) await loadPrices();
   } catch (error) {
-    $("status").textContent = "set_prices failed: " + error.message;
+    sayFailed($("status"), "The price was not saved, press Save again", error);
   }
 }
 
@@ -1803,8 +1809,7 @@ function jobsOf(items, now) {
 }
 
 async function loadActivity() {
-  $("activityStatus").textContent = "Reading get_logs, get_queue_items, get_nightly";
-  try {
+  await readPage($("activityStatus"), "the scheduled jobs", async () => {
     let logs = [], before = null;
     for (let page = 0; page < ACTIVITY_PAGES; page++) {
       const answer = await callTool("get_logs", Object.assign({ range: "Last 7 Days", types: "scheduled", offsetMinutes: -new Date().getTimezoneOffset() }, before ? { before: before } : {}));
@@ -1813,7 +1818,7 @@ async function loadActivity() {
       before = answer.oldest;
     }
     const runs = activityRuns(logs), hours = activityHours(runs, new Date());
-    const [jobs, nightly] = await Promise.all([scheduledJobs().catch(() => []), callTool("get_nightly", {}).catch(error => ({ message: "get_nightly failed: " + error.message }))]);
+    const [jobs, nightly] = await Promise.all([scheduledJobs().catch(() => []), callTool("get_nightly", {}).catch(() => ({ message: "The nightly jobs could not be read, press Refresh" }))]);
     drawScheduledJobs(jobs, nightly, runs);
     stackedBarChart($("activityChart"), hours.labels, hours.series, value => String(value));
     dataTable($("activityTable"), [
@@ -1823,9 +1828,8 @@ async function loadActivity() {
       { field: "Response", headerName: "What Happened", flex: 1, tooltipField: "Response" }
     ], runs);
     const worked = runs.filter(run => run.Outcome === "Worked").length;
-    $("activityStatus").textContent = runs.length ? `Runs: ${runs.length} | Worked: ${worked} | Idle: ${runs.length - worked}` : "No scheduled runs recorded";
-    markUpdated($("activityStatus"));
-  } catch (error) { $("activityStatus").textContent = "Activity failed: " + error.message; }
+    return runs.length ? `Runs: ${runs.length} | Worked: ${worked} | Idle: ${runs.length - worked}` : "No scheduled runs recorded";
+  });
 }
 
 // Each job is a blue panel named for when it runs and what it is, then why it matters; a run that worked is one quiet line after it,
@@ -1925,26 +1929,24 @@ function drawManagers() {
 async function showManagerReport(manager) {
   const part = (label, html) => `<div class="rule-heading level-3">${label}</div>` + html;
   const draw = earlier => { $("managerReport").innerHTML = part("Report", manager.report ? markdownHtml(manager.report) : `<div class="dim">Nothing written yet</div>`) + part("Before That", earlier); };
-  draw(`<div class="dim">Reading get_queue_items</div>`);
+  draw(`<div class="dim">Reading earlier reports</div>`);
   let earlier;
   try {
     const item = await callTool("get_queue_items", { itemId: manager.itemId });
     earlier = earlierLines(item.history, manager.latest).map(line => `<div class="history-row"><span class="when">${escapeText(stamp(line.savedAt))}</span> ${escapeText(line.text)}</div>`).join("") || `<div class="dim">Nothing earlier</div>`;
-  } catch (error) { earlier = `<div class="dim">Could not be read: ${escapeText(error.message)}</div>`; }
+  } catch (error) { earlier = `<div class="dim">${failedWords("Earlier reports could not be read, press Refresh", error)}</div>`; }
   if (managerOpen === manager.itemId && $("managerReport")) draw(earlier);
 }
 
 async function loadManagers() {
-  $("managersStatus").textContent = "Reading get_queue_items";
-  try {
+  await readPage($("managersStatus"), "the managers", async () => {
     const items = (await Promise.all(["Open", "Waiting"].map(status => callTool("get_queue_items", { owner: "Eve", status: status })))).flatMap(answer => answer.items || []);
     managersShown = managersOf(items);
     managersScrum = items.find(item => SCRUM_TITLE.test(item.title || "")) || null;
     drawManagers();
     const working = managersShown.filter(manager => manager.hired).length;
-    $("managersStatus").textContent = managersShown.length ? `At Work: ${working} | Not Hired Yet: ${managersShown.length - working}` : "No managers on the queue";
-    markUpdated($("managersStatus"));
-  } catch (error) { $("managersStatus").textContent = "get_queue_items failed: " + error.message; }
+    return managersShown.length ? `At Work: ${working} | Not Hired Yet: ${managersShown.length - working}` : "No managers on the queue";
+  });
 }
 
 // The repository's Markdown as committed on main, a tab a file: the rules eve is built by first, then the records, then each folder's README,
@@ -2005,21 +2007,19 @@ async function loadRules() {
   showTab("documentationTabs", String(documentationTab), {});
   const [name, path, , list] = DOCUMENTATION[documentationTab];
   // A list's headings filter it, so the search box over a file's words goes while one is shown.
-  document.querySelector("#page-documentation .toolbar").firstElementChild.hidden = !!list;
+  $("documentationSearch").closest(".filter").hidden = !!list;
   ["rulesView", "tablesRows", "functionsRows"].forEach(id => $(id).hidden = id !== (list ? path : "rulesView"));
   if (list) { await list(); return; }
   const asked = documentationTab;
-  $("rulesStatus").textContent = `Reading ${path} from GitHub`;
-  try {
+  await readPage($("rulesStatus"), name, async () => {
     const response = await fetch(DOCUMENTATION_URL + path, { cache: "no-store" });
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
     const text = await response.text();
-    if (asked !== documentationTab) return;
+    if (asked !== documentationTab) return null;
     documentationText = text;
     drawDocumentation();
-    $("rulesStatus").textContent = `${path} from main`;
-    markUpdated($("rulesStatus"));
-  } catch (error) { $("rulesStatus").textContent = `${name} could not be read: ` + error.message; }
+    return `${path} from main`;
+  });
 }
 
 // Documentation's two lists, each read from what runs it as the tab opens. decision-lists-of-tables-and-functions-are-read-live-not-drawn
@@ -2042,14 +2042,12 @@ function drawTables() {
 }
 
 async function loadTables() {
-  $("rulesStatus").textContent = "Reading get_data_size";
-  try {
+  await readPage($("rulesStatus"), "the tables", async () => {
     const answer = await callTool("get_data_size", {});
     tablesHeld = (answer.tables || []).slice().sort((a, b) => a.table.localeCompare(b.table));
     drawTables();
-    $("rulesStatus").textContent = [`Tables: ${tablesHeld.length.toLocaleString()}`].concat(answer.notes || []).join(" | ");
-    markUpdated($("rulesStatus"));
-  } catch (error) { $("rulesStatus").textContent = "get_data_size failed: " + error.message; }
+    return [`Tables: ${tablesHeld.length.toLocaleString()}`].concat(answer.notes || []).join(" | ");
+  });
 }
 
 function drawFunctions() {
@@ -2078,16 +2076,14 @@ async function readTools() {
 }
 
 async function loadFunctions() {
-  $("rulesStatus").textContent = "Reading get_functions";
-  try {
+  await readPage($("rulesStatus"), "the functions", async () => {
     const answer = await callTool("get_functions", {});
     const tools = await readTools();
     const offered = row => row.livesIn === "Function App" && row.function in tools;
     functionsHeld = (answer.functions || []).map(row => ({ ...row, onMcp: offered(row) ? "Yes" : "No", description: offered(row) ? tools[row.function] : row.description }));
     drawFunctions();
-    $("rulesStatus").textContent = [`Functions: ${functionsHeld.length.toLocaleString()}`, `On MCP: ${functionsHeld.filter(row => row.onMcp === "Yes").length.toLocaleString()}`].concat(answer.notes || []).join(" | ");
-    markUpdated($("rulesStatus"));
-  } catch (error) { $("rulesStatus").textContent = "get_functions failed: " + error.message; }
+    return [`Functions: ${functionsHeld.length.toLocaleString()}`, `On MCP: ${functionsHeld.filter(row => row.onMcp === "Yes").length.toLocaleString()}`].concat(answer.notes || []).join(" | ");
+  });
 }
 
 // Hearth under Hardware: what get_hearth_status says of it, and the one button that stops it and starts it. The side bar shows the page once
@@ -2129,16 +2125,13 @@ function drawHearth(answer) {
 async function loadHearth() {
   // A read can take thirty seconds, so one begun before Stop was pressed is not drawn over what came after it.
   const read = ++hearthRead;
-  $("hearthStatus").textContent = "Asking Hearth";
   // Stop is there before Hearth answers, since it is wanted most when Hearth does not.
   drawHearthSwitch();
-  try {
-    const answer = await callTool("get_hearth_status", {});
-    if (read !== hearthRead) return;
+  await readPage($("hearthStatus"), "Hearth", async () => {
+    const answer = await callTool("get_hearth_status", {}).catch(error => { if (read === hearthRead) throw error; });
+    if (read !== hearthRead) return null;
     drawHearth(answer);
-    $("hearthStatus").textContent = "";
-    markUpdated($("hearthStatus"));
-  } catch (error) { if (read === hearthRead) $("hearthStatus").textContent = "get_hearth_status failed: " + error.message; }
+  });
 }
 
 async function switchHearth() {
@@ -2148,7 +2141,7 @@ async function switchHearth() {
   $("hearthSwitch").disabled = true;
   $("hearthStatus").textContent = hearthStopped ? "Starting Hearth" : "Stopping Hearth";
   try { await callTool(tool, {}); }
-  catch (error) { drawHearthSwitch(); $("hearthStatus").textContent = `${tool} failed: ` + error.message; return; }
+  catch (error) { drawHearthSwitch(); sayFailed($("hearthStatus"), `Hearth was not ${hearthStopped ? "started" : "stopped"}, press again`, error); return; }
   await loadHearth();
 }
 
@@ -2187,23 +2180,22 @@ async function photoPicture(photo) {
 
 async function loadPhotos() {
   const search = $("photosSearch").value.trim();
-  $("photosStatus").textContent = "Reading find_photos";
-  try {
-    const photos = (await callNewest("find_photos", { search: search, count: 20 })).photos || [];
+  let photos = [];
+  await readPage($("photosStatus"), "your photos", async () => {
+    photos = (await callNewest("find_photos", { search: search, count: 20 })).photos || [];
     if (photos.length && !photosHeld) keepPhotosHeld();
     $("photoCards").innerHTML = photos.map(photo => {
       const facts = [photo.people.concat(photo.pets).join(", "), photo.place, photo.taken && (photo.takenSureness === "About" ? "about " : "") + photo.taken].filter(Boolean).join(" · ");
       return `<div class="panel"><img alt="${escapeText(photo.name)}" hidden><div>${escapeText(photo.name)}</div><div class="dim">${escapeText(facts)}</div><div>${escapeText(photo.description)}</div></div>`;
     }).join("");
-    $("photosStatus").textContent = photos.length ? `Photos: ${photos.length}` : search ? "No photo found" : "No photos yet";
-    markUpdated($("photosStatus"));
-    const images = [...$("photoCards").querySelectorAll("img")];
-    for (let index = 0; index < photos.length; index++) {
-      if (!images[index].isConnected) return;
-      try { images[index].src = await photoPicture(photos[index]); images[index].hidden = false; }
-      catch (error) { $("photosStatus").textContent = "get_photo failed: " + error.message; }
-    }
-  } catch (error) { $("photosStatus").textContent = "find_photos failed: " + error.message; }
+    return photos.length ? `Photos: ${photos.length}` : search ? "No photo found" : "No photos yet";
+  });
+  const images = [...$("photoCards").querySelectorAll("img")];
+  for (let index = 0; index < photos.length; index++) {
+    if (!images[index].isConnected) return;
+    try { images[index].src = await photoPicture(photos[index]); images[index].hidden = false; }
+    catch (error) { sayFailed($("photosStatus"), notRead($("photosStatus"), photos[index].name), error); }
+  }
 }
 
 // The picture sent in pieces with its fingerprint; a gateway that refuses a piece is tried with smaller ones, so no limit is written down here.
@@ -2237,7 +2229,7 @@ async function addPhoto() {
       const readAgain = () => { if (navPlace().id === "photos") loadPhotos(); };
       setTimeout(readAgain, AUTO_REFRESH_MILLISECONDS);
     }
-  } catch (error) { $("photoAddResult").textContent = "add_photo failed. " + error.message; }
+  } catch (error) { sayFailed($("photoAddResult"), "The photo was not added, press Add again", error); }
   finally { $("photoAdd").disabled = false; }
 }
 
@@ -2321,23 +2313,21 @@ async function showDecision(row) {
       + `<div class="rule-heading level-3">History</div>` + history;
     $("decisionText").querySelectorAll("[data-item]").forEach(link => link.onclick = () => { queueOpenAfterLoad = link.dataset.item; });
   };
-  draw(`<div class="dim">Reading get_decisions</div>`);
+  draw(`<div class="dim">Reading its history</div>`);
   try {
     const history = ((await callTool("get_decisions", { decisionId: row.decisionId })).history || []).slice().reverse();
     if (decisionOpen !== row.decisionId) return;
     draw(history.map(each => `<div class="history-row"><span class="when">${escapeText(stamp(each.savedAt))}</span> ${escapeText([each.savedBy, each.status, each.replacedBy && "replaced by " + each.replacedBy].filter(Boolean).join(", "))}</div>`).join(""));
-  } catch (error) { if (decisionOpen === row.decisionId) draw(`<div class="dim">History could not be read: ${escapeText(error.message)}</div>`); }
+  } catch (error) { if (decisionOpen === row.decisionId) draw(`<div class="dim">${failedWords("Its history could not be read, press Refresh", error)}</div>`); }
 }
 
 async function loadDecisions() {
-  $("decisionsStatus").textContent = "Reading get_decisions";
-  try {
+  await readPage($("decisionsStatus"), "the decisions", async () => {
     decisionsRows = ((await callTool("get_decisions", {})).decisions || []).slice().sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt));
     drawDecisions();
     const open = decisionsRows.find(row => row.decisionId === decisionOpen);
     if (decisionOpen && !open) showDecision(null);
-    markUpdated($("decisionsStatus"));
-  } catch (error) { $("decisionsStatus").textContent = "get_decisions failed: " + error.message; }
+  });
 }
 
 // eveDiagram.drawio as committed on main, read from GitHub and drawn by the diagrams.net viewer, every page of it, so the diagram is never packaged.
@@ -2362,8 +2352,7 @@ function colourDiagram() {
 }
 async function loadDiagram() {
   if (!DIAGRAM_URL) { $("diagramStatus").textContent = "No repository named at deploy, so there is no diagram to read"; return; }
-  $("diagramStatus").textContent = "Reading eveDiagram.drawio from GitHub";
-  try {
+  await readPage($("diagramStatus"), "the diagrams", async () => {
     const response = await fetch(DIAGRAM_URL, { cache: "no-store" });
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
     const xml = await response.text();
@@ -2378,9 +2367,8 @@ async function loadDiagram() {
     $("diagramTabs").innerHTML = pages.map((page, index) => `<button data-tab="${index}">${escapeText(page.getAttribute("name") || "Page " + (index + 1))}</button>`).join("");
     wireTabs("diagramTabs", tab => show(Number(tab)));
     if (pages.length) show(0);
-    $("diagramStatus").textContent = "eveDiagram.drawio from main";
-    markUpdated($("diagramStatus"));
-  } catch (error) { $("diagramStatus").textContent = "The diagram could not be drawn: " + error.message; }
+    return "eveDiagram.drawio from main";
+  });
 }
 
 // The page eve opens on, its first panel Cost's last five days, more panels joining it as pages land.
@@ -2522,13 +2510,12 @@ function wordsHeading(title, column) {
 
 async function loadWords() {
   if (!$("wordsPane").innerHTML) drawWordsPane();
-  $("wordsStatus").textContent = "Reading get_words";
   // The table's place says it is reading from the first press, so a slow first read never looks like an empty page.
   if (!$("wordsTable").table) $("wordsTable").innerHTML = `<div class="reading">Reading words</div>`;
   const args = { search: $("wordsSearch").value.trim(), page: wordsPage, sort: wordsSort, descending: wordsDescending };
   if (wordsTypes.size) args.parts = [...wordsTypes];
   if (wordsLexicons.size) args.lexicons = [...wordsLexicons];
-  try {
+  await readPage($("wordsStatus"), "the words", async () => {
     const answer = await callNewest("get_words", args);
     wordsPages = answer.pages || 1;
     const table = $("wordsTable");
@@ -2547,10 +2534,9 @@ async function loadWords() {
         button.title = "Put this word on the exclusion list, so it never becomes a node or an edge"; button.innerHTML = '<span class="mdl">&#xE711;</span>Exclude';
         button.onclick = () => setExclusions([cell.value], true, "Excluded from Words"); return button; } }
     ], answer.words || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true }, rowClassRules: { unused: params => params.data && params.data.used === false } });
-    $("wordsStatus").textContent = `Page ${(wordsPage + 1).toLocaleString()} of ${wordsPages.toLocaleString()}: ${(answer.total || 0).toLocaleString()} words`;
     $("wordsPrevious").disabled = wordsPage === 0; $("wordsNext").disabled = wordsPage + 1 >= wordsPages;
-    markUpdated($("wordsStatus"));
-  } catch (error) { $("wordsStatus").textContent = "get_words failed: " + error.message; }
+    return `Page ${(wordsPage + 1).toLocaleString()} of ${wordsPages.toLocaleString()}: ${(answer.total || 0).toLocaleString()} words`;
+  });
 }
 
 // Every source eve draws on, listed once with what it holds and its state, read from the tools that own each: get_words' lexicons,
@@ -2580,13 +2566,13 @@ function drawSources() {
 }
 
 async function loadSources() {
-  $("sourcesStatus").textContent = "Reading get_words, list_locations, list_benchmarks, get_cost";
-  const failed = name => error => ({ failed: `${name} failed: ${error.message}` });
+  $("sourcesStatus").textContent = "Reading the sources";
+  const failed = () => ({ failed: "Could not be read, press Refresh" });
   const [words, locations, benchmarks, cost] = await Promise.all([
-    callTool("get_words", { sources: true }).catch(failed("get_words")),
-    callTool("list_locations", {}).catch(failed("list_locations")),
-    callTool("list_benchmarks", {}).catch(failed("list_benchmarks")),
-    callTool("get_cost", { days: 1 }).catch(failed("get_cost"))]);
+    callTool("get_words", { sources: true }).catch(failed),
+    callTool("list_locations", {}).catch(failed),
+    callTool("list_benchmarks", {}).catch(failed),
+    callTool("get_cost", { days: 1 }).catch(failed)]);
   sourcesAll = sourceRows(words, locations, benchmarks, cost);
   const rows = drawSources();
   const failures = [words, locations, benchmarks, cost].filter(answer => answer.failed).length;
@@ -2628,11 +2614,9 @@ function sourceRows(words, locations, benchmarks, cost) {
 
 // Each name list_names finds in the person's turns, with Block, which excludes the word and purges what it made.
 async function loadNames() {
-  $("namesStatus").textContent = "Reading list_names";
-  try {
+  await readPage($("namesStatus"), "the names", async () => {
     const answer = await callTool("list_names", {});
     const names = answer.names || [];
-    $("namesStatus").textContent = names.length ? `${names.length.toLocaleString()} names` : (answer.message || "No names found yet");
     dataTable($("namesTable"), [
       { field: "name", headerName: "Name" },
       { field: "turns", headerName: "Transcripts", maxWidth: 110 },
@@ -2645,13 +2629,13 @@ async function loadNames() {
           button.onclick = async () => {
             $("namesStatus").textContent = `Blocking ${cell.value}`;
             try { await excludeAndPurge(cell.value, "Blocked as not a name on the web"); loadNames(); }
-            catch (error) { $("namesStatus").textContent = `Blocking ${cell.value} failed: ${error.message}`; }
+            catch (error) { sayFailed($("namesStatus"), `${cell.value} was not blocked, press Block again`, error); }
           };
           return button;
         } }
     ], names);
-    markUpdated($("namesStatus"));
-  } catch (error) { $("namesStatus").textContent = "list_names failed: " + error.message; }
+    return names.length ? `${names.length.toLocaleString()} names` : (answer.message || "No names found yet");
+  });
 }
 
 // A word put on the stop list and every node and edge it made purged, as the graph's Delete and the Names tab's Block both do.
@@ -2681,16 +2665,14 @@ function showLocationLevel(places, level) {
 }
 
 async function loadLocations() {
-  $("locationsStatus").textContent = "Reading list_locations";
-  try {
+  await readPage($("locationsStatus"), "the locations", async () => {
     const answer = await callTool("list_locations", {});
     const locations = answer.locations || [];
     $("locationsTree").innerHTML = "";
     const count = countPlaces(locations);
-    $("locationsStatus").textContent = count ? `${count.toLocaleString()} locations GeoNames holds; press a location for what it holds.` : "GeoNames is not imported; once it is, every place it holds is listed here.";
     showLocationLevel(locations, 0);
-    markUpdated($("locationsStatus"));
-  } catch (error) { $("locationsStatus").textContent = "The locations could not be read: " + error.message; }
+    return count ? `${count.toLocaleString()} locations GeoNames holds; press a location for what it holds.` : "GeoNames is not imported; once it is, every place it holds is listed here.";
+  });
 }
 
 let exclusionsShown = { excluded: [], proposed: [] };
@@ -2721,9 +2703,7 @@ function drawExclusions(answer) {
 }
 
 async function loadExclusions() {
-  $("metadataStatus").textContent = "Reading get_excluded_words";
-  try { drawExclusions(await callTool("get_excluded_words", {})); $("metadataStatus").textContent = ""; markUpdated($("metadataStatus")); }
-  catch (error) { $("metadataStatus").textContent = "get_excluded_words failed: " + error.message; }
+  await readPage($("metadataStatus"), "the excluded words", async () => drawExclusions(await callTool("get_excluded_words", {})));
 }
 
 async function setExclusions(words, excluded, because) {
@@ -2737,7 +2717,7 @@ async function setExclusions(words, excluded, because) {
     drawExclusions(answer);
     $("metadataStatus").textContent = answer.message;
     markUpdated($("metadataStatus"));
-  } catch (error) { $("metadataStatus").textContent = "set_excluded_words failed: " + error.message; }
+  } catch (error) { sayFailed($("metadataStatus"), "The words were not saved, try again", error); }
 }
 
 
@@ -2821,13 +2801,13 @@ function drawInstructions() {
   });
 }
 
-function instructionsLine(text) { $("instructionsStatus").hidden = !text; $("instructionsStatus").textContent = text || ""; }
+function instructionsLine(text, error) { $("instructionsStatus").hidden = !text; if (error) sayFailed($("instructionsStatus"), text, error); else $("instructionsStatus").textContent = text || ""; }
 
 async function loadInstructions() {
-  instructionsLine("Reading get_instructions");
+  instructionsLine("Reading the instructions");
   try { const answer = await callTool("get_instructions", {}); instructionsShown = answer.instructions || []; instructionAgents = answer.agents || [];
     const adding = $("newInstructionFor"); adding.innerHTML = forOptions(adding.value || "all"); drawInstructions(); instructionsLine(""); markUpdated($("instructionList")); }
-  catch (error) { instructionsLine("get_instructions failed: " + error.message); }
+  catch (error) { instructionsLine(notRead($("instructionList"), "the instructions"), error); }
 }
 
 async function saveInstruction(change) {
@@ -2840,7 +2820,7 @@ async function saveInstruction(change) {
     drawInstructions();
     instructionsLine("");
     markUpdated($("instructionList"));
-  } catch (error) { instructionsLine("set_instruction failed: " + error.message); }
+  } catch (error) { instructionsLine("The instruction was not saved, press Save again", error); }
 }
 
 let enrichSettings = [];
@@ -2875,9 +2855,7 @@ function drawModels(answer) {
 }
 
 async function loadModels() {
-  $("modelsStatus").textContent = "Reading get_models";
-  try { drawModels(await callTool("get_models", {})); $("modelsStatus").textContent = ""; markUpdated($("modelsStatus")); }
-  catch (error) { $("modelsStatus").textContent = "get_models failed: " + error.message; }
+  await readPage($("modelsStatus"), "the models", async () => drawModels(await callTool("get_models", {})));
 }
 
 // A choice is one press, so nothing else is chosen while it saves; one that fails is drawn again as it stands, never as it was asked.
@@ -2889,13 +2867,11 @@ async function saveModel(job, family) {
     drawModels(answer);
     $("modelsStatus").textContent = answer.message || "";
     markUpdated($("modelsStatus"));
-  } catch (error) { await loadModels(); $("modelsStatus").textContent = "The model was not saved: " + error.message; }
+  } catch (error) { await loadModels(); sayFailed($("modelsStatus"), "The model was not saved, choose it again", error); }
 }
 
 async function loadEnrichSettings() {
-  $("packingStatus").textContent = "Reading get_enrich_settings";
-  try { drawEnrichSettings(await callTool("get_enrich_settings", {})); $("packingStatus").textContent = ""; markUpdated($("packingStatus")); }
-  catch (error) { $("packingStatus").textContent = "get_enrich_settings failed: " + error.message; }
+  await readPage($("packingStatus"), "the packing settings", async () => drawEnrichSettings(await callTool("get_enrich_settings", {})));
 }
 
 async function saveEnrichSettings() {
@@ -2911,12 +2887,14 @@ async function saveEnrichSettings() {
     drawEnrichSettings(answer);
     $("packingStatus").textContent = answer.saved === false ? answer.message : "Saved. The next transcript on every channel packs with it.";
     markUpdated($("packingStatus"));
-  } catch (error) { $("packingStatus").textContent = "The recall settings could not be saved: " + error.message; }
+  } catch (error) { sayFailed($("packingStatus"), "The packing settings were not saved, press Save again", error); }
 }
 
 // Benchmarks as the desktop drew them, through list_benchmarks, get_questions, get_question_sets, set_contest and add_question_set_version: the sets
 // as cards in a box per benchmark, checked for Download, Import and Stage and pressed for their detail; a set's questions as cards in three
 // columns, each pressed open to its contest; and the question sets, their table, the benchmark's mix and the chosen set's questions.
+// A step's own name, download_benchmark, as the page says it: Download, and the word its line opens with.
+const stepSaid = tool => tool[0].toUpperCase() + tool.slice(1).split("_")[0];
 let benchmarkTab = "sets", benchmarkList = [], benchmarkSelected = "oracle", benchmarkChecked = new Set(), benchmarkOpen = new Set();
 let questionsPage = 0, questionsPages = 1, questionsOpen = null, questionsShown = [], questionSetChosen = 1, questionSetsAnswer = null;
 
@@ -2926,10 +2904,12 @@ function openBenchmarkTab(tab) {
   loadBenchmarks();
 }
 
+const BENCHMARKS_LEAD = $("benchmarksStatus").textContent;
 async function loadBenchmarks() {
   if (!benchmarkList.length || benchmarkTab === "sets") {
     try { benchmarkList = ((await callTool("list_benchmarks", {})) || {}).benchmarks || []; }
-    catch (error) { $("benchmarksStatus").textContent = "list_benchmarks failed: " + error.message; return; }
+    catch (error) { const status = $({ questions: "questionsStatus", questionSets: "questionSetsStatus" }[benchmarkTab] || "benchmarksStatus"); sayFailed(status, notRead(status, "the benchmarks"), error); return; }
+    if ($("benchmarksStatus").querySelector("span")) $("benchmarksStatus").textContent = BENCHMARKS_LEAD;
     const loaded = benchmarkList.filter(set => set.loaded > 0);
     ["questionsFlavor", "questionSetsFlavor"].forEach(id => {
       const chosen = $(id).value;
@@ -2986,16 +2966,16 @@ function drawBenchmarkSets() {
 // A lexicon's Download, Stage and Import, each one tool that starts the work and answers at once; Logs under import shows how far it has got.
 async function runLexiconStep(tool) {
   const lexicon = $("lexiconChoice").value;
-  $("lexiconStatus").textContent = `${tool}: ${lexicon}`;
+  $("lexiconStatus").textContent = `${stepSaid(tool)}: ${lexicon}`;
   try { $("lexiconStatus").textContent = (await callToolText(tool, { lexicon: lexicon })).split("\n")[0]; }
-  catch (error) { $("lexiconStatus").textContent = `${tool} failed: ` + error.message; }
+  catch (error) { sayFailed($("lexiconStatus"), `${stepSaid(tool)} did not start for ${lexicon}, press it again`, error); }
 }
 
 async function runBenchmarkStep(tool) {
   for (const set of [...benchmarkChecked]) {
-    $("benchmarksStatus").textContent = `${tool}: ${set}`;
+    $("benchmarksStatus").textContent = `${stepSaid(tool)}: ${set}`;
     try { $("benchmarksStatus").textContent = (await callToolText(tool, { set: set })).split("\n")[0]; }
-    catch (error) { $("benchmarksStatus").textContent = `${tool} failed: ` + error.message; return; }
+    catch (error) { sayFailed($("benchmarksStatus"), `${stepSaid(tool)} did not start for ${set}, press it again`, error); return; }
   }
 }
 
@@ -3020,7 +3000,7 @@ function drawQuestionCards() {
         const answer = await callTool("set_contest", { questionId: card.dataset.id, contested: contested, because: because });
         if (answer.saved === false) { card.querySelector(".standing").textContent = answer.message; drawQuestionCardsLater(); return; }
         await loadQuestions(true);
-      } catch (error) { card.querySelector(".standing").textContent = "The contest could not be written: " + error.message; }
+      } catch (error) { sayFailed(card.querySelector(".standing"), "The question was not changed, press again", error); }
     });
   });
 }
@@ -3031,19 +3011,17 @@ function drawQuestionCardsLater() { setTimeout(() => $("questionCards").querySel
 }), 0); }
 
 async function loadQuestions(keep) {
-  $("questionsStatus").textContent = "Reading get_questions";
-  try {
+  await readPage($("questionsStatus"), "the questions", async () => {
     const answer = await callNewest("get_questions", { flavor: $("questionsFlavor").value || "oracle", search: $("questionsSearch").value.trim(), page: questionsPage,
       uncontested: $("questionsUncontested").checked, contested: $("questionsContested").checked });
-    if (answer.message) { $("questionsStatus").textContent = answer.message; return; }
+    if (answer.message) return answer.message;
     questionsPages = answer.pages || 1;
     questionsShown = answer.questions || [];
     if (!keep) questionsOpen = null;
     drawQuestionCards();
-    $("questionsStatus").textContent = `${answer.countLine} | Page ${(questionsPage + 1).toLocaleString()} of ${questionsPages.toLocaleString()}`;
     $("questionsPrevious").disabled = questionsPage === 0; $("questionsNext").disabled = questionsPage + 1 >= questionsPages;
-    markUpdated($("questionsStatus"));
-  } catch (error) { $("questionsStatus").textContent = "get_questions failed: " + error.message; }
+    return `${answer.countLine} | Page ${(questionsPage + 1).toLocaleString()} of ${questionsPages.toLocaleString()}`;
+  });
 }
 
 function drawQuestionSets() {
@@ -3069,19 +3047,17 @@ function drawQuestionSets() {
 }
 
 async function loadQuestionSets() {
-  $("questionSetsStatus").textContent = "Reading get_question_sets";
-  try {
+  await readPage($("questionSetsStatus"), "the question sets", async () => {
     const args = { flavor: $("questionSetsFlavor").value || "oracle" };
     if ($("questionSetsVersion").value) args.version = $("questionSetsVersion").value;
     const answer = await callTool("get_question_sets", args);
-    if (answer.message) { $("questionSetsStatus").textContent = answer.message; return; }
+    if (answer.message) return answer.message;
     questionSetsAnswer = answer;
     $("questionSetsVersion").innerHTML = (answer.versions || []).map(version => `<option${version === answer.version ? " selected" : ""}>${escapeText(version)}</option>`).join("");
-    if (!(answer.strata || []).length) { $("questionSetsTable").innerHTML = $("questionSetsBars").innerHTML = $("questionSetDetail").innerHTML = ""; $("questionSetsStatus").textContent = "This set is not loaded; import it on Benchmarks."; return; }
+    if (!(answer.strata || []).length) { $("questionSetsTable").innerHTML = $("questionSetsBars").innerHTML = $("questionSetDetail").innerHTML = ""; return "This set is not loaded; import it on Benchmarks."; }
     drawQuestionSets();
-    $("questionSetsStatus").textContent = `${answer.total} (read ${formatClock(new Date())}).`;
-    markUpdated($("questionSetsStatus"));
-  } catch (error) { $("questionSetsStatus").textContent = "Unable to read the questions from Data Explorer. " + error.message; }
+    return `${answer.total} (read ${formatClock(new Date())}).`;
+  });
 }
 
 async function newQuestionSetVersion() {
@@ -3090,7 +3066,7 @@ async function newQuestionSetVersion() {
     const answer = await callTool("add_question_set_version", {});
     $("questionSetsVersion").innerHTML = `<option selected>${escapeText(answer.version)}</option>`;
     await loadQuestionSets();
-  } catch (error) { $("questionSetsStatus").textContent = "No new version was saved: " + error.message; }
+  } catch (error) { sayFailed($("questionSetsStatus"), "No new version was saved, press New version again", error); }
   finally { $("questionSetsNew").disabled = false; }
 }
 
@@ -3132,8 +3108,7 @@ let runShown = "";
 const EVALUATIONS_PER_PAGE = 10;
 
 async function loadEvaluations() {
-  $("evaluationsStatus").textContent = "Reading list_evaluations, read_run";
-  try {
+  await readPage($("evaluationsStatus"), "the evaluations", async () => {
     const [evaluations, runs] = await Promise.all([callToolText("list_evaluations", {}), callToolText("read_run", {})]);
     evaluationRows = String(evaluations).split("\n").filter(line => line.trim()).map(line => {
       const at = line.indexOf(": "); const head = line.slice(0, at).split(" "); const about = line.slice(at + 2).split(", ");
@@ -3146,9 +3121,8 @@ async function loadEvaluations() {
         model: (parts[2] || "").replace(/^.* on /, ""), started: part("started "), ended: part("ended "), score: part("Benchmark Score ") };
     });
     drawEvaluations();
-    $("evaluationsStatus").textContent = `${evaluationRows.length} evaluations | ${evaluationRuns.length} runs`;
-    markUpdated($("evaluationsStatus"));
-  } catch (error) { $("evaluationsStatus").textContent = "list_evaluations failed: " + error.message; }
+    return `${evaluationRows.length} evaluations | ${evaluationRuns.length} runs`;
+  });
 }
 
 function runBadge(status) {
@@ -3213,7 +3187,7 @@ async function openRun(runId) {
   $("runContent").innerHTML = "";
   let detail;
   try { detail = await callTool("get_run_detail", { runId: runId }); }
-  catch (error) { $("runStatus").textContent = "get_run_detail failed: " + error.message; return; }
+  catch (error) { sayFailed($("runStatus"), "The run could not be read, press its Detail again", error); return; }
   if (runShown !== runId) return;
   if (!detail || typeof detail !== "object") { $("runStatus").textContent = String(detail || "No detail"); return; }
   $("runStatus").textContent = [runId, ...(detail.tallies || []).map(tally => `${tally.memory}: ${tally.line}`)].join(" | ");
@@ -3239,7 +3213,7 @@ async function openRun(runId) {
       const answer = await callTool("set_thumb", { trialId: holder.dataset.trial, questionId: holder.dataset.question, thumb: wanted });
       if (!answer || answer.saved === false) { $("runStatus").textContent = (answer && answer.message) || "The thumb was not saved"; return; }
       holder.querySelectorAll("[data-thumb]").forEach(other => other.classList.toggle("on", other.dataset.thumb === wanted));
-    } catch (error) { $("runStatus").textContent = "set_thumb failed: " + error.message; }
+    } catch (error) { sayFailed($("runStatus"), "The thumb was not saved, press it again", error); }
   });
   $("runContent").querySelectorAll("[data-expand]").forEach(bubble => bubble.onclick = () => {
     if (getSelection().toString()) return;
@@ -3269,7 +3243,7 @@ async function openEvaluation(id) {
     const written = await callToolText("list_evaluations", { id: id });
     evaluationChosenJson = typeof written === "string" ? written : JSON.stringify(written, null, 2);
     drawEvaluationEditor(evaluationChosenJson, "Change it and Save to keep a new version of this evaluation.");
-  } catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">list_evaluations failed: ${escapeText(error.message)}</div>`; }
+  } catch (error) { $("evaluationsDetail").innerHTML = `<div class="note">${failedWords("The evaluation could not be read, press it again", error)}</div>`; }
 }
 
 function newEvaluation() {
@@ -3284,7 +3258,7 @@ async function saveEvaluation() {
     const said = (await callToolText("create_evaluation", { evaluation: $("evaluationJson").value })).split("\n")[0];
     $("evaluationSaveStatus").textContent = said;
     await loadEvaluations();
-  } catch (error) { $("evaluationSaveStatus").textContent = "create_evaluation failed: " + error.message; }
+  } catch (error) { sayFailed($("evaluationSaveStatus"), "The evaluation was not saved, press Save again", error); }
 }
 
 async function runEvaluation(id) {
@@ -3294,7 +3268,7 @@ async function runEvaluation(id) {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
     $("evaluationsStatus").textContent = (await callToolText("run_evaluation", { evaluationId: id, timeZone: timeZone })).split("\n")[0];
     setTimeout(loadEvaluations, 3000);
-  } catch (error) { $("evaluationsStatus").textContent = "run_evaluation failed: " + error.message; }
+  } catch (error) { sayFailed($("evaluationsStatus"), "The run did not start, press Run again", error); }
 }
 
 // Operational: what memory holds, each tab drawn as the desktop drew it. Transcripts shows one turn whole through get_transcript_turn; Graph
@@ -3458,16 +3432,14 @@ function drawTurn(turn, host) {
 }
 
 async function loadTurn(quiet) {
-  if (!quiet) $("turnStatus").textContent = "Reading get_transcript_turn";
-  try {
+  await readPage($("turnStatus"), "the transcript", async () => {
     const answer = await callNewest("get_transcript_turn", { page: turnPage, search: $("turnSearch").value.trim() });
-    if (answer.message) { $("turnStatus").textContent = answer.message; return; }
+    if (answer.message) return answer.message;
     turnMore = !!answer.more;
     drawTurn(answer.turn);
-    $("turnStatus").textContent = (answer.turn ? `Transcript ${(turnPage + 1).toLocaleString()}` : "No rows") + ($("turnSearch").value.trim() ? ` | Search: ${$("turnSearch").value.trim()}` : "");
     $("turnNewer").disabled = turnPage === 0; $("turnOlder").disabled = !turnMore;
-    markUpdated($("turnStatus"));
-  } catch (error) { $("turnStatus").textContent = "get_transcript_turn failed: " + error.message; }
+    return (answer.turn ? `Transcript ${(turnPage + 1).toLocaleString()}` : "No rows") + ($("turnSearch").value.trim() ? ` | Search: ${$("turnSearch").value.trim()}` : "");
+  }, quiet);
   // Only the newest turn refreshes itself while the tab is open, since refreshing an older one would move it under the reader.
   clearTimeout(turnTimer);
   turnTimer = setTimeout(() => { if ($("turnAuto").checked && turnPage === 0 && !$("opTranscripts").hidden && !$("page-memory").hidden) loadTurn(true); }, AUTO_REFRESH_MILLISECONDS);
@@ -3476,10 +3448,10 @@ async function loadTurn(quiet) {
 // The graph: the desktop's page in a frame, its messages passed through, the snapshot sent once the page says it is ready.
 let graphReady = false, graphWaiting = null, graphRead = false;
 
-function graphOverlay(title, detail) {
+function graphOverlay(title, detail, error) {
   $("graphOverlay").hidden = !title;
   $("graphOverlayTitle").textContent = title || "";
-  $("graphOverlayDetail").textContent = detail || "";
+  if (error) sayFailed($("graphOverlayDetail"), detail, error); else $("graphOverlayDetail").textContent = detail || "";
 }
 
 function sendGraph(answer) {
@@ -3513,7 +3485,7 @@ async function loadGraph() {
   graphOverlay("Reading", "Reading the current nodes and edges.");
   try {
     const answer = await callTool("get_graph_drawing", { search: $("graphSearch").value.trim(), hops: Math.max(1, Number($("graphHops").value) || 1) });
-    if (answer.message) { graphOverlay("Could not read the graph", answer.message); return; }
+    if (answer.message) { graphOverlay("The graph could not be read", answer.message); return; }
     $("graphStatus").textContent = answer.status;
     $("graphSearchLine").hidden = !answer.searchLine;
     $("graphSearchLine").textContent = answer.searchLine;
@@ -3521,7 +3493,7 @@ async function loadGraph() {
     graphOverlay("Drawing", "Drawing the nodes and edges.");
     sendGraph(answer);
     drawMostFrequent(answer.snapshot);
-  } catch (error) { graphOverlay("Could not read the graph", "get_graph_drawing failed: " + error.message); }
+  } catch (error) { graphOverlay("The graph could not be read", "Press Go to read it again.", error); }
   finally { $("graphGo").disabled = false; }
 }
 
@@ -3555,7 +3527,7 @@ function openNodeMenu(message) {
       await excludeAndPurge(message.id, "Deleted from the graph on the web");
       readGraphSelection({});
       loadGraph();
-    } catch (error) { $("graphStatus").textContent = `Deleting ${message.id} failed: ${error.message}`; }
+    } catch (error) { sayFailed($("graphStatus"), `${message.id} was not deleted, try again`, error); }
   };
 }
 
@@ -3568,7 +3540,7 @@ async function readGraphSelection(pressed) {
     if (detail.message) { box.innerHTML = `<div class="heading">Selection</div><div class="note">${escapeText(detail.message)}</div>`; return; }
     box.innerHTML = `<div class="heading">Selection</div><div class="heading">${escapeText(detail.title)}</div>` + detail.rows.map(row => row.label === null || row.label === undefined
       ? `<div class="heading">${escapeText(row.text)}</div>` : `<div class="row-label">${escapeText(row.label)}</div><div class="row-text">${escapeText(row.text)}</div>`).join("");
-  } catch (error) { box.innerHTML = `<div class="heading">Could not read graph details</div><div class="row-label">Reason</div><div class="row-text">${escapeText(error.message)}</div>`; }
+  } catch (error) { box.innerHTML = `<div class="heading">Selection</div><div class="note">${failedWords("Its details could not be read, press it again", error)}</div>`; }
 }
 
 // A heading that filters its column, the standard HeaderFilter: its title, a funnel, and what it is set to; pressed, it opens a list or a search.
@@ -3655,25 +3627,23 @@ async function loadChunkTier() {
 }
 
 async function loadChunks() {
-  $("chunksStatus").textContent = "Reading get_chunks";
-  try {
+  await readPage($("chunksStatus"), "the memories", async () => {
     const answer = await loadChunkTier();
-    if (answer.message) { $("chunksStatus").textContent = answer.message; return; }
+    if (answer.message) return answer.message;
     chunksMore = !!answer.more;
     drawTierPills();
     const rows = (answer.rows || []).length;
-    $("chunksStatus").textContent = [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
-      chunksSearch ? `Search: ${chunksSearch}` : ""].filter(Boolean).join(" | ");
     $("chunksNewer").disabled = chunksPage === 0; $("chunksOlder").disabled = !chunksMore;
-    markUpdated($("chunksStatus"));
-  } catch (error) { $("chunksStatus").textContent = "get_chunks failed: " + error.message; }
+    return [rows ? `Rows ${chunksPage * 50 + 1}–${chunksPage * 50 + rows}` : "No rows",
+      chunksSearch ? `Search: ${chunksSearch}` : ""].filter(Boolean).join(" | ");
+  });
 }
 
 
 // A row's sources, read through get_chunks with the keys and turn ids the row gave, so every Gold ties back through its Silver to the words it came from.
 async function openChunkSources(row) {
   const list = $("chunkSourcesList");
-  list.textContent = "Reading get_chunks";
+  list.textContent = "Reading where it came from";
   $("chunkSourcesPopover").hidden = false;
   try {
     const answer = await callTool("get_chunks", { sourceKeys: row.SourceKeys || [], sourceTurnIds: row.SourceTurnIds || [] });
@@ -3685,7 +3655,7 @@ async function openChunkSources(row) {
         `<div class="source"><span class="dim">${escapeText(stamp(chunk.Created))} | ${escapeText(whoName(chunk.Who))} | ${escapeText(chunk.Kind || "")}</span><br>${escapeText(chunk.Chunk || "")}</div>`)) : "")
       + section("Transcripts", turns.length, Number(row.SourceTurns || 0), turns.map(turn =>
         `<div class="source"><span class="dim">${escapeText(stamp(turn.Timestamp))}</span><br><b>Prompt:</b> ${escapeText(turn.Prompt || "")}<br><b>Response:</b> ${escapeText(turn.Response || "")}</div>`));
-  } catch (error) { list.textContent = "get_chunks failed: " + error.message; }
+  } catch (error) { sayFailed(list, "Where it came from could not be read, press it again", error); }
 }
 
 $("chunkSourcesClose").onclick = () => { $("chunkSourcesPopover").hidden = true; };
@@ -3700,10 +3670,9 @@ function age(iso) {
 }
 
 async function loadCache() {
-  $("cacheStatus").textContent = "Reading get_cache";
-  try {
+  await readPage($("cacheStatus"), "the cache", async () => {
     const answer = await callNewest("get_cache", { page: cachePage, search: cacheSearch });
-    if (answer.message) { $("cacheStatus").textContent = answer.message; return; }
+    if (answer.message) return answer.message;
     cacheMore = !!answer.more;
     const rows = answer.rows || [];
     dataTable($("cacheTable"), [
@@ -3712,12 +3681,11 @@ async function loadCache() {
       { field: "Start", headerName: "Vector", width: 260, flex: 0, cellClass: "dim mono", valueFormatter: cell => cell.value ? cell.value + " …" : "" }
     ], rows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
     const texts = Number(answer.texts || 0), dimensions = rows.length ? Number(rows[0].Dimensions || 0) : 0;
-    $("cacheStatus").textContent = [rows.length ? `Rows ${cachePage * 50 + 1}–${cachePage * 50 + rows.length}` : "No rows",
+    $("cacheNewer").disabled = cachePage === 0; $("cacheOlder").disabled = !cacheMore;
+    return [rows.length ? `Rows ${cachePage * 50 + 1}–${cachePage * 50 + rows.length}` : "No rows",
       texts ? `${texts.toLocaleString()} texts, ${dimensions.toLocaleString()} dimensions each` : "Empty",
       texts && answer.newest ? `Newest ${age(answer.newest)}` : "", cacheSearch ? `Search: ${cacheSearch}` : ""].filter(Boolean).join(" | ");
-    $("cacheNewer").disabled = cachePage === 0; $("cacheOlder").disabled = !cacheMore;
-    markUpdated($("cacheStatus"));
-  } catch (error) { $("cacheStatus").textContent = "get_cache failed: " + error.message; }
+  });
 }
 
 async function checkCache() {
@@ -3725,14 +3693,13 @@ async function checkCache() {
   if (!text) { $("cacheCheckResult").textContent = "Write a text first."; return; }
   $("cacheCheck").disabled = true;
   try { $("cacheCheckResult").textContent = (await callTool("get_cache", { check: text })).message; }
-  catch (error) { $("cacheCheckResult").textContent = "check_cache failed. " + error.message; }
+  catch (error) { sayFailed($("cacheCheckResult"), "The text could not be checked, press Check again", error); }
   finally { $("cacheCheck").disabled = false; }
 }
 
 // Users: everybody who has used eve, through list_users, each said as a person: who, what they last did and since when.
 async function loadUsers() {
-  $("usersStatus").textContent = "Reading list_users";
-  try {
+  await readPage($("usersStatus"), "the users", async () => {
     const answer = await callTool("list_users", {});
     const users = (answer.users || []).map(user => ({ ...user, name: (user.name || whoName(user.userId)) + (user.asking ? ", you" : "") }));
     const channel = name => name ? name[0].toUpperCase() + name.slice(1) : "";
@@ -3744,9 +3711,8 @@ async function loadUsers() {
       { field: "firstUsed", headerName: "Since", filter: false, valueFormatter: cell => cell.value ? stamp(cell.value) : "" },
       { field: "transcripts", headerName: "Transcripts", type: "rightAligned", filter: false, valueFormatter: cell => (cell.value || 0).toLocaleString() }
     ], users, { pagination: false });
-    $("usersStatus").textContent = users.length ? `Users: ${users.length.toLocaleString()}` : "Nobody has used eve yet";
-    markUpdated($("usersStatus"));
-  } catch (error) { $("usersStatus").textContent = "list_users failed: " + error.message; }
+    return users.length ? `Users: ${users.length.toLocaleString()}` : "Nobody has used eve yet";
+  });
 }
 
 // add_user as a chat would call it: the account made and put in Eve Users, its one-time password shown once.
@@ -3754,23 +3720,23 @@ async function addUser() {
   const name = $("addUserName").value.trim();
   if (!name) { $("addUserResult").textContent = "Write the account's name first."; return; }
   $("addUserRun").disabled = true;
-  $("addUserResult").textContent = "Running add_user";
+  $("addUserResult").textContent = "Adding";
   try {
     const answer = await callTool("add_user", Object.assign({ name: name }, $("addUserDisplayName").value.trim() ? { displayName: $("addUserDisplayName").value.trim() } : {}));
     $("addUserResult").textContent = [`${answer.userPrincipalName} ${answer.inGroup ? "added to" : "made, but not yet in"} ${answer.group}`, `One-time password: ${answer.oneTimePassword}`, answer.note].join("\n");
-  } catch (error) { $("addUserResult").textContent = "add_user failed. " + error.message; }
+  } catch (error) { sayFailed($("addUserResult"), "Nobody was added, press Add again", error); }
   finally { $("addUserRun").disabled = false; }
 }
 
 // The errors pipeline's own call, run now: what it read and each cause it put on the queue, as the next quarter hour would have.
 async function triageErrors() {
   $("triageRun").disabled = true;
-  $("triageResult").textContent = "Running triage_errors";
+  $("triageResult").textContent = "Reading the errors";
   try {
     const answer = await callTool("triage_errors", {});
     const items = (answer.items || []).map(item => `${item.itemId} ${item.status}: ${item.title}`);
     $("triageResult").textContent = [answer.message, ...items].join("\n");
-  } catch (error) { $("triageResult").textContent = "triage_errors failed. " + error.message; }
+  } catch (error) { sayFailed($("triageResult"), "The errors could not be read, press Run again", error); }
   finally { $("triageRun").disabled = false; }
 }
 
@@ -3796,8 +3762,7 @@ function showLogDetail(row) {
 }
 
 async function loadLogs(quiet) {
-  if (!quiet) $("logsStatus").textContent = "Reading get_logs";
-  try {
+  await readPage($("logsStatus"), "the logs", async () => {
     const answer = await callNewest("get_logs", logArgs(logsCursors.length ? { before: logsCursors[logsCursors.length - 1] } : {}));
     logsRows = answer.rows || [];
     logsOldest = answer.oldest; logsMore = !!answer.more;
@@ -3815,11 +3780,10 @@ async function loadLogs(quiet) {
         headerComponent: headerFilter({ title: "Message", value: () => logsSearch, apply: value => { logsSearch = value; logsCursors = []; loadLogs(); } }) }
     ], logsRows, { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true }, rowSelection: { mode: "singleRow", checkboxes: false, enableClickSelection: true },
       onRowClicked: event => showLogDetail(event.data) });
-    $("logsStatus").textContent = [logsRows.length ? `Rows ${logsRows.length.toLocaleString()}` : "No rows", logsRange,
-      logsSearch ? `Search: ${logsSearch}` : "", `Last updated ${formatClock(new Date())}`].filter(Boolean).join(" | ");
     $("logsNewer").disabled = !logsCursors.length; $("logsOlder").disabled = !logsMore;
-    markUpdated($("logsStatus"));
-  } catch (error) { $("logsStatus").textContent = "get_logs failed: " + error.message; }
+    return [logsRows.length ? `Rows ${logsRows.length.toLocaleString()}` : "No rows", logsRange,
+      logsSearch ? `Search: ${logsSearch}` : "", `Last updated ${formatClock(new Date())}`].filter(Boolean).join(" | ");
+  }, quiet);
   // The newest page reads itself again every 20 seconds while Logs is open, since the table writes on its own clock.
   clearTimeout(logsTimer);
   logsTimer = setTimeout(() => { if ($("logsAuto").checked && !logsCursors.length && !$("page-logs").hidden && logsView !== "deploy") loadLogs(true); }, AUTO_REFRESH_MILLISECONDS);
@@ -3847,9 +3811,8 @@ const deployOutcome = row => row.level === "ERROR" || /^failed/.test(DEPLOY_STEP
 let deployTimer = null;
 
 async function loadDeploy(quiet) {
-  if (!quiet) $("deployStatus").textContent = "Reading get_logs";
   const read = search => callTool("get_logs", { range: "Today", types: "deploy", search: search, offsetMinutes: -new Date().getTimezoneOffset() });
-  try {
+  await readPage($("deployStatus"), "the deploy", async () => {
     const [steps, github, desktop] = await Promise.all([read("Deploy step"), read("rows done"), read("Deploy All finished")]);
     const latest = new Map();
     (steps.rows || []).filter(row => DEPLOY_STEP.test(row.message)).forEach(row => { const step = DEPLOY_STEP.exec(row.message)[1]; if (!latest.has(step)) latest.set(step, row); });
@@ -3865,9 +3828,8 @@ async function loadDeploy(quiet) {
       { field: "message", headerName: "Message", flex: 4, tooltipField: "message" }
     ], rows, { pagination: false });
     const failed = rows.filter(row => row.outcome === "Failed").length;
-    $("deployStatus").textContent = [`Steps ${rows.length}`, failed ? `${failed} failed` : "", `Last updated ${formatClock(new Date())}`].filter(Boolean).join(" | ");
-    markUpdated($("deployStatus"));
-  } catch (error) { $("deployStatus").textContent = "get_logs failed: " + error.message; }
+    return [`Steps ${rows.length}`, failed ? `${failed} failed` : "", `Last updated ${formatClock(new Date())}`].filter(Boolean).join(" | ");
+  }, quiet);
   // A deploy writes as it goes, so the page reads itself again every 30 seconds while it is open.
   clearTimeout(deployTimer);
   deployTimer = setTimeout(() => { if (!$("page-logs").hidden && logsView === "deploy") loadDeploy(true); }, AUTO_REFRESH_MILLISECONDS);
@@ -3880,7 +3842,7 @@ async function copyLogs(errorsOnly) {
     await navigator.clipboard.writeText([...rows].reverse().map(logLine).join("\n"));
     button.title = `Copied ${rows.length.toLocaleString()} rows`;
     $("logsStatus").textContent = `Copied ${rows.length.toLocaleString()} rows`;
-  } catch (error) { $("logsStatus").textContent = "Copy failed: " + error.message; }
+  } catch (error) { sayFailed($("logsStatus"), "Nothing was copied, press Copy again", error); }
 }
 
 // The dashboard's two cost widgets draw from one answer: the second, asked while the first is still being read, waits for the same one.
@@ -3972,7 +3934,7 @@ async function loadDashboard() {
     // Only a failure is cleared, since a widget may hold a status or a choice of its own there.
     if (status && status.dataset.failed) { status.textContent = ""; delete status.dataset.failed; }
     try { await widget.draw(); }
-    catch (error) { if (status) { status.textContent = "Not read: " + error.message; status.dataset.failed = "true"; } }
+    catch (error) { if (status) { sayFailed(status, notRead(status, widget.title), error); status.dataset.failed = "true"; } }
   }));
   markUpdated($("dashboard"));
 }
@@ -4434,7 +4396,7 @@ async function openQueueDetail(itemId) {
         + `${changed.includes("status") ? ` to ${escapeText(row.status)}` : ""}${changed.includes("owner") ? `, passed to ${escapeText(queueOwnerName(row.owner))}` : ""}</div>`;
     }).join("") || "No history.";
     drawQueueTimeline(history.slice().reverse());
-  } catch (error) { $("queueHistory").textContent = "get_queue_items failed: " + error.message; }
+  } catch (error) { sayFailed($("queueHistory"), "Its history could not be read, press the item again", error); }
 }
 
 // The fields a queue row holds, in the order the timeline shows them; changed against the row before, so a change reads the same in History and the timeline.
@@ -4488,7 +4450,7 @@ async function saveQueueItem(change, fromDetail, reopen, close) {
     if (queueFreed(answer.freed)) $("queueStatus").textContent = queueFreed(answer.freed);
     if (answer.saved && fromDetail && !close && (reopen || !change.itemId)) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
   } catch (error) {
-    line.textContent = "set_queue_item failed: " + error.message;
+    sayFailed(line, "The item was not saved, press Save again", error);
   }
 }
 
@@ -4529,7 +4491,7 @@ async function drawQueueWidget(element, widget, refreshing) {
   try { rows = await widget.read(refreshing); }
   catch (error) {
     // What is on screen is worth more than a failed reading of it; the next one mends it.
-    if (!refreshing && element.queueWidget === widget) { element.queueRows = null; element.innerHTML = `<div class="note">Not read: ${escapeText(error.message)}</div>`; if (widget.drawn) widget.drawn(1); }
+    if (!refreshing && element.queueWidget === widget) { element.queueRows = null; element.innerHTML = `<div class="note">${failedWords("This list could not be read, trying again within a minute", error)}</div>`; if (widget.drawn) widget.drawn(1); }
     return;
   }
   if (element.queueWidget !== widget) return;
@@ -4654,8 +4616,7 @@ function showQueueAsOf() {
 
 async function loadQueue() {
   if (!queueOpen && !$("queueNew")) showQueueEmpty();
-  $("queueStatus").textContent = "Reading get_queue_items";
-  try {
+  await readPage($("queueStatus"), "your queue", async () => {
     const moment = queueAsOf();
     const answer = await callTool("get_queue_items", moment ? { asOf: moment.toISOString() } : {});
     queueYou = answer.you || "";
@@ -4666,10 +4627,7 @@ async function loadQueue() {
     if (queueOpen && !queueAll.concat(queueDone).some(item => item.itemId === queueOpen)) queueOpen = null;
     if (queueOpenAfterLoad) { const id = queueOpenAfterLoad; queueOpenAfterLoad = null; openQueueDetail(id); }
     if (!queueOpen && !$("queueNew")) showQueueEmpty();
-    $("queueStatus").textContent = ""; markUpdated($("queueStatus"));
-  } catch (error) {
-    $("queueStatus").textContent = "get_queue_items failed: " + error.message;
-  }
+  });
 }
 
 // A new item is written in the details pane, its owner the person, until they choose Eve.
@@ -4944,6 +4902,9 @@ function sliderPrimitive(spec) {
     + `${spec.shown === undefined ? "" : `<span class="slider-value">${escapeText(spec.shown)}</span>`}</span></label>`;
 }
 function showSliderValue(slider, words) { slider.parentNode.querySelector(".slider-value").textContent = words; }
+// The Refresh Primitive: every button that reads a page again, one arrow, one word and one size, the last of its bar's left-hand buttons.
+const refreshButton = (id, what) => `<button id="${escapeText(id)}" class="std small refresh" title="Read ${escapeText(what)} again"><span class="mdl">&#xE72C;</span>Refresh</button>`;
+document.querySelectorAll("[data-refresh]").forEach(slot => { slot.outerHTML = refreshButton(slot.dataset.refresh, slot.dataset.what); });
 const SLIDERS = {
   queueAsOf: { label: "As Of", least: 0, most: 720, step: 1, value: 720, shown: "Now", title: "Move to see the whole queue as it stood then, hour by hour over the last thirty days" },
   magnification: { label: "Zoom", least: -2, most: 2, step: 1, value: 0, width: 96, shown: "100%" }
@@ -4960,8 +4921,8 @@ const FILTERS = {
   questionsFlavor: { label: "Flavor", kind: "choose" },
   questionsSearch: { kind: "search" },
   turnSearch: { kind: "search", atRight: true },
-  documentationSearch: { kind: "search", title: "What this page says that holds what you typed" },
-  photosSearch: { kind: "search", title: "Who, where or what is going on, in plain words" },
+  documentationSearch: { kind: "search", atRight: true, title: "What this page says that holds what you typed" },
+  photosSearch: { kind: "search", atRight: true, title: "Who, where or what is going on, in plain words" },
   range: { label: "Range", kind: "choose", value: "MonthToDate", choices: [["MonthToDate", "Month-to-Date (MTD)"], ["Last30Days", "Last 30 Days"], ["Last7Days", "Last 7 Days"], ["Last2Days", "Last 2 Days"]] }
 };
 document.querySelectorAll("[data-filter]").forEach(slot => { slot.outerHTML = filterPrimitive(Object.assign({ id: slot.dataset.filter }, FILTERS[slot.dataset.filter])); });
@@ -4989,7 +4950,7 @@ document.querySelectorAll("#colourSteps button").forEach(button => button.onclic
 try { applyColours(localStorage.getItem("eve.colours")); } catch (error) { applyColours("dark"); }
 // Charts draw on canvases, which do not follow a style, so the page is drawn again once the Zoom slider is let go.
 $("magnification").onchange = () => { if (token()) openPage(); };
-$("refresh").onclick = refreshCost;
+$("costRefresh").onclick = refreshCost;
 $("range").onchange = loadCost;
 $("logsRefresh").onclick = refreshLogs;
 document.querySelectorAll("#logsViews button").forEach(button => button.onclick = () => setLogsView(button.dataset.view));
@@ -5002,8 +4963,8 @@ document.addEventListener("pointerdown", event => closePopovers((id, opener) => 
 document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
 window.addEventListener("hashchange", () => closePopovers());
 $("logsCopy").onclick = () => copyLogs(false);
-$("diagramReload").onclick = () => loadDiagram();
-$("rulesReload").onclick = () => loadRules();
+$("diagramRefresh").onclick = () => loadDiagram();
+$("rulesRefresh").onclick = () => loadRules();
 $("activityRefresh").onclick = () => loadActivity();
 $("hearthRefresh").onclick = () => loadHearth();
 $("hearthSwitch").onclick = switchHearth;
