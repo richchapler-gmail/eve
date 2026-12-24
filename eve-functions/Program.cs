@@ -49,6 +49,10 @@ public static class Program
         // Each request sets its own deadline, so the client's own timeout is off rather than a second, shorter clock.
         var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
 
+        // Begun as the worker starts, beside the host's own start, so the first question finds it done or under way.
+        _ = OpenConnections.RunAsync(http, credential,
+            [(settings.KustoQueryUri, DataExplorerScopes.Kusto), (settings.FoundryEmbeddingsUri, EmbedText.Scope)]);
+
         services.AddSingleton(settings);
         services.AddSingleton(credential);
         // Prepare is asked for only once a call meets a stopped cluster, since Prepare is itself built over this client.

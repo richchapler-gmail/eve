@@ -35,6 +35,7 @@ $AccountSecret = Join-Path $EveFolder 'eve-account.secret'
 # `decision-hearth-s-service-runs-as-an-account-of-its-own-that-is-no-administrator`
 $ServiceAccountName = 'eve-service'
 $ServiceFolder = Join-Path $env:ProgramData 'eve\Service'
+$ServiceBuildFolder = Join-Path $env:ProgramData 'eve\ServiceBuild'
 $ServiceExecutable = Join-Path $ServiceFolder 'service\eve-service.exe'
 $ServiceTaskName = 'eve'
 $CertificatePath = Join-Path $ServiceFolder 'device-certificate.cer'
@@ -300,37 +301,47 @@ function Get-PassedCommit {
 	throw 'none of the ten newest commits on main has passed its checks, run again later'
 }
 
-# eve-service built from main into its own folder, which only administrators can write until the service's account is let in at the end.
+# A folder emptied and made again for SYSTEM and administrators alone. By cmd, whose rmdir removes a link rather than what it points to, since the
+# service's account can write in its own folder and this runs as administrator.
+function New-LockedFolder([string]$Path) {
+	if (Test-Path $Path) { Invoke-Program 'cmd' @('/c', "rmdir /s /q `"$Path`"") }
+	New-Item -ItemType Directory -Path $Path | Out-Null
+	Invoke-Program 'icacls' @($Path, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q')
+}
+
+# eve-service built from main where only administrators can write, then put in a folder of its own; returns the build.
 function Install-ServiceFolder {
 	# What Reach just installed is on the machine's path, not yet on this window's.
 	$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 	foreach ($program in 'git', 'dotnet') { if (-not (Get-Command $program -ErrorAction SilentlyContinue)) { throw "$program missing, run the row Reach first" } }
 	$commit = Get-PassedCommit
-	New-Item -ItemType Directory -Path $ServiceFolder -Force | Out-Null
-	Invoke-Program 'icacls' @($ServiceFolder, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
-	$source = Join-Path $ServiceFolder 'first-install'
-	$staging = Join-Path $ServiceFolder 'staging'
-	foreach ($left in $source, $staging, (Join-Path $ServiceFolder 'service')) { if (Test-Path $left) { Remove-Item $left -Recurse -Force } }
+	New-LockedFolder $ServiceBuildFolder
+	$source = Join-Path $ServiceBuildFolder 'source'
+	$built = Join-Path $ServiceBuildFolder 'service'
 	Invoke-Program 'git' @('clone', '--quiet', "https://github.com/$Repository.git", $source)
 	Invoke-Program 'git' @('-C', $source, 'checkout', '--quiet', '--detach', $commit)
-	Invoke-Program 'dotnet' @('publish', (Join-Path $source 'eve-service\eve-service.csproj'), '-c', 'Release', '-o', (Join-Path $staging 'service'), '--disable-build-servers', '-nologo', '-v', 'quiet')
+	Invoke-Program 'dotnet' @('publish', (Join-Path $source 'eve-service\eve-service.csproj'), '-c', 'Release', '-o', $built, '--disable-build-servers', '-nologo', '-v', 'quiet')
 	# Only where eve's code and door are: no tenant, subscription or eve-deploy, since Hearth holds no Azure sign-in.
 	$settings = @{ Eve = @{ Repository = $Repository; WebInterface = $WebInterface } } | ConvertTo-Json
-	[IO.File]::WriteAllText((Join-Path $staging 'service\appsettings.json'), $settings)
+	[IO.File]::WriteAllText((Join-Path $built 'appsettings.json'), $settings)
 	$manifest = [IO.File]::ReadAllText((Join-Path $source 'eve-interface\Package.appxmanifest'))
 	$build = [regex]::Match($manifest, '<Identity[^>]*\sVersion="([0-9.]+)"').Groups[1].Value
+	Get-Process -Name 'eve-service' -ErrorAction SilentlyContinue | Stop-Process -Force
+	New-LockedFolder $ServiceFolder
+	# Nothing in it is secret, and a check run without administrator rights reads it.
+	Invoke-Program 'icacls' @($ServiceFolder, '/grant', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
+	Copy-Item $built (Split-Path $ServiceExecutable) -Recurse
 	[IO.File]::WriteAllText((Join-Path $ServiceFolder 'installed-commit.txt'), $commit)
 	[IO.File]::WriteAllText((Join-Path $ServiceFolder 'installed-build.txt'), $build)
-	# The clone goes, since git refuses one another account made; the service makes its own at its first update.
-	Remove-Item $source -Recurse -Force
-	Move-Item (Join-Path $staging 'service') (Join-Path $ServiceFolder 'service')
+	Invoke-Program 'cmd' @('/c', "rmdir /s /q `"$ServiceBuildFolder`"")
 	return $build
 }
 
 # Windows starts a task for an account with nobody signed in only if it may log on as a batch job, which administrators may and others may not.
 function Grant-BatchLogon([string]$Sid) {
-	$rights = Join-Path $ServiceFolder 'rights.inf'
-	$database = Join-Path $ServiceFolder 'rights.sdb'
+	New-LockedFolder $ServiceBuildFolder
+	$rights = Join-Path $ServiceBuildFolder 'rights.inf'
+	$database = Join-Path $ServiceBuildFolder 'rights.sdb'
 	Invoke-Program 'secedit' @('/export', '/areas', 'USER_RIGHTS', '/cfg', $rights, '/quiet')
 	$held = [regex]::Match([IO.File]::ReadAllText($rights), '(?m)^SeBatchLogonRight = (.*?)\s*$').Groups[1].Value
 	if ($held -notlike "*$Sid*") {
@@ -338,7 +349,7 @@ function Grant-BatchLogon([string]$Sid) {
 		[IO.File]::WriteAllText($rights, "[Unicode]`r`nUnicode=yes`r`n[Version]`r`nsignature=`"`$CHICAGO$`"`r`nRevision=1`r`n[Privilege Rights]`r`nSeBatchLogonRight = $granted`r`n", [Text.Encoding]::Unicode)
 		Invoke-Program 'secedit' @('/configure', '/db', $database, '/cfg', $rights, '/areas', 'USER_RIGHTS', '/quiet')
 	}
-	Remove-Item $rights, (Join-Path $ServiceFolder 'rights.*') -Force -ErrorAction SilentlyContinue
+	Invoke-Program 'cmd' @('/c', "rmdir /s /q `"$ServiceBuildFolder`"")
 }
 
 # The task that starts eve-service with Windows, before anyone signs in, and again within five minutes should it ever stop: a start while it
@@ -413,7 +424,8 @@ function Invoke-Service {
 		return
 	}
 	if ($waitsForName) { $outcome += " | No key yet: this machine is not named $MachineName until it restarts, then run this again" }
-	elseif (-not $Check) {
+	elseif ($Check) { $outcome += ' | No key yet' }
+	else {
 		$reason = Get-ServiceFailure 'Make Device Key'
 		if (-not $reason) { $reason = 'eve-service has not said why, run this again in a few minutes' }
 		$chip = $null

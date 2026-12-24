@@ -530,7 +530,7 @@ public static class EnrichPrompt
     // Claude embed a prompt once between them; a cache that fails is noted and the turn goes on. decision-one-embedding-cache-for-every-text
     // Each Prompt Chunk's vector is made in the same call, the whole prompt's first; a chunk that got none is empty and is matched by its words alone.
     private static async Task<IReadOnlyList<List<double>>> EmbedAsync(
-        string original, IReadOnlyList<string> promptChunks, QueryRows kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, EnrichClock clock, CancellationToken cancellationToken)
+        string original, IReadOnlyList<string> promptChunks, QueryRows kusto, EmbedTexts embed, Action<string, IReadOnlyList<(string Text, IReadOnlyList<double> Vector)>>? keep, EnrichClock clock, CancellationToken cancellationToken)
     {
         long started = clock.Start(StepEmbed);
         string[] texts = promptChunks.Count > 1 ? [original, .. promptChunks] : [original];
@@ -569,12 +569,8 @@ public static class EnrichPrompt
             throw new EnrichFailure(StepEmbed, "embed_text could not embed the prompt: " + error.Message);
         }
 
-        if (send is not null)
-        {
-            string? appendError = await AppendCacheAsync(send, made, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false);
-            cacheError = cacheError is null ? appendError : appendError is null ? cacheError : cacheError + "; " + appendError;
-        }
         clock.Mark(StepEmbed, started, new JsonObject { ["dimensions"] = known[original].Count, ["call"] = EmbedPromptCall, ["source"] = fresh.Contains(original) ? "embedded" : "cached", ["cacheError"] = cacheError, ["promptChunks"] = promptChunks.Count });
+        keep?.Invoke(StepEmbed, made);
         return Vectors();
     }
 
@@ -650,7 +646,7 @@ public static class EnrichPrompt
     // Each word's vector through the cache every text shares, check_cache for the words it holds and embed_text for the rest, which append_cache
     // then holds, in the order the parse found them; a word with no vector carries the reason. decision-one-embedding-cache-for-every-text
     private static async Task<IReadOnlyList<maas.Data.PromptWord>> EmbedWordsAsync(
-        IReadOnlyList<(string Noun, string Kind)> terms, QueryRows kusto, EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send,
+        IReadOnlyList<(string Noun, string Kind)> terms, QueryRows kusto, EmbedTexts embed, Action<string, IReadOnlyList<(string Text, IReadOnlyList<double> Vector)>>? keep,
         EnrichClock clock, CancellationToken cancellationToken)
     {
         long started = clock.Start(StepEmbedWords);
@@ -659,12 +655,12 @@ public static class EnrichPrompt
         var known = cached.ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.Ordinal);
         var refused = new Dictionary<string, string>(StringComparer.Ordinal);
         var fresh = nouns.Where(noun => !known.ContainsKey(noun)).ToArray();
+        var made = new List<(string Text, IReadOnlyList<double> Vector)>();
         try
         {
             if (fresh.Length > 0)
             {
                 var embedded = await embed(fresh, cancellationToken).ConfigureAwait(false);
-                var made = new List<(string Text, IReadOnlyList<double> Vector)>();
                 for (int index = 0; index < fresh.Length; index++)
                 {
                     if (embedded[index].Vector is { Count: > 0 } vector)
@@ -675,8 +671,6 @@ public static class EnrichPrompt
                     else
                         refused[fresh[index]] = embedded[index].Refusal;
                 }
-                if (send is not null && await AppendCacheAsync(send, made, DateTimeOffset.UtcNow, cancellationToken).ConfigureAwait(false) is { } appendError)
-                    cacheError = cacheError is null ? appendError : cacheError + "; " + appendError;
             }
         }
         catch (EnrichFailure error)
@@ -698,6 +692,7 @@ public static class EnrichPrompt
             ["call"] = EmbedWordsCall,
             ["cacheError"] = cacheError,
         });
+        keep?.Invoke(StepEmbedWords, made);
         return words;
     }
 
@@ -845,7 +840,7 @@ public static class EnrichPrompt
     // decision-orchestration-lives-in-the-function-app
     private static async Task<(PackRead Read, string Query)> PackAsync(
         string original, string currentTurnId, string userId, QueryRows kusto, EmbedTexts embed, EnrichClock clock, CancellationToken cancellationToken, maas.Data.RecallOverrides? overrides,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null)
+        Action<string, IReadOnlyList<(string Text, IReadOnlyList<double> Vector)>>? keep = null)
     {
         async Task<IReadOnlyList<JsonObject>> Read(string step, string query, string what, Func<IReadOnlyList<JsonObject>, JsonObject> detail)
         {
@@ -866,7 +861,7 @@ public static class EnrichPrompt
         var promptPlaces = terms.Where(term => term.Location.Length > 0).Select(term => term.Location).Distinct(StringComparer.Ordinal).ToList();
 
         var wordsRead = terms.Count == 0 ? Task.FromResult<IReadOnlyList<maas.Data.PromptWord>>([])
-            : EmbedWordsAsync(terms.Select(term => (term.Noun, term.Kind)).ToList(), kusto, embed, send, clock, cancellationToken);
+            : EmbedWordsAsync(terms.Select(term => (term.Noun, term.Kind)).ToList(), kusto, embed, keep, clock, cancellationToken);
         var placesRead = promptPlaces.Count == 0 ? Task.FromResult<IReadOnlyList<JsonObject>>([])
             : Read(StepLocations, maas.Data.RecallQueries.Places(promptPlaces, userId, currentTurnId), "Finding the turns in the prompt's locations",
                 rows => new JsonObject { ["rows"] = rows.Count });
@@ -1037,8 +1032,13 @@ public static class EnrichPrompt
                 return read;
             }, cancellationToken);
             var promptChunks = maas.Data.ChunkPrompt.Split(original);
-            var embedTask = Task.Run(() => EmbedAsync(original, promptChunks, kusto, embed, send, clock, cancellationToken), cancellationToken);
-            var pack = Task.Run(() => PackAsync(original, turnId, user, kusto, embed, clock, cancellationToken, overrides, send), cancellationToken);
+            // New vectors are kept beside recall, never before it, since on a new worker opening Event Hub held the search up.
+            // decision-a-first-question-waits-for-no-sign-in-and-no-cache-write
+            var keeping = new System.Collections.Concurrent.ConcurrentQueue<(string Step, Task<string?> Append)>();
+            Action<string, IReadOnlyList<(string Text, IReadOnlyList<double> Vector)>>? keep = send is null ? null
+                : (step, made) => keeping.Enqueue((step, AppendCacheAsync(send, made, DateTimeOffset.UtcNow, cancellationToken)));
+            var embedTask = Task.Run(() => EmbedAsync(original, promptChunks, kusto, embed, keep, clock, cancellationToken), cancellationToken);
+            var pack = Task.Run(() => PackAsync(original, turnId, user, kusto, embed, clock, cancellationToken, overrides, keep), cancellationToken);
             // query_chunks needs the prompt's vector and the words recall embedded, so it waits on both; a read that fails packs no chunks and says why.
             var chunksTask = Task.Run(async () =>
             {
@@ -1117,6 +1117,10 @@ public static class EnrichPrompt
                 ["precedingCount"] = listLeadIns,
                 ["precedingError"] = null,
             });
+
+            // Nearly always done by now; waited for because a worker may stop once the call has answered.
+            foreach (var (step, append) in keeping)
+                clock.Kept(step, await append.ConfigureAwait(false));
 
             return new JsonObject
             {
@@ -1413,6 +1417,18 @@ internal sealed class EnrichClock
         {
             _marks[step] = (Milliseconds(ended - started), Milliseconds(started - _began), detail);
             _ended = Math.Max(_ended, ended);
+        }
+    }
+
+    // A step's vectors written to the cache, or why not, beside what the step already said; the wait counts in Enrich's total.
+    public void Kept(string step, string? error)
+    {
+        long now = Now();
+        lock (_gate)
+        {
+            _ended = Math.Max(_ended, now);
+            if (error is not null && _marks.TryGetValue(step, out var mark))
+                mark.Detail["cacheError"] = JsonKinds.StringOrNull(mark.Detail["cacheError"]) is { } said ? said + "; " + error : error;
         }
     }
 

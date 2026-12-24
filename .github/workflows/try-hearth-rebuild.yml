@@ -44,53 +44,26 @@ jobs:
           $left = @($said | Where-Object { $_ -notmatch '^\w+ unchanged' -and $_ -ne 'Machine would change: name Hearth after a restart' })
           if ($said.Count -ne 5 -or $left.Count -gt 0) { Write-Host "::error::Hearth's rebuild leaves something to change: $($left -join ' / ')"; exit 1 }
           exit 0
-      # The service from main as Hearth gets it, under the name Hearth, which Windows reads from here until the restart this machine never gets.
+      # The service from main as Hearth gets it, the script alone, as the README's one line fetches it. This machine has no security chip, so the
+      # one thing not proven here is the key; Windows takes the name Hearth from this variable until the restart this machine never gets.
       - name: put eve's service on it
         shell: powershell
         env:
           GITHUB_TOKEN: ${{ github.token }}
+          _CLUSTER_NETWORK_NAME_: Hearth
         run: |
-          Get-Tpm | Format-List TpmPresent, TpmReady, ManufacturerIdTxt
           [Environment]::SetEnvironmentVariable('_CLUSTER_NETWORK_NAME_', 'Hearth', 'Machine')
-          $env:_CLUSTER_NETWORK_NAME_ = 'Hearth'
-          Write-Host "named $([Environment]::MachineName)"
-          & .\tools\hearth\deploy-hearth.ps1 -Only Service -Repository '${{ github.repository }}'
-          Write-Host "exit $LASTEXITCODE"
-      - name: see it run
-        if: always()
-        shell: powershell
-        run: |
-          Start-Sleep -Seconds 20
-          Get-ScheduledTask -TaskName eve | Get-ScheduledTaskInfo | Format-List
-          Get-Process eve-service -IncludeUserName -ErrorAction SilentlyContinue | Format-Table Id, SessionId, UserName
-          Get-ChildItem "$env:ProgramData\eve\Service" | Format-Table Name, LastWriteTime
-          Get-Content "$env:ProgramData\eve\Service\service-state.json" -ErrorAction SilentlyContinue
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'eve' } | Select-Object -First 8 | Format-List TimeCreated, ProviderName, Message
-          & .\tools\hearth\deploy-hearth.ps1 -Check -Only Service
-          $f = "$env:ProgramData\eve\Service"
-          @"
-          whoami /groups | Select-String 'Administrators','BATCH'
-          Get-Command git, dotnet | ForEach-Object Source
-          git ls-remote https://github.com/${{ github.repository }}.git refs/heads/main
-          try { (Invoke-WebRequest -UseBasicParsing https://api.github.com/repos/${{ github.repository }}/commits/main/check-runs?per_page=1).StatusCode } catch { `$_.Exception.Message }
-          git clone --quiet https://github.com/${{ github.repository }}.git $f\source
-          dotnet publish $f\source\eve-service\eve-service.csproj -c Release -o $f\staging\service --disable-build-servers -nologo -v quiet
-          "service exit `$LASTEXITCODE"
-          dotnet publish $f\source\eve-deploy\eve-deploy.csproj -c Release -o $f\staging\deploy --disable-build-servers -nologo -v quiet
-          "deploy exit `$LASTEXITCODE"
-          Get-Process eve-service | Stop-Process -Force; Start-Sleep 3
-          Move-Item $f\service $f\service.old; Move-Item $f\staging\service $f\service; Remove-Item $f\service.old -Recurse -Force
-          Get-ChildItem $f | ForEach-Object Name
-          Get-Content $env:ProgramData\eve\Hearth\eve-account.secret
-          Set-Content $env:ProgramFiles\x.txt x
-          Set-Content $env:ProgramData\eve\Hearth\x.txt x
-          Get-Acl $env:ProgramData\eve, $env:ProgramData\eve\Hearth, $f, $f\service | Format-List Path, Owner, AccessToString
-          "@ | Set-Content C:\probe.ps1
-          $word = "Pr0be-$([guid]::NewGuid())"
-          Set-LocalUser eve-service -Password (ConvertTo-SecureString $word -AsPlainText -Force)
-          Register-ScheduledTask probe -Force -Action (New-ScheduledTaskAction -Execute powershell -Argument '-NoProfile -ExecutionPolicy Bypass -Command "C:\probe.ps1 *> C:\Users\eve-service\probe.txt"') -User eve-service -Password $word | Out-Null
-          Start-ScheduledTask probe
-          Start-Sleep 5
-          foreach ($i in 1..40) { if ((Get-ScheduledTask probe).State -ne 'Running') { break }; Start-Sleep 5 }
-          Get-Content C:\Users\eve-service\probe.txt
+          Copy-Item .\tools\hearth\deploy-hearth.ps1 "$env:TEMP\deploy-hearth.ps1"
+          $said = @(& "$env:TEMP\deploy-hearth.ps1" -Only Service -Repository '${{ github.repository }}' 6>&1 | ForEach-Object { "$_" })
+          $said | ForEach-Object { Write-Host $_ }
+          $wrong = @()
+          if (-not ($said -match '^Service: build [0-9.]+ installed, started with Windows as eve-service, no administrator$')) { $wrong += 'it was not installed' }
+          if (-not (Get-Tpm).TpmPresent -and -not ($said -match '^Service failed: no key made: Windows sees no security chip')) { $wrong += 'a missing security chip was not said' }
+          $running = @(Get-Process eve-service -IncludeUserName)
+          if ($running.Count -ne 1 -or $running[0].UserName -notlike '*\eve-service' -or $running[0].SessionId -ne 0) { $wrong += 'it does not run as its own account with nobody signed in' }
+          if (@(Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.Name -like '*\eve-service' }).Count -gt 0) { $wrong += 'its account is an administrator' }
+          $again = @(& "$env:TEMP\deploy-hearth.ps1" -Check -Only Service 6>&1 | ForEach-Object { "$_" })
+          $again | ForEach-Object { Write-Host $_ }
+          if (-not ($again -match '^Service unchanged')) { $wrong += 'a second look finds something to change' }
+          if ($wrong.Count -gt 0) { Write-Host "::error::eve's service on Hearth: $($wrong -join ', ')"; exit 1 }
           exit 0
