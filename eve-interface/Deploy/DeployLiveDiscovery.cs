@@ -12,7 +12,7 @@ using maas.Providers;
 
 namespace maas.Deploy;
 
-// Read-only discovery of permanent resources when no deployment state file has recorded them yet.
+// Read-only discovery of permanent resources, which outranks what an old deployment state file recorded.
 // It creates nothing; absence is reported as a reason so a caller can say what was looked for.
 public static class DeployLiveDiscovery
 {
