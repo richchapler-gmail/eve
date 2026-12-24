@@ -2,10 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-24 · Build 1.2026.1224.1718 · Spend shows what each test copy costs, on a line of its own
+### 2026-12-24 · Build 1.2026.1224.1740 · Spend shows what each test copy costs, on a line of its own
 
 Queue item q-6834679750, following the second copy of eve, build 1.2026.1224.1440. That copy's bill was read by nothing: the costs pipeline read one test group and get_cost told one apart, so test02 would have cost money no page showed. The pipeline now reads every copy named in testCopies beside the first, each read skipped on its own when it is refused, and get_cost and the Spend page give each copy a column, Test Copy and then Test Copy 02. The person row that lets prod's factory read a test group's cost is made for each copy; it is the same reading right the first copy's group has, and nothing more. The first copy's activities keep their names. MAAS_TEST_RESOURCE_GROUP now holds the groups by commas. Not run in Azure. Diagram: the Data Factory and Capture costs boxes say each test copy, and agree with the code. Tests: no case more, three widened to two copies.
-Substrate: Azure one reading right more for each further copy; Data Explorer unchanged; code about 20 lines more; tests unchanged in number.
+Mended while trying it: at 5:36 PM Central the try failed on the costs pipeline, whose Azure and Anthropic branches each append to Data Explorer side by side, where one append runs at a time. The activity's own reason was cut off in Logs, so throttling is the likely cause and not a proven one; test02's first capture had stopped the same way at 3:33 PM, on the other branch. Each append is now sent again up to three times, 30 seconds apart, as the writes to Logs already are, and a failed capture opens with the activity that says why, so Logs' 200 characters hold it. A capture written twice changes no figure, since each day is read from its latest capture. One case more.
+Substrate: Azure one reading right more for each further copy; Data Explorer unchanged; code about 20 lines more; tests one case more.
 
 ### 2026-12-24 · Build 1.2026.1224.1429 · Two changes are never judged by one copy of me at the same moment
 

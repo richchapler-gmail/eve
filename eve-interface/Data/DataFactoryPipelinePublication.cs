@@ -1078,8 +1078,12 @@ public static class DataFactoryPipelinePublication
 
     // A write to Logs or the queue is throttled by the cluster's one ingestion slot when another write holds it, and is whole or nothing, so it tries again
     // a little later; written twice, a queue item's run row says the same thing twice.
+    // A cost append is the answer already read, and a throttled one loaded nothing; two run side by side where Data Explorer takes one at a time.
+    // platform-a-throttled-data-explorer-command-is-stopped-not-queued
+    private static readonly string[] RetriedTables = [EveTables.Logs, EveTables.QueueItems, EveTables.AzureCosts, EveTables.AnthropicCosts];
+
     private static int RetryFor(string command)
-        => command.Contains(EveTables.Logs, StringComparison.Ordinal) || command.Contains(EveTables.QueueItems, StringComparison.Ordinal) ? LogWriteRetryCount : 0;
+        => RetriedTables.Any(table => command.Contains(table, StringComparison.Ordinal)) ? LogWriteRetryCount : 0;
 
     // ---- reading a definition back ------------------------------------------------------------------
 

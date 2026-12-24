@@ -254,18 +254,20 @@ public static class CostCaptureProof
             return new(null, [$"run {runId} was cancelled, so the pipeline is unproven by this run; continuing"]);
 
         var failed = activities.Where(activity => activity.Status == "Failed").ToArray();
+        // Logs keep a line's first 200 characters, so what failed and why comes first, and a check that failed only for what is inside it comes last.
         string failures = failed.Length == 0
             ? message
-            : string.Join(" | ", failed.Select(activity => $"{activity.Name}: {activity.Error ?? "no message"}"));
+            : string.Join(" | ", failed.OrderBy(activity => activity.Error?.Contains("inner activity failed", StringComparison.OrdinalIgnoreCase) == true ? 1 : 0)
+                .Select(activity => $"{activity.Name}: {activity.Error ?? "no message"}"));
 
         if (!Succeeded(activities, DataFactoryPipelinePublication.AppendAzureCostsActivity))
-            return new($"The costs pipeline ran and did not append Azure costs, so it is not proven. Run {runId}: {failures}", []);
+            return new($"{failures}. The costs pipeline ran and did not append Azure costs, so it is not proven. Run {runId}", []);
 
         // The unset key's read is the one failure the definition absorbs, so a run that still reports Failed over it alone means the skip did not hold.
         if (adminKeyUnset && failed.Length > 0 && failed.All(activity => activity.Name == DataFactoryPipelinePublication.ReadAdminKeyActivity))
             return new($"The costs pipeline appended Azure costs and still reported Failed over the unset admin key alone; the Anthropic branch should have been skipped. Run {runId}: {failures}", []);
 
-        return new($"The costs pipeline ran and FAILED, so it is not proven. Run {runId}: {failures}", []);
+        return new($"{failures}. The costs pipeline ran and FAILED, so it is not proven. Run {runId}", []);
     }
 
     private static bool Succeeded(IReadOnlyList<DataFactoryActivityRun> activities, string name)

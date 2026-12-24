@@ -196,6 +196,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                     retried.Add(activity.GetProperty("name").GetString()!);
                     Assert.Equal(DataFactoryPipelinePublication.CostReadRetryIntervalSeconds, activity.GetProperty("policy").GetProperty("retryIntervalInSeconds").GetInt32());
                 }
+                // An append is the answer already read, so it is sent again when Data Explorer, which takes one at a time, turns it away.
+                if (activity.GetProperty("name").GetString()!.StartsWith("Append ", StringComparison.Ordinal))
+                    Assert.Equal(DataFactoryPipelinePublication.LogWriteRetryCount, activity.GetProperty("policy").GetProperty("retry").GetInt32());
                 if (activity.TryGetProperty("typeProperties", out var properties))
                     foreach (string branch in new[] { "ifTrueActivities", "ifFalseActivities" })
                         if (properties.TryGetProperty(branch, out var inner))
@@ -1630,6 +1633,16 @@ public sealed class ProvingRunGuardTests
 
         Assert.Equal(fails, verdict.Failure is not null);
         Assert.True(fails || verdict.Lines.Count > 0, "a run that passes says what it proved");
+    }
+
+    // Logs keep the start of a line, so a check that failed only for what is inside it never stands before the activity that says why.
+    [Fact]
+    public void AFailedCaptureOpensWithTheActivityThatSaysWhy()
+    {
+        DataFactoryActivityRun[] runs = [new("Append Azure costs", "Succeeded", null), new("Check Anthropic costs fit one page", "Failed", "Activity failed because an inner activity failed"),
+            new("Append Anthropic costs", "Failed", "aborted due to throttling")];
+
+        Assert.StartsWith("Append Anthropic costs: aborted due to throttling", CostCaptureProof.Judge("run-1", "Failed", "", runs, false).Failure, StringComparison.Ordinal);
     }
 
     // The factory's activity runs are read by name, status and error message, and an unreadable answer proves no branch.
