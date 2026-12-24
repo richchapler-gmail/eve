@@ -104,6 +104,9 @@ public static class EveTables
     // The name each person's assistant goes by, written from the header's pencil and read by enrich_prompt: see AssistantNames.
     public const string AssistantNames = "AssistantNames";
 
+    // Each person's own dictionary, the words their prompts keep as typed, written through set_dictionary_words: see DictionaryWordsTable.
+    public const string DictionaryWords = "DictionaryWords";
+
     // Every saved version of every evaluation, written only by the Evaluations tab: decision-test-cases-are-versioned-rows-in-data-explorer.
     public const string Evaluations = "Evaluations";
 
@@ -168,5 +171,5 @@ public static class EveTables
     // What a person or eve wrote, the tables a loss would cost most, copied to the backup every hour. A purge empties Transcripts of these and not
     // its copy, so the purge reads this list to say what stays.
     public static System.Collections.Generic.IReadOnlyList<string> ExportedTables { get; } =
-        [QueueItems, Journal, Decisions, Transcripts, Evaluations, Runs, Instructions, AssistantNames, ContestedQuestions, ExcludedWords, Rates, Thumbs, Photos];
+        [QueueItems, Journal, Decisions, Transcripts, Evaluations, Runs, Instructions, AssistantNames, DictionaryWords, ContestedQuestions, ExcludedWords, Rates, Thumbs, Photos];
 }
