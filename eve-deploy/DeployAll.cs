@@ -327,6 +327,7 @@ public static class DeployAll
         {
             ApplicationClientId = Tag(DeployGitHubDeployResourceGroup.ApplicationClientIdTag),
             EveUsersGroupId = Tag(DeployGitHubDeployResourceGroup.EveUsersGroupIdTag),
+            DefaultDomain = Tag(DeployGitHubDeployResourceGroup.DefaultDomainTag),
             PublisherName = Tag(DeployGitHubDeployResourceGroup.PublisherNameTag) ?? context.PublisherName,
             PublisherEmail = Tag(DeployGitHubDeployResourceGroup.PublisherEmailTag) ?? context.PublisherEmail
         }, Tag(DeployGitHubDeployResourceGroup.AdministratorTag), unreadable);

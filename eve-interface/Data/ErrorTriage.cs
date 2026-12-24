@@ -16,7 +16,7 @@ public sealed record ErrorRow(DateTimeOffset Timestamp, string Type, string Sour
 // Data Explorer answered a status a later ask may not get, so a caller can wait it out; still the refusal every other caller catches.
 public sealed class DataExplorerUnavailableException(string message) : InvalidOperationException(message);
 
-// MCP tool: run by Data Factory's errors pipeline every quarter hour and by the Logs page's Test box: triage_errors reads Logs' ERROR rows and puts each cause on one "Error in"
+// MCP tool: run by Data Factory's errors pipeline every quarter hour and by the Logs page's Test box: triage_errors reads Logs' ERROR rows, and the jobs that left no row, and puts each cause on one "Error in"
 // queue item at the top of Priority, so a worker takes it first and an error is handled, not only written down.
 public static class ErrorTriage
 {
@@ -123,7 +123,7 @@ public static class ErrorTriage
             : Title(row);
     }
 
-    private static bool MetTheStop(ErrorRow row)
+    public static bool MetTheStop(ErrorRow row)
         => maas.Diagnostics.DataExplorerStoppedFailure.MessageMatches(row.Message) || maas.Diagnostics.DataExplorerStoppedFailure.NamesStop(row.Message);
 
     // When the item last counted a row, from its description, or when it was saved if the description does not say.
@@ -208,7 +208,7 @@ public static class ErrorTriage
     private static string Stamp(DateTimeOffset when) => when.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 }
 
-// triage_errors' run: Logs' ERROR rows in the window and the errors items' latest rows read, each change appended as a new row of its item.
+// triage_errors' run: Logs' ERROR rows in the window, the scheduled jobs that wrote nothing, and the errors items' latest rows read, each change appended as a new row of its item.
 public sealed class TriageErrors
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
@@ -216,17 +216,20 @@ public sealed class TriageErrors
     private readonly Func<IReadOnlyList<LogCapture>, CancellationToken, Task> _writeLogs;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? _readRuns;
 
     public TriageErrors(
         Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command,
         Func<IReadOnlyList<LogCapture>, CancellationToken, Task> writeLogs, Func<DateTimeOffset>? now = null,
-        Func<TimeSpan, CancellationToken, Task>? delay = null)
+        Func<TimeSpan, CancellationToken, Task>? delay = null,
+        Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null)
     {
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _writeLogs = writeLogs ?? throw new ArgumentNullException(nameof(writeLogs));
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _delay = delay ?? (static (wait, token) => Task.Delay(wait, token));
+        _readRuns = readRuns;
     }
 
     // What the body tells goes to Logs first, by Event Hub, which holds it while Data Explorer is stopped or busy; the next quarter hour's read files it.
@@ -270,6 +273,30 @@ public sealed class TriageErrors
         }
     }
 
+    // The scheduled jobs that ran and left no line. Filed at once and never written to Logs, which is what may not be working;
+    // runs that cannot be read are an error of their own, or this would fall silent too.
+    private async Task<IReadOnlyList<ErrorRow>> SilentJobsAsync(IReadOnlyList<ErrorRow> errors, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (_readRuns is null)
+            return [];
+        IReadOnlyList<JobRun> runs = [];
+        string? error;
+        try
+        {
+            (runs, error) = await _readRuns(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception failure) when (!cancellationToken.IsCancellationRequested)
+        {
+            // Never thrown on, or a factory that cannot be read would have the errors go untriaged and the function app restarted.
+            error = failure.Message;
+        }
+        if (error is not null)
+            return [new ErrorRow(now, QuietJobs.LogsType, ErrorTriage.FunctionName, $"{QuietJobs.NotRead}\n{error}")];
+        return runs.Count == 0
+            ? []
+            : QuietJobs.Silent(runs, ErrorTriage.Read(await _query(QuietJobs.LinesQuery(now), cancellationToken).ConfigureAwait(false)), errors, now);
+    }
+
     // False when Event Hub refused the rows, so they are put on the queue directly instead of being lost.
     private async Task<bool> WroteToLogsAsync(IReadOnlyList<ErrorRow> rows, CancellationToken cancellationToken)
     {
@@ -290,6 +317,8 @@ public sealed class TriageErrors
         IReadOnlyList<ErrorRow> rows = readLogs
             ? [.. ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false)), .. unwritten]
             : unwritten;
+        if (readLogs)
+            rows = [.. rows, .. await SilentJobsAsync(rows, now, cancellationToken).ConfigureAwait(false)];
         if (rows.Count == 0)
             return new JsonObject { ["read"] = 0, ["changed"] = 0, ["message"] = "Errors: none in the last two hours" };
 

@@ -85,6 +85,13 @@ public static class CheckHealth
             Console.WriteLine($"::error title=Health::Data Explorer did not answer: {OneLine(ex.Message)}");
         }
 
+        // Asked before anything else, since a worker that has yet to write a line is the one whose log may be missing; its line is waited for beside the rest.
+        // decision-a-job-that-leaves-no-line-counts-as-an-error
+        var asked = DateTimeOffset.UtcNow;
+        int triageFailed = await RunThroughFactoryAsync(credential, context, DeployDataFactoryErrorsPipeline.PipelineName(context), "was asked for its errors", TestInstanceUse.JudgeTriage);
+        failed += triageFailed;
+        var line = triageFailed == 0 ? ReadLineBackAsync(credential, context, maas.Data.ErrorTriage.FunctionName, asked) : Task.FromResult(0);
+
         // The test copy also learns, once it has been told something, beside its other questions since a run takes up to a minute or two; prod's own trigger
         // does it there. decision-a-test-deploy-makes-the-test-copy-learn
         bool test = string.Equals(Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE"), "test", StringComparison.OrdinalIgnoreCase);
@@ -105,6 +112,7 @@ public static class CheckHealth
         failed += await RunThroughFactoryAsync(credential, context, DeployDataFactoryAskPipeline.PipelineName(context), "was asked a question", TestInstanceUse.JudgeRun);
         failed += await learning;
         failed += await judging;
+        failed += await line;
 
         Console.WriteLine(failed == 0 ? $"Health: {context.PermanentPrefix} answers" : $"Health: {failed} not answering");
         return failed == 0 ? 0 : 1;
@@ -157,6 +165,37 @@ public static class CheckHealth
             Console.WriteLine($"::error title=Health::{context.PermanentPrefix} {what} and answered {detail}, {elapsed}");
             return 1;
         }
+    }
+
+    // A line reaches Logs by the Event Hub, seconds after it is written on most days.
+    private static readonly TimeSpan LineWait = TimeSpan.FromMinutes(5);
+
+    // An empty Logs page is good news only while eve can write to it, so the line of a call just answered is read back.
+    private static async Task<int> ReadLineBackAsync(TokenCredential credential, DeployContext context, string function, DateTimeOffset since)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        string answer = string.Empty;
+        try
+        {
+            var database = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) ?? throw new InvalidOperationException("no Data Explorer database");
+            var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+            while (watch.Elapsed < LineWait)
+            {
+                answer = await client.QueryAsync(TestInstanceUse.LineQuery(function, since), CancellationToken.None);
+                if (OneNumber(answer) is > 0)
+                {
+                    Console.WriteLine($"Healthy: {function}'s own line reached {context.PermanentPrefix}'s Logs, {watch.Elapsed.TotalSeconds:0}s");
+                    return 0;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(5));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            answer = ex.Message;
+        }
+        Console.WriteLine($"::error title=Health::{function} answered and its line never reached {context.PermanentPrefix}'s Logs in {watch.Elapsed.TotalSeconds:0}s, so a failure there would not be seen; Data Explorer counted {OneNumber(answer)?.ToString() ?? "nothing readable: " + OneLine(answer)}");
+        return 1;
     }
 
     // refine_chunks answers within App Service's 230 seconds, and the factory takes a little on either side of it.

@@ -3,7 +3,7 @@ using System;
 namespace maas.Data;
 
 // The one sentence every channel says about its own log sink, so the desktop footer and the functions agree.
-// Silence is not the measure, since Logs takes only failures and narrated types; a queued line not confirmed written is: decision-what-a-log-row-must-and-must-not-say.
+// Silence is not the measure for one sink, and QuietJobs is what reads it for every scheduled job; a queued line not confirmed written is: decision-what-a-log-row-must-and-must-not-say.
 public enum LogSinkState
 {
     // No sink attached. Narration stays on screen and reaches no table.

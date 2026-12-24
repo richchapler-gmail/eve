@@ -3645,7 +3645,7 @@ async function addUser() {
   $("addUserResult").textContent = "Running add_user";
   try {
     const answer = await callTool("add_user", Object.assign({ name: name }, $("addUserDisplayName").value.trim() ? { displayName: $("addUserDisplayName").value.trim() } : {}));
-    $("addUserResult").textContent = [`${answer.userPrincipalName} added to ${answer.group}`, `One-time password: ${answer.oneTimePassword}`, answer.note].join("\n");
+    $("addUserResult").textContent = [`${answer.userPrincipalName} ${answer.inGroup ? "added to" : "made, but not yet in"} ${answer.group}`, `One-time password: ${answer.oneTimePassword}`, answer.note].join("\n");
   } catch (error) { $("addUserResult").textContent = "add_user failed. " + error.message; }
   finally { $("addUserRun").disabled = false; }
 }
