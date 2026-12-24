@@ -343,6 +343,17 @@ public class DeploySurfaceTests
     public void ARunThatGaveNoAnswerFailsTheDeploy(string? status)
         => Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeRun(status, "refused", []).Outcome);
 
+    // The deploy reads triage_errors' own line back, so the run must have made its first call; one that only answered after a restart is asked again.
+    [Theory]
+    [InlineData(maas.Data.DataFactoryPipelinePublication.TriageErrorsActivity, TestInstanceUse.Outcome.Answered)]     // the first call answered
+    [InlineData(maas.Data.DataFactoryPipelinePublication.TriageAfterRestartActivity, TestInstanceUse.Outcome.Failed)] // only the call after a restart did
+    public void TheLineReadBackIsOfACallThatAnswered(string activity, TestInstanceUse.Outcome expected)
+    {
+        var activities = DeployDataFactoryPipelines.ActivityRunsIn(
+            $$"""{"value":[{"activityName":"{{activity}}","status":"Succeeded","output":{"status":"Succeeded","output":{"read":0},"errors":[]} }]}""");
+        Assert.Equal(expected, TestInstanceUse.JudgeTriage("Succeeded", string.Empty, activities).Outcome);
+    }
+
     // refine_chunks says Succeeded when a model call failed, so a deploy that broke learning passed; what it says of each person fails it now.
     [Theory]
     [InlineData("Every Bronze chunk is already rechunked, so nothing was read.", null, TestInstanceUse.Outcome.Answered)] // all of it learned
@@ -466,10 +477,12 @@ public class DeploySurfaceTests
             new[] { maas.Functions.FunctionSettings.KustoQueryUriSetting, maas.Functions.FunctionSettings.KustoDatabaseSetting, maas.Functions.FunctionSettings.KeyVaultUriSetting,
                 maas.Functions.FunctionSettings.AnthropicSecretNameSetting, maas.Functions.FunctionSettings.CallerRoleSetting, maas.Functions.FunctionSettings.DataExplorerClusterIdSetting,
                 maas.Functions.FunctionSettings.BaselineModelSetting, maas.Functions.FunctionSettings.FoundryEmbeddingsUriSetting,
-                maas.Functions.FunctionSettings.RestateModelSetting, maas.Functions.FunctionSettings.SummarizeModelSetting, maas.Functions.FunctionSettings.TestResourceGroupSetting },
+                maas.Functions.FunctionSettings.RestateModelSetting, maas.Functions.FunctionSettings.SummarizeModelSetting, maas.Functions.FunctionSettings.TestResourceGroupSetting,
+                maas.Functions.FunctionSettings.DefaultDomainSetting, maas.Functions.FunctionSettings.EveUsersGroupIdSetting },
             new[] { FunctionAppSettingNames.KustoQueryUri, FunctionAppSettingNames.KustoDatabase, FunctionAppSettingNames.KeyVaultUri, FunctionAppSettingNames.AnthropicSecretName,
                 FunctionAppSettingNames.CallerRole, FunctionAppSettingNames.DataExplorerClusterId, FunctionAppSettingNames.BaselineModel, FunctionAppSettingNames.FoundryEmbeddingsUri,
-                FunctionAppSettingNames.RestateModel, FunctionAppSettingNames.SummarizeModel, FunctionAppSettingNames.TestResourceGroup });
+                FunctionAppSettingNames.RestateModel, FunctionAppSettingNames.SummarizeModel, FunctionAppSettingNames.TestResourceGroup,
+                FunctionAppSettingNames.DefaultDomain, FunctionAppSettingNames.EveUsersGroupId });
     // ---- a grant is a grant whoever made it --------------------------------------------------------
 
     // The probe asks whether the role is held, not whether our own deterministically named assignment exists, so portal and CLI grants with random names count.
