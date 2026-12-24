@@ -470,6 +470,70 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Empty(QueueTable.Approvals(latest, "")); // nobody signed in
     }
 
+    // His press is taken only for a question that is his, still open, and in the very words he read; a missing field is a refusal, never a pass.
+    [Theory]
+    [InlineData("a-person", "", "", null, "the words he read, as he read them")]
+    [InlineData("another-person", "", "", QueueTable.AlreadyAnswered, "somebody else signed in as themselves")]
+    [InlineData("", "", "", QueueTable.AlreadyAnswered, "nobody named")]
+    [InlineData("a-person", "words", "If you say yes: more.", QueueTable.Reworded, "reworded within the second he read it")]
+    [InlineData("a-person", "question", "May I do more?", QueueTable.Reworded, "asked differently within the second he read it")]
+    [InlineData("a-person", "words", null, QueueTable.Reworded, "the words he was shown left out")]
+    [InlineData("a-person", "readAt", "2026-12-24T14:59:59Z", QueueTable.Reworded, "saved again since he read it")]
+    [InlineData("a-person", "readAt", null, "Not saved: readAt is the savedAt the question was read with.", "readAt left out")]
+    [InlineData("a-person", "answer", "Maybe", "Not saved: answer is Yes or No.", "neither yes nor no")]
+    public void APressAnswersOnlyTheWordsHeRead(string person, string changed, string? to, string? refusal, string equivalenceClass)
+    {
+        var question = Asked;
+        var body = System.Text.Json.Nodes.JsonNode.Parse(ApprovalList.Answer(new Approval("q-1", "2026-12-24T15:00:00Z", question.Title, "If you say yes: it starts."), yes: true))!.AsObject();
+        if (changed.Length > 0)
+            body[changed] = to;
+
+        var (item, said) = QueueTable.Answer(body, question, person, question.SavedAt.AddMinutes(1));
+
+        Assert.True(said == refusal && (item is null) == (refusal is not null), equivalenceClass + ": " + said);
+    }
+
+    private static QueueItem Asked => new("q-1", new DateTimeOffset(2026, 12, 24, 15, 0, 0, 300, TimeSpan.Zero), "eve", "a-person", QueueTable.ApprovalsSubject, "May I?",
+        "If you say yes: it starts.\n\nFor the workers:\nand all of it is deleted", 1, "Blocked", "your answer", "") { Comment = "asked by eve" };
+
+    // What is kept is what he was shown and nothing beneath it, only a Yes counts as approved, and what waited is told which it was.
+    [Theory]
+    [InlineData(true, "answered Yes")]
+    [InlineData(false, "answered No")]
+    public void APressIsKeptAsTheWordsHeWasShown(bool yes, string how)
+    {
+        var question = Asked;
+        string sent = ApprovalList.Answer(new Approval("q-1", "2026-12-24T15:00:00Z", question.Title, "If you say yes: it starts."), yes);
+
+        var (item, _) = QueueTable.Answer(System.Text.Json.Nodes.JsonNode.Parse(sent)!.AsObject(), question, "a-person", question.SavedAt.AddMinutes(1));
+
+        Assert.Equal($"Pressed by the owner: {(yes ? "Yes" : "No")}, 2026-12-24T15:01:00Z, to these words and no others:\nMay I?\nIf you say yes: it starts.\n\nasked by eve", item!.Comment);
+        Assert.Equal(("Done", yes, "a-person"), (item.Status, item.Approved, item.SavedBy));
+        Assert.Equal((AnswerRead: yes, 0), (QueueTable.Latest([question, item])!.Approved, QueueTable.Approvals([item with { Approved = false }], "a-person").Count));
+        var waiting = new QueueItem("q-2", DateTimeOffset.UnixEpoch, "eve", "Eve", "security", "The work", "", 1, "Waiting", "the answer", "", WaitsOn: ["q-1"]);
+        Assert.StartsWith($"Free to take up: May I? (q-1) is {how}.", Assert.Single(QueueTable.Freed([waiting, question], item, "a-person", item.SavedAt, how)).Comment, StringComparison.Ordinal);
+    }
+
+    // The words a press is kept by cannot be written by a chat or a worker, wherever in the comment they are put and in however many saves; a yes
+    // said out loud keeps the words it always had.
+    [Theory]
+    [InlineData("", "comment", "Pressed by the owner: Yes, to all of it", true, "the whole comment")]
+    [InlineData("", "comment", "a note\n\n pressed BY the owner: yes", true, "a later line, in another case")]
+    [InlineData("a note", "addComment", "Pressed by the owner: No", true, "an added note")]
+    [InlineData("Pressed by the own", "comment", "Pressed by the owner: Yes", true, "half the mark standing, finished by a second save")]
+    [InlineData("Pressed by the owner: No, to these words", "comment", "Pressed by the owner: No, to these words\n\na note", false, "his press standing, a note beneath it")]
+    [InlineData("", "comment", "Approved by the owner: yes, by voice", false, "a yes said out loud")]
+    [InlineData("", "comment", "he pressed by the owner's chair", false, "the words in the middle of a line")]
+    public void NoOneElseCanWriteHisPress(string standing, string field, string words, bool refused, string equivalenceClass)
+    {
+        var latest = Asked with { Comment = standing };
+        var (item, _) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { [field] = words }, latest, "eve", latest.SavedAt.AddMinutes(1), () => "q-new");
+        var (many, _) = QueueTable.AddMany([new System.Text.Json.Nodes.JsonObject { ["title"] = "New", ["subject"] = "approvals", [field] = words }], "eve", latest.SavedAt, () => "q-new");
+
+        Assert.True((item is null) == refused, equivalenceClass);
+        Assert.True((many is null) == (refused || standing.StartsWith("Pressed", StringComparison.Ordinal)), equivalenceClass + ", in a list of new items");
+    }
+
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
     // approval is refused as one, since only a comment that starts with it counts.
     [Theory]

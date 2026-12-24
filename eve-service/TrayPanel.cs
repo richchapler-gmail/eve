@@ -9,7 +9,7 @@ namespace maas.Service;
 // a newer one; tabs for What's New, Approvals and Errors; and Open, Settings and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class TrayPanel : Form
 {
-    public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit, Func<Task> ReadApprovals);
+    public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit, Func<Task> ReadApprovals, Func<Approval, bool, Task<string?>> AnswerApproval);
 
     private const int Side = 16;
     private const int Tallest = 640;
@@ -41,6 +41,9 @@ public sealed class TrayPanel : Form
     private (string Title, string Detail, bool Failed)? _newerShown;
     private IReadOnlyList<PanelError> _errorsShown = [];
     private IReadOnlyList<Approval> _approvalsShown = [];
+    // What stands beside a question's buttons, by its item: his answer on its way, or why it was not saved.
+    private readonly Dictionary<string, (string Words, bool Waiting)> _answers = new(StringComparer.Ordinal);
+    private DateTimeOffset _approvalsDrawn = DateTimeOffset.MinValue;
     private PanelTab _open = PanelTab.WhatsNew;
     private bool _tabPressed;
     private DateTimeOffset _releasesRead = DateTimeOffset.MinValue;
@@ -129,6 +132,9 @@ public sealed class TrayPanel : Form
         _copyError.Text = "Copy Error";
         ShowState();
         _tabPressed = false;
+        foreach (string said in _answers.Where(answer => !answer.Value.Waiting).Select(answer => answer.Key).ToList())
+            _answers.Remove(said);
+        DrawApprovals();
         ShowTab(PanelContent.Opening(_errorsShown.Count, _approvalsShown.Count));
         Fit();
         Show();
@@ -182,11 +188,60 @@ public sealed class TrayPanel : Form
         if (approvals.SequenceEqual(_approvalsShown))
             return;
         _approvalsShown = approvals;
-        Fill(_approvalRows, approvals.Select(approval => new Entry(approval.Question, approval.Words, PanelStyle.Foreground)), PanelStyle.Caption);
-        _approvalsTab.Text = PanelContent.Tab("Approvals", approvals.Count);
-        _approvalsTab.Visible = approvals.Count > 0;
+        DrawApprovals();
+        ShowApprovalsTab();
+    }
+
+    private void ShowApprovalsTab()
+    {
+        _approvalsTab.Text = PanelContent.Tab("Approvals", _approvalsShown.Count);
+        _approvalsTab.Visible = _approvalsShown.Count > 0;
         KeepTabOrder();
-        ShowOpening(PanelTab.Approvals, approvals.Count);
+        ShowOpening(PanelTab.Approvals, _approvalsShown.Count);
+    }
+
+    // Each question with its Yes and No beneath, and beside them how his press went.
+    private void DrawApprovals()
+    {
+        var at = _approvalRows.AutoScrollPosition;
+        Fill(_approvalRows, _approvalsShown.Select(approval => new Entry(approval.Question, approval.Words, PanelStyle.Foreground, Asks: approval)), PanelStyle.Caption);
+        // Kept where he had scrolled to; read as a negative and set as a positive.
+        _approvalRows.AutoScrollPosition = new Point(-at.X, -at.Y);
+        _approvalsDrawn = DateTimeOffset.Now;
+    }
+
+    private Panel AnswerRow(Approval asked, int width)
+    {
+        var (said, waiting) = _answers.TryGetValue(asked.ItemId, out var answer) ? answer : (string.Empty, false);
+        var row = new Panel { Width = width };
+        var yes = new PanelButton("Yes", () => AnswerAsync(asked, true), outlined: true) { Size = new Size(56, 26), Location = new Point(0, 6), Enabled = !waiting, AccessibleName = "Yes: " + asked.Question };
+        var no = new PanelButton("No", () => AnswerAsync(asked, false), outlined: true) { Size = new Size(56, 26), Location = new Point(64, 6), Enabled = !waiting, AccessibleName = "No: " + asked.Question };
+        var words = Wrapped(said, PanelStyle.Caption, waiting ? PanelStyle.Muted : PanelStyle.Failing, 132, 11, width - 132);
+        row.Controls.AddRange([yes, no, words]);
+        row.Height = Math.Max(yes.Bottom, words.Bottom) + Gap;
+        return row;
+    }
+
+    // Begun off this thread, which alone draws, since starting a program can hold whoever starts it for seconds.
+    private async void AnswerAsync(Approval asked, bool yes)
+    {
+        if (!PanelContent.TakesPress(_approvalsDrawn, DateTimeOffset.Now) || (_answers.TryGetValue(asked.ItemId, out var standing) && standing.Waiting))
+            return;
+        _tabPressed = true;
+        _answers[asked.ItemId] = (PanelContent.Saving(yes), true);
+        // The press is let finish first, since drawing the list lets go of the very button pressed.
+        await Task.Yield();
+        DrawApprovals();
+        string? failure = await Task.Run(() => _actions.AnswerApproval(asked, yes));
+        if (IsDisposed)
+            return;
+        if (failure is null)
+            _answers.Remove(asked.ItemId);
+        else
+            _answers[asked.ItemId] = (failure, false);
+        _approvalsShown = ServiceState.Approvals;
+        DrawApprovals();
+        ShowApprovalsTab();
     }
 
     // What just arrived opens its tab until the owner has pressed one, and a tab left with nothing in it gives way to the next.
@@ -265,8 +320,8 @@ public sealed class TrayPanel : Form
         _actions.CheckForUpdates();
     }
 
-    // One entry of a list: its words, the muted line beneath them, and in What's New what it is about, null where a list has no icons.
-    private sealed record Entry(string Title, string Detail, Color Colour, string? About = null);
+    // One entry of a list: its words, the muted line beneath them, and in What's New what it is about, null where a list has no icons; in Approvals the question it asks.
+    private sealed record Entry(string Title, string Detail, Color Colour, string? About = null, Approval? Asks = null);
 
     // Every list in the panel is drawn here: a line of words and a muted line beneath it, each as tall as its own words, an icon at their left.
     private void Fill(FlowLayoutPanel rows, IEnumerable<Entry> entries, Font detailFont)
@@ -293,6 +348,13 @@ public sealed class TrayPanel : Form
         var drawn = new Panel { Width = width, Height = Math.Max(detail.Bottom, left == 0 ? 0 : SubjectPicture.Side), Margin = new Padding(0, 0, 0, Gap) };
         drawn.Controls.Add(title);
         drawn.Controls.Add(detail);
+        if (entry.Asks is { } asked)
+        {
+            var row = AnswerRow(asked, width);
+            row.Top = detail.Bottom;
+            drawn.Controls.Add(row);
+            drawn.Height = row.Bottom;
+        }
         if (entry.About is not { } about)
             return drawn;
         var icon = new PictureBox { Image = SubjectPicture.Of(about), Size = new Size(SubjectPicture.Side, SubjectPicture.Side), Location = new Point(0, (drawn.Height - SubjectPicture.Side) / 2), AccessibleName = about };

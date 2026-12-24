@@ -1061,6 +1061,22 @@ public sealed class ServiceTests
     public void QuestionsEveCouldNotGiveAreAFailure(int status, string body, string reason)
         => Assert.Contains(reason, Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.GetApprovals.Questions(status, body)).Message, StringComparison.Ordinal);
 
+    // An answer counts as saved only when eve says so, and what the panel shows otherwise is her own reason.
+    [Theory]
+    [InlineData(200, """{"output":{"saved":true}}""", null)] // saved
+    [InlineData(200, """{"output":{"saved":false,"message":"Not saved: the question changed"}}""", "Not saved: the question changed")] // refused by the rule
+    [InlineData(403, """{"errors":[{"message":"Only a person"}]}""", "Not saved: Only a person")] // refused at the door
+    [InlineData(502, "<html>", "Not saved: eve answered 502")] // no envelope
+    public void AnAnswerIsSavedOnlyWhenEveSaysSo(int status, string body, string? reason)
+        => Assert.Equal(reason, Record.Exception(() => maas.DeployFromGitHub.GetApprovals.CheckSaved(status, body))?.Message);
+
+    // A list drawn again under the pointer puts another question's Yes there, so a press right after is not taken.
+    [Theory]
+    [InlineData(0.5, false)] // just drawn
+    [InlineData(1, true)] // stood still long enough
+    public void APressIsTakenOnceTheQuestionsStandStill(double seconds, bool taken)
+        => Assert.Equal(taken, PanelContent.TakesPress(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddSeconds(seconds)));
+
     // The panel opens on what needs him first.
     [Theory]
     [InlineData(1, 2, PanelTab.Errors)] // something is broken
