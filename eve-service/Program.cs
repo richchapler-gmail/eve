@@ -39,7 +39,10 @@ if (planned.Contains(DeviceJobs.SendStart))
     builder.Services.AddSingleton(new SendFailureToLogs(deployExecutable!, tenantId!, subscriptionId!));
     builder.Services.AddSingleton(new SignIn(deployExecutable!, tenantId!));
     builder.Services.AddSingleton<IServiceJob>(new UpdateDesktop(deployExecutable!, tenantId!, subscriptionId!, UpdateDesktop.IsDesktopOpen));
-    builder.Services.AddSingleton<IServiceJob>(new ReadDeviceLocks(deployExecutable!, tenantId!, subscriptionId!, () => DateTimeOffset.UtcNow));
+    Task SendInfo(string message, CancellationToken cancellationToken) => RunDeploy.SendInfoAsync(deployExecutable!, tenantId!, subscriptionId!, message, cancellationToken);
+    builder.Services.AddSingleton<IServiceJob>(new SendReading(DeviceJobs.ReadDeviceLocks, ReadDeviceLocks.ReadMessageAsync, TimeSpan.Zero, SendInfo, () => DateTimeOffset.UtcNow));
+    // Hourly, since a name nobody answers to takes some seconds to be given up on.
+    builder.Services.AddSingleton<IServiceJob>(new SendReading(DeviceJobs.ReadHearthName, ReadHearthName.ReadMessageAsync, TimeSpan.FromHours(1), SendInfo, () => DateTimeOffset.UtcNow));
 }
 if (planned.Contains(DeviceJobs.MakeDeviceKey))
     builder.Services.AddSingleton<IServiceJob>(new MakeDeviceKey(certificatePath, () => DateTimeOffset.UtcNow));
