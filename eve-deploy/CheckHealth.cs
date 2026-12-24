@@ -122,6 +122,14 @@ public static class CheckHealth
 
         failed += await RunThroughFactoryAsync(credential, context, DeployDataFactoryAskPipeline.PipelineName(context), "was asked a question", TestInstanceUse.JudgeRun);
         failed += await learning;
+        // Scratch, never merged: the same judging three times more, since a model answers differently each time.
+        if (test)
+            for (int again = 0; again < 3; again++)
+            {
+                string judgeToken = (await credential.GetTokenAsync(new TokenRequestContext([maas.Providers.FunctionAppRoutes.Scope(context.ApplicationClientId!)]), CancellationToken.None)).Token;
+                var (judgedStatus, judgedBody) = await CallAsync(context, TestInstanceUse.Sayings(), judgeToken);
+                Console.WriteLine($"SCRATCH judged: {TestInstanceUse.JudgeSayings(judgedStatus, judgedBody)}");
+            }
         // Scratch, never merged: what the copy recalls when asked for something it was told.
         if (test)
             foreach (string question in new[] { "What colour is the harbor lamp?", "What is my boat called?", "Tell me about the harbor lamp and the bell" })
