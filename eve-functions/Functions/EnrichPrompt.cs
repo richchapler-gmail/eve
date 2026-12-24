@@ -512,8 +512,8 @@ public static class EnrichPrompt
         return (packedTurns, cut, packed.Chunks.ToList(), leadIns, notPacked);
     }
 
-    // How many of the memories that just missed enrich_prompt shows.
-    public const int MostNotPackedShown = 3;
+    // How many of the memories that just missed are kept with a Packed Prompt, never sent to the model: enough to see where a list stopped short.
+    public const int MostNotPackedShown = 10;
 
     // Recall finds and packs a turn's summary and its chunks, never the whole transcript: a summary names what was said in a fraction of the
     // tokens, and the transcript stays the record behind it. decision-recall-packs-chunks-not-transcripts
