@@ -400,6 +400,9 @@ public static class WebInterface
   .nightly-name { font-size: var(--font-panel-heading); } .nightly-quiet { color: #c9d7e8; font-size: var(--font-label); } .nightly-step { margin-left: 18px; } .nightly-result { background: #b42318; color: #fff; border-radius: var(--corner-radius); padding: 0 var(--gap-small); font-size: var(--font-label); }
   .nightly-card.failing { outline: 3px solid #f97066; } .nightly-error { color: #fff; background: #b42318; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-body); }
   .description-view { padding: var(--gap-small) var(--gap-small); font-size: var(--font-body); line-height: 1.45; cursor: text; min-height: 40px; border: var(--outline); border-radius: var(--corner-radius); }
+  /* The Managers page: a pressed card expands to what that manager wrote, on Surface beneath it. */
+  .manager-card { cursor: pointer; } .manager-card.expanded { margin-bottom: 0; border-radius: var(--corner-radius) var(--corner-radius) 0 0; }
+  .manager-report { margin: 0 0 var(--gap-medium); max-height: 60vh; overflow: auto; font-size: var(--font-body); overflow-wrap: anywhere; } .managers-heading { margin: var(--gap-medium) 0 var(--gap-small); color: var(--panel-ink); }
   /* Each document's summary, read before the wall of text below it. */
   .rules .summary { margin: 0 0 var(--gap-large); padding: var(--gap-medium); background: var(--tint); border-left: 3px solid var(--link); color: var(--panel-ink); }
   .rules .rule-name { color: var(--link); } .rules code { font-size: var(--font-code); color: var(--code-ink); } .rules .match { background: #fff1a8; }
@@ -873,6 +876,11 @@ public static class WebInterface
       <div class="panel activity-jobs"><div class="panel-title">Scheduled Jobs</div><div id="activityJobs"></div></div>
       <div class="panel activity-chart"><div class="panel-title">Last 24 Hours</div><div class="chart" id="activityChart"></div></div>
       <div class="panel fill" id="activityTable"></div>
+      <div class="updated" data-updated></div>
+    </section>
+    <section id="page-managers" class="page" hidden>
+      <div class="toolbar"><span class="status" id="managersStatus"></span><button class="std small at-right" id="managersRefresh" title="Read what each manager wrote again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="fill scroll" id="managersView"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-sources" class="page" hidden>
@@ -1503,6 +1511,7 @@ const PAGES = [
   { group: "Manage", name: "Spend", id: "cost", load: loadCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
+  { group: "Manage", name: "Managers", id: "managers", load: loadManagers },
   { group: "Manage", name: "Diagrams", id: "diagram", load: loadDiagram },
   { group: "Manage", name: "Interface", id: "interface", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },
   { group: "Manage", name: "Decisions", id: "decisions", load: loadDecisions },
@@ -1627,6 +1636,71 @@ function drawScheduledJobs(jobs, nightly, runs) {
   });
   const pipelines = nightly.message ? [`<div class="nightly-error">${escapeText(nightly.message)}</div>`] : (nightly.schedules || []).map(schedule => scheduleCard(schedule, when));
   $("activityJobs").innerHTML = pipelines.concat(workers).join("") || `<div class="note">No scheduled jobs recorded</div>`;
+}
+
+// eve's managers, each the queue item named "<Name> manager: what it is for", and the daily scrum they meet in, all read from get_queue_items:
+// the scrum as it was written, then a card a manager with its latest line, expanding to its report and its earlier lines.
+const MANAGER_TITLE = /^(?!an? )(\S.*?\bmanager)\b[^:]*:\s*(.+)$/i;
+const SCRUM_TITLE = /^daily scrum\b/i;
+let managersShown = [], managersScrum = null, managerOpen = "";
+
+// The managers an item list holds: one that is Open and waits on nothing is at work, any other is not hired yet.
+function managersOf(items) {
+  return items.filter(item => MANAGER_TITLE.test(item.title || "") && ["Open", "Waiting"].includes(item.status)).map(item => {
+    const [, name, purpose] = MANAGER_TITLE.exec(item.title);
+    return { itemId: item.itemId, name: name.replace(/manager$/i, "Manager"), purpose: sentence(purpose), latest: item.progress || item.waitingOn || "", savedAt: item.savedAt,
+      report: item.comment || "", hired: item.status === "Open" && !(item.waitsOn || []).length };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Its earlier lines, newest first, each once, without the one its card already shows.
+function earlierLines(history, latest) {
+  const lines = [];
+  for (const row of history || []) if (row.progress && row.progress !== (lines[0] || {}).text) lines.unshift({ text: row.progress, savedAt: row.savedAt });
+  return lines.length && lines[0].text === latest ? lines.slice(1) : lines;
+}
+
+function managerCard(manager) {
+  const expanded = manager.itemId === managerOpen;
+  return `<div class="card nightly-card manager-card${expanded ? " expanded" : ""}" data-manager="${escapeText(manager.itemId)}" title="Press to ${expanded ? "collapse" : "read its report"}"><div class="nightly-name">${escapeText(manager.name)}</div>`
+    + `<div>${escapeText(manager.purpose)}</div>${manager.latest ? `<div>${escapeText(manager.latest)}</div>` : ""}<div class="nightly-quiet">Updated ${escapeText(formatWhen(manager.savedAt))}</div></div>`
+    + (expanded ? `<div class="panel manager-report" id="managerReport"></div>` : "");
+}
+
+function drawManagers() {
+  const cards = (heading, managers) => managers.length ? `<div class="managers-heading">${heading}</div>` + managers.map(managerCard).join("") : "";
+  $("managersView").innerHTML = (managersScrum ? `<div class="panel manager-report"><div class="panel-title">Daily Scrum</div>${managersScrum.progress ? `<div>${escapeText(managersScrum.progress)}</div>` : ""}${markdownHtml(managersScrum.comment)}</div>` : "")
+    + cards("At Work", managersShown.filter(manager => manager.hired)) + cards("Not Hired Yet", managersShown.filter(manager => !manager.hired));
+  $("managersView").querySelectorAll("[data-manager]").forEach(card => card.onclick = () => {
+    managerOpen = managerOpen === card.dataset.manager ? "" : card.dataset.manager;
+    drawManagers();
+  });
+  if (managerOpen && $("managerReport")) showManagerReport(managersShown.find(manager => manager.itemId === managerOpen));
+}
+
+async function showManagerReport(manager) {
+  const part = (label, html) => `<div class="rule-heading level-3">${label}</div>` + html;
+  const draw = earlier => { $("managerReport").innerHTML = part("Report", manager.report ? markdownHtml(manager.report) : `<div class="dim">Nothing written yet</div>`) + part("Before That", earlier); };
+  draw(`<div class="dim">Reading get_queue_items</div>`);
+  let earlier;
+  try {
+    const item = await callTool("get_queue_items", { itemId: manager.itemId });
+    earlier = earlierLines(item.history, manager.latest).map(line => `<div class="history-row"><span class="when">${escapeText(stamp(line.savedAt))}</span> ${escapeText(line.text)}</div>`).join("") || `<div class="dim">Nothing earlier</div>`;
+  } catch (error) { earlier = `<div class="dim">Could not be read: ${escapeText(error.message)}</div>`; }
+  if (managerOpen === manager.itemId && $("managerReport")) draw(earlier);
+}
+
+async function loadManagers() {
+  $("managersStatus").textContent = "Reading get_queue_items";
+  try {
+    const items = (await Promise.all(["Open", "Waiting"].map(status => callTool("get_queue_items", { owner: "Eve", status: status })))).flatMap(answer => answer.items || []);
+    managersShown = managersOf(items);
+    managersScrum = items.find(item => SCRUM_TITLE.test(item.title || "")) || null;
+    drawManagers();
+    const working = managersShown.filter(manager => manager.hired).length;
+    $("managersStatus").textContent = managersShown.length ? `At Work: ${working} | Not Hired Yet: ${managersShown.length - working}` : "No managers on the queue";
+    markUpdated($("managersStatus"));
+  } catch (error) { $("managersStatus").textContent = "get_queue_items failed: " + error.message; }
 }
 
 // The repository's Markdown as committed on main, a tab a file: the rules eve is built by first, then the records, then each folder's README,
@@ -4262,6 +4336,7 @@ $("logsCopy").onclick = () => copyLogs(false);
 $("diagramReload").onclick = () => loadDiagram();
 $("rulesReload").onclick = () => loadRules();
 $("activityRefresh").onclick = () => loadActivity();
+$("managersRefresh").onclick = () => loadManagers();
 $("photosRefresh").onclick = () => loadPhotos();
 $("photosSearch").onchange = () => loadPhotos();
 $("photoAdd").onclick = addPhoto;

@@ -2032,6 +2032,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
     }
 
+    // Managers sits under Manage and reads its managers, their reports and the daily scrum from the queue through get_queue_items alone, so what the
+    // page shows is what each manager wrote and a chat reads the same.
+    [Fact]
+    public void TheManagersPageIsUnderManageAndReadsTheQueueAlone()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("<section id=\"page-managers\"", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Manage\", name: \"Managers\", id: \"managers\", load: loadManagers }", page, StringComparison.Ordinal);
+        Assert.Contains("[\"Open\", \"Waiting\"].map(status => callTool(\"get_queue_items\", { owner: \"Eve\", status: status }))", page, StringComparison.Ordinal);
+    }
+
     // Transcripts is one page for every tier: a row of extra-large pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
     // turns, and each other tier its chunks from get_chunks.
     [Fact]
