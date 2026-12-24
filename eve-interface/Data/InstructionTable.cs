@@ -17,6 +17,29 @@ public static class InstructionTable
     // decision-an-instruction-is-for-everyone-or-one-person
     public const string Everyone = "all";
 
+    // Eve's own by role: her workers share one set, and each worker and manager may have some of its own, by the name its queue items carry.
+    // decision-an-instruction-may-be-for-one-of-eves-own
+    public const string Workers = "Workers";
+
+    // Whom a name given stands for, as it is stored: Workers, one of eve's own or a person's sign-in id; null when it is none of them.
+    public static string? Named(string given)
+    {
+        string said = string.Join(' ', given.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        // As it was written first, since DevOps Manager is spelled its own way.
+        foreach (string name in new[] { said, CultureInfo.InvariantCulture.TextInfo.ToTitleCase(said.ToLowerInvariant()) })
+            if (name == Workers || name != QueueTable.Eve && QueueTable.IsEves(name)) return name;
+        return Guid.TryParseExact(given.Trim(), "D", out var person) ? person.ToString("D") : null;
+    }
+
+    // What one of eve's own reads when it wakes: its own instructions, and a worker's the workers' too. Everyone's are left out, since they say how
+    // an answer to a person reads.
+    public static IReadOnlyList<Instruction> For(IReadOnlyList<Instruction> instructions, string name)
+        => instructions.Where(instruction => string.Equals(instruction.For, name, StringComparison.OrdinalIgnoreCase) || instruction.For == Workers && QueueTable.IsWorker(name)).ToArray();
+
+    // Every name an instruction may be for: the workers together, then each of eve's own that has had a queue item in its name.
+    public static string AgentsQuery { get; } =
+        $"{EveTables.QueueItems} | where Owner matches regex {KustoText.Quote(QueueTable.AgentPattern)} | distinct Owner | order by Owner asc";
+
     // The instructions packed for one person: everyone's and that person's own.
     public static string ForQuery(string userId)
         => $"{ActiveQuery} | where isempty(For) or For == '{Everyone}' or For == {KustoText.Quote(userId ?? string.Empty)}";
