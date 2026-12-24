@@ -18,7 +18,7 @@ public sealed record ChangeNote(string Title, string Maker, string About)
     public const string MakerPattern = @"^(?<maker>(Developer|Tester|Worker) \d+|(Hearth|Interface|Stability|Memory) \d{2}|eve|\p{Lu}\w+ [Mm]anager):\s*";
     private static readonly Regex MakerName = new(MakerPattern, RegexOptions.CultureInvariant);
     private static readonly Regex MakerLine = new(@"^\s*By:\s*(?<maker>\S.*?)\s*$", RegexOptions.CultureInvariant);
-    private static readonly Regex AboutLine = new(@"^\s*About:\s*(?<about>\w+)\s*$", RegexOptions.CultureInvariant);
+    private static readonly Regex AboutLine = new(@"^\s*About:\s*(?<about>\w[\w' ]*?)\s*$", RegexOptions.CultureInvariant);
 
     // What stands beneath a title and is no sentence: a commit in a squashed list, or a line that names something, "Joined-change: 1".
     private static readonly Regex NotASentence = new(@"^(\*\s|[A-Z][\w-]*:\s)", RegexOptions.CultureInvariant);

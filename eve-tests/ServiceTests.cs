@@ -488,6 +488,7 @@ public sealed class ServiceTests
     [InlineData("About: Hardware", "Hardware")] // said
     [InlineData("  about: github", null)] // the line's name is written as it is named
     [InlineData("About: github", "GitHub")] // the word in any case
+    [InlineData("About: Devil's Advocate", "Devil's Advocate")] // a category of two words
     [InlineData("About: Worker", "Developer")] // the word before it changed
     [InlineData("About: Gardening", null)] // a word with no icon
     [InlineData("About: Hardware and its key", null)] // a sentence that happens to begin so

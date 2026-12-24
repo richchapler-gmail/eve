@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 title=$(sed -E 's/ *\(build [0-9.]+\) *$//' <<< "$1")
-words=$(grep -oE '^        new\("[A-Za-z]+"' eve-interface/Deploy/SubjectIcons.cs | sed -E 's/.*"([A-Za-z]+)"/\1/' | paste -sd'|')
+words=$(grep -oE "^        new\\(\"[A-Za-z' ]+\"" eve-interface/Deploy/SubjectIcons.cs | sed -E "s/.*\"([A-Za-z' ]+)\"/\\1/" | paste -sd'|')
 if grep -qE "^($words|GitHub): *[^ ]+( +[^ ]+){0,3} *$" <<< "$title"; then echo "title: $title"; exit 0; fi
 echo "title: \"$title\" is not a category, a colon and at most four words, such as \"Security: Your Press Only\"; the categories are ${words//|/, }, GitHub"
 exit 1

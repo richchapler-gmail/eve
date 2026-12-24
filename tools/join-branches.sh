@@ -227,7 +227,7 @@ join_group() {
     # What's New is read from the merged message alone. A mark that would keep main from deploying never goes with it.
     sentence=$(gh api "repos/$repository/pulls/$number" --jq '(.body // "") | ltrimstr("\ufeff")' | tr -d '\r' | grep -vEi '^[[:space:]]*($|⚠️|go first|try alone)|\[(skip|no) ci\]|\[ci skip\]' | head -1 || true)
     [ -z "$sentence" ] || sentence="$sentence"$'\n\n'
-    about=$(git log --format=%B "origin/main..$commit" | sed -nE 's/^[[:space:]]*((About|By): [A-Za-z0-9 ]*[A-Za-z0-9])[[:space:]]*$/\1/p' | awk -F: '!seen[$1]++' || true)
+    about=$(git log --format=%B "origin/main..$commit" | sed -nE "s/^[[:space:]]*((About|By): [A-Za-z0-9' ]*[A-Za-z0-9])[[:space:]]*\$/\\1/p" | awk -F: '!seen[$1]++' || true)
     [ -z "$about" ] || about="$about"$'\n\n'
     printf '%s (build %s) (#%s)\n\n%s%sJoined-change: %s %s\n' "$title" "$build" "$number" "$sentence" "$about" "$number" "$commit" > "$scratch"
     git commit --quiet -F "$scratch"
