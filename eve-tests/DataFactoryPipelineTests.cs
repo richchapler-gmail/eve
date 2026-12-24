@@ -1595,7 +1595,8 @@ public sealed class ProvingRunGuardTests
     }
 
     // The errors job calls triage_errors as the factory's identity every fifteen minutes; only when that call fails is the function app restarted
-    // through ARM and called again. Beside it, each schedule's first run that failed in the quarter hour is rerun once from where it failed.
+    // through ARM and called again. Beside it, each schedule's first run that failed in the quarter hour is rerun once, whole: a rerun from
+    // the failure takes a secret as already read, and the factory never kept it, so the costs could not finish. The group keeps a rerun from being rerun.
     [Fact]
     public void TheErrorsJobTriagesRestartsOnlyOnFailureAndRerunsFailedScheduledRunsOnce()
     {
@@ -1615,7 +1616,7 @@ public sealed class ProvingRunGuardTests
         string factory = DeployManifest.ArmIdFor("azure-data-factory", context);
         var values = Strings(JsonDocument.Parse(content).RootElement).ToArray();
         Assert.Contains($"https://management.azure.com{factory}/queryPipelineRuns?api-version=2018-06-01", values);
-        Assert.Contains($"https://management.azure.com{factory}/pipelines/@{{item().pipelineName}}/createRun?api-version=2018-06-01&referencePipelineRunId=@{{item().runId}}&isRecovery=true&startFromFailure=true", values);
+        Assert.Contains($"https://management.azure.com{factory}/pipelines/@{{item().pipelineName}}/createRun?api-version=2018-06-01&referencePipelineRunId=@{{item().runId}}&isRecovery=true", values);
         Assert.Contains(DataFactoryPipelinePublication.FirstScheduledRunCondition, values);
         var parameters = DeployDataFactoryErrorsPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));

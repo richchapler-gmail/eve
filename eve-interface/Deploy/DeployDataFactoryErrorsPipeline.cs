@@ -17,7 +17,7 @@ public sealed class DeployDataFactoryErrorsPipeline : DeployDataFactoryFunctionC
         "Puts every error on the queue: calls triage_errors in the function app as the factory's identity, which reads Logs' ERROR rows of the last two hours, "
         + "groups them by cause and writes each cause on one queue item at the top of Priority, counting repeats on it and reopening it when a done one comes back. "
         + "When the function app does not answer, restarts it as the factory's identity and calls again, so the restart is on the queue too. "
-        + "Beside that, reruns once, from where it failed, each scheduled run of the factory that failed in the last quarter hour.";
+        + "Beside that, reruns once, from its start, each scheduled run of the factory that failed in the last quarter hour.";
 
     public const string ErrorsTriggerDescription = "Every fifteen minutes, so an error is on the queue within a quarter hour. Created started; a person may stop it and a deploy starts it again.";
 

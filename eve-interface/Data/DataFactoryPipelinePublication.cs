@@ -230,7 +230,7 @@ public static class DataFactoryPipelinePublication
     public const string FunctionAppRestartApiVersion = "2024-04-01";
     public const string ReadFailedRunsActivity = "Read the failed runs of the factory";
     public const string KeepFirstScheduledRunsActivity = "Keep each first scheduled run";
-    public const string RerunEachActivity = "Rerun each from where it failed";
+    public const string RerunEachActivity = "Rerun each from its start";
     public const string RerunFailedRunActivity = "Rerun one failed run";
     public const string FilterActivityType = "Filter";
     public const string ForEachActivityType = "ForEach";
@@ -449,7 +449,7 @@ public static class DataFactoryPipelinePublication
         string restartUrl = $"{management}{errors.FunctionAppArmId}/restart?synchronous=true&api-version={FunctionAppRestartApiVersion}";
         string queryRunsUrl = $"{management}{errors.FactoryArmId}/queryPipelineRuns?api-version={DataFactoryApiVersion}";
         string rerunUrl = $"{management}{errors.FactoryArmId}/pipelines/@{{item().pipelineName}}/createRun?api-version={DataFactoryApiVersion}"
-            + "&referencePipelineRunId=@{item().runId}&isRecovery=true&startFromFailure=true";
+            + "&referencePipelineRunId=@{item().runId}&isRecovery=true";
 
         return Write(writer =>
         {
@@ -469,7 +469,7 @@ public static class DataFactoryPipelinePublication
                     [ErrorTriage.RestartedAfterField] = $"@{{activity('{TriageErrorsActivity}').error.message}}",
                 }, ErrorsRetryIntervalSeconds);
 
-            // Beside the triage: each schedule's first run that failed this quarter hour is rerun once from where it failed.
+            // Beside the triage: each schedule's first run that failed this quarter hour is rerun once, whole, since a secret read before the failure is not kept for it.
             // decision-the-errors-pipeline-reruns-a-scheduled-run-once
             WriteManagedIdentityPost(writer, ReadFailedRunsActivity, null, SucceededCondition, queryRunsUrl, errors.ManagementResource, errors.HttpRequestTimeout,
                 errors.References.ActivityTimeout, 0, new JsonObject
