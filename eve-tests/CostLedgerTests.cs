@@ -847,14 +847,14 @@ public sealed class CostLedgerTests
         Assert.Equal(2m, spent.Claude.Amount);
     }
 
-    // The Azure read keeps every row of each day's latest capture, so a day is never half one capture and half another.
+    // Eve's own group and the test copy's are captured seconds apart, so each keeps its own latest capture of a day and neither hides the other.
     [Fact]
-    public void The_azure_read_keeps_the_whole_latest_capture_of_each_day()
+    public void The_azure_read_keeps_the_whole_latest_capture_of_each_day_for_each_resource_group()
     {
         string query = CostQuery.BuildAzureDaily(EveTables.AzureCosts, October18);
 
-        Assert.StartsWith("let costDays = AzureCosts | where UsageDate >= datetime(2026-10-18T00:00:00.0000000Z);", query);
-        Assert.Contains("join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by UsageDate) on UsageDate, CapturedAt", query);
+        Assert.StartsWith("let costDays = AzureCosts | where UsageDate >= datetime(2026-10-18T00:00:00.0000000Z) | extend ResourceGroup = tolower(extract(", query);
+        Assert.Contains("join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by UsageDate, ResourceGroup) on UsageDate, ResourceGroup, CapturedAt", query);
         Assert.Contains("| project " + string.Join(", ", CostQuery.AzureCostColumns), query);
     }
 
