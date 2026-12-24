@@ -127,6 +127,14 @@ public static class TestInstanceUse
     public static (Outcome Outcome, string Detail) JudgeRun(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
         => JudgeCall(status, message, activities, DataFactoryPipelinePublication.AskActivity).Verdict;
 
+    // One run of the errors pipeline, read as its first call of triage_errors, whose own line in Logs is then looked for.
+    public static (Outcome Outcome, string Detail) JudgeTriage(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
+        => JudgeCall(status, message, activities, DataFactoryPipelinePublication.TriageErrorsActivity).Verdict;
+
+    // Counts the lines a function wrote since a moment. decision-a-job-that-leaves-no-line-counts-as-an-error
+    public static string LineQuery(string function, DateTimeOffset since)
+        => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(QuietJobs.AnsweredLine(function))} | count";
+
     // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Re-Chunk and Distill, so what it says of each is read.
     public static (Outcome Outcome, string Detail) JudgeLearning(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
     {

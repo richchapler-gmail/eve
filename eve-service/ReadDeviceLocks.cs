@@ -1,35 +1,13 @@
-using System.Diagnostics;
 using System.Text.Json;
 
 namespace maas.Service;
 
-// The device's locks read without changing anything and sent to eve's Logs, Type service, so eve reads a machine's security through read_logs
-// without a person at its screen; sent when they change and once a day, since an unchanged reading is not news.
-public sealed class ReadDeviceLocks(string deployExecutable, string tenantId, string subscriptionId, Func<DateTimeOffset> now) : IServiceJob
+// The device's locks read without changing anything, so eve reads a machine's security without a person at its screen; SendReading sends them.
+public static class ReadDeviceLocks
 {
-    private string? _lastMessage;
-    private DateTimeOffset? _lastSent;
-
-    public string Name => DeviceJobs.ReadDeviceLocks;
-
-    public async Task RunAsync(CancellationToken cancellationToken)
-    {
-        string message = Message(Parse(await ReadAsync(cancellationToken)));
-        if (!IsDue(_lastMessage, message, _lastSent, now()))
-            return;
-        var finished = await RunDeploy.RunAsync(deployExecutable, tenantId, subscriptionId, ["service-info", message], cancellationToken);
-        if (finished.ExitCode != 0)
-            throw new InvalidOperationException($"eve-deploy service-info exited {finished.ExitCode}: {DeployPersonRows.Reason(finished.Error) ?? DeployPersonRows.Reason(finished.Output)}");
-        _lastMessage = message;
-        _lastSent = now();
-    }
-
     // The locks read now, as the status job answers them to eve.
     public static async Task<string> ReadMessageAsync(CancellationToken cancellationToken)
-        => Message(Parse(await ReadAsync(cancellationToken)));
-
-    public static bool IsDue(string? lastMessage, string message, DateTimeOffset? lastSent, DateTimeOffset now)
-        => lastMessage != message || lastSent is null || now - lastSent.Value >= TimeSpan.FromDays(1);
+        => Message(Parse(await RunPowerShell.ReadAsync(Script, cancellationToken)));
 
     // Every reading works without elevation, as the service runs unelevated; one that fails is null, read as unknown, rather than failing the rest.
     public const string Script = """
@@ -49,16 +27,6 @@ public sealed class ReadDeviceLocks(string deployExecutable, string tenantId, st
           signatureAgeDays = Read { (Get-MpComputerStatus).AntivirusSignatureAge }
         } | ConvertTo-Json -Compress
         """;
-
-    private static async Task<string> ReadAsync(CancellationToken cancellationToken)
-    {
-        var start = new ProcessStartInfo("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", Script])
-        { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        using var process = Process.Start(start) ?? throw new InvalidOperationException("powershell.exe could not be started.");
-        var output = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        await process.WaitForExitAsync(cancellationToken);
-        return await output;
-    }
 
     public sealed record DeviceLocks(
         bool? DiskEncrypted,
