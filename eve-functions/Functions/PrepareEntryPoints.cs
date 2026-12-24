@@ -35,17 +35,26 @@ public sealed class PrepareEntryPoints
     private readonly Func<CancellationToken, Task<string>> _readClusterState;
     private readonly Func<CancellationToken, Task> _requestStart;
     private readonly IReadOnlyList<(string Name, Func<CancellationToken, Task> Work)> _warming;
-    private readonly Action<string> _started;
+    private readonly Action<string> _narrate;
+    private readonly Func<DateTimeOffset> _now;
+    private readonly object _startGate = new();
+    private Task<string?>? _lastStart;
+    private DateTimeOffset _lastStartAt;
 
-    // started is told once for each start asked of a stopped cluster, so Logs say when a nightly stop ended and who ended it.
+    // Every call that meets a stopped cluster shares one ask of Azure this often.
+    public static readonly TimeSpan StartAskedAtMost = TimeSpan.FromMinutes(1);
+
+    // narrate is told once for each start asked of a stopped cluster, so Logs say when a nightly stop ended and who ended it.
     public PrepareEntryPoints(
         string clusterName,
         Func<CancellationToken, Task<string>> readClusterState,
         Func<CancellationToken, Task> requestStart,
         IReadOnlyList<(string Name, Func<CancellationToken, Task> Work)> warming,
-        Action<string>? started = null)
+        Action<string>? narrate = null,
+        Func<DateTimeOffset>? now = null)
     {
-        _started = started ?? (static _ => { });
+        _narrate = narrate ?? (static _ => { });
+        _now = now ?? (static () => DateTimeOffset.UtcNow);
         _clusterName = string.IsNullOrWhiteSpace(clusterName) ? "Azure Data Explorer" : clusterName;
         _readClusterState = readClusterState ?? throw new ArgumentNullException(nameof(readClusterState));
         _requestStart = requestStart ?? throw new ArgumentNullException(nameof(requestStart));
@@ -60,7 +69,7 @@ public sealed class PrepareEntryPoints
         AnthropicKeyCache keys,
         NonRetryingKustoClient kusto,
         Func<CancellationToken, Task> connectEventHub,
-        Action<string>? started = null)
+        Action<string>? narrate = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
 
@@ -82,10 +91,48 @@ public sealed class PrepareEntryPoints
                 }),
                 (SignInToEventHub, connectEventHub),
             },
-            started);
+            narrate);
     }
 
-    public static string StartedLine(string clusterName) => $"Data Explorer {clusterName} was found Stopped; prepare_conversation asked Azure to start it";
+    public const string AskedByPrepare = "prepare_conversation";
+    public const string AskedByACall = "a call that needed it";
+
+    public static string StartedLine(string clusterName, string askedBy) => $"Data Explorer {clusterName} was found Stopped; {askedBy} asked Azure to start it";
+
+    // For a call that met a stopped cluster: its state read and, once Stopped, its start asked for, rather than left for the wake pipeline's next
+    // quarter hour. The state read, or null when Azure did not say; it never throws, since the call has its own failure to answer with.
+    public Task<string?> StartIfStoppedAsync()
+    {
+        lock (_startGate)
+        {
+            if (_lastStart is null || _now() - _lastStartAt >= StartAskedAtMost)
+            {
+                _lastStartAt = _now();
+                // On no caller's token, since every other caller in the minute waits on this same ask.
+                _lastStart = Task.Run(ReadAndStartAsync);
+            }
+            return _lastStart;
+        }
+    }
+
+    private async Task<string?> ReadAndStartAsync()
+    {
+        try
+        {
+            string clusterState = await _readClusterState(CancellationToken.None).ConfigureAwait(false);
+            if (PrepareClusterDecision.For(_clusterName, clusterState).RequestStart)
+            {
+                await _requestStart(CancellationToken.None).ConfigureAwait(false);
+                _narrate(StartedLine(_clusterName, AskedByACall));
+            }
+            return clusterState;
+        }
+        catch (Exception exception)
+        {
+            _narrate($"Data Explorer {_clusterName} did not answer a call and could not be started: {FailureChain.Describe(exception)}");
+            return null;
+        }
+    }
 
     public async Task<JsonObject> PrepareConversationAsync(CancellationToken cancellationToken)
     {
@@ -107,7 +154,7 @@ public sealed class PrepareEntryPoints
                 try
                 {
                     await _requestStart(cancellationToken).ConfigureAwait(false);
-                    _started(StartedLine(_clusterName));
+                    _narrate(StartedLine(_clusterName, AskedByPrepare));
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {

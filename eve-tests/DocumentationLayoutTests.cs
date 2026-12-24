@@ -70,4 +70,18 @@ public sealed class DocumentationLayoutTests
         var pageIds = System.Xml.Linq.XDocument.Load(path).Root!.Elements("diagram").Select(page => (string?)page.Attribute("id")).ToArray();
         Assert.Equal(pageIds.Distinct().Count(), pageIds.Length);
     }
+
+    // Git compares lines, so boxes sharing one put every two branches that touch the diagram in conflict, and leveling leaves those for a run that may have
+    // ended: decision-the-diagram-keeps-a-line-for-each-box
+    [Fact]
+    public void TheDiagramKeepsALineForEachBox()
+    {
+        var boxes = System.Xml.Linq.XDocument.Load(Path.Combine(DocumentationFolder().FullName, "eveDiagram.drawio"), System.Xml.Linq.LoadOptions.SetLineInfo)
+            .Descendants("mxCell").ToArray();
+        string[] shared = boxes.GroupBy(box => ((System.Xml.IXmlLineInfo)box).LineNumber).Where(line => line.Count() > 1)
+            .Select(line => $"line {line.Key}: {string.Join(", ", line.Take(3).Select(box => (string?)box.Attribute("id")))}").ToArray();
+
+        Assert.NotEmpty(boxes);
+        Assert.True(shared.Length == 0, "Put a line break before each <mxCell; these share one: " + string.Join("; ", shared));
+    }
 }

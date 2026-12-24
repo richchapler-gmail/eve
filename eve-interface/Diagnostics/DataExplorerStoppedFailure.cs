@@ -41,6 +41,21 @@ public static class DataExplorerStoppedFailure
     public static bool MessageMatches(string? message)
         => NamesNoSuchHost(message) && (message ?? string.Empty).Contains(KustoHostSuffix, StringComparison.OrdinalIgnoreCase);
 
+    // What a deploy row says of a cluster that is not running, kept beside the test below that reads it back from Logs.
+    public static string NotRunning(string clusterName, string state)
+        => $"{clusterName} is {state}; {UntilRunning}. The Azure Data Explorer row, or Prepare, starts it.";
+
+    private const string UntilRunning = "its database cannot be read until it is running";
+
+    private static readonly string[] StopStates = ["Stopped", "Stopping", "Starting"];
+
+    // The states a cluster passes through on its nightly stop and back, in none of which it can be read.
+    public static bool IsStopState(string? clusterState) => StopStates.Contains(clusterState, StringComparer.OrdinalIgnoreCase);
+
+    // A deploy row that met the stop. A deleted cluster is worded the same but for its state, and is no stop.
+    public static bool NamesStop(string? message)
+        => StopStates.Any(state => (message ?? string.Empty).Contains($" is {state}; {UntilRunning}", StringComparison.Ordinal));
+
     private static bool NamesNoSuchHost(string? message)
         => NoSuchHost.Any(words => (message ?? string.Empty).Contains(words, StringComparison.OrdinalIgnoreCase));
 
