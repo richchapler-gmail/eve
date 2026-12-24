@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Xml.Linq;
 using maas.Data;
 using maas.Diagnostics;
 using maas.Test;
@@ -14,7 +15,7 @@ public static class TestReport
         string root = ReleaseNotes.Root() ?? Directory.GetCurrentDirectory();
         var rows = new List<LogEntry>();
         rows.AddRange(TestRows(Directory.Exists(resultsFolder) ? Directory.GetFiles(resultsFolder, "*.trx").Select(File.ReadAllText) : []));
-        rows.Add(PackageRow(PackageAudit.Read(Projects.Select(project => Run(root, "dotnet", "list", project, "package", "--vulnerable", "--include-transitive")))));
+        rows.Add(PackageRow(PackageAudit.Read(Projects(File.ReadAllText(Path.Combine(root, "eve.slnx"))).Select(project => Run(root, "dotnet", "list", project, "package", "--vulnerable", "--include-transitive")))));
         string tracked = Run(root, "git", "ls-files");
         // The owner's private values live in an untracked file GitHub never has, so here the audits read for the patterns alone.
         foreach (var category in GovernanceAudit.Audit(root, tracked.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), []))
@@ -28,7 +29,13 @@ public static class TestReport
         return 0;
     }
 
-    private static readonly string[] Projects = [Path.Combine("eve-interface", "eve-interface.csproj"), Path.Combine("eve-functions", "eve-functions.csproj"), Path.Combine("eve-tests", "eve-tests.csproj")];
+    // Every project the solution builds, so one added to it is audited without being named again; one it never builds has no packages to read.
+    public static IReadOnlyList<string> Projects(string solution)
+        => XDocument.Parse(solution).Descendants("Project")
+            .Where(project => !project.Elements("Build").Any(build => (string?)build.Attribute("Solution") == "*|*" && (string?)build.Attribute("Project") == "false"))
+            .Select(project => (string?)project.Attribute("Path") ?? string.Empty)
+            .Where(path => path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
 
     // The verdict, then each failure whole; no results at all is a build that did not compile, said as such.
     public static IReadOnlyList<LogEntry> TestRows(IEnumerable<string> trxFiles)

@@ -1324,13 +1324,28 @@ public sealed class DeployNamingAndCascadeTests
                 "message":"At least one resource deployment operation failed. Please list deployment operations for details. Please see https://aka.ms/arm-deployment-operations for usage details.",
                 "details":[{"code":"BadRequest","message":"See the operations."}]}}}
             """;
-        const string operation = "Microsoft.Kusto/clusters/databases/scripts evedec/evetestdedb/schema: BadRequest: Column is in use";
+        var operation = new ArmTemplateDeployment.FailedOperation("Microsoft.Kusto/clusters/databases/scripts", "evedec/evetestdedb/schema", "", "BadRequest: Column is in use");
 
         string logged = maas.Diagnostics.FailureChain.Describe(
-            new InvalidOperationException(ArmTemplateDeployment.FailureMessage("evetest-evedec-evetestschema", reply, operation)));
+            new InvalidOperationException(ArmTemplateDeployment.FailureMessage("evetest-evedec-evetestschema", reply, operation.Line)));
 
-        Assert.Contains(operation, logged, StringComparison.Ordinal);
+        Assert.Contains("scripts evetestdedb/schema: BadRequest: Column is in use", logged, StringComparison.Ordinal);
         Assert.DoesNotContain("list deployment operations", logged, StringComparison.Ordinal);
+    }
+
+    // The names of what failed once filled the 200 characters by themselves, and a reason on Azure's second line was dropped with the line.
+    [Fact]
+    public void AFailedDeploymentWithLongNamesStillSaysWhy()
+    {
+        var operation = new ArmTemplateDeployment.FailedOperation("Microsoft.ApiManagement/service/apis/operations/policies",
+            "eveapim/evetest-eveapim-web-interface/evetest-web-interface-page/policy", "",
+            "ValidationError: One or more fields contain incorrect values:\r\nThe policy document is larger than the 512 KB allowed");
+
+        string logged = maas.Diagnostics.FailureChain.Describe(new InvalidOperationException(ArmTemplateDeployment.FailureMessage(
+            "evetest-eveapim-web-interface-page", "{\"properties\":{\"provisioningState\":\"Failed\",\"error\":{\"code\":\"DeploymentFailed\"}}}", operation.Line)));
+
+        Assert.Contains("evetest-web-interface-page/policy: ValidationError", logged, StringComparison.Ordinal);
+        Assert.Contains("larger than the 512 KB allowed", logged, StringComparison.Ordinal);
     }
 
     // With no operations to read, ARM's own error is all there is, so it is kept whole.

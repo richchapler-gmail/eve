@@ -26,9 +26,16 @@ public static class WebInterface
         => "<policies><inbound><base /><return-response><set-status code=\"200\" reason=\"OK\" />"
             + "<set-header name=\"Content-Type\" exists-action=\"override\"><value>text/html; charset=utf-8</value></set-header>"
             + "<set-header name=\"Cache-Control\" exists-action=\"override\"><value>no-store</value></set-header>"
-            + "<set-body>" + SecurityElement.Escape(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build, whatsNew,
+            + "<set-body>" + EscapeElementText(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build, whatsNew,
                 Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty, DeployApiManagementMcpServer.ToolNamePrefix(context))) + "</set-body>"
             + "</return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
+
+    // What API Management refuses a policy past, the whole document as sent. `platform-api-management-refuses-a-policy-past-512-kib`
+    public const int MaxPolicyBytes = 512 * 1024;
+
+    // Only what an element's text must have escaped: a quote needs none there, and SecurityElement.Escape's entities for them took 50 KB of the limit.
+    public static string EscapeElementText(string text)
+        => text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
 
     // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
     public static string WhatsNewJson(IReadOnlyList<WhatsNewRelease>? releases)

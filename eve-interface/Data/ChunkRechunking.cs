@@ -23,8 +23,8 @@ public static class ChunkRechunking
     public const int MostCharactersPerTurn = 600;
     // A chunk's own turn is shown longer than its neighbours, since it is what the chunk is checked against.
     public const int MostCharactersOfOwnTurn = 2000;
-    // Forty chunks can make forty facts at about 165 tokens each; 4,000 cut a call off, and a reply cut off is worth nothing.
-    public const int MaxTokens = 8000;
+    // Forty chunks can make forty facts at about 165 tokens each and as many points at about 50; a reply cut off is worth nothing.
+    public const int MaxTokens = 10000;
 
     // Whole turns are read at a time, oldest first, as many as fit MostChunksPerCall and one at least, since the read-through mark can only stand between turns.
     public const int MostTurnsPerCall = 6;
@@ -40,16 +40,18 @@ public static class ChunkRechunking
         + "as one short sentence that stands alone: name its subject in full, never he, she, it, they or that, using the turns around it to tell who "
         + "or what is meant; add a date, number or name only when those turns say it, and leave out a fact whose date, name or detail is missing rather than write 'a certain date' or 'someone'; say nothing stronger than was said and add nothing else. "
         + "One fact a sentence: split a chunk holding two. Leave out a chunk worth nothing on its own, such as a greeting, an okay or a passing remark. "
-        + "Check each chunk against its turn's own words. A chunk is wrong when it says the person or eve meant what they did not: it took 'them', 'it' "
-        + "or 'that' for the wrong thing though the turns before show the right one, or it gives as someone's own words or wish what they only quoted, "
-        + "supposed, or said was a mistake. List each wrong chunk under wrong with what was truly meant as one fact written by these same rules, or "
-        + "with meant left empty when the turns do not show it, and write no other fact from it. A chunk is not wrong for being short, vague or worded differently, nor "
+        + "Check each chunk against its turn's own words before writing any fact. First, under points, list each chunk whose words in its turn point at "
+        + "something, such as them, it, that, this or the previous thing, or only quote or suppose something: the chunk's number, those words copied from the turn, and what they "
+        + "mean, read from the turns before it and from eve's answer, which shows what she took them to mean. A chunk is wrong when it says something "
+        + "else than that: it took them for the wrong thing, or it gives as someone's own words or wish what they only quoted, supposed, or said was a "
+        + "mistake. List every wrong chunk under wrong with what was truly meant as its fact, one whole sentence written by these same rules, or "
+        + "an empty fact when the turns do not show it, and write no other fact from it. A chunk is not wrong for being short, vague or worded differently, nor "
         + "for words you cannot see, since a long turn is cut off at '...'; when unsure, it is not wrong. "
         + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
         + "different speakers. A chunk about how eve herself is built or works that only uses a person, animal or thing as its example is about eve, "
         + "never about the example. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, in the same words its sentence uses for it, and say whether "
         + "it is lasting or true only when it was said. Reply with JSON alone: "
-        + "{\"wrong\":[{\"chunk\":3,\"subject\":\"...\",\"meant\":\"...\",\"kind\":\"fact|opinion|plan\"}],"
+        + "{\"points\":[{\"chunk\":3,\"words\":\"...\",\"means\":\"...\"}],\"wrong\":[{\"chunk\":3,\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\"}],"
         + "\"facts\":[{\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"lasting\":true,\"chunks\":[1,2]}]}";
 
     public sealed record PriorTurn(string Prompt, string Response, DateTime Said, string ExchangeId = "");
@@ -89,6 +91,8 @@ public static class ChunkRechunking
     public const string MoreThanOneFact = "holds more than one sentence";
     public const string Placeholder = "says a placeholder where its detail was";
     public const string AboutEve = "talks about eve's own build, not its subject";
+
+    public const string NothingSaid = "says nothing of its subject";
 
     // Not a gate's refusal but a Bronze chunk found wrong: its quarantine row holds the chunk's own words and key, and recall leaves that chunk out.
     // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
@@ -170,11 +174,14 @@ public static class ChunkRechunking
             $"| summarize arg_max(Rechunked, *) by SilverId | where {NotEnded}",
             "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Rechunked");
 
-    // The person's current Silver standing on nothing but these Bronze chunks, read when a call finds them misread.
+    // The person's current Silver standing on nothing but misread Bronze, these chunks and any found before, since a fact's chunks are often read in
+    // different calls.
     public static string StandingOnQuery(string userId, IReadOnlyList<string> bronzeKeys)
         => string.Join("\n",
+            $"let Before = toscalar({EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and Reason == {KustoText.Quote(Misread)} | mv-expand Key = BronzeKeys to typeof(string) | summarize make_set(Key));",
+            $"let Misread = set_union(coalesce(Before, dynamic([])), dynamic([{string.Join(", ", bronzeKeys.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))}]));",
             $"{CurrentRows} | where UserId == {KustoText.Quote(userId)}",
-            $"| where array_length(BronzeKeys) > 0 and array_length(set_difference(BronzeKeys, dynamic([{string.Join(", ", bronzeKeys.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))}]))) == 0",
+            "| where array_length(BronzeKeys) > 0 and array_length(set_difference(BronzeKeys, Misread)) == 0",
             "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Rechunked");
 
     // Silver standing on misread chunks alone is ended by a newer version of its row, kept as history, unless this call made the fact again.
@@ -250,7 +257,7 @@ public static class ChunkRechunking
     public static IReadOnlyList<Misreading> ParseWrong(string response)
         => ChunkDistilling.List(response, "wrong")
             .Select(item => new Misreading(item["chunk"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out int number) ? number : 0,
-                ChunkDistilling.Text(item["subject"]), ChunkDistilling.Text(item["meant"]), ChunkDistilling.Text(item["kind"])))
+                ChunkDistilling.Text(item["subject"]), ChunkDistilling.Text(item["fact"]), ChunkDistilling.Text(item["kind"])))
             .Where(misreading => misreading.Chunk > 0).DistinctBy(misreading => misreading.Chunk).ToList();
 
     // Whether a reply holds its whole JSON: one cut off at MaxTokens never closes it, and read as an answer every chunk would pass as worth nothing alone.
@@ -310,6 +317,7 @@ public static class ChunkRechunking
                 : behind.Count == 0 ? NoBronze
                 : behind.Select(chunk => ChunkDistilling.Speaker(chunk.Author)).Distinct().Count() > 1 ? MixedSpeakers
                 : !NamesSubject(fact, subject) ? SubjectUnnamed
+                : Stems(fact).All(Stems(subject).Contains) ? NothingSaid
                 : Sentences(fact) > 1 ? MoreThanOneFact
                 : PlaceholderIn(fact).Length > 0 ? Placeholder
                 : BuildTermIn(fact, subject).Length > 0 ? AboutEve
