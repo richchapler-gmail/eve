@@ -30,10 +30,10 @@ public sealed class ConfigureTools
         if (body["for"] is JsonValue asked && asked.TryGetValue(out string? given) && !string.IsNullOrWhiteSpace(given))
             return InstructionTable.Named(given) is { } name
                 ? ConfigureAnswer.Instructions(InstructionTable.For(instructions, name))
-                : new JsonObject { ["message"] = $"Nobody is named {given.Trim()}: for is Workers, one of eve's own by name, such as Cost Manager, or a person's user id." };
+                : new JsonObject { ["message"] = $"Nobody is named {given.Trim()}: for is Developers, Testers, one of eve's own by name, such as Cost Manager, or a person's user id." };
         var answer = ConfigureAnswer.Instructions(instructions);
-        answer["agents"] = new JsonArray((await _query(InstructionTable.AgentsQuery, cancellationToken).ConfigureAwait(false))
-            .Select(row => (JsonNode?)(row.Text("Owner") ?? string.Empty)).Prepend(InstructionTable.Workers).ToArray());
+        answer["agents"] = new JsonArray(InstructionTable.Groups.Concat((await _query(InstructionTable.AgentsQuery, cancellationToken).ConfigureAwait(false))
+            .Select(row => AgentNames.Current(row.Text("Owner") ?? string.Empty)).Distinct().Order(StringComparer.Ordinal)).Select(name => (JsonNode?)name).ToArray());
         return answer;
     }
 

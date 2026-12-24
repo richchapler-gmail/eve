@@ -2026,7 +2026,7 @@ public sealed class EnrichFunctionTests
 
     // A scheduled run's prompt is packed but leaves only its Logs row behind: no cache row and no kept Packed Prompt, since it is not the person's.
     [Theory]
-    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", false, "a worker's run keeps nothing")]
+    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", false, "a developer's run keeps nothing")]
     [InlineData("Ask about a frog", true, "the person's prompt keeps its Packed Prompt")]
     public async Task Enrich_prompt_keeps_nothing_of_a_scheduled_run(string prompt, bool kept, string equivalenceClass)
     {

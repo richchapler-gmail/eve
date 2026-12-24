@@ -21,7 +21,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               owner: {
                 type: 'string'
-                description: 'Whose queue: Eve, which holds her workers\' and managers\' too; one of those by name, such as Worker 1 or Cost Manager; or Owner for the person asking. Everyone\'s when left out.'
+                description: 'Whose queue: Eve, which holds her developers\', testers\' and managers\' too; one of those by name, such as Developer 1 or Cost Manager; or Owner for the person asking. Everyone\'s when left out.'
               }
               subject: {
                 type: 'string'
@@ -33,7 +33,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               next: {
                 type: 'integer'
-                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, neither recurring nor already in flight, most important first; one name\'s own when owner names a person, a worker or a manager.'
+                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, neither recurring nor already in flight, most important first; one name\'s own when owner names a person, a developer, a tester or a manager.'
               }
               inFlight: {
                 type: 'boolean'
@@ -82,7 +82,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               owner: {
                 type: 'string'
-                description: 'Whose move it is: Eve, one of her workers or managers by name, such as Worker 1 or Cost Manager, or the person asking, named as Owner or by their sign-in id; Eve for a new item when left out. Change it to pass an item into another\'s queue. A worker need not send it: a note opening with its name, saved with a progress that says it is at work, takes the item, and a progress that says it is not gives it back to Eve.'
+                description: 'Whose move it is: Eve, one of her developers, testers or managers by name, such as Developer 1 or Cost Manager, or the person asking, named as Owner or by their sign-in id; Eve for a new item when left out. Change it to pass an item into another\'s queue. A developer or tester need not send it: a note opening with its name, saved with a progress that says it is at work, takes the item, and a progress that says it is not gives it back to Eve.'
               }
               subject: {
                 type: 'string'
