@@ -25,6 +25,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # The scripts that decide whose turn it is to be tried and to go live, on the Linux they run on; seconds, beside the build.
+  check-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: check the line's scripts
+        run: |
+          bash tools/check-wait-for-test-instance.sh
+          bash tools/check-level-branches.sh
+
   build-and-test:
     runs-on: windows-latest
     timeout-minutes: 30

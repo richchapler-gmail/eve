@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.253 · When an update fails I can say why, and going live follows the very steps a try did
+
+Queue items q-be9a5df776, q-50e8f3d3b4 and q-1586bf821c. A failed ARM deployment logged only the long names of what failed, since Logs keep 200 characters of one line and #572 put the names first; the reason was cut, and when Azure put it on a second line it was dropped whole. ArmTemplateDeployment.FailedOperation.Line now gives the last parts of the name, then Azure's reason on one line, and the deployment's own name goes last. DeployAzureDataExplorer had its own copy that never read the operations, and now calls the same one. deploy-eve.yml's job for eve runs the composite action the test copy has run on every branch, in place of its own seven steps. TestReport audits the packages of every project eve.slnx builds, eve-service and eve-deploy among them, which its hand-kept list left out. build-and-test.yml gains a short Linux job that runs the checks of the two scripts deciding whose turn it is, which only a worker's own check ran before. Diagram: no box covers a step's failure text or the workflow's inside.
+
+Substrate: Azure unchanged; Data Explorer unchanged; code about 14 lines more, the workflow 8 fewer; tests two cases more.
+
 ### 2026-12-24 · Build 1.2026.1224.149 · The nightly check tries again when the database is busy, instead of being marked failed
 
 Queue item q-f14b8168a0. The nightly run of 07:47Z read Failed though costs and Validate eve both succeeded: the command that saves the run onto its queue item was refused with 429 and sent once. DataFactoryPipelinePublication.RetryFor retried commands naming Logs alone; it now retries those naming QueueItems too, three times, 30 seconds apart. A 429 is refused before it runs, platform-kusto-throttles-a-command-before-it-runs.
