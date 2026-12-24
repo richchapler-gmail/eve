@@ -1,5 +1,5 @@
-# Deploy All without the desktop: eve-deploy runs the manifest's rows against eve on every merge to main and on demand, and against the test
-# instance, evetest, for a branch level branches starts it on, since finished changes are tried together and a push alone takes no turn; the
+# Deploy All without the desktop: eve-deploy runs the manifest's rows against eve on every merge to main and on demand, and against whichever
+# test copy is free for a branch level branches starts it on, since finished changes are tried together and a push alone takes no turn; the
 # nightly run is started by Data Factory's pipeline_deploy, since every scheduled job is the factory's.
 # decision-github-deploys-a-second-instance-beside-the-desktops
 name: deploy eve
@@ -69,53 +69,84 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
-  # A branch deploys to evetest through the test environment, which the deploy identity trusts beside main; until eve-service's person
-  # rows have made and tagged evetestrg, it deploys nothing and gives one notice. decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
+  # Which copy of eve a branch is tried on, once one is free, one about to go live first; a wait on a public repository's runner costs nothing.
   # Started by level branches, or by Run workflow on a branch whose worker wants it tried before it is finished.
-  deploy-evetest:
+  # decision-branches-take-turns-on-the-test-instance, decision-finished-changes-take-whichever-copy-is-free
+  take-a-copy:
     if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
-    environment: test
     timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+      # A change with nothing to publish is marked here, since no copy tries it.
+      statuses: write
+    outputs:
+      copy: ${{ steps.turn.outputs.copy }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ADDRESS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      HAS_IDENTITY: ${{ secrets.AZURE_CLIENT_ID != '' }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: wait for the test instance
+        id: turn
+        if: env.HAS_IDENTITY == 'true'
+        # Main's own script, since branches that each went by the one they were cut with took the copy at the same moment:
+        # incident-two-branches-were-on-the-test-copy-at-once. The copies are the branch's own, since its own eve-deploy must know each by name.
+        run: |
+          rules="$RUNNER_TEMP/wait-for-test-instance.sh"
+          gh api -H "Accept: application/vnd.github.raw" "repos/${{ github.repository }}/contents/tools/wait-for-test-instance.sh?ref=main" > "$rules" || cp tools/wait-for-test-instance.sh "$rules"
+          copies=$({ echo test; jq -r '.testCopies[]? | select(test("^test[0-9]{2}$"))' appsettings.json; } | awk '!seen[$0]++' | paste -sd' ')
+          bash "$rules" "${{ github.repository }}" "${{ github.run_id }}" "$copies"
+      - name: mark a commit with nothing to publish
+        if: steps.turn.outputs.nothing-to-publish == 'true'
+        run: |
+          bash tools/mark-tried-on-test.sh "${{ github.repository }}" "${{ github.sha }}" success true true "" "$RUN_ADDRESS"
+          bash tools/mark-ready-to-merge.sh "${{ github.repository }}" "${{ github.sha }}" tried "$RUN_ADDRESS"
+
+  # The try itself, through the test environment, which the deploy identity trusts beside main; until eve-service's person rows have made and tagged a
+  # copy's group, it deploys nothing and gives one notice. decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
+  # Its name is how the runs that wait know which copy it is on.
+  try-on-a-copy:
+    needs: take-a-copy
+    if: needs.take-a-copy.outputs.copy != ''
+    name: try on ${{ needs.take-a-copy.outputs.copy }}
+    runs-on: ubuntu-latest
+    environment: test
+    # Seven minutes is the longest honest try, and one that hangs holds the copy's lock until this.
+    timeout-minutes: 40
+    # The copy's lock, which GitHub holds whatever a branch believes; max keeps everyone who waits, where a group once kept one and cancelled the rest.
+    concurrency:
+      group: test-copy-${{ needs.take-a-copy.outputs.copy }}
+      cancel-in-progress: false
+      queue: max
     permissions:
       id-token: write
       contents: read
       actions: read
       pull-requests: read
-      # Whether the commit was tried is said as the commit status tried-on-test, since this job is green too when it gives up its turn.
+      # Whether the commit was tried is said as the commit status tried-on-test, since a deploy that found no copy is green too.
       statuses: write
     env:
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
       AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-      EVE_DEPLOY_INSTANCE: test
+      EVE_DEPLOY_INSTANCE: ${{ needs.take-a-copy.outputs.copy }}
       TZ: America/Chicago
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
+      # A run with no name would deploy to the live eve, so anything but a copy's name stops here.
+      - name: check the copy's name
+        run: '[[ "$EVE_DEPLOY_INSTANCE" =~ ^test([0-9]{2})?$ ]] || { echo "::error::The copy must be named as test or test02 is"; exit 1; }'
       - uses: actions/checkout@v5
-        if: env.AZURE_CLIENT_ID != ''
         with:
           fetch-depth: 200
-      # evetest is one instance, so branches take turns on it, one about to go live first; a wait on a public repository's runner costs nothing.
-      # decision-branches-take-turns-on-the-test-instance
-      - name: wait for the test instance
-        id: turn
-        if: env.AZURE_CLIENT_ID != ''
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-        # Main's own script, since branches that each went by the one they were cut with took the copy at the same moment:
-        # incident-two-branches-were-on-the-test-copy-at-once
-        run: |
-          rules="$RUNNER_TEMP/wait-for-test-instance.sh"
-          gh api -H "Accept: application/vnd.github.raw" "repos/${{ github.repository }}/contents/tools/wait-for-test-instance.sh?ref=main" > "$rules" || cp tools/wait-for-test-instance.sh "$rules"
-          bash "$rules" "${{ github.repository }}" "${{ github.run_id }}"
       - uses: actions/setup-dotnet@v5
-        if: env.AZURE_CLIENT_ID != '' && steps.turn.outputs.given-up != 'true'
         with:
           dotnet-version: 8.0.x
       - uses: ./.github/actions/deploy-instance
-        if: env.AZURE_CLIENT_ID != '' && steps.turn.outputs.given-up != 'true'
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -123,16 +154,14 @@ jobs:
       # decision-a-commit-is-marked-tried-only-when-it-was-tried
       - name: mark the commit tried on the test copy
         if: ${{ !cancelled() }}
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          bash tools/mark-tried-on-test.sh "${{ github.repository }}" "${{ github.sha }}" "${{ job.status }}" "${{ steps.turn.outputs.given-up }}" \
-            "${{ steps.turn.outputs.nothing-to-publish }}" "$RUNNER_TEMP/deploy-said.txt" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          bash tools/mark-tried-on-test.sh "${{ github.repository }}" "${{ github.sha }}" "${{ job.status }}" "" "" "$RUNNER_TEMP/deploy-said.txt" \
+            "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" "$EVE_DEPLOY_INSTANCE"
       # A change level branches started merges only once built and tried, and either can end last: decision-a-leveled-change-merges-only-once-its-own-commit-was-tried
       - name: mark the commit ready to merge if it was built too
         if: ${{ !cancelled() }}
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -141,7 +170,7 @@ jobs:
   # A try that ends moves the line by itself: GitHub started nothing when a joined try passed on December 24, 2026, and two finished changes waited on it.
   # A job of its own, so the one that runs a branch's code cannot start workflows.
   start-the-line:
-    needs: deploy-evetest
+    needs: [take-a-copy, try-on-a-copy]
     if: always() && github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 5

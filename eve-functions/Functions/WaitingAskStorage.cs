@@ -15,8 +15,8 @@ public sealed class WaitingAskStorage : IWaitingAskStore
 {
     private readonly BlobContainerClient _container;
 
-    public WaitingAskStorage(string accountName, TokenCredential credential)
-        => _container = new BlobServiceClient(new Uri($"https://{accountName}.blob.core.windows.net"), credential).GetBlobContainerClient(OwnerPress.ContainerName);
+    public WaitingAskStorage(string accountName, string containerName, TokenCredential credential)
+        => _container = new BlobServiceClient(new Uri($"https://{accountName}.blob.core.windows.net"), credential).GetBlobContainerClient(containerName);
 
     public async Task WriteAsync(string id, string ask, CancellationToken cancellationToken)
     {
