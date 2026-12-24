@@ -763,6 +763,70 @@ public sealed class DeploySkipUnchangedTests
         Assert.True(DeployStepResult.SkippedAsAlreadyMatched("20,515 rows already match").WasSkipped);
         Assert.False(DeployStepResult.Skipped("the key is unset").AlreadyMatched);
     }
+
+    private static string Module(string name, string body, params string[] dependsOn)
+        => "{\"type\":\"Microsoft.Resources/deployments\",\"apiVersion\":\"2022-09-01\",\"name\":\"[format('{0}-" + name + "', parameters('namePrefix'))]\","
+            + "\"properties\":{\"template\":{\"body\":\"" + body + "\"},\"parameters\":{\"toolNamePrefix\":{\"value\":\"[parameters('toolNamePrefix')]\"}}},"
+            + "\"dependsOn\":[" + string.Join(",", dependsOn.Select(Reference)) + "]}";
+
+    private static string Reference(string name) => "\"[resourceId('Microsoft.Resources/deployments', format('{0}-" + name + "', parameters('namePrefix')))]\"";
+
+    private static string Chain(string middleBody)
+        => "{\"resources\":[" + Module("schema", "s") + "," + Module("tool-a", middleBody, "schema") + "," + Module("tool-b", "b", "tool-a") + "]}";
+
+    private static readonly Dictionary<string, string> ChainParameters = new() { ["namePrefix"] = "evetest", ["toolNamePrefix"] = "evetest_" };
+
+    private static List<string> DependsOn(JsonObject template, string name)
+        => template["resources"]!.AsArray().First(r => r!["name"]!.GetValue<string>().Contains($"-{name}'", StringComparison.Ordinal))!["dependsOn"]!.AsArray().Select(d => d!.GetValue<string>()).ToList();
+
+    // The gateway's chain of 92 modules costs about 7 s each, so a republish writes only the modules whose digest moved, and the chain's order holds for those.
+    [Theory]
+    [InlineData("a", 3, "nothing kept, as on the first run or a new server: every module is written")]
+    [InlineData("a", 0, "nothing changed: no module is written")]
+    [InlineData("a2", 1, "one tool changed: it alone is written")]
+    public void OnlyTheModulesThatChangedAreWritten(string middleBody, int written, string equivalenceClass)
+    {
+        var first = ArmTemplateDeployment.KeepChangedModules(Chain("a"), ChainParameters, null);
+        var published = written == 3 ? null : first.Digests.ToHashSet();
+        var plan = ArmTemplateDeployment.KeepChangedModules(Chain(middleBody), ChainParameters, published);
+        Assert.True(plan.Written.Count == written && plan.Total == 3 && plan.Template["resources"]!.AsArray().Count == written, equivalenceClass);
+    }
+
+    // A module whose neighbour before it is not written waits on what that neighbour waited on, so two writes never reach one API at once.
+    [Fact]
+    public void AModuleAfterOneNotWrittenWaitsOnWhatThatOneWaitedOn()
+    {
+        var first = ArmTemplateDeployment.KeepChangedModules(Chain("a"), ChainParameters, null);
+        var changedLast = "{\"resources\":[" + Module("schema", "s2") + "," + Module("tool-a", "a", "schema") + "," + Module("tool-b", "b2", "tool-a") + "]}";
+        var plan = ArmTemplateDeployment.KeepChangedModules(changedLast, ChainParameters, first.Digests.ToHashSet());
+        Assert.Equal(2, plan.Written.Count);
+        Assert.Equal(new[] { "[resourceId('Microsoft.Resources/deployments', format('{0}-schema', parameters('namePrefix')))]" }, DependsOn(plan.Template, "tool-b"));
+    }
+
+    // A parameter's value is part of what a module publishes, so another tool prefix writes every module that names it.
+    [Fact]
+    public void AParameterAModuleNamesMovesItsDigest()
+    {
+        var first = ArmTemplateDeployment.KeepChangedModules(Chain("a"), ChainParameters, null);
+        var plan = ArmTemplateDeployment.KeepChangedModules(Chain("a"), new Dictionary<string, string> { ["namePrefix"] = "evetest", ["toolNamePrefix"] = "other_" }, first.Digests.ToHashSet());
+        Assert.Equal(3, plan.Written.Count);
+    }
+
+    // The digests are trusted only beside the publish they were written with, since a build without them rewrites the gateway and leaves them stale.
+    [Theory]
+    [InlineData(null, "p1", 0, "no named value yet")]
+    [InlineData("", "p1", 0, "an empty named value")]
+    [InlineData("for:p1 0a1b2c3d 4e5f6a7b", "p1", 2, "two digests kept beside the last publish")]
+    [InlineData("for:p0 0a1b2c3d 4e5f6a7b", "p1", 0, "another build published since, so none are trusted")]
+    [InlineData("0a1b2c3d 4e5f6a7b", "p1", 0, "kept before they were tagged")]
+    [InlineData("for:p1 0a1b2c3d", null, 0, "no publish recorded")]
+    public void TheDigestsKeptAreReadBackAsASet(string? value, string? lastPublished, int count, string equivalenceClass)
+        => Assert.True((DeployApiManagementMcpServer.PublishedModules(value, lastPublished)?.Count ?? 0) == count, equivalenceClass);
+
+    // What is written is what is read back while nothing else has published.
+    [Fact]
+    public void TheDigestsWrittenAreReadBackBesideTheirPublish()
+        => Assert.Equal(2, DeployApiManagementMcpServer.PublishedModules(DeployApiManagementMcpServer.PublishedModulesValue("p1", new[] { "0a1b2c3d", "4e5f6a7b" }), "p1")!.Count);
 }
 
 public sealed class DeployProvenanceTests

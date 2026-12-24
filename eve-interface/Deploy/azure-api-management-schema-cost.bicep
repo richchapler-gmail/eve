@@ -31,6 +31,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 ]
                 description: 'The span each vendor\'s total and the cost per turn cover; MonthToDate when left out.'
               }
+              callsSince: {
+                type: 'string'
+                description: 'A UTC day written yyyy-MM-dd; every day from it on lists its calls and meters beneath it, about 100 KB a day. None are listed when left out.'
+              }
             }
           }
         }

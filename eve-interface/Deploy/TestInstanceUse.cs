@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Text.Json.Nodes;
+using maas.Data;
 
 namespace maas.Deploy;
 
@@ -45,9 +47,39 @@ public static class TestInstanceUse
         {
         }
 
-        return said == "Succeeded"
-            ? (Outcome.Answered, "200, Succeeded")
-            : (Outcome.Failed, $"200 with status {said ?? "unreadable"}: {OneLine(body)}");
+        if (said != "Succeeded")
+            return (Outcome.Failed, $"200 with status {said ?? "unreadable"}: {OneLine(body)}");
+
+        return MemoryFailure(body) is { } failure
+            ? (Outcome.Failed, $"200, without memory: {failure}")
+            : (Outcome.Answered, "200, Succeeded");
+    }
+
+    // How enrich_prompt says, under its answer's last rule, that it answered without memory; it still says Succeeded, so a chat gets the instructions.
+    private static readonly string[] WithoutMemory = ["recall failed", "memories not read", "instructions not read", "vector not made", "failed"];
+
+    private static string? MemoryFailure(string body)
+    {
+        if (JsonNode.Parse(body)?["output"] is not JsonValue value || !value.TryGetValue(out string? output))
+            return null;
+
+        int rule = output.LastIndexOf($"\n{PackedPromptReport.SectionRule}\n", StringComparison.Ordinal);
+        return rule < 0
+            ? null
+            : output[rule..].Split('\n').FirstOrDefault(line => WithoutMemory.Any(label => line.StartsWith($"{label}: ", StringComparison.Ordinal))) is { } line ? OneLine(line) : null;
+    }
+
+    // One run of the ask pipeline, read as the call it made; a run that failed carries the function's own error.
+    public static (Outcome Outcome, string Detail) JudgeRun(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
+    {
+        if (status is null)
+            return (Outcome.Failed, "nothing in the time allowed");
+        if (status != "Succeeded")
+            return (Outcome.Failed, $"{status}: {OneLine(message)}");
+
+        return activities.FirstOrDefault(activity => activity.Name == DataFactoryPipelinePublication.AskActivity)?.Output is { } output
+            ? Judge(200, output)
+            : (Outcome.Failed, "a run whose answer could not be read");
     }
 
     private static string OneLine(string? text)
