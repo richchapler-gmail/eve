@@ -486,6 +486,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureApplicationRegistration.cs" Link="Deploy\DeployAzureApplicationRegistration.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\ApplicationApiExposure.cs" Link="Deploy\ApplicationApiExposure.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployEveUsers.cs" Link="Deploy\DeployEveUsers.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAddUserPermission.cs" Link="Deploy\DeployAddUserPermission.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\FunctionAppAuthentication.cs" Link="Deploy\FunctionAppAuthentication.cs" />
 
     <!--
