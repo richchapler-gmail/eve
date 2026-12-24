@@ -12,14 +12,18 @@ jobs:
       copy: ${{ steps.t.outputs.copy }}
     steps:
       - id: t
-        run: echo "copy=test" >> "$GITHUB_OUTPUT"
+        run: |
+          sleep 40
+          case "$GITHUB_REF_NAME" in *-c) ;; *) echo "copy=test02" >> "$GITHUB_OUTPUT" ;; esac
   hold:
     needs: turn
+    if: needs.turn.outputs.copy != ''
+    name: try on ${{ needs.turn.outputs.copy }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     concurrency:
-      group: lock-proof-${{ needs.turn.outputs.copy }}
+      group: lock-proof2-${{ needs.turn.outputs.copy }}
       cancel-in-progress: false
       queue: max
     steps:
-      - run: date -u; sleep 45; date -u
+      - run: date -u; sleep 20; date -u
