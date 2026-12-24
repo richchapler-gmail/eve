@@ -29,6 +29,8 @@ public static class DeployAll
 
         string objectId = await SignedInObjectIdAsync(credential);
         var (context, administrator, unreadable) = await ContextReadAsync(credential, tenant, subscription);
+        if (asPerson)
+            context = WithOwnersCertificate(context, UpdateDesktop.OwnersClone().Root);
         if (!asPerson && StoppedByUnreadableGroup(unreadable))
             return 1;
         // The test instance not made yet deploys nothing and fails nothing; the names step gave the one notice saying so.
@@ -175,6 +177,16 @@ public static class DeployAll
     // decision-a-deploy-tells-logs-each-rows-outcome-and-the-story-only-of-one-that-failed
     internal static IEnumerable<LogEntry> ForLogs(IEnumerable<LogEntry> narration, bool whole)
         => narration.Where(entry => whole || entry.Level == LogLevels.Error);
+
+    // eve-service runs from its own copy of the repository, which holds no local settings, so Hearth's certificate is read from the owner's clone;
+    // that one value alone, since the rest of his file aims the desktop and would change what every other row deploys.
+    public static DeployContext WithOwnersCertificate(DeployContext context, string? clone)
+    {
+        if (context.TrustedDeviceCertificate is not null || clone is null)
+            return context;
+        string path = Path.Combine(clone, DeclaredSettings.LocalFileName);
+        return context with { OwnerSettingsFile = path, TrustedDeviceCertificate = DeclaredSettings.Text(DeclaredSettings.LoadFrom(path).Root, HearthDevice.TrustedCertificateSetting) };
+    }
 
     // The person run's first row names the group and the settings file it read, so a run aimed at the wrong group is read in Logs, not guessed.
     internal static string StartedLine(DeployContext context, int rows, string? settingsPath)

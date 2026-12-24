@@ -125,7 +125,7 @@ public static class HearthDevice
             : $"{name} now trusts the certificate the owner named, thumbprint {named.Thumbprint}");
     }
 
-    private static async Task<string?> ReadAsync(HttpClient http, DeployContext context, CancellationToken cancellationToken)
+    public static async Task<string?> ReadAsync(HttpClient http, DeployContext context, CancellationToken cancellationToken)
     {
         using var response = await http.GetAsync(NamedValueUri(context), cancellationToken);
         if (response.StatusCode != HttpStatusCode.OK)
