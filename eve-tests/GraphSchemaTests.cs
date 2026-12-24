@@ -1041,7 +1041,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Owner == 'Eve' or Owner matches regex", QueueTable.LatestQuery("Eve", null, null).Replace('"', '\''), StringComparison.Ordinal);
         Assert.All(new[] { "Developer 1", "Worker 1" }, named => Assert.Contains("Owner in ('Developer 1', 'Worker 1')", QueueTable.LatestQuery(named, null, null).Replace('"', '\''), StringComparison.Ordinal));
         Assert.Contains("Owner in ('Tester 1')", QueueTable.LatestQuery("Tester 1", null, null).Replace('"', '\''), StringComparison.Ordinal);
-        Assert.All(new[] { "Eve", "Developer 1", "Worker 12", "Tester 3", "Cost Manager", "DevOps Manager", "Devil's Advocate", "Query Optimizer" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Eve", "Developer 1", "Worker 12", "Tester 3", "Cost Manager", "DevOps Manager", "Devil's Advocate", "Query Optimizer", "Prompt Expert" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
         Assert.All(new[] { "Owner", "Developer 0", "Manager", "person-1", "Developer 1 Manager", "Advocate", "devil's advocate" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
     }
 
