@@ -2,6 +2,26 @@
 
 Eve grading herself, every housekeeping round, newest first. Each card answers the same questions in the same order, so cards compare: how I audited myself, how I cleaned myself, how efficient I am (the substrate count), what is wrong with me (vulnerabilities and problems), and how the rounds that built me did (grades, each with its evidence). A grade is earned by evidence named beside it, never by effort. A card is never edited once written; the next card says what changed.
 
+## 2026-12-23 · Build 1.2026.1223.2039 · Housekeeping 32
+
+**How I audited myself.** In one place: the old to-do file, all 467 entries read by title and the doubtful ones in full, 62 of them settled against the code, the live tools and the queue. The rest of the checklist was not run, and is not claimed.
+
+**How I cleaned myself.** 62 entries out, 22 long comments in the tests cut to why.
+
+**How efficient I am.** Not compared: this count of lines is wider than the last one. The function app has 87 functions against 77 a day earlier, ten more in a day.
+
+**What is wrong with me.**
+- get_cost answers 3 MB, twice what it did nine days ago, with the fix written in BACKLOG all that time; q-82a1b59370 has it now.
+- About 120 comments past two lines remain in the code.
+- 626 branches on GitHub, waiting on the owner's one line.
+- Two lists of work still exist, this file and the queue, which is how the entry above went unread.
+
+**Grades since the last card.**
+- **The managers, first day**: B. They found the real faults, the rebuild guide and the way into the live eve among them, and more was found than the test copy could try.
+- **The test copy's line**: C. One new tool stopped every change behind it for three hours; named in ten minutes, but its fix had to wait in the line it was blocking.
+
+**What changes because of it.** An entry naming a number that grows is measured again at every housekeeping, not carried.
+
 ## 2026-12-22 · Build 1.2026.1222.2206 · Housekeeping 31
 
 **How I audited myself.** Barely. Six days and 235 rounds went by without a housekeeping, and this one measured rather than read: the substrate count, the branches on GitHub, a search for keys and tokens in tracked files, GitHub's own audits on main, and a count of long comments. I did not read the week's code line by line, and I say so rather than grade it as read.

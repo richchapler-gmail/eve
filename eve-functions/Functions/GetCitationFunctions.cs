@@ -27,5 +27,6 @@ public sealed class GetCitationFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, Citations.FunctionName,
             (body, token) => _getCitation.CiteAsync(body, token),
-            context.CancellationToken);
+            context.CancellationToken,
+            adminOnly: false);
 }

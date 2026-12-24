@@ -162,9 +162,7 @@ public class EnrichClientTests
         Assert.Equal(2, findings.Count);
     }
 
-    // THE ROWS THAT DID NOT RUN CROSS TOO. Enrich writes one comment per Analyze row into the query it
-    // builds; a row the transport lost that is simply absent from the wire reads there as a row that ran
-    // and found nothing in the sentence, which is the one thing it does not mean.
+    // The rows that did not run cross too: a row the transport lost that is simply absent reads as one that ran and found nothing in the sentence.
     [Fact]
     public async Task A_row_that_did_not_run_crosses_with_its_reason()
     {
