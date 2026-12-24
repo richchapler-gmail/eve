@@ -3791,7 +3791,7 @@ async function openQueueDetail(itemId) {
   $("queueDescriptionView").onclick = () => { $("queueDescriptionView").hidden = true; $("queueDescription").hidden = false; $("queueDescription").focus(); };
   $("queueDescription").addEventListener("blur", showDescription);
   showDescription();
-  $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true, true); };
+  $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem(queueCommentChange(itemId, comment), true, true); };
   // Delete is a soft delete: the item is Dropped and nothing is removed, so it asks no confirmation; a comment typed is kept as why.
   if ($("queueDelete")) $("queueDelete").onclick = () => saveQueueItem(queueDeleteChange(itemId, $("queueComment").value.trim()), true, false, true);
   // Save keeps what the fields say, Status included; a comment typed goes with it, so finishing an item is choosing Done and pressing Save.
@@ -3799,7 +3799,7 @@ async function openQueueDetail(itemId) {
   try {
     const history = ((await callTool("get_queue_items", { itemId: itemId })).history || []).slice().reverse();
     if (queueOpen !== itemId) return;
-    const comments = history.filter(row => row.comment);
+    const comments = queueCommentsAdded(history.slice().reverse()).reverse();
     // A closing comment, Completed or the Approved older rows carry, is badged and shows only its words.
     const closing = /^(Completed|Approved):? ?/;
     $("queueComments").innerHTML = comments.map(row => `<div class="comment${closing.test(row.comment) ? " completed" : ""}"><div class="comment-head">`
@@ -3843,6 +3843,13 @@ function drawQueueTimeline(rows) {
 
 // Deleting an item drops it, keeping every row it has had; its comment says it was deleted, or why when a reason was typed.
 const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: "Dropped", waitingOn: "", comment: "Dropped: " + (why || "deleted from its panel") });
+// A comment is added beneath what is there, so it wipes out nobody's note; an approval is sent whole, since it counts only at a comment's start.
+const queueCommentChange = (itemId, words) => /^approved/i.test(words) ? { itemId: itemId, comment: words } : { itemId: itemId, addComment: words };
+// Each saved comment with only what it added, oldest first, since a row whose note was added holds the ones before it too.
+const queueCommentsAdded = rows => rows.filter(row => row.comment).map((row, index, all) => {
+  const before = index ? all[index - 1].comment : "";
+  return { savedAt: row.savedAt, savedBy: row.savedBy, comment: before && row.comment.startsWith(before) ? row.comment.slice(before.length).trim() : row.comment };
+}).filter(row => row.comment);
 // An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
 const queueClosing = (item, status) => (status === "Done" || status === "Dropped") && item.status !== status;
 // A save from the pane keeps the pane as it is, so the next field is not redrawn under the cursor; a comment reopens it to show itself.

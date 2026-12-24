@@ -153,9 +153,12 @@ public sealed class QueueItems
         QueueItem? latest = null;
         if (Text(body, "itemId") is { Length: > 0 } itemId)
         {
-            latest = QueueTable.Latest(QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false)));
+            var history = QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false));
+            latest = Text(body, "addComment") is null ? QueueTable.Latest(history) : QueueTable.LatestWithItsComment(history);
             if (latest is null)
                 return new JsonObject { ["saved"] = false, ["message"] = $"Not saved: no item {itemId}; leave itemId out to add a new one." };
+            if (QueueTable.StaleRefusal(body, latest) is { } stale)
+                return new JsonObject { ["saved"] = false, ["message"] = stale, ["item"] = QueueTable.Json(latest) };
         }
 
         var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10]);
