@@ -9,7 +9,8 @@ using maas.Providers;
 namespace maas.Functions;
 
 // The shared purge functions' HTTP entry points, one per kind of record, called by the desktop as the signed-in person, and purge_data, the
-// MCP tool over all four, which a press on the web page starts and a chat only asks for.
+// MCP tool over all four, which a press on the web page starts and a chat only asks for;
+// it erases the asking person's own rows and refuses a call that names anyone else's.
 public sealed class SharedPurgeFunctions
 {
     private readonly SharedPurgeEntryPoints _entryPoints;
