@@ -681,7 +681,7 @@ window.addEventListener("message", event => {
   .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.top .subject-title { font-size: var(--font-panel-heading); } .subject-head.chosen, .pill-full.chosen { background: var(--selected); border-color: var(--selected); }
   .detail-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-medium); } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
   .subject-body { display: flex; flex-direction: column; gap: var(--gap-small); padding: var(--gap-small) 0 0 10px; }
-  .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
+  .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; } .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr) 6px var(--detail-width); }
   .splitter { cursor: col-resize; width: 6px; background: transparent; border-left: 1px solid var(--panel-line); margin-left: var(--gap-small); }
   .splitter[hidden] { display: none; } .splitter:hover { background: #dbe3ee; }
   .queue-detail { display: flex; flex-direction: column; gap: var(--gap-medium); font-size: var(--font-body); }
@@ -829,11 +829,33 @@ window.addEventListener("message", event => {
   #diagramView { min-width: 0; min-height: 0; width: 100%; border: none; background: var(--surface); }
   /* Every box, panel, widget, card, button and field is outlined by the one --outline, as every pill is, so they read alike on every page. */
   .panel, .card, .toolbar, .release, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: var(--outline); }
+  /* On a phone the page takes the whole width, and Menu puts the side bar in its place until a page is picked.
+     decision-a-small-screen-shows-one-thing-at-a-time */
+  #menuButton { display: none; font-size: var(--font-control); color: var(--ink-strong); padding: var(--gap-small) 0; }
+  @media (max-width: 700px) {
+    #menuButton { display: block; }
+    main { padding: var(--gap-medium) var(--gap-small); }
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .shell > #nav, .shell.menu-open > .page { display: none; }
+    .shell.menu-open > #nav { display: flex; }
+    #nav .grip { display: none; }
+    .tabs, .cassette { overflow-x: auto; max-width: 100%; }
+    .tabs button, .cassette button { flex: none; }
+    .toolbar label.filter, .search-field, .toolbar .at-right, .toolbar input, .test-row input, .filter-control { max-width: 100%; min-width: 0; box-sizing: border-box; }
+    .test-row { flex-wrap: wrap; }
+    /* What stands side by side on a desk stands one over the other. */
+    .panels, .exclusion-add, .question-cards { grid-template-columns: minmax(0, 1fr); }
+    .words-body, .graph-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+    .graph-page.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .graph-side-name { writing-mode: horizontal-tb; }
+    /* The Queue's list, and in its place the item pressed, until it is closed. */
+    .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+    .queue-split > .splitter, .queue-split:has(.detail-head) > .panel:first-child, .queue-split > .queue-detail:not(:has(.detail-head)) { display: none; }
+  }
 </style>
 __BORROWED__
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
+<header><div class="left"><button class="link" id="menuButton" aria-expanded="false" aria-controls="nav">Menu</button><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="link" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
 <div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><button class="link" id="whyClose">Close</button></div><div id="whyList"></div></div>
@@ -4313,7 +4335,7 @@ async function dropQueueNode(movedId, targetId, zone) {
 
 function showQueueDetail() {
   $("queueDetail").hidden = $("queueSplitter").hidden = false;
-  $("queueSplit").style.gridTemplateColumns = `minmax(0, 1fr) 6px ${queueStored("maas.queue.detailWidth", 420)}px`;
+  $("queueSplit").style.setProperty("--detail-width", queueStored("maas.queue.detailWidth", 420) + "px");
 }
 
 function showQueueEmpty() {
@@ -4832,12 +4854,19 @@ function drawNav(current) {
   $("navReset").onclick = () => { try { localStorage.removeItem("maas.nav"); } catch (error) { /* nothing kept */ } drawNav(current); };
 }
 
+// On a small screen the side bar stands in the page's place while Menu is pressed; on a wide one it always shows and this changes nothing.
+function showMenu(open) {
+  $("signedIn").classList.toggle("menu-open", open);
+  $("menuButton").setAttribute("aria-expanded", String(open));
+}
+
 function openPage() {
   // The Queue's side bar held Active to Done before it held names, so a saved link to one still lands on it.
   const old = /^#queue\/(inflight|next|active|todo|pending|blockers|done)$/.exec(location.hash);
   if (old) history.replaceState(null, "", ["inflight", "next", "active"].includes(old[1]) ? `#queue/${QUEUE_EVERYONE}/active` : `#queue/${QUEUE_ME}/${old[1]}`);
   // Storage's folders and rules live on Documents now, so a saved link to Storage opens them there.
   if (location.hash.startsWith("#storage")) history.replaceState(null, "", location.hash.replace("#storage", "#documents"));
+  showMenu(false);
   const place = navPlace();
   const current = PAGES.find(page => page.id === place.id) || PAGES[0];
   PAGES.forEach(page => $("page-" + page.id).hidden = page !== current);
@@ -4849,7 +4878,7 @@ function openPage() {
 function show() {
   const signedIn = !!token();
   $("signedOut").hidden = signedIn;
-  $("signedIn").hidden = !signedIn;
+  $("signedIn").hidden = $("menuButton").hidden = !signedIn;
   $("person").textContent = signedIn ? personName() : "Sign In";
   $("buildLink").hidden = !"__BUILD__".length;
   if (signedIn) { openPage(); askForPhotos(); askForHearth(); }
@@ -4922,6 +4951,9 @@ const FILTERS = {
 document.querySelectorAll("[data-filter]").forEach(slot => { slot.outerHTML = filterPrimitive(Object.assign({ id: slot.dataset.filter }, FILTERS[slot.dataset.filter])); });
 
 window.addEventListener("hashchange", () => { if (token()) openPage(); });
+$("menuButton").onclick = () => showMenu(!$("signedIn").classList.contains("menu-open"));
+// The page already open, pressed again, changes no address, so the press itself closes the menu; one that only expands or collapses a box leaves it.
+$("nav").addEventListener("click", event => { if (event.target.closest("a") && !event.defaultPrevented) showMenu(false); });
 
 $("person").onclick = () => { if (token()) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
 $("signOut").onclick = signOut;
