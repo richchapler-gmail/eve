@@ -166,6 +166,19 @@ public sealed class TranscriptTabTests
         => Assert.Equal(["fact Rex is a bloodhound.", "opinion Alex thinks Max is the smartest.", "fact Max is a husky."],
             maas.Data.Chunks.Lines("Salient facts:\n- fact: Rex is a bloodhound.\n\n* Opinion: Alex thinks Max is the smartest.\nMax is a husky.\n").Select(line => $"{line.Kind} {line.Text}"));
 
+    // The chunking model once wrote its own thinking as chunks, about one a day, and said a line twice; neither is a memory, and a true one using its words is.
+    [Theory]
+    [InlineData("Wait, I need to follow rules: the speaker is Alex.", false)]                             // opens by taking itself back
+    [InlineData("fact: Hmm \u2014 let me reconsider: the text names no place.", false)]                  // marked with a kind, and a dash
+    [InlineData("The speaker is \"the answer\", so claims are written without attribution.", false)]    // says who the speaker is
+    [InlineData("Rex is a beagle. NONE. Wait, the format requires one line.", false)]                     // takes back its NONE
+    [InlineData("The memory \"Wait, I need to follow rules\" was a model talking to itself.", true)]    // quotes it
+    [InlineData("The speaker's fonts are not the problem.", true)]                                        // a true memory of a speaker
+    [InlineData("Wait-listed guests are told on Friday.", true)]                                          // a word that opens the same way
+    [InlineData("Waiting on checks shows at the top.", true)]                                             // and another
+    public void AModelsTalkToItselfIsNoChunk(string line, bool kept)
+        => Assert.Equal(kept ? ["Rex barks.", line] : ["Rex barks."], maas.Data.Chunks.Of($"Rex barks.\n{line}\nfact: rex  barks"));
+
     // A page's chunks arrive as Data Explorer packed them, in any order, and are shown in their place order; what cannot be read is none.
     [Theory]
     [InlineData("""[{"Position":2,"Chunk":"Max is a husky.","Kind":"fact","VectorStart":"0.1 | 0.2"},{"Position":1,"Chunk":"Rex is a bloodhound.","VectorStart":"0.3 | 0.4"}]""", "Rex is a bloodhound.|Max is a husky.")] // out of order
