@@ -52,6 +52,9 @@ public sealed class DeployRoleAssignment : IDeployStep
     public IReadOnlyList<AccessGrant> GrantsFor(DeployContext context)
         => DeployAccess.Declared(Id, context);
 
+    public static bool WaitsForFirstDeploy(DeployContext context, RoleAssignmentGranteeRead grantee)
+        => context.SharesStorage && grantee is { Principal: null, Unreadable: false };
+
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
         {
@@ -79,6 +82,13 @@ public sealed class DeployRoleAssignment : IDeployStep
         {
             var credential = _credentialFactory(context.TenantId);
             var grantee = await _grantee.ReadAsync(credential, context, waitForDirectory: true, cancellationToken);
+
+            // A further test copy's own factory is made by its first deploy, which needs this run's other rows first, so its grant waits for the next run.
+            if (WaitsForFirstDeploy(context, grantee))
+            {
+                log.Detail(grantee.Detail);
+                return DeployStepResult.Skipped($"{_grantee.Name} of {context.PermanentPrefix} is made by its first deploy, and gets its role on the run after it");
+            }
 
             if (grantee.Principal is not { } principal)
             {

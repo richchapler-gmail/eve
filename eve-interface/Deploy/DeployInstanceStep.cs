@@ -22,9 +22,14 @@ public sealed class DeployInstanceStep : IDeployStep
     public static DeployInstanceStep ForGitHubDeploy(string id, IDeployStep inner)
         => new(id, inner, context => context.ForGitHubDeploy());
 
-    // The test instance's row runs the GitHub deploy's work with the test instance in its place.
-    public static DeployInstanceStep ForTestDeploy(string id, IDeployStep inner, bool asInstance)
-        => new(id, inner, context => asInstance ? context.AsTestDeploy().ForGitHubDeploy() : context.AsTestDeploy());
+    // The test instance's row runs the GitHub deploy's work with the test instance in its place, or the further copy the row is named for.
+    public static DeployInstanceStep ForTestDeploy(string id, IDeployStep inner, bool asInstance, string? copy = null)
+        => new(id, inner, context =>
+        {
+            var target = copy is null ? context.AsTestDeploy()
+                : context.AsTestCopy(copy) ?? throw new InvalidOperationException($"{copy} is not in {DeclaredSettings.FileName}'s testCopies");
+            return asInstance ? target.ForGitHubDeploy() : target;
+        });
 
     public string Id { get; }
 

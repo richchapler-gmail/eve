@@ -96,7 +96,7 @@ public static class CheckHealth
 
         // The test copy also learns, once it has been told something, beside its other questions since a run takes up to a minute or two; prod's own trigger
         // does it there. decision-a-test-deploy-makes-the-test-copy-learn
-        bool test = string.Equals(Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE"), "test", StringComparison.OrdinalIgnoreCase);
+        bool test = Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE")?.Trim().StartsWith("test", StringComparison.OrdinalIgnoreCase) == true;
         var learning = Task.FromResult(0);
         var judging = Task.FromResult(0);
         var spoken = Task.FromResult(0);

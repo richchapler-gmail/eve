@@ -1,0 +1,52 @@
+# One branch, or main, tried on a further test copy, a name in appsettings.json's testCopies such as test02, beside whatever the first copy is
+# trying. Started by hand until the line hands out copies by itself; it marks no commit tried, so nothing goes live on it.
+# decision-test-copies-share-one-storage-account
+name: try on a copy
+
+on:
+  workflow_dispatch:
+    inputs:
+      copy:
+        description: The copy's name in appsettings.json's testCopies
+        required: true
+        default: test02
+
+permissions:
+  id-token: write
+  contents: read
+  pull-requests: read
+
+# One try at a time on each copy, and two copies side by side.
+concurrency:
+  group: try-on-a-copy-${{ inputs.copy }}
+  cancel-in-progress: false
+
+jobs:
+  try-on-a-copy:
+    runs-on: ubuntu-latest
+    # The environment the deploy identity trusts a branch in, the first copy's.
+    environment: test
+    timeout-minutes: 150
+    env:
+      EVE_DEPLOY_INSTANCE: ${{ inputs.copy }}
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      TZ: America/Chicago
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      # A run with no name would deploy to the live eve, so anything but a further copy's name stops here.
+      - name: check the copy's name
+        shell: bash
+        run: '[[ "$EVE_DEPLOY_INSTANCE" =~ ^test[0-9]{2}$ ]] || { echo "::error::The copy must be named as test02 is"; exit 1; }'
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 200
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - uses: ./.github/actions/deploy-instance
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}

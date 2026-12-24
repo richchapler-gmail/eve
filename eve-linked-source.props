@@ -650,6 +650,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ListUsers.cs" Link="Data\ListUsers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\StorageContainers.cs" Link="Data\StorageContainers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OwnerPress.cs" Link="Data\OwnerPress.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JournalTable.cs" Link="Data\JournalTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PhotosTable.cs" Link="Data\PhotosTable.cs" />
