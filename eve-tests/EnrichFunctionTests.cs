@@ -2250,6 +2250,50 @@ public sealed class CorrectPromptTests
         Assert.Equal(expected, corrected);
     }
 
+    // A dictionary still loading holds up only a prompt that needs it: words the lexicons hold are answered at once, a misspelling waits and is fixed.
+    [Theory]
+    [InlineData("the dog barked", "the dog barked", false)] // every word is one a lexicon holds: no wait
+    [InlineData("teh dog barked", "the dog barked", true)]  // a word none holds: waits for the dictionary that mends it
+    public async Task CorrectAsync_WaitsForTheDictionaryOnlyForAMisspelling(string text, string expected, bool waits)
+    {
+        var words = new TaskCompletionSource<IReadOnlyList<JsonObject>>();
+        int loads = 0;
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken _)
+        {
+            if (query != CorrectPrompt.DictionaryQuery)
+                return Task.FromResult<IReadOnlyList<JsonObject>>(new[] { "the", "dog", "barked" }.Where(word => query.Contains($"'{word}'") || query.Contains($"\"{word}\""))
+                    .Select(word => new JsonObject { ["Known"] = word }).ToList());
+            Interlocked.Increment(ref loads);
+            return words.Task;
+        }
+        var dictionary = new CorrectPrompt.SpellingDictionary();
+        var correcting = CorrectPrompt.CorrectAsync(text, Kusto, CancellationToken.None, dictionary: dictionary);
+        if (waits)
+            Assert.False(correcting.IsCompleted);
+        else
+            Assert.Equal(expected, (await correcting.WaitAsync(TimeSpan.FromSeconds(10))).Corrected);
+
+        words.SetResult([new() { ["Word"] = "the", ["Count"] = 1000 }, new() { ["Word"] = "dog", ["Count"] = 100 }, new() { ["Word"] = "barked", ["Count"] = 10 }]);
+        Assert.Equal(expected, (await correcting.WaitAsync(TimeSpan.FromSeconds(10))).Corrected);
+        await dictionary.LoadAsync(Kusto);
+        Assert.Equal(1, loads);
+    }
+
+    // A load that failed is not kept, so the next prompt with a misspelling tries it again rather than going uncorrected until the worker restarts.
+    [Fact]
+    public async Task CorrectAsync_TriesAFailedDictionaryAgain()
+    {
+        int loads = 0;
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken _)
+            => query != CorrectPrompt.DictionaryQuery ? Task.FromResult<IReadOnlyList<JsonObject>>([])
+                : Interlocked.Increment(ref loads) == 1 ? Task.FromException<IReadOnlyList<JsonObject>>(new HttpRequestException("busy"))
+                : Task.FromResult<IReadOnlyList<JsonObject>>([new() { ["Word"] = "the", ["Count"] = 1000 }]);
+        var dictionary = new CorrectPrompt.SpellingDictionary();
+        var first = await CorrectPrompt.CorrectAsync("teh", Kusto, CancellationToken.None, dictionary: dictionary);
+        Assert.Equal(("teh", "busy"), (first.Corrected, first.Error));
+        Assert.Equal("the", (await CorrectPrompt.CorrectAsync("teh", Kusto, CancellationToken.None, dictionary: dictionary)).Corrected);
+    }
+
     [Theory]
     [InlineData("", 1, false)]         // no person: no query
     [InlineData("person-1", 0, false)] // nothing to ask about: no query
