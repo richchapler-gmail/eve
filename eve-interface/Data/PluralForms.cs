@@ -46,10 +46,10 @@ public static class PluralForms
         => string.Equals(one, other, StringComparison.Ordinal) || SingularsOf(one).Contains(other) || SingularsOf(other).Contains(one);
 
     // Each plural on the graph whose singular is there too, under that singular. A name or a place is never cut, nor is anything joined to the
-    // person's node or eve's, whose words "users" and "eves" are not them; kinds that were not read join nothing, since a name could not be told.
+    // person's node or eve's, whose plurals are not them; kinds that were not read join nothing, since a name could not be told.
     public static IReadOnlyDictionary<string, string> Joined(IReadOnlyDictionary<string, string>? kinds)
     {
-        var words = (kinds ?? new Dictionary<string, string>()).Keys.Where(word => GraphKinds.Of(word, kinds!) == GraphKinds.Conversation).ToHashSet(StringComparer.Ordinal);
+        var words = (kinds ?? new Dictionary<string, string>()).Keys.Where(word => GraphKinds.Of(word, kinds!) == GraphKinds.Noun).ToHashSet(StringComparer.Ordinal);
         var joined = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (string word in words)
             if (SingularsOf(word).FirstOrDefault(words.Contains) is { } singular)

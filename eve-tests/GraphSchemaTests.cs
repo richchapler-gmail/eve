@@ -2500,6 +2500,51 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
     }
 
+    // A checkbox says yes, no or partial, and one of three goes round all three, so Approved can still ask for what is not approved.
+    [Theory]
+    [InlineData("true", "yes", "yes")]
+    [InlineData("false", "no", "no")]
+    [InlineData("\"partial\"", "partial", "either")]
+    public async Task ACheckboxOpensInItsStateAndSaysItInWords(string given, string state, string words)
+    {
+        string drawn = await RunWebInterfaceAsync($"checkboxPrimitive({{ label: \"Approved\", three: true, checked: {given}, titles: {{ yes: \"yes\", no: \"no\", partial: \"either\" }} }})");
+
+        Assert.Contains($"data-state=\\\"{state}\\\"", drawn);
+        Assert.Contains($"<label class=\\\"checkbox\\\" title=\\\"{words}\\\">", drawn);
+    }
+
+    // The switches beside the graph: what is drawn of what, with a search and a hidden kind both narrowing it, and a kind alone, then all again.
+    [Theory]
+    [InlineData("null", "[]", "4 nodes, 3 edges", "nothing narrowed")]
+    [InlineData("null", "[\"Name\"]", "3 of 4 nodes, 3 edges", "a kind hidden")]
+    [InlineData("[\"dog\",\"rex\"]", "[]", "2 of 4 nodes, 3 edges", "a search")]
+    [InlineData("[\"dog\",\"rex\"]", "[\"Name\"]", "1 of 4 nodes, 3 edges", "both at once")]
+    public async Task TheGraphSaysHowMuchOfItIsShown(string reached, string hidden, string expected, string equivalenceClass)
+    {
+        const string nodes = "[{ id: \"dog\", kind: \"Noun\" }, { id: \"yard\", kind: \"Noun\" }, { id: \"rex\", kind: \"Name\" }, { id: \"texas\", kind: \"Location\" }]";
+        string said = await RunWebInterfaceAsync($"graphStatusWords({{ status: \"4 nodes, 3 edges\", filter: {{ nodeIds: {reached} }}, snapshot: {{ nodes: {nodes} }} }}, new Set({hidden}))");
+
+        Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
+    }
+
+    [Theory]
+    [InlineData("[]", "[\"Noun\",\"Location\"]")]                    // pressed with Ctrl, every other kind goes
+    [InlineData("[\"Name\"]", "[\"Noun\",\"Location\"]")]           // one that was hidden is shown alone
+    [InlineData("[\"Noun\",\"Location\"]", "[]")]                    // already alone, they all come back
+    public async Task AKindIsShownAloneAndThenWithTheRest(string hidden, string expected)
+        => Assert.Equal(expected, await RunWebInterfaceAsync($"[...graphKindAlone([\"Noun\", \"Location\", \"Name\"], new Set({hidden}), \"Name\")]"));
+
+    // A copied memory is whole and can be found again: its words uncut, why it was kept out, and its keys, a few of many.
+    [Fact]
+    public async Task ACopiedMemoryCarriesWhatFindsItAgain()
+    {
+        const string row = "{ Tier: \"Silver\", Kind: \"fact\", Who: \"\", Chunk: \"Rex is a dog.\", Reason: \"does not name its subject\", SourceBronze: \"7\", SourceTurns: \"1\", "
+            + "LastTurn: \"2020-12-24T19:00:00Z\", SourceKeys: [1, 2, 3, 4, 5, 6, 7].map(each => \"k\" + each), SourceTurnIds: [\"t1\"] }";
+
+        Assert.Equal(["Silver | fact", "Rex is a dog.", "Kept out: does not name its subject", "Bronze: 7 | Transcripts: 1 | Dec 24, 2020", "Keys: k1, k2, k3, k4, k5 and 2 more", "Transcript ids: t1"],
+            System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"chunkCopied({row})"))!.Split('\n'));
+    }
+
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
     private static async Task<string> RunWebInterfaceAsync(string expression)
     {

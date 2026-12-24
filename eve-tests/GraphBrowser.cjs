@@ -51,6 +51,10 @@ async function run() {
                 await send('Runtime.evaluate', { expression: "window.__receive({data: {kind: 'filter', hiddenAuthors: ['Eve']}})" });
                 await new Promise(resolve => setTimeout(resolve, 500));
             }
+            if (job.mode === 'hide-names') {
+                await send('Runtime.evaluate', { expression: "window.__receive({data: {kind: 'kinds', hidden: ['Name']}})" });
+                await new Promise(resolve => setTimeout(resolve, 500));
+            }
             if (job.mode === 'error') {
                 await send('Runtime.evaluate', { expression: "setTimeout(function() { throw new Error('fixed render error for overlay'); }, 0)" });
                 await new Promise(resolve => setTimeout(resolve, 100));

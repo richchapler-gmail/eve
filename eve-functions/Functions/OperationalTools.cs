@@ -101,7 +101,15 @@ public sealed class OperationalTools
     // The graph is worth drawing without its icons, so kinds that could not be read leave it as it was.
     private async Task<IReadOnlyDictionary<string, string>?> ReadKindsAsync(string userId, CancellationToken cancellationToken)
     {
-        try { return GraphKinds.Read(await _query(GraphKinds.Query(userId), cancellationToken).ConfigureAwait(false)); }
+        var name = ReadPersonNameAsync(userId, cancellationToken);
+        try { return GraphKinds.WithPerson(GraphKinds.Read(await _query(GraphKinds.Query(userId), cancellationToken).ConfigureAwait(false)), await name.ConfigureAwait(false)); }
+        catch (Exception exception) when (exception is InvalidOperationException or TimeoutException) { return null; }
+    }
+
+    // What the person is called, for the node that is them; unread, no node is.
+    private async Task<string?> ReadPersonNameAsync(string userId, CancellationToken cancellationToken)
+    {
+        try { return (await _query(TurnSummary.PersonNameQuery(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Name")).FirstOrDefault(); }
         catch (Exception exception) when (exception is InvalidOperationException or TimeoutException) { return null; }
     }
 

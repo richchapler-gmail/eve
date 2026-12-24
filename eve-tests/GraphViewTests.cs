@@ -516,6 +516,17 @@ public sealed class GraphViewTests
         Assert.Equal("dog", Assert.Single(root.GetProperty("drawnAuthors").EnumerateArray()).GetString()!.Split('=')[0]);
     }
 
+    // A kind switched off takes its nodes and the lines touching them off the graph, and leaves the rest.
+    [Fact]
+    public async Task Browser_a_kind_switched_off_takes_its_nodes_and_their_edges_away()
+    {
+        var root = await RenderedInBrowserAsync(BrowserRender.HideNames);
+
+        Assert.Empty(root.GetProperty("errors").EnumerateArray());
+        Assert.Equal(0, root.GetProperty("lines").GetInt32());
+        Assert.Equal("dog", Assert.Single(root.GetProperty("drawnAuthors").EnumerateArray()).GetString()!.Split('=')[0]);
+    }
+
     // The side bar legend and the page draw authors from one list of colours, so they cannot disagree.
     [Fact]
     public void Side_bar_legend_and_page_colours_come_from_one_list()
@@ -531,23 +542,39 @@ public sealed class GraphViewTests
             payload.RootElement.GetProperty("authorLegend").EnumerateArray().Select(entry => entry.GetProperty("bucket").GetString()!).ToArray());
     }
 
-    // A node's icon says what it is: the person and eve by their own node, a place and a name as they were read, and anything else a word talked about.
+    // A node says what it is: eve by her own node, the person by theirs, a location and a name as they were read, and anything else a noun.
     [Theory]
-    [InlineData("user", GraphKinds.You)]
-    [InlineData("eve", GraphKinds.Eve)]            // eve, though no lexicon knows her and she reads as a name
-    [InlineData("texas", GraphKinds.Place)]
-    [InlineData("rex", GraphKinds.Name)]
-    [InlineData("dog", GraphKinds.Conversation)]
-    public void EachNodeSaysWhatItIs(string node, string kind)
+    [InlineData("alex", GraphKinds.You, "name")]
+    [InlineData("user", GraphKinds.Noun, "noun")]       // the plain word, which once wore the person's icon
+    [InlineData("eve", GraphKinds.Eve, "name")]         // eve, though no lexicon knows her and she reads as a name
+    [InlineData("texas", GraphKinds.Location, "location")]
+    [InlineData("rex", GraphKinds.Name, "name")]
+    [InlineData("dog", GraphKinds.Noun, "noun")]
+    public void EachNodeSaysWhatItIs(string node, string kind, string badge)
     {
-        var read = GraphKinds.Read(KustoTable.Read(KustoResponse(["Id", "Kind"], [["texas", GraphKinds.Place], ["rex", GraphKinds.Name], ["eve", GraphKinds.Name]])));
+        var read = GraphKinds.WithPerson(GraphKinds.Read(KustoTable.Read(KustoResponse(["Id", "Kind"],
+            [["texas", GraphKinds.Location], ["rex", GraphKinds.Name], ["eve", GraphKinds.Name], ["alex", GraphKinds.Name], ["user", GraphKinds.Noun]]))), "Alex Rivera");
 
         using var drawn = JsonDocument.Parse(GraphSnapshotJson.Serialize(GraphSnapshot.FromRead([Node(node)], [], false, DateTimeOffset.UnixEpoch) with { Kinds = read }));
         using var unread = JsonDocument.Parse(GraphSnapshotJson.Serialize(GraphSnapshot.FromRead([Node(node)], [], false, DateTimeOffset.UnixEpoch)));
 
         Assert.Equal(kind, drawn.RootElement.GetProperty("nodes")[0].GetProperty("kind").GetString());
-        Assert.Equal(kind, Assert.Single(drawn.RootElement.GetProperty("kinds").EnumerateArray()).GetProperty("name").GetString());
+        var shown = Assert.Single(drawn.RootElement.GetProperty("kinds").EnumerateArray());
+        Assert.Equal((kind, badge), (shown.GetProperty("name").GetString(), shown.GetProperty("badge").GetString()));
         Assert.Empty(unread.RootElement.GetProperty("kinds").EnumerateArray());
+    }
+
+    // The person's node is the one of their own name, whole before its first word, and nobody's when nothing they said made one.
+    [Theory]
+    [InlineData("Alex Rivera", "alex", "alex", "the first name")]
+    [InlineData("Alex Rivera", "alex,alex rivera", "alex rivera", "the whole name, over the first")]
+    [InlineData("Alex Rivera", "rivera,user", "", "a family name and the word user, neither of them the person")]
+    [InlineData("", "alex", "", "a person whose name is not known")]
+    public void ThePersonIsTheNodeOfTheirOwnName(string personName, string nodes, string expected, string equivalenceClass)
+    {
+        var read = GraphKinds.WithPerson(nodes.Split(',').ToDictionary(node => node, _ => GraphKinds.Name), personName)!;
+
+        Assert.True(expected == string.Join(",", read.Where(pair => pair.Value == GraphKinds.You).Select(pair => pair.Key)), equivalenceClass);
     }
 
     // Button 14 and buttons 5 stood apart on the graph: a plural goes under its singular where both were said, and only as a word, never a name.
@@ -562,10 +589,10 @@ public sealed class GraphViewTests
     [InlineData("princes", "princess", false)]  // a double s is no plural
     [InlineData("rex", "rexs", false)]          // a name is never cut
     [InlineData("texa", "texas", false)]        // nor a place
-    [InlineData("user", "users", false)]        // the person's own node is not a word for users
+    [InlineData("alex", "alexs", false)]        // the person's own node takes no plural
     public void AWordAndItsPluralAreOneNode(string singular, string plural, bool joined)
     {
-        var kinds = new Dictionary<string, string> { [singular] = GraphKinds.Conversation, [plural] = plural switch { "rexs" => GraphKinds.Name, "texas" => GraphKinds.Place, _ => GraphKinds.Conversation } };
+        var kinds = new Dictionary<string, string> { [singular] = singular == "alex" ? GraphKinds.You : GraphKinds.Noun, [plural] = plural switch { "rexs" => GraphKinds.Name, "texas" => GraphKinds.Location, _ => GraphKinds.Noun } };
 
         Assert.Equal(joined ? new Dictionary<string, string> { [plural] = singular } : [], PluralForms.Joined(kinds));
     }
@@ -586,7 +613,7 @@ public sealed class GraphViewTests
         }
         var tools = new maas.Functions.OperationalTools(
             (query, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(query.Contains("Places", StringComparison.Ordinal)
-                ? KustoResponse(["Id", "Kind"], ["button", GraphKinds.Conversation], ["buttons", GraphKinds.Conversation]) : KustoResponse([], []))),
+                ? KustoResponse(["Id", "Kind"], ["button", GraphKinds.Noun], ["buttons", GraphKinds.Noun]) : KustoResponse([], []))),
             Text, readPortraits: (_, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string> { ["buttons"] = "picture" }));
 
         var drawing = await tools.GetGraphDrawingAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "u1", ["search"] = "buttons" }, default);
@@ -600,9 +627,9 @@ public sealed class GraphViewTests
         Assert.Contains(asked, query => query.Contains("| where NodeId in (\"button\", \"buttons\")", StringComparison.Ordinal));
     }
 
-    private enum BrowserRender { MissingEndpoint, HideEve, Error }
+    private enum BrowserRender { MissingEndpoint, HideEve, Error, HideNames }
 
-    // One headless browser renders all three, because starting it is most of each render's time; the first test to ask starts it.
+    // One headless browser renders them all, because starting it is most of each render's time; the first test to ask starts it.
     private static readonly Lazy<Task<JsonElement[]>> BrowserRenders = new(RenderAllInBrowserAsync);
 
     private static async Task<JsonElement> RenderedInBrowserAsync(BrowserRender render)
@@ -619,8 +646,12 @@ public sealed class GraphViewTests
             [Node("dog") with { Authorship = new GraphRowAuthorship("User") }], [], false, DateTimeOffset.UnixEpoch)
             with { NodeOnlyMode = true, TrailMode = true };
 
+        var dogAndRex = GraphSnapshot.FromRead(
+            [Node("dog"), Node("rex")], [Edge("edge", "dog", "rex", "called")], false, DateTimeOffset.UnixEpoch)
+            with { NodeOnlyMode = true, TrailMode = true, Kinds = new Dictionary<string, string> { ["rex"] = GraphKinds.Name } };
+
         // In BrowserRender's order, since each test reads its result by that position.
-        (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error")];
+        (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error"), (dogAndRex, "hide-names")];
 
         var payloadPaths = new List<string>();
         var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };

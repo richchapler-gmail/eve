@@ -14,12 +14,23 @@
     var snapshot = { nodes: [], links: [] };
     var authorLegend = [];
 
-    // Each kind of node the snapshot holds, by name: its words, and its icon as one material every node of that kind shares.
+    // Each kind of node the snapshot holds, by name: its words, its badge's word, and its icon as one material every node of that kind shares.
     var kinds = Object.create(null);
     var portraits = Object.create(null);
 
     // The authors unchecked in the side bar's legend; the host sends them with every filter.
     var hiddenAuthors = Object.create(null);
+
+    // The kinds switched off beside the graph.
+    var hiddenKinds = Object.create(null);
+
+    // Where the last layout left each node, and whether it has all but come to rest, so a kind switched off and on moves nothing.
+    var places = Object.create(null);
+    var settled = false;
+    var ticks = 0;
+    var TICKS_TO_REST = 150;
+
+    var hoveredNodeId = null;
     var authorStrength = Object.create(null);
     var matchHighlight = null;
     var selectedNodeTypes = null;
@@ -40,15 +51,21 @@
 
     var graph;
 
+    // DOT SIZE A dot's radius is this at one turn, and grows with its turns to a few times that and no further.
+    var NODE_UNIT = 3;
+    var MOST_TIMES_SMALLEST = 3;
+    var DOT_MAX_PX = 72;            // apparent width a dot stops growing at, so zooming in close never fills the frame with one
+
     // WebGL can be unavailable even when the WebView2 runtime is present: some virtual machines and remote desktop sessions have no usable GPU context, and three.js throws rather than degrading.
     try {
         graph = ForceGraph3D()(document.getElementById("graph"))
             .backgroundColor(surface.background)
             .showNavInfo(false)
-            .nodeRelSize(4)
+            .nodeRelSize(NODE_UNIT)
             .nodeVal(function (node) { return sizeForNode(node); })
             .nodeColor(function (node) { return colorForNode(node); })
             .nodeOpacity(1)
+            .nodeResolution(16)
             .linkColor(function (link) { return withStrength(colorForAuthor(link.author), strengthFor(link)); })
             .linkOpacity(1)
             .linkWidth(function (link) {
@@ -169,6 +186,37 @@
         return sprite;
     }
 
+    // The word for what a node is, as a pill inside a pill is drawn everywhere else: light, black words, the thinnest black line around it.
+    var BADGE_SHARE = 0.72;         // of its label's height
+    var BADGE_MIN_PX = 14;          // apparent height below which its word is not readable, so it is not drawn
+
+    function badgeMaterial(word) {
+        var canvas = document.createElement("canvas");
+        var ctx = canvas.getContext("2d");
+        var font = "400 64px 'Segoe UI', system-ui, sans-serif";
+        ctx.font = font;
+        canvas.width = Math.ceil(ctx.measureText(word).width) + 48;
+        canvas.height = 96;
+        ctx = canvas.getContext("2d");
+        ctx.beginPath();
+        ctx.roundRect(3, 3, canvas.width - 6, canvas.height - 6, 24);
+        ctx.fillStyle = "#F6F8FA";
+        ctx.fill();
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "#000000";
+        ctx.stroke();
+        ctx.font = font;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#000000";
+        ctx.fillText(word, canvas.width / 2, canvas.height / 2 + 2);
+        var texture = new THREE.CanvasTexture(canvas);
+        texture.colorSpace = THREE.SRGBColorSpace;
+        var material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false, depthWrite: false });
+        material.userData.aspect = canvas.width / canvas.height;
+        return material;
+    }
+
     function makeLabel(node) {
         var sprite = makeTextSprite(withCount(truncate(node.label || node.id, LABEL_MAX_CHARS), node.count), {
             weight: "600",
@@ -177,8 +225,11 @@
             baseWorldHeight: LABEL_BASE_WORLD_HEIGHT,
             minPx: LABEL_MIN_PX,
             maxPx: LABEL_MAX_PX,
-            maxDistance: LABEL_MAX_DISTANCE
+            maxDistance: LABEL_MAX_DISTANCE,
+            declutter: true
         });
+        sprite.userData.node = node;
+        if (isMatched(node)) sprite.renderOrder = 12;
 
         // Above the dot however large it is, so the name never covers the icon.
         sprite.position.set(0, dotRadius(node) + 3, 0);
@@ -204,7 +255,7 @@
             var material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, visible: false });
             image.onload = function () { texture.image = image; texture.needsUpdate = true; material.visible = true; };
             image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(kind.svg);
-            read[kind.name] = { words: kind.words, material: material };
+            read[kind.name] = { words: kind.words, material: material, badge: kind.badge ? badgeMaterial(kind.badge) : null };
         });
         return read;
     }
@@ -242,7 +293,7 @@
     }
 
     function dotRadius(node) {
-        return Math.cbrt(Math.max(sizeForNode(node), 1)) * 4;
+        return Math.cbrt(Math.max(sizeForNode(node), 1)) * NODE_UNIT;
     }
 
     function makeNodeFace(node) {
@@ -250,6 +301,12 @@
         var kind = kinds[node.kind];
         var portrait = portraits[node.id];
         if (!kind && !portrait) return label;
+
+        if (kind && kind.badge) {
+            label.userData.badge = new THREE.Sprite(kind.badge);
+            label.userData.badge.renderOrder = label.renderOrder;
+            label.userData.badge.visible = false;
+        }
 
         var icon = new THREE.Sprite(portrait || kind.material);
         icon.renderOrder = 5;
@@ -260,22 +317,29 @@
         if (portrait) label.position.y = icon.userData.width / 2 + 3;
 
         var face = new THREE.Group();
+        // force-graph draws its links as a group ordered 10, over whatever comes before it.
+        face.renderOrder = 11;
         face.add(icon);
         face.add(label);
+        if (label.userData.badge) {
+            label.userData.badge.position.copy(label.position);
+            face.add(label.userData.badge);
+        }
         return face;
     }
 
     // Set on the dot's near side each frame, since a sprite at its centre is inside it.
-    function placeIcon(icon, camera, dot, perWorldUnitAtOne) {
+    function placeIcon(icon, camera, dot, perWorldUnitAtOne, held) {
         icon.parent.getWorldPosition(dot);
         var x = camera.position.x - dot.x, y = camera.position.y - dot.y, z = camera.position.z - dot.z;
         var distance = Math.sqrt(x * x + y * y + z * z);
         var radius = icon.userData.radius;
+        var shrink = held[icon.parent.uuid] || 1;
         // A sprite faces the camera's plane and not the camera, so a dot to the side needs it further out or the dot cuts through it.
         var axes = camera.matrixWorld.elements;
         var straightness = (x * axes[8] + y * axes[9] + z * axes[10]) / distance;
-        icon.visible = distance > radius && distance < ICON_MAX_DISTANCE && straightness > 0.3
-            && icon.userData.width * perWorldUnitAtOne / distance >= ICON_MIN_PX;
+        icon.visible = distance > radius * shrink && distance < ICON_MAX_DISTANCE && straightness > 0.3
+            && icon.userData.width * shrink * perWorldUnitAtOne / distance >= ICON_MIN_PX;
         var out = radius * 1.03 / straightness / distance;
         if (icon.visible) icon.position.set(x * out, y * out, z * out);
     }
@@ -295,8 +359,6 @@
             maxPx: EDGE_LABEL_MAX_PX,
             maxDistance: EDGE_LABEL_MAX_DISTANCE,
 
-            // Only edge labels are decluttered. Node labels are sparse, and they are what the eye
-            // navigates by: hiding one to make room for another would cost more than the collision.
             declutter: true
         });
 
@@ -328,6 +390,24 @@
         sprite.scale.set(worldHeight * sprite.userData.aspect, worldHeight, 1);
     }
 
+    // Holds each dot, with what is drawn on it, to its largest apparent width; the shrink made of it, by what carries its icon and label. Where each
+    // stands on the screen goes in dots.
+    function holdDots(camera, perWorldUnitAtOne, position, dots) {
+        var held = Object.create(null);
+        graph.graphData().nodes.forEach(function (node) {
+            var drawn = node.__threeObj;
+            if (!drawn) return;
+            drawn.getWorldPosition(position);
+            var across = dotRadius(node) * 2 * (portraits[node.id] ? PORTRAIT_SHARE : 1) * perWorldUnitAtOne / Math.max(camera.position.distanceTo(position), 0.001);
+            var shrink = Math.min(1, DOT_MAX_PX / across);
+            if (drawn.scale.x !== shrink) drawn.scale.setScalar(shrink);
+            drawn.children.forEach(function (child) { held[child.uuid] = shrink; });
+            position.project(camera);
+            dots.push({ x: position.x, y: position.y, behind: position.z > 1, px: across * shrink });
+        });
+        return held;
+    }
+
     // Clamps apparent size rather than world size.
     function tickLabels() {
         var camera = graph.camera();
@@ -342,10 +422,12 @@
         var tanHalfFov = Math.tan((camera.fov * Math.PI / 180) / 2);
         var worldPosition = new THREE.Vector3();
         var candidates = [];
+        var dots = [];
+        var held = holdDots(camera, viewportHeight / (2 * tanHalfFov), worldPosition, dots);
 
         graph.scene().traverse(function (object) {
             if (object.userData && object.userData.isEveIcon) {
-                placeIcon(object, camera, worldPosition, viewportHeight / (2 * tanHalfFov));
+                placeIcon(object, camera, worldPosition, viewportHeight / (2 * tanHalfFov), held);
                 return;
             }
 
@@ -360,7 +442,11 @@
             object.getWorldPosition(worldPosition);
             var distance = camera.position.distanceTo(worldPosition);
 
-            if (distance > object.userData.maxDistance) {
+            var node = object.userData.node;
+            var hovered = !!node && node.id === hoveredNodeId;
+            if (object.userData.badge) object.userData.badge.visible = false;
+
+            if (distance > object.userData.maxDistance && !hovered) {
                 object.visible = false;
                 return;
             }
@@ -371,33 +457,49 @@
             var naturalPx = object.userData.baseWorldHeight * perWorldUnitPx;
             var targetPx = Math.min(object.userData.maxPx, Math.max(object.userData.minPx, naturalPx));
 
-            applyLabelScale(object, targetPx / perWorldUnitPx);
+            // The label is held to its own apparent size, so it takes back what holding its dot took from it.
+            var shrink = node ? held[object.uuid] || held[object.parent.uuid] || 1 : 1;
+            applyLabelScale(object, targetPx / perWorldUnitPx / shrink);
 
             // Sized first, culled second.
             if (object.userData.declutter) {
                 candidates.push({
                     sprite: object,
                     distance: distance,
+                    rank: hovered ? Infinity : node ? (isMatched(node) ? 1e9 : 0) + (node.count || 1) : 0,
+                    hovered: hovered,
+                    worldPerPx: 1 / perWorldUnitPx / shrink,
                     px: targetPx,
                     position: worldPosition.clone()
                 });
             }
         });
 
-        declutterLabels(candidates, camera, viewportWidth, viewportHeight);
+        declutterLabels(candidates, camera, viewportWidth, viewportHeight, dots);
     }
 
-    // NEAREST WINS, AND THE REST GET OUT OF THE WAY.
-    function declutterLabels(candidates, camera, viewportWidth, viewportHeight) {
+    // A NAME IS DRAWN ONLY WHERE IT HAS ROOM: the node under the pointer, then what a search named, then the most said, then the edges, nearest first.
+    // The rest come with a hover or nearer in.
+    function declutterLabels(candidates, camera, viewportWidth, viewportHeight, dots) {
         if (candidates.length === 0) return;
 
-        candidates.sort(function (a, b) { return a.distance - b.distance; });
+        candidates.sort(function (a, b) { return a.rank === b.rank ? a.distance - b.distance : b.rank - a.rank; });
 
         var kept = [];
         var ndc = new THREE.Vector3();
 
         for (var i = 0; i < candidates.length; i++) {
             var candidate = candidates[i];
+
+            // The names are placed, so the edges' words keep off the icons as well as off the names.
+            if (dots && candidate.rank === 0) {
+                dots.forEach(function (dot) {
+                    if (dot.behind || dot.px < ICON_MIN_PX) return;
+                    var x = (dot.x * 0.5 + 0.5) * viewportWidth, y = (-dot.y * 0.5 + 0.5) * viewportHeight, half = dot.px * 0.4;
+                    kept.push({ left: x - half, right: x + half, top: y - half, bottom: y + half });
+                });
+                dots = null;
+            }
             ndc.copy(candidate.position).project(camera);
 
             // Behind the camera. project() still returns a point for these and it lands somewhere
@@ -419,21 +521,41 @@
                 bottom: centerY + halfHeight
             };
 
-            var blocked = false;
+            if (rect.right < 0 || rect.left > viewportWidth || rect.bottom < 0 || rect.top > viewportHeight) continue;
 
-            for (var j = 0; j < kept.length; j++) {
-                if (rect.left < kept[j].right && rect.right > kept[j].left &&
-                    rect.top < kept[j].bottom && rect.bottom > kept[j].top) {
-                    blocked = true;
-                    break;
-                }
-            }
-
-            if (blocked)
+            if (!candidate.hovered && isBlocked(rect, kept)) {
                 candidate.sprite.visible = false;
-            else
-                kept.push(rect);
+                continue;
+            }
+            kept.push(rect);
+            placeBadge(candidate, rect, kept);
         }
+    }
+
+    function isBlocked(rect, kept) {
+        return kept.some(function (other) {
+            return rect.left < other.right && rect.right > other.left && rect.top < other.bottom && rect.bottom > other.top;
+        });
+    }
+
+    // Beside its label, where its word can be read and has room, and always on the node under the pointer.
+    function placeBadge(candidate, rect, kept) {
+        var badge = candidate.sprite.userData.badge;
+        if (!badge) return;
+        var px = candidate.px * BADGE_SHARE;
+        if (px < BADGE_MIN_PX && !candidate.hovered) return;
+        px = Math.max(px, BADGE_MIN_PX);
+
+        var width = px * badge.material.userData.aspect;
+        var middle = (rect.top + rect.bottom) / 2;
+        var beside = { left: rect.right, right: rect.right + width, top: middle - px / 2, bottom: middle + px / 2 };
+        if (!candidate.hovered && isBlocked({ left: beside.left + 1, right: beside.right, top: beside.top, bottom: beside.bottom }, kept)) return;
+
+        kept.push(beside);
+        badge.scale.set(width * candidate.worldPerPx, px * candidate.worldPerPx, 1);
+        // Held to the label's own point and moved along the screen from it, so it stays beside the label from every angle.
+        badge.center.set(-((rect.right - rect.left) / 2) / width, 0.5);
+        badge.visible = true;
     }
 
     // Driven from the render loop rather than the physics loop: onEngineTick stops firing once the
@@ -472,6 +594,8 @@
 
     graph
         .onEngineTick(function () {
+            ticks += 1;
+            settled = settled || ticks >= TICKS_TO_REST;
             if (!settleFitActive) return;
             var now = performance.now();
             if (now - lastSettleFitAt < SETTLE_FIT_INTERVAL_MS) return;
@@ -479,6 +603,7 @@
             fitToView(SETTLE_FIT_INTERVAL_MS);
         })
         .onEngineStop(function () {
+            settled = true;
             if (!settleFitActive) return;
             settleFitActive = false;
             fitToView(FIT_ANIMATION_MS);
@@ -632,11 +757,57 @@
         return hiddenAuthors[key] === true;
     }
 
-    function apply() {
+    // A search that leaves few nodes is laid out flat with room between every two, what it named in the middle, so the lines can be followed.
+    var FEW_NODES = 80;
+    var ROOM_BETWEEN = 26;
+    var laidOutFew = false;
+
+    // Pushes apart every two nodes nearer than their own widths and the room for a name between them; only for few nodes, since it compares them all.
+    function roomForce() {
+        var nodes = [];
+        function force(alpha) {
+            if (!laidOutFew) return;
+            // Drawn toward the middle too, or what no line joins drifts off and everything is framed small.
+            nodes.forEach(function (node) { node.vx -= node.x * 0.12 * alpha; node.vy -= node.y * 0.12 * alpha; });
+            for (var i = 0; i < nodes.length; i++)
+                for (var j = i + 1; j < nodes.length; j++) {
+                    var a = nodes[i], b = nodes[j];
+                    var x = b.x - a.x || 0.01, y = b.y - a.y || 0.01, apart = Math.sqrt(x * x + y * y);
+                    var least = dotRadius(a) + dotRadius(b) + ROOM_BETWEEN;
+                    if (apart >= least) continue;
+                    var push = (least - apart) / apart / 2;
+                    a.x -= x * push; a.y -= y * push;
+                    b.x += x * push; b.y += y * push;
+                }
+        }
+        force.initialize = function (given) { nodes = given; };
+        return force;
+    }
+    graph.d3Force("room", roomForce());
+    graph.d3Force("link").distance(function (link) {
+        return laidOutFew ? dotRadius(link.source) + dotRadius(link.target) + ROOM_BETWEEN * 1.5 : 30;
+    });
+
+    // The node as force-graph is given it: where it was when only what is shown changed, held there once the layout had come to rest.
+    function placed(node, stay, middle) {
+        var drawn = Object.assign({}, node);
+        var place = stay ? places[node.id] : null;
+        if (place) Object.assign(drawn, settled ? { fx: place.x, fy: place.y, fz: place.z } : {}, place);
+        if (laidOutFew) { drawn.z = 0; drawn.fz = 0; }
+        if (node.id === middle) drawn.x = drawn.y = drawn.fx = drawn.fy = 0;
+        return drawn;
+    }
+
+    function apply(stay) {
+        if (stay) graph.graphData().nodes.forEach(function (node) {
+            if (isFinite(node.x) && isFinite(node.y) && isFinite(node.z)) places[node.id] = { x: node.x, y: node.y, z: node.z };
+        });
+
         var nodes = snapshot.nodes.filter(function (node) {
             // Membership first.
             if (selectedNodeIds !== null && selectedNodeIds[node.id] !== true) return false;
             if (authorHidden(node.author)) return false;
+            if (hiddenKinds[node.kind] === true) return false;
 
             return nodeOnlyMode || selectedNodeTypes === null || selectedNodeTypes.indexOf(lower(node.type)) !== -1;
         });
@@ -657,11 +828,36 @@
         drawnLinkIds = Object.create(null);
         links.forEach(function (link) { drawnLinkIds[link.id] = true; });
 
+        if (!stay) {
+            laidOutFew = selectedNodeIds !== null && nodes.length <= FEW_NODES;
+            var charge = graph.d3Force("charge");
+            if (charge) charge.strength(laidOutFew ? -60 : -30);
+            if (laidOutFew) faceTheLayout();
+        }
+        // The most said of what a search named.
+        var middle = laidOutFew ? (nodes.filter(isMatched).sort(function (a, b) { return (b.count || 0) - (a.count || 0); })[0] || {}).id : undefined;
+
         // Cloned, because graphData mutates what it is given. See the note on `snapshot`.
         graph.graphData({
-            nodes: nodes.map(function (node) { return Object.assign({}, node); }),
+            nodes: nodes.map(function (node) { return placed(node, stay, middle); }),
             links: links.map(function (link) { return Object.assign({}, link); })
         });
+        settled = settled && stay === true;
+        if (!settled) ticks = 0;
+    }
+
+    // Looked at straight on, since a flat layout seen from its side is a line.
+    function faceTheLayout() {
+        var camera = graph.camera();
+        camera.up.set(0, 1, 0);
+        graph.cameraPosition({ x: 0, y: 0, z: Math.max(200, camera.position.length()) }, { x: 0, y: 0, z: 0 }, 0);
+    }
+
+    function hideKinds(names) {
+        var before = Object.keys(hiddenKinds).sort().join();
+        hiddenKinds = Object.create(null);
+        (Array.isArray(names) ? names : []).forEach(function (name) { hiddenKinds[name] = true; });
+        return Object.keys(hiddenKinds).sort().join() !== before;
     }
 
     // Hover is smaller than the click rail and writes model-authored strings as textContent.
@@ -680,6 +876,7 @@
     });
 
     function showHoverCard(node) {
+        hoveredNodeId = node ? node.id : null;
         if (!node) {
             hoverCard.style.display = "none";
             return;
@@ -781,6 +978,7 @@
                 selectedNodeIds = null;
                 selectedMatchIds = null;
                 selectedNodeId = null;
+                places = Object.create(null);
                 apply();
                 post({ kind: "rendered", nodes: snapshot.nodes.length, lines: snapshot.links.length });
 
@@ -809,6 +1007,8 @@
                     selectedMatchIds = null;
                 }
 
+                hideKinds(message.hiddenKinds);
+
                 hiddenAuthors = Object.create(null);
                 if (Array.isArray(message.hiddenAuthors))
                     message.hiddenAuthors.forEach(function (author) { hiddenAuthors[lower(author)] = true; });
@@ -819,7 +1019,11 @@
 
                 // Size and colour are accessors force-graph memoises per node, so changing which nodes are matched is not visible until they are re-evaluated.
                 apply();
+                return;
             }
+
+            // A kind switched on or off changes what is drawn and nothing about where.
+            if (message.kind === "kinds" && hideKinds(message.hidden)) apply(true);
         });
 
         post({ kind: "ready" });
@@ -878,7 +1082,7 @@
 
     // force-graph uses nodeVal for sphere volume; the host supplies Turns as the base value.
     function sizeForNode(node) {
-        var value = nodeOnlyMode ? (node.value || 1) : 1;
+        var value = nodeOnlyMode ? Math.min(node.value || 1, MOST_TIMES_SMALLEST * MOST_TIMES_SMALLEST * MOST_TIMES_SMALLEST) : 1;
         if (!isMatched(node) || !matchHighlight) return value;
 
         var multiple = typeof matchHighlight.radiusMultiple === "number" ? matchHighlight.radiusMultiple : 1;

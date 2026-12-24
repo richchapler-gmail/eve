@@ -216,6 +216,7 @@ window.addEventListener("message", event => {
             .Replace("__HOME__", home, StringComparison.Ordinal)
             .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
+            .Replace("__EVEICON__", maas.Data.EveIcon.Picture, StringComparison.Ordinal)
             .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
             .Replace("__DIAGRAMPAGE__", FramePageJson(DiagramPage), StringComparison.Ordinal)
@@ -239,7 +240,7 @@ window.addEventListener("message", event => {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>eve</title>
-<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<link rel="icon" type="image/png" href="__EVEICON__">
 <style data-file="style">
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
@@ -328,8 +329,13 @@ window.addEventListener("message", event => {
   .slider-box { display: inline-flex; align-items: center; gap: var(--gap-medium); background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
   .slider-box input[type=range] { margin: 0; padding: 0; height: 14px; background: none; border: 0; accent-color: var(--button); cursor: pointer; }
   .slider-value { min-width: 2.6em; white-space: nowrap; } label.slider.wide, label.slider.wide .slider-box { display: flex; flex: 1; } label.slider.wide input[type=range] { flex: 1; min-width: 0; }
+  /* The Checkbox Primitive, drawn by checkboxPrimitive alone: one box, one gap and one label size wherever something is checked. */
+  label.checkbox { display: inline-flex; align-items: center; gap: var(--gap-small); font-size: var(--font-body); cursor: pointer; }
+  label.checkbox input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--button); cursor: pointer; }
   /* The search box of the Filter Primitive, on a bar and in a heading's popover alike: a cross at its right clears it once it holds something. */
   .search-field { position: relative; display: inline-flex; align-items: center; } .search-field input.filter-control { padding-right: 22px; }
+  /* Search takes the room the Queue's bar has left. */
+  label.filter:has(#queueSearch) { flex: 1 1 260px; } label.filter:has(#queueSearch) .search-field { flex: 1; } #queueSearch { width: 100%; box-sizing: border-box; }
   .search-field .search-clear { position: absolute; right: 2px; background: none; border: 0; color: var(--control-ink); padding: 0 var(--gap-small); font-size: var(--font-body); line-height: 1; } .search-field input:placeholder-shown + .search-clear { display: none; }
   /* A toolbar wraps onto a second line rather than run past its box: the Queue page's filters ran off a window 1343 pixels wide. */
   .toolbar { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
@@ -387,7 +393,6 @@ window.addEventListener("message", event => {
   .toolbar .at-right { margin-left: auto; width: 320px; }
   .table-footer { display: flex; align-items: center; gap: var(--gap-small); justify-content: flex-end; font-size: var(--font-body); color: var(--panel-quiet); }
   .table-footer .status { margin-right: auto; }
-  .table-footer .switch { display: inline-flex; align-items: center; gap: var(--gap-small); font-size: var(--font-label); }
   .summary-line { display: flex; align-items: center; gap: var(--gap-medium); font-size: var(--font-body); color: var(--panel-ink); }
   .summary-line span { flex: 1; }
   .test-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
@@ -407,7 +412,7 @@ window.addEventListener("message", event => {
      is a variant class beside it, tpill, location-pill, exclusion-pill, subject-head, badge or kindbox, setting colour and behaviour only. A pill
      inside a pill is the same class nested, a size smaller. Width is its one parameter: pill-fit as wide as its words, or pill-full filling its row. */
   .pill { display: inline-flex; align-items: center; gap: var(--gap-small); box-sizing: border-box; max-width: 100%; padding: 3px var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); background: var(--tint); color: var(--panel-ink); font-size: var(--font-pill); font-weight: 400; line-height: 1.3; }
-  .pill .pill { flex: none; gap: var(--gap-small); padding: 0 var(--gap-small); border: var(--sub-pill-line); background: var(--sub-pill); color: var(--metal-ink); font-size: var(--font-pill-inside-pill); line-height: 1.45; cursor: inherit; }
+  .pill .pill, .pill.sub-pill { flex: none; gap: var(--gap-small); padding: 0 var(--gap-small); border: var(--sub-pill-line); background: var(--sub-pill); color: var(--metal-ink); font-size: var(--font-pill-inside-pill); line-height: 1.45; cursor: inherit; }
   .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
   /* The Queue Pill: its subject's icon at the left of two lines, the title, two lines at most, and one quiet line, never two, whole on hover. */
   .queue-pill { gap: var(--gap-medium); text-align: left; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
@@ -507,11 +512,13 @@ window.addEventListener("message", event => {
   .graph-search-line { font-size: var(--font-label); }
   .graph-search button { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); }
   .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
-  .graph-frequent { display: flex; flex-direction: column; flex: 1; min-height: 160px; }
-  .graph-frequent .panel-title { color: rgba(255, 255, 255, .6); }
-  .graph-kinds { display: flex; flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); font-size: var(--font-label); }
-  .graph-kinds span { display: inline-flex; align-items: center; gap: var(--gap-small); }
-  .graph-kinds img { width: 1.6em; height: 1.6em; }
+  .graph-side-content .panel-title { color: rgba(255, 255, 255, .6); }
+  /* Ten bars to start and the rest by scrolling, so the kinds above it have room for their counts. */
+  .graph-frequent { flex: none; margin-top: var(--gap-medium); } .graph-frequent .bars { max-height: calc(180px * var(--magnification)); overflow-y: auto; }
+  .graph-kinds { flex: none; display: flex; flex-direction: column; gap: var(--gap-small); }
+  .graph-kinds label.checkbox { font-size: var(--font-label); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .graph-kinds label.checkbox + label.checkbox { margin-left: var(--gap-large); } .graph-kinds label.off { opacity: .5; }
+  .graph-kinds .count { margin-left: auto; font-variant-numeric: tabular-nums; } .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
   .graph-selection .row-label { font-size: var(--font-label); color: rgba(255, 255, 255, .6); }
@@ -523,8 +530,7 @@ window.addEventListener("message", event => {
   .hf-pop { position: fixed; z-index: 70; background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); box-shadow: 0 4px 14px rgba(0, 0, 0, .15); }
   .hf-pop input.filter-control, .hf-pop select.filter-control { width: 260px; max-width: none; }
   .hf-pop .hf-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
-  .hf-pop .hf-list label { display: flex; gap: var(--gap-small); align-items: center; } .hf-pop .hf-list input { width: auto; }
-  .node-menu .hf-option { font-size: var(--font-control); padding: 3px var(--gap-medium); cursor: pointer; border-radius: var(--corner-radius); } .node-menu .hf-option:hover { background: var(--chosen); }
+  .press-menu .hf-option { font-size: var(--font-control); padding: 3px var(--gap-medium); cursor: pointer; border-radius: var(--corner-radius); } .press-menu .hf-option:hover { background: var(--chosen); }
   .data-table .dim { color: var(--panel-quiet); }
   .data-table .link-cell { color: var(--button); cursor: pointer; }
   .data-table .mono { font-family: Consolas, monospace; }
@@ -570,7 +576,7 @@ window.addEventListener("message", event => {
   .words-pager span { flex: 1; text-align: center; }
   .words-pane { overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-large); font-size: var(--font-body); }
   .words-pane .pane-title { font-weight: 400; margin-bottom: var(--gap-small); }
-  .words-pane label { display: flex; gap: var(--gap-small); align-items: center; margin: 2px 0; }
+  .words-pane label.checkbox { display: flex; margin: 2px 0; }
   .data-table .word-cell { font-weight: 400; color: var(--link); }
   .data-table .unused { opacity: .6; }
   .quiet-line { color: var(--panel-quiet); }
@@ -607,7 +613,7 @@ window.addEventListener("message", event => {
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
      three columns, a contested one edged white; Question Sets' table beside its mix and the chosen set's questions. */
   .toolbar .bar-rule { width: 1px; align-self: stretch; background: var(--control-line); margin: 0 var(--gap-small); }
-  .toolbar .check { display: inline-flex; gap: var(--gap-small); align-items: center; font-size: var(--font-body); } .toolbar .check.at-right { margin-left: auto; }
+  .toolbar .checkbox.at-right { margin-left: auto; width: auto; }
   .bench-group { background: #1f4466; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium) var(--gap-medium); margin-bottom: var(--gap-small); color: #fff; }
   .bench-group > .head { display: flex; gap: var(--gap-medium); align-items: baseline; cursor: pointer; font-size: var(--font-panel-heading); font-weight: 400; }
   .bench-group > .head .reference { font-size: var(--font-body); font-weight: 400; color: #d6e2ee; }
@@ -884,7 +890,7 @@ __BORROWED__
       <div class="toolbar">
         <button id="queueAdd" class="std small"><span class="mdl">&#xE710;</span>Add</button>
         <button id="queueRefresh" class="std small" title="Read the queue again"><span class="mdl">&#xE72C;</span>Refresh</button>
-        <span data-filter="queueSearch"></span><span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span><span data-slider="queueAsOf"></span>
+        <span data-filter="queueSearch"></span><span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span>
         <span class="status" id="queueStatus"></span>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
@@ -965,7 +971,7 @@ __BORROWED__
       </div>
       <div class="page-part fill" id="benchmarkQuestions" hidden>
         <div class="toolbar"><button id="questionsRefresh" class="std small"><span class="mdl">&#xE72C;</span> Refresh</button><span data-filter="questionsFlavor"></span>
-          <label class="check at-right" title="Show the questions in play"><input type="checkbox" id="questionsUncontested" checked>Uncontested</label><label class="check" title="Show the contested questions"><input type="checkbox" id="questionsContested" checked>Contested</label>
+          <span data-checkbox="questionsUncontested"></span><span data-checkbox="questionsContested"></span>
           <span data-filter="questionsSearch"></span></div>
         <div class="fill scroll"><div class="question-cards" id="questionCards"></div></div>
         <div class="table-footer"><span class="status" id="questionsStatus"></span><button id="questionsPrevious" class="std small">‹ Previous</button><button id="questionsNext" class="std small">Next ›</button></div>
@@ -1001,12 +1007,12 @@ __BORROWED__
       <div class="tier-pills" id="tierPills"></div>
       <div class="page-part fill" id="opTranscripts">
         <div class="toolbar">
-          <button id="turnCopy" class="std small"><span class="glyph">⧉</span>Copy</button>
+          <button id="turnCopy" class="std small"><span class="glyph">⧉</span><span class="says">Copy</span></button>
           <button id="turnRefresh" class="std small"><span class="glyph">↻</span>Refresh</button>
           <span data-filter="turnSearch"></span>
         </div>
         <div class="fill scroll" id="turnView"></div>
-        <div class="table-footer"><span class="status" id="turnStatus"></span><label class="switch"><input type="checkbox" id="turnAuto" checked>Auto Refresh</label><button id="turnNewer" class="std small">‹ Newer</button><button id="turnOlder" class="std small">Older ›</button></div>
+        <div class="table-footer"><span class="status" id="turnStatus"></span><span data-checkbox="turnAuto"></span><button id="turnNewer" class="std small">‹ Newer</button><button id="turnOlder" class="std small">Older ›</button></div>
       </div>
       <div class="page-part fill graph-page" id="opGraph" hidden>
         <div class="graph-stage"><iframe id="graphFrame" title="Graph" sandbox="allow-scripts"></iframe><div class="graph-status" id="graphStatus">Not read yet.</div>
@@ -1015,13 +1021,17 @@ __BORROWED__
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
-            <div class="graph-kinds" id="graphKinds"></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
-            <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="chart" id="graphFrequent"></div></div>
+            <div class="graph-kinds" id="graphKinds"></div>
+            <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="bars"><div class="chart" id="graphFrequent"></div></div></div>
           </div></div>
       </div>
       <div class="page-part fill" id="opChunks" hidden>
+        <div class="toolbar">
+          <button id="chunksCopy" class="std small" disabled title="Copy the memories chosen; Ctrl or Shift chooses several"><span class="glyph">⧉</span><span class="says">Copy</span></button>
+          <button id="chunksRefresh" class="std small"><span class="glyph">↻</span>Refresh</button>
+        </div>
         <div class="chunk-table fill" id="chunksTableFrame"><div class="panel fill" id="chunksTable"></div></div>
         <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="std small">‹ Newer</button><button id="chunksOlder" class="std small">Older ›</button></div>
       </div>
@@ -1114,7 +1124,7 @@ __BORROWED__
       <div class="panel fill" id="deployTable" data-view-only="deploy" hidden></div>
       <div class="table-footer" data-view-only="deploy" hidden><span class="status" id="deployStatus"></span></div>
       <div class="panel fill" id="logsTable" data-view-not="deploy"></div>
-      <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><label class="switch"><input type="checkbox" id="logsAuto" checked>Auto Refresh</label><button id="logsNewer" class="std small">‹ Newer</button><button id="logsOlder" class="std small">Older ›</button></div>
+      <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><span data-checkbox="logsAuto"></span><button id="logsNewer" class="std small">‹ Newer</button><button id="logsOlder" class="std small">Older ›</button></div>
       <div class="log-detail" data-view-not="deploy"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><button class="std small" id="logDetailCopy" disabled title="Copy everything shown here"><span class="mdl">&#xE8C8;</span></button><button class="std small" id="logDetailClose" disabled title="Clear the detail"><span class="mdl">&#xE711;</span></button></div>
         <div class="log-detail-facts" id="logDetailFacts"></div><div class="log-detail-text" id="logDetailText"></div></div>
       <div class="test-box" data-view-only="errors" hidden><div class="test-title">Test: triage_errors</div><div class="test-row"><button id="triageRun" class="std small accent">▶ Run</button></div><div id="triageResult" class="test-result"></div></div>
@@ -1371,7 +1381,7 @@ const barLabels = {
       // A bar a category along the value axis: each wide enough part says its value inside, and the bar's total sits past its end.
       const ends = new Array(chart.data.labels.length).fill(null), sums = new Array(chart.data.labels.length).fill(0);
       ctx.save();
-      ctx.font = `${CHART_FONT.size}px ${CHART_FONT.family}`;
+      ctx.font = `${options.font.size}px ${options.font.family}`;
       chart.data.datasets.forEach((dataset, datasetIndex) => chart.getDatasetMeta(datasetIndex).data.forEach((element, index) => {
         const value = dataset.data[index];
         if (!value) return;
@@ -1420,9 +1430,9 @@ function chartIn(element, config) {
 function stackedBarChart(element, categories, series, format, settings) {
   const horizontal = !!(settings && settings.horizontal);
   // On a dark panel the chart's words take the panel's own ink; a bar pressed hands its category's index to onPick.
-  const ink = (settings && settings.ink) || roleColour("panel-quiet"), onPick = settings && settings.onPick;
-  const valueAxis = { stacked: true, grid: { color: settings && settings.ink ? "rgba(255, 255, 255, .12)" : roleColour("panel-line") }, border: { display: false }, ticks: { font: CHART_FONT, color: ink, callback: value => format(value), maxTicksLimit: 5 } };
-  const categoryAxis = { stacked: true, grid: { display: false }, ticks: { font: CHART_FONT, color: ink, autoSkip: !onPick } };
+  const ink = (settings && settings.ink) || roleColour("panel-quiet"), onPick = settings && settings.onPick, font = (settings && settings.font) || CHART_FONT;
+  const valueAxis = { display: !(settings && settings.valueAxis === false), stacked: true, grid: { color: settings && settings.ink ? "rgba(255, 255, 255, .12)" : roleColour("panel-line") }, border: { display: false }, ticks: { font: font, color: ink, callback: value => format(value), maxTicksLimit: 5 } };
+  const categoryAxis = { stacked: true, grid: { display: false }, ticks: { font: font, color: ink, autoSkip: !onPick } };
   chartIn(element, {
     type: "bar",
     data: {
@@ -1438,9 +1448,9 @@ function stackedBarChart(element, categories, series, format, settings) {
       onHover: onPick ? (event, elements) => { event.native.target.style.cursor = elements.length ? "pointer" : "default"; } : undefined,
       scales: horizontal ? { x: valueAxis, y: categoryAxis } : { x: categoryAxis, y: valueAxis },
       plugins: {
-        legend: { display: !(settings && settings.legend === false), position: "bottom", labels: { font: CHART_FONT, color: ink, boxWidth: 7, boxHeight: 7, padding: 10 } },
+        legend: { display: !(settings && settings.legend === false), position: "bottom", labels: { font: font, color: ink, boxWidth: 7, boxHeight: 7, padding: 10 } },
         tooltip: { callbacks: { label: context => `${context.dataset.label}: ${format(context.raw)}` } },
-        barLabels: { format: format, horizontal: horizontal, ink: settings && settings.ink }
+        barLabels: { format: format, horizontal: horizontal, font: font, ink: settings && settings.ink }
       }
     },
     plugins: [barLabels]
@@ -2249,9 +2259,11 @@ const PORTRAIT_PIXELS = 160;
 
 function choosePortrait(image, photo) {
   const frame = image.parentElement, row = image.closest(".panel").querySelector(".portrait-row");
-  const words = [...new Set(photo.people.concat(photo.pets).flatMap(name => name.toLowerCase().match(/\p{L}{2,}/gu) || []))];
+  // The person is on the graph by their own first name, so You is that word and is not offered twice.
+  const you = String(tokenClaims().name || "").trim().toLowerCase().split(/\s+/)[0];
+  const words = [...new Set(photo.people.concat(photo.pets).flatMap(name => name.toLowerCase().match(/\p{L}{2,}/gu) || []))].filter(word => word !== you);
   row.innerHTML = `<span class="portrait-hint">Press the face</span>${sliderPrimitive({ label: "Circle", least: 8, most: 100, step: 1, value: 35, width: 120, title: "How much of the photo the circle takes" })}
-    <select title="Which node on the graph it is"><option value="user">You</option>${words.map(word => `<option value="${escapeText(word)}">${escapeText(word)}</option>`).join("")}</select>
+    <select title="Which node on the graph it is">${you ? `<option value="${escapeText(you)}">You</option>` : ""}${words.map(word => `<option value="${escapeText(word)}">${escapeText(word)}</option>`).join("")}</select>
     <button class="std small" data-save>Save</button><button class="std small" data-off title="Take the picture off that node">Show its icon</button><button class="std small" data-cancel>Cancel</button>`;
   const circle = document.createElement("div"), size = row.querySelector("input"), hint = row.querySelector(".portrait-hint");
   circle.className = "portrait-circle";
@@ -2516,7 +2528,48 @@ const whatsNewWidget = {
 // every table of rows on the web draws through it.
 const TABLE_THEME = typeof agGrid === "undefined" ? undefined : agGrid.themeQuartz.withParams({ backgroundColor: "var(--surface)", foregroundColor: "var(--panel-ink)", headerBackgroundColor: "var(--tint)", borderColor: "var(--panel-line)", fontFamily: CHART_FONT.family, fontSize: "var(--font-table)", headerFontSize: "var(--font-table)", rowHeight: "calc(32px * var(--spacing))", headerHeight: "calc(34px * var(--spacing))", spacing: "calc(4px * var(--spacing))" });
 
+// A menu where something was pressed, each choice its words and what it does; a press anywhere else closes it.
+function openPressMenu(x, y, choices) {
+  document.querySelectorAll(".press-menu").forEach(menu => menu.remove());
+  const menu = document.createElement("div");
+  menu.className = "hf-pop press-menu";
+  menu.innerHTML = choices.map(([words]) => `<div class="hf-option">${escapeText(words)}</div>`).join("");
+  document.body.appendChild(menu);
+  menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth)) + "px"; menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight)) + "px";
+  const close = () => { menu.remove(); document.removeEventListener("click", close); };
+  setTimeout(() => document.addEventListener("click", close), 0);
+  menu.querySelectorAll(".hf-option").forEach((option, index) => option.onclick = event => { event.stopPropagation(); close(); choices[index][1](); });
+}
+
+// A Copy button says Copied for a moment, or what stopped it, then Copy again.
+async function copyWith(button, text) {
+  const says = button.querySelector(".says");
+  try { await navigator.clipboard.writeText(text); says.textContent = "Copied"; } catch (error) { says.textContent = "Not copied"; }
+  clearTimeout(button.saying);
+  button.saying = setTimeout(() => { says.textContent = "Copy"; }, 1500);
+}
+
+// Any table can offer Copy: copy.text writes one row and copy.button is its button. A press chooses a row, Ctrl or Shift several, and a right press,
+// or a press held on a phone, offers Copy where it was made.
+function copyOptions(copy) {
+  const chosen = table => table.getSelectedNodes().sort((one, other) => one.rowIndex - other.rowIndex).map(node => node.data);
+  const copyChosen = table => copyWith(copy.button, chosen(table).map(copy.text).join("\n\n"));
+  return {
+    rowSelection: { mode: "multiRow", checkboxes: false, headerCheckbox: false, enableClickSelection: true },
+    enableCellTextSelection: true, preventDefaultOnContextMenu: true,
+    onGridReady: ready => { copy.button.onclick = () => copyChosen(ready.api); },
+    onSelectionChanged: change => { copy.button.disabled = !change.api.getSelectedNodes().length; },
+    onCellContextMenu: pressed => {
+      if (!pressed.node.isSelected()) pressed.node.setSelected(true, true);
+      const at = (pressed.event.touches && pressed.event.touches[0]) || pressed.event;
+      openPressMenu(at.clientX, at.clientY, [["Copy", () => copyChosen(pressed.api)]]);
+    }
+  };
+}
+
 function dataTable(element, columns, rows, options) {
+  const { copy, ...given } = options || {};
+  if (copy) copy.button.disabled = true;
   if (element.table) { element.table.setGridOption("rowData", rows); return element.table; }
   element.classList.add("data-table");
   element.table = agGrid.createGrid(element, {
@@ -2528,7 +2581,8 @@ function dataTable(element, columns, rows, options) {
     pagination: true,
     paginationAutoPageSize: true,
     animateRows: false,
-    ...(options || {})
+    ...(copy ? copyOptions(copy) : {}),
+    ...given
   });
   return element.table;
 }
@@ -2600,7 +2654,7 @@ const LEXICONS = ["Treebank", "WordNet", "Wiktionary", "Brown"];
 
 function drawWordsPane() {
   const list = (title, items, chosen) => `<div><div class="pane-title">${title}</div>${items.map(([value, label]) =>
-    `<label><input type="checkbox" data-pane="${title}" value="${escapeText(value)}"${chosen.has(value) ? " checked" : ""}>${escapeText(label)}</label>`).join("")}</div>`;
+    checkboxPrimitive({ label: label, value: value, checked: chosen.has(value), data: { pane: title } })).join("")}</div>`;
   $("wordsPane").innerHTML = list("Type", WORD_TYPES, wordsTypes) + list("Lexicon", LEXICONS.map(name => [name, name]), wordsLexicons);
   $("wordsPane").querySelectorAll("input").forEach(box => box.onchange = () => {
     const chosen = box.dataset.pane === "Type" ? wordsTypes : wordsLexicons;
@@ -2855,7 +2909,7 @@ const PURGE_KINDS = [["graph", "Graph", "the nouns, links and locations taken fr
 let purgeArmed = false;
 
 function drawPurge() {
-  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => `<label class="check"><input type="checkbox" data-purge="${kind}">${name}<span class="dim"> · ${about}</span></label>`).join("<br>");
+  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => checkboxPrimitive({ label: name, data: { purge: kind }, after: `<span class="dim">· ${about}</span>` })).join("<br>");
   $("purgeKinds").querySelectorAll("input").forEach(box => box.onchange = disarmPurge);
   disarmPurge();
 }
@@ -3048,7 +3102,7 @@ function drawBenchmarkSets() {
     const open = !benchmarkOpen.has("closed:" + group);
     return `<div class="bench-group"><div class="head" data-group="${escapeText(group)}"><span>${open ? "▾" : "▸"} ${escapeText(group)}</span><span class="reference">${sets.length} ${sets.length === 1 ? "set" : "sets"}</span></div>`
       + (open ? sets.map(set => `<div class="set-card${set.id === benchmarkSelected ? " selected" : ""}" data-set="${escapeText(set.id)}" title="${escapeText(set.description)}">`
-        + `<input type="checkbox" data-check="${escapeText(set.id)}"${benchmarkChecked.has(set.id) ? " checked" : ""}>`
+        + checkboxPrimitive({ checked: benchmarkChecked.has(set.id), title: `Choose ${set.title}`, data: { check: set.id } })
         + `<div><div><span class="name">${escapeText(set.title)}</span><span class="line">${count(set.loaded)} of ${count(set.published)} questions loaded${set.staged ? `, ${count(set.staged)} staged` : ""}</span></div>`
         + `<div class="facts">${set.revision ? "Revision " + escapeText(set.revision) : "Not imported"}</div></div><span class="badge-hang">${setBadge(set)}</span></div>`).join("") : "")
       + `</div>`;
@@ -3567,7 +3621,7 @@ async function loadTurn(quiet) {
 }
 
 // The graph: the desktop's page in a frame, its messages passed through, the snapshot sent once the page says it is ready.
-let graphReady = false, graphWaiting = null, graphRead = false, graphNodes = [];
+let graphReady = false, graphWaiting = null, graphRead = false;
 
 function graphOverlay(title, detail) {
   $("graphOverlay").hidden = !title;
@@ -3578,7 +3632,7 @@ function graphOverlay(title, detail) {
 function sendGraph(answer) {
   if (!graphReady) { graphWaiting = answer; return; }
   $("graphFrame").contentWindow.postMessage(answer.snapshot, "*");
-  $("graphFrame").contentWindow.postMessage(answer.filter, "*");
+  $("graphFrame").contentWindow.postMessage(Object.assign({ hiddenKinds: [...graphHiddenKinds] }, answer.filter), "*");
 }
 
 window.addEventListener("message", event => {
@@ -3612,29 +3666,90 @@ async function loadGraph() {
     $("graphSearchLine").textContent = answer.searchLine;
     if (answer.overlay) { graphOverlay(answer.overlay.title, answer.overlay.detail); return; }
     graphOverlay("Drawing", "Drawing the nodes and edges.");
-    graphNodes = answer.snapshot.nodes || [];
+    graphAnswer = answer;
     sendGraph(answer);
-    drawGraphKinds(answer.snapshot);
-    drawMostFrequent(answer.snapshot);
+    showGraphKinds();
   } catch (error) { graphOverlay("Could not read the graph", "get_graph_drawing failed: " + error.message); }
   finally { $("graphGo").disabled = false; }
 }
 
-// What each icon on the graph means, the kinds this graph holds and no others.
-function drawGraphKinds(snapshot) {
-  $("graphKinds").innerHTML = ((snapshot && snapshot.kinds) || []).map(kind =>
-    `<span title="${escapeText(kind.words)}"><img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(kind.svg)}">${escapeText(kind.name)}</span>`).join("");
+// The kinds of node beside the graph, each a switch with how many of what is drawn are of it, and above them where they all came from, which
+// shows or hides the lot. What is hidden stays hidden through a search, since the two narrow the same graph.
+const graphHiddenKinds = new Set();
+let graphAnswer = null;
+
+// Each kind's count among the nodes the search reached, shown or not, so a kind switched off still says what it holds.
+function graphKindCounts(answer) {
+  const reached = answer.filter && answer.filter.nodeIds ? new Set(answer.filter.nodeIds) : null, counts = {};
+  answer.snapshot.nodes.forEach(node => { if (!reached || reached.has(node.id)) counts[node.kind] = (counts[node.kind] || 0) + 1; });
+  return counts;
 }
 
-// The nodes the most turns made, most first, as many as the panel's height holds; "user" is left out since it is in every turn. A bar pressed
-// searches for its node, as typing it into Search and pressing Go would.
-function drawMostFrequent(snapshot) {
-  const element = $("graphFrequent"), rows = Math.max(5, Math.floor((element.clientHeight || 220) / 22));
-  const nodes = ((snapshot && snapshot.nodes) || []).filter(node => String(node.id).toLowerCase() !== "user")
-    .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, rows);
-  if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; return; }
+// The line over the graph, "212 of 1,770 nodes" where something keeps some of them off it.
+function graphStatusWords(answer, hidden) {
+  const shown = Object.entries(graphKindCounts(answer)).reduce((sum, [kind, count]) => sum + (hidden.has(kind) ? 0 : count), 0), every = answer.snapshot.nodes.length;
+  return shown < every ? answer.status.replace(/^[\d,]+ nodes?/, `${shown.toLocaleString("en-US")} of ${every.toLocaleString("en-US")} nodes`) : answer.status;
+}
+
+// One kind alone, or every kind again where it already was alone.
+function graphKindAlone(names, hidden, name) {
+  const others = names.filter(each => each !== name), alone = !hidden.has(name) && others.every(each => hidden.has(each));
+  return new Set(alone ? [] : others);
+}
+
+function drawGraphKinds() {
+  const snapshot = graphAnswer.snapshot, kinds = snapshot.kinds || [], names = kinds.map(kind => kind.name), counts = graphKindCounts(graphAnswer), box = $("graphKinds");
+  const icon = kind => `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(kind.svg)}">`;
+  const count = number => `<span class="count">${number.toLocaleString("en-US")}</span>`;
+  const off = names.filter(name => graphHiddenKinds.has(name)).length;
+  box.hidden = !kinds.length;
+  box.innerHTML = !kinds.length ? "" : `<div class="panel-title">Nodes</div>` + checkboxPrimitive({ label: snapshot.source.name, checked: !off ? true : off < names.length ? "partial" : false, before: icon(snapshot.source),
+      after: count(names.reduce((sum, name) => sum + (counts[name] || 0), 0)), title: "Show every kind, or none", data: { every: "" } })
+    + kinds.map(kind => checkboxPrimitive({ label: kind.name, checked: !graphHiddenKinds.has(kind.name), before: icon(kind), className: graphHiddenKinds.has(kind.name) ? "off" : "",
+      after: `<span class="pill sub-pill">${escapeText(kind.badge)}</span>` + count(counts[kind.name] || 0), title: `Show or hide ${kind.words}. Press it with Ctrl, or hold it, to show it alone`, data: { kind: kind.name } })).join("");
+  settleCheckboxes(box);
+  const show = hidden => { graphHiddenKinds.clear(); hidden.forEach(name => graphHiddenKinds.add(name)); showGraphKinds(); };
+  box.querySelector("[data-every]").onchange = event => show(event.target.checked ? [] : names);
+  box.querySelectorAll("[data-kind]").forEach(control => {
+    const name = control.dataset.kind, label = control.closest("label"), alone = () => show(graphKindAlone(names, graphHiddenKinds, name));
+    control.onchange = () => show(names.filter(each => each === name ? !control.checked : graphHiddenKinds.has(each)));
+    label.onclick = event => { if (event.ctrlKey || event.metaKey) { event.preventDefault(); alone(); } };
+    onHold(label, alone);
+  });
+}
+
+// What the switches say, drawn on what was already read: the nodes left stay where they are.
+function showGraphKinds() {
+  $("graphStatus").textContent = graphStatusWords(graphAnswer, graphHiddenKinds);
+  if (graphReady) $("graphFrame").contentWindow.postMessage({ kind: "kinds", hidden: [...graphHiddenKinds] }, "*");
+  drawGraphKinds();
+  drawMostFrequent();
+}
+
+// A finger held on something for half a second, for what a mouse does with Ctrl; the press that ends it does nothing more.
+const HOLD_MILLISECONDS = 500;
+function onHold(element, act) {
+  let timer = null;
+  const stop = () => clearTimeout(timer);
+  element.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch") return;
+    stop();
+    timer = setTimeout(() => { document.addEventListener("click", ended => { ended.preventDefault(); ended.stopPropagation(); }, { capture: true, once: true }); act(); }, HOLD_MILLISECONDS);
+  });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(kind => element.addEventListener(kind, stop));
+  element.addEventListener("contextmenu", event => event.preventDefault());
+}
+
+// The nodes the most turns made, most first, of the kinds shown. A bar pressed searches for its node, as typing it into Search and pressing Go would.
+const MOST_FREQUENT = 50;
+function drawMostFrequent() {
+  const element = $("graphFrequent");
+  const nodes = graphAnswer.snapshot.nodes.filter(node => !graphHiddenKinds.has(node.kind))
+    .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, MOST_FREQUENT);
+  if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; element.style.height = "0"; return; }
+  element.style.height = `calc(${nodes.length * 18}px * var(--magnification))`;
   stackedBarChart(element, nodes.map(node => node.label), [{ name: "Transcripts", values: nodes.map(node => node.count || 0) }], value => Number(value).toLocaleString("en-US"),
-    { horizontal: true, legend: false, ink: "#d6e2ee", onPick: index => { $("graphSearch").value = nodes[index].label; loadGraph(); } });
+    { horizontal: true, legend: false, valueAxis: false, font: { family: CHART_FONT.family, size: fontPixels("fine-print") }, ink: "#d6e2ee", onPick: index => { $("graphSearch").value = nodes[index].label; loadGraph(); } });
 }
 
 // Every word a node was said by, so Delete takes a plural out with its singular rather than leaving it a node of its own.
@@ -3642,25 +3757,15 @@ const wordsOf = (nodes, id) => { const said = (nodes.find(node => node.id === id
 
 // A node right-clicked offers Delete: the word is excluded, so no turn captures it again, then purge_data rejected takes it and its edges out.
 function openNodeMenu(message) {
-  document.querySelectorAll(".node-menu").forEach(menu => menu.remove());
-  const frame = $("graphFrame").getBoundingClientRect(), words = wordsOf(graphNodes, message.id);
-  const menu = document.createElement("div");
-  menu.className = "hf-pop node-menu";
-  menu.style.left = (frame.left + message.x) + "px";
-  menu.style.top = (frame.top + message.y) + "px";
-  menu.innerHTML = `<div class="hf-option" data-delete>Delete ${escapeText(words.join(", "))}</div>`;
-  document.body.appendChild(menu);
-  const close = () => { menu.remove(); document.removeEventListener("click", close); };
-  setTimeout(() => document.addEventListener("click", close), 0);
-  menu.querySelector("[data-delete]").onclick = async event => {
-    event.stopPropagation(); close();
-    $("graphStatus").textContent = `Deleting ${words.join(", ")}`;
+  const frame = $("graphFrame").getBoundingClientRect(), words = wordsOf(graphAnswer.snapshot.nodes, message.id), said = words.join(", ");
+  openPressMenu(frame.left + message.x, frame.top + message.y, [[`Delete ${said}`, async () => {
+    $("graphStatus").textContent = `Deleting ${said}`;
     try {
       await excludeAndPurge(words, "Deleted from the graph on the web");
       readGraphSelection({});
       loadGraph();
-    } catch (error) { $("graphStatus").textContent = `Deleting ${words.join(", ")} failed: ${error.message}`; }
-  };
+    } catch (error) { $("graphStatus").textContent = `Deleting ${said} failed: ${error.message}`; }
+  }]]);
 }
 
 async function readGraphSelection(pressed) {
@@ -3699,7 +3804,7 @@ function openHeaderFilter(anchor, spec, redraw) {
   if (spec.multi) {
     // Several at once, a check box a value; none checked, or all, is every row.
     const chosen = new Set(spec.chosen());
-    pop.innerHTML = `<div class="hf-list">${spec.multi().map(choice => `<label><input type="checkbox" value="${escapeText(choice)}"${chosen.has(choice) ? " checked" : ""}>${escapeText(choice)}</label>`).join("")}</div>`;
+    pop.innerHTML = `<div class="hf-list">${spec.multi().map(choice => checkboxPrimitive({ label: choice, value: choice, checked: chosen.has(choice) })).join("")}</div>`;
     pop.querySelectorAll("input").forEach(box => box.onchange = () => { if (box.checked) chosen.add(box.value); else chosen.delete(box.value); spec.apply([...chosen]); redraw(); });
     document.body.appendChild(pop);
   } else {
@@ -3744,6 +3849,14 @@ async function loadTierCounts() {
 
 const searchHeader = () => headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } });
 
+// A memory as it is pasted into a chat: what it is, its words whole, why it was kept out, what is behind it, and the keys that find that very row.
+const MOST_KEYS_COPIED = 5;
+function chunkCopied(row) {
+  const some = (name, keys) => (keys || []).length ? `${name}: ${keys.slice(0, MOST_KEYS_COPIED).join(", ")}${keys.length > MOST_KEYS_COPIED ? ` and ${keys.length - MOST_KEYS_COPIED} more` : ""}` : "";
+  return [[row.Tier, row.Kind, whoName(row.Who)].filter(Boolean).join(" | "), row.Chunk, row.Reason ? `Kept out: ${row.Reason}` : "",
+    [chunkSources(row), turnRange(row.FirstTurn, row.LastTurn)].filter(Boolean).join(" | "), some("Keys", row.SourceKeys), some("Transcript ids", row.SourceTurnIds)].filter(Boolean).join("\n");
+}
+
 async function loadChunkTier() {
   const answer = await callNewest("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier });
   if (answer.message) return answer;
@@ -3751,10 +3864,10 @@ async function loadChunkTier() {
   dataTable($("chunksTable"), [
     { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a transcript's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
     { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; quarantined is a fact Re-Chunk kept out of Silver" },
-    { field: "Chunk", flex: 1, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
+    { field: "Chunk", flex: 1, minWidth: 260, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
     { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Silver, Bronze chunks and transcripts behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
     { field: "TurnRange", headerName: "Transcript Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last transcript behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
-  ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+  ], answer.rows || [], { copy: { text: chunkCopied, button: $("chunksCopy") }, pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
   return answer;
 }
 
@@ -4367,10 +4480,13 @@ function openInterfaceTab(tab) {
     shown.innerHTML = section("Choose", "one of a list, what it is set to read in its control", filterPrimitive({ label: "Example", kind: "choose", choices: ["all", "one", "another"] }))
       + section("Search", "narrows as you type, its cross clears it", filterPrimitive({ kind: "search" }))
       + section("Slider", "its name, its track and what it is set to, in a dropdown's own box", sliderPrimitive({ id: "primitivesSlider", label: "Example", least: 0, most: 10, step: 1, value: 5, shown: "5" }))
+      + section("Checkbox", "yes or no, and partial where a box stands for several or means either", checkboxPrimitive({ id: "primitivesCheckbox", label: "Two", checked: true }) + checkboxPrimitive({ id: "primitivesThree", label: "Three", three: true, checked: "partial" }))
       + `<div class="panel"><div class="panel-title">Heading: a table's column narrowed from its heading, pressed to open a list or a search</div><div id="primitivesHeader"></div></div>`
       + `<div class="panel"><div class="panel-title">What it is set to</div><div class="note" id="primitivesFilterSet">Nothing chosen yet</div></div>`;
     const said = () => $("primitivesFilterSet").textContent = [...shown.querySelectorAll(".filter-control")].map(control => `${control.closest("label").firstChild.textContent}: ${control.value || "all"}`).join(" | ");
     shown.querySelectorAll(".filter-control").forEach(control => control.onchange = said);
+    settleCheckboxes(shown);
+    ["primitivesCheckbox", "primitivesThree"].forEach(id => $(id).onchange = () => { $("primitivesFilterSet").textContent = `Checkbox: ${checkboxState($(id))}`; });
     $("primitivesSlider").oninput = () => showSliderValue($("primitivesSlider"), $("primitivesSlider").value);
     let headerValue = "";
     const Header = headerFilter({ title: "Example", choices: ["all", "one", "another"], value: () => headerValue, apply: value => { headerValue = value === "all" ? "" : value; $("primitivesFilterSet").textContent = `Heading: ${headerValue || "all"}`; } });
@@ -4621,12 +4737,12 @@ function showQueueFiltered() {
   // Active is short lists, so a search there reads every open item of the name shown.
   const everyOpen = queueState === "active";
   const pool = queueState === "done" ? queueDone : everyOpen ? queueAll : queueAll.filter(item => item.status === ({ pending: "Waiting", blockers: "Blocked" }[queueState] || "Open"));
-  const approved = $("queueApprovedFilter").value;
+  const approved = checkboxState($("queueApprovedFilter"));
   // Time narrows to what changed in the last day, week or month, by when each item was last saved.
   const days = Number($("queueTimeFilter").value || 0);
   const since = days ? Date.now() - days * 86400000 : 0;
   const found = pool.filter(item => (!search || queueHolds(item, search)) && (!since || new Date(item.savedAt).getTime() >= since)
-    && (!approved || (approved === "yes") === !!item.approved) && queueIsWhose(item));
+    && (approved === "partial" || (approved === "yes") === !!item.approved) && queueIsWhose(item));
   queueItems = search ? withQueueParents(found) : found;
   drawQueue();
 }
@@ -4751,29 +4867,15 @@ function inFlightTimeText(badge) {
   if (usual === null) return `Elapsed ${clock(minutes)}`;
   return minutes > usual ? `Elapsed ${clock(minutes)}, usually ${clock(usual)}` : `Elapsed ${clock(minutes)}, left about ${clock(usual - minutes)}`;
 }
-// The As Of slider replays the whole queue: its right end is now, each step back an hour, and released, the list reads as it stood then.
-function queueAsOf() {
-  const slider = $("queueAsOf"), back = Number(slider.max) - Number(slider.value);
-  if (!back) return null;
-  const moment = new Date(Date.now() - back * 3600000);
-  moment.setMinutes(0, 0, 0);
-  return moment;
-}
-function showQueueAsOf() {
-  const moment = queueAsOf();
-  showSliderValue($("queueAsOf"), moment ? formatWhen(moment) : "Now");
-}
-
 async function loadQueue() {
   if (!queueOpen && !$("queueNew")) showQueueEmpty();
   $("queueStatus").textContent = "Reading get_queue_items";
   try {
-    const moment = queueAsOf();
-    const answer = await callTool("get_queue_items", moment ? { asOf: moment.toISOString() } : {});
+    const answer = await callTool("get_queue_items", {});
     queueYou = answer.you || "";
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
     queueDone = (answer.items || []).filter(item => item.status === "Done" || item.status === "Dropped").sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-    if (!moment) keepQueueAgents(queueAll);
+    keepQueueAgents(queueAll);
     showQueueFiltered();
     if (queueOpen && !queueAll.concat(queueDone).some(item => item.itemId === queueOpen)) queueOpen = null;
     if (queueOpenAfterLoad) { const id = queueOpenAfterLoad; queueOpenAfterLoad = null; openQueueDetail(id); }
@@ -5027,12 +5129,13 @@ function show() {
 }
 
 
-// The Filter Primitive: every filter on the web, a name beside its control, choose one of a list or search; each narrows as it changes and
+// The Filter Primitive: every filter on the web, a name beside its control, choose one of a list, search or check; each narrows as it changes and
 // shows what it is set to. A choice is a value or [value, words]; the page's slots are filled from FILTERS before anything is wired.
 function filterPrimitive(spec) {
   const id = spec.id ? ` id="${escapeText(spec.id)}"` : "";
   const title = spec.title ? ` title="${escapeText(spec.title)}"` : "";
   const place = spec.atRight ? " at-right" : "";
+  if (spec.kind === "check") return checkboxPrimitive(spec);
   if (spec.kind === "search")
     return `<label class="filter${place}"${title}><span>${escapeText(spec.label || "Search")}</span>${searchField(spec)}</label>`;
   const options = (spec.choices || []).map(choice => { const [value, words] = Array.isArray(choice) ? choice : [choice, choice];
@@ -5069,9 +5172,33 @@ function sliderPrimitive(spec) {
     + `<input type="range"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${spec.key ? ` data-key="${escapeText(spec.key)}"` : ""} min="${spec.least}" max="${spec.most}" step="${spec.step}" value="${spec.value}" style="width: ${spec.wide ? "100%" : (spec.width || 160) + "px"}">`
     + `${spec.shown === undefined ? "" : `<span class="slider-value">${escapeText(spec.shown)}</span>`}</span></label>`;
 }
+// The Checkbox Primitive: every checkbox on the web, yes, no or partial. A box is pressed between yes and no, and one of three goes partial, yes,
+// no and round again; spec.titles says each state in words. before and after are markup beside its label, and data its own data- names.
+const CHECKBOX_NEXT = { partial: "yes", yes: "no", no: "partial" };
+function checkboxPrimitive(spec) {
+  const state = spec.checked === "partial" ? "partial" : spec.checked ? "yes" : "no";
+  const title = spec.titles ? spec.titles[state] : spec.title;
+  const own = Object.entries(spec.data || {}).map(([name, value]) => ` data-${name}="${escapeText(value)}"`).join("");
+  return `<label class="${["checkbox", spec.className, spec.atRight ? "at-right" : ""].filter(Boolean).join(" ")}"${title ? ` title="${escapeText(title)}"` : ""}>`
+    + `<input type="checkbox"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${spec.value === undefined ? "" : ` value="${escapeText(spec.value)}"`}${own} data-state="${state}"${spec.three ? " data-three" : ""}`
+    + `${spec.titles ? ` data-titles="${escapeText(JSON.stringify(spec.titles))}"` : ""}${state === "yes" ? " checked" : ""}${spec.disabled ? " disabled" : ""}>`
+    + `${spec.before || ""}${spec.label ? `<span>${escapeText(spec.label)}</span>` : ""}${spec.after || ""}</label>`;
+}
+const checkboxState = box => box.indeterminate ? "partial" : box.checked ? "yes" : "no";
+function setCheckbox(box, state) {
+  box.checked = state === "yes"; box.indeterminate = state === "partial"; box.dataset.state = state;
+  if (box.dataset.titles) box.closest("label").title = JSON.parse(box.dataset.titles)[state];
+}
+// Markup cannot say partial, so whoever writes a box that may be calls this once it is on the page.
+function settleCheckboxes(within) { within.querySelectorAll("label.checkbox input[data-state=partial]").forEach(box => setCheckbox(box, "partial")); }
+// Ahead of the page's own handlers, so each reads the state the press came to.
+document.addEventListener("change", event => {
+  const box = event.target;
+  if (box.matches && box.matches("label.checkbox input")) setCheckbox(box, box.dataset.three === undefined ? checkboxState(box) : CHECKBOX_NEXT[box.dataset.state]);
+}, true);
+
 function showSliderValue(slider, words) { slider.parentNode.querySelector(".slider-value").textContent = words; }
 const SLIDERS = {
-  queueAsOf: { label: "As Of", least: 0, most: 720, step: 1, value: 720, shown: "Now", title: "Move to see the whole queue as it stood then, hour by hour over the last thirty days" },
   magnification: { label: "Zoom", least: -2, most: 2, step: 1, value: 0, width: 96, shown: "100%" }
 };
 document.querySelectorAll("[data-slider]").forEach(slot => { slot.outerHTML = sliderPrimitive(Object.assign({ id: slot.dataset.slider }, SLIDERS[slot.dataset.slider])); });
@@ -5080,7 +5207,7 @@ const FILTERS = {
   queueSort: { label: "Sort", kind: "choose", choices: [["", "Position"], ["priority", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
   queueTimeFilter: { label: "Time", kind: "choose", choices: [["", "all"], ["1", "today"], ["7", "last 7 days"], ["30", "last 30 days"]] },
   queueSearch: { kind: "search", title: "Every item holding what you typed, in its title, its description, its comment, where it stands, its subject or its id" },
-  queueApprovedFilter: { label: "Approved", kind: "choose", choices: [["", "all"], ["yes", "approved"], ["no", "not approved"]] },
+  queueApprovedFilter: { label: "Approved", kind: "check", three: true, checked: "partial", titles: { yes: "Only what is approved", no: "Only what is not approved", partial: "Approved or not" } },
   lexiconChoice: { label: "Lexicon", kind: "choose" },
   wordsSearch: { kind: "search", atRight: true, title: "Every word holding what you typed, in the lexicons chosen" },
   questionsFlavor: { label: "Flavor", kind: "choose" },
@@ -5090,7 +5217,15 @@ const FILTERS = {
   photosSearch: { kind: "search", title: "Who, where or what is going on, in plain words" },
   range: { label: "Range", kind: "choose", value: "MonthToDate", choices: [["MonthToDate", "Month-to-Date (MTD)"], ["Last30Days", "Last 30 Days"], ["Last7Days", "Last 7 Days"], ["Last2Days", "Last 2 Days"]] }
 };
+const CHECKBOXES = {
+  questionsUncontested: { label: "Uncontested", checked: true, atRight: true, title: "Show the questions in play" },
+  questionsContested: { label: "Contested", checked: true, title: "Show the contested questions" },
+  turnAuto: { label: "Auto Refresh", checked: true },
+  logsAuto: { label: "Auto Refresh", checked: true }
+};
+document.querySelectorAll("[data-checkbox]").forEach(slot => { slot.outerHTML = checkboxPrimitive(Object.assign({ id: slot.dataset.checkbox }, CHECKBOXES[slot.dataset.checkbox])); });
 document.querySelectorAll("[data-filter]").forEach(slot => { slot.outerHTML = filterPrimitive(Object.assign({ id: slot.dataset.filter }, FILTERS[slot.dataset.filter])); });
+settleCheckboxes(document);
 
 window.addEventListener("hashchange", () => { if (token()) openPage(); });
 $("menuButton").onclick = () => showMenu(!$("signedIn").classList.contains("menu-open"));
@@ -5154,7 +5289,8 @@ $("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } }
 $("turnOlder").onclick = () => { if (turnMore) { turnPage++; loadTurn(); } };
 $("turnSearch").onchange = () => { turnPage = 0; loadTurn(); };
 $("turnAuto").onchange = () => { if ($("turnAuto").checked) loadTurn(); };
-$("turnCopy").onclick = () => { if (turnShown) navigator.clipboard.writeText(`${turnWhen(turnShown.timestamp)}\t${turnShown.prompt.text}\t${turnShown.response.text}`); };
+$("chunksRefresh").onclick = loadChunks;
+$("turnCopy").onclick = () => { if (turnShown) copyWith($("turnCopy"), `${turnWhen(turnShown.timestamp)}\t${turnShown.prompt.text}\t${turnShown.response.text}`); };
 $("graphGo").onclick = loadGraph;
 $("graphSearch").onkeydown = event => { if (event.key === "Enter") loadGraph(); };
 $("graphCollapse").onclick = $("graphSideName").onclick = () => {
@@ -5218,8 +5354,6 @@ $("queueSort").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = () => addQueueItem();
 $("queueRefresh").onclick = () => loadQueue();
-$("queueAsOf").oninput = showQueueAsOf;
-$("queueAsOf").onchange = () => { showQueueAsOf(); loadQueue(); };
 $("copy").onclick = copyCost;
 
 (async () => {
