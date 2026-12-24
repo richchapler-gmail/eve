@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -24,6 +25,7 @@ public sealed class TurnFunctions
     }
 
     [Function("TurnRunTurn")]
+    [Description("Private: one whole turn over HTTP, prompt to recorded answer, as a trial runs it.")]
     public Task<IActionResult> RunTurnAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + TurnEntryPoints.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)

@@ -16,6 +16,7 @@ fi
 python3 tools/check-linked-source.py
 bash tools/check-wait-for-test-instance.sh
 bash tools/check-level-branches.sh
+bash tools/check-mark-ready-to-merge.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
 dotnet build eve-functions/eve-functions.csproj -nologo -v q
 

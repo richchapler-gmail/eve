@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Threading.Tasks;
 using maas.Data;
 using Microsoft.AspNetCore.Http;
@@ -45,6 +46,7 @@ public sealed class HearthWorkFunctions
 
     // take_hearth_work, private, run by Hearth's service: the oldest request still wanted.
     [Function(HearthWork.TakeFunctionName)]
+    [Description("Private, run by Hearth's service: the oldest request still wanted of it.")]
     public Task<IActionResult> TakeAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.TakeFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -52,6 +54,7 @@ public sealed class HearthWorkFunctions
 
     // complete_hearth_work, private, run by Hearth's service: its answer to one request.
     [Function(HearthWork.CompleteFunctionName)]
+    [Description("Private, run by Hearth's service: its answer to one request.")]
     public Task<IActionResult> CompleteAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.CompleteFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
