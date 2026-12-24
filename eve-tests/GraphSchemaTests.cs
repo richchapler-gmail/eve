@@ -2441,6 +2441,46 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
     }
 
+    // A phone shows one thing at a time and reaches every control: the side bar took half the screen and could not be closed, and 12 of 19 pages ran
+    // off the edge. A desk keeps the side bar and has no Menu. decision-a-small-screen-shows-one-thing-at-a-time
+    [Fact]
+    public async Task EveryPageOfTheWebInterfaceFitsAPhone()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-page-widths-").FullName;
+        try
+        {
+            // Without what is borrowed from other sites, so the same page is drawn where they cannot be reached.
+            string page = WebInterface.BorrowedFiles.Aggregate(WebInterface.Page("/oauth", "/mcp", "/"), (whole, file) => whole.Replace(file.Tag(), string.Empty, StringComparison.Ordinal));
+            foreach (var file in WebInterface.InFiles(page, "/"))
+                await File.WriteAllTextAsync(Path.Combine(folder, file.Address.Length == 0 ? "page.html" : file.Address), file.Body);
+
+            var start = new System.Diagnostics.ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-tests", "PageWidths.cjs"));
+            start.ArgumentList.Add(folder);
+            using var process = System.Diagnostics.Process.Start(start)!;
+            var thrown = process.StandardError.ReadToEndAsync();
+            string drawn = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            Assert.True(process.ExitCode == 0, await thrown);
+
+            using var seen = System.Text.Json.JsonDocument.Parse(drawn);
+            Assert.Empty(seen.RootElement.GetProperty("past").EnumerateArray().Select(control => control.GetString()));
+            Assert.Equal("""{"menu":false,"sideBar":true}""", seen.RootElement.GetProperty("desk").GetRawText());
+            Assert.Equal(
+            [
+                """{"sideBar":false,"list":true,"details":false}""", // the Queue opens on its list
+                """{"sideBar":true,"list":false,"details":false}""", // Menu puts the side bar in the page's place
+                """{"sideBar":false,"list":true,"details":false}""", // a page picked closes it
+                """{"sideBar":false,"list":false,"details":true}""", // an item pressed takes the list's place
+                """{"sideBar":false,"list":true,"details":false}""" // and closing it brings the list back
+            ], seen.RootElement.GetProperty("phone").EnumerateArray().Select(step => step.GetRawText()));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
     private static async Task<string> RunWebInterfaceAsync(string expression)
     {
