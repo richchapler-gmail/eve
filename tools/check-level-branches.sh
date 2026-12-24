@@ -85,7 +85,7 @@ check() {
   local said leveled="" branch
   rm -rf "$work/clone"; git clone --quiet "$work/origin" "$work/clone"
   git -C "$work/origin" for-each-ref --format='%(refname:short) %(objectname)' refs/heads > "$work/before"
-  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
+  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 ASK_MAIN_AGAIN_SECONDS=0 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
   while read -r branch commit; do [ "$(tip "$branch")" = "$commit" ] || leveled="$leveled${leveled:+ }$branch"; done < "$work/before"
   if [[ "$said" == *"$2"* && ("$said" == *"(failed)" && -n "${6:-}" || "$said" != *"(failed)" && -z "${6:-}") && "$leveled" == "$3" ]]; then echo "passed: $1"; else echo "FAILED: $1: leveled \"$leveled\", said: $said"; failures=$((failures + 1)); fi
 }
@@ -176,9 +176,19 @@ goes_live; mains deploy-eve completed failure 1; echo rerun-failed-jobs > "$work
 
 both; check "two are joined, for main to refuse" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test
 printf '#!/bin/sh\ncat | grep -q refs/heads/main && exit 1; exit 0\n' > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"
-check "one main refuses says so and fails the run" "main refused it, so changes go one at a time for a day" "" "" "" failed
+check "one main refuses says so and fails the run" "main refused it, so changes go one at a time until main moves" "" "" "" failed
 expect "the refusal is marked on it" "$(grep -c 'context=moved-to-main' "$work/answers/changed")" 1
 echo '{"statuses":[{"context":"moved-to-main","state":"failure"}]}' > "$work/answers/status.$(tip "$(joined)").json"; check "after a refusal changes go one at a time" "#7 first-branch: leveled" first-branch
+rm "$work/origin/hooks/pre-receive"; set_back g; commit main 5 main.txt five; deploy completed success "$(tip main)"
+check "once main has moved they are joined again" "2 changes joined" ""
+
+# The rule on main reads a mark a moment late, as on December 24, 2026: the first two pushes are refused and the third goes through.
+goes_live; printf '#!/bin/sh\ncat | grep -q refs/heads/main || exit 0\necho x >> %s\n[ "$(wc -l < %s)" -gt 2 ]\n' "$work/asked" "$work/asked" > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"
+check "one main refuses for a moment goes live all the same" "#12: live with" main; expect "and is never marked refused" "$(grep -c 'context=moved-to-main' "$work/answers/changed")" 0
+
+answers; echo '[]' > "$work/answers/pulls.json"; rm "$work/answers/pull.12.json"; pull 7 first-branch; check "one alone is joined, for main to refuse" "1 change joined" ""
+echo '{"statuses":[{"context":"moved-to-main","state":"failure"}]}' > "$work/answers/status.$(tip "$(joined)").json"; check "one main refused is not sent back to its worker, since it passed" "#7 first-branch: leveled" first-branch
+expect "and is not marked" "$(grep -c back-to-its-worker "$work/answers/changed")" 0
 
 both; commit third-branch 4 third.txt three; commit fourth-branch 5 fourth.txt four; pull 13 third-branch; pull 14 fourth-branch; finished third-branch; finished fourth-branch
 check "four are joined" "4 changes joined" ""

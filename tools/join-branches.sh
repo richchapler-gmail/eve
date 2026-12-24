@@ -89,11 +89,11 @@ joined_branches() {
         git merge-base --is-ancestor "$commit" "$main_tip" || echo "$branch $commit $(git merge-base "$commit" "$main_tip")"
       done
 }
-# Whether main refused a joined branch in the last day, when joining more would only waste their tries.
+# Whether main refused a joined branch cut from main as it stands, when joining more would only waste their tries. Over once main has moved.
 main_refuses() {
   local branch commit base
   while read -r branch commit base <&4; do
-    if [ -n "$commit" ] && grep -q 'moved-to-main' <<< "$(failed_checks "$commit")"; then return 0; fi
+    if [ -n "$commit" ] && [ "$base" = "$(git rev-parse origin/main)" ] && grep -q 'moved-to-main' <<< "$(failed_checks "$commit")"; then return 0; fi
   done 4<<< "$(joined_branches)"
   return 1
 }
@@ -109,8 +109,8 @@ look_at_joined() {
     members=$(members_of "$commit" "$base")
     failed=$(failed_checks "$commit")
     if [ -n "$failed" ]; then
-      # Alone and failed, so it is the one that broke; two or more are split by choose_group.
-      if [ "$(grep -c . <<< "$members")" = 1 ]; then send_back $members "tried alone on main as it is, failed $failed" "https://github.com/$repository/commit/$commit"; fi
+      # Alone and failed, so it is the one that broke; two or more are split by choose_group. One main refused has passed, so nothing is wrong with it.
+      if [ "$(grep -c . <<< "$members")" = 1 ] && [ "$failed" != moved-to-main ]; then send_back $members "tried alone on main as it is, failed $failed" "https://github.com/$repository/commit/$commit"; fi
       return
     fi
     # One pushed to again, closed or no longer set to merge itself takes the whole group back to the line.
@@ -130,13 +130,17 @@ look_at_joined() {
 # Moves main to the joined commit, the very one that was tried, starts main's build and deploy, which a push by this workflow's token does not, and closes
 # each change's own pull request, which main now holds.
 land_joined() {
-  local number member
-  if ! git push --quiet origin "$joined_commit:refs/heads/main"; then
+  local number member refusals=0
+  # Asked again before it counts as refused: a mark given a second ago is still pending to the rule on main.
+  # platform-a-mark-just-given-is-still-pending-to-a-branch-rule
+  while ! git push --quiet origin "$joined_commit:refs/heads/main"; do
     git fetch --quiet origin
     if [ "$(git rev-parse origin/main)" != "$joined_base" ]; then echo "$joined_branch: main moved first, so its changes are joined again"; return; fi
+    refusals=$((refusals + 1))
+    if [ "$refusals" -lt 5 ]; then echo "$joined_branch: main refused it, asked again"; sleep "${ASK_MAIN_AGAIN_SECONDS:-10}"; continue; fi
     gh api -X POST "repos/$repository/statuses/$joined_commit" -f state=failure -f context=moved-to-main -f description="passed, and main refused it" --silent
-    echo "::error::$joined_branch: passed, and main refused it, so changes go one at a time for a day"; return 1
-  fi
+    echo "::error::$joined_branch: passed, and main refused it, so changes go one at a time until main moves"; return 1
+  done
   start_main "$joined_commit"
   while read -r number member; do
     gh api -X POST "repos/$repository/issues/$number/comments" -f body="Merged: tried on the test copy as $joined_branch, with whatever was finished beside it, and moved to main as it was tried ($joined_commit)." --silent
@@ -147,7 +151,7 @@ land_joined() {
 
 # Cuts a group already known to fail, or never finished, to its first half, until no such group is inside it; the array group holds "number branch commit".
 split_known_failures() {
-  local branch commit base number member members size again=yes line
+  local branch commit base number member members size again=yes line failed
   while [ "$again" = yes ]; do
     again=no
     while read -r branch commit base <&4; do
@@ -158,7 +162,9 @@ split_known_failures() {
       while read -r number member; do
         printf '%s\n' "${group[@]}" | grep -qE "^$number [^ ]+ $member$" || continue 2
       done <<< "$members"
-      [ -n "$(failed_checks "$commit")" ] || { [ "$base" = "$(git rev-parse origin/main)" ] \
+      failed=$(failed_checks "$commit")
+      # One main refused passed, so it is no reason to split.
+      { [ -n "$failed" ] && [ "$failed" != moved-to-main ]; } || { [ "$base" = "$(git rev-parse origin/main)" ] \
         && [ $(( $(date +%s) - $(git log -1 --format=%ct "$commit") )) -ge "$on_its_way_seconds" ]; } || continue
       echo "$branch failed with $(cut -d ' ' -f 1 <<< "$members" | sed 's/^/#/' | paste -sd, - | sed 's/,/, /g'), so half of them are tried"
       line=$(printf '%s\n' "${group[@]}")
