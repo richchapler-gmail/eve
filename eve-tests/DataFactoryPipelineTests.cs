@@ -1576,6 +1576,20 @@ public sealed class ProvingRunGuardTests
             activities.Single(activity => activity.Name == DataFactoryPipelinePublication.RecordValidationActivity).Type);
     }
 
+    // The nightly run of December 24, 2026 read Failed though every job passed: the cluster was busy for the one write that says so, sent once.
+    [Fact]
+    public void AJobsRunIsRecordedOnTheQueueAgainWhenTheClusterIsBusy()
+    {
+        using var document = JsonDocument.Parse(DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create())));
+        var records = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+            .Where(activity => activity.GetProperty("type").GetString() == "IfCondition")
+            .SelectMany(gate => gate.GetProperty("typeProperties").GetProperty("ifTrueActivities").EnumerateArray())
+            .Where(activity => activity.GetProperty("type").GetString() == DataFactoryPipelinePublication.CommandActivityType).ToArray();
+
+        Assert.NotEmpty(records);
+        Assert.All(records, record => Assert.Equal(DataFactoryPipelinePublication.LogWriteRetryCount, record.GetProperty("policy").GetProperty("retry").GetInt32()));
+    }
+
     private static string[][] DependsOn(string content)
     {
         using var document = JsonDocument.Parse(content);
