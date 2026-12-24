@@ -106,6 +106,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphSpeaker.cs" Link="Graph\GraphSpeaker.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryUse.cs" Link="Graph\MemoryUse.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphSnapshot.cs" Link="Graph\GraphSnapshot.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphKinds.cs" Link="Graph\GraphKinds.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphPortraits.cs" Link="Graph\GraphPortraits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphNodesReader.cs" Link="Graph\GraphNodesReader.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphTrailsReader.cs" Link="Graph\GraphTrailsReader.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphNodeAuthors.cs" Link="Graph\GraphNodeAuthors.cs" />

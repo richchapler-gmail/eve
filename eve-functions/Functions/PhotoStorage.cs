@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure;
 using Azure.Core;
 using Azure.Storage.Blobs;
+using Azure.Storage.Blobs.Models;
 using maas.Data;
 
 namespace maas.Functions;
@@ -33,6 +36,23 @@ public sealed class PhotoStorage : IPhotoStore
         {
             return null;
         }
+    }
+
+    // Each file under a folder, whole; a container nothing was put in yet holds none.
+    public async Task<IReadOnlyList<(string Name, byte[] Content)>> ReadFolderAsync(string folder, CancellationToken cancellationToken)
+    {
+        var names = new List<string>();
+        try
+        {
+            await foreach (var blob in _container.GetBlobsAsync(BlobTraits.None, BlobStates.None, folder, cancellationToken).ConfigureAwait(false))
+                names.Add(blob.Name);
+        }
+        catch (RequestFailedException exception) when (exception.Status == 404)
+        {
+            return [];
+        }
+        var contents = await Task.WhenAll(names.Select(name => ReadAsync(name, cancellationToken))).ConfigureAwait(false);
+        return names.Zip(contents).Where(file => file.Second is not null).Select(file => (file.First, file.Second!)).ToArray();
     }
 
     public Task DeleteAsync(string name, CancellationToken cancellationToken)
