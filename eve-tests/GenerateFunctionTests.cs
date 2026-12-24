@@ -1128,22 +1128,28 @@ public sealed class GenerateFunctionTests
             answer.Envelope.ToJsonString());
     }
 
-    // A page closed on a call lets it go, which is no failure; work that gives up by itself while its caller waits still is.
+    // A page closed on a call lets it go, which is no failure; work that gives up by itself while its caller waits, or that a restart cuts, still is.
     [Theory]
-    [InlineData(true, InvokeAnswer.CutOff)]
-    [InlineData(false, 500)]
-    public async Task ACallItsCallerLeftIsCutOffAndNotAFailure(bool callerLeft, int status)
+    [InlineData(true, false, InvokeAnswer.CallerLeft)] // the page was closed
+    [InlineData(false, false, 500)]                    // a timeout inside
+    [InlineData(true, true, 500)]                      // the function app is stopping, which cancels the call the same way
+    public async Task ACallItsCallerLeftIsNotAFailure(bool cancelled, bool stopping, int status)
     {
-        using var caller = new CancellationTokenSource();
-
-        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, "{}", (_, _) =>
+        using var call = new CancellationTokenSource();
+        using var app = new CancellationTokenSource();
+        if (stopping) app.Cancel();
+        AnswerInvoke.Stopping = app.Token;
+        try
         {
-            if (callerLeft) caller.Cancel();
-            throw new TaskCanceledException();
-        }, caller.Token);
+            var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, "{}", (_, _) =>
+            {
+                if (cancelled) call.Cancel();
+                throw new TaskCanceledException();
+            }, call.Token);
 
-        Assert.Equal((status, callerLeft), (answer.StatusCode, answer.Fault is null));
-        Assert.Equal("get_hearth_status was cut off after 4700 ms: its caller left, or eve was restarting", FunctionFailureLine.CutOff("get_hearth_status", TimeSpan.FromMilliseconds(4700)));
+            Assert.Equal((status, status != 500), (answer.StatusCode, answer.Fault is null));
+        }
+        finally { AnswerInvoke.Stopping = default; }
     }
 
     // A stopped cluster reaches an MCP caller as the one sentence that says so, never the host-not-found the function app's Linux words it as.

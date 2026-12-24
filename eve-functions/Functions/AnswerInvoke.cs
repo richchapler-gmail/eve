@@ -15,6 +15,11 @@ public static class AnswerInvoke
     // than in AnswerHttpInvoke, so the trial path, which compiles into eve-tests without the Functions host, can log to it.
     public static maas.Diagnostics.AppLog? FailureLog { get; set; }
 
+    // Cancelled once the function app is stopping, which cancels every call as a caller leaving does; work a restart cut is still a failure.
+    public static CancellationToken Stopping { get; set; }
+
+    private static bool CallerLeft(CancellationToken call) => call.IsCancellationRequested && !Stopping.IsCancellationRequested;
+
     public static Task<InvokeAnswer> RunAsync(
         string? principalHeader,
         string? requiredRole,
@@ -60,9 +65,9 @@ public static class AnswerInvoke
             var output = await work(body, cancellationToken).ConfigureAwait(false);
             return new InvokeAnswer(200, InvokeEnvelope.Succeeded(output), null);
         }
-        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (CallerLeft(cancellationToken))
         {
-            return new InvokeAnswer(InvokeAnswer.CutOff, InvokeEnvelope.Failed(exception), null);
+            return new InvokeAnswer(InvokeAnswer.CallerLeft, InvokeEnvelope.Failed(exception), null);
         }
         catch (Exception exception)
         {
@@ -107,9 +112,9 @@ public static class AnswerInvoke
             var body = NameAskingUser.ScopeBody(ReadBody(bodyText), new AskingUser(person, MayNameAnyone: false));
             return new InvokeAnswer(200, InvokeEnvelope.Succeeded(await work(body, cancellationToken).ConfigureAwait(false)), null);
         }
-        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException exception) when (CallerLeft(cancellationToken))
         {
-            return new InvokeAnswer(InvokeAnswer.CutOff, InvokeEnvelope.Failed(exception), null);
+            return new InvokeAnswer(InvokeAnswer.CallerLeft, InvokeEnvelope.Failed(exception), null);
         }
         catch (Exception exception)
         {
@@ -132,8 +137,8 @@ public static class AnswerInvoke
 
 public sealed record InvokeAnswer(int StatusCode, JsonObject Envelope, Exception? Fault)
 {
-    // The call was let go before it answered, as when a page is closed on it; nothing in the work failed, and nobody is there to read this.
-    public const int CutOff = 499;
+    // The caller let go before the answer, as when a page is closed on it; nothing in the work failed, and nobody is there to read this.
+    public const int CallerLeft = 499;
 }
 
 // The three envelopes an invoke can answer with.
@@ -209,9 +214,8 @@ public static class FunctionFailureLine
     public static string? Answered(string functionName, TimeSpan elapsed)
         => NotNarrated.Contains(functionName, StringComparer.Ordinal) ? null : $"{maas.Data.QuietJobs.AnsweredLine(functionName)}{elapsed.TotalMilliseconds:0} ms";
 
-    // Told apart from a failure, since a closed page is not one; still a warning, since a restart cuts a call the same way.
-    public static string CutOff(string functionName, TimeSpan elapsed)
-        => $"{functionName} was cut off after {elapsed.TotalMilliseconds:0} ms: its caller left, or eve was restarting";
+    public static string CallerLeft(string functionName, TimeSpan elapsed)
+        => $"{functionName} stopped after {elapsed.TotalMilliseconds:0} ms, before it answered: its caller left";
 
     public static string For(string functionName, string what, Exception? fault, string? reason = null)
         => fault is null

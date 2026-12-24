@@ -76,8 +76,8 @@ public static class AnswerHttpInvoke
             log.LogWarning("{Function} refused a caller: {Reason}", functionName, reason);
             AnswerInvoke.FailureLog?.Warn(FunctionFailureLine.For(functionName, "refused a caller", null, reason), LogTypes.Function);
         }
-        else if (answer.StatusCode == InvokeAnswer.CutOff)
-            AnswerInvoke.FailureLog?.Warn(FunctionFailureLine.CutOff(functionName, clock.Elapsed), LogTypes.Function);
+        else if (answer.StatusCode == InvokeAnswer.CallerLeft)
+            AnswerInvoke.FailureLog?.Info(FunctionFailureLine.CallerLeft(functionName, clock.Elapsed), LogTypes.Function);
         else if (answer.Fault is not null)
         {
             log.LogError(answer.Fault, "{Function} failed.", functionName);
