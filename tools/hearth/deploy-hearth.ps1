@@ -43,6 +43,7 @@ $RemovedApps = @(
 $Installed = @('Anthropic.Claude', 'Git.Git', 'Microsoft.DotNet.SDK.8')
 
 $script:Outcomes = New-Object System.Collections.Generic.List[string]
+$script:Refused = New-Object System.Collections.Generic.List[string]
 
 function Write-Outcome([string]$Line) {
 	$script:Outcomes.Add($Line)
@@ -58,8 +59,12 @@ function Set-Value([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord'
 	if ($held) { $current = $held.$Name }
 	if ($null -ne $current -and "$current" -eq "$Value") { return $null }
 	if (-not $Check) {
-		if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
-		New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $Type -Force | Out-Null
+		# Windows guards some of its settings against scripts; one refused is named and fails its row, and the rest are still set.
+		try {
+			if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
+			New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $Type -Force | Out-Null
+		}
+		catch { $script:Refused.Add("$Name, $($_.Exception.Message)"); return $null }
 	}
 	return "$Name $Value"
 }
@@ -145,18 +150,25 @@ function Invoke-Look {
 
 function Invoke-Lean {
 	$changes = @()
+	$kept = @()
+	$everyProvisioned = @(Get-AppxProvisionedPackage -Online)
 	foreach ($app in $RemovedApps) {
 		$installed = @(Get-AppxPackage -AllUsers -Name $app -ErrorAction SilentlyContinue)
 		# Provisioned packages are what a new account receives; removing them keeps every later account lean too.
-		$provisioned = @(Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq $app })
+		$provisioned = @($everyProvisioned | Where-Object { $_.DisplayName -eq $app })
 		if ($installed.Count -eq 0 -and $provisioned.Count -eq 0) { continue }
 		if (-not $Check) {
-			foreach ($package in $installed) { try { Remove-AppxPackage -Package $package.PackageFullName -AllUsers } catch { Write-Warning "$app could not be removed: $($_.Exception.Message)" } }
-			foreach ($package in $provisioned) { Remove-AppxProvisionedPackage -Online -PackageName $package.PackageName | Out-Null }
+			# Provisioned first, since removing an app for every account takes its provisioned package with it, and removing that again fails.
+			$reason = ''
+			foreach ($package in $provisioned) { try { Remove-AppxProvisionedPackage -Online -PackageName $package.PackageName | Out-Null } catch { $reason = $_.Exception.Message.Trim() } }
+			foreach ($package in $installed) { try { Remove-AppxPackage -Package $package.PackageFullName -AllUsers } catch { $reason = $_.Exception.Message.Trim() } }
+			if (@(Get-AppxPackage -AllUsers -Name $app -ErrorAction SilentlyContinue).Count -gt 0) { $kept += "$app $reason".Trim(); continue }
 		}
 		$changes += $app
 	}
-	Write-Outcome (Format-Row 'Lean' $changes)
+	$outcome = Format-Row 'Lean' $changes
+	if ($kept.Count -gt 0) { $outcome += ' | Still installed: ' + ($kept -join ', ') }
+	Write-Outcome $outcome
 }
 
 function Invoke-Locks {
@@ -262,8 +274,10 @@ if (-not $elevated -and -not $Check) { throw 'Deploy Hearth changes the machine,
 $failed = 0
 foreach ($name in $rows.Keys) {
 	if ($Only.Count -gt 0 -and $Only -notcontains $name) { continue }
+	$script:Refused.Clear()
 	try { & $rows[$name] }
 	catch { $failed++; Write-Outcome "$name failed: $($_.Exception.Message)" }
+	if ($script:Refused.Count -gt 0) { $failed++; Write-Outcome "$name refused by Windows: $($script:Refused -join ', ')" }
 }
 
 if ($DeployExecutable -and (Test-Path $DeployExecutable)) {
