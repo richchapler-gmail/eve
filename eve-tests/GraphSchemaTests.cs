@@ -1040,8 +1040,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(new[] { "Owner", "Worker 0", "Manager", "person-1", "Worker 1 Manager" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
     }
 
-    // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not built and
-    // only waiting on a test, and not a recurring job, most important first, then soonest due.
+    // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not already in
+    // flight, not finished and waiting on proof, and not a recurring job, most important first, then soonest due; another name's is their own.
     [Fact]
     public void WhatsNextIsEvesOpenLeavesWithNothingLeftToWaitOnInOrder()
     {
@@ -1054,12 +1054,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Item("the-owners", 0, owner: "Owner"), Item("waiting", 0, status: "Waiting"), Item("done", 0, status: "Done"),
             Item("a-parent", 0), Item("its-child", 3, parent: "a-parent"),
             Item("blocked", 0, waitsOn: ["first"]), Item("unblocked", 4, waitsOn: ["done"]),
-            Item("tested-only", 0, progress: "Merged as #423; waiting on the owner's test"), Item("a-schedule", 0, recurrence: "hourly at :00"),
+            Item("live-until-proven", 0, status: "Waiting", progress: "Live. Left: a week with none slipping through"), Item("a-schedule", 0, recurrence: "hourly at :00"),
             Item("building", 5, owner: "Worker 1", progress: "Building #430"),
         };
 
         Assert.Equal(new[] { "first", "sooner-due", "later-due" }, QueueTable.Next(latest, 3).Select(item => item.ItemId));
-        Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked", "building" }, QueueTable.Next(latest, 10).Select(item => item.ItemId));
+        Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked" }, QueueTable.Next(latest, 10).Select(item => item.ItemId));
+        Assert.Equal(new[] { "the-owners" }, QueueTable.Next(latest, 10, "Owner").Select(item => item.ItemId));
+        var dragged = new[] { Item("important", 1, owner: "Owner"), Item("dragged-first", 2, owner: "Owner") with { Position = 0 } };
+        Assert.Equal(new[] { "dragged-first", "important" }, QueueTable.Next(dragged, 2, "Owner").Select(item => item.ItemId));
     }
 
     // In Flight is each open item, never a recurring one, whose Progress says a run is at work on it, since the row its present stretch of work began, with the median
@@ -2585,15 +2588,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, @"\}, AUTO_REFRESH_MILLISECONDS\);").Count);
     }
 
-    // Zoom sits at the centre of the page's foot, so the one slider the page has is found in one place on every page.
+    // Dark or Light and Zoom sit at the centre of the page's foot, Dark or Light first, so each is found in one place on every page and drawn once.
     [Fact]
-    public void TheZoomSliderIsInThePageFoot()
+    public void DarkOrLightAndTheZoomSliderAreInThePageFoot()
     {
         string page = WebInterface.Page("o", "m", "h");
         var foot = System.Text.RegularExpressions.Regex.Match(page, "<footer class=\"page-foot\">(.*?)</footer>");
 
         Assert.True(foot.Success);
-        Assert.Contains("data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.StartsWith("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span><span data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "id=\"colourSteps\""));
         Assert.Contains("magnification: { label: \"Zoom\",", page, StringComparison.Ordinal);
     }
 
@@ -2757,7 +2761,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("(text || \"\").split(/^[ \\t]*\\**For the workers:\\**/im)", page, StringComparison.Ordinal);
         Assert.Contains("$(\"queueDescriptionView\").innerHTML = descriptionHtml($(\"queueDescription\").value)", page, StringComparison.Ordinal);
-        Assert.Contains("title=\"${escapeText(ownersPart(item.description).owner)}\"", page, StringComparison.Ordinal);
+        Assert.Contains("hover: ownersPart(item.description).owner", page, StringComparison.Ordinal);
     }
 
     // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.
@@ -2781,7 +2785,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"cornerSteps\"><button class=\"std small\" data-step=\"-1\">Square</button><button class=\"std small\" data-step=\"0\">Soft</button><button class=\"std small\" data-step=\"1\">Round</button></span>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"outlineSteps\"><button class=\"std small\" data-step=\"-1\">Thin</button>", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
@@ -2791,14 +2794,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(":root { --background: #0f1b2d; --surface: #1a2a42;", page, StringComparison.Ordinal);
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);
         Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }", page, StringComparison.Ordinal);
-        Assert.Contains(".toolbar .cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
+        Assert.Contains(".cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);
         Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);
         Assert.Contains("section(\"Search\", \"narrows as you type, its cross clears it\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
-        Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
+        Assert.Contains("examplePill({}, \" chosen\")", page, StringComparison.Ordinal);
     }
 
     // Each scheduled job is a blue panel named for when it runs and what it is, why it matters beneath; a run that worked is one quiet line,
@@ -2815,8 +2818,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("${status === \"succeeded\" ? \"\" : ` <span class=\"nightly-result\">", page, StringComparison.Ordinal);
     }
 
-    // The Queue opens on Active, In Flight, What's Next and the name's Recurring Jobs under large headings in one list box, What's Next leaving out what is in flight; and
-    // every queue row's progress and time are one extra-small line under its title, not pills beside it.
+    // The Queue opens on Active, In Flight, What's Next and the name's Recurring Jobs under large headings in one list box, each a Queue Widget; and
+    // every queue row's who, progress and time are one quiet line under its title, never a column beside it.
     [Fact]
     public void TheQueueOpensOnActiveAndARowsStatusIsALineUnderItsTitle()
     {
@@ -2824,8 +2827,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("<span class=\"cassette\" id=\"queueStates\"><button class=\"std small down\" data-state=\"active\">Active</button>", page, StringComparison.Ordinal);
         Assert.Contains("heading(\"In Flight\", \"activeInFlight\") + heading(\"What's Next\", \"activeNext\") + heading(\"Recurring Jobs\", \"activeJobs\")", page, StringComparison.Ordinal);
-        Assert.Contains("const next = (answer.items || []).filter(item => !skipped.includes(item.itemId)).slice(0, count);", page, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"status-line\">${shown.join(\" | \")}</span>", page, StringComparison.Ordinal);
+        Assert.Contains("part(\"activeInFlight\", inFlightWidget(whose), builds);", page, StringComparison.Ordinal);
+        Assert.Contains("part(\"activeNext\", whatsNextWidget(whose), builds || !jobs.length);", page, StringComparison.Ordinal);
+        Assert.Contains(".queue-pill .status-line { font-size: var(--font-fine-print); font-weight: 400; color: var(--panel-quiet); white-space: nowrap;", page, StringComparison.Ordinal);
         Assert.Contains("input.detail-title { font-size: var(--font-body); min-width: 0; }", page, StringComparison.Ordinal);
     }
 
@@ -2842,7 +2846,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(".tpill.packed-instruction,", page, StringComparison.Ordinal);
     }
 
-    // A widget's heading is the largest text in it, bold and a size above the item titles it holds, so it reads first on every widget.
+    // A widget's heading is the largest text in it, bold and above the titles it holds, and a row's quiet line is the smallest.
     [Fact]
     public void AWidgetHeadingIsLargeAndBold()
     {
@@ -2851,7 +2855,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("font-size: var(--font-panel-heading)", Rule(".widget .panel-title"), StringComparison.Ordinal);
         Assert.Contains("font-weight: 700", Rule(".widget .panel-title"), StringComparison.Ordinal);
-        Assert.Contains("font-size: var(--font-body)", Rule(".item-title"), StringComparison.Ordinal);
+        Assert.Contains("font-size: var(--font-fine-print)", Rule(".queue-pill .status-line"), StringComparison.Ordinal);
     }
 
     // The Dashboard's Queue widget has no details pane, so each item there shows its Priority, its place among the items drawn, and its Due,
@@ -2863,10 +2867,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("drag: false, fields: true });", page, StringComparison.Ordinal);
         Assert.Contains("const ranks = options.fields ? queuePriorityRanks(items) : null;", page, StringComparison.Ordinal);
-        Assert.Contains("badge(\"Due: \" + formatDate(item.due + \"T12:00\")", page, StringComparison.Ordinal);
-        Assert.Contains(": ranks ? badge(\"Due: ???\", \"due\", \"No due date\") : \"\";", page, StringComparison.Ordinal);
-        Assert.Contains("badge(\"Priority: \" + (ranks.has(item.itemId) ? ranks.get(item.itemId) : \"???\")", page, StringComparison.Ordinal);
-        Assert.DoesNotContain("badge(\"Due \" +", page, StringComparison.Ordinal);
+        Assert.Contains("const due = item.due ? \"Due: \" + formatDate(item.due + \"T12:00\") : ranks ? \"Due: ???\" : \"\";", page, StringComparison.Ordinal);
+        Assert.Contains("ranks ? \"Priority: \" + (ranks.get(item.itemId) ?? \"???\") : \"\"", page, StringComparison.Ordinal);
     }
 
     // A widget added from Add Widget arrives small and is kept that size, and a dashboard taller than its page scrolls in its own box rather than

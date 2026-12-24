@@ -431,24 +431,58 @@ public sealed class ServiceTests
     public void ABuildsTimeIsSaidAsAPersonSaysIt(string when, string expected)
         => Assert.Equal(expected, PanelContent.When(DateTimeOffset.Parse(when, System.Globalization.CultureInfo.InvariantCulture), new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero)));
 
-    // What's New lists main's builds from GitHub's commits, newest first as GitHub gives them, each title without its build and pull request tags;
+    // What's New lists main's builds from GitHub's commits, newest first as GitHub gives them, each title without its build and pull request tags, one that names no build among them;
     // a merged pull request's title is its merge commit's second line, and a commit made along the way on its branch is left out.
     [Fact]
     public void WhatsNewListsMainsBuildsByTitle()
     {
         const string commits = """
-            [{"commit":{"message":"The desktop takes its own Zoom (build 1.2026.1222.448) (#474)\n\nbody","committer":{"date":"2026-12-22T10:54:00Z"}}},
+            [{"commit":{"message":"Worker 4: the desktop takes its own Zoom (build 1.2026.1222.448) (#474)\n\n* The first commit\n\nAbout: Interface\n\n* The next","committer":{"date":"2026-12-22T10:54:00Z"}}},
              {"commit":{"message":"Merge main into 202612220248","committer":{"date":"2026-12-22T10:50:00Z"}}},
              {"commit":{"message":"Merge pull request #475 from example-owner/202612220440\n\nSpacing holds (build 1.2026.1222.440)","committer":{"date":"2026-12-22T10:48:00Z"}}},
              {"commit":{"message":"The test's words (build 1.2026.1222.439)","committer":{"date":"2026-12-22T10:46:00Z"}}},
-             {"commit":{"message":"Dark or Light (build 1.2026.1222.438) (#473)","committer":{"date":"2026-12-22T10:42:00Z"}}}]
+             {"commit":{"message":"Dark or Light (#473)","committer":{"date":"2026-12-22T10:42:00Z"}}}]
             """;
 
         var releases = PanelContent.Releases(commits);
 
-        Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|1.2026.1222.438" }, releases.Select(release => $"{release.Title}|{release.Build}"));
+        Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|" }, releases.Select(release => $"{release.Note.Title}|{release.Build}"));
+        Assert.Equal(new ChangeNote("The desktop takes its own Zoom", "Worker 4", "Interface"), releases[0].Note);
+        Assert.Equal(string.Empty, releases[1].Note.About);
         Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 54, 0, TimeSpan.Zero), releases[0].When);
     }
+
+    // Who made a change leaves the front of its title for the small line beneath it, and only a maker's name does.
+    [Theory]
+    [InlineData("Worker 4: the panel has icons", "The panel has icons", "Worker 4")] // a worker
+    [InlineData("Hearth 02: only your press opens it", "Only your press opens it", "Hearth 02")] // a team
+    [InlineData("eve: the panel has icons", "The panel has icons", "eve")] // the main conversation
+    [InlineData("Error Manager: my logs say why", "My logs say why", "Error Manager")] // a manager
+    [InlineData("add_user: one permission", "add_user: one permission", "")] // a colon after something else, its first letter kept
+    public void AChangesMakerLeavesItsTitle(string merged, string title, string maker)
+        => Assert.Equal(new ChangeNote(title, maker, string.Empty), ChangeNote.Read(merged, null));
+
+    // What a change is about is said by a line of its own with a word that has an icon; anything else is a plain dot, never a guess.
+    [Theory]
+    [InlineData("About: Hardware", "Hardware")] // said
+    [InlineData("  about: github", null)] // the line's name is written as it is named
+    [InlineData("About: github", "GitHub")] // the word in any case
+    [InlineData("About: Gardening", null)] // a word with no icon
+    [InlineData("About: Hardware and its key", null)] // a sentence that happens to begin so
+    public void AChangeSaysWhatItIsAbout(string line, string? about)
+        => Assert.Equal(about, ChangeNote.AboutOf(line));
+
+    // Every icon, the dot for none among them, is SVG that reads as XML, since both the page and the panel draw the same text.
+    [Fact]
+    public void EverySubjectsIconIsWellFormed()
+        => Assert.All(maas.Deploy.SubjectIcons.Words.Append(string.Empty), word => Assert.Equal("svg", System.Xml.Linq.XElement.Parse(maas.Deploy.SubjectIcons.Svg(word, "#ffffff")).Name.LocalName));
+
+    // The small line leaves out a maker the change does not name.
+    [Theory]
+    [InlineData("Worker 4", "Worker 4 | 8:32 AM | 1.2026.1224.828")] // named
+    [InlineData("", "8:32 AM | 1.2026.1224.828")] // not named
+    public void AChangesSmallLineSaysWhoWhenAndTheBuild(string maker, string line)
+        => Assert.Equal(line, new ChangeNote("Icons", maker, string.Empty).Detail("8:32 AM", "1.2026.1224.828"));
 
     // A machine's locks read through Logs: the gaps lead, since they are what the owner acts on, and an account's name never leaves the machine.
     [Theory]
