@@ -50,37 +50,47 @@ public static class DataFactoryIdentity
         if (string.IsNullOrWhiteSpace(principalId))
             return new Read(State.NoIdentity, null, null, $"{where} -> 200, no system-assigned identity");
 
-        string? applicationId = null;
-        string directory = "not asked";
+        var (applicationId, directory) = await ApplicationIdAsync(
+            token => DeployAzureApplicationRegistration.ResolveServicePrincipalApplicationIdAsync(credential, principalId, token),
+            token => SystemAssignedClientIdAsync(http, factoryId, token),
+            directoryAttempts,
+            DirectoryRetryDelay,
+            cancellationToken);
 
-        for (int attempt = 1; attempt <= Math.Max(1, directoryAttempts); attempt++)
+        return applicationId is null
+            ? new Read(State.Unreadable, principalId, null, $"{where} -> 200, principalId {principalId}; {directory}")
+            : new Read(State.Held, principalId, applicationId, $"{where} -> 200, principalId {principalId}, {directory}");
+    }
+
+    // The directory's answer, or ARM's on the same try, since a caller that may not read the directory, as GitHub's identity may not, is refused
+    // however often it asks; only when neither names the id is it asked again.
+    public static async Task<(string? ApplicationId, string Detail)> ApplicationIdAsync(
+        Func<CancellationToken, Task<string?>> askDirectory,
+        Func<CancellationToken, Task<string?>> askArm,
+        int attempts,
+        TimeSpan delay,
+        CancellationToken cancellationToken)
+    {
+        for (int attempt = 1; ; attempt++)
         {
+            string directory;
             try
             {
-                applicationId = await DeployAzureApplicationRegistration.ResolveServicePrincipalApplicationIdAsync(credential, principalId, cancellationToken);
-                directory = applicationId is null ? "the directory returned no appId" : $"appId {applicationId}";
+                if (await askDirectory(cancellationToken) is { } applicationId)
+                    return (applicationId, $"appId {applicationId}");
+                directory = "the directory returned no appId";
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 directory = $"the directory did not answer ({ex.Message.Split('\n')[0].Trim()})";
             }
 
-            if (applicationId is not null || attempt == directoryAttempts)
-                break;
-
-            await Task.Delay(DirectoryRetryDelay, cancellationToken);
+            if (await askArm(cancellationToken) is { } clientId)
+                return (clientId, $"{directory}; ARM names its client id {clientId}");
+            if (attempt >= attempts)
+                return (null, directory);
+            await Task.Delay(delay, cancellationToken);
         }
-
-        // A caller that may not read the directory, as GitHub's identity may not, asks ARM for the identity's client id instead.
-        if (applicationId is null && await SystemAssignedClientIdAsync(http, factoryId, cancellationToken) is { } clientId)
-        {
-            applicationId = clientId;
-            directory = $"{directory}; ARM names its client id {clientId}";
-        }
-
-        return applicationId is null
-            ? new Read(State.Unreadable, principalId, null, $"{where} -> 200, principalId {principalId}; {directory}")
-            : new Read(State.Held, principalId, applicationId, $"{where} -> 200, principalId {principalId}, {directory}");
     }
 
     // A resource's system-assigned identity's client id, its application id, as ARM reports it without the directory; null when ARM does not answer.

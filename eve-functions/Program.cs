@@ -95,6 +95,8 @@ public static class Program
         services.AddSingleton(provider => new Prices(
             () => CostStore(provider),
             provider.GetRequiredService<DataExplorerCalls>().Command));
+        // get_data_size reads the cluster's own statistics through that command call.
+        services.AddSingleton(provider => new GetDataSize(provider.GetRequiredService<DataExplorerCalls>().Command));
         DownloadStorage Store(string container) => new(
             FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), container, credential, http);
         Func<string, CancellationToken, Task> Jobs(string hub)

@@ -439,6 +439,43 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(item!.Approved == expected && QueueTable.Json(item)["approved"]!.GetValue<bool>() == expected, equivalenceClass);
     }
 
+    // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
+    // approval is refused as one, since only a comment that starts with it counts.
+    [Theory]
+    [InlineData("first", "second", "", "first\n\nsecond", "a comment is there")]
+    [InlineData("first,", "second", "", "first\n\nsecond", "the newest save left its comment out")]
+    [InlineData("", "second", "", "second", "no comment was ever made")]
+    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond", "the owner's yes is there and stays first")]
+    [InlineData("first", "Approved by the owner: yes", "", null, "an approval sent as a note")]
+    [InlineData("first", "second", "whole", null, "a note and a whole comment together")]
+    public void AnAddedNoteKeepsTheNotesBeforeIt(string saved, string note, string comment, string? expected, string equivalenceClass)
+    {
+        var row = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", "Kept", "", 1, "Open", "", "");
+        var history = saved.Split(',').Select((said, index) => row with { SavedAt = DateTimeOffset.UnixEpoch.AddHours(index), Comment = said }).ToList();
+
+        var (item, _) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["addComment"] = note, ["comment"] = comment },
+            QueueTable.LatestWithItsComment(history), "eve", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.True(item?.Comment == expected, equivalenceClass + ": " + item?.Comment);
+        Assert.True(item is null || item.Approved == saved.StartsWith("Approved", StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // A whole comment written from an older reading is refused rather than laid over a note its writer never saw; readAt is what get_queue_items gave, to the second.
+    [Theory]
+    [InlineData("2026-12-24T03:37:34Z", "the whole log", false, "nothing was saved since it was read")]
+    [InlineData("2026-12-24T03:37:33Z", "the whole log", true, "a row was saved after it was read")]
+    [InlineData("2026-12-24T03:37:33Z", "", false, "no comment is sent, so none can be covered")]
+    [InlineData("", "the whole log", false, "readAt is left out, as every caller before it did")]
+    [InlineData("just now", "the whole log", true, "readAt is not a moment")]
+    public void ACommentWrittenFromAnOlderReadingIsRefused(string readAt, string comment, bool refused, string equivalenceClass)
+    {
+        var latest = new QueueItem("q-1", new DateTimeOffset(2026, 12, 24, 3, 37, 34, 500, TimeSpan.Zero), "eve", "Eve", "web-interface", "Kept", "", 1, "Open", "", "");
+
+        string? refusal = QueueTable.StaleRefusal(new System.Text.Json.Nodes.JsonObject { ["comment"] = comment, ["readAt"] = readAt }, latest);
+
+        Assert.True((refusal is not null) == refused, equivalenceClass + ": " + refusal);
+    }
+
     // A subject is stored as resources are named, lowercase and hyphenated, so "Web Interface" and "web-interface" are one subject.
     [Theory]
     [InlineData("Web Interface", "web-interface", "two words in Proper Case")]
@@ -632,6 +669,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var reopened = Assert.Single(changes, change => change["itemId"]?.ToString() == "q-done");
         Assert.Equal("Open", reopened["status"]!.ToString());
         Assert.Contains("seen 3 times, first seen 2026-12-21T00:38:30Z, last seen 2026-12-22T00:40:00Z", reopened["description"]!.ToString());
+        // Counted again, an item keeps what a worker wrote on it, so the count is a note added and never the comment itself.
+        Assert.True(reopened["comment"] is null && reopened["addComment"] is not null && added["comment"] is not null);
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
 
@@ -647,6 +686,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var rows = new[] { Row(minute, message), Row("06:48", "get_queue_items failed: HttpRequestException: Name or service not known (evedec.westus3.kusto.windows.net:443)") };
 
         Assert.True(ErrorTriage.Titles(rows)(rows[0]) == title, equivalenceClass);
+    }
+
+    // A chat answered without its memory writes a WARN, not an ERROR, so triage reads that row too, one cause however long each prompt took;
+    // an empty prompt had nothing to pack and is no failure.
+    [Fact]
+    public void AnAnswerWithoutMemoryIsACauseAndAnEmptyPromptIsNot()
+    {
+        Assert.Contains("or (tolower(Level) == 'warn' and Message startswith \"Packed a prompt\" and Message !endswith \"An empty prompt has nothing to pack.\")",
+            ErrorTriage.Query(DateTimeOffset.UnixEpoch), StringComparison.Ordinal);
+        var rows = new[] { 518, 1300 }.Select(ms => new ErrorRow(DateTimeOffset.UnixEpoch, "enrich", "mcp", $"{ErrorTriage.PackedPromptRow} in {ms} ms: recall: Azure Data Explorer answered 400.")).ToArray();
+        Assert.Equal("Error in enrich: Packed a prompt in # ms: recall: Azure Data Explorer answered #.", Assert.Single(rows.Select(ErrorTriage.Titles(rows)).Distinct()));
     }
 
     // The errors pipeline's call after a restart names why the first call failed, and that restart becomes a cause of its own; a body
@@ -2181,6 +2231,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: \"Dropped\", waitingOn: \"\", comment: \"Dropped: \" + (why || \"deleted from its panel\") });", page, StringComparison.Ordinal);
         Assert.Contains("(item.status === \"Dropped\" ? \"\" : `<button class=\"std\" id=\"queueDelete\"", page, StringComparison.Ordinal);
         Assert.Contains("$(\"queueDelete\").onclick = () => saveQueueItem(queueDeleteChange(itemId, $(\"queueComment\").value.trim()), true, false, true);", page, StringComparison.Ordinal);
+    }
+
+    // The person reads what an item means for them and never how it is built: the words after "For the workers:" are a collapsed box in the pane, left out
+    // of the hover, and Activity's card is a job's name and purpose, matched to its runs by that name.
+    [Fact]
+    public void TheWorkersPartOfAnItemIsCollapsedAndActivityNamesAJobByItsTitle()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("(text || \"\").split(/^[ \\t]*\\**For the workers:\\**/im)", page, StringComparison.Ordinal);
+        Assert.Contains("$(\"queueDescriptionView\").innerHTML = descriptionHtml($(\"queueDescription\").value)", page, StringComparison.Ordinal);
+        Assert.Contains("title=\"${escapeText(ownersPart(item.description).owner)}\"", page, StringComparison.Ordinal);
+        Assert.Contains("(run.Task || \"\").toLowerCase() === jobName(title).toLowerCase()", page, StringComparison.Ordinal);
     }
 
     // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.

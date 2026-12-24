@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Waits until no other branch's deploy eve run that started before this one is still unfinished, so branches deploy to evetest one at a time
-# in the order they were pushed; prod's runs on main are left out, since prod is another instance with its own queue.
-# A run whose change no longer needs trying gives up its turn, writing given-up=true to its step's outputs.
+# Waits for this run's turn on evetest, so branches deploy to it one at a time: a branch about to go live, the one level branches started, goes
+# ahead of every pushed run still waiting, and the rest go in the order they were pushed. Prod's runs on main are left out, since prod is another instance.
+# A run whose change no longer needs trying gives up its turn, writing given-up=true to its step's outputs, and nothing-to-publish=true when that is why.
 # decision-branches-take-turns-on-the-test-instance
 # Usage: wait-for-test-instance.sh <owner/repo> <this run's id>
 set -euo pipefail
@@ -10,30 +10,42 @@ repository="$1"
 own_run="$2"
 # A wait costs nothing, so it is long, but with the deploy after it stays under the three hours below, past which later runs stop counting this one.
 longest_wait_seconds="${WAIT_FOR_TEST_INSTANCE_SECONDS:-9000}"
-# Two questions a look once its files are read and its build and test has finished, and GitHub answers a repository's workflows a thousand an hour, so eight waiting runs stay under it.
-between_looks_seconds="${LOOK_AT_TEST_INSTANCE_SECONDS:-60}"
+# Two questions a look, and a few more at the front, and GitHub answers a repository's workflows a thousand an hour, so eight waiting runs stay under it.
+between_looks_seconds="${LOOK_AT_TEST_INSTANCE_SECONDS:-75}"
 
-read -r own_created own_branch own_commit < <(gh api "repos/$repository/actions/runs/$own_run" --jq '"\(.created_at) \(.head_branch) \(.head_sha)"')
+read -r own_created own_branch own_commit own_event < <(gh api "repos/$repository/actions/runs/$own_run" --jq '"\(.created_at) \(.head_branch) \(.head_sha) \(.event)"')
 # A run left queued with no job for longer than any deploy takes is one GitHub lost, as three from December 20 and 21 were, and is not waited on.
 oldest_counted=$(date -u -d "$own_created - 3 hours" +%Y-%m-%dT%H:%M:%SZ)
 started=$(date +%s)
 elapsed() { local seconds=$(( $(date +%s) - started )); printf '%d:%02d' $(( seconds / 60 )) $(( seconds % 60 )); }
 
-# What Deploy All publishes nothing from: tests, notes, skills, workflows and the checks a worker runs, with the build number every branch changes.
+# What Deploy All publishes nothing from: tests, notes, skills, workflows, the checks a worker runs and Hearth's rebuild, with the build number every branch changes.
 # deploy-eve.yml is left out, since a change to it is proven only by running it.
-publishes_nothing='[.files[] | select((.filename | test("^(eve-tests/|eve-documentation/|\\.claude/|tools/(check|wait)-[^/]*$|\\.github/workflows/)|\\.md$"))
+publishes_nothing='[.files[] | select((.filename | test("^(eve-tests/|eve-documentation/|\\.claude/|tools/(check|level|mark|wait)-[^/]*$|tools/hearth/|\\.github/workflows/)|\\.md$"))
   and .filename != ".github/workflows/deploy-eve.yml" | not) | select((.filename == "eve-interface/Package.appxmanifest" and .changes == 2) | not)] | length == 0'
 nothing_to_try=""
 
-# This commit's own build and test: running, failed, or settled, which is passed, cancelled or never started.
+# A commit's build and test: running, failed, or settled, which is passed, cancelled or never started. One GitHub does not answer about is running.
+build_of() {
+  local verdict
+  verdict=$(gh api "repos/$repository/actions/workflows/build-and-test.yml/runs?head_sha=$1&per_page=20" \
+    --jq '.workflow_runs[0] | if . == null then "settled" elif .status != "completed" then "running" elif (.conclusion | IN("failure", "timed_out", "startup_failure")) then "failed" else "settled" end') || verdict=running
+  echo "$verdict"
+}
+# Whether another run has left its wait and is deploying; one GitHub does not answer about is.
+is_deploying() {
+  local waiting
+  waiting=$(gh api "repos/$repository/actions/runs/$1/jobs" \
+    --jq '[.jobs[].steps[]? | select(.name == "wait for the test instance" and .status == "completed")] | length == 0') || return 0
+  [ "$waiting" != true ]
+}
+
 build=running
+clear_looks=0
 
 while true; do
-  # A look GitHub does not answer leaves the verdict unread and is asked again, never read as passed.
-  if [ "$build" = running ]; then
-    build=$(gh api "repos/$repository/actions/workflows/build-and-test.yml/runs?head_sha=$own_commit&per_page=20" \
-      --jq '.workflow_runs[0] | if . == null then "settled" elif .status != "completed" then "running" elif (.conclusion | IN("failure", "timed_out", "startup_failure")) then "failed" else "settled" end') || build=running
-  fi
+  # Asked until it has a verdict, so a look GitHub does not answer is asked again, never read as passed.
+  [ "$build" = running ] && build=$(build_of "$own_commit")
 
   if [ -z "$nothing_to_try" ]; then
     nothing_to_try=$(gh api "repos/$repository/compare/main...$own_commit" --jq "$publishes_nothing") || nothing_to_try=""
@@ -42,7 +54,7 @@ while true; do
   # One question holds both the runs ahead of this one and a newer one on its own branch, since a run moving from pending to in progress between
   # a question for each status was in neither answer. A question GitHub does not answer is asked again, never read as nobody ahead.
   runs=$(gh api "repos/$repository/actions/workflows/deploy-eve.yml/runs?per_page=100" \
-    --jq '.workflow_runs[] | select(.head_branch != "main") | [.id, .created_at, .status, (.conclusion // "none"), .event, .head_branch] | @tsv') || runs=""
+    --jq '.workflow_runs[] | select(.head_branch != "main") | [.id, .created_at, .status, (.conclusion // "none"), .event, .head_branch, .head_sha] | @tsv') || runs=""
   closed=$(gh api "repos/$repository/pulls?state=closed&head=${repository%%/*}:$own_branch&per_page=100" \
     --jq "[.[] | select(.closed_at > \"$own_created\")][0] | select(. != null) | \"#\(.number) \(if .merged_at then \"merged\" else \"closed\" end)\"") || closed=""
 
@@ -55,19 +67,41 @@ while true; do
   if [ -n "$not_needed" ]; then
     echo "::notice::Test instance: not deployed, $not_needed, elapsed $(elapsed)"
     echo "given-up=true" >> "${GITHUB_OUTPUT:-/dev/null}"
+    [ "$nothing_to_try" = true ] && echo "nothing-to-publish=true" >> "${GITHUB_OUTPUT:-/dev/null}"
     exit 0
   fi
 
-  # Every unfinished run on a branch created before this one and within three hours of it; a tie on the second goes to the lower run id.
-  if [ -z "$runs" ]; then
-    ahead="0 unread"
-  else
-    ahead=$(awk -F '\t' -v own="$own_run" -v created="$own_created" -v oldest="$oldest_counted" \
-      '$3 != "completed" && $1 != own && $2 > oldest && ($2 < created || ($2 == created && $1 + 0 < own + 0)) { print $1 " " $6 }' <<< "$runs" | sort -u)
-  fi
+  # Every other unfinished run on a branch, but one created more than three hours before this one.
+  others=$(awk -F '\t' -v own="$own_run" -v oldest="$oldest_counted" '$3 != "completed" && $1 != own && $2 > oldest' <<< "$runs")
+  # Those of this run's own kind that came before it, pushed or about to go live; a tie on the second goes to the lower run id.
+  ahead=$(awk -F '\t' -v own="$own_run" -v created="$own_created" -v event="$own_event" \
+    '$5 == event && ($2 < created || ($2 == created && $1 + 0 < own + 0)) { print $1 " " $6 }' <<< "$others" | sort -u)
+  [ -z "$runs" ] && ahead="0 unread"
 
   # A turn is taken only on a commit whose build and test has finished, a few minutes at most, since code that fails it would be tried for nothing.
   [ -z "$ahead" ] && [ "$build" = running ] && ahead="$own_run its own build and test"
+
+  # At the front, the other kind is looked at: a pushed run lets one about to go live past once its build has finished, and that one waits only for
+  # a deploy already started. It looks twice, since a pushed run that has just taken its turn shows as waiting for a few seconds more.
+  if [ -z "$ahead" ]; then
+    other_kind=$(awk -F '\t' -v event="$own_event" '$1 != "" && $5 != event { print $1 " " $6 " " $7 }' <<< "$others")
+    while read -r other_run other_branch other_commit; do
+      [ -z "$other_run" ] && continue
+      if [ "$own_event" = workflow_dispatch ]; then
+        is_deploying "$other_run" || continue
+      else
+        [ "$(build_of "$other_commit")" = running ] && continue
+      fi
+      ahead="$other_run $other_branch"
+      break
+    done <<< "$other_kind"
+    if [ -z "$ahead" ]; then
+      clear_looks=$((clear_looks + 1))
+      [ "$own_event" = workflow_dispatch ] && [ -n "$other_kind" ] && [ "$clear_looks" -lt 2 ] && ahead="$own_run its second look"
+    else
+      clear_looks=0
+    fi
+  fi
 
   if [ -z "$ahead" ]; then
     echo "Test instance: free, elapsed $(elapsed)"

@@ -89,30 +89,53 @@ public static class DeployAll
             Console.WriteLine(failed ? $"::error title={step.Title}::{OneLine(summary)}" : $"{state}: {step.Title}: {OneLine(summary)}");
         }
 
+        // Azure stops Data Explorer every night, sometimes under a deploy. platform-the-tenant-stops-the-cluster-every-morning
+        var dataExplorer = new ResumeDataExplorer(() => ResumeAsync(credential, context, new ConsoleStepLog("Data Explorer", log, gate)));
+
         async Task<bool> RunOneAsync(IDeployStep step)
         {
+            var started = DateTimeOffset.UtcNow;
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var sink = new ConsoleStepLog(step.Title, log, gate);
+            var narration = new List<LogEntry>();
+            var sink = new ConsoleStepLog(step.Title, narration, gate);
+            bool triedAgain = false;
+
+            // The row's story goes to Logs just before its outcome.
+            void Finish(string state, string summary, bool failed)
+            {
+                lock (gate)
+                    log.AddRange(ForLogs(narration, asPerson || failed || triedAgain));
+                Record(step, state, summary, clock.Elapsed, failed);
+            }
+
             try
             {
                 var result = await RetryDeployStep.RunAsync(
                     () => step.RunAsync(context, sink, CancellationToken.None),
-                    ex => sink.Detail($"Trying again once, the first try failed on the connection: {FailureChain.Describe(ex)}"));
+                    ex =>
+                    {
+                        triedAgain = true;
+                        sink.Detail(ex is null
+                            ? "Trying again once, Data Explorer stopped during the first try and runs again"
+                            : $"Trying again once, the first try failed on the connection: {FailureChain.Describe(ex)}");
+                    },
+                    result => !result.Succeeded,
+                    () => dataExplorer.RanIntoStopAsync(started));
                 if (!result.Succeeded)
                 {
-                    Record(step, "Failed", result.Summary, clock.Elapsed, failed: true);
+                    Finish("Failed", result.Summary, failed: true);
                     return false;
                 }
 
                 // Asked again once it ran, so a write Azure has not taken reads as one.
                 var presence = await DeployProbe.GuardAsync(() => step.CheckAsync(context, CancellationToken.None));
                 string state = result.WasSkipped ? (result.AlreadyMatched ? "Matched" : "Skipped") : "Deployed";
-                Record(step, state, $"{result.Summary}; probe {presence.State}: {presence.Detail}", clock.Elapsed, failed: false);
+                Finish(state, $"{result.Summary}; probe {presence.State}: {presence.Detail}", failed: false);
                 return true;
             }
             catch (Exception ex)
             {
-                Record(step, "Failed", FailureChain.Describe(ex), clock.Elapsed, failed: true);
+                Finish("Failed", FailureChain.Describe(ex), failed: true);
                 return false;
             }
         }
@@ -148,6 +171,11 @@ public static class DeployAll
         return failedCount > 0 ? 1 : asPerson && !reachedLogs ? 4 : 0;
     }
 
+    // What a row said as it ran, some 400 lines a deploy, stays in GitHub's run log; Logs take it whole where it is needed, and an error always.
+    // decision-a-deploy-tells-logs-each-rows-outcome-and-the-story-only-of-one-that-failed
+    internal static IEnumerable<LogEntry> ForLogs(IEnumerable<LogEntry> narration, bool whole)
+        => narration.Where(entry => whole || entry.Level == LogLevels.Error);
+
     // The person run's first row names the group and the settings file it read, so a run aimed at the wrong group is read in Logs, not guessed.
     internal static string StartedLine(DeployContext context, int rows, string? settingsPath)
         => $"Deploy of {context.PermanentPrefix} as the person: started, {rows} rows, group {context.PermanentResourceGroupName}, settings {settingsPath ?? "none found"}";
@@ -161,6 +189,20 @@ public static class DeployAll
     // With no appsettings.json every name is composed from defaults, the resource group "eve" among them, so nothing is deployed to names nobody chose.
     internal static string RequireSettings(string? settingsPath, string searched)
         => settingsPath ?? throw new InvalidOperationException($"{DeclaredSettings.FileName} was not found above {searched}, so nothing is deployed to names made up without it");
+
+    // A cluster that could not be read or would not start leaves the failure that asked as it was, with why beside it.
+    internal static async Task<bool> ResumeAsync(TokenCredential credential, DeployContext context, IDeployStepLog log)
+    {
+        try
+        {
+            return await DeployAzureDataExplorer.ResumeIfStoppedAsync(context, credential, log, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            log.Detail($"Whether it is stopped could not be settled: {FailureChain.Describe(ex)}");
+            return false;
+        }
+    }
 
     // The instance asked from outside once a run has finished.
     public static async Task<int> CheckHealthAsync()
@@ -370,7 +412,7 @@ public static class DeployAll
     internal static string Required(string name)
         => Environment.GetEnvironmentVariable(name) is { Length: > 0 } value ? value : throw new InvalidOperationException($"{name} is not set.");
 
-    // A step's narration on the run's log, each line under its row's title, and kept for Logs.
+    // A step's narration on the run's log, each line under its row's title, and held for Logs.
     private sealed class ConsoleStepLog(string title, List<LogEntry> log, object gate) : IDeployStepLog
     {
         public void Step(string message) => Write(LogLevels.Info, message);

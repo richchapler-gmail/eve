@@ -738,6 +738,29 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             ChunkRechunking.Placeholder, ChunkRechunking.AboutEve], outcome.Quarantine.Select(row => row.Reason));
     }
 
+    // More than half of a person's new Silver facts were quarantined for joining speakers, because Haiku cites the turn's own summary beside the chunk it
+    // retells: the summary is no second speaker, and stands behind a fact only when neither side's own chunk does.
+    [Theory]
+    [InlineData(new[] { 1, 3 }, new[] { "t1|UserSummary|0" })]   // the person's chunk and the turn's summary
+    [InlineData(new[] { 2, 3 }, new[] { "t1|EveSummary|0" })]    // eve's chunk and the turn's summary
+    [InlineData(new[] { 3 }, new[] { "t1|TurnSummary|0" })]      // the turn's summary alone
+    [InlineData(new[] { 1, 2, 3 }, new string[0])]                // the person's words joined to eve's, still refused
+    public void ATurnsSummaryIsNotASecondSpeaker(int[] cited, string[] behind)
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = new List<ChunkRechunking.Bronze>
+        {
+            new("t1", TranscriptLanes.UserSummaryAuthor, 0, "fact", "Rex loves snow.", day, []),
+            new("t1", TranscriptLanes.EveSummaryAuthor, 0, "fact", "Rex loves snow.", day, []),
+            new("t1", TranscriptLanes.TurnSummaryAuthor, 0, "summary", "They talked about Rex and snow.", day, []),
+        };
+
+        var outcome = ChunkRechunking.Gate("u1", chunks, [new("Rex", "Rex loves snow.", "fact", true, cited)], day);
+
+        Assert.Equal(behind, outcome.Rows.SelectMany(row => row.BronzeKeys));
+        Assert.Equal(behind.Length == 0 ? [ChunkRechunking.MixedSpeakers] : Array.Empty<string>(), outcome.Quarantine.Select(row => row.Reason));
+    }
+
     // Three in four of a person's new Silver facts were quarantined because the subject's words stood in another order or number: a fact names its
     // subject when it holds each of the subject's words, and a pronoun in its place still fails.
     [Theory]
@@ -751,13 +774,32 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public void AFactNamesItsSubjectInAnyOrderOrNumber(string fact, string subject, bool names)
         => Assert.Equal(names, ChunkRechunking.NamesSubject(fact, subject));
 
-    // A run's Re-Chunk budget goes to the first person with a backlog, so a trial's made-up people wait behind real ones, longest unread first.
+    // Facts refused by an older gate are behind the read-through mark and are never made again, so each is judged again from the quarantine: today's
+    // gates let it through with the Bronze behind it, or refuse it still.
+    [Theory]
+    [InlineData("lexicon tools", "Each lexicon tool takes only the lexicon's name.", "UserSummary", "")]       // refused for a plural, let through now
+    [InlineData("rex", "Rex loves snow.", "UserSummary,TurnSummary", "")]                                      // refused for the turn's summary, let through now
+    [InlineData("rex", "Rex loves snow.", "UserSummary,EveSummary", ChunkRechunking.MixedSpeakers)]            // two speakers, refused still
+    [InlineData("rex", "She loves snow.", "UserSummary", ChunkRechunking.SubjectUnnamed)]                       // a pronoun, refused still
+    public void ARefusedFactIsJudgedAgainByTodaysGates(string subject, string fact, string authors, string reason)
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var refused = authors.Split(',').Select(author => new ChunkRegating.Refused(subject, fact, new ChunkRechunking.Bronze("t1", author, 0, "plan", "", day, []))).ToList();
+
+        var outcome = ChunkRegating.Judge("u1", refused, day.AddDays(9));
+
+        Assert.Equal(reason.Length > 0 ? [reason] : Array.Empty<string>(), outcome.Quarantine.Select(row => row.Reason));
+        Assert.Equal(reason.Length > 0 ? [] : new[] { (fact, "plan", day, "t1|UserSummary|0") }, outcome.Rows.Select(row => (row.Chunk, row.Kind, row.ValidFrom, row.BronzeKeys.Single())));
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkRegating.RefusedQuery("u1")));
+    }
+
+    // A run's Re-Chunk budget goes to the first person with a backlog, longest unread first, and none of it to a trial's made-up people, whose Silver nothing reads.
     [Fact]
-    public void ARefineRunReadsPeopleBeforeTrialsLongestUnreadFirst()
+    public void ARefineRunReadsRealPeopleAloneLongestUnreadFirst()
     {
         string people = ChunkRefining.PeopleQuery;
-        Assert.Contains($"MadeUp = iff(UserId startswith '{TrialRequests.TrialIdPrefix}', 1, 0)", people);
-        Assert.Contains("| order by MadeUp asc, LastRead asc nulls first", people);
+        Assert.Contains($"and UserId !startswith '{TrialRequests.TrialIdPrefix}'", people);
+        Assert.Contains("| order by LastRead asc nulls first", people);
         Assert.Empty(KustoReservedWords.ReservedNamesBound(people));
     }
 
@@ -898,8 +940,73 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("Timestamp > Newest | top 1 by Timestamp asc", ChunkRechunking.TurnsQuery("u1", ["t2"], 2, 1));
         Assert.Equal((ChunkRechunking.ReadThroughId, "", day.AddDays(9), false), (mark.SilverId, mark.Subject, mark.ValidFrom, mark.IsCurrent));
         Assert.Contains($"SilverId != '{ChunkRechunking.ReadThroughId}'", ChunkRechunking.CurrentRows);
-        Assert.Contains($"top {ChunkRechunking.MostTurnsPerCall} by Created asc", ChunkRechunking.BronzeQuery("u1"));
+        string bronze = ChunkRechunking.BronzeQuery("u1");
+        Assert.Contains($"| where Through <= {ChunkRechunking.MostChunksPerCall} or Through == Held | take {ChunkRechunking.MostTurnsPerCall} | project Created;", bronze);
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(bronze));
     }
+
+    // Six turns of 120 chunks cut the reply off at MaxTokens, nothing was written, and every run after read the same turns again and stopped there: a
+    // turn's chunks are asked in parts, a part cut off again in halves, and only an error or one chunk's own cut-off reply fails the call.
+    [Theory]
+    [InlineData(30, 40, 1, true)]     // fits one call
+    [InlineData(100, 40, 3, true)]    // one long turn, asked in parts of forty
+    [InlineData(40, 20, 3, true)]     // forty that ran too long, asked again in halves
+    [InlineData(2, 0, 2, false)]      // a chunk whose own reply is cut off
+    public async Task ALongTurnIsAskedInPartsUntilEachReplyIsWhole(int count, int mostAnswered, int answers, bool made)
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = Enumerable.Range(0, count).Select(index => new ChunkRechunking.Bronze("t1", TranscriptLanes.UserSummaryAuthor, index, "fact", "Rex loves snow.", day, [])).ToList();
+        int asked = 0;
+        Task<(string, string)> Ask(string instruction, string prompt, CancellationToken token)
+        {
+            int given = prompt.Split("[person, fact").Length - 1;
+            Interlocked.Increment(ref asked);
+            string facts = string.Join(",", Enumerable.Range(1, given).Select(number => $"{{\"subject\":\"Rex\",\"fact\":\"Rex loves snow.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[{number}]}}"));
+            return Task.FromResult((given <= mostAnswered ? "{\"facts\":[" + facts + "]}" : "{\"facts\":[" + facts + ",{\"subj", string.Empty));
+        }
+
+        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, ChunkRechunking.Model, Ask, CancellationToken.None);
+
+        Assert.Equal(made, outcome is not null);
+        Assert.Equal(made, error.Length == 0);
+        if (made)
+        {
+            Assert.Equal(answers, asked);
+            Assert.Equal(count, Assert.Single(outcome!.Rows).Count);  // one fact, every part's chunks behind it
+        }
+    }
+
+    // One part that fails fails the whole call, so the read-through mark never passes chunks no reply covered.
+    [Fact]
+    public async Task APartThatFailsFailsTheWholeCall()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = Enumerable.Range(0, 80).Select(index => new ChunkRechunking.Bronze("t1", TranscriptLanes.UserSummaryAuthor, index, "fact", $"Chunk {index}.", day, [])).ToList();
+
+        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, ChunkRechunking.Model,
+            (_, prompt, _) => Task.FromResult(prompt.Contains("Chunk 79.", StringComparison.Ordinal) ? (string.Empty, "overloaded") : ("{\"facts\":[]}", string.Empty)), CancellationToken.None);
+
+        Assert.Null(outcome);
+        Assert.Equal("overloaded", error);
+    }
+
+    // A reply cut off just after a fact's own closing brace looks finished to the eye, and read as an answer its chunks would pass as worth nothing.
+    [Theory]
+    [InlineData("{\"facts\":[]}", true)]                              // nothing worth keeping, said in full
+    [InlineData("```json\n{\"facts\":[]}\n```", true)]                // wrapped in a code fence
+    [InlineData("{\"facts\":[{\"subject\":\"Rex\",\"chunks\":[1]}", false)] // cut off after a whole fact
+    [InlineData("", false)]                                            // no reply
+    public void AReplyIsWholeOnlyWhenItsJsonCloses(string reply, bool whole)
+        => Assert.Equal(whole, ChunkRechunking.IsWhole(reply));
+
+    // Plain facts were refused as two sentences for the full stop in "Mr.": an abbreviation's or an initial's stop ends no sentence.
+    [Theory]
+    [InlineData("Mr. Lee got the keys in December 2016.", 1)]           // a title
+    [InlineData("Mr. J. Lee lives near Mt. Vernon.", 1)]                 // an initial and a place
+    [InlineData("Rex is a beagle. Rex was born in March.", 2)]          // two facts
+    [InlineData("Rex stays; Fido goes.", 2)]                            // two facts joined by a semicolon
+    public void AnAbbreviationEndsNoSentence(string fact, int sentences)
+        => Assert.Equal(sentences, ChunkRechunking.Sentences(fact));
 
     // The Transcripts page's tier pills start at Transcripts, so get_chunks counts the turns beside the tiers, each turn once by its ExchangeId.
     [Fact]
@@ -932,7 +1039,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string page = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Silver);
 
         Assert.Contains($"({ChunkTiers.CurrentQuarantine} | project Tier = '{ChunkTiers.Silver}', Who = UserId, Kind = '{ChunkTiers.Quarantined}'", page);
-        Assert.EndsWith("summarize Rechunked = max(Rechunked) by UserId, Subject) on UserId, Subject, Rechunked", ChunkTiers.CurrentQuarantine);
+        Assert.Contains("summarize Rechunked = max(Rechunked) by UserId, Subject) on UserId, Subject, Rechunked", ChunkTiers.CurrentQuarantine);
+        Assert.EndsWith("| project UserId, Subject, Chunk) on UserId, Subject, Chunk", ChunkTiers.CurrentQuarantine);
     }
 
     // Pressing Sources sends back the lists a row gave, so they must arrive as arrays, not as the JSON text Data Explorer wrote them as.
@@ -1479,16 +1587,16 @@ public sealed class ProvingRunGuardTests
         Assert.DoesNotContain(values, value => value.Contains("vault.azure.net", StringComparison.Ordinal) || value.Contains("api.github.com", StringComparison.Ordinal));
     }
 
-    // The medallion is one call to refine_chunks as the factory's identity every hour, so memory is refined without anyone asking.
+    // The medallion is one call to refine_chunks as the factory's identity every quarter hour, so memory is refined without anyone asking.
     [Fact]
-    public void TheMedallionCallsRefineChunksAsTheFactoryEveryHour()
+    public void TheMedallionCallsRefineChunksAsTheFactoryEveryQuarterHour()
     {
         string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
         var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
         Assert.Equal((DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/refine_chunks/invoke", content, StringComparison.Ordinal);
         var parameters = DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Hour", 1), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.

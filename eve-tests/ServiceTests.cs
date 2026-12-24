@@ -101,6 +101,18 @@ public sealed class ServiceTests
     public void APersonRowsFailureSaysWhy(string output, string reason)
         => Assert.Equal(reason, DeployPersonRows.Reason(output));
 
+    // Two deploys' narration once filled the newest thousand rows of Logs, burying everything else; a row that failed or ran twice still tells all of it.
+    [Theory]
+    [InlineData(false, new[] { "refused" })]                    // a row that went well keeps only what it called an error
+    [InlineData(true, new[] { "writing", "refused", "done" })]  // a row whose story is needed keeps every line, in order
+    public void ADeployRowsStoryReachesLogsOnlyWhereItIsNeeded(bool whole, string[] expected)
+        => Assert.Equal(expected, maas.DeployFromGitHub.DeployAll.ForLogs(
+            [
+                maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Info, "writing"),
+                maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Error, "refused"),
+                maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Info, "done")
+            ], whole).Select(entry => entry.Message));
+
     // The service shows a failed person run's last line on standard error, so it names the first row that failed, not "Sent 53 lines to Logs".
     [Theory]
     [InlineData("Failed", "Deploy of eve as the person: 5 of 31 rows done, 26 not, first GitHub Deploy Identity: group eve could not be found")] // a row failed
