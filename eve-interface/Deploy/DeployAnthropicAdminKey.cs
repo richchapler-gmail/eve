@@ -191,7 +191,7 @@ public sealed class DeployAnthropicAdminKey : IDeployStep
                     ["Read by"] = "the costs pipeline, as the Data Factory's managed identity, with its output kept out of run history"
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Reading {SecretName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

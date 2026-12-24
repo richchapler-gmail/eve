@@ -150,7 +150,7 @@ public sealed class DeployMicrosoftFoundryModel : IDeployStep
                 }
             }
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Model deployment {_spec.Name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

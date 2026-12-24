@@ -221,7 +221,7 @@ public sealed class DeployDataExplorerTable : IDeployStep
                 ["Database"] = located.DatabaseName
             });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{_name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

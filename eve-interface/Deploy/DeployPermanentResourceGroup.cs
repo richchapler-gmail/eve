@@ -103,7 +103,7 @@ public sealed class DeployPermanentResourceGroup : IDeployStep
                     ["ID"] = $"{group.Value.Id} ({(existed ? "reused" : "created")})"
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Permanent resource group {groupName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

@@ -262,7 +262,7 @@ public sealed class DeployAnthropicKey : IDeployStep
                     ["Read by"] = "fnGenerate, as the function app's managed identity"
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Reading {SecretName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

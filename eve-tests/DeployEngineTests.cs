@@ -1246,6 +1246,70 @@ public sealed class DeployNamingAndCascadeTests
         static HttpResponseMessage Answer(HttpStatusCode status, string body) => new(status) { Content = new StringContent(body) };
     }
 
+    // Fire drills: an old failure played back at a real row, run as Deploy All runs one, so a net is known to work joined to the rest and not only alone.
+    // decision-a-safety-net-is-done-when-its-drill-passes
+    [Theory]
+    [InlineData("lost read", true, "")] // December 23, 10:47Z: a read of the state dropped, the deployment running on in Azure
+    [InlineData("lost write", true, "")] // the same drop before Azure answered the write, so the row itself is tried again
+    [InlineData("slow read", true, "")] // a read that outlasts the client's two minutes, which .NET reports as a cancellation nobody asked for
+    [InlineData("slow write", true, "")] // the same on the write
+    [InlineData("page on read", true, "")] // December 23, 11:36Z: a gateway's HTML page in place of the state
+    [InlineData("page on write", true, "")] // the same page in place of the write's answer
+    [InlineData("active", true, "")] // December 23, 10:51Z: an earlier deployment of the same name running for thirteen minutes
+    [InlineData("failed", false, "eventhubrecords: InvalidDataConnectionName: Data Connection name is taken")] // December 23, 12:22Z: Azure's reason lies in the operations, not in the error
+    public async Task ARowSurvivesTheFailureItsSafetyNetIsFor(string failure, bool deploys, string saying)
+    {
+        const string page = "<html><head><title>502 Bad Gateway</title></head><body>502 Bad Gateway</body></html>";
+        var clock = new SkippingClock();
+        var earlierEnds = clock.GetUtcNow().AddMinutes(13);
+        bool struck = false, written = false;
+        bool Strikes(string named) => failure == named && !struck && (struck = true);
+        var azure = new ScriptedHandler(request =>
+        {
+            string uri = request.RequestUri!.AbsoluteUri;
+            if (uri.Contains("/dataConnections/", StringComparison.OrdinalIgnoreCase))
+                return Answer(HttpStatusCode.NotFound, """{"error":{"code":"ResourceNotFound","message":"The resource was not found."}}""");
+            if (uri.Contains("/operations?", StringComparison.Ordinal))
+                return Answer(HttpStatusCode.OK, """
+                    {"value":[{"properties":{"provisioningState":"Failed","targetResource":{"resourceType":"Microsoft.Kusto/clusters/databases/dataConnections","resourceName":"evedec/evededb/eventhubrecords"},
+                      "statusMessage":{"error":{"code":"InvalidDataConnectionName","message":"Data Connection name is taken"}}}}]}
+                    """);
+            string side = request.Method == HttpMethod.Put ? "write" : "read";
+            if (Strikes("lost " + side))
+                throw new HttpRequestException("An error occurred while sending the request.", new System.IO.IOException("The response ended prematurely."));
+            if (Strikes("slow " + side))
+                throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout of 120 seconds elapsing.", new TimeoutException("A task was canceled."));
+            if (Strikes("page on " + side))
+                return Answer(HttpStatusCode.BadGateway, page);
+            if (side == "write")
+            {
+                if (failure == "active" && clock.GetUtcNow() < earlierEnds)
+                    return Answer(HttpStatusCode.Conflict, """{"error":{"code":"DeploymentActive","message":"The deployment with resource id '/subscriptions/s/resourceGroups/everg/providers/Microsoft.Resources/deployments/eve-evedec-eventhubrecords' cannot be saved, because this would overwrite an existing deployment which is still active."}}""");
+                written = true;
+                return Answer(HttpStatusCode.Created, """{"properties":{"provisioningState":"Accepted"}}""");
+            }
+            Assert.True(written, "the state was read before Azure took the write");
+            return Answer(HttpStatusCode.OK, failure == "failed"
+                ? """{"properties":{"provisioningState":"Failed","correlationId":"c0ffee00-0000-4000-8000-000000000001","error":{"code":"DeploymentFailed","message":"At least one resource deployment operation failed. Please list deployment operations for details. Please see https://aka.ms/arm-deployment-operations for usage details."}}}"""
+                : """{"properties":{"provisioningState":"Succeeded"}}""");
+        });
+        var row = new DeployDataExplorerEventHubConnection(_ => new DrillCredential());
+        DeployArm.Drill.Value = (azure, clock);
+
+        var result = await RetryDeployStep.RunAsync(() => row.RunAsync(DeployContexts.Create(), new CapturingLog(), CancellationToken.None), _ => { }, ran => !ran.Succeeded);
+
+        Assert.True(result.Succeeded == deploys, $"{failure}: {result.Summary}");
+        Assert.Contains(saying, result.Summary, StringComparison.Ordinal);
+
+        static Task<HttpResponseMessage> Answer(HttpStatusCode status, string body) => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+    }
+
+    private sealed class DrillCredential : global::Azure.Core.TokenCredential
+    {
+        public override global::Azure.Core.AccessToken GetToken(global::Azure.Core.TokenRequestContext requestContext, CancellationToken cancellationToken) => new("drill", DateTimeOffset.MaxValue);
+        public override ValueTask<global::Azure.Core.AccessToken> GetTokenAsync(global::Azure.Core.TokenRequestContext requestContext, CancellationToken cancellationToken) => new(GetToken(requestContext, cancellationToken));
+    }
+
     // A deployment Azure finishes in seconds cost the full ten of the first wait, a dozen times in a row, on every deploy.
     [Theory]
     [InlineData(3, 4)] // done in seconds, seen in seconds

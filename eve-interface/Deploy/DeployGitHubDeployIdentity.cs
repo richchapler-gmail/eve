@@ -244,7 +244,7 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
                 ["Trusts"] = subject
             });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{IdentityName(context)} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
