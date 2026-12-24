@@ -545,6 +545,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptPageQuery.cs" Link="Graph\TranscriptPageQuery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\InstructionTable.cs" Link="Graph\InstructionTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ConfigureAnswer.cs" Link="Graph\ConfigureAnswer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JobModels.cs" Link="Graph\JobModels.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AssistantNames.cs" Link="Graph\AssistantNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TextCache.cs" Link="Graph\TextCache.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OperationalAnswer.cs" Link="Graph\OperationalAnswer.cs" />
@@ -686,6 +687,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OperationalTools.cs" Link="Functions\Functions\OperationalTools.cs" />
     <!-- The assistant's name tools, run here against fake queries as EvaluationTools are. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JobModelTools.cs" Link="Functions\Functions\JobModelTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Assets\Graph\index.html" LogicalName="eve.Graph.index.html" />

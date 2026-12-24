@@ -1117,6 +1117,32 @@ module toolStartHearth 'azure-api-management-tool-start-hearth.bicep' = {
   ]
 }
 
+module toolGetModels 'azure-api-management-tool-get-models.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-models'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolStartHearth
+  ]
+}
+
+module toolSetModel 'azure-api-management-tool-set-model.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-model'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolGetModels
+  ]
+}
+
 module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   name: '${namePrefix}-mcp-policy-mcp-server'
   params: {
@@ -1180,6 +1206,8 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolGetDataSize
     toolStopHearth
     toolStartHearth
+    toolGetModels
+    toolSetModel
   ]
 }
 
