@@ -43,7 +43,7 @@ public static class CostAnswer
 
     // The last days through today, oldest first, then the month so far and where it is headed, then what the web interface's Cost page shows beside them:
     // each vendor over the range with the last day it reported, cost per turn, cost by resource this month, and the month by vendor, part and day.
-    public static JsonObject Answer(CostAnalysis analysis, DateOnly today, int days, IReadOnlyList<string> notes, CostRange range = CostRange.MonthToDate, DateOnly? callsSince = null)
+    public static JsonObject Answer(CostAnalysis analysis, DateOnly today, int days, IReadOnlyList<string> notes, CostRange range = CostRange.MonthToDate, DateOnly? callsSince = null, string? testGroup = null)
     {
         ArgumentNullException.ThrowIfNull(analysis);
         var rows = new JsonArray();
@@ -95,6 +95,11 @@ public static class CostAnswer
             ["services"] = new JsonArray(CostServices.ByDay(analysis, dates)
                 .Select(service => (JsonNode?)new JsonObject { ["service"] = service.Service, ["amounts"] = new JsonArray(service.Amounts.Select(amount => (JsonNode?)amount).ToArray()) })
                 .ToArray()),
+            // The same days' Azure bill, the live eve's and the test copy's apart, so the test copy is seen and what it costs known.
+            ["copies"] = new JsonArray(CostCopies.ByDay(analysis, dates, testGroup)
+                .Select(copy => (JsonNode?)new JsonObject { ["copy"] = copy.Copy, ["amounts"] = new JsonArray(copy.Amounts.Select(amount => (JsonNode?)amount).ToArray()) })
+                .ToArray()),
+            ["copiesNote"] = CostCopies.Shared,
             // The ledger's own price of each job's calls, by the same days, so a job's size is read beside the bill.
             ["jobs"] = new JsonArray(CostJobs.ByDay(analysis.Priced, dates)
                 .Select(job => (JsonNode?)new JsonObject { ["job"] = job.Job, ["amounts"] = new JsonArray(job.Amounts.Select(amount => (JsonNode?)amount).ToArray()) })
