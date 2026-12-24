@@ -254,10 +254,17 @@ internal static class DeployDataFactoryPipelines
         IDeployStepLog log,
         CancellationToken cancellationToken)
     {
+        await WritePipelineAsync(http, pipelineName, content, deploymentName, context, log, cancellationToken);
+        await RetireTriggerAsync(http, factoryId, retiredTriggerName, log, cancellationToken);
+    }
+
+    // A pipeline alone, for a job something other than a trigger starts.
+    public static async Task WritePipelineAsync(
+        HttpClient http, string pipelineName, string content, string deploymentName, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
         var pipeline = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(DeployAzureDataFactory.PipelineTemplate),
             DeployAzureDataFactory.PipelineParameters(context, pipelineName, JsonNode.Parse(content)!["properties"]!.DeepClone()));
         await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, pipeline, TimeSpan.FromMinutes(15), log, cancellationToken);
-        await RetireTriggerAsync(http, factoryId, retiredTriggerName, log, cancellationToken);
     }
 
     // A trigger the nightly pipeline replaced: stopped if it runs, since the factory deletes only a stopped trigger, then deleted; none is nothing to do.
@@ -441,7 +448,7 @@ internal static class DeployDataFactoryPipelines
         return ActivityRunsIn(body);
     }
 
-    // Each activity run's name, status and error message; an unreadable body reads as no activity runs, which proves no branch.
+    // Each activity run's name, status, error message and output; an unreadable body reads as no activity runs, which proves no branch.
     public static IReadOnlyList<DataFactoryActivityRun> ActivityRunsIn(string body)
     {
         try
@@ -456,7 +463,8 @@ internal static class DeployDataFactoryPipelines
                 .Select(run => new DataFactoryActivityRun(
                     Text(run, "activityName") ?? string.Empty,
                     Text(run, "status") ?? string.Empty,
-                    run.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object ? Text(error, "message") : null))
+                    run.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object ? Text(error, "message") : null,
+                    run.TryGetProperty("output", out var output) && output.ValueKind == JsonValueKind.Object ? output.GetRawText() : null))
                 .ToArray();
         }
         catch (JsonException)

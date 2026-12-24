@@ -223,6 +223,7 @@ public static class DataFactoryPipelinePublication
     public const string StartDeployActivity = "Start deploy eve";
     public const string RedoActivity = "Redo the outdated turns";
     public const string RefineActivity = "Rechunk and distill the memory";
+    public const string AskActivity = "Ask eve a question";
     public const string TriageErrorsActivity = "Put each error on the queue";
     public const string RestartFunctionAppActivity = "Restart the function app";
     public const string TriageAfterRestartActivity = "Put each error on the queue after the restart";
@@ -418,6 +419,15 @@ public static class DataFactoryPipelinePublication
         ArgumentNullException.ThrowIfNull(medallion);
         return BuildFunctionCallContent("medallion", medallion.Description, RefineActivity, medallion.RefineUrl, medallion.AuthenticationResource, medallion.HttpRequestTimeout,
             medallion.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+    }
+
+    // One question to enrich_prompt as the factory's identity, asked by each deploy once its rows are done.
+    // decision-the-factory-asks-the-live-eve-after-each-deploy
+    public static string BuildAskContent(DataFactoryAskSettings ask)
+    {
+        ArgumentNullException.ThrowIfNull(ask);
+        return BuildFunctionCallContent("ask", ask.Description, AskActivity, ask.EnrichUrl, ask.AuthenticationResource, ask.HttpRequestTimeout,
+            ask.References.ActivityTimeout, new JsonObject { ["userId"] = ask.UserId, ["prompt"] = ask.Prompt });
     }
 
     // triage_errors as the factory's identity; when the function app does not answer, the factory restarts it through ARM and calls again,
@@ -1285,6 +1295,16 @@ public sealed record DataFactoryMedallionSettings(
     string AuthenticationResource,
     string HttpRequestTimeout);
 
+// The ask: one question to enrich_prompt after each deploy, as a made-up person with no memory of their own.
+public sealed record DataFactoryAskSettings(
+    DataFactoryReferences References,
+    string Description,
+    string EnrichUrl,
+    string AuthenticationResource,
+    string HttpRequestTimeout,
+    string UserId,
+    string Prompt);
+
 // The one nightly schedule's pipeline: the names of the job pipelines it runs, and whether the redo is left out while paused.
 public sealed record DataFactoryNightlySettings(
     DataFactoryReferences References,
@@ -1307,8 +1327,8 @@ public sealed record DataFactoryDeploySettings(
 // One activity as a definition declares it. Reference is the linked service, dataset or pipeline it names, by activity type.
 public sealed record DataFactoryActivity(string? Name, string? Type, string? Reference, string? Authentication, string? SourceType);
 
-// One activity of one run as the factory reports it, with its error message when it failed.
-public sealed record DataFactoryActivityRun(string Name, string Status, string? Error);
+// One activity of one run as the factory reports it, with its error message when it failed and what it answered, as JSON, when it did.
+public sealed record DataFactoryActivityRun(string Name, string Status, string? Error, string? Output = null);
 
 // A schedule trigger as the factory reports it; Interval is null when the recurrence carries none, which compares as unset rather than zero.
 public sealed record DataFactoryTrigger(

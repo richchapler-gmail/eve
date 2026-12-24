@@ -738,6 +738,29 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             ChunkRechunking.Placeholder, ChunkRechunking.AboutEve], outcome.Quarantine.Select(row => row.Reason));
     }
 
+    // More than half of a person's new Silver facts were quarantined for joining speakers, because Haiku cites the turn's own summary beside the chunk it
+    // retells: the summary is no second speaker, and stands behind a fact only when neither side's own chunk does.
+    [Theory]
+    [InlineData(new[] { 1, 3 }, new[] { "t1|UserSummary|0" })]   // the person's chunk and the turn's summary
+    [InlineData(new[] { 2, 3 }, new[] { "t1|EveSummary|0" })]    // eve's chunk and the turn's summary
+    [InlineData(new[] { 3 }, new[] { "t1|TurnSummary|0" })]      // the turn's summary alone
+    [InlineData(new[] { 1, 2, 3 }, new string[0])]                // the person's words joined to eve's, still refused
+    public void ATurnsSummaryIsNotASecondSpeaker(int[] cited, string[] behind)
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = new List<ChunkRechunking.Bronze>
+        {
+            new("t1", TranscriptLanes.UserSummaryAuthor, 0, "fact", "Rex loves snow.", day, []),
+            new("t1", TranscriptLanes.EveSummaryAuthor, 0, "fact", "Rex loves snow.", day, []),
+            new("t1", TranscriptLanes.TurnSummaryAuthor, 0, "summary", "They talked about Rex and snow.", day, []),
+        };
+
+        var outcome = ChunkRechunking.Gate("u1", chunks, [new("Rex", "Rex loves snow.", "fact", true, cited)], day);
+
+        Assert.Equal(behind, outcome.Rows.SelectMany(row => row.BronzeKeys));
+        Assert.Equal(behind.Length == 0 ? [ChunkRechunking.MixedSpeakers] : Array.Empty<string>(), outcome.Quarantine.Select(row => row.Reason));
+    }
+
     // Three in four of a person's new Silver facts were quarantined because the subject's words stood in another order or number: a fact names its
     // subject when it holds each of the subject's words, and a pronoun in its place still fails.
     [Theory]
@@ -1192,6 +1215,8 @@ internal static class DataFactoryPipelineDefinitions
                 Trigger(DeployDataFactoryMedallionPipeline.PipelineName(context), DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
             new(DeployDataFactoryRedoPipeline.StepId, DeployDataFactoryRedoPipeline.PipelineName(context),
                 DataFactoryPipelinePublication.BuildRedoContent(DeployDataFactoryRedoPipeline.Settings(context, host, clientId)), null),
+            new(DeployDataFactoryAskPipeline.StepId, DeployDataFactoryAskPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildAskContent(DeployDataFactoryAskPipeline.Settings(context, host, clientId)), null),
             new(DeployDataFactoryDeployPipeline.StepId, DeployDataFactoryDeployPipeline.PipelineName(context),
                 DataFactoryPipelinePublication.BuildDeployContent(DeployDataFactoryDeployPipeline.Settings(context, "owner/repository")), null),
             new(DeployDataFactoryNightlyPipeline.StepId, DeployDataFactoryNightlyPipeline.PipelineName(context),
@@ -1477,16 +1502,16 @@ public sealed class ProvingRunGuardTests
         Assert.DoesNotContain(values, value => value.Contains("vault.azure.net", StringComparison.Ordinal) || value.Contains("api.github.com", StringComparison.Ordinal));
     }
 
-    // The medallion is one call to refine_chunks as the factory's identity every hour, so memory is refined without anyone asking.
+    // The medallion is one call to refine_chunks as the factory's identity every quarter hour, so memory is refined without anyone asking.
     [Fact]
-    public void TheMedallionCallsRefineChunksAsTheFactoryEveryHour()
+    public void TheMedallionCallsRefineChunksAsTheFactoryEveryQuarterHour()
     {
         string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
         var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
         Assert.Equal((DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/refine_chunks/invoke", content, StringComparison.Ordinal);
         var parameters = DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Hour", 1), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.
@@ -1498,6 +1523,18 @@ public sealed class ProvingRunGuardTests
         Assert.Equal((DataFactoryPipelinePublication.RedoActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/redo_outdated_turns/invoke", content, StringComparison.Ordinal);
         Assert.Contains($"\"most\": {RedoTurns.MostPerRun}", content, StringComparison.Ordinal);
+    }
+
+    // The ask is what a chat's first call is, as a person with no memory of their own, and its prompt keeps nothing: a deploy must not fill the owner's memory.
+    [Fact]
+    public void TheAskCallsEnrichPromptAsTheFactoryAndLeavesNothingBehind()
+    {
+        string content = DataFactoryPipelinePublication.BuildAskContent(DeployDataFactoryAskPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
+        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
+        Assert.Equal((DataFactoryPipelinePublication.AskActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
+        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/enrich_prompt/invoke", content, StringComparison.Ordinal);
+        Assert.Contains($"\"userId\": \"{TestInstanceUse.UserId}\"", content, StringComparison.Ordinal);
+        Assert.True(ScheduledRun.Is(DeployDataFactoryAskPipeline.Prompt));
     }
 
     private static IEnumerable<string> Strings(JsonElement element)

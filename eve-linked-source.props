@@ -220,6 +220,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CostJobs.cs" Link="Cost\CostJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CostServices.cs" Link="Cost\CostServices.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PriceAnswer.cs" Link="Cost\PriceAnswer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DataSize.cs" Link="Cost\DataSize.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CostTree.cs" Link="Cost\CostTree.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\GenerateClient.cs" Link="Providers\GenerateClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\FunctionAppRoutes.cs" Link="Providers\FunctionAppRoutes.cs" />
@@ -656,6 +657,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryErrorsPipeline.cs" Link="Deploy\DeployDataFactoryErrorsPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryFunctionCallPipeline.cs" Link="Deploy\DeployDataFactoryFunctionCallPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryRedoPipeline.cs" Link="Deploy\DeployDataFactoryRedoPipeline.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryAskPipeline.cs" Link="Deploy\DeployDataFactoryAskPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryDeployPipeline.cs" Link="Deploy\DeployDataFactoryDeployPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryNightlyPipeline.cs" Link="Deploy\DeployDataFactoryNightlyPipeline.cs" />
 
