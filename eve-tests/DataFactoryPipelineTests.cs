@@ -729,6 +729,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             new("Rex", "She is a beagle.", "fact", true, [1]),                                // the subject left as a pronoun
             new("Rex", "Rex is a beagle. Rex was born in March.", "fact", true, [1]),         // two facts in one row
             new("Rex", "Rex was born on a certain date.", "fact", true, [1]),                 // the detail lost to a placeholder
+            new("the old toys", "The old toys.", "fact", true, [1]),                          // its subject and nothing said of it
             new("Rex", "Rex is an example of a Gold fact.", "fact", true, [1]),               // talk of eve's build with the dog as its example
         };
 
@@ -736,7 +737,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Empty(outcome.Rows);
         Assert.Equal([ChunkRechunking.NoSubject, ChunkRechunking.NoBronze, ChunkRechunking.MixedSpeakers, ChunkRechunking.SubjectUnnamed, ChunkRechunking.MoreThanOneFact,
-            ChunkRechunking.Placeholder, ChunkRechunking.AboutEve], outcome.Quarantine.Select(row => row.Reason));
+            ChunkRechunking.Placeholder, ChunkRechunking.NothingSaid, ChunkRechunking.AboutEve], outcome.Quarantine.Select(row => row.Reason));
     }
 
     // More than half of a person's new Silver facts were quarantined for joining speakers, because Haiku cites the turn's own summary beside the chunk it
@@ -914,9 +915,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // A chunk that took "them" for the wrong thing was rewritten into Silver as it stood, since nothing showed Haiku the words it was made from. A misread
     // chunk is quarantined under its own words and key, stands behind what was meant alone, and never behind a fact that repeats it.
     [Theory]
-    [InlineData("""{"chunk":1,"subject":"old toys","meant":"Alex wants the old toys thrown out."}""", "Alex wants the old toys thrown out.;Alex asked how the cats are.", 1)] // what was meant is known
-    [InlineData("""{"chunk":1,"subject":"","meant":""}""", "Alex asked how the cats are.", 1)]                      // the turns do not show what was meant
-    [InlineData("""{"chunk":9,"subject":"cats","meant":"Alex likes cats."}""", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)] // a number past the list
+    [InlineData("""{"chunk":1,"subject":"old toys","fact":"Alex wants the old toys thrown out."}""", "Alex wants the old toys thrown out.;Alex asked how the cats are.", 1)] // what was meant is known
+    [InlineData("""{"chunk":1,"subject":"","fact":""}""", "Alex asked how the cats are.", 1)]                      // the turns do not show what was meant
+    [InlineData("""{"chunk":9,"subject":"cats","fact":"Alex likes cats."}""", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)] // a number past the list
     [InlineData("", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)]                                 // nothing wrong
     public void AMisreadChunkIsMendedInSilverAndQuarantined(string wrong, string silver, int misread)
     {
@@ -952,7 +953,10 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Equal(("s1", false, day.AddDays(1), day.AddDays(1), day), (ended.SilverId, ended.IsCurrent, ended.ValidTo, ended.Rechunked, ended.ValidFrom));
         Assert.EndsWith("| where coalesce(IsCurrent, true)", ChunkRechunking.CurrentRows);
-        Assert.Contains("set_difference(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))) == 0", ChunkRechunking.StandingOnQuery("u1", ["t1|UserSummary|0", "t1|UserSummary|0"]));
+        // The two chunks behind one wrong fact are often read in different calls, so those found before count beside this call's.
+        string standing = ChunkRechunking.StandingOnQuery("u1", ["t1|UserSummary|0", "t1|UserSummary|0"]);
+        Assert.Contains("let Misread = set_union(coalesce(Before, dynamic([])), dynamic([\"t1|UserSummary|0\"]));", standing);
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(standing));
         Assert.Contains($"Reason != \"{ChunkRechunking.Misread}\"", ChunkRegating.RefusedQuery("u1"));
     }
 
