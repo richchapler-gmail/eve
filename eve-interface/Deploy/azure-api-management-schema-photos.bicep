@@ -109,6 +109,22 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          SetPortraitRequest: {
+            type: 'object'
+            required: [
+              'node'
+            ]
+            properties: {
+              node: {
+                type: 'string'
+                description: 'The node, by its word on the graph; user is the person themselves.'
+              }
+              content: {
+                type: 'string'
+                description: 'The picture, a square JPEG of at most 64 KB in Base64; left out, the node shows its icon again.'
+              }
+            }
+          }
         }
       }
     }

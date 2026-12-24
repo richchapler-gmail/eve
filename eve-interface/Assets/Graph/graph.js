@@ -16,6 +16,7 @@
 
     // Each kind of node the snapshot holds, by name: its words, and its icon as one material every node of that kind shares.
     var kinds = Object.create(null);
+    var portraits = Object.create(null);
 
     // The authors unchecked in the side bar's legend; the host sends them with every filter.
     var hiddenAuthors = Object.create(null);
@@ -189,6 +190,8 @@
     var ICON_MAX_DISTANCE = LABEL_MAX_DISTANCE;
     var ICON_SHARE = 0.86;          // of the dot's width, so its speaker's colour still shows as a ring
 
+    var PORTRAIT_SHARE = 2;         // a face wider than its dot, since it is what the eye looks for
+
     function readKinds(list) {
         var read = Object.create(null);
         (list || []).forEach(function (kind) {
@@ -206,6 +209,38 @@
         return read;
     }
 
+    // The person's own pictures, each a circle with a light rim, by its node.
+    function readPortraits(pictures) {
+        var read = Object.create(null);
+        Object.keys(pictures || {}).forEach(function (id) {
+            // Only a picture carried in the message itself; the frame fetches nothing.
+            if (String(pictures[id]).indexOf("data:image/jpeg;base64,") !== 0) return;
+            var canvas = document.createElement("canvas");
+            canvas.width = canvas.height = 256;
+            var texture = new THREE.CanvasTexture(canvas);
+            texture.colorSpace = THREE.SRGBColorSpace;
+            var material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, visible: false });
+            var image = new Image();
+            image.onload = function () {
+                var ctx = canvas.getContext("2d");
+                ctx.beginPath();
+                ctx.arc(128, 128, 120, 0, 2 * Math.PI);
+                ctx.save();
+                ctx.clip();
+                ctx.drawImage(image, 0, 0, 256, 256);
+                ctx.restore();
+                ctx.lineWidth = 10;
+                ctx.strokeStyle = "#FFFFFF";
+                ctx.stroke();
+                texture.needsUpdate = true;
+                material.visible = true;
+            };
+            image.src = pictures[id];
+            read[id] = material;
+        });
+        return read;
+    }
+
     function dotRadius(node) {
         return Math.cbrt(Math.max(sizeForNode(node), 1)) * 4;
     }
@@ -213,13 +248,16 @@
     function makeNodeFace(node) {
         var label = makeLabel(node);
         var kind = kinds[node.kind];
-        if (!kind) return label;
+        var portrait = portraits[node.id];
+        if (!kind && !portrait) return label;
 
-        var icon = new THREE.Sprite(kind.material);
+        var icon = new THREE.Sprite(portrait || kind.material);
         icon.renderOrder = 5;
         icon.userData.isEveIcon = true;
         icon.userData.radius = dotRadius(node);
-        icon.scale.setScalar(icon.userData.radius * 2 * ICON_SHARE);
+        icon.userData.width = icon.userData.radius * 2 * (portrait ? PORTRAIT_SHARE : ICON_SHARE);
+        icon.scale.setScalar(icon.userData.width);
+        if (portrait) label.position.y = icon.userData.width / 2 + 3;
 
         var face = new THREE.Group();
         face.add(icon);
@@ -237,7 +275,7 @@
         var axes = camera.matrixWorld.elements;
         var straightness = (x * axes[8] + y * axes[9] + z * axes[10]) / distance;
         icon.visible = distance > radius && distance < ICON_MAX_DISTANCE && straightness > 0.3
-            && radius * 2 * ICON_SHARE * perWorldUnitAtOne / distance >= ICON_MIN_PX;
+            && icon.userData.width * perWorldUnitAtOne / distance >= ICON_MIN_PX;
         var out = radius * 1.03 / straightness / distance;
         if (icon.visible) icon.position.set(x * out, y * out, z * out);
     }
@@ -735,6 +773,7 @@
                 if (trailMode) snapshot = completeEndpoints(snapshot);
                 authorLegend = message.authorLegend || [];
                 kinds = readKinds(message.kinds);
+                portraits = readPortraits(message.portraits);
                 matchHighlight = message.matchHighlight || null;
                 selectedNodeTypes = null;
                 selectedEdgeTypes = null;

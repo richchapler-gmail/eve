@@ -487,8 +487,8 @@ public sealed class GraphViewTests
         Assert.Equal(2, snapshot.Relationships);
     }
 
-    // In the page, an added endpoint is drawn as a dot, without an icon since nothing said what it is, and its link
-    // keeps its arrow and label, with no script errors.
+    // In the page, an added endpoint is drawn as a dot wearing the picture chosen for it, beside the other's icon,
+    // and its link keeps its arrow and label, with no script errors.
     [Fact]
     public async Task Browser_draws_a_missing_endpoint_dot_and_keeps_the_edge_arrow_and_label()
     {
@@ -500,7 +500,7 @@ public sealed class GraphViewTests
         Assert.Equal(2, root.GetProperty("dots").GetInt32());
         Assert.Equal(1, root.GetProperty("lines").GetInt32());
         Assert.Equal(1, root.GetProperty("edgeLabels").GetInt32());
-        Assert.Equal(1, root.GetProperty("icons").GetInt32());
+        Assert.Equal(2, root.GetProperty("icons").GetInt32());
         Assert.Equal(2, root.GetProperty("arrowLength").GetInt32());
     }
 
@@ -563,7 +563,8 @@ public sealed class GraphViewTests
         var dogVisitsPark = GraphSnapshot.FromRead(
             [Node("dog") with { Authorship = new GraphRowAuthorship("User"), Turns = 2 }],
             [Edge("edge", "dog", "park", "visits") with { Authorship = new GraphRowAuthorship("Eve"), Weight = 2 }],
-            false, DateTimeOffset.UnixEpoch) with { NodeOnlyMode = true, TrailMode = true, Relationships = 2, Kinds = new Dictionary<string, string>() };
+            false, DateTimeOffset.UnixEpoch) with { NodeOnlyMode = true, TrailMode = true, Relationships = 2, Kinds = new Dictionary<string, string>(),
+                Portraits = GraphPortraits.Pictures([("park", PhotosTests.Drawn)]) };
         var dogAlone = GraphSnapshot.FromRead(
             [Node("dog") with { Authorship = new GraphRowAuthorship("User") }], [], false, DateTimeOffset.UnixEpoch)
             with { NodeOnlyMode = true, TrailMode = true };

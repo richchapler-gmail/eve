@@ -82,6 +82,9 @@ public sealed record GraphSnapshot(
     public long SelfWalks { get; init; }
     public int AddedEndpointNodes { get; init; }
 
+    // The picture chosen for a node, by its id, as the page draws it.
+    public IReadOnlyDictionary<string, string>? Portraits { get; init; }
+
     // Each node's kind where it was read, by its id; null draws no icon, so a kind that could not be read is never shown as a guess.
     public IReadOnlyDictionary<string, string>? Kinds { get; init; }
 
@@ -185,6 +188,8 @@ public static class GraphSnapshotJson
             // Each kind the graph holds with its words and its icon, once, however many nodes are of it.
             kinds = snapshot.Kinds is not { } read ? [] : GraphKinds.All.Where(kind => snapshot.Nodes.Any(node => GraphKinds.Of(node.Id, read) == kind.Name))
                 .Select(kind => new { name = kind.Name, words = kind.Words, svg = kind.Svg }).ToArray(),
+
+            portraits = snapshot.Portraits ?? new Dictionary<string, string>(),
 
             // The match highlight travels the same road, so the page and the host share one colour.
             // Sent on every snapshot rather than with the filter, so the legend is rebuilt from the payload and nothing else.
