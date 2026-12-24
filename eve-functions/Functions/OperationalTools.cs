@@ -270,6 +270,8 @@ public sealed class OperationalTools
             return new JsonObject { ["message"] = "No person was named, so no chunks are read." };
         if (body[ChunkRegating.RefusedField] is JsonValue refused && refused.TryGetValue(out bool again) && again)
             return await PutBackRefusedAsync(userId, cancellationToken).ConfigureAwait(false);
+        if (body[ChunkRechunking.SayingsField] is JsonArray sayings)
+            return await JudgeSayingsAsync(userId, sayings, cancellationToken).ConfigureAwait(false);
         string subject = GraphDrawing.Text(body, ChunkDistilling.SubjectField).Trim();
         var read = (await _query(ChunkRechunking.BronzeQuery(userId, subject), cancellationToken).ConfigureAwait(false))
             .Select(row => new ChunkRechunking.Bronze(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
@@ -325,13 +327,36 @@ public sealed class OperationalTools
                 ["lasting"] = row.Lasting,
                 ["count"] = row.Count,
             }).ToArray()),
-            ["quarantined"] = new JsonArray(outcome.Quarantine.Select(row => (JsonNode)new JsonObject { ["chunk"] = row.Chunk, ["reason"] = row.Reason }).ToArray()),
+            ["quarantined"] = QuarantinedRows(outcome),
             ["passed"] = outcome.Passed.Count,
             ["message"] = $"Re-Chunk: {chunks.Count} Bronze read, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined"
                 + (misread.Count > 0 ? $", {misread.Count} of them misread chunks" : string.Empty)
                 + (borneOut.Count > 0 ? $", {borneOut.Count} chunks once called misread borne out" : string.Empty)
                 + (ended.Count > 0 ? $", {ended.Count} earlier Silver ended" : string.Empty)
                 + (unfound.Length > 0 ? $"; mends written without a vector: {unfound}" : string.Empty),
+        };
+    }
+
+    private static JsonArray QuarantinedRows(ChunkRechunking.Outcome outcome)
+        => new(outcome.Quarantine.Select(row => (JsonNode)new JsonObject { ["chunk"] = row.Chunk, ["reason"] = row.Reason }).ToArray());
+
+    // rechunk_chunks given its turns and chunks: the same instruction, model and gates, and nothing read from the tables or written to them.
+    // decision-a-try-has-the-copy-judge-chunks-with-known-answers
+    private async Task<JsonNode?> JudgeSayingsAsync(string userId, JsonArray sayings, CancellationToken cancellationToken)
+    {
+        DateTime now = _now().UtcDateTime;
+        var chunks = ChunkRechunking.Given(sayings, now);
+        if (chunks.Count == 0)
+            return new JsonObject { ["read"] = 0, ["message"] = "The sayings hold no chunk, so nothing was judged." };
+        var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, now, _restateModel, _rechunk, cancellationToken).ConfigureAwait(false);
+        if (made is not { } outcome)
+            return new JsonObject { ["read"] = chunks.Count, [RechunkFailure] = error, ["message"] = $"Re-Chunk failed on {chunks.Count} given chunks: {error}" };
+        return new JsonObject
+        {
+            ["read"] = chunks.Count,
+            ["silver"] = new JsonArray(outcome.Rows.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = row.Kind }).ToArray()),
+            ["quarantined"] = QuarantinedRows(outcome),
+            ["message"] = $"Re-Chunk: {chunks.Count} given chunks judged, nothing written",
         };
     }
 
