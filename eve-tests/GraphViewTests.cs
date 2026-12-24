@@ -487,7 +487,8 @@ public sealed class GraphViewTests
         Assert.Equal(2, snapshot.Relationships);
     }
 
-    // In the page, an added endpoint is drawn as a dot and its link keeps its arrow and label, with no script errors.
+    // In the page, an added endpoint is drawn as a dot wearing the picture chosen for it, beside the other's icon,
+    // and its link keeps its arrow and label, with no script errors.
     [Fact]
     public async Task Browser_draws_a_missing_endpoint_dot_and_keeps_the_edge_arrow_and_label()
     {
@@ -499,6 +500,7 @@ public sealed class GraphViewTests
         Assert.Equal(2, root.GetProperty("dots").GetInt32());
         Assert.Equal(1, root.GetProperty("lines").GetInt32());
         Assert.Equal(1, root.GetProperty("edgeLabels").GetInt32());
+        Assert.Equal(2, root.GetProperty("icons").GetInt32());
         Assert.Equal(2, root.GetProperty("arrowLength").GetInt32());
     }
 
@@ -529,6 +531,25 @@ public sealed class GraphViewTests
             payload.RootElement.GetProperty("authorLegend").EnumerateArray().Select(entry => entry.GetProperty("bucket").GetString()!).ToArray());
     }
 
+    // A node's icon says what it is: the person and eve by their own node, a place and a name as they were read, and anything else a word talked about.
+    [Theory]
+    [InlineData("user", GraphKinds.You)]
+    [InlineData("eve", GraphKinds.Eve)]            // eve, though no lexicon knows her and she reads as a name
+    [InlineData("texas", GraphKinds.Place)]
+    [InlineData("rex", GraphKinds.Name)]
+    [InlineData("dog", GraphKinds.Conversation)]
+    public void EachNodeSaysWhatItIs(string node, string kind)
+    {
+        var read = GraphKinds.Read(KustoTable.Read(KustoResponse(["Id", "Kind"], [["texas", GraphKinds.Place], ["rex", GraphKinds.Name], ["eve", GraphKinds.Name]])));
+
+        using var drawn = JsonDocument.Parse(GraphSnapshotJson.Serialize(GraphSnapshot.FromRead([Node(node)], [], false, DateTimeOffset.UnixEpoch) with { Kinds = read }));
+        using var unread = JsonDocument.Parse(GraphSnapshotJson.Serialize(GraphSnapshot.FromRead([Node(node)], [], false, DateTimeOffset.UnixEpoch)));
+
+        Assert.Equal(kind, drawn.RootElement.GetProperty("nodes")[0].GetProperty("kind").GetString());
+        Assert.Equal(kind, Assert.Single(drawn.RootElement.GetProperty("kinds").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Empty(unread.RootElement.GetProperty("kinds").EnumerateArray());
+    }
+
     private enum BrowserRender { MissingEndpoint, HideEve, Error }
 
     // One headless browser renders all three, because starting it is most of each render's time; the first test to ask starts it.
@@ -542,7 +563,8 @@ public sealed class GraphViewTests
         var dogVisitsPark = GraphSnapshot.FromRead(
             [Node("dog") with { Authorship = new GraphRowAuthorship("User"), Turns = 2 }],
             [Edge("edge", "dog", "park", "visits") with { Authorship = new GraphRowAuthorship("Eve"), Weight = 2 }],
-            false, DateTimeOffset.UnixEpoch) with { NodeOnlyMode = true, TrailMode = true, Relationships = 2 };
+            false, DateTimeOffset.UnixEpoch) with { NodeOnlyMode = true, TrailMode = true, Relationships = 2, Kinds = new Dictionary<string, string>(),
+                Portraits = GraphPortraits.Pictures([("park", PhotosTests.Drawn)]) };
         var dogAlone = GraphSnapshot.FromRead(
             [Node("dog") with { Authorship = new GraphRowAuthorship("User") }], [], false, DateTimeOffset.UnixEpoch)
             with { NodeOnlyMode = true, TrailMode = true };

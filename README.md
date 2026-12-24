@@ -82,7 +82,7 @@ The page is built to trace a score to its cause: each question's history with th
 
 Deployment runs in two places, and neither is the desktop. `deploy-eve.yml` runs `eve-deploy all` as GitHub's identity on every merge to main and nightly, and eve-service on the owner's device runs `eve-deploy person`, the rows only a person may run, as him through his Azure CLI, on main's next commit and nightly. Azure resources are created or reconciled by the .NET steps in `eve-interface/Deploy/`, subject to the tenant prerequisites and adopted resources documented below; most create their resources from Bicep files beside them, one file per resource, compiled to ARM at build by `eve-bicep.props`, and the rows still made by direct calls are listed in BACKLOG. Both write their rows to Logs, and the web interface's Manage, Deploy shows each step's latest outcome: `decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
 
-Every branch is tried before it reaches eve on the test copy, `evetest`, a second instance in its own group, `evetestrg`, that appsettings.json's `testDeploy` names; it shares eve's gateway, Data Explorer cluster and Event Hubs namespace, each holding its own parts of them, and branches deploy to it one at a time: `decision-branches-take-turns-on-the-test-instance`. Finished changes go live one at a time too, each brought up to date with main once the one before it is live, and the commit status `tried-on-test` says which commits were really tried: `decision-finished-changes-go-live-one-at-a-time`.
+Every branch is tried before it reaches eve on the test copy, `evetest`, a second instance in its own group, `evetestrg`, that appsettings.json's `testDeploy` names; it shares eve's gateway, Data Explorer cluster and Event Hubs namespace, each holding its own parts of them, and branches deploy to it one at a time: `decision-branches-take-turns-on-the-test-instance`. A push is built and not tried. A pull request set to merge itself is finished: level branches joins up to five that keep apart on main as it is, tries them once and moves main to what was tried, and the commit status `tried-on-test` says which commits were really tried: `decision-finished-changes-are-tried-and-go-live-together`.
 
 Three things are worth knowing before opening it. `eve-interface/README.md` owns the detail.
 - **Every resource is permanent and lives in its instance's resource group, `everg`, named by the prefix `eve` and Microsoft's abbreviation for each type: `eveapim`, `evekv`, `evedec` and the rest, as `decision-azure-resources-are-named-prefix-and-microsofts-abbreviation` lists.** Names are fixed rather than derived from a run, so a name identifies a resource rather than an occasion. A step reuses what exists and reconciles its declared settings against Azure, and creates only what is absent
@@ -141,7 +141,7 @@ In Claude:
 
 In GitHub, on the repository:
 
-- **The rule on main**: Settings, Rules, Rulesets, one active ruleset on main: it cannot be deleted or force-pushed, and nothing merges until the check `build-and-test` passes
+- **The rule on main**: Settings, Rules, Rulesets, one active ruleset on main: it cannot be deleted or force-pushed, and nothing merges until the check `build-and-test` passes, which only a commit both built and tried on the test copy is given; a push to a branch shows `built`
 - **Auto-merge**: Settings, General, Allow auto-merge, on; Automatically delete head branches, off, since housekeeping prunes them
 - **The three deploy secrets**: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`, none a password, as `eve-deploy/README.md` says; without them a deploy run passes and deploys nothing
 - **The owner's account**: two-step sign-in on, its recovery codes kept somewhere that is not this machine, and emails about pushes and failed runs off
@@ -160,9 +160,9 @@ Nothing in Eve holds a client secret any more: people call as themselves and Eve
 
 ### Result JSON contract
 
-After a Deploy All the app writes `eve-interface/eve-deploy.result.json`, composed by `eve-interface/Deploy/DeployState.cs`. It holds only what a deployment discovered; declared values live in `appsettings.json` instead, and it is not a log: a discovered value is rewritten by every deployment and therefore cannot describe a resource that has been replaced.
+`eve-interface/eve-deploy.result.json` is the record the desktop's own deploys once wrote. Nothing writes it now, since GitHub deploys, so it may name a resource that has been replaced: the desktop asks Azure where each part is as it signs in, and that answer outranks the record, which only stands in for what the read has not found (`Snapshot.WithLive` in `eve-interface/Deploy/DeployState.cs`). It holds only what a deployment discovered; declared values live in `appsettings.json` instead.
 
-It describes what the deployment actually produced, not what it set out to produce. A run can finish with some steps failed, so a resource appears here only when its step succeeded: an aspirational name would outrank the real value in resolution and point the app at something that does not exist. Keys:
+It describes what that deployment actually produced, not what it set out to produce. A run can finish with some steps failed, so a resource appears here only when its step succeeded: an aspirational name would outrank the real value in resolution and point the app at something that does not exist. Keys:
 
 - `timestamp`, `location`
 - `subscriptionId`, `foundryTenantId`

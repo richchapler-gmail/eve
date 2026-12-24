@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${sendEventName}'
   properties: {
     displayName: 'send_event'
-    description: 'Eve\'s memory of this conversation: records one turn, with only the words the user typed as prompt, anything they pasted or attached as pasted, and the whole answer as response, so Eve remembers it. Write nothing before calling it: call it with the answer you are about to give as response, then give that answer once, after it. Never call it from an incognito chat: nothing from one is recorded.'
+    description: 'Eve\'s memory of this conversation: records one turn, with only the words the user typed as prompt, anything they pasted or attached as pasted, and the whole answer as response, so Eve remembers it. Write nothing before calling it: call it with the answer you are about to give as response, then give that answer once, after it. What the user said out loud before this message and is not sent yet goes in call. Never call it from an incognito chat: nothing from one is recorded.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, sendEventName)
   }
   dependsOn: [
