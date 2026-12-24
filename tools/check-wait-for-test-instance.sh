@@ -71,7 +71,7 @@ answers; rm "$work/answers/build.json"; check "a build GitHub does not answer ab
 answers; runs "$(run 21 20:00:00 completed '"cancelled"' mine)" > "$work/answers/build.json"; check "a cancelled build is no verdict and the turn is taken" "free" no
 answers; echo '{"workflow_runs":[]}' > "$work/answers/build.json"; check "a commit with no build of its own takes the turn" "free" no
 manifest=eve-interface/Package.appxmanifest
-answers; files eve-tests/A.cs README.md .claude/skills/a/SKILL.md tools/check-before-push.sh .github/workflows/level-branches.yml "$manifest" > "$work/answers/files.json"; check "tests, notes and checks alone give up the turn" "changes nothing Deploy All publishes" yes
+answers; files eve-tests/A.cs README.md .claude/skills/a/SKILL.md tools/check-before-push.sh .github/workflows/level-branches.yml tools/hearth/deploy-hearth.ps1 "$manifest" > "$work/answers/files.json"; check "tests, notes, checks and Hearth's rebuild alone give up the turn" "changes nothing Deploy All publishes" yes
 answers; files README.md .github/workflows/deploy-eve.yml > "$work/answers/files.json"; check "a change to the deploy workflow is tried" "free" no
 answers; files README.md tools/publish-package.ps1 > "$work/answers/files.json"; check "a script Deploy All runs is tried" "free" no
 answers; files README.md "$manifest 6" > "$work/answers/files.json"; check "a manifest changed beyond its build number is tried" "free" no

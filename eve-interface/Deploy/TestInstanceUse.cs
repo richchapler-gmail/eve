@@ -15,13 +15,16 @@ public static class TestInstanceUse
 
     public const string Prompt = "test deploy: does eve answer";
 
+    // One plain fact said on every deploy, so refine_chunks has Bronze to rechunk and, said twice, a subject to distill.
+    public const string Response = "The harbor lamp is green.";
+
     public sealed record Call(string Function, JsonObject Body);
 
     // In the order a chat makes them, so the turn read back is the one just sent.
     public static IReadOnlyList<Call> Calls()
         =>
         [
-            new("send_event", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt, ["response"] = "yes", ["confidence"] = 100 }),
+            new("send_event", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 }),
             new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt }),
             new("get_transcript_turn", new JsonObject { ["userId"] = UserId })
         ];
@@ -71,15 +74,36 @@ public static class TestInstanceUse
 
     // One run of the ask pipeline, read as the call it made; a run that failed carries the function's own error.
     public static (Outcome Outcome, string Detail) JudgeRun(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
+        => JudgeCall(status, message, activities, DataFactoryPipelinePublication.AskActivity).Verdict;
+
+    // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Re-Chunk and Distill, so what it says of each is read.
+    public static (Outcome Outcome, string Detail) JudgeLearning(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
+    {
+        var (verdict, output) = JudgeCall(status, message, activities, DataFactoryPipelinePublication.RefineActivity);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+
+        var refined = JsonNode.Parse(output!)?["output"] as JsonObject;
+        var said = (refined?["people"] as JsonArray ?? []).SelectMany(person =>
+            (person?["distilled"] as JsonArray ?? []).Select(subject => subject?["message"]).Prepend(person?["rechunk"]));
+        return said.Select(line => line?.ToString() ?? string.Empty).FirstOrDefault(line => FailedToLearn.Any(line.StartsWith)) is { } failure
+            ? (Outcome.Failed, $"200, without learning: {OneLine(failure)}")
+            : (Outcome.Answered, OneLine(refined?["message"]?.ToString() is { Length: > 0 } summary ? summary : verdict.Detail));
+    }
+
+    // How rechunk_chunks and distill_chunks begin the message of a model call that failed or could not be read.
+    private static readonly string[] FailedToLearn = ["Re-Chunk failed", "Re-Chunk read no facts", "Distilling failed"];
+
+    private static ((Outcome Outcome, string Detail) Verdict, string? Output) JudgeCall(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities, string activityName)
     {
         if (status is null)
-            return (Outcome.Failed, "nothing in the time allowed");
+            return ((Outcome.Failed, "nothing in the time allowed"), null);
         if (status != "Succeeded")
-            return (Outcome.Failed, $"{status}: {OneLine(message)}");
+            return ((Outcome.Failed, $"{status}: {OneLine(message)}"), null);
 
-        return activities.FirstOrDefault(activity => activity.Name == DataFactoryPipelinePublication.AskActivity)?.Output is { } output
-            ? Judge(200, output)
-            : (Outcome.Failed, "a run whose answer could not be read");
+        return activities.FirstOrDefault(activity => activity.Name == activityName)?.Output is { } output
+            ? (Judge(200, output), output)
+            : ((Outcome.Failed, "a run whose answer could not be read"), null);
     }
 
     private static string OneLine(string? text)

@@ -1,0 +1,46 @@
+# Hearth's rebuild run for real on a new Windows 11 machine GitHub throws away, since no worker has Windows and the first real run is after a theft.
+# decision-hearths-rebuild-is-tried-on-a-throwaway-windows
+name: try hearth rebuild
+
+on:
+  push:
+    paths:
+      - 'tools/hearth/**'
+      - '.github/workflows/try-hearth-rebuild.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: try-hearth-rebuild-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  try-hearth-rebuild:
+    # Windows 11 itself, not the Windows Server windows-latest is.
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      # Windows PowerShell, as the README's step 4 opens, not the newer pwsh.
+      - name: say what would change
+        shell: powershell
+        run: |
+          & .\tools\hearth\deploy-hearth.ps1 -Check
+          exit $LASTEXITCODE
+      # Reach is only looked at above, since what winget downloads is not this repository's to prove.
+      - name: change it
+        shell: powershell
+        run: |
+          & .\tools\hearth\deploy-hearth.ps1 -Only Machine,Look,Lean,Locks,Account
+          exit $LASTEXITCODE
+      - name: find nothing left to change
+        shell: powershell
+        run: |
+          $said = @(& .\tools\hearth\deploy-hearth.ps1 -Check -Only Machine,Look,Lean,Locks,Account 6>&1 | ForEach-Object { "$_" })
+          $said | ForEach-Object { Write-Host $_ }
+          # The name waits for the restart this machine never gets.
+          $left = @($said | Where-Object { $_ -notmatch '^\w+ unchanged' -and $_ -ne 'Machine would change: name Hearth after a restart' })
+          if ($said.Count -ne 5 -or $left.Count -gt 0) { Write-Host "::error::Hearth's rebuild leaves something to change: $($left -join ' / ')"; exit 1 }
+          exit 0
