@@ -159,6 +159,16 @@ expect "and so is the list of open changes" "$(grep -c 'pull-requests-to-logs.ym
 expect "main's build and deploy are started and each pull request is closed" "$(grep -oE '(build-and-test|deploy-eve).yml/dispatches -f ref=main|pulls/[0-9]+ -f state=closed' "$work/answers/changed" | paste -sd,)" \
   "build-and-test.yml/dispatches -f ref=main,deploy-eve.yml/dispatches -f ref=main,pulls/7 -f state=closed,pulls/12 -f state=closed"
 
+# A try that shared the test copy says so on its commit, and is started again once, whether the change was joined or keeps its own branch.
+shared() { jq -n --arg address https://example.com/runs/77 '{statuses: [{context: "build-and-test", state: "pending"}, {context: "tried-on-test", state: "pending", target_url: $address}]}' > "$work/answers/status.$1.json"; }
+tries_now() { jq -n --arg sha "$1" --argjson run "$2" '{workflow_runs: [{id: $run, status: "in_progress", head_sha: $sha}]}' > "$work/answers/tries.json"; }
+tries_started() { grep -c "deploy-eve.yml/dispatches -f ref=$1" "$work/answers/changed" || true; }
+both; check "two are joined, to share the copy" "2 changes joined" ""; name=$(joined); shared "$(tip "$name")"; tries_now "$(tip "$name")" 77
+check "a try that shared the copy is started again, though its own run has not ended" "so it is tried again" ""; expect "once more" "$(tries_started "$name")" 2
+tries_now "$(tip "$name")" 78; check "one already going again is left to it" "on its way, so the rest wait" ""; expect "and not started a third time" "$(tries_started "$name")" 2
+answers; workflow; check "a workflow's change is leveled, to share the copy" "#7 first-branch: leveled" first-branch; pull 7 first-branch; shared "$(tip first-branch)"
+check "a workflow's change that shared the copy is tried again too" "so it is tried again" ""; expect "on its own branch" "$(tries_started first-branch)" 2
+
 goes_live() { both; check "two are joined, to go live" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test; }
 building() { jq -n --arg name "$2" '{check_runs: [{name: $name, status: "in_progress", conclusion: null}]}' > "$work/answers/checks.$(tip "$1").json"; }
 third() { commit third-branch 4 third.txt three; pull 13 third-branch; }
