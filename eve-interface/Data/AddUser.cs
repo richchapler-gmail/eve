@@ -1,5 +1,4 @@
 using System;
-using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -12,8 +11,8 @@ using System.Threading.Tasks;
 
 namespace maas.Data;
 
-// MCP tool: add_user makes one Entra account at the tenant's default domain and puts it in Eve Users, as the function app's own identity,
-// which holds User Administrator in Entra by the owner's one grant. decision-eve-adds-people-as-her-own-identity
+// MCP tool: add_user makes one Entra account at the tenant's default domain and puts it in Eve Users, as the function app's own identity, which may
+// make an account and change that one group, and may read nothing in the directory. decision-eve-adds-people-as-her-own-identity
 public sealed class AddUser
 {
     public const string FunctionName = "add_user";
@@ -21,7 +20,9 @@ public sealed class AddUser
     public const string DisplayNameField = "displayName";
     public const string GroupSuffix = "users";
     public const string FunctionAppSuffix = "func";
-    public const string NotGranted = "eve may not add people yet: in the Entra admin center, give the function app's identity the User Administrator role, once";
+    public const string NotGranted = "eve may not add people yet: her identity needs one Microsoft Graph permission, User.Create, which only the owner can grant";
+    public const string NotOwner = "eve may not change who is in Eve Users: her identity has to be made an owner of that group, which only the owner can do";
+    public const string NotDeployed = "eve does not know her directory yet: the owner's device writes it beside her resource group, and her next update after that hands it to her";
 
     private const string GraphBaseUri = "https://graph.microsoft.com/v1.0";
     private static readonly Regex NamePattern = new("^[a-z0-9][a-z0-9._-]{0,63}$", RegexOptions.Compiled);
@@ -29,12 +30,17 @@ public sealed class AddUser
     private readonly Func<CancellationToken, Task<string>> _token;
     private readonly HttpClient _http;
     private readonly string? _siteName;
+    private readonly string? _domain;
+    private readonly string? _groupId;
 
-    public AddUser(Func<CancellationToken, Task<string>> token, HttpClient http, string? siteName)
+    // The domain and the group's id come from Deploy All's settings, since asking Entra for either would need a permission to read the directory.
+    public AddUser(Func<CancellationToken, Task<string>> token, HttpClient http, string? siteName, string? domain, string? groupId)
     {
         _token = token;
         _http = http;
         _siteName = siteName;
+        _domain = domain;
+        _groupId = groupId;
     }
 
     // The account's name before the @, lowercase, as Entra takes a mail nickname; null when it cannot be one.
@@ -73,7 +79,7 @@ public sealed class AddUser
             ["passwordProfile"] = new JsonObject { ["forceChangePasswordNextSignIn"] = true, ["password"] = password }
         };
 
-    // The tenant's default domain from GET organization, where a new account's address is made.
+    // The tenant's default domain from GET organization, read by Deploy All as the person, where a new account's address is made.
     public static string? DefaultDomain(JsonElement organization)
     {
         if (!organization.TryGetProperty("value", out var value) || value.ValueKind != JsonValueKind.Array)
@@ -87,11 +93,6 @@ public sealed class AddUser
         return null;
     }
 
-    public static string? FirstId(JsonElement page)
-        => page.TryGetProperty("value", out var value) && value.ValueKind == JsonValueKind.Array
-            ? value.EnumerateArray().Select(item => item.TryGetProperty("id", out var id) ? id.GetString() : null).FirstOrDefault(id => id is { Length: > 0 })
-            : null;
-
     public async Task<JsonNode?> RunAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string? accountName = AccountName(body[NameField]?.GetValue<string>());
@@ -100,43 +101,49 @@ public sealed class AddUser
         string displayName = body[DisplayNameField]?.GetValue<string>()?.Trim() is { Length: > 0 } given ? given : accountName;
         string group = GroupName(_siteName) ?? throw new InvalidOperationException("The function app's name does not end in func, so Eve Users cannot be named.");
 
+        if (string.IsNullOrWhiteSpace(_domain) || string.IsNullOrWhiteSpace(_groupId))
+            throw new InvalidOperationException(NotDeployed);
+
         string token = await _token(cancellationToken);
-        using var organization = await GraphAsync(HttpMethod.Get, "organization?$select=verifiedDomains", token, null, cancellationToken);
-        string domain = DefaultDomain(organization.RootElement) ?? throw new InvalidOperationException("Entra answered no default domain.");
-
-        string filter = Uri.EscapeDataString($"displayName eq '{group}'");
-        using var groups = await GraphAsync(HttpMethod.Get, $"groups?$filter={filter}&$select=id", token, null, cancellationToken);
-        string groupId = FirstId(groups.RootElement) ?? throw new InvalidOperationException($"No group named {group}; run Deploy All's Eve Users row.");
-
         string password = OneTimePassword();
-        using var made = await GraphAsync(HttpMethod.Post, "users", token, UserBody(accountName, displayName, domain, password), cancellationToken);
+        using var made = await GraphAsync(HttpMethod.Post, "users", token, UserBody(accountName, displayName, _domain, password), NotGranted, cancellationToken);
         string userId = made.RootElement.GetProperty("id").GetString()!;
 
-        using var _ = await GraphAsync(HttpMethod.Post, $"groups/{groupId}/members/$ref", token,
-            new JsonObject { ["@odata.id"] = $"{GraphBaseUri}/directoryObjects/{userId}" }, cancellationToken);
+        // Once the account is made its password must reach the caller, so a group that refuses it is said beside the password, never thrown over it.
+        string? refused = null;
+        try
+        {
+            using var _ = await GraphAsync(HttpMethod.Post, $"groups/{_groupId}/members/$ref", token,
+                new JsonObject { ["@odata.id"] = $"{GraphBaseUri}/directoryObjects/{userId}" }, NotOwner, cancellationToken);
+        }
+        catch (Exception error) when (error is InvalidOperationException or HttpRequestException or TaskCanceledException)
+        {
+            refused = error.Message;
+        }
 
         return new JsonObject
         {
-            ["userPrincipalName"] = $"{accountName}@{domain}",
+            ["userPrincipalName"] = $"{accountName}@{_domain}",
             ["displayName"] = displayName,
             ["group"] = group,
+            ["inGroup"] = refused is null,
             ["oneTimePassword"] = password,
             ["note"] = "Shown once and not kept: the person changes it at first sign-in."
+                + (refused is null ? string.Empty : $" The account is made but is not in {group}, so it cannot sign in to eve yet. {refused}")
         };
     }
 
-    private async Task<JsonDocument> GraphAsync(HttpMethod method, string path, string token, JsonObject? body, CancellationToken cancellationToken)
+    private async Task<JsonDocument> GraphAsync(HttpMethod method, string path, string token, JsonObject body, string refusal, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(method, $"{GraphBaseUri}/{path}");
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-        if (body is not null)
-            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+        request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
 
         using var response = await _http.SendAsync(request, cancellationToken);
         string payload = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if ((int)response.StatusCode == 403)
-            throw new InvalidOperationException(NotGranted);
+            throw new InvalidOperationException(refusal);
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"Microsoft Graph {method} {path.Split('?')[0]} answered {(int)response.StatusCode}: {payload[..Math.Min(payload.Length, 300)]}");
 

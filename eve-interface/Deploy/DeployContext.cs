@@ -76,6 +76,9 @@ public sealed record DeployContext(
     public string? ApplicationClientId { get; init; }
     public string? EveUsersGroupId { get; init; }
 
+    // The tenant's default domain, from the same tags, where add_user makes an account's address; null until the person's run has written it.
+    public string? DefaultDomain { get; init; }
+
     // The instance whose hourly-billed parents this one shares, the gateway, the Event Hub namespace and the Data Explorer cluster, and the group
     // they live in; null when this instance owns its own, as prod does. decision-a-test-instance-shares-prods-billed-parents
     public string? SharedParentsPrefix { get; init; }

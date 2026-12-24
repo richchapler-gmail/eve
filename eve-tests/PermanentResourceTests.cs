@@ -640,6 +640,54 @@ public sealed class PolicyExemptionTests
         Assert.Equal(16, body["passwordProfile"]!["password"]!.GetValue<string>().Length);
     }
 
+    // add_user asks Entra only to make the account and to put it in the one group, so its identity needs no permission to read the directory; and a
+    // group that refuses it never costs the caller the password of an account already made.
+    [Theory]
+    [InlineData(201, 204, true, true, "both allowed")]
+    [InlineData(201, 403, true, false, "the group refuses her, so the account stands outside it")]
+    [InlineData(403, 204, false, false, "making accounts is not granted")]
+    public async System.Threading.Tasks.Task AddUserMakesAndAddsAndReadsNothing(int makes, int adds, bool answers, bool inGroup, string equivalenceClass)
+    {
+        var asked = new List<string>();
+        using var http = new System.Net.Http.HttpClient(new ScriptedHandler(request =>
+        {
+            asked.Add($"{request.Method} {request.RequestUri!.AbsolutePath}");
+            bool making = request.RequestUri.AbsolutePath.EndsWith("/users", StringComparison.Ordinal);
+            return System.Threading.Tasks.Task.FromResult(new System.Net.Http.HttpResponseMessage((System.Net.HttpStatusCode)(making ? makes : adds))
+            {
+                Content = new System.Net.Http.StringContent(making ? """{"id":"new-person"}""" : string.Empty)
+            });
+        }));
+        var addUser = new maas.Data.AddUser(_ => System.Threading.Tasks.Task.FromResult("token"), http, "evetestfunc", "contoso.onmicrosoft.com", "group-id");
+        var body = new System.Text.Json.Nodes.JsonObject { ["name"] = "alex-phone" };
+
+        if (!answers)
+        {
+            var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => addUser.RunAsync(body, default));
+            Assert.True(refused.Message == maas.Data.AddUser.NotGranted, equivalenceClass);
+            Assert.Equal(["POST /v1.0/users"], asked);
+            return;
+        }
+
+        var answer = (await addUser.RunAsync(body, default))!;
+        Assert.True(answer["inGroup"]!.GetValue<bool>() == inGroup, equivalenceClass);
+        Assert.Equal(16, answer["oneTimePassword"]!.GetValue<string>().Length);
+        Assert.Equal(!inGroup, answer["note"]!.GetValue<string>().Contains(maas.Data.AddUser.NotOwner, StringComparison.Ordinal));
+        Assert.Equal(["POST /v1.0/users", "POST /v1.0/groups/group-id/members/$ref"], asked);
+    }
+
+    // Before a deploy has handed over the domain and the group, nothing is asked of Entra, since an account made then could be put nowhere.
+    [Theory]
+    [InlineData(null, "group-id", "no domain yet")]
+    [InlineData("contoso.onmicrosoft.com", null, "no group yet")]
+    public async System.Threading.Tasks.Task AddUserMakesNobodyBeforeItKnowsWhere(string? domain, string? groupId, string equivalenceClass)
+    {
+        using var http = new System.Net.Http.HttpClient(new ScriptedHandler(_ => throw new Xunit.Sdk.XunitException(equivalenceClass)));
+        var addUser = new maas.Data.AddUser(_ => System.Threading.Tasks.Task.FromResult("token"), http, "evetestfunc", domain, groupId);
+        var refused = await Assert.ThrowsAsync<InvalidOperationException>(() => addUser.RunAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = "alex-phone" }, default));
+        Assert.True(refused.Message == maas.Data.AddUser.NotDeployed, equivalenceClass);
+    }
+
     // An account the manifest marks create is made in this tenant under its name, must change its password at first sign-in, and its password is never repeated.
     [Fact]
     public void EveUsersCreatesTheAccountsMarkedCreateWithAPasswordNobodyIsShown()

@@ -123,6 +123,22 @@ public sealed class DeployEveUsers : IDeployStep
         return await FindGroupIdAsync(token, Name(context), cancellationToken);
     }
 
+    // The tenant's default domain, where add_user makes an account's address; null when this sign-in may not read it.
+    public static async Task<string?> ResolveDefaultDomainAsync(TokenCredential credential, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(credential);
+        string token = (await credential.GetTokenAsync(new TokenRequestContext([GraphScope]), cancellationToken)).Token;
+        try
+        {
+            using var page = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Get, "organization?$select=verifiedDomains", token, null, cancellationToken);
+            return page is null ? null : maas.Data.AddUser.DefaultDomain(page.RootElement);
+        }
+        catch (Exception ex) when (ex is InvalidOperationException or DeployAzureApplicationRegistration.GraphForbiddenException)
+        {
+            return null;
+        }
+    }
+
     private static async Task<string?> FindGroupIdAsync(string token, string name, CancellationToken cancellationToken)
     {
         using var page = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Get,

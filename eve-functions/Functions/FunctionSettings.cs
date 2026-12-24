@@ -25,6 +25,8 @@ public sealed record FunctionSettings(
     public const string RestateModelSetting = "MAAS_RESTATE_MODEL";
     public const string FoundryEmbeddingsUriSetting = "MAAS_FOUNDRY_EMBEDDINGS_URI";
     public const string TestResourceGroupSetting = "MAAS_TEST_RESOURCE_GROUP";
+    public const string DefaultDomainSetting = "MAAS_DEFAULT_DOMAIN";
+    public const string EveUsersGroupIdSetting = "MAAS_EVE_USERS_GROUP_ID";
 
     // The host's own storage account, which the lexicon tools keep their files and queue in.
     public const string StorageAccountSetting = "AzureWebJobsStorage__accountName";
@@ -58,6 +60,10 @@ public sealed record FunctionSettings(
     // The test copy's resource group, whose bill get_cost gives apart; null where there is no test copy.
     public string? TestResourceGroup { get; init; }
 
+    // Where add_user makes an account and the group it puts it in; null until a deploy that knows them has run.
+    public string? DefaultDomain { get; init; }
+    public string? EveUsersGroupId { get; init; }
+
     public static FunctionSettings Read(Func<string, string?> lookup)
     {
         ArgumentNullException.ThrowIfNull(lookup);
@@ -79,6 +85,8 @@ public sealed record FunctionSettings(
         {
             DataExplorerClusterId = Value(DataExplorerClusterIdSetting),
             TestResourceGroup = Value(TestResourceGroupSetting),
+            DefaultDomain = Value(DefaultDomainSetting),
+            EveUsersGroupId = Value(EveUsersGroupIdSetting),
             BaselineModel = Value(BaselineModelSetting),
             CallHandlerSource = Value(CallHandlerSourceSetting),
             SummarizeModel = Value(SummarizeModelSetting),

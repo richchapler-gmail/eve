@@ -507,7 +507,7 @@ public sealed class DeployAzureApplicationRegistration : IDeployStep
             ? value.GetString()
             : null;
 
-    private sealed class GraphForbiddenException : Exception
+    internal sealed class GraphForbiddenException : Exception
     {
         public GraphForbiddenException(string message) : base(message)
         {
