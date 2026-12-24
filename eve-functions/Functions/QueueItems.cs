@@ -157,7 +157,7 @@ public sealed class QueueItems
         if (body["items"] is JsonArray many)
         {
             if (agent && many.OfType<JsonObject>().Any(one => QueueTable.AgentApprovalRefusal(one, null) is not null))
-                return new JsonObject { ["saved"] = false, ["message"] = QueueTable.OnlyTheOwnerApproves };
+                return new JsonObject { ["saved"] = false, ["message"] = QueueTable.AgentsDoNotApprove };
             var (added, manyRefusal) = QueueTable.AddMany(many, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
             if (added is null)
                 return new JsonObject { ["saved"] = false, ["message"] = manyRefusal };

@@ -49,16 +49,31 @@ public static class QueueTable
     public static QueueItem? Latest(IReadOnlyList<QueueItem> history)
         => history.LastOrDefault() is { } latest ? latest with { Approved = history.Any(row => CarriesApproval(row.Comment)) } : null;
 
-    // A yes is the owner's to give, so one of eve's own may write a comment again only with the words of a yes already there kept as they are.
+    // The words eve's own final yes opens with, which the next run reads as leave to set a change live.
+    public const string EveApprovalPrefix = "Approved by eve";
+
+    // Whether words sent to be saved open any line with a mark only somebody else may write, apart from what the item's comment already held.
+    // A bullet or a bold mark before it reads as the same line to whoever comes next, so only letters count as the opening.
+    public static bool OpensALineWith(string? sent, string? standing, params string[] marks)
+    {
+        if (sent is null)
+            return false;
+        // Only a new line beneath it is an addition, or a comment left at half the mark could be finished by the next save.
+        bool kept = standing is { Length: > 0 } && (sent == standing || sent.StartsWith(standing + "\n", StringComparison.Ordinal));
+        string added = kept ? sent[standing!.Length..] : sent;
+        return added.Split('\n', '\r').Select(line => new string([.. line.SkipWhile(letter => !char.IsLetter(letter))]))
+            .Any(line => marks.Any(mark => line.StartsWith(mark, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // A yes is the owner's or eve's to give, so one of her own may write neither, and keeps one already there only by leaving the comment whole.
     // decision-eves-own-sign-in-with-the-least-each-needs
-    public const string OnlyTheOwnerApproves = "Not saved: only the owner's yes is written as an approval, and a developer, a tester or a manager is not him. Ask him under the subject approvals.";
+    public const string AgentsDoNotApprove = "Not saved: a yes is written by the owner or by eve, and a developer, a tester or a manager is neither. Say what is ready for approval, and send it as addComment.";
 
     public static string? AgentApprovalRefusal(JsonObject body, QueueItem? latest)
     {
         ArgumentNullException.ThrowIfNull(body);
-        string? sent = body["comment"]?.ToString().Trim();
-        static string FirstLine(string text) => text.Split('\n', 2)[0].Trim();
-        return CarriesApproval(sent) && FirstLine(sent!) != FirstLine(latest?.Comment ?? "") ? OnlyTheOwnerApproves : null;
+        string[] marks = [ApprovalPrefix, EveApprovalPrefix];
+        return OpensALineWith(body["comment"]?.ToString().Trim(), latest?.Comment, marks) || OpensALineWith(body["addComment"]?.ToString(), null, marks) ? AgentsDoNotApprove : null;
     }
 
     // The latest row holding the last comment its history has, what an added note goes beneath, since a save with no comment once left its own row blank.
