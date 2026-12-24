@@ -72,6 +72,7 @@ public static class DeployStepCatalog
             [DeployGitHubDeployAnthropicKeys.StepId] = () => new DeployGitHubDeployAnthropicKeys(credential),
             ["github-deploy-key-vault"] = () => new DeployKeyVault(credential, () => services.Context().ForGitHubDeploy().KeyVaultName),
             ["test-deploy-key-vault"] = () => new DeployKeyVault(credential, () => services.Context().AsTestDeploy().ForGitHubDeploy().KeyVaultName),
+            [DeployAddUserPermission.StepId] = () => new DeployAddUserPermission(credential),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(credential),
             [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(credential, services.Administrator ?? services.SignedInObjectId, services.RunningBuild, services.WhatsNew),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(credential, services.SaveFoundryConnection),
@@ -137,10 +138,10 @@ public static class DeployStepCatalog
         return entries;
     }
 
-    // A test instance's role row with no GitHub Deploy twin grants on test alone, as the deploy identity's invoke role, which prod's registration must never hold.
+    // A test instance's row with no GitHub Deploy twin works on test alone, as the deploy identity's invoke role, which prod's registration must never hold.
     public static bool IsTestOnly(DeployManifestStep step, IReadOnlyList<DeployManifestStep> declared)
         => step.Instance == DeployManifestStep.TestDeployInstance
-           && step.RoleAssignment is not null
+           && (step.RoleAssignment is not null || step.Id == DeployAddUserPermission.StepId)
            && declared.All(candidate => candidate.Id != TwinId(step));
 
     private static string TwinId(DeployManifestStep step) => step.Id.Replace("test-deploy", "github-deploy", StringComparison.Ordinal);

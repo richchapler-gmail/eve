@@ -32,6 +32,8 @@ public static class WebInterface
         public string Policy => "<policies><inbound><base /><return-response><set-status code=\"200\" reason=\"OK\" />"
             + $"<set-header name=\"Content-Type\" exists-action=\"override\"><value>{ContentType}; charset=utf-8</value></set-header>"
             + "<set-header name=\"Cache-Control\" exists-action=\"override\"><value>no-store</value></set-header>"
+            // No other site may draw the page inside its own, where it could lay something over a Yes.
+            + "<set-header name=\"Content-Security-Policy\" exists-action=\"override\"><value>frame-ancestors 'none'</value></set-header>"
             + "<set-body>" + EscapeElementText(Body) + "</set-body>"
             + "</return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
     }
@@ -750,6 +752,10 @@ window.addEventListener("message", event => {
   .blue-box .box-head { display: flex; align-items: center; gap: var(--gap-medium); }
   .blue-box .box-head .title { flex: 1; font-size: var(--font-panel-heading); font-weight: 400; color: #fff; }
   .white-box { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-medium); }
+  .waiting-asks { margin: 0 0 var(--gap-medium); flex: none; max-height: 60%; overflow: auto; }
+  .waiting-asks .instruction-card .footer { white-space: normal; }
+  main:has(> .waiting-asks:not([hidden])) { display: flex; flex-direction: column; } main:has(> .waiting-asks:not([hidden])) > .shell { flex: 1; min-height: 0; }
+  .waiting-asks .instruction-card pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-label); margin: 0; }
   .callout { background: #eef5fc; border: 1px solid #c8ddef; border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; align-items: center; gap: var(--gap-medium); }
   .callout .name { width: 190px; flex: none; font-size: var(--font-body); font-weight: 400; color: #000; }
   .callout label.slider { flex: none; } .callout label.slider > span:first-child { width: 190px; color: #000; }
@@ -848,6 +854,7 @@ __BORROWED__
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account, from the upper right.</p>
   </div>
+  <div id="waitingAsks" class="waiting-asks" hidden></div>
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
@@ -909,10 +916,9 @@ __BORROWED__
         <div class="table-footer"><span class="status" id="usersStatus"></span></div>
       </div>
       <div class="page-part fill scroll" id="configurePurge" hidden>
-        <div class="lead">Empties recorded rows through purge_data, one kind at a time. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
+        <div class="lead">Empties your own recorded rows, one kind at a time, and nobody else's. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Purge</span><button class="std accent" id="purgeRun"><span class="mdl">&#xE74D;</span>Purge</button></div>
           <div class="white-box"><div id="purgeKinds"></div>
-            <label class="dropdown"><span>Whose</span><select id="purgeWhose" class="filter-control"><option value="me">Mine</option><option value="others">Everyone's but mine</option><option value="trials">Every trial user's</option><option value="everyone">Everyone's</option></select></label>
             <div class="body-line" id="purgeStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePacking">
@@ -1183,11 +1189,12 @@ function claimsOf(text) {
   } catch (error) { return {}; }
 }
 
-// The kept token while it has a minute left, else none.
+// The kept token while it has a minute left, else none. One that does not say it was signed in here is from before a press counted for more than
+// a chat's word, and is signed in once more. decision-four-actions-start-only-from-a-press-on-the-web-page
 function token() {
   const kept = localStorage.getItem("maas.token");
-  const expires = claimsOf(kept).exp;
-  return kept && (!expires || expires * 1000 > Date.now() + 60000) ? kept : null;
+  const claims = claimsOf(kept);
+  return kept && claims.signed_in_from === "page" && (!claims.exp || claims.exp * 1000 > Date.now() + 60000) ? kept : null;
 }
 
 async function renewSignIn() {
@@ -2098,6 +2105,70 @@ async function loadFunctions() {
   } catch (error) { $("rulesStatus").textContent = "get_functions failed: " + error.message; }
 }
 
+// Waiting for Your Yes, above every page: what a chat asked for that only a press here starts, in eve's own words with exactly what would run
+// beneath them, read as the page is opened and each time it is looked at again. What cannot be undone takes a second press.
+let waitingAsks = [], askArmed = null, askBusy = false, asksRead = 0;
+
+async function loadWaitingAsks() {
+  if (!token() || askBusy) return;
+  const read = ++asksRead;
+  try {
+    const answer = await callTool("get_waiting_asks", {});
+    if (read !== asksRead || askBusy) return;
+    waitingAsks = answer.asks || [];
+    if (!waitingAsks.some(ask => ask.id === askArmed)) askArmed = null;
+    drawWaitingAsks("");
+  } catch (error) { /* a person who may not press has nothing waiting */ }
+}
+
+// An instruction is named by its words as they stand now, since its id says little to the person asked.
+const askChanges = (ask, instructions) => {
+  const now = ask.action === "set_instruction" && ask.input.id ? (instructions || []).find(each => each.id === ask.input.id) : null;
+  return now ? `It now says: ${now.text}` : "";
+};
+
+function drawWaitingAsks(says) {
+  const box = $("waitingAsks");
+  box.hidden = !waitingAsks.length && !says;
+  box.innerHTML = `<div class="blue-box"><div class="box-head"><span class="title">Waiting for Your Yes</span></div><div class="white-box">`
+    + waitingAsks.map(ask => `<div class="instruction-card" data-ask="${escapeText(ask.id)}"><div class="row"><div class="text">${escapeText(ask.says)}</div><div class="actions">`
+      + `<button class="std small accent" data-yes${askBusy ? " disabled" : ""}>${askArmed === ask.id ? "Press again, this cannot be undone" : "Yes"}</button><button class="std small" data-no${askBusy ? " disabled" : ""}>No</button></div></div>`
+      + `<div class="footer" data-now></div><div class="footer">Asked in a chat ${escapeText(stamp(ask.askedAt))}, exactly as it would run:</div><pre>${escapeText(ask.action + " " + JSON.stringify(ask.input, null, 2))}</pre></div>`).join("")
+    + (says ? `<div class="body-line">${escapeText(says)}</div>` : "") + `</div></div>`;
+  box.querySelectorAll("[data-ask]").forEach(card => {
+    const ask = waitingAsks.find(each => each.id === card.dataset.ask);
+    card.querySelector("[data-yes]").onclick = () => answerWaitingAsk(ask, true);
+    card.querySelector("[data-no]").onclick = () => answerWaitingAsk(ask, false);
+  });
+  if (waitingAsks.some(ask => ask.action === "set_instruction" && ask.input.id)) nameAskedInstructions();
+}
+
+async function nameAskedInstructions() {
+  try {
+    const answer = await callTool("get_instructions", {});
+    $("waitingAsks").querySelectorAll("[data-ask]").forEach(card => {
+      const ask = waitingAsks.find(each => each.id === card.dataset.ask);
+      if (ask) card.querySelector("[data-now]").textContent = askChanges(ask, answer.instructions);
+    });
+  } catch (error) { /* the id and the exact ask are there without it */ }
+}
+
+async function answerWaitingAsk(ask, yes) {
+  if (yes && !ask.undone && askArmed !== ask.id) { askArmed = ask.id; drawWaitingAsks(""); return; }
+  askArmed = null; askBusy = true; drawWaitingAsks(yes ? "Starting it" : "Dropping it");
+  let says;
+  try {
+    const answer = await callTool("answer_waiting_ask", { id: ask.id, yes: yes });
+    const said = answer.answer || {}, failures = said.failures || [];
+    says = !answer.done ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : `Done: ${ask.says}`;
+  } catch (error) { says = `${ask.says} failed: ${error.message}`; }
+  askBusy = false;
+  await loadWaitingAsks();
+  drawWaitingAsks(says);
+}
+
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadWaitingAsks(); });
+
 // Hearth under Hardware: what get_hearth_status says of it, and the one button that stops it and starts it. The side bar shows the page once
 // Hearth has called in or is stopped, asked once a visit until then. Stop acts on the first press; Start is armed by one and done by a second.
 let hearthKnown = false, hearthAsked = false, hearthStopped = false, hearthStartArmed = false, hearthRead = 0;
@@ -2818,15 +2889,14 @@ function openConfigureTab(tab) {
   loadConfigure();
 }
 
-// Purge: the kinds ticked, emptied for whom Whose names, one purge_data call each; for one person Transcripts goes last, since their other rows are
-// found through them, and for everyone first. Costs are everyone's, so they are offered only for everyone. The first press arms it, the second runs it.
-const PURGE_KINDS = [["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"], ["graph", "Graph", "the nouns, links and locations taken from past transcripts"],
-  ["logs", "Logs", "the record of what went wrong"], ["costs", "Costs", "what each transcript cost, everyone's only"]];
+// Purge: the kinds ticked, emptied for the person signed in alone, one purge_data call each, Transcripts last since the other rows are found
+// through them. Costs are everyone's, so they are not offered here. The first press arms it, the second runs it.
+const PURGE_KINDS = [["graph", "Graph", "the nouns, links and locations taken from your past transcripts"], ["logs", "Logs", "the record of what went wrong in them"],
+  ["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"]];
 let purgeArmed = false;
 
 function drawPurge() {
-  const everyone = $("purgeWhose").value === "everyone";
-  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => `<label class="check"><input type="checkbox" data-purge="${kind}"${kind === "costs" && !everyone ? " disabled" : ""}>${name}<span class="dim"> · ${about}</span></label>`).join("<br>");
+  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => `<label class="check"><input type="checkbox" data-purge="${kind}">${name}<span class="dim"> · ${about}</span></label>`).join("<br>");
   $("purgeKinds").querySelectorAll("input").forEach(box => box.onchange = disarmPurge);
   disarmPurge();
 }
@@ -2836,17 +2906,13 @@ function disarmPurge() { purgeArmed = false; $("purgeRun").innerHTML = `<span cl
 async function runPurge() {
   const kinds = [...$("purgeKinds").querySelectorAll("input:checked")].map(box => box.dataset.purge);
   if (!kinds.length) { $("purgeStatus").textContent = "Tick what to empty"; return; }
-  const whose = $("purgeWhose").value;
-  if (!purgeArmed) { purgeArmed = true; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Press again to purge`; $("purgeStatus").textContent = `Purge ${kinds.join(", ")} for ${$("purgeWhose").selectedOptions[0].text}: this cannot be undone`; return; }
+  if (!purgeArmed) { purgeArmed = true; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Press again to purge`; $("purgeStatus").textContent = `Purge your own ${kinds.join(", ")}: this cannot be undone`; return; }
   disarmPurge();
-  const scope = whose === "everyone" ? { everyone: true } : whose === "trials" ? { userIdStartsWith: "tr-" } : whose === "others" ? { exceptUserId: (await callTool("get_queue_items", {})).you || "" } : {};
-  if (whose === "others" && !scope.exceptUserId) { $("purgeStatus").textContent = "Purge: your id could not be read, nothing emptied"; return; }
-  const order = whose === "everyone" ? PURGE_KINDS.map(([kind]) => kind) : ["graph", "logs", "costs", "transcripts"];
   const said = [];
-  for (const kind of order.filter(kind => kinds.includes(kind))) {
+  for (const kind of kinds) {
     $("purgeStatus").textContent = `Purging ${kind}`;
     try {
-      const answer = await callTool("purge_data", Object.assign({ kind: kind }, scope));
+      const answer = await callTool("purge_data", { kind: kind });
       said.push(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}`);
     } catch (error) { said.push(`${kind}: ${error.message}`); }
   }
@@ -4929,7 +4995,8 @@ function show() {
   $("signedIn").hidden = !signedIn;
   $("person").textContent = signedIn ? personName() : "Sign In";
   $("buildLink").hidden = !"__BUILD__".length;
-  if (signedIn) { openPage(); askForPhotos(); askForHearth(); }
+  if (signedIn) { openPage(); askForPhotos(); askForHearth(); loadWaitingAsks(); }
+  else $("waitingAsks").hidden = true;
 }
 
 
@@ -5078,7 +5145,6 @@ wireTabs("benchmarkTabs", openBenchmarkTab);
 wireTabs("evaluationTabs", openEvaluationTab);
 $("evaluationsNew").onclick = () => newEvaluation();
 $("purgeRun").onclick = runPurge;
-$("purgeWhose").onchange = drawPurge;
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
 $("sourcesRefresh").onclick = loadSources;
 document.querySelectorAll("[data-sources]").forEach(button => button.onclick = () => { location.hash = "#sources/" + button.dataset.sources; });

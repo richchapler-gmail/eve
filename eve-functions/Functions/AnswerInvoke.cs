@@ -15,6 +15,11 @@ public static class AnswerInvoke
     // than in AnswerHttpInvoke, so the trial path, which compiles into eve-tests without the Functions host, can log to it.
     public static maas.Diagnostics.AppLog? FailureLog { get; set; }
 
+    // Cancelled once the function app is stopping, which cancels every call as a caller leaving does; work a restart cut is still a failure.
+    public static CancellationToken Stopping { get; set; }
+
+    private static bool CallerLeft(CancellationToken call) => call.IsCancellationRequested && !Stopping.IsCancellationRequested;
+
     public static Task<InvokeAnswer> RunAsync(
         string? principalHeader,
         string? requiredRole,
@@ -35,6 +40,7 @@ public static class AnswerInvoke
         => RunNodeAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, bodyText, async (body, token) => await work(body, token).ConfigureAwait(false), cancellationToken);
 
     // The same, for a function whose answer is not always an object, as enrich_prompt's few lines of text to an MCP client.
+    // ownRowsOnly refuses a gateway call that names anyone else, rather than going on with the caller's own rows as ScopeBody does.
     public static async Task<InvokeAnswer> RunNodeAsync(
         string? principalHeader,
         string? requiredRole,
@@ -42,7 +48,8 @@ public static class AnswerInvoke
         string? forwardedChannel,
         string? bodyText,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool ownRowsOnly = false)
     {
         ArgumentNullException.ThrowIfNull(work);
 
@@ -56,9 +63,16 @@ public static class AnswerInvoke
 
         try
         {
-            var body = NameAskingUser.ScopeBody(ReadBody(bodyText), asking);
+            var sent = ReadBody(bodyText);
+            if (ownRowsOnly && NameAskingUser.NamesAnother(sent, asking) is { } refusal)
+                return new InvokeAnswer(403, InvokeEnvelope.Refused(refusal), null);
+            var body = NameAskingUser.ScopeBody(sent, asking);
             var output = await work(body, cancellationToken).ConfigureAwait(false);
             return new InvokeAnswer(200, InvokeEnvelope.Succeeded(output), null);
+        }
+        catch (OperationCanceledException exception) when (CallerLeft(cancellationToken))
+        {
+            return new InvokeAnswer(InvokeAnswer.CallerLeft, InvokeEnvelope.Failed(exception), null);
         }
         catch (Exception exception)
         {
@@ -75,13 +89,36 @@ public static class AnswerInvoke
         string? forwardedAdmin,
         string? bodyText,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool ownRowsOnly = false)
     {
         var admin = CheckAdmin.Run(CheckCaller.Run(principalHeader, requiredRole), forwardedUser, forwardedChannel, forwardedAdmin);
         return admin.Allowed
-            ? RunNodeAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken)
+            ? RunNodeAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken, ownRowsOnly)
             : Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(admin.Reason), null));
     }
+
+    // The same, for an action only a press on eve's web page starts: a chat's call is kept as an ask by ask, or refused where there is none.
+    public static Task<InvokeAnswer> RunPageAsync(
+        string? principalHeader,
+        string? requiredRole,
+        string? forwardedUser,
+        string? forwardedChannel,
+        string? forwardedAdmin,
+        string? signedInFrom,
+        string? bodyText,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>>? ask,
+        CancellationToken cancellationToken,
+        bool ownRowsOnly = false)
+    {
+        bool chat = CheckAdmin.ComesFromAChat(forwardedUser, forwardedChannel, signedInFrom);
+        if (chat && ask is null && CheckCaller.Run(principalHeader, requiredRole).Allowed)
+            return Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(OnlyFromThePageReason), null));
+        return RunAdminAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, forwardedAdmin, bodyText, chat && ask is not null ? ask : work, cancellationToken, ownRowsOnly);
+    }
+
+    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a worker; what waits is at the top of the page.";
 
     // The same, for a function only a person signed in as themselves may run, about themselves alone: every chat and worker comes through the
     // gateway, whose identity names nobody here. The id is the token's, and one written in the body is taken away.
@@ -103,6 +140,10 @@ public static class AnswerInvoke
             var body = NameAskingUser.ScopeBody(ReadBody(bodyText), new AskingUser(person, MayNameAnyone: false));
             return new InvokeAnswer(200, InvokeEnvelope.Succeeded(await work(body, cancellationToken).ConfigureAwait(false)), null);
         }
+        catch (OperationCanceledException exception) when (CallerLeft(cancellationToken))
+        {
+            return new InvokeAnswer(InvokeAnswer.CallerLeft, InvokeEnvelope.Failed(exception), null);
+        }
         catch (Exception exception)
         {
             return new InvokeAnswer(500, InvokeEnvelope.Failed(exception), exception);
@@ -122,7 +163,11 @@ public static class AnswerInvoke
     }
 }
 
-public sealed record InvokeAnswer(int StatusCode, JsonObject Envelope, Exception? Fault);
+public sealed record InvokeAnswer(int StatusCode, JsonObject Envelope, Exception? Fault)
+{
+    // The caller let go before the answer, as when a page is closed on it; nothing in the work failed, and nobody is there to read this.
+    public const int CallerLeft = 499;
+}
 
 // The three envelopes an invoke can answer with.
 public static class InvokeEnvelope
@@ -189,13 +234,16 @@ public static class InvokeStreamLines
 // The Logs line for a function that refused its caller or failed: "evaluate-run-step failed: InvalidOperationException: …".
 public static class FunctionFailureLine
 {
-    // Left out: reading Logs, which would write to them on every read; Hearth asking for work, which is a timer's; and enrich_prompt, which writes its own time.
+    // Left out: reading Logs, which would write to them on every read; Hearth asking for work, which is a timer's; the web page asking what waits at every look; and enrich_prompt, which writes its own time.
     private static readonly string[] NotNarrated =
-        [maas.Data.LogQuery.ReadLogsFunctionName, maas.Data.LogsPage.FunctionName, maas.Data.HearthWork.TakeFunctionName, maas.Providers.EnrichClient.FunctionName];
+        [maas.Data.LogQuery.ReadLogsFunctionName, maas.Data.LogsPage.FunctionName, maas.Data.HearthWork.TakeFunctionName, maas.Data.OwnerPress.ListFunctionName, maas.Providers.EnrichClient.FunctionName];
 
     // A call that answered, with how long it took, so Logs shows how often a function works and not only its failures.
     public static string? Answered(string functionName, TimeSpan elapsed)
         => NotNarrated.Contains(functionName, StringComparer.Ordinal) ? null : $"{maas.Data.QuietJobs.AnsweredLine(functionName)}{elapsed.TotalMilliseconds:0} ms";
+
+    public static string CallerLeft(string functionName, TimeSpan elapsed)
+        => $"{functionName} stopped after {elapsed.TotalMilliseconds:0} ms, before it answered: its caller left";
 
     public static string For(string functionName, string what, Exception? fault, string? reason = null)
         => fault is null

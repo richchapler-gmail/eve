@@ -1128,6 +1128,30 @@ public sealed class GenerateFunctionTests
             answer.Envelope.ToJsonString());
     }
 
+    // A page closed on a call lets it go, which is no failure; work that gives up by itself while its caller waits, or that a restart cuts, still is.
+    [Theory]
+    [InlineData(true, false, InvokeAnswer.CallerLeft)] // the page was closed
+    [InlineData(false, false, 500)]                    // a timeout inside
+    [InlineData(true, true, 500)]                      // the function app is stopping, which cancels the call the same way
+    public async Task ACallItsCallerLeftIsNotAFailure(bool cancelled, bool stopping, int status)
+    {
+        using var call = new CancellationTokenSource();
+        using var app = new CancellationTokenSource();
+        if (stopping) app.Cancel();
+        AnswerInvoke.Stopping = app.Token;
+        try
+        {
+            var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, "{}", (_, _) =>
+            {
+                if (cancelled) call.Cancel();
+                throw new TaskCanceledException();
+            }, call.Token);
+
+            Assert.Equal((status, status != 500), (answer.StatusCode, answer.Fault is null));
+        }
+        finally { AnswerInvoke.Stopping = default; }
+    }
+
     // A stopped cluster reaches an MCP caller as the one sentence that says so, never the host-not-found the function app's Linux words it as.
     [Fact]
     public async Task A_stopped_cluster_answers_with_the_one_sentence()
@@ -1189,6 +1213,46 @@ public sealed class GenerateFunctionTests
     public void The_body_is_scoped_to_who_is_asking(string body, string? user, bool mayNameAnyone, string expected, string equivalenceClass)
         => Assert.True(NameAskingUser.ScopeBody(JsonNode.Parse(body)!.AsObject(), new AskingUser(user, mayNameAnyone)).ToJsonString() == expected, equivalenceClass);
 
+    // An erase that names someone else is refused before the work, never run on the caller's own rows, and one that names no one or the caller runs.
+    [Theory]
+    [InlineData("""{"kind":"graph","everyone":true}""", false, "everyone's")]
+    [InlineData("""{"kind":"graph","userIdStartsWith":"tr-"}""", false, "every trial user's")]
+    [InlineData("""{"kind":"graph","exceptUserId":"4c2b6e1a"}""", false, "everyone's but the caller's")]
+    [InlineData("""{"kind":"graph","userId":"ash"}""", false, "one other person's")]
+    [InlineData("""{"kind":"graph","Everyone":"true"}""", false, "a field written in another case and as text")]
+    [InlineData("""{"kind":"graph"}""", true, "no one named, so the caller's own")]
+    [InlineData("""{"kind":"graph","userId":"4c2b6e1a"}""", true, "the caller named")]
+    [InlineData("""{"kind":"graph","userId":"","everyone":false}""", true, "fields a client fills in to leave out")]
+    public async Task An_erase_that_names_someone_else_erases_nothing(string body, bool runs, string equivalenceClass)
+    {
+        JsonObject? received = null;
+
+        var answer = await AnswerInvoke.RunAdminAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "true", body,
+            (scoped, _) => { received = scoped; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None, ownRowsOnly: true);
+
+        Assert.True((answer.StatusCode, received?["userId"]?.ToString()) == (runs ? (200, "4c2b6e1a") : (403, null)), equivalenceClass);
+        if (!runs)
+            Assert.StartsWith("Nothing was erased.", answer.Envelope["errors"]![0]!["message"]!.ToString(), StringComparison.Ordinal);
+    }
+
+    // The same holds where an erase waits for a press: one naming someone else is neither run from the page nor kept as an ask from a chat.
+    [Theory]
+    [InlineData("page", "a press on the page")]
+    [InlineData("chat", "an ask from a chat")]
+    public async Task An_erase_that_names_someone_else_is_neither_run_nor_kept(string from, string equivalenceClass)
+    {
+        string did = "";
+        var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "true", from, """{"kind":"graph","everyone":true}""",
+            (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None, ownRowsOnly: true);
+
+        Assert.True(did == "" && answer.StatusCode == 403, equivalenceClass);
+    }
+
+    // Eve's own identity still names whose rows go, since it answers for no one person.
+    [Fact]
+    public void Eves_own_identity_may_still_name_whose_rows_go()
+        => Assert.Null(NameAskingUser.NamesAnother(new JsonObject { ["everyone"] = true }, new AskingUser(null, MayNameAnyone: true)));
+
     // A call through the gateway reaches the function as the person it names and no one else.
     [Fact]
     public async Task A_gateway_call_reaches_the_work_as_its_person_alone()
@@ -1245,6 +1309,35 @@ public sealed class GenerateFunctionTests
 
         Assert.False(ran);
         Assert.Equal(403, answer.StatusCode);
+    }
+
+    // An action kept for a press runs for the page and for eve herself; from a chat, whatever it says of itself, it becomes an ask and does not run.
+    [Theory]
+    [InlineData("4c2b6e1a", "true", "page", "ran", 200, "an admin on eve's web page")]
+    [InlineData("4c2b6e1a", "true", "chat", "asked", 200, "an admin's chat")]
+    [InlineData("4c2b6e1a", "true", null, "asked", 200, "a gateway that does not yet say where the sign-in began")]
+    [InlineData("4c2b6e1a", "true", "Page", "asked", 200, "a value that only looks like the page's")]
+    [InlineData("4c2b6e1a", "false", "page", "", 403, "someone on the page who is no admin")]
+    [InlineData("4c2b6e1a", "false", "chat", "", 403, "a chat of someone who is no admin, whose ask is not kept")]
+    [InlineData(null, null, null, "ran", 200, "eve's own identity, asking for no one")]
+    public async Task An_action_kept_for_a_press_is_only_asked_for_from_a_chat(string? user, string? admin, string? from, string expected, int status, string equivalenceClass)
+    {
+        string did = "";
+        var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, user, user is null ? null : "claude", admin, from, "{}",
+            (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
+
+        Assert.True(did == expected && answer.StatusCode == status, equivalenceClass);
+    }
+
+    // Answering an ask has no ask of its own, so a chat is refused outright and cannot say yes to itself.
+    [Fact]
+    public async Task A_chat_cannot_answer_what_waits_for_a_press()
+    {
+        bool ran = false;
+        var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "true", "chat", "{}",
+            (_, _) => { ran = true; return Task.FromResult<JsonNode?>(null); }, null, CancellationToken.None);
+
+        Assert.True(!ran && answer.StatusCode == 403);
     }
 
     // A function kept to a person takes only a token that is a person's own, whatever headers or body come with it, and is told the token's id.
