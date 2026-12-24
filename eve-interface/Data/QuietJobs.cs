@@ -22,6 +22,7 @@ public static class QuietJobs
         ("pipeline_wake", maas.Providers.PrepareClient.FunctionName),
         ("pipeline_errors", ErrorTriage.FunctionName),
         ("pipeline_medallion", ChunkRefining.FunctionName),
+        ("pipeline_watch", Bottlenecks.FunctionName),
     ];
 
     // A line travels by the Event Hub, and waits there while Data Explorer is stopped, so a run is judged only this long after it ended or the stop did.

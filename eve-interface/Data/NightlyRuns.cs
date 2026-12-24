@@ -19,6 +19,7 @@ public static class NightlyRuns
         ("pipeline_wake", "trigger_wake", "keeps the function app and Data Explorer warm"),
         ("pipeline_errors", "trigger_errors", "puts every error in Logs on the queue, one item a cause"),
         ("pipeline_medallion", "trigger_medallion", "makes Silver from what was said and Gold from Silver, and works down what is left"),
+        ("pipeline_watch", "trigger_watch", "names whoever holds work up, eve and you included"),
     ];
 
     // How far back a latest run is looked for; a pipeline with no run in this window says so.

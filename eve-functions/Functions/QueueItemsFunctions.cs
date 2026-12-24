@@ -13,13 +13,15 @@ public sealed class QueueItemsFunctions
 {
     private readonly QueueItems _queue;
     private readonly TriageErrors _triage;
+    private readonly FindBottlenecks _bottlenecks;
     private readonly FunctionSettings _settings;
     private readonly ILogger<QueueItemsFunctions> _log;
 
-    public QueueItemsFunctions(QueueItems queue, TriageErrors triage, FunctionSettings settings, ILogger<QueueItemsFunctions> log)
+    public QueueItemsFunctions(QueueItems queue, TriageErrors triage, FindBottlenecks bottlenecks, FunctionSettings settings, ILogger<QueueItemsFunctions> log)
     {
         _queue = queue;
         _triage = triage;
+        _bottlenecks = bottlenecks;
         _settings = settings;
         _log = log;
     }
@@ -55,4 +57,11 @@ public sealed class QueueItemsFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ErrorTriage.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ErrorTriage.FunctionName, _triage.RunAsync, context.CancellationToken, adminOnly: true);
+
+    // find_bottlenecks, Private: run by Data Factory's watch pipeline every five minutes as the factory's identity.
+    [Function(Bottlenecks.FunctionName)]
+    public Task<IActionResult> FindBottlenecksAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + Bottlenecks.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, Bottlenecks.FunctionName, _bottlenecks.RunAsync, context.CancellationToken, adminOnly: true);
 }

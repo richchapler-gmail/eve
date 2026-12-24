@@ -930,9 +930,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // A job whose trigger stopped has no run to look for a line in, so it is told by the others' schedules having run without it; a test copy runs no
     // schedule, and its deploy's own runs must not make it look like one that lost its others.
     [Theory]
-    [InlineData("13:15 wake, 13:15 errors, 12:15 medallion", "", "each was started by its schedule")]
-    [InlineData("12:15 wake, 13:45 errors", "evepipeline_medallion", "one was never started")]
-    [InlineData("12:15 wake, 13:45 errors, 13:50 medallion by hand", "evepipeline_medallion", "a run by hand is not its schedule's")]
+    [InlineData("13:15 wake, 13:15 errors, 13:15 watch, 12:15 medallion", "", "each was started by its schedule")]
+    [InlineData("12:15 wake, 13:45 errors, 13:45 watch", "evepipeline_medallion", "one was never started")]
+    [InlineData("12:15 wake, 13:45 errors, 13:45 watch, 13:50 medallion by hand", "evepipeline_medallion", "a run by hand is not its schedule's")]
     [InlineData("12:15 wake by hand, 12:20 errors by hand", "", "no schedule runs here, as on the test copy")]
     [InlineData("13:30 wake, 13:45 errors", "", "the schedules are too new to judge")]
     public void AJobItsScheduleNeverStartedIsAnError(string started, string missing, string equivalenceClass)
@@ -946,6 +946,73 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(string.Join(", ", unstarted.Select(row => row.Source)) == missing, equivalenceClass);
         // Dated alike all through the two hours, so eight looks count one stopped job once.
         Assert.All(unstarted, row => Assert.Equal(DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture), row.Timestamp));
+    }
+
+    // Each way work waits names the one who holds it and nobody else, by how long that one may take; seven finished changes once waited half a day on a
+    // manager who looked once a day, and nothing said so.
+    [Theory]
+    [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 80, "Security Manager", "a manager who has had longer than a reading takes")]
+    [InlineData("Finished, and no longer waiting on you: the Security Manager reads it at 5 AM", "", "Open", 80, "Security Manager", "a manager named by what it is to do")]
+    [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 30, "", "a manager still inside its time")]
+    [InlineData("Read by the Security Manager: real, but not urgent", "", "Open", 600, "", "a manager who has already read it")]
+    [InlineData("Finished and checked here, waiting for eve's approval. #2", "", "Open", 25, "eve", "eve, who is not spared")]
+    [InlineData("In line to go live, once eve approves it. #3", "", "Open", 60, "", "in line, so it has every yes it needs whatever its item says")]
+    [InlineData("Building on branch 202612240101", "", "Open", 200, "Developer 4", "a claim nobody has written on for three hours")]
+    [InlineData("Building on branch 202612240101", "", "Open", 100, "", "a claim still fresh")]
+    [InlineData("", "Your yes or no", "Blocked", 300, "The Owner", "the owner, once other work waits on it")]
+    [InlineData("", "Your yes or no", "Blocked", 100, "", "the owner, still inside his time")]
+    public void AHoldupIsNamedByWhoHoldsIt(string progress, string waitingOn, string status, int minutes, string holder, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        string owner = progress.StartsWith("Building", StringComparison.Ordinal) ? "Developer 4" : "Eve";
+        var item = new QueueItem("q-held", now.AddMinutes(-minutes), "eve", owner, "stability", "Held", "", 1, status, waitingOn, "") { Progress = progress };
+        var behind = new QueueItem("q-behind", now, "eve", "Eve", "stability", "Behind", "", 2, "Waiting", "", "", WaitsOn: ["q-held"]);
+        OpenChange[] changes = [new(1, "one", "build and test passed", now), new(2, "two", "build and test passed", now), new(3, "three", "build and test passed, in line", now)];
+
+        var held = Bottlenecks.Find([item, behind], [], changes, now);
+
+        Assert.True(string.Join(", ", held.Select(one => one.Holder)) == holder, $"{equivalenceClass}: {string.Join(", ", held)}");
+    }
+
+    // A change no item speaks for is still held: finished and not in line by eve, in line too long by the line; a draft is its developer's own. Its time
+    // runs from the first row that gave it its state, and a build run again while in line starts nothing over.
+    [Fact]
+    public void AnOpenChangeIsHeldFromTheFirstRowThatSaidSo()
+    {
+        static KustoRow Said(string time, string message) => KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Tables = new[] { new { TableName = "Table_0", Columns = new[] { new { ColumnName = "Timestamp" }, new { ColumnName = "Message" } }, Rows = new[] { new[] { $"2026-12-24T{time}Z", message } } } },
+        }))[0];
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var changes = Bottlenecks.ReadChanges([
+            Said("20:00:00", "Pull requests open | #5 build and test passed, in line: Five | #6 build and test running: Six | #7 build and test passed, draft: Seven | #8 build and test passed: Merged since"),
+            Said("21:00:00", "Pull requests open | #5 build and test running, in line: Five | #6 build and test passed: Six | #7 build and test passed, draft: Seven")]);
+
+        var held = Bottlenecks.Find([], [], changes, now);
+
+        Assert.Equal(new[] { (Bottlenecks.TheLine, "#5 Five", 20), (Bottlenecks.Eve, "#6 Six", 21) }, held.Select(one => (one.Holder, one.What, one.Since.Hour)));
+    }
+
+    // One item a holder: made at the top, saved again only when what waits changed, closed once nothing does and opened again when something does,
+    // so a look every five minutes writes nothing while nothing changes.
+    [Fact]
+    public void AHoldersItemIsSavedOnlyWhenWhatWaitsOnThemChanges()
+    {
+        var since = DateTimeOffset.Parse("2026-12-24T20:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        Holdup one = new("Security Manager", "q-1", "One (q-1)", since), two = one with { Key = "q-2", What = "Two (q-2)" };
+        QueueItem Saved(System.Text.Json.Nodes.JsonObject change, QueueItem? before) => QueueTable.Change(change, before, Bottlenecks.SavedBy, since, () => "q-new").Item!;
+
+        var made = Saved(Assert.Single(Bottlenecks.Changes([one], [])), null);
+        Assert.Equal(("Bottleneck: Security Manager", "Open", "The Security Manager is holding up 1 thing."), (made.Title, made.Status, AgentNames.ForThePerson(made.Description)));
+        Assert.Empty(Bottlenecks.Changes([one], [made]));
+
+        var grown = Saved(Assert.Single(Bottlenecks.Changes([one, two], [made])), made);
+        Assert.Contains("Two (q-2), since 2026-12-24T20:00:00Z", grown.Description, StringComparison.Ordinal);
+
+        var closed = Saved(Assert.Single(Bottlenecks.Changes([], [grown])), grown);
+        Assert.Equal("Done", closed.Status);
+        Assert.Empty(Bottlenecks.Changes([], [closed]));
+        Assert.Equal("Open", Saved(Assert.Single(Bottlenecks.Changes([one], [closed])), closed).Status);
     }
 
     // triage_errors files a silent job at once, since Logs may be what is broken, and a factory it cannot read is an error, never a failed triage.
@@ -983,7 +1050,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheQuarterHoursRunsAreAskedForByNameAndReadWithBothEnds()
     {
         var body = QuietJobs.RunsBody("evetest", DateTimeOffset.UnixEpoch);
-        Assert.Equal("""["evetestpipeline_wake","evetestpipeline_errors","evetestpipeline_medallion"]""", body["filters"]![0]!["values"]!.ToJsonString());
+        Assert.Equal("""["evetestpipeline_wake","evetestpipeline_errors","evetestpipeline_medallion","evetestpipeline_watch"]""", body["filters"]![0]!["values"]!.ToJsonString());
         Assert.All(QuietJobs.Jobs, job => Assert.Contains(NightlyRuns.Scheduled, scheduled => scheduled.Pipeline == job.Pipeline));
 
         var runs = QuietJobs.ReadRuns(System.Text.Json.Nodes.JsonNode.Parse(
@@ -3067,7 +3134,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("const PIPELINE_NAMES = { evepipeline_wake: \"Data Explorer: Wake\", evepipeline_errors: \"Errors: Onto the Queue\", evepipeline_medallion: \"Memory: Silver and Gold\" };", page, StringComparison.Ordinal);
+        Assert.Contains("const PIPELINE_NAMES = { evepipeline_wake: \"Data Explorer: Wake\", evepipeline_errors: \"Errors: Onto the Queue\", evepipeline_medallion: \"Memory: Silver and Gold\", evepipeline_watch: \"Queue: Bottlenecks\" };", page, StringComparison.Ordinal);
         Assert.Contains("return schedule.next ? `Every Night: ${formatClock(schedule.next, CENTRAL)} Central` : \"Every Night\";", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"card nightly-card${failed ? \" failing\" : \"\"}\"><div class=\"nightly-name\">${escapeText(pipelineName(schedule))}</div>", page, StringComparison.Ordinal);
         Assert.Contains(".nightly-card { margin: 0 0 var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); background: var(--selected); color: #fff;", page, StringComparison.Ordinal);

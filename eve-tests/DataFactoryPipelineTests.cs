@@ -1499,6 +1499,9 @@ internal static class DataFactoryPipelineDefinitions
             new(DeployDataFactoryMedallionPipeline.StepId, DeployDataFactoryMedallionPipeline.PipelineName(context),
                 DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, host, clientId)),
                 Trigger(DeployDataFactoryMedallionPipeline.PipelineName(context), DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
+            new(DeployDataFactoryWatchPipeline.StepId, DeployDataFactoryWatchPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildWatchContent(DeployDataFactoryWatchPipeline.Settings(context, host, clientId)),
+                Trigger(DeployDataFactoryWatchPipeline.PipelineName(context), DeployDataFactoryWatchPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
             new(DeployDataFactoryRedoPipeline.StepId, DeployDataFactoryRedoPipeline.PipelineName(context),
                 DataFactoryPipelinePublication.BuildRedoContent(DeployDataFactoryRedoPipeline.Settings(context, host, clientId)), null),
             new(DeployDataFactoryAskPipeline.StepId, DeployDataFactoryAskPipeline.PipelineName(context),
@@ -1836,6 +1839,18 @@ public sealed class ProvingRunGuardTests
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/refine_chunks/invoke", content, StringComparison.Ordinal);
         var parameters = DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+    }
+
+    // The watch is one call to find_bottlenecks as the factory's identity every five minutes, so nothing waits half a day on somebody who has not looked.
+    [Fact]
+    public void TheWatchCallsFindBottlenecksAsTheFactoryEveryFiveMinutes()
+    {
+        string content = DataFactoryPipelinePublication.BuildWatchContent(DeployDataFactoryWatchPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
+        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
+        Assert.Equal((DataFactoryPipelinePublication.FindBottlenecksActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
+        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/find_bottlenecks/invoke", content, StringComparison.Ordinal);
+        var parameters = DeployDataFactoryWatchPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch);
+        Assert.Equal(("Minute", 5), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.

@@ -233,6 +233,7 @@ public static class DataFactoryPipelinePublication
     public const string RedoActivity = "Redo the outdated turns";
     public const string RefineActivity = "Rechunk and distill the memory";
     public const string AskActivity = "Ask eve a question";
+    public const string FindBottlenecksActivity = "Find who holds work up";
     public const string TriageErrorsActivity = "Put each error on the queue";
     public const string RestartFunctionAppActivity = "Restart the function app";
     public const string TriageAfterRestartActivity = "Put each error on the queue after the restart";
@@ -435,6 +436,14 @@ public static class DataFactoryPipelinePublication
         ArgumentNullException.ThrowIfNull(medallion);
         return BuildFunctionCallContent("medallion", medallion.Description, RefineActivity, medallion.RefineUrl, medallion.AuthenticationResource, medallion.HttpRequestTimeout,
             medallion.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+    }
+
+    // One call to find_bottlenecks as the factory's identity, every five minutes. decision-a-holdup-is-named-by-who-holds-it
+    public static string BuildWatchContent(DataFactoryWatchSettings watch)
+    {
+        ArgumentNullException.ThrowIfNull(watch);
+        return BuildFunctionCallContent("watch", watch.Description, FindBottlenecksActivity, watch.FindUrl, watch.AuthenticationResource, watch.HttpRequestTimeout,
+            watch.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
     }
 
     // One question to enrich_prompt as the factory's identity, asked by each deploy once its rows are done.
@@ -1345,6 +1354,14 @@ public sealed record DataFactoryMedallionSettings(
     DataFactoryReferences References,
     string Description,
     string RefineUrl,
+    string AuthenticationResource,
+    string HttpRequestTimeout);
+
+// The watch: the call that names whoever holds work up, every five minutes.
+public sealed record DataFactoryWatchSettings(
+    DataFactoryReferences References,
+    string Description,
+    string FindUrl,
     string AuthenticationResource,
     string HttpRequestTimeout);
 
