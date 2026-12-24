@@ -6,6 +6,8 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
 using Xunit;
 
 namespace maas.Tests;
@@ -71,9 +73,9 @@ public sealed class DeployManifestTests
     [Fact]
     public void TheCatalogBuildsAStepForEveryManifestRow()
     {
-        var catalog = DeployStepCatalog.Build(new DeployStepServices(_ => null!, () => null, Context, () => []));
+        var catalog = DeployStepCatalog.Build(new DeployStepServices(_ => null!, () => null, () => Context() with { TestCopies = ["test02"] }, () => []));
 
-        Assert.Equal(DeployManifest.Steps().Select(step => step.Id), catalog.Select(entry => entry.Declared.Id));
+        Assert.Equal(DeployManifest.StepsWithCopies(["test02"]).Select(row => row.Step.Id), catalog.Select(entry => entry.Declared.Id));
         Assert.All(catalog.Where(entry => entry.Declared.Generate is null), entry => Assert.Equal(entry.Declared.Id, Assert.Single(entry.Steps).Id));
     }
 
@@ -310,6 +312,67 @@ public sealed class DataExplorerGrantTests
         Assert.Equal(("app-package", "evetest02-app-package"), (first.ContainerName("app-package"), second.ContainerName("app-package")));
         Assert.All(DeployAccess.GrantsFrom("role-assignment-call-handler-storage", second), grant => Assert.Equal(DeployManifest.ArmIdFor("azure-call-handler-storage", first), grant.Scope));
         Assert.Null(prod.AsTestCopy("test03"));
+    }
+
+    // A further copy gets the rows only the laptop can run, each beside its first's and edged to its own, and never one that is the first copy's alone,
+    // such as a permission given for one try.
+    [Fact]
+    public void AFurtherTestCopyGetsItsOwnPersonRowsAndNoneOfTheFirstCopysAlone()
+    {
+        var declared = DeployManifest.Steps();
+        var added = DeployManifest.StepsWithCopies(["test02"]).Where(row => row.Copy == "test02").Select(row => row.Step).ToArray();
+        var vault = added.Single(step => step.Id == "test02-deploy-role-assignment-you-key-vault");
+
+        Assert.Equal(declared.Count(step => step.EachCopy), added.Length);
+        Assert.All(added, step => Assert.True(step.NeedsPerson && step.Instance == DeployManifestStep.TestDeployInstance, step.Id));
+        Assert.Equal(("test02-deploy-resource-group", "Test02 Deploy Key Vault"), (vault.Parent, Assert.Single(vault.AlsoRequires)));
+        Assert.Equal("role-assignment-test02-deploy-resource-group", added.Single(step => step.Title == "Role Assignment Test02 Deploy Resource Group").Id);
+        Assert.Contains("Anthropic Key", added.Single(step => step.Id == "test02-deploy-anthropic-keys").AlsoRequires);
+        var ids = declared.Concat(added).Select(step => step.Id).ToHashSet();
+        var titles = declared.Concat(added).Select(step => step.Title).ToHashSet();
+        Assert.All(added, step => Assert.True(ids.Contains(step.Parent!) && step.AlsoRequires.All(titles.Contains), $"{step.Id} waits on a row nobody declares"));
+        Assert.DoesNotContain(added, step => step.Id.Contains("data-factory-resource-group", StringComparison.Ordinal));
+        Assert.Equal(declared.Select(step => step.Id), DeployManifest.StepsWithCopies([]).Select(row => row.Step.Id));
+    }
+
+    // Each of a copy's rows works on that copy alone, and one named for a copy nobody declares works on nothing.
+    [Fact]
+    public async Task ACopysRowWorksOnItsOwnGroupAndNotTheFirsts()
+    {
+        var context = DeployContexts.Prod() with { GitHubDeployPrefix = "eve", TestCopies = ["test02"] };
+        var seen = new List<string>();
+        Task Run(string? copy) => DeployInstanceStep.ForTestDeploy("row", new RecordingStep(target => seen.Add(target.PermanentResourceGroupName)), asInstance: true, copy)
+            .RunAsync(context, new CapturingLog(), default);
+
+        await Run(null);
+        await Run("test02");
+        await Assert.ThrowsAsync<InvalidOperationException>(() => Run("test03"));
+
+        Assert.Equal(["evetestrg", "evetest02rg"], seen);
+    }
+
+    // The copy's own factory is made by its first deploy, so its grant waits a run rather than failing one; anything unread still fails.
+    [Theory]
+    [InlineData("test02", false, true, "a further copy whose factory is not made yet")]
+    [InlineData("test02", true, false, "a further copy whose factory could not be read")]
+    [InlineData(null, false, false, "the first copy, which has been deployed")]
+    public void OnlyAFurtherCopysMissingFactoryWaits(string? copy, bool unreadable, bool waits, string equivalenceClass)
+    {
+        var prod = DeployContexts.Prod() with { GitHubDeployPrefix = "eve", TestCopies = ["test02"] };
+        var context = (copy is null ? prod.AsTestDeploy() : prod.AsTestCopy(copy)!).ForGitHubDeploy();
+
+        Assert.True(waits == DeployRoleAssignment.WaitsForFirstDeploy(context, new RoleAssignmentGranteeRead(null, unreadable, "")), equivalenceClass);
+    }
+
+    private sealed class RecordingStep(Action<DeployContext> ran) : IDeployStep
+    {
+        public string Id => "recording";
+        public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken) => Task.FromResult(DeployStepPresence.Exists("recorded"));
+        public Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+        {
+            ran(context);
+            return Task.FromResult(DeployStepResult.Ok("recorded"));
+        }
     }
 
     // Only a name of the shape test02 makes a copy, so no other word in the settings becomes a prefix in Azure.

@@ -47,7 +47,11 @@ public sealed record DeployManifestStep(
     string? Instance = null,
 
     // A row only a person can run, because it writes the directory, a secret's value or this computer; eve-deploy leaves it to the desktop.
-    bool NeedsPerson = false)
+    bool NeedsPerson = false,
+
+    // A test instance's row that every further copy in testCopies gets too; one that says nothing stays the first copy's alone, so a permission
+    // given for one try never spreads. decision-test-copies-share-one-storage-account
+    bool EachCopy = false)
 {
     public const string GitHubDeployInstance = "gitHubDeploy";
     public const string TestDeployInstance = "testDeploy";
@@ -119,6 +123,32 @@ public static class DeployManifest
             .Select(ReadStep)
             .ToArray();
 
+    // The rows with each further copy's beside them, named for it, such as test02-deploy-key-vault and Test02 Deploy Key Vault, and after every row
+    // of the first copy's, so a parent is always named before its child.
+    public static IReadOnlyList<(DeployManifestStep Step, DeployManifestStep Original, string? Copy)> StepsWithCopies(IReadOnlyList<string> copies)
+    {
+        var declared = Steps();
+        var each = declared.Where(step => step.EachCopy).ToArray();
+        var ids = each.Select(step => step.Id).ToHashSet(StringComparer.Ordinal);
+        var titles = each.Select(step => step.Title).ToHashSet(StringComparer.Ordinal);
+
+        return
+        [
+            .. declared.Select(step => (step, step, (string?)null)),
+            .. copies.SelectMany(copy => each.Select(step => (step with
+            {
+                Id = Named(step.Id, copy),
+                Title = Titled(step.Title, copy),
+                Parent = step.Parent is { } parent && ids.Contains(parent) ? Named(parent, copy) : step.Parent,
+                ResourceType = Titled(step.ResourceType, copy),
+                AlsoRequires = step.AlsoRequires.Select(title => titles.Contains(title) ? Titled(title, copy) : title).ToArray()
+            }, step, (string?)copy)))
+        ];
+
+        static string Named(string id, string copy) => id.Replace("test-deploy", $"{copy}-deploy", StringComparison.Ordinal);
+        static string Titled(string title, string copy) => title.Replace("Test Deploy", $"{char.ToUpperInvariant(copy[0])}{copy[1..]} Deploy", StringComparison.Ordinal);
+    }
+
     public static DeployManifestStep Step(string id)
         => Steps().FirstOrDefault(step => step.Id == id)
            ?? throw new InvalidOperationException($"Step '{id}' is not declared in {FileName}.");
@@ -150,7 +180,8 @@ public static class DeployManifest
             Optional(element, "generate"),
             role,
             Optional(element, "instance"),
-            element.TryGetProperty("needsPerson", out var needsPerson) && needsPerson.ValueKind == JsonValueKind.True);
+            element.TryGetProperty("needsPerson", out var needsPerson) && needsPerson.ValueKind == JsonValueKind.True,
+            element.TryGetProperty("eachCopy", out var eachCopy) && eachCopy.ValueKind == JsonValueKind.True);
     }
 
     private static global::maas.Data.ModelCatalog? _catalog;
