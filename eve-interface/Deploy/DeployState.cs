@@ -79,6 +79,18 @@ public static class DeployState
             conflicts = collisions;
             return flat;
         }
+
+        // Where eve's parts are: what Azure just answered, and the record only for a key it did not, since nothing writes the record any more
+        // and an old address in it would point the app at a part that has been replaced.
+        public Dictionary<string, string> WithLive(IReadOnlyDictionary<string, string> live)
+        {
+            var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in Discovered)
+                values[pair.Key] = pair.Value?.ToString() ?? string.Empty;
+            foreach (var pair in live.Where(pair => !string.IsNullOrWhiteSpace(pair.Value)))
+                values[pair.Key] = pair.Value;
+            return values;
+        }
     }
 
     // The two homes read as one view: what a person declared, from the tracked settings file, and what a deployment discovered, from this one.

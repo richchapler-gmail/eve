@@ -497,7 +497,6 @@ Each is its own pull request, most repeated first; a deploy step changes what De
 - **Writes take one of three shared paths**: a cleanup of how Eve talks to Data Explorer that is expected to touch many files. Streaming for anything written per turn or per call: TurnConfigurations and Costs move onto the Event Hub beside Transcripts and Logs, through one shared record writer. Bulk for anything loaded from a file, through IngestInBulk and BulkIngestCommands. A single-row insert stays for a person's save, a run's Trials and TrialSteps, Learn's few rows and Deploy's seeds, through one shared helper in place of the dozen per-table command builders
 - **Every test run, case and description in Data Explorer**: a table the Test page writes at the end of each run, one row per case: build, tested-source fingerprint, class, test, outcome, time, failure message and what it proves, so a test's history can be read back. A new table, so it ships alone
 - **Each test says what it proves, for the rest**: the Test page shows the comment above each test; about 500 tests have none and show. Write them a file at a time
-- **The deploy state file gives up on a busy file**: On 2026-10-27 the Storage Account row failed with.when DeployState swapped in the new eve-deploy.result.json, most likely because something held the file for a moment; one retry after a short wait would save the row being left waiting on the owner
 - **Every wait in the popup shows something that moves**: the Data Explorer wait shows its elapsed time and the cluster's state
 
 ## Users and security

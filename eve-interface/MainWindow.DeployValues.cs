@@ -46,32 +46,19 @@ public sealed partial class MainWindow
     // The identifier of the run that wrote the state file, kept beside the two sections because it describes the run rather than being discovered.
     private string? _deployResultRunId;
 
-    // What the most recent deploy recorded, merged with completed live reads of permanent resources when no file has recorded them.
+    // Where eve's parts are, as the live read found them; the old deploy record answers only until that read is in, or for what it could not read.
     // See decision-a-failed-read-is-not-an-empty-result.
     private IReadOnlyDictionary<string, string> LoadLatestDeployResult()
     {
-        var values = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
         var snapshot = DeployState.Load();
         _deployResultRunId = snapshot.RunId;
 
         if (snapshot.Problem is { } problem)
             NoteDeployResultProblem(snapshot.Path ?? DeployState.FileName, problem);
         else
-        {
-            foreach (var pair in snapshot.Discovered)
-                values[pair.Key] = pair.Value?.ToString() ?? string.Empty;
-
             _deployResultProblem = null;
-        }
 
-        foreach (var pair in _liveDeploymentValues.Values)
-        {
-            if (!values.ContainsKey(pair.Key) && !string.IsNullOrWhiteSpace(pair.Value))
-                values[pair.Key] = pair.Value;
-        }
-
-        return values;
+        return snapshot.WithLive(_liveDeploymentValues.Values);
     }
 
     private Task<DeployLiveDiscovery.Read> ReadLiveDeploymentValuesAsync(CancellationToken cancellationToken)

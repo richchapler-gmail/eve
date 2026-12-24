@@ -100,6 +100,23 @@ public static class ChunkPrompt
         return cut is null ? [sentence] : Shorter(sentence[..(cut.Index + cut.Length)].Trim()).Concat(Shorter(sentence[(cut.Index + cut.Length)..].Trim()));
     }
 
+    // A question, or a request put as one: "what have I bought", "can you list them", "remind me of the other two".
+    private static readonly Regex Requests = new(@"^(?:(?:and|but|so|then|also|okay|ok|hey|well|please|eve)\b,?\s+)*(?:list|name|count|remind|tell|show|give)\b", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    // The words that make its answer a count, a sum, an order or a list, each standing on several memories where another question's stands on one.
+    private const string Number = @"(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|1?\d)";
+    private static readonly Regex Several = new(
+        @"\bhow\s+(?:many|often)\b|\bhow\s+much\b.*\b(?:total|altogether|combined|in\s+all)\b"
+        + @"|\b(?:what|which|in|the)\s+order\s+(?:of|did|do|does|were|was|are|is|have|has|I|we|they|from)\b"
+        + @"|\b(?:which|what)\s+ones\b|\blist\s+(?:of\s+)?(?:all|every|each|the|my|our|your|them|out)\b|\b(?:list|name|count)\s+them\b"
+        + $@"|\b(?:the|my|our|your|those|which|what)\s+(?:other\s+|last\s+|first\s+)?{Number}\s+(?!(?:am|pm|o['’]clock|year|month|week|day|hour|minute)s?\b)\p{{L}}+"
+        + @"|\b(?:what|which|who)\b.*\ball\s+(?:of\s+)?(?:the|my|our|your)\b|\ball\s+(?:of\s+)?(?:the|my|our|your)\b.*\?",
+        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
+
+    // Whether a chunk asks for a count, a sum, an order or a list. decision-a-question-for-several-things-gets-more-memories
+    public static bool AsksForSeveral(string chunk)
+        => (chunk.Contains('?', StringComparison.Ordinal) || Question.IsMatch(chunk) || Requests.IsMatch(chunk)) && Several.IsMatch(chunk);
+
     // Whether a chunk says a word, standing on its own, so each of the prompt's nouns and places counts only toward the chunk it was said in.
     public static bool Says(string chunk, string word)
         => word.Length > 0 && Regex.IsMatch(chunk, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
