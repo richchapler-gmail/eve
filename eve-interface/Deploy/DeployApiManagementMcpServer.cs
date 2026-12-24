@@ -573,12 +573,23 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     {
         context.Validate();
 
+        // The deploy reads it afterwards and says what differs, such as a tool only this branch has.
+        if (!context.WritesFrontDoor)
+        {
+            string left = $"{McpServerName(context)} is left as main last wrote it; main's deploy writes it on the copy before the live eve's";
+            log.Detail(left);
+            return DeployStepResult.Skipped(left);
+        }
+
         try
         {
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
-            string host = await DeployDataFactoryPipelines.ResolveFunctionAppHostAsync(http, context, log, cancellationToken);
+            // A further copy's front door is written before its first deploy has made its function app, so its host is composed, not read.
+            string host = context.SharesParents
+                ? maas.Providers.FunctionAppRoutes.HostFor(context.CallHandlerName)
+                : await DeployDataFactoryPipelines.ResolveFunctionAppHostAsync(http, context, log, cancellationToken);
             string clientId = (context.ApplicationClientId ?? await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken))
                 ?? throw new InvalidOperationException(
                     $"No application registration named {context.ApplicationRegistrationName} was found, so the gateway has no audience to ask for a token to. Deploy the Azure Application Registration step.");

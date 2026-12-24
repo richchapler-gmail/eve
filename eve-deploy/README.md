@@ -10,7 +10,7 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 
 ## Commands
 
-- **all**: `eve-deploy all <folder or none>` runs every row a workflow may run, writes `eve-deploy-run.json` and `eve-deploy-run.md` to the folder, and sends each row's outcome, with the whole story of a row that failed or ran twice, to the instance's own Logs through its records hub; `EVE_DEPLOY_PREFIX` names another instance and `EVE_DEPLOY_ONLY` narrows the run to some row ids, the others taken as done
+- **all**: `eve-deploy all <folder or none>` runs every row a workflow may run, writes `eve-deploy-run.json` and `eve-deploy-run.md` to the folder, and sends each row's outcome, with the whole story of a row that failed or ran twice, to the instance's own Logs through its records hub; `EVE_DEPLOY_PREFIX` names another instance and `EVE_DEPLOY_ONLY` narrows the run to some row ids, the others taken as done. A test copy's run leaves its front door on the shared gateway alone; main's deploy writes it, with `EVE_DEPLOY_WRITES_FRONT_DOOR` set, the first copy's before the live eve's and the further copies' after
 - **names**: `eve-deploy names` fails when a name the instance would take answers in DNS and is not the instance's own
 - **person**: `eve-deploy person <folder or none>` runs only the rows a person must run, as the owner on his device; eve-service runs it there
 - **sign-in**: `eve-deploy sign-in` opens the browser sign-in that `person` and `service-failure` then use silently; the tray's Sign In runs it
