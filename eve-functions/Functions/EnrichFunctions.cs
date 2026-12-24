@@ -31,7 +31,8 @@ public sealed class EnrichFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, EnrichClient.FunctionName,
             (body, token) => _entryPoints.EnrichPromptAsync(body, token),
-            context.CancellationToken);
+            context.CancellationToken,
+            adminOnly: false);
 
     // enrich_prompt as a stream: a status line each second, which steps have run, which are running and for how long, then its whole record, so
     // the prompt bubble shows what Enrich is doing while it does it.
