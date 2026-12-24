@@ -358,6 +358,7 @@ public class DeploySurfaceTests
             ["people"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
             {
                 ["rechunk"] = rechunk,
+                ["bronzeRead"] = 1,
                 ["distilled"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["subject"] = "harbor lamp", ["message"] = distill })
             }),
             ["message"] = "Refined: 1 Bronze read"
@@ -367,14 +368,57 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]).Outcome);
     }
 
-    // A test copy with nobody to learn from yet is well, and what the run says of itself is what the deploy's log shows.
-    [Fact]
-    public void ATestCopyWithNobodyToLearnFromIsWell()
+    // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.
+    [Theory]
+    [InlineData(0, TestInstanceUse.Outcome.Failed)]   // nothing new had been said to it
+    [InlineData(2, TestInstanceUse.Outcome.Answered)] // two memories read
+    public void ARunThatReadNothingProvesNoLearning(int read, TestInstanceUse.Outcome expected)
     {
-        var refined = new System.Text.Json.Nodes.JsonObject { ["people"] = new System.Text.Json.Nodes.JsonArray(), ["message"] = "Refined: 0 Bronze read" };
+        var refined = new System.Text.Json.Nodes.JsonObject
+        {
+            ["people"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["bronzeRead"] = read }),
+            ["message"] = $"Refined: {read} Bronze read"
+        };
         var run = new maas.Data.DataFactoryActivityRun(maas.Data.DataFactoryPipelinePublication.RefineActivity, "Succeeded", null, maas.Functions.InvokeEnvelope.Succeeded(refined).ToJsonString());
 
-        Assert.Equal((TestInstanceUse.Outcome.Answered, "Refined: 0 Bronze read"), TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]));
+        var (outcome, detail) = TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]);
+
+        Assert.Equal(expected, outcome);
+        Assert.EndsWith($"Refined: {read} Bronze read", detail);
+    }
+
+    // send_event was sent the person under a name it does not read, so every try's turn was filed under eve and the made-up person had nothing to learn from.
+    [Fact]
+    public void WhatATrySaysIsTheMadeUpPersons()
+    {
+        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Calls()[0].Body, null, null, DateTimeOffset.UnixEpoch);
+
+        Assert.Equal((TestInstanceUse.UserId, TestInstanceUse.Response), (turn["UserId"]!.GetValue<string>(), turn["Response"]!.GetValue<string>()));
+    }
+
+    // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.
+    [Theory]
+    [InlineData("""{"wrong":[{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Answered)] // the misread one alone
+    [InlineData("""{"wrong":[],"facts":[]}""", TestInstanceUse.Outcome.Failed)]                                                                                                      // the misread one missed
+    [InlineData("""{"wrong":[{"chunk":1,"subject":"lamp","fact":"A lighthouse lamp is lit at night.","kind":"fact"},{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Failed)] // a true quiz question set aside
+    [InlineData("", TestInstanceUse.Outcome.Failed)]                                                                                                                                  // the model call refused
+    public async Task ATryJudgesMemoriesWithKnownAnswers(string reply, TestInstanceUse.Outcome expected)
+    {
+        string prompt = string.Empty;
+        int touched = 0;
+        var tools = new maas.Functions.OperationalTools((_, _) => { touched++; return Task.FromResult<IReadOnlyList<maas.Data.KustoRow>>([]); },
+            sendRecords: (_, _) => { touched++; return Task.CompletedTask; },
+            rechunk: (_, _, asked, _) => { prompt = asked; return Task.FromResult((reply, reply.Length > 0 ? string.Empty : "404")); });
+
+        var answer = await tools.RechunkChunksAsync(TestInstanceUse.Sayings().Body, CancellationToken.None);
+
+        Assert.Equal(expected, TestInstanceUse.JudgeSayings(200, maas.Functions.InvokeEnvelope.Succeeded(answer).ToJsonString()).Outcome);
+        Assert.Equal(0, touched);
+        // What "them" means stands in the turn before, so the misread chunk is shown both.
+        string last = prompt[prompt.IndexOf("Its own words: person: Get rid of them.", StringComparison.Ordinal)..];
+        Assert.Contains($"4. [person, plan, said ", last);
+        Assert.EndsWith($"] {TestInstanceUse.MisreadSaying}\n", last);
+        Assert.Contains("Its sails are torn.", prompt[prompt.IndexOf("3. [person", StringComparison.Ordinal)..]);
     }
 
     // A run the nightly stop caught answers Succeeded having learned nothing, so a deploy cannot take it as proof that learning works.

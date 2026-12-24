@@ -585,6 +585,30 @@ public sealed class PolicyExemptionTests
     public void EveUsersTakesNobodyOutWhenNobodyIsDeclared()
         => Assert.Empty(DeployEveUsers.UndeclaredMembers([], Members("""{"value":[{"id":"g1","mail":"alex@contoso.com"},{"id":"me"}]}"""), "me"));
 
+    // list_users marks who is asking, gives a person with no name an empty one rather than leaving them out, and carries nothing anybody said.
+    [Fact]
+    public async Task ListUsersSaysWhoUsedEveAndWhenAndNothingTheySaid()
+    {
+        string? asked = null;
+        var users = new maas.Data.ListUsers((query, _) =>
+        {
+            asked = query;
+            return Task.FromResult(maas.Data.KustoTable.Read("""
+                [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"UserId"},{"ColumnName":"Name"},{"ColumnName":"FirstUsed"},{"ColumnName":"LastUsed"},{"ColumnName":"Channel"},{"ColumnName":"Transcripts"}],
+                "Rows":[["p1","Alex Doe","2026-12-01T00:00:00Z","2026-12-24T00:00:00Z","claude",12],["p2",null,"2026-12-02T00:00:00Z","2026-12-03T00:00:00Z","",1]]}]
+                """));
+        });
+
+        var answer = await users.ListAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "p1" }, CancellationToken.None);
+
+        var rows = answer!["users"]!.AsArray();
+        Assert.Equal([true, false], rows.Select(row => (bool)row!["asking"]!));
+        Assert.Equal(["Alex Doe", ""], rows.Select(row => (string?)row!["name"]));
+        Assert.Equal(["userId", "name", "asking", "firstUsed", "lastUsed", "channel", "transcripts"], rows[0]!.AsObject().Select(field => field.Key));
+        Assert.Equal(12, (int)rows[0]!["transcripts"]!);
+        Assert.Contains("not(Person startswith", asked, StringComparison.Ordinal);
+    }
+
     // add_user takes only a name Entra can make an address of, lowercased, and refuses anything that could reach the filter or the address.
     [Theory]
     [InlineData("alex-phone", "alex-phone", "a plain name")]

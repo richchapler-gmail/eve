@@ -240,6 +240,19 @@ public static class ChunkRechunking
             };
         }).ToList();
 
+    // Turns and chunks handed to the call instead of read from the tables, each turn {prompt, response, chunks: [{author, kind, chunk}]} oldest first, a minute apart,
+    // so what a reply makes of known words can be judged. decision-a-try-has-the-copy-judge-chunks-with-known-answers
+    public const string SayingsField = "sayings";
+
+    public static IReadOnlyList<Bronze> Given(System.Text.Json.Nodes.JsonArray sayings, DateTime now)
+    {
+        var turns = sayings.OfType<System.Text.Json.Nodes.JsonObject>().Select((saying, index) => (Saying: saying, Id: $"saying-{index + 1}", Said: now.AddMinutes(index - sayings.Count))).ToList();
+        var chunks = turns.SelectMany(turn => (turn.Saying["chunks"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>()
+            .Select((chunk, position) => new Bronze(turn.Id, ChunkDistilling.Text(chunk["author"]), position, ChunkDistilling.Text(chunk["kind"]), ChunkDistilling.Text(chunk["chunk"]), turn.Said, []))).ToList();
+        return WithTurnsAround(chunks, turns.ToDictionary(turn => turn.Id, turn => new OwnTurn(turn.Said, turn.Id), StringComparer.Ordinal),
+            turns.Select(turn => new PriorTurn(ChunkDistilling.Text(turn.Saying["prompt"]), ChunkDistilling.Text(turn.Saying["response"]), turn.Said, turn.Id)).ToList());
+    }
+
     // The mark the next call starts after: the newest Bronze this call read, written as a Silver row of no subject that no reader counts.
     public static SilverRow ReadThrough(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked, string model = Model)
         => new(userId, ReadThroughId, string.Empty, string.Empty, string.Empty, false, 0, [], [], chunks.Max(chunk => chunk.Created), null, false, model, rechunked);
