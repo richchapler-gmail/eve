@@ -1,9 +1,10 @@
 using System.Drawing;
+using System.Drawing.Text;
 using System.Windows.Forms;
 
 namespace maas.Service;
 
-// The panel's one button, a word with an icon above it when it has one. It draws itself, since Windows' flat button turns near white under the
+// The panel's one button: a word, an icon above a word, or an icon alone, which can turn while it works. It draws itself, since Windows' flat button turns near white under the
 // pointer and leaves its white words unreadable.
 public sealed class PanelButton : Button
 {
@@ -12,6 +13,7 @@ public sealed class PanelButton : Button
     private bool _over;
     private bool _pressed;
     private bool? _chosen;
+    private float _turned;
 
     // Set for a tab alone: true for the one open, whose words are white over a line; false for one that is not, whose words are
     // muted unless they have a colour of their own, as Errors does.
@@ -23,6 +25,19 @@ public sealed class PanelButton : Button
             if (_chosen == value)
                 return;
             _chosen = value;
+            Invalidate();
+        }
+    }
+
+    // How far an icon alone is turned, in degrees.
+    public float Turned
+    {
+        get => _turned;
+        set
+        {
+            if (_turned == value)
+                return;
+            _turned = value;
             Invalidate();
         }
     }
@@ -58,6 +73,8 @@ public sealed class PanelButton : Button
         }
         if (_icon.Length == 0)
             TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, foreground, Centred);
+        else if (Text.Length == 0)
+            DrawTurned(e.Graphics, foreground);
         else
         {
             int middle = Height / 2 + 4;
@@ -69,5 +86,17 @@ public sealed class PanelButton : Button
             using var outline = new Pen(Focused && ShowFocusCues ? PanelStyle.Foreground : PanelStyle.Rule);
             e.Graphics.DrawRectangle(outline, 0, 0, Width - 1, Height - 1);
         }
+    }
+
+    // Drawn through GDI+, since TextRenderer ignores a turn.
+    private void DrawTurned(Graphics graphics, Color colour)
+    {
+        using var brush = new SolidBrush(colour);
+        using var centred = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
+        graphics.TranslateTransform(Width / 2f, Height / 2f);
+        graphics.RotateTransform(_turned);
+        graphics.DrawString(_icon, PanelStyle.Icons, brush, 0, 0, centred);
+        graphics.ResetTransform();
     }
 }

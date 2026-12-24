@@ -4,8 +4,8 @@ using System.Windows.Forms;
 
 namespace maas.Service;
 
-// The panel the tray icon opens, laid out as OneDrive's: eve and her build, whether it is current, tabs for What's New and Errors, and Open,
-// Settings and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
+// The panel the tray icon opens, laid out as OneDrive's: one row of eve, her build and when it was installed, and the wheel that checks for
+// a newer one; tabs for What's New and Errors; and Open, Settings and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class TrayPanel : Form
 {
     public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit);
@@ -13,12 +13,13 @@ public sealed class TrayPanel : Form
     private const int Side = 16;
     private const int Tallest = 640;
     private const int TabHeight = 36;
+    private const int NameHeight = 38;
     private static readonly TimeSpan ReleasesKept = TimeSpan.FromMinutes(10);
 
     private readonly Actions _actions;
     private readonly string? _repository;
     private readonly Label _build = Line(string.Empty, PanelStyle.Caption, PanelStyle.Muted);
-    private readonly Label _status = Line(string.Empty, PanelStyle.Body, PanelStyle.Current);
+    private readonly Label _lastUpdated = Line(string.Empty, PanelStyle.Caption, PanelStyle.Muted);
     private readonly PanelButton _check;
     private readonly PanelButton _copyError;
     private readonly PanelButton _signIn;
@@ -29,6 +30,10 @@ public sealed class TrayPanel : Form
     private readonly FlowLayoutPanel _errorRows = Rows();
     private readonly FlowLayoutPanel _releases = Rows(12);
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 1000 };
+    private readonly System.Windows.Forms.Timer _turn = new() { Interval = 30 };
+    private readonly ToolTip _hover = new();
+    private IReadOnlyList<PanelRelease> _releasesShown = [];
+    private (string Title, string Detail, bool Failed)? _newerShown;
     private IReadOnlyList<PanelError> _errorsShown = [];
     private DateTimeOffset _releasesRead = DateTimeOffset.MinValue;
     private DateTimeOffset? _checkPressed;
@@ -50,14 +55,15 @@ public sealed class TrayPanel : Form
         ForeColor = PanelStyle.Foreground;
         Font = PanelStyle.Body;
 
-        var name = new Panel { Dock = DockStyle.Top, Height = 64, Padding = new Padding(Side, 8, Side, 0) };
-        name.Controls.Add(AtTop(_build, 18));
-        name.Controls.Add(AtTop(Line("eve", PanelStyle.Name, PanelStyle.Foreground), 38));
-
-        _check = new PanelButton("Check for Updates", CheckForUpdates, outlined: true) { Dock = DockStyle.Right, Width = 128 };
-        var status = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(Side, 4, Side, 8) };
-        status.Controls.Add(_status);
-        status.Controls.Add(_check);
+        // One row no taller than eve's name: the build and when it was installed share the name's height, and the wheel ends it.
+        _check = new PanelButton(string.Empty, CheckForUpdates, PanelStyle.RefreshIcon) { Dock = DockStyle.Right, Width = NameHeight, AccessibleName = "Check for Updates" };
+        var name = new Panel { Dock = DockStyle.Top, Height = NameHeight + 16, Padding = new Padding(Side, 8, Side - 8, 8) };
+        var installed = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 0, 0, 0) };
+        installed.Controls.Add(AtTop(_lastUpdated, NameHeight / 2));
+        installed.Controls.Add(AtTop(_build, NameHeight / 2));
+        name.Controls.Add(installed);
+        name.Controls.Add(new Label { Text = "eve", Font = PanelStyle.Name, ForeColor = PanelStyle.Foreground, Dock = DockStyle.Left, Width = TextRenderer.MeasureText("eve", PanelStyle.Name).Width, TextAlign = ContentAlignment.MiddleLeft });
+        name.Controls.Add(_check);
 
         _copyError = new PanelButton("Copy Error", () => { if (_actions.CopyError()) _copyError!.Text = "Copied"; }, outlined: true) { Dock = DockStyle.Right, Width = 88 };
         _signIn = new PanelButton("Sign In", () => Run(_actions.SignIn), outlined: true) { Dock = DockStyle.Right, Width = 72 };
@@ -88,7 +94,6 @@ public sealed class TrayPanel : Form
         Controls.Add(Rule(DockStyle.Top));
         Controls.Add(tabs);
         Controls.Add(Rule(DockStyle.Top));
-        Controls.Add(status);
         Controls.Add(name);
         Controls.Add(Rule(DockStyle.Bottom));
         Controls.Add(footer);
@@ -96,7 +101,8 @@ public sealed class TrayPanel : Form
         PanelStyle.DarkScrollBar(_errorRows);
         PanelStyle.DarkScrollBar(_releases);
         _refresh.Tick += (_, _) => ShowState();
-        VisibleChanged += (_, _) => _refresh.Enabled = Visible;
+        VisibleChanged += (_, _) => { _refresh.Enabled = Visible; _turn.Enabled = Visible && _checkPressed is not null; };
+        _turn.Tick += (_, _) => _check.Turned = (_check.Turned + 11) % 360;
         Deactivate += (_, _) => { Hide(); Hidden = DateTimeOffset.Now; };
     }
 
@@ -123,11 +129,17 @@ public sealed class TrayPanel : Form
     {
         if (_checkPressed is { } pressed && ServiceState.Checked > pressed)
             _checkPressed = null;
-        _build.Text = ServiceState.Installed;
-        _status.Text = PanelContent.Status(ServiceState.Available, ServiceState.Checked);
-        _status.ForeColor = ServiceState.Available == ServiceState.NothingNewer ? PanelStyle.Current : PanelStyle.Foreground;
-        _check.Enabled = _checkPressed is null;
-        _check.Text = _checkPressed is null ? "Check for Updates" : "Checking";
+        _build.Text = PanelContent.Build(ServiceState.Installed);
+        _lastUpdated.Text = PanelContent.LastUpdated(ServiceState.InstalledAt, DateTimeOffset.Now);
+        _turn.Enabled = Visible && _checkPressed is not null;
+        if (_checkPressed is null)
+            _check.Turned = 0;
+        // Set only when it changes, since setting it closes a hover that is open.
+        string hover = PanelContent.CheckHover(_checkPressed is not null, ServiceState.Available, ServiceState.Checked);
+        if (_hover.GetToolTip(_check) != hover)
+            _hover.SetToolTip(_check, hover);
+        if (PanelContent.Newer(ServiceState.Available) != _newerShown)
+            ShowReleases(_releasesShown);
 
         var jobs = ServiceState.Jobs();
         var errors = PanelContent.Errors(jobs);
@@ -137,7 +149,7 @@ public sealed class TrayPanel : Form
             return;
         _errorsShown = errors;
         Fill(_errorRows, errors.Select(error => (error.Name, error.Reason, PanelStyle.Failing)));
-        _errorsTab.Text = $"Errors: {errors.Count}";
+        _errorsTab.Text = PanelContent.Tab("Errors", errors.Count);
         _errorsTab.ForeColor = PanelStyle.Failing;
         _errorsTab.Visible = errors.Count > 0;
         if (errors.Count == 0)
@@ -155,7 +167,10 @@ public sealed class TrayPanel : Form
 
     public void ShowReleases(IReadOnlyList<PanelRelease> releases)
     {
-        Fill(_releases, releases.Select(release => (release.Title, $"{PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now)} | {release.Build}", PanelStyle.Foreground)));
+        _releasesShown = releases;
+        _newerShown = PanelContent.Newer(ServiceState.Available);
+        var lines = releases.Select(release => (release.Title, $"{PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now)} | {release.Build}", PanelStyle.Foreground));
+        Fill(_releases, _newerShown is { } newer ? lines.Prepend((newer.Title, newer.Detail, newer.Failed ? PanelStyle.Failing : PanelStyle.Current)) : lines);
         Fit();
     }
 
@@ -192,6 +207,9 @@ public sealed class TrayPanel : Form
 
     private void CheckForUpdates()
     {
+        // A look already under way is not asked for twice; the wheel stays pressable, since a disabled button shows no hover.
+        if (_checkPressed is not null)
+            return;
         _checkPressed = DateTimeOffset.Now;
         ShowState();
         _actions.CheckForUpdates();
@@ -243,7 +261,11 @@ public sealed class TrayPanel : Form
     protected override void Dispose(bool disposing)
     {
         if (disposing)
+        {
             _refresh.Dispose();
+            _turn.Dispose();
+            _hover.Dispose();
+        }
         base.Dispose(disposing);
     }
 }
