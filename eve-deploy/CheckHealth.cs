@@ -109,6 +109,7 @@ public static class CheckHealth
                     attempt => WaitForBronzeAsync(credential, context, token, sayAgain: attempt > 1));
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
+                failed += await WorkerAsync(context, token);
             }
         }
 
@@ -249,6 +250,17 @@ public static class CheckHealth
         var (outcome, detail) = TestInstanceUse.JudgePress(asked, waiting, chatAnswered.Status, pressed);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Press::")}{context.PermanentPrefix}, asked to start Hearth: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
+    // What a worker's own sign-in reaches, asked of the real function app before any such account exists.
+    private static async Task<int> WorkerAsync(DeployContext context, string token)
+    {
+        var queue = await CallAsync(context, TestInstanceUse.ReadAsAWorker(maas.Data.QueueTable.GetFunctionName), token);
+        var talks = await CallAsync(context, TestInstanceUse.ReadAsAWorker(maas.Data.OperationalAnswer.GetTranscriptsFunctionName), token);
+        var (outcome, detail) = TestInstanceUse.JudgeWorker(queue, talks.Status);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Worker::")}{context.PermanentPrefix}, asked as a worker: {detail}");
         return answered ? 0 : 1;
     }
 

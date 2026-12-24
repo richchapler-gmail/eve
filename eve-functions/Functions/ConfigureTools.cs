@@ -27,6 +27,9 @@ public sealed class ConfigureTools
     public async Task<JsonNode?> GetInstructionsAsync(JsonObject body, CancellationToken cancellationToken)
     {
         var instructions = InstructionTable.Read(await _query(InstructionTable.ActiveQuery, cancellationToken).ConfigureAwait(false));
+        // One of eve's own reads what is for it, whatever name it gives.
+        if (AgentAccess.Asking(body) is { } agent)
+            return ConfigureAnswer.Instructions(InstructionTable.For(instructions, agent));
         if (body["for"] is JsonValue asked && asked.TryGetValue(out string? given) && !string.IsNullOrWhiteSpace(given))
             return InstructionTable.Named(given) is { } name
                 ? ConfigureAnswer.Instructions(InstructionTable.For(instructions, name))

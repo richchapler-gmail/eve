@@ -36,6 +36,7 @@ public static class NameAskingUser
         System.ArgumentNullException.ThrowIfNull(body);
         System.ArgumentNullException.ThrowIfNull(asking);
         var scoped = (JsonObject)body.DeepClone();
+        scoped.Remove(AgentAccess.AgentField);
 
         if (!asking.MayNameAnyone)
         {
@@ -50,6 +51,10 @@ public static class NameAskingUser
             scoped[UserIdField] = own;
         return scoped;
     }
+
+    // Whose name a saved row carries: the worker or manager asking, else the person, else eve.
+    public static string SavedBy(JsonObject body)
+        => AgentAccess.Asking(body) ?? (body[UserIdField] is JsonValue user && user.TryGetValue(out string? who) && !string.IsNullOrWhiteSpace(who) ? who.Trim() : "eve");
 
     private static bool Named(JsonNode? value)
         => value is JsonValue scalar

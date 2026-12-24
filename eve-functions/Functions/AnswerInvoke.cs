@@ -83,6 +83,35 @@ public static class AnswerInvoke
             : Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(admin.Reason), null));
     }
 
+    // The same, for a call the gateway says is a worker's or a manager's: what it may ask is AgentAccess' to say, whoever else may call the function.
+    public static async Task<InvokeAnswer> RunAgentAsync(
+        string? principalHeader,
+        string? requiredRole,
+        string? forwardedUser,
+        string? forwardedChannel,
+        string agent,
+        string functionName,
+        string? bodyText,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
+        CancellationToken cancellationToken)
+    {
+        var caller = CheckCaller.Run(principalHeader, requiredRole);
+        if (caller.Allowed && (caller.PersonId is not null || string.IsNullOrWhiteSpace(forwardedUser)))
+            return new InvokeAnswer(403, InvokeEnvelope.Refused(NotThroughTheGatewayReason), null);
+        string? refusal = null;
+        var answer = await RunNodeAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, bodyText, async (body, token) =>
+        {
+            refusal = AgentAccess.Refusal(agent, functionName, body);
+            if (refusal is not null)
+                return null;
+            body[AgentAccess.AgentField] = agent;
+            return await work(body, token).ConfigureAwait(false);
+        }, cancellationToken).ConfigureAwait(false);
+        return refusal is null ? answer : new InvokeAnswer(403, InvokeEnvelope.Refused(refusal), null);
+    }
+
+    public const string NotThroughTheGatewayReason = "Only the gateway says who a worker or a manager is, and it names the account that signed in.";
+
     // The same, for an action only a press on eve's web page starts: a chat's call is kept as an ask by ask, or refused where there is none.
     public static Task<InvokeAnswer> RunPageAsync(
         string? principalHeader,
