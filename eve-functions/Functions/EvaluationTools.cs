@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
 using maas.Data;
+using maas.Diagnostics;
 
 namespace maas.Functions;
 
@@ -319,7 +320,17 @@ public sealed class EvaluationTools
             return new JsonObject { ["message"] = $"the function app's {FunctionSettings.DataExplorerClusterIdSetting} names no cluster, so the factory cannot be found" };
         string prefix = pipeline.PipelineName[..^"pipeline_trial".Length];
         var token = (await credential.GetTokenAsync(new TokenRequestContext([PrepareEntryPoints.ArmScope]), cancellationToken).ConfigureAwait(false)).Token;
+        // Each request only reads, so one that lost its connection is asked once more, and one lost twice is that pipeline's error rather than the page's.
         async Task<(JsonNode? Node, string? Error)> Send(HttpMethod method, string uri, JsonObject? body)
+        {
+            try { return await Ask(method, uri, body).ConfigureAwait(false); }
+            catch (Exception exception) when (Lost(exception)) { }
+            try { return await Ask(method, uri, body).ConfigureAwait(false); }
+            catch (Exception exception) when (Lost(exception)) { return (null, FailureChain.Describe(exception)); }
+        }
+        // The caller giving up is not a lost connection; the thirty seconds running out is.
+        bool Lost(Exception exception) => !cancellationToken.IsCancellationRequested && (exception is OperationCanceledException || FailureChain.IsConnectionFailure(exception));
+        async Task<(JsonNode? Node, string? Error)> Ask(HttpMethod method, string uri, JsonObject? body)
         {
             using var request = new HttpRequestMessage(method, uri);
             if (body is not null)
