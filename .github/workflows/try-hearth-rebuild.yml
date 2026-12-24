@@ -86,7 +86,9 @@ jobs:
           Set-Content $env:ProgramData\eve\Hearth\x.txt x
           Get-Acl $env:ProgramData\eve, $env:ProgramData\eve\Hearth, $f, $f\service | Format-List Path, Owner, AccessToString
           "@ | Set-Content C:\probe.ps1
-          Register-ScheduledTask probe -Force -Action (New-ScheduledTaskAction -Execute powershell -Argument '-NoProfile -ExecutionPolicy Bypass -Command "C:\probe.ps1 *> C:\Users\eve-service\probe.txt"') -Principal (New-ScheduledTaskPrincipal -UserId eve-service -LogonType S4U) | Out-Null
+          $word = "Pr0be-$([guid]::NewGuid())"
+          Set-LocalUser eve-service -Password (ConvertTo-SecureString $word -AsPlainText -Force)
+          Register-ScheduledTask probe -Force -Action (New-ScheduledTaskAction -Execute powershell -Argument '-NoProfile -ExecutionPolicy Bypass -Command "C:\probe.ps1 *> C:\Users\eve-service\probe.txt"') -User eve-service -Password $word | Out-Null
           Start-ScheduledTask probe
           Start-Sleep 5
           foreach ($i in 1..40) { if ((Get-ScheduledTask probe).State -ne 'Running') { break }; Start-Sleep 5 }
