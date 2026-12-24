@@ -89,23 +89,25 @@ public static class ChunkRecall
         string Columns() => string.Join(", ", each.Select((_, index) => $"P{index + 1}"));
         string Name(int index) => chunked ? $"PromptVector{index + 1}" : "PromptVector";
         var named = PromptNames(prompt).Select(KustoText.Quote).ToArray();
-        var rows = (words ?? []).Where(word => word.Embedding is JsonArray { Count: > 0 })
-            .Take(RecallQueries.MostWordsSearched)
-            .Select(word => $"{KustoText.Quote(word.Noun)}, {KustoText.Quote(word.Kind)}, dynamic({RecallQueries.Shortened((JsonArray)word.Embedding!)})")
-            .ToArray();
+        var searched = (words ?? []).Where(word => word.Embedding is JsonArray { Count: > 0 }).Take(RecallQueries.MostWordsSearched).ToArray();
+        // Each closeness is worked out where the vectors are read and the vectors go no further; carried on, they were most of a prompt's wait.
+        // platform-a-query-that-runs-out-of-memory-answers-with-no-rows
+        string closeness = chunked
+            ? string.Join(", ", each.Select((vector, index) => $"P{index + 1} = " + (vector.Count == 0 ? "0.0" : $"round(coalesce(series_cosine_similarity(Embedding, {Name(index)}), 0.0), 4)")))
+            : "PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)";
         string near = (rarityBar * 0.5).ToString("0.00##", CultureInfo.InvariantCulture);
         return string.Join("\n",
             string.Join("\n", each.Select((vector, index) => $"let {Name(index)} = dynamic({RecallQueries.Shortened(new JsonArray(vector.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()))});")),
-            rows.Length == 0
-                ? "let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [];"
-                : $"let Words = datatable(Noun:string, Kind:string, Embedding:dynamic) [{string.Join(", ", rows)}];",
+            string.Concat(searched.Select((word, index) => $"let WordVector{index} = dynamic({RecallQueries.Shortened((JsonArray)word.Embedding!)});\n"))
+                + $"let Words = datatable(Index:long, Noun:string, Kind:string) [{string.Join(", ", searched.Select((word, index) => $"{index}, {KustoText.Quote(word.Noun)}, {KustoText.Quote(word.Kind)}"))}];",
             $"let SaidWords = datatable(Noun:string) [{string.Join(", ", named)}];",
             $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\") and TranscriptId != {KustoText.Quote(currentTurnId)}",
             // Each side numbers its chunks from 1, so the answer's are set past the person's or the two sides would collapse into one.
-            $"| extend Written = ingestion_time(), Position = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position + {AnswerPositions}, Position));",
+            $"| extend Written = ingestion_time(), Position = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position + {AnswerPositions}, Position), {closeness}",
+            "| project-away Embedding);",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
-            "| summarize arg_max(Written, Created, Chunk, Embedding, Kind, Author) by TranscriptId, Position",
+            $"| summarize arg_max(Written, Created, Chunk, {(chunked ? Columns() : "PromptSimilarity")}, Kind, Author) by TranscriptId, Position",
             // A question asked before matches a question best and answers nothing, so it never comes back as a memory.
             $"| where Kind != \"{ChunkKinds.Question}\");",
             // An answer is trusted as far as it was sure: a 0 was "I don't know" and is not recalled; one from before confidence was kept is read from
@@ -117,12 +119,11 @@ public static class ChunkRecall
             // Like is compared with like: a noun with the nouns a chunk says, a place with its places, and the prompt's chunks with the chunk itself.
             // A new turn has no summary, so its entities are the ones found in its own words, and each counts only in a chunk that says it.
             $"let Said = materialize({EveTables.TranscriptEntities} | where TranscriptId in ((Latest | distinct TranscriptId)) | distinct TranscriptId, Entity, Kind);",
-            // Each distinct word is scored once and its vector let go before any chunk is joined; carried through the joins, the vectors ran the
-            // cluster out of memory. platform-a-query-that-runs-out-of-memory-answers-with-no-rows
-            $"let Close = materialize({EveTables.EntityVectors} | where Entity in ((Said | distinct Entity)) | project Entity, Embedding, Join = 1",
-            "| join kind=inner hint.strategy=broadcast (Words | project Join = 1, Noun, Kind, WordVector = Embedding) on Join",
-            "| project Entity, Noun, Kind, Similarity = series_cosine_similarity(Embedding, WordVector)",
-            $"| where Similarity >= {near} | summarize Similarity = max(Similarity) by Entity, Noun, Kind);",
+            // Each distinct word is scored once against every word of the prompt, by the place each has in Words.
+            $"let Close = materialize({EveTables.EntityVectors} | where Entity in ((Said | distinct Entity))",
+            $"| project Entity, Similarities = {(searched.Length == 0 ? "dynamic([])" : $"pack_array({string.Join(", ", searched.Select((_, index) => $"series_cosine_similarity(Embedding, WordVector{index})"))})")}",
+            $"| mv-expand with_itemindex=Index Similarity = Similarities to typeof(real) | where Similarity >= {near}",
+            "| join kind=inner Words on Index | summarize Similarity = max(Similarity) by Entity, Noun, Kind);",
             "let Hits = Close | join kind=inner Said on Entity, Kind",
             "| project TranscriptId, Entity, Noun, Similarity",
             "| join kind=inner (Latest | project TranscriptId, Position, Chunk) on TranscriptId",
@@ -143,8 +144,10 @@ public static class ChunkRecall
             $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = ChunkKeys;",
             // A recalled Gold row stands for the Silver and Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
             "let UnderGold = toscalar(Gold | mv-expand BronzeKey = Evidence to typeof(string) | summarize make_set(BronzeKey));",
+            // The person's current Silver, read once for the rows it adds and the Bronze it covers.
+            $"let CurrentSilver = materialize({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} | project Subject, Chunk, Kind, BronzeKeys, TranscriptIds, ValidFrom);",
             // Silver has no vector either: a subject's current Silver joins by name as Gold does, unless a recalled Gold row already holds all its Bronze.
-            $"let Silver = {ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk)",
+            "let Silver = CurrentSilver | where isnotempty(Chunk)",
             $"| extend Subject = tolower(Subject) | extend Spoken = {SpokenKey("Subject")}",
             $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
             "| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0",
@@ -155,15 +158,12 @@ public static class ChunkRecall
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
             // A Bronze chunk is unrefined while Re-Chunk has not read past it and no Silver row stands on it: it alone carries the turns before its own.
             $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ChunkRechunking.ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
-            $"let Refined = toscalar({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} | mv-expand BronzeKey = BronzeKeys to typeof(string) | summarize make_set(BronzeKey));",
+            "let Refined = toscalar(CurrentSilver | mv-expand BronzeKey = BronzeKeys to typeof(string) | summarize make_set(BronzeKey));",
             "let Bronze = Latest",
             $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
             "| where Key !in (Beneath)",
-            "| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))",
-            chunked
-                ? "| extend " + string.Join(", ", each.Select((vector, index) => $"P{index + 1} = " + (vector.Count == 0 ? "0.0" : $"round(coalesce(series_cosine_similarity(Embedding, {Name(index)}), 0.0), 4)"))) + "\n"
-                    + $"| extend PromptSimilarities = pack_array({Columns()}), PromptSimilarity = max_of({Columns()})"
-                : "| extend PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)",
+            "| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))"
+                + (chunked ? $", PromptSimilarities = pack_array({Columns()}), PromptSimilarity = max_of({Columns()})" : string.Empty),
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
             $"| where PromptSimilarity >= {near} or Nearest >= {near}",
             "| join kind=leftouter Sure on TranscriptId",
