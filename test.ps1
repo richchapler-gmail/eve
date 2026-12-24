@@ -54,6 +54,21 @@ if ($LASTEXITCODE -gt 1) {
 	exit 1
 }
 
+# A commit whose words tell GitHub to start nothing would reach main with no build and no deploy, so a branch that holds one fails here, inside the check
+# main requires; beside it, a red look held no merge. tools/check-skip-marks.sh is the same look for a cloud worker.
+# decision-a-merge-nothing-deploys-is-started-by-the-line
+$words = @(git -C $root log --format=%B origin/main..HEAD)
+if ($LASTEXITCODE -ne 0) {
+	Write-Host 'skip marks not checked: git log failed' -ForegroundColor Yellow
+} else {
+	$skipping = @($words | Where-Object { $_ -match '\[(skip ci|ci skip|no ci|skip actions|actions skip)\]|^skip-checks:\s*true' })
+	if ($skipping.Count -gt 0) {
+		$skipping | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+		Write-Host 'These words would keep GitHub from putting the change live once merged: cut a new branch with clean ones.' -ForegroundColor Red
+		exit 1
+	}
+}
+
 # A type eve-deploy needs from a file eve-linked-source.props does not link is found in a second, before any build, and by workers with no .NET.
 # decision-a-missed-link-is-caught-without-dotnet
 # Windows' Store alias answers to python without being Python, so a candidate counts only once it runs.
