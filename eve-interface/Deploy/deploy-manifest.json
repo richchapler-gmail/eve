@@ -938,7 +938,7 @@
           "expected": "15",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because every fifteen minutes bounds how long an error waits before a developer sees it, at the price of 96 small calls a day and no model call"
+          "reason": "necessary because every fifteen minutes bounds how long an error waits before a worker sees it, at the price of 96 small calls a day and no model call"
         },
         {
           "path": "trigger.timeZone",
