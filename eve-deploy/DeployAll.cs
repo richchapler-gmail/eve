@@ -89,15 +89,23 @@ public static class DeployAll
             Console.WriteLine(failed ? $"::error title={step.Title}::{OneLine(summary)}" : $"{state}: {step.Title}: {OneLine(summary)}");
         }
 
+        // Azure stops Data Explorer every night, sometimes under a deploy. platform-the-tenant-stops-the-cluster-every-morning
+        var dataExplorer = new ResumeDataExplorer(() => ResumeAsync(credential, context, new ConsoleStepLog("Data Explorer", log, gate)));
+
         async Task<bool> RunOneAsync(IDeployStep step)
         {
+            var started = DateTimeOffset.UtcNow;
             var clock = System.Diagnostics.Stopwatch.StartNew();
             var sink = new ConsoleStepLog(step.Title, log, gate);
             try
             {
                 var result = await RetryDeployStep.RunAsync(
                     () => step.RunAsync(context, sink, CancellationToken.None),
-                    ex => sink.Detail($"Trying again once, the first try failed on the connection: {FailureChain.Describe(ex)}"));
+                    ex => sink.Detail(ex is null
+                        ? "Trying again once, Data Explorer stopped during the first try and runs again"
+                        : $"Trying again once, the first try failed on the connection: {FailureChain.Describe(ex)}"),
+                    result => !result.Succeeded,
+                    () => dataExplorer.RanIntoStopAsync(started));
                 if (!result.Succeeded)
                 {
                     Record(step, "Failed", result.Summary, clock.Elapsed, failed: true);
@@ -161,6 +169,20 @@ public static class DeployAll
     // With no appsettings.json every name is composed from defaults, the resource group "eve" among them, so nothing is deployed to names nobody chose.
     internal static string RequireSettings(string? settingsPath, string searched)
         => settingsPath ?? throw new InvalidOperationException($"{DeclaredSettings.FileName} was not found above {searched}, so nothing is deployed to names made up without it");
+
+    // A cluster that could not be read or would not start leaves the failure that asked as it was, with why beside it.
+    internal static async Task<bool> ResumeAsync(TokenCredential credential, DeployContext context, IDeployStepLog log)
+    {
+        try
+        {
+            return await DeployAzureDataExplorer.ResumeIfStoppedAsync(context, credential, log, CancellationToken.None);
+        }
+        catch (Exception ex)
+        {
+            log.Detail($"Whether it is stopped could not be settled: {FailureChain.Describe(ex)}");
+            return false;
+        }
+    }
 
     // The instance asked from outside once a run has finished.
     public static async Task<int> CheckHealthAsync()
