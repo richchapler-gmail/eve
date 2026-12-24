@@ -131,7 +131,8 @@ public static class ErrorTriage
             var change = new JsonObject
             {
                 ["description"] = Describe(cause.Key, before + unseen.Count, item is null ? unseen[0].Timestamp : FirstSeenOf(item) ?? unseen[0].Timestamp, last, sources),
-                ["comment"] = $"{FunctionName}: {unseen.Count} more since {Stamp(item is null ? unseen[0].Timestamp : LastSeenOf(item))}, last {Stamp(last.Timestamp)}{(sources.Length > 0 ? ", from " + sources : "")}",
+                // Added on an open item, since the notes of whoever is working on it are there.
+                [item is null ? "comment" : "addComment"] = $"{FunctionName}: {unseen.Count} more since {Stamp(item is null ? unseen[0].Timestamp : LastSeenOf(item))}, last {Stamp(last.Timestamp)}{(sources.Length > 0 ? ", from " + sources : "")}",
             };
             if (item is null)
             {
