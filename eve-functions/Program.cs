@@ -229,6 +229,12 @@ public static class Program
             () => DateTimeOffset.UtcNow,
             Task.Delay,
             message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
+        // The photos' pictures wait in the same account, in a private container of their own; their rows go through the records hub as every record does.
+        services.AddSingleton(provider => new Photos(
+            DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+            new PhotoStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), credential),
+            new EmbedTexts(embed.EmbedAsync),
+            provider.GetRequiredService<SendEvent>().SendAsync));
         services.AddSingleton(provider => new Journal(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Decisions(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ExcludedWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));

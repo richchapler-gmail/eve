@@ -247,6 +247,10 @@ public static class WebInterface
   .summary-line span { flex: 1; }
   .test-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
   .test-title { font-weight: 400; color: var(--panel-ink); }
+  #page-photos .test-row { flex-wrap: wrap; } #page-photos .test-row input { flex: 1 1 130px; } #page-photos input { box-sizing: border-box; min-width: 0; max-width: 100%; }
+  .photo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--gap-medium); align-content: start; }
+  .photo-cards .dim { color: var(--panel-quiet); }
+  .photo-cards img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--corner-radius); margin-bottom: var(--gap-small); }
   .test-row { display: flex; gap: var(--gap-medium); }
   #page-hearth .box-head { flex-wrap: wrap; }
   .test-result { white-space: pre-line; }
@@ -844,10 +848,20 @@ public static class WebInterface
       </div>
       <div class="updated" data-updated></div>
     </section>
+    <section id="page-photos" class="page" hidden>
+      <div class="toolbar"><span data-filter="photosSearch"></span><button class="std small at-right" id="photosRefresh" title="Read the photos again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="fill scroll photo-cards" id="photoCards"></div>
+      <div class="table-footer"><span class="status" id="photosStatus"></span></div>
+      <div class="test-box"><div class="test-title">Test: add_photo</div>
+        <div class="test-row"><input id="photoFile" type="file" accept="image/jpeg"><input id="photoDescription" placeholder="What is going on in it"></div>
+        <div class="test-row"><input id="photoPeople" placeholder="People, a comma between"><input id="photoPets" placeholder="Pets, a comma between"><input id="photoPlace" placeholder="Where"><input id="photoTaken" placeholder="When, such as 2026-12-20, if the camera did not say"><button id="photoAdd" class="std small accent">＋ Add</button></div>
+        <div id="photoAddResult" class="test-result"></div></div>
+      <div class="updated" data-updated></div>
+    </section>
     <section id="page-documents" class="page" hidden>
       <div class="page-part fill" id="storageFolders">
         <div class="panel fill" id="storageFoldersTable"></div>
-        <div class="table-footer"><span class="status" id="storageFoldersStatus"></span></div>
+        <div class="table-footer"><span class="status" id="storageFoldersStatus"></span><button class="std small" id="storageAddPhoto" title="Add a photo to memory">＋ Photo</button></div>
       </div>
       <div class="page-part fill" id="storageRules" hidden>
         <div class="panel fill" id="storageRulesTable"></div>
@@ -1489,6 +1503,7 @@ const PAGES = [
     children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["cache", "Cache"]] },
   { group: "Memory", name: "Documents", id: "documents", load: () => openDocumentsTab(documentsTab), open: child => openDocumentsTab(child || "folders"),
     children: [["folders", "Folders"], ["rules", "Rules"]] },
+  { group: "Memory", name: "Photos", id: "photos", load: loadPhotos, shown: () => photosHeld },
   { group: "Hardware", name: "Hearth", id: "hearth", load: loadHearth, shown: () => hearthKnown },
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "active"; loadQueue(); },
     children: [["active", "Active"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
@@ -1736,6 +1751,95 @@ async function switchHearth() {
   try { await callTool(tool, {}); }
   catch (error) { drawHearthSwitch(); $("hearthStatus").textContent = `${tool} failed: ` + error.message; return; }
   await loadHearth();
+}
+
+// Photos under Memory: each photo's words from find_photos and its picture from get_photo, a piece at a time, kept while the page is open. The
+// side bar shows Photos once eve holds one, asked once a visit until she does; Documents' button opens it before then, to add the first.
+const PHOTO_PIECE_BYTES = [256, 64, 16].map(kilobytes => kilobytes * 1024);
+const photoPictures = {};
+let photosHeld = false, photosAsked = false;
+try { photosHeld = localStorage.getItem("eve.photos.held") === "1"; } catch (error) { /* asked again this visit */ }
+
+function keepPhotosHeld() {
+  photosHeld = true;
+  try { localStorage.setItem("eve.photos.held", "1"); } catch (error) { /* asked again next visit */ }
+  drawNav(PAGES.find(page => page.id === navPlace().id) || PAGES[0]);
+}
+
+async function askForPhotos() {
+  if (photosHeld || photosAsked) return;
+  photosAsked = true;
+  try { if (((await callTool("find_photos", { count: 1 })).photos || []).length) keepPhotosHeld(); } catch (error) { /* a person who may not see photos has none */ }
+}
+
+async function photoPicture(photo) {
+  const key = photo.photoId + photo.savedAt;
+  if (photoPictures[key]) return photoPictures[key];
+  const pieces = [];
+  let count = 1;
+  for (let piece = 1; piece <= count; piece++) {
+    const answer = await callTool("get_photo", { photoId: photo.photoId, piece: piece });
+    if (!answer.content) throw new Error(answer.message || "get_photo gave no picture");
+    count = answer.pieces;
+    pieces.push(Uint8Array.from(atob(answer.content), letter => letter.charCodeAt(0)));
+  }
+  return photoPictures[key] = URL.createObjectURL(new Blob(pieces, { type: "image/jpeg" }));
+}
+
+async function loadPhotos() {
+  const search = $("photosSearch").value.trim();
+  $("photosStatus").textContent = "Reading find_photos";
+  try {
+    const photos = (await callTool("find_photos", { search: search, count: 20 })).photos || [];
+    if (photos.length && !photosHeld) keepPhotosHeld();
+    $("photoCards").innerHTML = photos.map(photo => {
+      const facts = [photo.people.concat(photo.pets).join(", "), photo.place, photo.taken && (photo.takenSureness === "About" ? "about " : "") + photo.taken].filter(Boolean).join(" · ");
+      return `<div class="panel"><img alt="${escapeText(photo.name)}" hidden><div>${escapeText(photo.name)}</div><div class="dim">${escapeText(facts)}</div><div>${escapeText(photo.description)}</div></div>`;
+    }).join("");
+    $("photosStatus").textContent = photos.length ? `Photos: ${photos.length}` : search ? "No photo found" : "No photos yet";
+    markUpdated($("photosStatus"));
+    const images = [...$("photoCards").querySelectorAll("img")];
+    for (let index = 0; index < photos.length; index++) {
+      if (!images[index].isConnected) return;
+      try { images[index].src = await photoPicture(photos[index]); images[index].hidden = false; }
+      catch (error) { $("photosStatus").textContent = "get_photo failed: " + error.message; }
+    }
+  } catch (error) { $("photosStatus").textContent = "find_photos failed: " + error.message; }
+}
+
+// The picture sent in pieces with its fingerprint; a gateway that refuses a piece is tried with smaller ones, so no limit is written down here.
+async function addPhoto() {
+  const file = $("photoFile").files[0], names = id => $(id).value.split(",").map(name => name.trim()).filter(Boolean);
+  if (!file || !$("photoDescription").value.trim()) { $("photoAddResult").textContent = "Choose a photo and say what is going on in it."; return; }
+  $("photoAdd").disabled = true;
+  try {
+    const picture = new Uint8Array(await file.arrayBuffer());
+    const fingerprint = [...new Uint8Array(await crypto.subtle.digest("SHA-256", picture))].map(byte => byte.toString(16).padStart(2, "0")).join("");
+    const words = { description: $("photoDescription").value.trim(), people: names("photoPeople"), pets: names("photoPets"), place: $("photoPlace").value.trim(), taken: $("photoTaken").value.trim() };
+    let answer = null;
+    for (const size of PHOTO_PIECE_BYTES) {
+      const pieces = Math.ceil(picture.length / size);
+      try {
+        for (let piece = 1; piece <= pieces; piece++) {
+          $("photoAddResult").textContent = `Sending ${piece} of ${pieces}`;
+          const bytes = picture.subarray((piece - 1) * size, piece * size);
+          let text = "";
+          for (let at = 0; at < bytes.length; at += 8192) text += String.fromCharCode(...bytes.subarray(at, at + 8192));
+          answer = await callTool("add_photo", Object.assign({ content: btoa(text), fingerprint: fingerprint, piece: piece, pieces: pieces }, piece === pieces ? words : {}));
+          if (piece < pieces && answer.piece !== piece) break;
+        }
+        break;
+      } catch (error) { if (size === PHOTO_PIECE_BYTES[PHOTO_PIECE_BYTES.length - 1] || !token()) throw error; }
+    }
+    $("photoAddResult").textContent = answer.message;
+    if (answer.added) {
+      ["photoFile", "photoDescription", "photoPeople", "photoPets", "photoPlace", "photoTaken"].forEach(id => $(id).value = "");
+      // The row lands through the Event Hub, a batch every ten seconds, so the photos are read again once it has.
+      const readAgain = () => { if (navPlace().id === "photos") loadPhotos(); };
+      setTimeout(readAgain, AUTO_REFRESH_MILLISECONDS);
+    }
+  } catch (error) { $("photoAddResult").textContent = "add_photo failed. " + error.message; }
+  finally { $("photoAdd").disabled = false; }
 }
 
 // Documents under Memory: Hearth's folders and naming rules as StorageLayout holds them for the sorter, written into the page at deploy, so
@@ -4163,7 +4267,7 @@ function show() {
   $("signedIn").hidden = !signedIn;
   $("person").textContent = signedIn ? personName() : "Sign In";
   $("buildLink").hidden = !"__BUILD__".length;
-  if (signedIn) { openPage(); askForHearth(); }
+  if (signedIn) { openPage(); askForPhotos(); askForHearth(); }
 }
 
 
@@ -4190,6 +4294,7 @@ const FILTERS = {
   questionsFlavor: { label: "Flavor", kind: "choose" },
   questionsSearch: { kind: "search" },
   turnSearch: { kind: "search", atRight: true },
+  photosSearch: { kind: "search", title: "Who, where or what is going on, in plain words" },
   range: { label: "Range", kind: "choose", value: "MonthToDate", choices: [["MonthToDate", "Month-to-Date (MTD)"], ["Last30Days", "Last 30 Days"], ["Last7Days", "Last 7 Days"], ["Last2Days", "Last 2 Days"]] }
 };
 document.querySelectorAll("[data-filter]").forEach(slot => { slot.outerHTML = filterPrimitive(Object.assign({ id: slot.dataset.filter }, FILTERS[slot.dataset.filter])); });
@@ -4235,6 +4340,10 @@ $("rulesReload").onclick = () => loadRules();
 $("activityRefresh").onclick = () => loadActivity();
 $("hearthRefresh").onclick = () => loadHearth();
 $("hearthSwitch").onclick = switchHearth;
+$("photosRefresh").onclick = () => loadPhotos();
+$("photosSearch").onchange = () => loadPhotos();
+$("photoAdd").onclick = addPhoto;
+$("storageAddPhoto").onclick = () => { location.hash = "#photos"; };
 $("decisionsRefresh").onclick = () => loadDecisions();
 $("decisionClose").onclick = () => showDecision(null);
 $("documentationSearch").oninput = () => drawDocumentation();

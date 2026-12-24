@@ -1022,6 +1022,53 @@ module toolSetDecision 'azure-api-management-tool-set-decision.bicep' = {
   ]
 }
 
+module schemaPhotos 'azure-api-management-schema-photos.bicep' = {
+  name: '${namePrefix}-mcp-schema-photos'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSetDecision
+  ]
+}
+
+module toolAddPhoto 'azure-api-management-tool-add-photo.bicep' = {
+  name: '${namePrefix}-mcp-tool-add-photo'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaPhotos
+  ]
+}
+
+module toolFindPhotos 'azure-api-management-tool-find-photos.bicep' = {
+  name: '${namePrefix}-mcp-tool-find-photos'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolAddPhoto
+  ]
+}
+
+module toolGetPhoto 'azure-api-management-tool-get-photo.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-photo'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolFindPhotos
+  ]
+}
+
 module toolStopHearth 'azure-api-management-tool-stop-hearth.bicep' = {
   name: '${namePrefix}-mcp-tool-stop-hearth'
   params: {
@@ -1031,7 +1078,7 @@ module toolStopHearth 'azure-api-management-tool-stop-hearth.bicep' = {
   }
   dependsOn: [
     toolGetHearthStatus
-    toolSetDecision
+    toolGetPhoto
   ]
 }
 
@@ -1104,6 +1151,9 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolAddQuestionSetVersion
     toolGetDecisions
     toolSetDecision
+    toolAddPhoto
+    toolFindPhotos
+    toolGetPhoto
     toolStopHearth
     toolStartHearth
   ]
