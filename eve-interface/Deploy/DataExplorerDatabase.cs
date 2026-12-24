@@ -32,7 +32,7 @@ public static class DataExplorerDatabase
 
         // Said once from ARM's answer, rather than learned by every row's probe retrying a host name that is not there.
         if (!DeployAzureDataExplorer.HostAnswers(state))
-            throw new InvalidOperationException($"{DeployAzureDataExplorer.ClusterName(context)} is {state}; its database cannot be read until it is running. The Azure Data Explorer row, or Prepare, starts it.");
+            throw new InvalidOperationException(maas.Diagnostics.DataExplorerStoppedFailure.NotRunning(DeployAzureDataExplorer.ClusterName(context), state));
 
         return string.IsNullOrWhiteSpace(queryUri) ? null : (queryUri, DeployAzureDataExplorer.DatabaseName(context));
     }

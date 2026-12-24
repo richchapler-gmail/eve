@@ -675,11 +675,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
 
-    // A stopped cluster is one cause: its host-not-found rows, whichever tool or Type wrote them, and the timeouts in the ten minutes before
-    // them share one title, while a timeout with no stop after it stays a cause of its own.
+    // A stopped cluster is one cause: its host-not-found rows, whichever tool or Type wrote them, the deploy rows that read it stopping and the
+    // timeouts within ten minutes of either share one title, while a timeout with no stop near it stays a cause of its own.
     [Theory]
     [InlineData("06:40", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s.", "Error in Data Explorer: stopped", "a timeout in the lead-in to the stop")]
     [InlineData("06:48", "read_logs failed: HttpRequestException: Name or service not known (evedec.westus3.kusto.windows.net:443)", "Error in Data Explorer: stopped", "the host not resolving, in Linux's words")]
+    [InlineData("06:49", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s.", "Error in Data Explorer: stopped", "a timeout logged just after the last host not found, as calls run side by side")]
+    [InlineData("06:59", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s.", "Error in function: get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within # s.", "a timeout more than ten minutes after the stop")]
     [InlineData("06:20", "get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within 60 s.", "Error in function: get_queue_items failed: TimeoutException: Azure Data Explorer did not answer within # s.", "a timeout long before the stop")]
     public void AStoppedClusterIsOneCause(string minute, string message, string title, string equivalenceClass)
     {
@@ -687,6 +689,52 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var rows = new[] { Row(minute, message), Row("06:48", "get_queue_items failed: HttpRequestException: Name or service not known (evedec.westus3.kusto.windows.net:443)") };
 
         Assert.True(ErrorTriage.Titles(rows)(rows[0]) == title, equivalenceClass);
+    }
+
+    // One night's rows as Logs held them, the deploy's, the timeouts' and the unresolved host's, are one item on the queue; the first version of
+    // this grouping, tried on one row at a time, made four.
+    [Fact]
+    public void OneNightsStopIsOneItem()
+    {
+        const string timeout = "failed: TimeoutException: Azure Data Explorer did not answer within 60 s.";
+        const string gone = "failed: HttpRequestException: Name or service not known (evedec.westus3.kusto.windows.net:443)";
+        ErrorRow Row(string when, string type, string text) => new(DateTimeOffset.Parse($"2026-12-24T{when}Z", System.Globalization.CultureInfo.InvariantCulture), type, "eve", text);
+        var rows = new[]
+        {
+            Row("06:45:56", "deploy", "Data Factory Errors Pipeline: The errors pipeline evetestpipeline_errors failed: " + maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Stopping")),
+            Row("06:46:00", "deploy", "Data Factory Deploy Pipeline: The deploy pipeline evetestpipeline_deploy failed: " + maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Stopping")),
+            Row("06:47:14", "function", "refine_chunks " + timeout),
+            Row("06:48:00", "function", "set_decision " + timeout),
+            Row("06:48:13", "function", "get_queue_items " + timeout),
+            Row("06:49:13", "function", "get_queue_items " + timeout),
+            Row("06:50:12", "function", "get_queue_items " + gone),
+            Row("06:50:12", "function", "read_logs " + gone),
+            Row("06:50:14", "function", "get_queue_items " + timeout),
+        };
+
+        var change = Assert.Single(ErrorTriage.Changes(rows, [], DateTimeOffset.Parse("2026-12-24T07:00:00Z", System.Globalization.CultureInfo.InvariantCulture)));
+
+        Assert.Equal(ErrorTriage.DataExplorerStoppedTitle, change["title"]!.ToString());
+        Assert.Contains("seen 9 times", change["description"]!.ToString());
+        Assert.False(maas.Diagnostics.DataExplorerStoppedFailure.NamesStop(maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Deleted")));
+    }
+
+    // A refine run the nightly stop catches is skipped and says so; the same failure on a running cluster, or with the state unread, is a failure.
+    [Theory]
+    [InlineData("Stopping", true, "a cluster on its way down, which fails as a timeout")]
+    [InlineData("Running", false, "a running cluster that is only slow")]
+    [InlineData(null, false, "a state Azure did not give")]
+    public async System.Threading.Tasks.Task ARefineRunIsSkippedOnlyByTheStop(string? state, bool skipped, string equivalenceClass)
+    {
+        var logged = new System.Collections.Generic.List<string>();
+        var run = ChunkRefining.SkipWhenStoppedAsync(() => throw new TimeoutException("Azure Data Explorer did not answer within 60 s."),
+            () => System.Threading.Tasks.Task.FromResult(state), logged.Add);
+
+        if (skipped)
+            Assert.Equal(ChunkRefining.Skipped(state!), (await run)!["message"]!.ToString());
+        else
+            Assert.True(await Assert.ThrowsAsync<TimeoutException>(() => run) is not null, equivalenceClass);
+        Assert.Equal(skipped ? 1 : 0, logged.Count);
     }
 
     // A chat answered without its memory writes a WARN, not an ERROR, so triage reads that row too, one cause however long each prompt took;

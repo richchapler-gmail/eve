@@ -34,6 +34,10 @@ public sealed class NonRetryingKustoClient
         _database = database;
     }
 
+    // Told each time the cluster's host does not resolve, which is how a stopped cluster fails. Here, since Enrich and others answer over a failed
+    // read rather than fail, so no later place sees every call that met the stop.
+    public Action? FoundStopped { get; init; }
+
     public string? QueryUri => _queryUri;
 
     public string? Database => _database;
@@ -88,6 +92,11 @@ public sealed class NonRetryingKustoClient
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             throw new TimeoutException($"Azure Data Explorer did not answer within {timeout.TotalSeconds:0} s.");
+        }
+        catch (HttpRequestException failure) when (maas.Diagnostics.DataExplorerStoppedFailure.Matches(failure))
+        {
+            FoundStopped?.Invoke();
+            throw;
         }
     }
 
