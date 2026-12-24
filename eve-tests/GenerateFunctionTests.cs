@@ -1235,6 +1235,19 @@ public sealed class GenerateFunctionTests
             Assert.StartsWith("Nothing was erased.", answer.Envelope["errors"]![0]!["message"]!.ToString(), StringComparison.Ordinal);
     }
 
+    // The same holds where an erase waits for a press: one naming someone else is neither run from the page nor kept as an ask from a chat.
+    [Theory]
+    [InlineData("page", "a press on the page")]
+    [InlineData("chat", "an ask from a chat")]
+    public async Task An_erase_that_names_someone_else_is_neither_run_nor_kept(string from, string equivalenceClass)
+    {
+        string did = "";
+        var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "true", from, """{"kind":"graph","everyone":true}""",
+            (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None, ownRowsOnly: true);
+
+        Assert.True(did == "" && answer.StatusCode == 403, equivalenceClass);
+    }
+
     // Eve's own identity still names whose rows go, since it answers for no one person.
     [Fact]
     public void Eves_own_identity_may_still_name_whose_rows_go()
@@ -1298,10 +1311,39 @@ public sealed class GenerateFunctionTests
         Assert.Equal(403, answer.StatusCode);
     }
 
+    // An action kept for a press runs for the page and for eve herself; from a chat, whatever it says of itself, it becomes an ask and does not run.
+    [Theory]
+    [InlineData("4c2b6e1a", "true", "page", "ran", 200, "an admin on eve's web page")]
+    [InlineData("4c2b6e1a", "true", "chat", "asked", 200, "an admin's chat")]
+    [InlineData("4c2b6e1a", "true", null, "asked", 200, "a gateway that does not yet say where the sign-in began")]
+    [InlineData("4c2b6e1a", "true", "Page", "asked", 200, "a value that only looks like the page's")]
+    [InlineData("4c2b6e1a", "false", "page", "", 403, "someone on the page who is no admin")]
+    [InlineData("4c2b6e1a", "false", "chat", "", 403, "a chat of someone who is no admin, whose ask is not kept")]
+    [InlineData(null, null, null, "ran", 200, "eve's own identity, asking for no one")]
+    public async Task An_action_kept_for_a_press_is_only_asked_for_from_a_chat(string? user, string? admin, string? from, string expected, int status, string equivalenceClass)
+    {
+        string did = "";
+        var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, user, user is null ? null : "claude", admin, from, "{}",
+            (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
+
+        Assert.True(did == expected && answer.StatusCode == status, equivalenceClass);
+    }
+
+    // Answering an ask has no ask of its own, so a chat is refused outright and cannot say yes to itself.
+    [Fact]
+    public async Task A_chat_cannot_answer_what_waits_for_a_press()
+    {
+        bool ran = false;
+        var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "true", "chat", "{}",
+            (_, _) => { ran = true; return Task.FromResult<JsonNode?>(null); }, null, CancellationToken.None);
+
+        Assert.True(!ran && answer.StatusCode == 403);
+    }
+
     // A function kept to a person takes only a token that is a person's own, whatever headers or body come with it, and is told the token's id.
     [Theory]
     [InlineData(true, 200, "a person signed in as themselves")]
-    [InlineData(false, 403, "the gateway's identity, which every chat and worker comes as")]
+    [InlineData(false, 403, "the gateway's identity, which every chat and developer comes as")]
     public async Task A_person_only_function_answers_nobody_through_the_gateway(bool person, int expected, string equivalenceClass)
     {
         string? asked = null;
