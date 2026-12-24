@@ -2399,6 +2399,48 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
     }
 
+    // Memory comes first in the side bar and Queue after it: as it comes, and once for a browser that kept an order of its own, whose other groups
+    // stay where they were put; an order made after that is left alone.
+    [Theory]
+    [InlineData("null", "", "|Memory|queue|Evaluate|Manage", "nothing kept")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Manage", items: ["cost"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: ["sources"] }] }""", "", "|Memory|queue|Manage|Evaluate", "an order kept before")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: [] }, { name: "Manage", items: [] }] }""", "1", "queue|Memory|Evaluate|Manage", "an order made since")]
+    public async Task MemoryLeadsTheSideBar(string kept, string moved, string expected, string equivalenceClass)
+    {
+        string order = await RunWebInterfaceAsync($$"""
+            (() => {
+              const held = { "maas.nav": JSON.stringify({{kept}}), "maas.nav.settingsFirst": "1", "maas.nav.memoryFirst": "{{moved}}" };
+              globalThis.localStorage = { getItem: key => held[key] ?? null, setItem: (key, value) => { held[key] = value; } };
+              const read = () => navArrangement().sections.map(section => section.name || section.items.join(",")).join("|");
+              const first = read();
+              return first === read() ? first : "changed when read again";
+            })()
+            """);
+
+        Assert.True(order == "\"" + expected + "\"", equivalenceClass + ": " + order);
+    }
+
+    // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.
+    [Theory]
+    [InlineData("bronze")]
+    [InlineData("silver")]
+    [InlineData("gold")]
+    [InlineData("transcripts")]
+    [InlineData("sub-pill")]
+    public void ATiersWordsAreReadOnItsMetal(string fill)
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.InRange((Luminance(fill) + .05) / (Luminance("metal-ink") + .05), 4.5, 21);
+
+        double Luminance(string name)
+        {
+            string hex = System.Text.RegularExpressions.Regex.Match(page, $"--{name}: #([0-9a-f]{{6}});").Groups[1].Value;
+            double[] parts = [.. Enumerable.Range(0, 3).Select(at => Convert.ToInt32(hex.Substring(at * 2, 2), 16) / 255d).Select(part => part <= .04045 ? part / 12.92 : Math.Pow((part + .055) / 1.055, 2.4))];
+            return .2126 * parts[0] + .7152 * parts[1] + .0722 * parts[2];
+        }
+    }
+
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
     private static async Task<string> RunWebInterfaceAsync(string expression)
     {
@@ -2697,7 +2739,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("[\"Open\", \"Waiting\"].map(status => callTool(\"get_queue_items\", { owner: \"Eve\", status: status }))", page, StringComparison.Ordinal);
     }
 
-    // Transcripts is one page for every tier: a row of extra-large pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
+    // Transcripts is one page for every tier: a row of pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
     // turns, and each other tier its chunks from get_chunks.
     [Fact]
     public void TranscriptsIsOnePageOfTierPillsFromTranscriptsToGold()
@@ -2706,7 +2748,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"graph\">Graph</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
-        Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-panel-heading);", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
     }
@@ -2748,7 +2789,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: \"Dropped\", waitingOn: \"\", comment: \"Dropped: \" + (why || \"deleted from its panel\") });", page, StringComparison.Ordinal);
-        Assert.Contains("(item.status === \"Dropped\" ? \"\" : `<button class=\"std\" id=\"queueDelete\"", page, StringComparison.Ordinal);
+        Assert.Contains("(item.status === \"Dropped\" ? \"\" : `<button class=\"std small\" id=\"queueDelete\"", page, StringComparison.Ordinal);
         Assert.Contains("$(\"queueDelete\").onclick = () => saveQueueItem(queueDeleteChange(itemId, $(\"queueComment\").value.trim()), true, false, true);", page, StringComparison.Ordinal);
     }
 
@@ -2793,7 +2834,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(":root[data-colours=\"light\"] { --ink-strong: #000;", page, StringComparison.Ordinal);
         Assert.Contains(":root { --background: #0f1b2d; --surface: #1a2a42;", page, StringComparison.Ordinal);
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);
-        Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }", page, StringComparison.Ordinal);
+        Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000;", page, StringComparison.Ordinal);
         Assert.Contains(".cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);

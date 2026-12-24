@@ -19,7 +19,7 @@ public static class ChunkTiers
     public static readonly IReadOnlyList<string> Choices = [Everyone, Bronze, Silver, Gold];
 
     // A Silver row's Kind when Re-Chunk kept the fact out, shown in the Silver tier with its Reason but never counted as Silver.
-    public const string Quarantined = "Quarantined";
+    public const string Quarantined = "quarantined";
 
     // Each subject's facts its latest Re-Chunk kept out, so a gate that fails is seen as it lands and an older run's reasons do not pile up; one put
     // back in Silver since is refused no longer.

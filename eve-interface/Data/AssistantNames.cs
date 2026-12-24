@@ -42,5 +42,6 @@ datatable(UserId: string, Name: string, SavedAt: datetime, SavedBy: string)
         => (names ?? []).Select(name => name.Trim()).FirstOrDefault(name => name.Length > 0) ?? Default;
 
     // The instruction that names the assistant, packed first so the chat answers to it.
-    public static string Instruction(string name) => $"You are {Chosen([name])}.";
+    public const string InstructionStart = "You are ";
+    public static string Instruction(string name) => $"{InstructionStart}{Chosen([name])}.";
 }

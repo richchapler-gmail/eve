@@ -48,6 +48,24 @@ public static class InstructionTable
     public static string InForceBody { get; } =
         $"{EveTables.Instructions} | summarize arg_max(Version, *), CreatedAt = min(SavedAt) by Id | where Retired != true | order by CreatedAt asc, Id asc | project Id, Version, SavedAt, SavedBy, Text, Retired, CreatedAt, For";
 
+    // Every version ever saved but the retirements, so a turn's packed instructions can be told whom each was for when it was packed.
+    public static string EveryVersionQuery { get; } = $"{EveTables.Instructions} | where Retired != true | project Id, Version, SavedAt, SavedBy, Text, Retired, For";
+
+    public const string Asker = "me";
+
+    // Whom each packed instruction was for at that moment, by its words: all, me for the person asked, one of eve's own by name, or blank where no
+    // version saved by then has those words. The one that names the assistant is nobody's to write, so it is everyone's.
+    public static IReadOnlyList<string> WhoseWhenPacked(IReadOnlyList<string> packed, IReadOnlyList<Instruction> versions, string userId, DateTimeOffset packedAt)
+    {
+        var saved = versions.Where(version => version.SavedAt <= packedAt && (version.For == userId || !Guid.TryParse(version.For, out _)))
+            .GroupBy(version => Words(version.Text), StringComparer.Ordinal)
+            .ToDictionary(same => same.Key, same => same.MaxBy(version => version.SavedAt)!.For, StringComparer.Ordinal);
+        return packed.Select((text, index) => saved.TryGetValue(Words(text), out string? whose) ? whose == userId ? Asker : whose
+            : index == 0 && text.StartsWith(AssistantNames.InstructionStart, StringComparison.Ordinal) ? Everyone : string.Empty).ToArray();
+    }
+
+    private static string Words(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+
     public static string HighestVersionQuery(string id)
         => $"{EveTables.Instructions} | where Id == {KustoText.Quote(id)} | summarize Version = max(Version)";
 
