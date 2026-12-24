@@ -1795,6 +1795,29 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.False(DeployDataExplorerExport.DescribeRestore("QueueItems", 0, 0).Failed);
     }
 
+    // The backup fails on one missing row and on a table that could not be compared, read from the comparison as Data Explorer answers it.
+    [Theory]
+    [InlineData("[4528,186,0,0]", false, "Backup: 1 of 1 tables whole", "every row is in the copy")]
+    [InlineData("[4528,186,1,0]", true, "Backup: 0 of 1 tables whole, QueueItems missing 1 of 4528 with 0 from before its export began", "one row is missing")]
+    [InlineData("[0,0,0,0]", false, "Backup: 1 of 1 tables whole", "an empty table has nothing to miss")]
+    [InlineData(null, true, "Backup: 0 of 1 tables whole, QueueItems not compared", "the copy could not be read")]
+    public void ABackupIsWholeOnlyWhenNoRowIsMissing(string? row, bool failed, string line, string equivalenceClass)
+    {
+        BackupComparison.Gap? gap = row is null ? null : BackupComparison.Read(
+            $$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Rows"},{"ColumnName":"Old"},{"ColumnName":"Missing"},{"ColumnName":"MissingOld"}],"Rows":[{{row}}]}]""");
+
+        Assert.True((line, failed) == BackupComparison.Describe([("QueueItems", gap)]), equivalenceClass);
+    }
+
+    // A row is told from another only by what Parquet gives back exactly, so a rounded time never reads as a missing row.
+    [Fact]
+    public void ARowIsComparedByTheColumnsParquetKeepsExactly()
+    {
+        Assert.Equal("hash_combine(hash(tostring(ItemId)), hash(tostring(Approved)))",
+            BackupComparison.RowHash("ItemId:string,SavedAt:datetime,Priority:real,WaitsOn:dynamic,Approved:bool"));
+        Assert.Throws<InvalidOperationException>(() => BackupComparison.RowHash("SavedAt:datetime"));
+    }
+
     // A failing export's error row says why: the cluster's newest kept failure, or that none is kept, or that the export is missing.
     [Theory]
     [InlineData(true, true, "Decisions: last run Failed at 2026-12-23 13:57Z, newest failure Permanent: The table has no data", "a failed run with a kept failure names its kind and details")]
