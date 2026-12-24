@@ -418,7 +418,7 @@ function Invoke-Service {
 	if (Test-Path $CertificatePath) {
 		Write-Outcome $outcome
 		Write-Host ''
-		Write-Host "Hearth's key is made. The line below is its public half, safe to copy: on the laptop, put it between the quotes after trustedDeviceCertificate in appsettings.local.json, then run Deploy All there."
+		Write-Host "Hearth's key is made. The line below is its public half, safe to copy: on the laptop, put it between the quotes after trustedDeviceCertificate in appsettings.local.json. eve takes it from there within the day, sooner after her next update."
 		Write-Host ''
 		Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($CertificatePath)))
 		return

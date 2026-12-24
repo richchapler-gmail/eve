@@ -86,7 +86,8 @@
 )
 
 // Gold, Distilled Chunks: an atomic fact two or more of a person's chunks about one subject support, how many and when, every turn and chunk
-// behind it; appended through the Event Hub, a subject's rows with the newest Distilled are its current Gold, older ones its history.
+// behind it; appended through the Event Hub, a subject's rows with the newest Distilled are its current Gold, older ones its history. A row of no
+// words marks a distillation that made nothing, so the subject waits for new Silver.
 .create-merge table GoldChunks (
 	UserId: string,
 	Subject: string,

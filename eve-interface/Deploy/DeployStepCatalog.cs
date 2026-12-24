@@ -79,6 +79,7 @@ public static class DeployStepCatalog
             ["azure-call-handler-storage"] = () => new DeployAzureCallHandlerStorage(credential, services.DeclaredStorageAccountName, services.SaveDeclaredStorageAccountName),
             ["azure-call-handler"] = () => new DeployAzureCallHandler(credential, services.SaveCallHandlerConnection),
             ["azure-call-handler-code"] = () => new DeployAzureCallHandlerCode(credential),
+            [DeployHearthKey.StepId] = () => new DeployHearthKey(credential),
             [DeployDesktopPackage.StepId] = () => new DeployDesktopPackage()
         };
 
