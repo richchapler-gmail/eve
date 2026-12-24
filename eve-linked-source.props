@@ -106,7 +106,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphSpeaker.cs" Link="Graph\GraphSpeaker.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryUse.cs" Link="Graph\MemoryUse.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphSnapshot.cs" Link="Graph\GraphSnapshot.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EveIcon.cs" Link="Graph\EveIcon.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphKinds.cs" Link="Graph\GraphKinds.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PluralForms.cs" Link="Graph\PluralForms.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphPortraits.cs" Link="Graph\GraphPortraits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphNodesReader.cs" Link="Graph\GraphNodesReader.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphTrailsReader.cs" Link="Graph\GraphTrailsReader.cs" />
@@ -625,6 +627,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BEAMConversion.cs" Link="Testing\BEAMConversion.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ContestedQuestionsTable.cs" Link="Testing\ContestedQuestionsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ExcludedWordsTable.cs" Link="Deploy\ExcludedWordsTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DictionaryWordsTable.cs" Link="Deploy\DictionaryWordsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LoCoMoAudit.cs" Link="Testing\LoCoMoAudit.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuestionList.cs" Link="Testing\QuestionList.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LongMemEvalQuestionSets.cs" Link="Testing\LongMemEvalQuestionSets.cs" />
@@ -704,6 +707,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OperationalTools.cs" Link="Functions\Functions\OperationalTools.cs" />
     <!-- The assistant's name tools, run here against fake queries as EvaluationTools are. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DictionaryWords.cs" Link="Functions\Functions\DictionaryWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JobModelTools.cs" Link="Functions\Functions\JobModelTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />

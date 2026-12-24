@@ -2463,7 +2463,7 @@ public sealed class CorrectPromptTests
                 : query.StartsWith("let Said", StringComparison.Ordinal) ? [new() { ["Known"] = "blu" }] : [];
             return Task.FromResult(rows);
         }
-        var (corrected, _, error) = await CorrectPrompt.CorrectAsync("the blu dog", Kusto, CancellationToken.None, userId, new CorrectPrompt.SpellingDictionary());
+        var (corrected, _, error, _) = await CorrectPrompt.CorrectAsync("the blu dog", Kusto, CancellationToken.None, userId, new CorrectPrompt.SpellingDictionary());
         Assert.Null(error);
         Assert.Equal(expected, corrected);
     }
@@ -2522,7 +2522,26 @@ public sealed class CorrectPromptTests
         string? query = CorrectPrompt.OwnNamesQuery(asked, userId);
         Assert.Equal(asks, query is not null);
         if (query is not null)
-            Assert.Equal(CorrectPrompt.MostOwnNames, query.Split("project Known").Length - 1);
+            Assert.Equal(CorrectPrompt.MostOwnNames, query.Split("(Said |").Length - 1);
+    }
+
+    // A word in the person's dictionary stays as typed and is one of the prompt's nouns, one kept for another reason is not made a noun by it, and a
+    // misspelling beside them is still mended.
+    [Fact]
+    public async Task CorrectAsync_KeepsTheWordsOfThePersonsDictionaryAndSaysWhich()
+    {
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken _)
+        {
+            IReadOnlyList<JsonObject> rows = query == CorrectPrompt.DictionaryQuery
+                ? [new() { ["Word"] = "that", ["Count"] = 1000 }, new() { ["Word"] = "chapter", ["Count"] = 100 }, new() { ["Word"] = "blue", ["Count"] = 100 }]
+                : query.StartsWith("let Said", StringComparison.Ordinal) ? [new() { ["Known"] = "rchapter", ["Own"] = true }, new() { ["Known"] = "blu", ["Own"] = null }] : [];
+            return Task.FromResult(rows);
+        }
+        var (corrected, fixes, error, own) = await CorrectPrompt.CorrectAsync("taht rchapter blu", Kusto, CancellationToken.None, "person-1", new CorrectPrompt.SpellingDictionary());
+        Assert.Null(error);
+        Assert.Equal("that rchapter blu", corrected);
+        Assert.Equal(["taht"], fixes.Keys);
+        Assert.Equal(["rchapter"], own);
     }
 }
 
