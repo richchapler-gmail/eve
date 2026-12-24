@@ -90,7 +90,7 @@ public static class Program
         DataExplorerCostStore? CostStore(IServiceProvider provider) => settings.KustoQueryUri is { Length: > 0 } && settings.KustoDatabase is { Length: > 0 } costDatabase
             ? new DataExplorerCostStore(costDatabase, EveTables.Costs, EveTables.Rates, DataExplorerCalls.StoreQuery(provider.GetRequiredService<NonRetryingKustoClient>()))
             : null;
-        services.AddSingleton(provider => new GetCost(() => CostStore(provider)));
+        services.AddSingleton(provider => new GetCost(() => CostStore(provider), settings.TestResourceGroup));
 
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));

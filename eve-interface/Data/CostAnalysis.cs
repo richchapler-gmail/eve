@@ -286,10 +286,11 @@ public sealed class CostAnalysis
     public static string ChannelOf(string? stored)
         => string.IsNullOrWhiteSpace(stored) ? UnknownChannel : CostChannelVocabulary.Current(stored.Trim());
 
-    // The pipeline re-reads a trailing window and appends, so each day stands as the whole of its latest capture.
+    // The pipeline re-reads a trailing window and appends, so each day stands as the whole of its latest capture; Azure's a resource group at a time,
+    // since each group is captured by an append of its own, as CostQuery.BuildAzureDaily reads them.
     public static IReadOnlyList<AzureCostRow> LatestAzure(IEnumerable<AzureCostRow> rows)
         => rows
-            .GroupBy(row => row.UsageDate)
+            .GroupBy(row => (row.UsageDate, Group: CostCopies.GroupOf(row.ResourceId)))
             .SelectMany(day => day.Where(row => row.CapturedAt == day.Max(latest => latest.CapturedAt)))
             .ToList();
 
