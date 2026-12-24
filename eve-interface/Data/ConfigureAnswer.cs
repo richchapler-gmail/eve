@@ -29,7 +29,7 @@ public static class ConfigureAnswer
             }).ToArray()),
         };
 
-    // Whom a saved instruction is for: "me", the person signed in, by their user id; "all", everyone; Workers, one of eve's own or a person by id;
+    // Whom a saved instruction is for: "me", the person signed in, by their user id; "all", everyone; Developers, Testers, one of eve's own or a person by id;
     // left out, what it was for before, else everyone. Null when the name given is nobody's, so a rule for one is never saved as everyone's.
     public static string? For(JsonObject body, string userId, string? before)
     {
@@ -43,7 +43,7 @@ public static class ConfigureAnswer
         };
     }
 
-    public const string ForNobody = "Not saved: for is all, me, Workers, one of eve's own by name, such as Cost Manager, or a person's user id.";
+    public const string ForNobody = "Not saved: for is all, me, Developers, Testers, one of eve's own by name, such as Cost Manager, or a person's user id.";
 
     // set_instruction's row: a new instruction when no id is given, its words changed, or retired; refused with no words to save.
     public static (string? Id, string? Text, bool Retired, string? Refusal) Instruction(JsonObject body, DateTimeOffset now)
