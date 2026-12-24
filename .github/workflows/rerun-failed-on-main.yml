@@ -1,5 +1,7 @@
 # A run on main whose first attempt failed has its failed jobs rerun once, as soon as it finishes, so a passing blip does not wait on a worker:
 # decision-the-errors-pipeline-reruns-a-scheduled-run-once
+# One level branches began is run again by tools/level-branches.sh, since GitHub starts nothing here for it:
+# platform-github-wakes-no-workflow-for-a-run-its-own-token-started
 # A branch's test deploy that gave up its turn to a failed build is run again once that build passes.
 name: rerun failed on main
 

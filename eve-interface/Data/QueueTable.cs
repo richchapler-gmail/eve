@@ -111,23 +111,20 @@ public static class QueueTable
         return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
-    // What's Next: the items eve takes up next, open, hers, with nothing open beneath them and nothing they wait on still undone, most important
-    // first, then soonest due. The one ordering the Dashboard, the Queue page and the hourly run all read, so each shows what will be built.
-    public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count)
+    // What's Next: the items eve takes up next, or one name's own, open, not in flight, with nothing open beneath them and nothing they wait on still
+    // undone, most important first, a person's by where they dragged it, then soonest due. The one list the Dashboard, the Queue page and the hourly run
+    // read. Work that is done and waits only on proof or a look is Waiting, so its status keeps it out: decision-finished-work-that-waits-on-proof-is-waiting
+    public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count, string owner = Eve)
     {
         var settled = latest.Where(item => IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet();
-        var open = latest.Where(item => item.Status == "Open" && IsEves(item.Owner)).ToList();
+        var open = latest.Where(item => item.Status == "Open" && (owner == Eve ? IsEves(item.Owner) : item.Owner == owner)).ToList();
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var known = latest.Select(item => item.ItemId).ToHashSet();
         return open.Where(item => !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id))
-                && item.Recurrence.Length == 0 && !WaitsOnATest(item.Progress))
-            .OrderBy(item => item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
+                && item.Recurrence.Length == 0 && !IsInFlight(item.Progress))
+            .OrderBy(item => IsEves(item.Owner) ? item.Priority : item.Position ?? item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
             .Take(Math.Max(0, count)).ToList();
     }
-
-    // Built and only waiting on someone's test is not the next thing eve builds, and a recurring job is a standing one, not a build.
-    public static bool WaitsOnATest(string progress)
-        => System.Text.RegularExpressions.Regex.IsMatch(progress, @"waiting on [^;,.]*\btest", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     // The words a run's Progress opens with while it is at work on an item, as the Hourly writes them; "Merged as #423" or "Waiting on your test"
     // is not at work, so In Flight reads the same words every run writes rather than a column of its own.
