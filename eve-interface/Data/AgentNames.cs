@@ -9,6 +9,8 @@ public static class AgentNames
 {
     // Kusto, .NET and the page read these alike, so they hold only what all three share.
     public const string NumberedPattern = "(Developer|Tester|Worker) [1-9][0-9]?";
+    // One who judges one thing and fixes nothing: a manager, or one called by what it does, as Devil's Advocate and Query Optimizer are.
+    public const string ManagerPattern = "(?:[A-Z][A-Za-z']* )+(?:Manager|Advocate|Optimizer|Expert)";
     public const string ForThemPattern = "For the (developers|workers):";
 
     public const string Developers = "Developers";

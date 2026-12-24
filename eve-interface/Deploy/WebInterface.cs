@@ -230,6 +230,7 @@ window.addEventListener("message", event => {
             .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal)
             .Replace("__STORAGELAYOUT__", StorageLayout.Json(), StringComparison.Ordinal)
             .Replace("__QUEUEAGENT__", maas.Data.QueueTable.AgentPattern, StringComparison.Ordinal)
+            .Replace("__MANAGERNAME__", maas.Data.AgentNames.ManagerPattern, StringComparison.Ordinal)
             .Replace("__FORTHEM__", maas.Data.AgentNames.ForThemPattern, StringComparison.Ordinal)
             .Replace("__CHANGEMAKER__", ChangeNote.MakerPattern, StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
@@ -1948,8 +1949,8 @@ function drawScheduledJobs(jobs, nightly, runs) {
 // eve's managers, each the recurring queue item the manager owns or, until it is hired, the item titled "eve: a <Name> Manager, who ..." or
 // "<Name> manager: what it is for", a small m there, since "<Name> Manager:" opens every ordinary item that manager made; and the daily scrum they meet in, all read from get_queue_items:
 // a row a manager with the one sentence it said there, expanding to what it does next, what it needs, its report and its earlier lines.
-const MANAGER_TITLES = [/^(?:eve: )?(?:[Aa]n?|[Tt]he) ((?:[A-Z][A-Za-z]* )+)[Mm]anager, (?:who )?(.+)$/, /^((?:[A-Z][A-Za-z]* )+)manager: (.+)$/];
-const MANAGER_NAME = /^(.+) Manager$/;
+const MANAGER_TITLES = [/^(?:eve: )?(?:[Aa]n?|[Tt]he) ((?:[A-Z][A-Za-z']* )+(?:[Mm]anager|Advocate|Optimizer|Expert)), (?:who )?(.+)$/, /^((?:[A-Z][A-Za-z]* )+manager): (.+)$/];
+const MANAGER_NAME = /^__MANAGERNAME__$/;
 const SCRUM_TITLE = /^daily scrum\b/i;
 let managersShown = [], managersScrum = null, managerOpen = "";
 
@@ -1960,7 +1961,7 @@ function managersOf(items) {
     const titled = MANAGER_TITLES.map(title => title.exec(item.title || "")).find(Boolean);
     const hired = !!item.recurrence && MANAGER_NAME.test(item.owner || "");
     if (!hired && !titled) return;
-    const name = hired ? item.owner : titled[1] + "Manager";
+    const name = hired ? item.owner : titled[1].replace(/ manager$/, " Manager");
     if (managers[name] && !hired) return;
     managers[name] = { itemId: item.itemId, name: name, purpose: sentence(titled ? titled[2] : (item.title || "").replace(/^[^:]*:\s*/, "")), latest: item.progress || item.waitingOn || "",
       savedAt: item.savedAt, report: item.comment || "", hired: hired };
@@ -1982,7 +1983,7 @@ function scrumOf(comment, today) {
   const text = (comment || "").split(/^(?=Daily scrum, )/im).find(part => /^Daily scrum, /i.test(part)) || "", date = /^Daily scrum, ([A-Z][a-z]+ \d{1,2}, \d{4})/i.exec(text), said = {};
   const of = name => said[name.toLowerCase()] = said[name.toLowerCase()] || {};
   text.split("\n").forEach(line => {
-    const says = /^\W*(eve|[A-Z][A-Za-z ]* Manager) says(, needs you)?: (.+)$/i.exec(line), answers = /^\W*([A-Z][A-Za-z ]* Manager)\W+Did: .*?\bNext: (.*?)\s*\bNeeds: (.*)$/i.exec(line);
+    const says = /^\W*(eve|__MANAGERNAME__) says(, needs you)?: (.+)$/i.exec(line), answers = /^\W*(__MANAGERNAME__)\W+Did: .*?\bNext: (.*?)\s*\bNeeds: (.*)$/i.exec(line);
     if (says) Object.assign(of(says[1]), { sentence: says[3].trim(), needsYou: !!says[2] });
     if (answers) Object.assign(of(answers[1]), { next: answers[2], needs: answers[3] });
   });
@@ -2001,7 +2002,7 @@ function managerSays(manager, scrum, today) {
 function managerRow(manager, scrum, today) {
   const expanded = manager.itemId === managerOpen, says = managerSays(manager, scrum, today);
   return `<div class="manager-row" data-manager="${escapeText(manager.itemId)}" title="Press to ${expanded ? "collapse" : "read its report"}">`
-    + (manager.name === EVE_ROW ? `<div class="manager-icon eve"><img src="${EVE_MARK}" alt=""></div>` : `<div class="manager-icon">${subjectIcon(manager.name.replace(MANAGER_NAME, "$1"))}</div>`)
+    + (manager.name === EVE_ROW ? `<div class="manager-icon eve"><img src="${EVE_MARK}" alt=""></div>` : `<div class="manager-icon">${subjectIcon(manager.name.replace(/ Manager$/, ""))}</div>`)
     + `<div class="manager-name${manager.name === EVE_ROW ? " eve" : ""}">${escapeText(manager.name)}</div><div class="manager-bubble${says.silent ? " silent" : ""}">${escapeText(says.text)}${says.needsYou ? `<span class="manager-needs">Needs You</span>` : ""}</div></div>`
     + (expanded ? `<div class="panel manager-report" id="managerReport"></div>` : "");
 }
@@ -4295,7 +4296,7 @@ const queueWho = whoName;
 const QUEUE_ME = "me", QUEUE_EVE = "eve", QUEUE_EVERYONE = "everyone", QUEUE_STATES = ["active", "todo", "pending", "blockers", "done"];
 let queueState = "active", queueWhose = QUEUE_ME;
 // An owner as an address holds it: me, eve, or a developer's, tester's or manager's name in lowercase with hyphens, developer-1.
-const queueOwnerKey = owner => owner === "Eve" ? QUEUE_EVE : QUEUE_AGENT.test(owner || "") ? owner.toLowerCase().replaceAll(" ", "-") : QUEUE_ME;
+const queueOwnerKey = owner => owner === "Eve" ? QUEUE_EVE : QUEUE_AGENT.test(owner || "") ? owner.toLowerCase().replaceAll("'", "").replaceAll(" ", "-") : QUEUE_ME;
 const QUEUE_AGENT = /__QUEUEAGENT__/;
 const queueIsWhose = item => queueWhose === QUEUE_EVERYONE || queueOwnerKey(item.owner) === queueWhose;
 // Every manager, developer and tester holding an open item, managers first, kept in this browser so the side bar names them before the queue is read.
