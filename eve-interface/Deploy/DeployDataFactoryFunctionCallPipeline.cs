@@ -35,8 +35,13 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
     // True for a job the nightly pipeline runs, which has no trigger of its own and retires the one it had.
     protected virtual bool RunByNightly => false;
 
+    // True for a job the five-minute clock starts, which has no trigger of its own and retires the one it had.
+    protected virtual bool RunByClock => false;
+
+    private bool RetiresItsTrigger => RunByNightly || RunByClock;
+
     // What starts a job that has no trigger of its own, as the row says it; null for a job on its own schedule.
-    protected virtual string? StartedBy => RunByNightly ? "the nightly pipeline runs it" : null;
+    protected virtual string? StartedBy => RunByNightly ? "the nightly pipeline runs it" : RunByClock ? "the five-minute clock starts it" : null;
 
     // True while the job is paused: its pipeline is still written, but no run proves it, since a run is the work the pause stops.
     protected virtual bool Paused => false;
@@ -50,7 +55,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
 
     public DeployTarget Target => DeployTarget.Permanent;
 
-    public string? PriorStateRead => RunByNightly
+    public string? PriorStateRead => RetiresItsTrigger
         ? "the pipeline as the factory holds it, whether its retired trigger is still there, and whether a past run of it succeeded"
         : StartedBy is not null
         ? "the pipeline as the factory holds it, and whether a past run of it succeeded"
@@ -91,11 +96,11 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                 return DeployStepPresence.Missing(PipelineNameOf(context))
                     .Showing($"GET {context.DataFactoryName}/pipelines/{PipelineNameOf(context)} -> 404");
 
-            if (StartedBy is not null && !RunByNightly)
+            if (StartedBy is not null && !RetiresItsTrigger)
                 return DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, null, context);
 
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerNameOf(context), cancellationToken);
-            return RunByNightly
+            return RetiresItsTrigger
                 ? DeployDataFactoryPipelines.WithoutRetiredTrigger(
                     DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, null, context), TriggerNameOf(context), trigger)
                 : DataFactoryTriggerRules.WithTriggerState(
@@ -129,7 +134,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
             bool definitionChanged = !DataFactoryPipelinePublication.Covers(existing, content);
 
             DataFactoryTrigger? trigger = null;
-            if (RunByNightly)
+            if (RetiresItsTrigger)
                 await DeployDataFactoryPipelines.WriteNightlyJobAsync(
                     http, factoryId, pipelineName, triggerName, content, $"{context.DataFactoryName}-pipeline-{Job}", context, log, cancellationToken);
             else if (StartedBy is not null)

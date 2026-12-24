@@ -39,11 +39,11 @@ jobs:
           REPOSITORY: ${{ github.repository }}
         run: |
           echo '[]' > "$RUNNER_TEMP/open.json"
-          gh api "repos/$REPOSITORY/pulls?state=open&per_page=100" --jq '.[] | {number, title, sha: .head.sha}' | jq -c . | while read -r pull; do
+          gh api "repos/$REPOSITORY/pulls?state=open&per_page=100" --jq '.[] | {number, title, sha: .head.sha, state: (if .draft then ", draft" elif .auto_merge then ", in line" else "" end)}' | jq -c . | while read -r pull; do
             sha=$(jq -r .sha <<< "$pull")
             check=$(gh api "repos/$REPOSITORY/actions/workflows/build-and-test.yml/runs?head_sha=$sha&per_page=1" \
               --jq '.workflow_runs[0] | if . == null then "not run" elif .status != "completed" then "running" else ({"success": "passed", "failure": "failed"}[.conclusion] // .conclusion) end')
-            jq --argjson pull "$pull" --arg check "build and test $check" '. + [{number: $pull.number, title: $pull.title, check: $check}]' "$RUNNER_TEMP/open.json" > "$RUNNER_TEMP/next.json"
+            jq --argjson pull "$pull" --arg check "build and test $check" '. + [{number: $pull.number, title: $pull.title, check: ($check + $pull.state)}]' "$RUNNER_TEMP/open.json" > "$RUNNER_TEMP/next.json"
             mv "$RUNNER_TEMP/next.json" "$RUNNER_TEMP/open.json"
           done
           cat "$RUNNER_TEMP/open.json"
