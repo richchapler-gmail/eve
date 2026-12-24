@@ -22,6 +22,15 @@ public static class DataSize
     // Whole UTC days, as Cost's are, so the two read side by side.
     public const string WritesByDayCommand = ".show data operations | where Database == current_database() and Timestamp >= startofday(ago(13d)) | summarize Writes = count(), Rows = sum(RowCount), Bytes = sum(ExtentSize) by Day = startofday(Timestamp) | order by Day asc";
 
+    // A table an import makes, and a view, have no docstring in the schema script, so their words are here.
+    private static readonly IReadOnlyDictionary<string, string> MadeElsewhere = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [EveTables.Questions] = "Every benchmark's questions with their expected answers, loaded by Import.",
+        [EveTables.Conversations] = "The conversations each benchmark's questions are asked about, loaded by Import.",
+        [EveTables.QuestionSetVersions] = "Each version of a question set after the first, a row each.",
+        [EveTables.NodeFirstAndLastSeen] = "Each noun and place once, with when it was first and last said."
+    };
+
     public static JsonObject Answer(IReadOnlyList<KustoRow> tables, IReadOnlyList<KustoRow> views, IReadOnlyList<KustoRow> lastDay, IReadOnlyList<KustoRow> byDay, string? viewsRefusal = null,
         IReadOnlyDictionary<string, string>? filledBy = null, string? filledByRefusal = null)
     {
@@ -42,9 +51,9 @@ public static class DataSize
             {
                 ["table"] = name,
                 ["kind"] = kind,
-                ["description"] = row.Text("DocString") ?? string.Empty,
+                ["description"] = row.Text("DocString") is { Length: > 0 } words ? words : MadeElsewhere.GetValueOrDefault(name) ?? string.Empty,
                 ["filledBy"] = filledBy?.GetValueOrDefault(name) ?? string.Empty,
-                ["lastWrite"] = row.Time("MaxExtentsCreationTime")?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+                ["lastWrite"] = (row.Time("MaxExtentsCreationTime") is { Year: > 1 } wroteAt ? wroteAt : (DateTimeOffset?)null)?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
                 ["rows"] = Whole(row, "TotalRowCount"),
                 ["bytes"] = Whole(row, "TotalExtentSize"),
                 ["originalBytes"] = Whole(row, "TotalOriginalSize"),
