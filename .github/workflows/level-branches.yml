@@ -28,7 +28,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  # A push by this workflow's own token starts no workflow, so it starts the branch's build and test itself.
+  # A push by this workflow's own token starts no workflow, so it starts the branch's build and test and its test deploy itself.
   actions: write
 
 # A newer main levels against itself, so an older run still leveling is left to finish rather than cancelled halfway through a push. A run for one pull
@@ -110,5 +110,7 @@ jobs:
             title=$(gh api "repos/$REPOSITORY/pulls/$number" --jq .title | sed -E "s/\(build 1\.[0-9.]+\)/(build $build)/")
             gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f title="$title" --silent
             gh api -X POST "repos/$REPOSITORY/actions/workflows/build-and-test.yml/dispatches" -f ref="$branch"
-            echo "#$number $branch: leveled with main, build $build, build and test started"
+            # After the build and test, which the test deploy waits on and finds by its commit.
+            gh api -X POST "repos/$REPOSITORY/actions/workflows/deploy-eve.yml/dispatches" -f ref="$branch"
+            echo "#$number $branch: leveled with main, build $build, build and test and test deploy started"
           done < pulls.txt
