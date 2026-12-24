@@ -1041,8 +1041,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Owner == 'Eve' or Owner matches regex", QueueTable.LatestQuery("Eve", null, null).Replace('"', '\''), StringComparison.Ordinal);
         Assert.All(new[] { "Developer 1", "Worker 1" }, named => Assert.Contains("Owner in ('Developer 1', 'Worker 1')", QueueTable.LatestQuery(named, null, null).Replace('"', '\''), StringComparison.Ordinal));
         Assert.Contains("Owner in ('Tester 1')", QueueTable.LatestQuery("Tester 1", null, null).Replace('"', '\''), StringComparison.Ordinal);
-        Assert.All(new[] { "Eve", "Developer 1", "Worker 12", "Tester 3", "Cost Manager", "DevOps Manager" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
-        Assert.All(new[] { "Owner", "Developer 0", "Manager", "person-1", "Developer 1 Manager" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Eve", "Developer 1", "Worker 12", "Tester 3", "Cost Manager", "DevOps Manager", "Devil's Advocate", "Query Optimizer" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Owner", "Developer 0", "Manager", "person-1", "Developer 1 Manager", "Advocate", "devil's advocate" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
     }
 
     // A name saved while a developer was called a worker reads as it is now, wherever a title or an owner holds it; the word alone is nobody's name.
@@ -2427,6 +2427,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
               { owner: "Eve", status: "Open", title: "eve: a Security Manager, who is written down twice" },
               { owner: "Eve", status: "Open", title: "eve: the Veracity Manager, who knows a fact from a joke" },
               { owner: "Eve", status: "Waiting", title: "Hardware manager: keeps Hearth healthy" },
+              { owner: "Devil's Advocate", recurrence: "daily at 7:00 PM", status: "Open", title: "Governance: finds what I got wrong today" },
+              { owner: "Eve", status: "Open", title: "eve: a Query Optimizer, who reads every query" },
               { owner: "Eve", status: "Open", title: "Error Manager: My logs show what worked, not only what failed" },
               { owner: "Error Manager", status: "Open", title: "Error Manager: an item it took on itself" },
               { owner: "Eve", status: "Open", title: "eve: the Developer Manager wakes up when a developer adds something, instead of every half hour" },
@@ -2435,7 +2437,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             ]
             """;
 
-        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Error Manager, at work: Won't let go until she knows why","Hardware Manager, not hired: Keeps Hearth healthy","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
+        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Devil's Advocate, at work: Finds what I got wrong today","Error Manager, at work: Won't let go until she knows why","Hardware Manager, not hired: Keeps Hearth healthy","Query Optimizer, not hired: Reads every query","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
             await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
     }
 
@@ -2478,12 +2480,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Theory]
     [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "I found $20 a month to save.|needs", "the sentence said today, which waits on the person")]
     [InlineData("eve", "2026-12-24T12:00:00Z", "December 24, 2026", "Hearth comes first.|", "eve's own, last")]
+    [InlineData("Devil's Advocate", "2026-12-24T12:00:00Z", "December 24, 2026", "She asked twice.|needs", "one whose name is not a manager's")]
     [InlineData("Error Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "Its own line|", "at the scrum with no sentence, so the line it wrote today")]
     [InlineData("Error Manager", "2026-12-23T12:00:00Z", "December 24, 2026", "Nothing said yet today|", "a line it wrote yesterday")]
     [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 25, 2026", "Nothing said yet today|", "a sentence and a line, both yesterday's")]
     public async Task AManagersBubbleIsWhatItSaidToday(string name, string savedAt, string today, string expected, string equivalenceClass)
     {
-        const string scrum = "Daily scrum, December 24, 2026, 6:06 AM Central.\\nCost Manager says, needs you: I found $20 a month to save.\\nError Manager. Did: named it. Next: wait. Needs: nothing.\\neve says: Hearth comes first.\\n\\nDaily scrum, December 23, 2026.\\nError Manager says: an old sentence";
+        const string scrum = "Daily scrum, December 24, 2026, 6:06 AM Central.\\nCost Manager says, needs you: I found $20 a month to save.\\nDevil's Advocate says, needs you: She asked twice.\\nError Manager. Did: named it. Next: wait. Needs: nothing.\\neve says: Hearth comes first.\\n\\nDaily scrum, December 23, 2026.\\nError Manager says: an old sentence";
         string said = await RunWebInterfaceAsync($"[managerSays({{ name: \"{name}\", latest: \"Its own line\", savedAt: \"{savedAt}\" }}, scrumOf(\"{scrum}\", \"{today}\"), \"{today}\")].map(says => says.text + \"|\" + (says.needsYou ? \"needs\" : \"\"))[0]");
 
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
