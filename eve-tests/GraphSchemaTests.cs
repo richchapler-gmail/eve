@@ -2062,6 +2062,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(StorageLayout.Rules, rule => Assert.False(string.IsNullOrWhiteSpace(rule.AppliesTo)));
     }
 
+    // The examples are what a person copies, so each follows the rule beside it: a date is last or not there, and never first.
+    // decision-a-file-name-starts-with-the-word-a-person-would-look-for-and-ends-with-its-date
+    [Fact]
+    public void EveryExampleNameStartsWithAWordAndEndsWithItsDate()
+    {
+        var names = StorageLayout.Rules.Select(rule => rule.Example).Where(example => example.Contains('.', StringComparison.Ordinal))
+            .Select(example => Path.GetFileNameWithoutExtension(example).Split(' ')).ToList();
+
+        Assert.All(names, words => Assert.True(char.IsLetter(words[0][0])));
+        Assert.All(names, words => Assert.DoesNotContain(words[..^1], word => word.Length >= 4 && word.All(char.IsDigit)));
+        Assert.Contains(names, words => words[^1].All(char.IsDigit));
+    }
+
     // Activity sits under Manage and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
