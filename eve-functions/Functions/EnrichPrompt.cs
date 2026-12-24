@@ -421,12 +421,12 @@ public static class EnrichPrompt
             packed = maas.Data.RecallList.PackSum(said.Select((words, index) => names[index]
                     ? Scored(maas.Data.RecallList.For(chunkCandidates, index, words), nouns.Where(words.Contains))
                     : (IReadOnlyList<maas.Data.RecallEntry>)Array.Empty<maas.Data.RecallEntry>()).ToList(),
-                chunkCandidates, read.Threshold, read.Cap);
+                chunkCandidates, read.Threshold, read.Cap, read.PromptChunks);
         }
         else
         {
             entries.AddRange(Scored(chunkCandidates, nouns));
-            packed = maas.Data.RecallList.Pack(entries, chunkCandidates, read.Threshold, read.Cap);
+            packed = maas.Data.RecallList.Pack(entries, chunkCandidates, read.Threshold, maas.Data.RecallList.Places(read.PromptChunks, read.Cap));
         }
 
         JsonObject TurnOf(string turnId, string reason)
@@ -1094,7 +1094,7 @@ public static class EnrichPrompt
             var similarCandidates = read.SimilarCandidates;
             var similar = similarCandidates.Take(MaxSimilarTurns).Select(turn => (JsonObject)turn.DeepClone()).ToList();
             double threshold = read.Threshold;
-            int cap = read.Cap;
+            int cap = maas.Data.RecallList.Places(read.PromptChunks, read.Cap);
             double eveWeight = read.EveWeight;
             string lookupQuery = packQuery;
             // The prompt's metadata, Analyze's when-lines, is not packed: the turns carry their own times. decision-enrich-prompt-is-the-one-enrichment
