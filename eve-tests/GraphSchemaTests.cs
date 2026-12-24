@@ -297,6 +297,29 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
     }
 
+    // Two runs that both read an item as free cannot both claim it: the second is told which work has it, and every other change still goes through.
+    [Theory]
+    [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231735", false, "a claim over another branch's, seconds later")]
+    [InlineData("Testing #9, build 1.2", 60, "Open", "Building on branch 202612231735", false, "a claim over an open pull request being tested")]
+    [InlineData("Building on branch 202612231734", 121, "Open", "Building on branch 202612231735", true, "a claim over one left for more than two hours")]
+    [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231734, tests next", true, "the same branch saying more")]
+    [InlineData("Building on branch 202612231734", 1, "Open", "Building #9, build 1.2", true, "the pull request opened")]
+    [InlineData("Building on branch 202612231734", 1, "Open", "", true, "the claim given back")]
+    [InlineData("Merged as #9; left: the page", 1, "Open", "Building on branch 202612231735", true, "a follow-up to merged work")]
+    [InlineData("Building on branch 202612231734", 1, "Done", "Building on branch 202612231735", true, "a finished item taken up again")]
+    [InlineData("", 1, "Open", "Building on branch 202612231735", true, "an item nobody has")]
+    public void AnItemIsClaimedByOneRunAtATime(string standing, int minutesAgo, string status, string progress, bool saved, string equivalenceClass)
+    {
+        var now = DateTimeOffset.UnixEpoch.AddDays(1);
+        var latest = new QueueItem("q-1", now.AddMinutes(-minutesAgo), "eve", "Eve", "web-interface", "Kept", "", 1, status, "", "") { Progress = standing };
+
+        var (item, refusal) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["progress"] = progress }, latest, "eve", now, () => "q-new");
+
+        Assert.True((item is not null) == saved, equivalenceClass + ": " + refusal);
+        if (!saved)
+            Assert.Contains(standing, refusal, StringComparison.Ordinal);
+    }
+
     // The owner's drag sets Position and never Priority, eve's build order, and an item never dragged is written with no Position, so the
     // Queue page falls back to Priority for it.
     [Fact]
