@@ -42,6 +42,28 @@ public static class WebInterface
         => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { heading = release.Heading, when = release.When, changes = release.Changes }))
             .Replace("@", "\\u0040", StringComparison.Ordinal);
 
+    // A file the page runs from another company's site, with the hash of the copy checked, so a browser refuses any other bytes.
+    // decision-borrowed-code-is-refused-unless-it-is-the-copy-checked
+    public sealed record BorrowedFile(string Url, string Integrity)
+    {
+        public string Tag() => Url.EndsWith(".css", StringComparison.Ordinal)
+            ? $"<link rel=\"stylesheet\" href=\"{Url}\" integrity=\"{Integrity}\" crossorigin=\"anonymous\">"
+            : $"<script src=\"{Url}\" integrity=\"{Integrity}\" crossorigin=\"anonymous\"></script>";
+    }
+
+    // Each hash is of the file in the npm package of that version, which is what the site serves; a new version takes a new hash.
+    private static readonly BorrowedFile GridstackStyle = new("https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css", "sha384-XCzaytXkt/Mt4Vx1txhYI7wJGYtKckKTERRsWTwoAjEbMHnPP/hGxaIbv24wfHYD");
+    private static readonly BorrowedFile Chart = new("https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js", "sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE");
+    private static readonly BorrowedFile Gridstack = new("https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack-all.js", "sha384-b5ZTKQ+d8wehuAdvX54hErNU1RoQ2eQ2MALVaAZBlbmOQqR4B0gplrn+oyMlFCiv");
+    private static readonly BorrowedFile Grid = new("https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js", "sha384-TjFdlgSLlNVisE8KLNnNeIkU4s6NcX9nGanDc9DiK6RiB7nnbl539ueTtVDtr8QZ");
+    private static readonly BorrowedFile Three = new("https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js", "sha384-Lwojr+0fOVR25P8bdL6E0T2dv0q0ZT4Yy2Ia1dGOz6b5jLSzWZkdqlw0cKTQYKzT");
+    private static readonly BorrowedFile ForceGraph = new("https://cdn.jsdelivr.net/npm/3d-force-graph@1.73.4/dist/3d-force-graph.min.js", "sha384-GNPicn8pBA2/PGSyPTpxIlPurgLUYcNYJ2zskIq782dE9+gp5E32WSyuxZqA7J+u");
+
+    public static IReadOnlyList<BorrowedFile> BorrowedFiles { get; } = [GridstackStyle, Chart, Gridstack, Grid, Three, ForceGraph];
+
+    // The hash a browser compares with a file's own.
+    public static string IntegrityOf(byte[] content) => "sha384-" + Convert.ToBase64String(System.Security.Cryptography.SHA384.HashData(content));
+
     // The desktop's Graph page itself, its renderer unchanged, as the web Graph tab's frame: the WebView's message channel stood in for by the
     // frame's, its two libraries from the CDN since a policy cannot carry them, and the whole written as a JSON string the page hands the frame.
     public static string GraphPage()
@@ -54,19 +76,51 @@ public static class WebInterface
             return reader.ReadToEnd();
         }
         const string channel = "<script>window.chrome = window.chrome || {}; window.chrome.webview = { addEventListener: function (type, handler) { "
-            + "window.addEventListener(\"message\", function (event) { if (event.source === window.parent) handler({ data: event.data }); }); }, "
-            + "postMessage: function (message) { window.parent.postMessage({ graph: message }, \"*\"); } };</script>";
+            + "window.addEventListener(\"message\", function (event) { if (event.source === window.parent && !event.data.magnification) handler({ data: event.data }); }); }, "
+            + "postMessage: function (message) { window.parent.postMessage({ graph: message }, \"*\"); } }; "
+            // Sealed off from the page around it, so the Zoom slider's setting comes as a message too.
+            + "window.addEventListener(\"message\", function (event) { if (event.source === window.parent && event.data.magnification) "
+            + "document.documentElement.style.setProperty(\"--magnification\", event.data.magnification); });</script>";
         string page = System.Text.RegularExpressions.Regex.Replace(Resource("index.html"), "<meta http-equiv=\"Content-Security-Policy\"[^>]*>", string.Empty);
         return page
             .Replace("<script src=\"render-errors.js\"></script>", channel + "<script>" + Resource("render-errors.js") + "</script>", StringComparison.Ordinal)
-            .Replace("<script src=\"vendor/three.min.js\"></script>", "<script src=\"https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js\"></script>", StringComparison.Ordinal)
-            .Replace("<script src=\"vendor/3d-force-graph.min.js\"></script>", "<script src=\"https://cdn.jsdelivr.net/npm/3d-force-graph@1.73.4/dist/3d-force-graph.min.js\"></script>", StringComparison.Ordinal)
+            .Replace("<script src=\"vendor/three.min.js\"></script>", Three.Tag(), StringComparison.Ordinal)
+            .Replace("<script src=\"vendor/3d-force-graph.min.js\"></script>", ForceGraph.Tag(), StringComparison.Ordinal)
             .Replace("<script src=\"graph.js\"></script>", "<script>" + Resource("graph.js") + "</script>", StringComparison.Ordinal);
     }
 
+    // The Diagrams page's frame: the diagrams.net viewer has no version to hold it to, so it runs sealed off from the page and its sign-in,
+    // given each drawing and its colours by message. decision-borrowed-code-is-refused-unless-it-is-the-copy-checked
+    public const string DiagramPage = """
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><style>
+  html, body { margin: 0; }
+  .mxgraph { width: 100%; max-width: 100%; }
+  /* In Dark the drawing's light boxes and black ink are turned dark and light, keeping each role's hue, since the file is drawn for a white page. */
+  .dark .mxgraph svg { filter: invert(1) hue-rotate(180deg); }
+</style></head><body><div id="drawing"></div>
+<script>
+window.addEventListener("message", event => {
+  if (event.source !== window.parent) return;
+  if (event.data.background) { document.documentElement.style.background = event.data.background; document.documentElement.classList.toggle("dark", event.data.dark); }
+  if (!event.data.drawing) return;
+  const holder = document.createElement("div");
+  holder.className = "mxgraph";
+  holder.setAttribute("data-mxgraph", JSON.stringify({ xml: event.data.drawing, toolbar: "zoom layers", nav: true, resize: false, "auto-fit": true, lightbox: false, "toolbar-nohide": true }));
+  document.getElementById("drawing").replaceChildren(holder);
+  window.GraphViewer.processElements();
+});
+</script>
+<script src="https://viewer.diagrams.net/js/viewer-static.min.js"></script>
+<script>window.parent.postMessage({ diagramViewer: window.GraphViewer ? "ready" : "missing" }, "*");</script>
+</body></html>
+""";
+
+    public static string GraphPageJson() => FramePageJson(GraphPage());
+
     // Written into the page's script, so a closing tag inside it is broken up and every @ is its escape, as What's New's are.
-    public static string GraphPageJson()
-        => System.Text.Json.JsonSerializer.Serialize(GraphPage()).Replace("</", "<\\/", StringComparison.Ordinal).Replace("@", "\\u0040", StringComparison.Ordinal);
+    public static string FramePageJson(string page)
+        => System.Text.Json.JsonSerializer.Serialize(page).Replace("</", "<\\/", StringComparison.Ordinal).Replace("@", "\\u0040", StringComparison.Ordinal);
 
     // The repository whose diagram the Diagrams page draws, as GitHub's deploy names it; empty when deployed from elsewhere, and the page says so.
     // decision-the-diagram-is-read-from-github-not-packaged
@@ -87,6 +141,8 @@ public static class WebInterface
             .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
+            .Replace("__DIAGRAMPAGE__", FramePageJson(DiagramPage), StringComparison.Ordinal)
+            .Replace("__BORROWED__", string.Join("\n", new[] { GridstackStyle, Chart, Gridstack, Grid }.Select(file => file.Tag())), StringComparison.Ordinal)
             .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal)
             .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal)
             .Replace("__FONTSIZES__", FontScale.CssSizes(), StringComparison.Ordinal)
@@ -684,17 +740,11 @@ public static class WebInterface
   /* What is pressed takes Selected and white ink, a queue item and its subject's heading as a question set is. */
   .qs-row.set.chosen, .subject-head.chosen, .pill-full.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; color: #fff; }
   /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold; it sits on Surface, not a white sheet. */
-  #diagramView { min-width: 0; min-height: 0; overflow: auto; background: var(--surface); }
-  #diagramView .mxgraph { width: 100%; max-width: 100%; }
-  /* In Dark the drawing's light boxes and black ink are turned dark and light, keeping each role's hue, since the file is drawn for a white page. */
-  :root:not([data-colours="light"]) #diagramView .mxgraph svg { filter: invert(1) hue-rotate(180deg); }
+  #diagramView { min-width: 0; min-height: 0; width: 100%; border: none; background: var(--surface); }
   /* Every box, panel, widget, card, button and field is outlined by the one --outline, as every pill is, so they read alike on every page. */
   .panel, .card, .toolbar, .release, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: var(--outline); }
 </style>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack.min.css">
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.3/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/gridstack@14.1.1/dist/gridstack-all.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/ag-grid-community@37.0.0/dist/ag-grid-community.min.js"></script>
+__BORROWED__
 </head>
 <body>
 <header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
@@ -837,7 +887,7 @@ public static class WebInterface
         <div class="table-footer"><span class="status" id="turnStatus"></span><label class="switch"><input type="checkbox" id="turnAuto" checked>Auto Refresh</label><button id="turnNewer" class="std small">‹ Newer</button><button id="turnOlder" class="std small">Older ›</button></div>
       </div>
       <div class="page-part fill graph-page" id="opGraph" hidden>
-        <div class="graph-stage"><iframe id="graphFrame" title="Graph"></iframe><div class="graph-status" id="graphStatus">Not read yet.</div>
+        <div class="graph-stage"><iframe id="graphFrame" title="Graph" sandbox="allow-scripts"></iframe><div class="graph-status" id="graphStatus">Not read yet.</div>
           <div class="graph-overlay" id="graphOverlay"><div><div class="title" id="graphOverlayTitle">Not read yet</div><div id="graphOverlayDetail">Select Go to read the graph.</div></div></div></div>
         <div class="graph-side" id="graphSide"><button class="graph-collapse" id="graphCollapse" title="Collapse the search">›</button><div class="graph-side-name" id="graphSideName">Search</div>
           <div class="graph-side-content" id="graphSideContent">
@@ -923,7 +973,7 @@ public static class WebInterface
     <section id="page-diagram" class="page" hidden>
       <div class="toolbar"><span class="status" id="diagramStatus"></span><button class="std small at-right" id="diagramReload" title="Read the diagram from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
       <div class="tabs" id="diagramTabs"></div>
-      <div class="fill scroll" id="diagramView"></div>
+      <iframe class="fill" id="diagramView" title="Diagram" sandbox="allow-scripts"></iframe>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-logs" class="page" hidden>
@@ -1138,10 +1188,10 @@ function applyMagnification(step) {
   magnifyGraphFrame();
   return kept;
 }
-// The Graph tab's frame is its own document, so the Zoom slider's setting is handed to it as well.
+// The Graph tab's frame is its own document, sealed off from this one, so the Zoom slider's setting is sent to it as a message.
 function magnifyGraphFrame() {
-  const frame = $("graphFrame"), inner = frame && frame.contentDocument;
-  if (inner && inner.documentElement) inner.documentElement.style.setProperty("--magnification", getComputedStyle(document.documentElement).getPropertyValue("--magnification").trim() || "1");
+  const frame = $("graphFrame");
+  if (frame && frame.srcdoc) frame.contentWindow.postMessage({ magnification: getComputedStyle(document.documentElement).getPropertyValue("--magnification").trim() || "1" }, "*");
 }
 // A font role's size in pixels as the page sets it now, for what draws on a canvas rather than through a style.
 function fontPixels(name) {
@@ -2107,7 +2157,25 @@ async function loadDecisions() {
 
 // eveDiagram.drawio as committed on main, read from GitHub and drawn by the diagrams.net viewer, every page of it, so the diagram is never packaged.
 const DIAGRAM_URL = "__DIAGRAM__";
+const DIAGRAM_PAGE = __DIAGRAMPAGE__;
 let diagramViewer = null;
+// The viewer's frame, loaded once and told each drawing; one that did not load is loaded again the next time the page is opened.
+function openDiagramViewer() {
+  if (!diagramViewer) diagramViewer = new Promise((resolve, reject) => {
+    const answered = event => {
+      if (event.source !== $("diagramView").contentWindow || !event.data || !event.data.diagramViewer) return;
+      window.removeEventListener("message", answered);
+      if (event.data.diagramViewer === "ready") resolve();
+      else { diagramViewer = null; reject(new Error("the diagrams.net viewer did not load")); }
+    };
+    window.addEventListener("message", answered);
+    $("diagramView").srcdoc = DIAGRAM_PAGE;
+  });
+  return diagramViewer;
+}
+function colourDiagram() {
+  if (diagramViewer) $("diagramView").contentWindow.postMessage({ background: roleColour("surface"), dark: document.documentElement.dataset.colours !== "light" }, "*");
+}
 async function loadDiagram() {
   if (!DIAGRAM_URL) { $("diagramStatus").textContent = "No repository named at deploy, so there is no diagram to read"; return; }
   $("diagramStatus").textContent = "Reading eveDiagram.drawio from GitHub";
@@ -2115,24 +2183,13 @@ async function loadDiagram() {
     const response = await fetch(DIAGRAM_URL, { cache: "no-store" });
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
     const xml = await response.text();
-    if (!window.GraphViewer) await new Promise((resolve, reject) => {
-      const script = document.createElement("script");
-      script.src = "https://viewer.diagrams.net/js/viewer-static.min.js";
-      script.onload = resolve; script.onerror = () => reject(new Error("the diagrams.net viewer did not load"));
-      document.head.appendChild(script);
-    });
+    await openDiagramViewer();
+    colourDiagram();
     // One tab a diagram, each drawn alone and fitted to the box's width.
     const pages = [...new DOMParser().parseFromString(xml, "text/xml").getElementsByTagName("diagram")];
     const show = index => {
       showTab("diagramTabs", String(index), {});
-      const view = $("diagramView");
-      view.innerHTML = "";
-      const holder = document.createElement("div");
-      holder.className = "mxgraph";
-      const one = `<mxfile>${new XMLSerializer().serializeToString(pages[index])}</mxfile>`;
-      holder.setAttribute("data-mxgraph", JSON.stringify({ xml: one, toolbar: "zoom layers", nav: true, resize: false, "auto-fit": true, lightbox: false, "toolbar-nohide": true }));
-      view.appendChild(holder);
-      window.GraphViewer.processElements();
+      $("diagramView").contentWindow.postMessage({ drawing: `<mxfile>${new XMLSerializer().serializeToString(pages[index])}</mxfile>` }, "*");
     };
     $("diagramTabs").innerHTML = pages.map((page, index) => `<button data-tab="${index}">${escapeText(page.getAttribute("name") || "Page " + (index + 1))}</button>`).join("");
     wireTabs("diagramTabs", tab => show(Number(tab)));
@@ -3912,6 +3969,7 @@ function applyColours(choice) {
   const kept = choice === "light" ? "light" : "dark";
   document.documentElement.dataset.colours = kept;
   document.querySelectorAll("#colourSteps button").forEach(button => button.classList.toggle("down", button.dataset.colours === kept));
+  colourDiagram();
   return kept;
 }
 
