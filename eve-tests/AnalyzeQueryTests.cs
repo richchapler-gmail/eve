@@ -10,9 +10,7 @@ namespace maas.Tests;
 // The row queries' own answers are checked by AnalyzeLiveTests against the live database.
 public sealed class AnalyzeQueryTests
 {
-    // The version a reading ran with, as the table would have given it. Written here rather than read
-    // from the schema because what is under test is that the query and the merge use whatever version
-    // they were handed, not that the seeded one says any particular thing.
+    // The version a reading ran with, written here rather than read from the schema: the query and the merge must use whatever version they are handed.
     private static AnalyzeHeuristic SubstanceVersion(double threshold = 0, params string[] words)
     {
         string[] declared = words.Length == 0 ? ["hi", "to", "the", "and", "day"] : words;
@@ -118,9 +116,8 @@ public sealed class AnalyzeQueryTests
     public void ReadRankNeverReadsBelowOne(string? cell, int expected)
         => Assert.Equal(expected, AnalyzeQuery.ReadRank(cell));
 
-    // The rows a search is shaped by are every row the map gives a live role, filters included, and
-    // nothing else: a subject is a reading, not anything the query is built from. They arrive grouped
-    // by purpose, so the reader of the query meets the filters before the clauses they allowed.
+    // A search is shaped by every row the map gives a live role, filters included, and nothing else, grouped by purpose so the reader of the query
+    // meets the filters before the clauses they allowed.
     [Fact]
     public void SearchFindingsAreTheRowsWithQueryOrPackPurpose()
     {
@@ -302,9 +299,8 @@ public sealed class AnalyzeQueryTests
         Assert.Contains("Score = round(100.0 * avg(todouble(WordScore)))", query, StringComparison.Ordinal);
     }
 
-    // The row returns spoken, Words, Phrases, Score and Threshold rather than the five columns every
-    // assembled row projects, so it brings its own reader; the finding is the score as a percent and
-    // the words are the working.
+    // The row returns spoken, Words, Phrases, Score and Threshold rather than the five columns every assembled row projects, so it brings its own
+    // reader; the finding is the score as a percent and the words are the working.
     [Fact]
     public void The_substance_rows_finding_is_the_score_and_its_matched_list_is_the_words()
     {
@@ -451,9 +447,7 @@ public sealed class AnalyzeQueryTests
         Assert.Equal("broke (after 2 tries)", twice.Why);
     }
 
-    // PHRASES AND WORDS ARE ONE LIST, SPLIT BY ONE RULE. A person types entries into one table on the
-    // Configure tab; what makes an entry a phrase is that it has a space in it, asked in one place so
-    // the box, the query and the save cannot disagree about what was typed.
+    // Phrases and words are one list: an entry is a phrase when it has a space in it, asked in one place so the box, the query and the save cannot disagree.
     [Theory]
     [InlineData("day", false)]            // a single word
     [InlineData("good day", true)]        // the shortest phrase there is

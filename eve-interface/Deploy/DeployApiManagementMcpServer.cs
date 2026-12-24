@@ -46,6 +46,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The prices every call is charged at, read and changed, an admin's alone as cost is.
     public static IReadOnlyList<string> PriceToolNames { get; } = [maas.Data.PriceAnswer.GetFunctionName, maas.Data.PriceAnswer.SetFunctionName];
 
+    // How much eve stores, table by table, an admin's alone as cost is.
+    public const string GetDataSizeToolName = maas.Data.DataSize.FunctionName;
+
     // The queue of eve's work and the owner's, read and changed, the queue manager's turn entered, and Logs' errors put on it, an admin's alone.
     public static IReadOnlyList<string> QueueToolNames { get; } = [maas.Data.QueueTable.GetFunctionName, maas.Data.QueueTable.SetFunctionName, maas.Data.QueueAsks.FunctionName, maas.Data.ErrorTriage.FunctionName];
 
@@ -89,7 +92,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, AddUserToolName, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName, GetHearthStatusToolName, .. PhotoToolNames];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, AddUserToolName, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName, GetHearthStatusToolName, .. PhotoToolNames, GetDataSizeToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -142,6 +145,17 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // What the gateway last took from the whole template, kept on the gateway so a run from anywhere can read it.
     // decision-the-gateway-is-republished-only-when-what-it-serves-changed
     public static string PublishedName(DeployContext context) => $"{context.PermanentPrefix}-mcp-published";
+
+    // The note while a write is under way; it equals no template's hash, so a write that fails or is cut off is never taken for the last good one.
+    public const string WritingNote = "writing";
+
+    // One write of the gateway between its two notes; whatever ends it early leaves the first, so the next deploy writes the whole gateway.
+    public static async Task WriteBetweenNotesAsync(Func<string, Task> writeNote, string published, Func<Task> write)
+    {
+        await writeNote(WritingNote);
+        await write();
+        await writeNote(published);
+    }
 
     // The template, every policy it is given and the Azure values it was given, the web interface's page not among them; equal means the tools
     // would not change. decision-the-gateway-is-republished-only-when-what-it-serves-changed
@@ -576,34 +590,36 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 return DeployStepResult.Ok(unchanged, new Dictionary<string, string> { ["Name"] = McpServerName(context), ["Endpoint"] = Endpoint(context), ["Published"] = published });
             }
 
-            await RetireToolsAsync(http, context, log, cancellationToken);
-
-            log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
-            // A write to the MCP server itself takes every tool away until the template writes each again, one after another, for about ten
-            // minutes, so a server that exists is left alone and only what changed under it is written.
-            bool serverExists;
-            using (var server = await http.GetAsync(ApisUri(context, McpServerName(context), McpApiVersion), cancellationToken))
-                serverExists = server.StatusCode == HttpStatusCode.OK;
-            log.Detail(serverExists ? $"{McpServerName(context)} exists, so it is not written again and its tools stay standing" : $"{McpServerName(context)} does not exist yet, so it is created");
-            var parameters = TemplateParameters(context, host, clientId, usersGroupId);
-            // The kept types go in before the modules are compared, so a schema that gains one is written.
-            var (template, kept) = KeepTypesInUse(ArmTemplateDeployment.ReadEmbedded(TemplateResource), await ReadTypesInUseAsync(http, context, log, cancellationToken));
-            if (kept.Count > 0)
-                log.Detail($"Kept for operations this build does not write: {string.Join(", ", kept)}");
-            // A server just created has no tools, so every module is written; otherwise only those not as last published.
-            var publishedModules = serverExists ? PublishedModules(await ReadNamedValueAsync(http, context, PublishedModulesName(context), cancellationToken), lastPublished) : null;
-            var plan = ArmTemplateDeployment.KeepChangedModules(template, parameters, publishedModules);
-            log.Detail(plan.Written.Count == plan.Total
-                ? $"all {plan.Total} modules are written"
-                : $"{plan.Written.Count} of {plan.Total} modules changed and are written, the rest are as last published");
-            if (plan.Written.Count > 0)
+            await WriteBetweenNotesAsync(note => WriteNamedValueAsync(http, context, PublishedName(context), note, cancellationToken), published, async () =>
             {
-                parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
-                var body = ArmTemplateDeployment.Body(plan.Template.ToJsonString(), parameters);
-                await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
-            }
-            await WriteNamedValueAsync(http, context, PublishedModulesName(context), PublishedModulesValue(published, plan.Digests), cancellationToken);
-            await WriteNamedValueAsync(http, context, PublishedName(context), published, cancellationToken);
+                await RetireToolsAsync(http, context, log, cancellationToken);
+
+                log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
+                // A write to the MCP server itself takes every tool away until the template writes each again, one after another, for about ten
+                // minutes, so a server that exists is left alone and only what changed under it is written.
+                bool serverExists;
+                using (var server = await http.GetAsync(ApisUri(context, McpServerName(context), McpApiVersion), cancellationToken))
+                    serverExists = server.StatusCode == HttpStatusCode.OK;
+                log.Detail(serverExists ? $"{McpServerName(context)} exists, so it is not written again and its tools stay standing" : $"{McpServerName(context)} does not exist yet, so it is created");
+                var parameters = TemplateParameters(context, host, clientId, usersGroupId);
+                // The kept types go in before the modules are compared, so a schema that gains one is written.
+                var (template, kept) = KeepTypesInUse(ArmTemplateDeployment.ReadEmbedded(TemplateResource), await ReadTypesInUseAsync(http, context, log, cancellationToken));
+                if (kept.Count > 0)
+                    log.Detail($"Kept for operations this build does not write: {string.Join(", ", kept)}");
+                // A server just created has no tools, so every module is written; otherwise only those not as last published.
+                var publishedModules = serverExists ? PublishedModules(await ReadNamedValueAsync(http, context, PublishedModulesName(context), cancellationToken), lastPublished) : null;
+                var plan = ArmTemplateDeployment.KeepChangedModules(template, parameters, publishedModules);
+                log.Detail(plan.Written.Count == plan.Total
+                    ? $"all {plan.Total} modules are written"
+                    : $"{plan.Written.Count} of {plan.Total} modules changed and are written, the rest are as last published");
+                if (plan.Written.Count > 0)
+                {
+                    parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
+                    var body = ArmTemplateDeployment.Body(plan.Template.ToJsonString(), parameters);
+                    await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+                }
+                await WriteNamedValueAsync(http, context, PublishedModulesName(context), PublishedModulesValue(published, plan.Digests), cancellationToken);
+            });
             await PublishPageAsync(http, context, log, cancellationToken);
 
             string summary = $"{Endpoint(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)}, signed in by {EveOAuth.Issuer(context)} through Entra for {EveOAuth.AccessTokenDays} days; Claude's connector needs no Client ID";
@@ -616,7 +632,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Device"] = $"{HearthDevice.RouteUrl(context)} admits only a token signed by {maas.Data.HearthWork.DeviceName}'s key, named in {HearthDevice.KeyNamedValueName(context)}",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Append(GetHearthStatusToolName).Concat(PhotoToolNames))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Append(GetHearthStatusToolName).Concat(PhotoToolNames).Append(GetDataSizeToolName))}"
             });
         }
         catch (OperationCanceledException)

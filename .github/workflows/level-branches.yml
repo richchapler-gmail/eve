@@ -1,35 +1,44 @@
-# Each push to main puts every other open branch in conflict on the manifest's one Version line, so this is the merger's leveling step done at once:
+# Each merge puts every other open branch in conflict on the manifest's one Version line; this brings them up to date one at a time, each once the change
+# before it is live, so what is tried is what goes live: decision-finished-changes-go-live-one-at-a-time and
 # decision-github-levels-a-branch-whose-only-conflict-is-the-version
 name: level branches
 
-# Only a pull request set to merge itself is leveled, since each push emails the owner and starts a build and test nobody waits on for one held for him;
-# a held one is leveled once, when it is about to merge: by arming its auto-merge, or by Run workflow with its number.
+# Only a pull request set to merge itself stands in the line, since each push emails the owner and starts a build and test nobody waits on for one held
+# for him. Run workflow with its number levels one at once whatever the line holds, which is how a fix for a failed deploy of main gets through.
 on:
   push:
     branches: [main]
   # Not pull_request_target, which GitHub blocks by default in a public repository: platform-pull-request-target-is-blocked-in-a-public-repository
   pull_request:
     types: [auto_merge_enabled]
-  # GitHub starts no pull_request run while the pull request is in conflict, the very case leveling is for, so armed ones are also swept each quarter hour:
-  # platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
+  # GitHub starts no pull_request run while the pull request is in conflict, the very case leveling is for, so the line is also looked at whenever a build
+  # and test or a deploy finishes: platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
+  workflow_run:
+    workflows: ['build and test', 'deploy eve']
+    types: [completed]
+  # For a quiet hour alone, since GitHub starts few of a schedule's runs: platform-github-starts-few-of-a-quarter-hour-schedules-runs
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
     inputs:
       pull:
-        description: The one pull request to level, by number, whether or not it is set to merge itself
+        description: The one pull request to level at once, by number, whether or not it is set to merge itself
         required: false
         default: ''
 
 permissions:
   contents: write
+  # A change with a failed check steps out of the line.
+  checks: read
+  statuses: read
   pull-requests: write
-  # A push by this workflow's own token starts no workflow, so it starts the branch's build and test itself.
+  # A push by this workflow's own token starts no workflow, so it starts the branch's build and test and its test deploy itself.
   actions: write
 
-# A newer main levels against itself, so an older run still leveling is left to finish rather than cancelled halfway through a push.
+# A newer main levels against itself, so an older run still leveling is left to finish rather than cancelled halfway through a push. A run for one pull
+# request has a group of its own, since GitHub keeps one waiting run a group and a look at the line would cancel it.
 concurrency:
-  group: level-branches
+  group: level-branches-${{ inputs.pull || 'line' }}
   cancel-in-progress: false
 
 jobs:
@@ -39,64 +48,15 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
-      # The pull request's own code is never run: its event only names which pull request to level.
-      ONE_PULL: ${{ github.event.pull_request.number || inputs.pull }}
-      MANIFEST: eve-interface/Package.appxmanifest
-      CHANGELOG: eve-documentation/CHANGELOG.md
+      ONE_PULL: ${{ inputs.pull }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - name: level each open branch that conflicts with main
-        shell: bash
+          # Always main's script, never the pull request's own, whose event only says the line may have moved.
+          ref: main
+      - name: level the change at the front of the line
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git fetch --quiet origin
-          if [ -n "$ONE_PULL" ]; then
-            gh api "repos/$REPOSITORY/pulls/$((10#$ONE_PULL))" \
-              --jq "select(.state == \"open\" and .base.ref == \"main\" and .head.repo.full_name == \"$REPOSITORY\") | \"\(.number) \(.head.ref)\"" > pulls.txt
-          else
-            gh api "repos/$REPOSITORY/pulls?state=open&base=main&per_page=100" \
-              --jq ".[] | select(.draft == false and .auto_merge != null and .head.repo.full_name == \"$REPOSITORY\") | \"\(.number) \(.head.ref)\"" > pulls.txt
-          fi
-          while read -r number branch; do
-            git checkout --quiet -B "$branch" "origin/$branch"
-            # A branch already holding main makes no merge, so there is nothing to abort.
-            if git merge-base --is-ancestor origin/main HEAD; then
-              echo "#$number $branch: already level with main, left as it is"; continue
-            fi
-            if git merge --no-ff --no-commit --quiet origin/main >/dev/null 2>&1; then
-              git merge --abort; echo "#$number $branch: merges cleanly, left as it is"; continue
-            fi
-            conflicts=$(git diff --name-only --diff-filter=U)
-            if [ "$conflicts" != "$MANIFEST" ]; then
-              git merge --abort
-              echo "::warning::#$number $branch: conflicts beyond the version, left for its run: $(echo $conflicts | tr '\n' ' ')"
-              continue
-            fi
-            # Settled only when the two manifests differ in nothing but the version, since main's file is taken whole.
-            git show ":2:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > ours.txt
-            git show ":3:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > theirs.txt
-            if ! cmp --silent ours.txt theirs.txt; then
-              git merge --abort
-              echo "::warning::#$number $branch: the manifest differs beyond its version, left for its run"
-              continue
-            fi
-            # version.year.monthday.hhmm in Central, no part starting with a zero: platform-a-package-version-part-has-no-leading-zero
-            read -r year monthday minute <<< "$(TZ=America/Chicago date '+%Y %m%d %H%M')"
-            build="1.$year.$((10#$monthday)).$((10#$minute))"
-            git show ":3:$MANIFEST" | sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$build\"\1/" > "$MANIFEST"
-            # The changelog's union join keeps both entries but not the blank line between them.
-            awk 'NR > 1 && /^### / && previous != "" { print "" } { print; previous = $0 }' "$CHANGELOG" > changelog.txt && mv changelog.txt "$CHANGELOG"
-            git add "$MANIFEST" "$CHANGELOG"
-            git commit --quiet -m "Merge main into $branch, build $build"
-            if ! git push --quiet origin "$branch"; then
-              echo "::warning::#$number $branch: the push was refused, the branch moved meanwhile; left for its run"
-              continue
-            fi
-            title=$(gh api "repos/$REPOSITORY/pulls/$number" --jq .title | sed -E "s/\(build 1\.[0-9.]+\)/(build $build)/")
-            gh api -X PATCH "repos/$REPOSITORY/pulls/$number" -f title="$title" --silent
-            gh api -X POST "repos/$REPOSITORY/actions/workflows/build-and-test.yml/dispatches" -f ref="$branch"
-            echo "#$number $branch: leveled with main, build $build, build and test started"
-          done < pulls.txt
+          bash tools/level-branches.sh "$REPOSITORY" "$ONE_PULL"

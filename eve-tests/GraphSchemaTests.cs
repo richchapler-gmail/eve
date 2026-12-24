@@ -320,6 +320,35 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Contains(standing, refusal, StringComparison.Ordinal);
     }
 
+    // Finishing an item frees what waited on it alone: a Waiting one opens with its reason kept, while one still waiting on something else, and one
+    // only the owner can unblock, stay as they are, so eve never starts what cannot start.
+    [Theory]
+    [InlineData("Waiting", "q-1", "Open", true, "waited on it alone")]
+    [InlineData("Waiting", "q-1,q-2", "Waiting", false, "waits on something else still undone")]
+    [InlineData("Waiting", "q-1,q-3", "Open", true, "everything else it waited on is done")]
+    [InlineData("Waiting", "q-2", "Waiting", false, "never waited on it")]
+    [InlineData("Blocked", "q-1", "Blocked", true, "only the owner can end it")]
+    [InlineData("Open", "q-1", "Open", true, "open already, so named and left as it is")]
+    public void AnItemThatEndsFreesWhatWaitedOnItAlone(string status, string waitsOn, string after, bool freed, string equivalenceClass)
+    {
+        QueueItem Item(string id, string standing) => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", "Title " + id, "", 1, standing, "", "");
+        var waiting = Item("q-9", status) with { WaitsOn = waitsOn.Split(','), WaitingOn = "the first one", Comment = "what was said" };
+        var now = DateTimeOffset.UnixEpoch.AddDays(1);
+
+        var result = QueueTable.Freed([Item("q-1", "Open"), Item("q-2", "Open"), Item("q-3", "Done"), waiting], Item("q-1", "Done"), "eve", now);
+
+        Assert.True((result.Count == 1) == freed, equivalenceClass);
+        Assert.Equal(after, freed ? result[0].Status : waiting.Status);
+        if (freed && status == "Waiting")
+        {
+            Assert.Equal((now, ""), (result[0].SavedAt, result[0].WaitingOn));
+            Assert.Contains("the first one", result[0].Comment, StringComparison.Ordinal);
+            Assert.EndsWith("what was said", result[0].Comment, StringComparison.Ordinal);
+        }
+        else if (freed)
+            Assert.Equal(waiting, result[0]);
+    }
+
     // The owner's drag sets Position and never Priority, eve's build order, and an item never dragged is written with no Position, so the
     // Queue page falls back to Priority for it.
     [Fact]
@@ -408,6 +437,43 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var (item, _) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["comment"] = comment }, QueueTable.Latest(history), "owner", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
 
         Assert.True(item!.Approved == expected && QueueTable.Json(item)["approved"]!.GetValue<bool>() == expected, equivalenceClass);
+    }
+
+    // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
+    // approval is refused as one, since only a comment that starts with it counts.
+    [Theory]
+    [InlineData("first", "second", "", "first\n\nsecond", "a comment is there")]
+    [InlineData("first,", "second", "", "first\n\nsecond", "the newest save left its comment out")]
+    [InlineData("", "second", "", "second", "no comment was ever made")]
+    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond", "the owner's yes is there and stays first")]
+    [InlineData("first", "Approved by the owner: yes", "", null, "an approval sent as a note")]
+    [InlineData("first", "second", "whole", null, "a note and a whole comment together")]
+    public void AnAddedNoteKeepsTheNotesBeforeIt(string saved, string note, string comment, string? expected, string equivalenceClass)
+    {
+        var row = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", "Kept", "", 1, "Open", "", "");
+        var history = saved.Split(',').Select((said, index) => row with { SavedAt = DateTimeOffset.UnixEpoch.AddHours(index), Comment = said }).ToList();
+
+        var (item, _) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["addComment"] = note, ["comment"] = comment },
+            QueueTable.LatestWithItsComment(history), "eve", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.True(item?.Comment == expected, equivalenceClass + ": " + item?.Comment);
+        Assert.True(item is null || item.Approved == saved.StartsWith("Approved", StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // A whole comment written from an older reading is refused rather than laid over a note its writer never saw; readAt is what get_queue_items gave, to the second.
+    [Theory]
+    [InlineData("2026-12-24T03:37:34Z", "the whole log", false, "nothing was saved since it was read")]
+    [InlineData("2026-12-24T03:37:33Z", "the whole log", true, "a row was saved after it was read")]
+    [InlineData("2026-12-24T03:37:33Z", "", false, "no comment is sent, so none can be covered")]
+    [InlineData("", "the whole log", false, "readAt is left out, as every caller before it did")]
+    [InlineData("just now", "the whole log", true, "readAt is not a moment")]
+    public void ACommentWrittenFromAnOlderReadingIsRefused(string readAt, string comment, bool refused, string equivalenceClass)
+    {
+        var latest = new QueueItem("q-1", new DateTimeOffset(2026, 12, 24, 3, 37, 34, 500, TimeSpan.Zero), "eve", "Eve", "web-interface", "Kept", "", 1, "Open", "", "");
+
+        string? refusal = QueueTable.StaleRefusal(new System.Text.Json.Nodes.JsonObject { ["comment"] = comment, ["readAt"] = readAt }, latest);
+
+        Assert.True((refusal is not null) == refused, equivalenceClass + ": " + refusal);
     }
 
     // A subject is stored as resources are named, lowercase and hyphenated, so "Web Interface" and "web-interface" are one subject.
@@ -603,6 +669,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var reopened = Assert.Single(changes, change => change["itemId"]?.ToString() == "q-done");
         Assert.Equal("Open", reopened["status"]!.ToString());
         Assert.Contains("seen 3 times, first seen 2026-12-21T00:38:30Z, last seen 2026-12-22T00:40:00Z", reopened["description"]!.ToString());
+        // Counted again, an item keeps what a worker wrote on it, so the count is a note added and never the comment itself.
+        Assert.True(reopened["comment"] is null && reopened["addComment"] is not null && added["comment"] is not null);
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
 
@@ -618,6 +686,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var rows = new[] { Row(minute, message), Row("06:48", "get_queue_items failed: HttpRequestException: Name or service not known (evedec.westus3.kusto.windows.net:443)") };
 
         Assert.True(ErrorTriage.Titles(rows)(rows[0]) == title, equivalenceClass);
+    }
+
+    // A chat answered without its memory writes a WARN, not an ERROR, so triage reads that row too, one cause however long each prompt took;
+    // an empty prompt had nothing to pack and is no failure.
+    [Fact]
+    public void AnAnswerWithoutMemoryIsACauseAndAnEmptyPromptIsNot()
+    {
+        Assert.Contains("or (tolower(Level) == 'warn' and Message startswith \"Packed a prompt\" and Message !endswith \"An empty prompt has nothing to pack.\")",
+            ErrorTriage.Query(DateTimeOffset.UnixEpoch), StringComparison.Ordinal);
+        var rows = new[] { 518, 1300 }.Select(ms => new ErrorRow(DateTimeOffset.UnixEpoch, "enrich", "mcp", $"{ErrorTriage.PackedPromptRow} in {ms} ms: recall: Azure Data Explorer answered 400.")).ToArray();
+        Assert.Equal("Error in enrich: Packed a prompt in # ms: recall: Azure Data Explorer answered #.", Assert.Single(rows.Select(ErrorTriage.Titles(rows)).Distinct()));
     }
 
     // The errors pipeline's call after a restart names why the first call failed, and that restart becomes a cause of its own; a body
@@ -807,9 +886,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheTranscriptsPolicyCallsNothingOut()
         => Assert.DoesNotContain("invoke ", DataExplorerTables.TranscriptsFunctionBody(), StringComparison.Ordinal);
 
-    // Each row is its own Deploy row: named for its table or function, typed plainly, and declared by its own commands rather than the manifest.
-    // Heuristics and HeuristicEntries seed each other, so the row the script creates first runs every joint command and the other only creates its
-    // table after it; both running them side by side was throttled on every Deploy All, 106 step seconds on 2026-11-09.
+    // Each row is its own Deploy row, named for its table or function. Heuristics and HeuristicEntries seed each other, so the first created runs
+    // every joint command and the other waits for it, since both side by side are throttled.
     [Fact]
     public void TwoTablesThatSeedEachOtherAreSeededByOneRow()
     {
@@ -1122,9 +1200,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(TranscriptPlaceholders.PackedPromptMissing(false), turn["packed"]!["text"]!.GetValue<string>());
     }
 
-    // get_transcript_turn gives each packed memory its own why, the score line of its place, so the page shows it on the pill; a side's chunks read
-    // Chunked with their tier as a medallion badge, Bronze then the Silver and Gold made from them, the old prose summary never shown, and nothing
-    // packed says its why does not apply.
+    // Each packed memory carries its own why, shown on its pill, and a side's chunks read Bronze, then the Silver and Gold made from them;
+    // the old prose summary is never shown.
     [Fact]
     public void ATranscriptTurnCarriesEachPackedMemorysWhyAndItsChunksTier()
     {
@@ -1640,6 +1717,25 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             System.Text.Json.Nodes.JsonNode.Parse(DeployApiManagementMcpServer.KeepTypesInUse(template, []).Template)));
     }
 
+    // A gateway write that failed halfway left the last good write's note standing, and the build that wrote it, deployed again, wrote nothing.
+    [Fact]
+    public async Task AGatewayWriteThatFailsIsNotTakenForTheLastGoodOne()
+    {
+        string writing = DeployApiManagementMcpServer.WritingNote, note = "the last good build";
+        Task Note(string written) { note = written; return Task.CompletedTask; }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DeployApiManagementMcpServer.WriteBetweenNotesAsync(Note, "a build that fails",
+            () => throw new InvalidOperationException("the template ended Failed")));
+        Assert.Equal(writing, note);
+
+        await DeployApiManagementMcpServer.WriteBetweenNotesAsync(Note, "the last good build", () =>
+        {
+            Assert.Equal(writing, note);
+            return Task.CompletedTask;
+        });
+        Assert.Equal("the last good build", note);
+    }
+
     // API Management refuses a second API of one display name, so the test copy sharing prod's gateway could not create its APIs while
     // any API's display name was a fixed literal; each must come from its module's parameter, which the parent sets per instance.
     [Fact]
@@ -1879,9 +1975,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Throws<InvalidOperationException>(() => WebInterface.Page("https://gateway/{{secret}}", "m", "h"));
     }
 
-    // Every font on the web interface is set by its role, and each role is one of the five named sizes, so a role resizes in one place and the
-    // Magnification Slider resizes all of it; a size in pixels, or one of the five named by a page's own rule, would not. The Graph tab's frame is
-    // its own document and is left out.
+    // Every font is set by its role and each role is one of five named sizes, so the Magnification Slider resizes all of it; a size in pixels would
+    // not. The Graph tab's frame is its own document and is left out.
     [Fact]
     public void EveryWebInterfaceFontIsSetByItsRole()
     {
@@ -2046,6 +2141,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(StorageLayout.Rules, rule => Assert.False(string.IsNullOrWhiteSpace(rule.AppliesTo)));
     }
 
+    // The examples are what a person copies, so each follows the rule beside it: a date is last or not there, and never first.
+    // decision-a-file-name-starts-with-the-word-a-person-would-look-for-and-ends-with-its-date
+    [Fact]
+    public void EveryExampleNameStartsWithAWordAndEndsWithItsDate()
+    {
+        var names = StorageLayout.Rules.Select(rule => rule.Example).Where(example => example.Contains('.', StringComparison.Ordinal))
+            .Select(example => Path.GetFileNameWithoutExtension(example).Split(' ')).ToList();
+
+        Assert.All(names, words => Assert.True(char.IsLetter(words[0][0])));
+        Assert.All(names, words => Assert.DoesNotContain(words[..^1], word => word.Length >= 4 && word.All(char.IsDigit)));
+        Assert.Contains(names, words => words[^1].All(char.IsDigit));
+    }
+
     // Activity sits under Manage and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
@@ -2055,6 +2163,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Manage\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
+    }
+
+    // Managers sits under Manage and reads its managers, their reports and the daily scrum from the queue through get_queue_items alone, so what the
+    // page shows is what each manager wrote and a chat reads the same.
+    [Fact]
+    public void TheManagersPageIsUnderManageAndReadsTheQueueAlone()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("<section id=\"page-managers\"", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Manage\", name: \"Managers\", id: \"managers\", load: loadManagers }", page, StringComparison.Ordinal);
+        Assert.Contains("[\"Open\", \"Waiting\"].map(status => callTool(\"get_queue_items\", { owner: \"Eve\", status: status }))", page, StringComparison.Ordinal);
     }
 
     // Transcripts is one page for every tier: a row of extra-large pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
@@ -2113,6 +2233,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("$(\"queueDelete\").onclick = () => saveQueueItem(queueDeleteChange(itemId, $(\"queueComment\").value.trim()), true, false, true);", page, StringComparison.Ordinal);
     }
 
+    // The person reads what an item means for them and never how it is built: the words after "For the workers:" are a collapsed box in the pane, left out
+    // of the hover, and Activity's card is a job's name and purpose, matched to its runs by that name.
+    [Fact]
+    public void TheWorkersPartOfAnItemIsCollapsedAndActivityNamesAJobByItsTitle()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("(text || \"\").split(/^[ \\t]*\\**For the workers:\\**/im)", page, StringComparison.Ordinal);
+        Assert.Contains("$(\"queueDescriptionView\").innerHTML = descriptionHtml($(\"queueDescription\").value)", page, StringComparison.Ordinal);
+        Assert.Contains("title=\"${escapeText(ownersPart(item.description).owner)}\"", page, StringComparison.Ordinal);
+        Assert.Contains("(run.Task || \"\").toLowerCase() === jobName(title).toLowerCase()", page, StringComparison.Ordinal);
+    }
+
     // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.
     [Fact]
     public void AnOpenGroupEndsInADropLineAndToolbarIconsAreCentred()
@@ -2125,9 +2258,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("align-items: center", Rule(".std"), StringComparison.Ordinal);
     }
 
-    // The Interface page draws each Primitive on its own tab with the functions the pages call, the Filter's by filterPrimitive, and its queue
-    // tree never drags, since a drop writes to the real queue; Dark or Light sits beside Spacing and turns Background, Surface and Foreground
-    // together; Corners and Outline sit beside them as settings of three steps; a pressed key and a pressed queue item both draw Selected.
+    // The Interface page draws each Primitive with the functions the pages call, so what it shows is what they draw, and its queue tree never drags,
+    // since a drop writes to the real queue.
     [Fact]
     public void TheInterfacePageDrawsThePillWithThePagesOwnFunctions()
     {

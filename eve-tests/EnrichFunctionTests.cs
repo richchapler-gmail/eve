@@ -1042,7 +1042,7 @@ public sealed class EnrichFunctionTests
     public void The_step_names_are_the_ones_the_client_reads()
         => Assert.Equal(
             [EnrichSteps.EmbedPrompt, EnrichSteps.RecallTurns, EnrichSteps.RecallSimilarTurns, EnrichSteps.PackPrompt, EnrichSteps.ParsePrompt, EnrichSteps.EmbedWords,
-             EnrichSteps.FindLocations, EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions],
+             EnrichSteps.FindLocations, EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions, EnrichSteps.QueryChunks],
             EnrichPrompt.Steps.ToArray());
 
     // ---- the entry point: Data Explorer, the findings, the logs outcome ----
@@ -1070,9 +1070,8 @@ public sealed class EnrichFunctionTests
     public void Recall_asks_only_for_the_user_named(string userId, string users, string equivalenceClass)
         => Assert.True(maas.Data.RecallQueries.Said(userId, "current").Contains($"let userIds = {users};", StringComparison.Ordinal), equivalenceClass);
 
-    // The memories come first and the prompt last, as long-context practice puts the question after its material, and the last memory ends at
-    // its blank line, so the prompt is not read into it. Transcripts and chunks are packed as one list, best score first, each under its place alone, the score left to the report, a chunk dated and kinded, a transcript's
-    // turn before inside its memory; with nothing recalled the Packed Prompt has no memory.
+    // The memories come first and the prompt last, as long-context practice puts the question after its material, and the last memory ends at its
+    // blank line, so the prompt is not read into it.
     [Fact]
     public void Memories_are_packed_best_score_first_transcripts_and_chunks_together()
     {
@@ -1129,7 +1128,7 @@ public sealed class EnrichFunctionTests
 
         Assert.Contains("| where UserId == \"ash\" and Author in (\"UserSummary\", \"EveSummary\") and TranscriptId != \"current\"", query, StringComparison.Ordinal);
         Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
-        Assert.Contains("\"Remender\", \"Noun\", dynamic([0.5,0.5])", query, StringComparison.Ordinal);
+        Assert.Contains("let WordVector0 = dynamic([0.5,0.5]);\nlet Words = datatable(Index:long, Noun:string, Kind:string) [0, \"Remender\", \"Noun\"];", query, StringComparison.Ordinal);
         Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);
         Assert.Contains("| where Chunk contains Entity", query, StringComparison.Ordinal);
         // A subject's current Gold joins the pile when a prompt word is that subject by name or by how it sounds, its positions past both sides' Bronze.
@@ -1153,6 +1152,28 @@ public sealed class EnrichFunctionTests
         // A Bronze chunk past the person's read-through mark that no Silver row stands on is unrefined, so it is packed with the turns before its own.
         Assert.Contains("SilverId == 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
         Assert.Contains("| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))", query, StringComparison.Ordinal);
+    }
+
+    // Every closeness is worked out where the vectors are read and none is carried on, for one thing said or several, with words to match or none;
+    // carried through the joins they once ran the cluster out of memory, and later were most of a prompt's wait.
+    [Theory]
+    [InlineData(1, 0, "one thing said, no word to match")]
+    [InlineData(1, 2, "one thing said, words matched")]
+    [InlineData(3, 2, "several things said, one of them naming nothing")]
+    public void The_chunk_pile_drops_its_vectors_before_it_joins(int promptChunks, int wordCount, string equivalenceClass)
+    {
+        var words = Enumerable.Range(0, wordCount).Select(index => new maas.Data.PromptWord($"word{index}", "Noun", new JsonArray(0.5, 0.5), string.Empty)).ToList();
+        var each = Enumerable.Range(0, promptChunks).Select(index => index == 1 ? Array.Empty<double>() : (IReadOnlyList<double>)new[] { 0.1, 0.2 }).ToList();
+
+        string query = maas.Data.ChunkRecall.Pile([0.1, 0.2], words, "ash", "current", 0.9, "", each);
+
+        int dropped = query.IndexOf("| project-away Embedding);", StringComparison.Ordinal);
+        Assert.True(dropped > 0 && dropped < query.IndexOf("join", StringComparison.Ordinal), equivalenceClass);
+        // After the drop the word vectors are read once more, a similarity for each word and nothing else kept of them.
+        Assert.True(query[dropped..].Split("series_cosine_similarity(").Length - 1 == wordCount, equivalenceClass);
+        Assert.Contains(wordCount == 0 ? "Similarities = dynamic([])" : "Similarities = pack_array(series_cosine_similarity(Embedding, WordVector0), series_cosine_similarity(Embedding, WordVector1))", query, StringComparison.Ordinal);
+        if (promptChunks > 1)
+            Assert.Contains("P2 = 0.0", query, StringComparison.Ordinal);
     }
 
     // A rambling prompt is cut where its speaker paused, no word lost, so each thing said can be recalled for on its own.
@@ -1867,11 +1888,14 @@ public sealed class EnrichFunctionTests
     // Every enrich_prompt call leaves one Logs row, so a turn with no Packed Prompt is told apart: none means the chat never called it, a WARN that it
     // failed and why.
     [Theory]
-    [InlineData(null, "Packed a prompt in 412 ms", "INFO", "packed")]
-    [InlineData("parse_nouns timed out", "Packed a prompt in 412 ms: parse_nouns timed out", "WARN", "failed")]
-    public void Every_enrich_prompt_call_leaves_one_logs_row(string? failure, string message, string level, string equivalenceClass)
+    [InlineData(null, false, "Packed a prompt in 412 ms", "INFO", "packed, no step timed")]
+    [InlineData(null, true, "Packed a prompt in 412 ms, query chunks 300 ms, parse prompt 80 ms, read turns 20 ms", "INFO", "packed, its three slowest steps named")]
+    [InlineData("parse_nouns timed out", true, "Packed a prompt in 412 ms: parse_nouns timed out", "WARN", "failed, its steps left off so the same failure is one cause")]
+    public void Every_enrich_prompt_call_leaves_one_logs_row(string? failure, bool timed, string message, string level, string equivalenceClass)
     {
         var shown = new JsonObject { ["totalMs"] = 412 };
+        if (timed)
+            shown["steps"] = EnrichEntryPoints.StepsShown([("read turns", 0, 20), ("read settings", 0, 10), ("parse prompt", 0, 80), ("query chunks", 100, 400)]);
         if (failure is not null)
             shown["failure"] = new JsonObject { ["message"] = failure };
 
@@ -2034,9 +2058,8 @@ public sealed class EnrichFunctionTests
         return new EnrichHost(new EnrichEntryPoints(client, embed, send, () => new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc), () => "log-1"), kusto, foundry);
     }
 
-    // Each query is answered by what it contains, because the embedding and fnPack's choice run in parallel.
-    // Data Explorer as enrich_prompt's steps read it, each answered by what its query is: the prompt's vector, the prompt's words and their vectors,
-    // the settings, the user's turns, the pile and the instructions.
+    // Data Explorer as enrich_prompt's steps read it, each query answered by what it contains rather than by its turn, since the embedding and the
+    // packing run in parallel.
     private sealed class ScriptedKusto
     {
         public List<JsonObject> Instructions { get; init; } = [];

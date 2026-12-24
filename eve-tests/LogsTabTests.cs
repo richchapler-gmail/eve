@@ -37,10 +37,8 @@ public sealed class LogsTabTests
         Assert.Equal(LogQuery.StatusLine("Data Explorer", readAt) + ".", LogQuery.FooterLine("Data Explorer", readAt));
     }
 
-    // WHY SILENCE IS NOT THE MEASURE. Logs takes failures and the narrated types and nothing else, so
-    // a healthy system writes nothing for hours: decision-what-a-log-row-must-and-must-not-say.
-    // What is wrong is a row handed to the sink that never came back confirmed, and that is what is
-    // alarmed on.
+    // A healthy system writes nothing to Logs for hours, so silence is not the alarm; a row handed to the sink that never came back confirmed is.
+    // decision-what-a-log-row-must-and-must-not-say
     [Fact]
     public void AQuietLogIsAWorkingLogAndSaysSo()
     {
@@ -81,9 +79,8 @@ public sealed class LogsTabTests
         Assert.Equal(LogSinkHealth.WaitingForDataExplorerLine, FooterStatus.Line([], null, null, LogSinkHealth.WaitingForDataExplorerLine, at));
     }
 
-    // The one bar: shown while anything runs, moving until something says how far along it is, then filled to that, and gone when the last ends.
-    // Its line is the activity alone, with no page name in front:. The page's line is not said twice while the status line carries the same
-    // words.
+    // The one bar: moving until something says how far along it is, then filled to that, and gone when the last activity ends. Its line is the activity
+    // alone, and the page's line is not said twice while the status line carries the same words.
     [Theory]
     [InlineData("All tests pass: 2,705 of 2,705.", "All tests pass: 2,705 of 2,705.", "")] // the verdict while it is news
     [InlineData("All tests pass: 2,705 of 2,705.", "", "All tests pass: 2,705 of 2,705.")] // the verdict once the news fades
@@ -388,9 +385,8 @@ public sealed class LogsTabTests
         Assert.DoesNotContain("| where Timestamp < ", csl, StringComparison.Ordinal);
     }
 
-    // FAILS IF A CATCH-UP READ IS ORDERED NEWEST FIRST. Taking the newest 50 of a burst of 300 would
-    // leave the 250 between them and the page below unread, and unreachable: the next read starts
-    // above them. Ascending takes the rows that sit directly on top of what is shown.
+    // A catch-up read is oldest first: the newest 50 of a burst of 300 would leave the 250 beneath them unread, and unreachable, since the next read
+    // starts above them.
     [Fact]
     public void ACatchUpReadTakesTheRowsNearestWhatIsShownRatherThanTheNewest()
     {

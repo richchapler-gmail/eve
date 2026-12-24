@@ -399,7 +399,11 @@ public static class WebInterface
   .nightly-card { margin: 0 0 var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); background: var(--selected); color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-medium); }
   .nightly-name { font-size: var(--font-panel-heading); } .nightly-quiet { color: #c9d7e8; font-size: var(--font-label); } .nightly-step { margin-left: 18px; } .nightly-result { background: #b42318; color: #fff; border-radius: var(--corner-radius); padding: 0 var(--gap-small); font-size: var(--font-label); }
   .nightly-card.failing { outline: 3px solid #f97066; } .nightly-error { color: #fff; background: #b42318; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-body); }
+  .workers-part { margin: var(--gap-small) 0 0; color: var(--panel-quiet); cursor: auto; } .workers-part summary { cursor: pointer; }
   .description-view { padding: var(--gap-small) var(--gap-small); font-size: var(--font-body); line-height: 1.45; cursor: text; min-height: 40px; border: var(--outline); border-radius: var(--corner-radius); }
+  /* The Managers page: a pressed card expands to what that manager wrote, on Surface beneath it. */
+  .manager-card { cursor: pointer; } .manager-card.expanded { margin-bottom: 0; border-radius: var(--corner-radius) var(--corner-radius) 0 0; }
+  .manager-report { margin: 0 0 var(--gap-medium); max-height: 60vh; overflow: auto; font-size: var(--font-body); overflow-wrap: anywhere; } .managers-heading { margin: var(--gap-medium) 0 var(--gap-small); color: var(--panel-ink); }
   /* Each document's summary, read before the wall of text below it. */
   .rules .summary { margin: 0 0 var(--gap-large); padding: var(--gap-medium); background: var(--tint); border-left: 3px solid var(--link); color: var(--panel-ink); }
   .rules .rule-name { color: var(--link); } .rules code { font-size: var(--font-code); color: var(--code-ink); } .rules .match { background: #fff1a8; }
@@ -875,6 +879,11 @@ public static class WebInterface
       <div class="panel fill" id="activityTable"></div>
       <div class="updated" data-updated></div>
     </section>
+    <section id="page-managers" class="page" hidden>
+      <div class="toolbar"><span class="status" id="managersStatus"></span><button class="std small at-right" id="managersRefresh" title="Read what each manager wrote again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
+      <div class="fill scroll" id="managersView"></div>
+      <div class="updated" data-updated></div>
+    </section>
     <section id="page-sources" class="page" hidden>
       <div class="toolbar"><span class="status" id="sourcesStatus"></span><button class="std small at-right" id="sourcesRefresh" title="Read every source again"><span class="mdl">&#xE72C;</span> Refresh</button></div>
       <div class="panel fill" id="sourcesTable"></div>
@@ -921,7 +930,7 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
-      <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button></div>
+      <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button><button data-tab="storage">Storage</button></div>
       <div class="toolbar">
         <button id="refresh" class="std small"><span class="glyph">↻</span>Refresh</button>
         <button id="copy" class="std small"><span class="glyph">⧉</span>Copy</button>
@@ -933,6 +942,11 @@ public static class WebInterface
       <div class="page-part fill" id="costPrices" hidden>
         <div class="panel fill"><div class="panel-title">Input Price per Million Tokens, Over Time</div><div class="chart" id="priceChart"></div></div>
         <div class="panel fill scroll"><table class="tree"><thead><tr><th>Model</th><th class="number">Input</th><th class="number">Cache Write</th><th class="number">Cache Read</th><th class="number">Output</th><th>Since</th><th></th></tr></thead><tbody id="priceRows"></tbody></table></div>
+      </div>
+      <div class="page-part fill" id="costStorage" hidden>
+        <div class="panel fill"><div class="panel-title">Writes by Day, Last 14 Days</div><div class="chart" id="storageChart"></div></div>
+        <div class="panel fill" id="storageRows"></div>
+        <div class="table-footer"><span class="status" id="storageStatus"></span></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1425,7 +1439,8 @@ async function loadCost() {
   }
 }
 
-// Cost's tabs: Spend, what was billed, and Prices, what each model costs and has cost, read through get_prices and changed through set_prices.
+// Cost's tabs: Spend, what was billed; Prices, what each model costs and has cost, read through get_prices and changed through set_prices; and
+// Storage, how much each table holds and was written, read through get_data_size.
 // Every tab bar works one way: the pressed tab is marked current and only the panel named for it shows; each page adds only what is its own.
 function showTab(barId, tab, panels) {
   $(barId).querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
@@ -1436,9 +1451,49 @@ function wireTabs(barId, open) {
   $(barId).querySelectorAll("button").forEach(button => button.onclick = () => open(button.dataset.tab));
 }
 
+let costTab = "spend";
 function openCostTab(tab) {
-  showTab("costTabs", tab, { spend: "costSpend", prices: "costPrices" });
-  if (tab === "prices") loadPrices(); else loadCost();
+  costTab = tab;
+  showTab("costTabs", tab, { spend: "costSpend", prices: "costPrices", storage: "costStorage" });
+  refreshCost();
+}
+function refreshCost() { return ({ spend: loadCost, prices: loadPrices, storage: loadStorage })[costTab](); }
+
+// A size as a person reads it: two figures or more, in the largest unit that keeps it above one.
+function fileSize(bytes) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = bytes || 0, unit = 0;
+  while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit++; }
+  return `${size >= 100 || unit === 0 ? Math.round(size) : size.toFixed(1)} ${units[unit]}`;
+}
+
+let storageRows = [], storageSearch = "";
+function drawStorage() {
+  const shown = storageRows.filter(row => row.table.toLowerCase().includes(storageSearch.toLowerCase()));
+  const size = (field, heading) => ({ field: field, headerName: heading, type: "rightAligned", filter: false, valueFormatter: cell => fileSize(cell.value) });
+  const count = (field, heading) => ({ field: field, headerName: heading, type: "rightAligned", filter: false, valueFormatter: cell => (cell.value || 0).toLocaleString() });
+  const days = (field, heading) => ({ field: field, headerName: heading, type: "rightAligned", filter: false, valueFormatter: cell => cell.value === null || cell.value === undefined ? "" : Math.round(cell.value).toLocaleString() });
+  dataTable($("storageRows"), [
+    { field: "table", flex: 2, sortable: false, filter: false, headerComponent: headerFilter({ title: "Table", value: () => storageSearch, apply: value => { storageSearch = value; drawStorage(); } }) },
+    size("bytes", "Size"), size("bytesAddedLastDay", "Added, 24h"), count("writesLastDay", "Writes, 24h"), count("rows", "Rows"),
+    size("hotBytes", "Kept Fast"), days("hotDays", "Days Fast"), days("keptDays", "Days Kept")
+  ], shown, { pagination: false });
+}
+
+async function loadStorage() {
+  $("status").textContent = "Reading get_data_size";
+  try {
+    const answer = await callTool("get_data_size", {});
+    storageRows = answer.tables || [];
+    stackedBarChart($("storageChart"), (answer.days || []).map(day => shortDate(day.date)), [{ name: "Writes", values: (answer.days || []).map(day => day.writes) }],
+      value => Math.round(value).toLocaleString(), { legend: false });
+    drawStorage();
+    $("storageStatus").textContent = [`Stored: ${fileSize(answer.bytes)}`, `Kept Fast: ${fileSize(answer.hotBytes)}`, `Added Last Day: ${fileSize(answer.bytesAddedLastDay)}`,
+      `Writes Last Day: ${(answer.writesLastDay || 0).toLocaleString()}`].concat(answer.notes || []).join(" | ");
+    $("status").textContent = ""; markUpdated($("status"));
+  } catch (error) {
+    $("status").textContent = "get_data_size failed: " + error.message;
+  }
 }
 
 const RATE_FIELDS = ["inputPerMillion", "cacheWritePerMillion", "cacheReadPerMillion", "outputPerMillion"];
@@ -1500,9 +1555,10 @@ const PAGES = [
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "active"; loadQueue(); },
     children: [["active", "Active"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
-  { group: "Manage", name: "Spend", id: "cost", load: loadCost },
+  { group: "Manage", name: "Spend", id: "cost", load: refreshCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
+  { group: "Manage", name: "Managers", id: "managers", load: loadManagers },
   { group: "Manage", name: "Diagrams", id: "diagram", load: loadDiagram },
   { group: "Manage", name: "Interface", id: "interface", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },
   { group: "Manage", name: "Decisions", id: "decisions", load: loadDecisions },
@@ -1542,16 +1598,19 @@ function activityHours(runs, now) {
   return { labels: hours.map(formatHour), series: tasks.map(task => ({ name: task, values: hours.map(hour => count(task, hour)) })) };
 }
 
-// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15" or "daily at 2:13 AM".
+// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15", "every 4 hours at 3:30 AM" or "daily at 2:30 AM".
 const CENTRAL = "America/Chicago";
 function nextRun(recurrence, now) {
   now = now || new Date();
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: CENTRAL, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
   const minuteNow = Number(parts.hour) * 60 + Number(parts.minute);
-  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), daily = /daily at (\d{1,2}):(\d\d) ?(AM|PM)/i.exec(recurrence || "");
+  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), timed = /(?:daily|every (\d{1,2}) hours) at (\d{1,2}):(\d\d) ?(AM|PM)/i.exec(recurrence || "");
   let wait;
   if (hourly) wait = (Number(hourly[1]) - Number(parts.minute) + 60) % 60 || 60;
-  else if (daily) { const at = (Number(daily[1]) % 12 + (daily[3].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(daily[2]); wait = (at - minuteNow + 1440) % 1440 || 1440; }
+  else if (timed) {
+    const at = (Number(timed[2]) % 12 + (timed[4].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(timed[3]), every = Number(timed[1] || 24) * 60;
+    wait = (at - minuteNow + 1440) % every || every;
+  }
   else return null;
   return new Date(Math.floor(now.getTime() / 60000) * 60000 + wait * 60000);
 }
@@ -1616,17 +1675,87 @@ function scheduleCard(schedule, when) {
     + `<div>${escapeText(sentence(schedule.purpose || ""))}</div>${trouble}<div class="nightly-quiet">${escapeText(quiet.join(" | "))}</div></div>`;
 }
 
+// A job's name is its item's title before the colon, "Cost Manager" of "Cost Manager: frets every day", as its runs record it; its words are what follows
+// the colon, or else the first paragraph written for the person, since the whole item is a press away on the Queue.
+const jobName = title => (title || "").split(":")[0].trim().replace(/ manager$/i, " Manager").replace(/^daily scrum$/i, "Daily Scrum");
+const jobWords = item => sentence((item.title || "").split(":").slice(1).join(":").trim()) || plainWords(ownersPart(item.description).owner.split(/\n\s*\n/)[0]);
+
 function drawScheduledJobs(jobs, nightly, runs) {
   const when = iso => iso ? formatWhen(iso) : "";
-  const lastOf = title => runs.filter(run => run.Task === title).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
+  const lastOf = title => runs.filter(run => (run.Task || "").toLowerCase() === jobName(title).toLowerCase()).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
   const workers = jobs.map(({ item, next }) => {
     const last = lastOf(item.title);
-    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(item.title)}</div>`
-      + (item.description ? `<div>${escapeText(item.description)}</div>` : "")
+    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(jobName(item.title))}</div>`
+      + (jobWords(item) ? `<div>${escapeText(jobWords(item))}</div>` : "")
       + `<div class="nightly-quiet">${escapeText((last ? `Last ran ${when(last.When)}, ${last.Outcome} | ` : "") + `Next: ${next ? formatWhen(next) : "not scheduled"}`)}</div></div>`;
   });
   const pipelines = nightly.message ? [`<div class="nightly-error">${escapeText(nightly.message)}</div>`] : (nightly.schedules || []).map(schedule => scheduleCard(schedule, when));
   $("activityJobs").innerHTML = pipelines.concat(workers).join("") || `<div class="note">No scheduled jobs recorded</div>`;
+}
+
+// eve's managers, each the queue item named "<Name> manager: what it is for", and the daily scrum they meet in, all read from get_queue_items:
+// the scrum as it was written, then a card a manager with its latest line, expanding to its report and its earlier lines.
+const MANAGER_TITLE = /^(?!an? )(\S.*?\bmanager)\b[^:]*:\s*(.+)$/i;
+const SCRUM_TITLE = /^daily scrum\b/i;
+let managersShown = [], managersScrum = null, managerOpen = "";
+
+// The managers an item list holds: one that is Open and waits on nothing is at work, any other is not hired yet.
+function managersOf(items) {
+  return items.filter(item => MANAGER_TITLE.test(item.title || "") && ["Open", "Waiting"].includes(item.status)).map(item => {
+    const [, name, purpose] = MANAGER_TITLE.exec(item.title);
+    return { itemId: item.itemId, name: name.replace(/manager$/i, "Manager"), purpose: sentence(purpose), latest: item.progress || item.waitingOn || "", savedAt: item.savedAt,
+      report: item.comment || "", hired: item.status === "Open" && !(item.waitsOn || []).length };
+  }).sort((a, b) => a.name.localeCompare(b.name));
+}
+
+// Its earlier lines, newest first, each once, without the one its card already shows.
+function earlierLines(history, latest) {
+  const lines = [];
+  for (const row of history || []) if (row.progress && row.progress !== (lines[0] || {}).text) lines.unshift({ text: row.progress, savedAt: row.savedAt });
+  return lines.length && lines[0].text === latest ? lines.slice(1) : lines;
+}
+
+function managerCard(manager) {
+  const expanded = manager.itemId === managerOpen;
+  return `<div class="card nightly-card manager-card${expanded ? " expanded" : ""}" data-manager="${escapeText(manager.itemId)}" title="Press to ${expanded ? "collapse" : "read its report"}"><div class="nightly-name">${escapeText(manager.name)}</div>`
+    + `<div>${escapeText(manager.purpose)}</div>${manager.latest ? `<div>${escapeText(manager.latest)}</div>` : ""}<div class="nightly-quiet">Updated ${escapeText(formatWhen(manager.savedAt))}</div></div>`
+    + (expanded ? `<div class="panel manager-report" id="managerReport"></div>` : "");
+}
+
+function drawManagers() {
+  const cards = (heading, managers) => managers.length ? `<div class="managers-heading">${heading}</div>` + managers.map(managerCard).join("") : "";
+  $("managersView").innerHTML = (managersScrum ? `<div class="panel manager-report"><div class="panel-title">Daily Scrum</div>${managersScrum.progress ? `<div>${escapeText(managersScrum.progress)}</div>` : ""}${markdownHtml(managersScrum.comment)}</div>` : "")
+    + cards("At Work", managersShown.filter(manager => manager.hired)) + cards("Not Hired Yet", managersShown.filter(manager => !manager.hired));
+  $("managersView").querySelectorAll("[data-manager]").forEach(card => card.onclick = () => {
+    managerOpen = managerOpen === card.dataset.manager ? "" : card.dataset.manager;
+    drawManagers();
+  });
+  if (managerOpen && $("managerReport")) showManagerReport(managersShown.find(manager => manager.itemId === managerOpen));
+}
+
+async function showManagerReport(manager) {
+  const part = (label, html) => `<div class="rule-heading level-3">${label}</div>` + html;
+  const draw = earlier => { $("managerReport").innerHTML = part("Report", manager.report ? markdownHtml(manager.report) : `<div class="dim">Nothing written yet</div>`) + part("Before That", earlier); };
+  draw(`<div class="dim">Reading get_queue_items</div>`);
+  let earlier;
+  try {
+    const item = await callTool("get_queue_items", { itemId: manager.itemId });
+    earlier = earlierLines(item.history, manager.latest).map(line => `<div class="history-row"><span class="when">${escapeText(stamp(line.savedAt))}</span> ${escapeText(line.text)}</div>`).join("") || `<div class="dim">Nothing earlier</div>`;
+  } catch (error) { earlier = `<div class="dim">Could not be read: ${escapeText(error.message)}</div>`; }
+  if (managerOpen === manager.itemId && $("managerReport")) draw(earlier);
+}
+
+async function loadManagers() {
+  $("managersStatus").textContent = "Reading get_queue_items";
+  try {
+    const items = (await Promise.all(["Open", "Waiting"].map(status => callTool("get_queue_items", { owner: "Eve", status: status })))).flatMap(answer => answer.items || []);
+    managersShown = managersOf(items);
+    managersScrum = items.find(item => SCRUM_TITLE.test(item.title || "")) || null;
+    drawManagers();
+    const working = managersShown.filter(manager => manager.hired).length;
+    $("managersStatus").textContent = managersShown.length ? `At Work: ${working} | Not Hired Yet: ${managersShown.length - working}` : "No managers on the queue";
+    markUpdated($("managersStatus"));
+  } catch (error) { $("managersStatus").textContent = "get_queue_items failed: " + error.message; }
 }
 
 // The repository's Markdown as committed on main, a tab a file: the rules eve is built by first, then the records, then each folder's README,
@@ -1660,6 +1789,17 @@ function markdownHtml(text, search) {
     if (bullet) return mark(line, `<div class="rule${bullet[1].length ? " sub" : ""}">${inline(bullet[2])}</div>`);
     return line.trim() ? mark(line, `<div class="rule-text">${inline(line)}</div>`) : "";
   }).join("");
+}
+
+// A queue item's words are the person's down to a line starting "For the workers:"; what follows is how it is built, for the runs that build it.
+function ownersPart(text) {
+  const [owner, ...workers] = (text || "").split(/^[ \t]*\**For the workers:\**/im);
+  return { owner: owner.trim(), workers: workers.join("").trim() };
+}
+// Drawn with the workers' part collapsed; text that is all for the workers is still one collapsed box, never an empty pane.
+function descriptionHtml(text) {
+  const { owner, workers } = ownersPart(text);
+  return markdownHtml(owner) + (workers ? `<details class="workers-part" title="Press to expand or collapse"><summary>For the Workers</summary>${markdownHtml(workers)}</details>` : "");
 }
 
 function drawDocumentation() {
@@ -3320,13 +3460,20 @@ async function copyLogs(errorsOnly) {
   } catch (error) { $("logsStatus").textContent = "Copy failed: " + error.message; }
 }
 
+// The dashboard's two cost widgets draw from one answer: the second, asked while the first is still being read, waits for the same one.
+let dashboardCostRead = null;
+function readDashboardCost() {
+  if (!dashboardCostRead) dashboardCostRead = callTool("get_cost", { days: 5 }).finally(() => { dashboardCostRead = null; });
+  return dashboardCostRead;
+}
+
 // The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
   { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
-    draw: async () => drawChart($("dashboardCost"), await callTool("get_cost", { days: 5 })) },
+    draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
-    draw: async () => drawJobChart($("dashboardJobs"), await callTool("get_cost", { days: 5 })) },
+    draw: async () => drawJobChart($("dashboardJobs"), await readDashboardCost()) },
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
   { id: "dashboardNext", title: "What's Next", about: "The five items eve takes up next, in the order she builds them, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawWhatsNext($("dashboardNext")) },
@@ -3524,7 +3671,7 @@ const queuePillText = (title, parts) => {
   return `<span class="pill-text"><span>${escapeText(title)}</span>${shown.length ? `<span class="status-line">${shown.join(" | ")}</span>` : ""}</span>`;
 };
 const queuePill = (item, chosen, attributes, options) =>
-  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">`
+  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(ownersPart(item.description).owner)}">`
   + queuePillText(item.title, [item.progress ? escapeText(item.progress) : "", options && options.inFlight ? inFlightTime(item.since, item.usualMinutes) : ""]) + ` ${queueBadges(item, options && options.ranks)}</span>`;
 
 // Each item's place in priority order among those given, 1 first; an item with no priority has no place.
@@ -3784,11 +3931,11 @@ async function openQueueDetail(itemId) {
   $("queueStatusPick").onchange = () => { showWaiting(); saveFields(); }; showWaiting();
   ["queueTitle", "queueSubject", "queueDue", "queueOwner", "queueWaitingOn", "queueDescription"].forEach(id => $(id).onchange = saveFields);
   // The description reads formatted, from its Markdown; pressed, it opens as text, and leaving it shows it formatted again.
-  const showDescription = () => { $("queueDescriptionView").innerHTML = markdownHtml($("queueDescription").value) || `<div class="dim">No description; press to write one.</div>`; $("queueDescriptionView").hidden = false; $("queueDescription").hidden = true; };
-  $("queueDescriptionView").onclick = () => { $("queueDescriptionView").hidden = true; $("queueDescription").hidden = false; $("queueDescription").focus(); };
+  const showDescription = () => { $("queueDescriptionView").innerHTML = descriptionHtml($("queueDescription").value) || `<div class="dim">No description; press to write one.</div>`; $("queueDescriptionView").hidden = false; $("queueDescription").hidden = true; };
+  $("queueDescriptionView").onclick = pressed => { if (pressed.target.closest(".workers-part")) return; $("queueDescriptionView").hidden = true; $("queueDescription").hidden = false; $("queueDescription").focus(); };
   $("queueDescription").addEventListener("blur", showDescription);
   showDescription();
-  $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true, true); };
+  $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem(queueCommentChange(itemId, comment), true, true); };
   // Delete is a soft delete: the item is Dropped and nothing is removed, so it asks no confirmation; a comment typed is kept as why.
   if ($("queueDelete")) $("queueDelete").onclick = () => saveQueueItem(queueDeleteChange(itemId, $("queueComment").value.trim()), true, false, true);
   // Save keeps what the fields say, Status included; a comment typed goes with it, so finishing an item is choosing Done and pressing Save.
@@ -3796,7 +3943,7 @@ async function openQueueDetail(itemId) {
   try {
     const history = ((await callTool("get_queue_items", { itemId: itemId })).history || []).slice().reverse();
     if (queueOpen !== itemId) return;
-    const comments = history.filter(row => row.comment);
+    const comments = queueCommentsAdded(history.slice().reverse()).reverse();
     // A closing comment, Completed or the Approved older rows carry, is badged and shows only its words.
     const closing = /^(Completed|Approved):? ?/;
     $("queueComments").innerHTML = comments.map(row => `<div class="comment${closing.test(row.comment) ? " completed" : ""}"><div class="comment-head">`
@@ -3831,7 +3978,7 @@ function drawQueueTimeline(rows) {
     const value = key => key === "owner" ? queueOwnerName(row.owner) : row[key] === undefined || row[key] === null || row[key] === "" ? "none" : String(row[key]);
     $("queueTimelineAt").innerHTML = `<div><span class="when">${escapeText(`Change ${at + 1} of ${rows.length}: ${formatWhen(row.savedAt)}`)}</span> ${escapeText(queueWho(row.savedBy))}${at === 0 ? " added it" : ""}</div>`
       + QUEUE_ROW_FIELDS.filter(([key]) => key !== "description").map(([key, label]) => `<div class="${changed.includes(key) ? "changed" : ""}">${escapeText(label)}: ${escapeText(value(key))}</div>`).join("")
-      + `<div class="${changed.includes("description") ? "changed" : ""}">Description${changed.includes("description") ? ", changed here" : ""}</div><div class="rules">${markdownHtml(row.description || "") || "none"}</div>`
+      + `<div class="${changed.includes("description") ? "changed" : ""}">Description${changed.includes("description") ? ", changed here" : ""}</div><div class="rules">${descriptionHtml(row.description) || "none"}</div>`
       + (row.comment ? `<div class="comment-text">${escapeText(row.comment)}</div>` : "");
   };
   slider.oninput = show;
@@ -3840,8 +3987,17 @@ function drawQueueTimeline(rows) {
 
 // Deleting an item drops it, keeping every row it has had; its comment says it was deleted, or why when a reason was typed.
 const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: "Dropped", waitingOn: "", comment: "Dropped: " + (why || "deleted from its panel") });
+// A comment is added beneath what is there, so it wipes out nobody's note; an approval is sent whole, since it counts only at a comment's start.
+const queueCommentChange = (itemId, words) => /^approved/i.test(words) ? { itemId: itemId, comment: words } : { itemId: itemId, addComment: words };
+// Each saved comment with only what it added, oldest first, since a row whose note was added holds the ones before it too.
+const queueCommentsAdded = rows => rows.filter(row => row.comment).map((row, index, all) => {
+  const before = index ? all[index - 1].comment : "";
+  return { savedAt: row.savedAt, savedBy: row.savedBy, comment: before && row.comment.startsWith(before) ? row.comment.slice(before.length).trim() : row.comment };
+}).filter(row => row.comment);
 // An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
 const queueClosing = (item, status) => (status === "Done" || status === "Dropped") && item.status !== status;
+// What an ended item freed, named on the page once the list is read again, so finishing one thing shows what it moved up.
+const queueFreed = freed => (freed || []).length ? "Ready now: " + freed.map(item => item.title).join(", ") : "";
 // A save from the pane keeps the pane as it is, so the next field is not redrawn under the cursor; a comment reopens it to show itself.
 async function saveQueueItem(change, fromDetail, reopen, close) {
   const line = fromDetail ? $("queueDetailStatus") : $("queueStatus");
@@ -3851,6 +4007,7 @@ async function saveQueueItem(change, fromDetail, reopen, close) {
     line.textContent = answer.saved ? "Saved " + formatClock(new Date()) : answer.message;
     if (answer.saved && close && queueOpen === change.itemId) { queueOpen = null; showQueueEmpty(); $("queueStatus").textContent = line.textContent; }
     await loadQueue();
+    if (queueFreed(answer.freed)) $("queueStatus").textContent = queueFreed(answer.freed);
     if (answer.saved && fromDetail && !close && (reopen || !change.itemId)) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
   } catch (error) {
     line.textContent = "set_queue_item failed: " + error.message;
@@ -4246,7 +4403,7 @@ document.querySelectorAll("#colourSteps button").forEach(button => button.onclic
 try { applyColours(localStorage.getItem("eve.colours")); } catch (error) { applyColours("dark"); }
 // Charts draw on canvases, which do not follow a style, so the page is drawn again once the Zoom slider is let go.
 $("magnification").onchange = () => { if (token()) openPage(); };
-$("refresh").onclick = loadCost;
+$("refresh").onclick = refreshCost;
 $("range").onchange = loadCost;
 $("logsRefresh").onclick = refreshLogs;
 document.querySelectorAll("#logsViews button").forEach(button => button.onclick = () => setLogsView(button.dataset.view));
@@ -4262,6 +4419,7 @@ $("logsCopy").onclick = () => copyLogs(false);
 $("diagramReload").onclick = () => loadDiagram();
 $("rulesReload").onclick = () => loadRules();
 $("activityRefresh").onclick = () => loadActivity();
+$("managersRefresh").onclick = () => loadManagers();
 $("photosRefresh").onclick = () => loadPhotos();
 $("photosSearch").onchange = () => loadPhotos();
 $("photoAdd").onclick = addPhoto;

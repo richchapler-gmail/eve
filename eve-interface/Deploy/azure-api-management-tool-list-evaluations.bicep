@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${listEvaluationsName}'
   properties: {
     displayName: 'list_evaluations'
-    description: 'Every evaluation eve holds, a line each: its id, version, name, kind, questions, model and trials; with an id, that evaluation written out as create_evaluation takes it, to copy and change. Call it to see what evaluations exist before running or writing one.'
+    description: 'Every evaluation eve holds, a line each: its id, version, name, kind, questions, model and trials; with an id, that evaluation written out as create_evaluation takes it, to copy and change. Only an admin may call it. Call it to see what evaluations exist before running or writing one.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, listEvaluationsName)
   }
   dependsOn: [

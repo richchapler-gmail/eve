@@ -20,9 +20,8 @@ public class DeploySurfaceTests
     public void ASeedQueryIsWhatTheSeedWouldAdd(string command, string? expected) =>
         Assert.Equal(expected, DataExplorerClient.SeedQuery(command));
 
-    // ---- a key setting is converged, not merely reported -------------------------------------------
-    // Only convergeable settings: identity.type and virtualNetworkSubnetId are declared converge:false because changing them revokes grants or restarts the app.
-    // The site patch writes httpsOnly alone; every other convergeable setting is Easy Auth's, written by its own PUT and read back.
+    // Only convergeable settings: identity.type and virtualNetworkSubnetId are not, because changing them revokes grants or restarts the app. The site
+    // patch writes httpsOnly alone; every other is Easy Auth's, written by its own PUT and read back.
     [Fact]
     public void TheCallHandlerWritesOnlyTheSettingsItIsAllowedTo()
     {
@@ -312,6 +311,71 @@ public class DeploySurfaceTests
     [InlineData(200, "not json", TestInstanceUse.Outcome.Failed)]                                                 // an answer no envelope can be read from
     public void UsingTestJudgesEachAnswer(int status, string body, TestInstanceUse.Outcome expected)
         => Assert.Equal(expected, TestInstanceUse.Judge(status, body).Outcome);
+
+    // enrich_prompt says Succeeded even when it could not remember, so a chat still gets its instructions; a deploy that broke memory must fail all the same.
+    [Theory]
+    [InlineData("recallError", TestInstanceUse.Outcome.Failed)]      // nothing recalled
+    [InlineData("chunksError", TestInstanceUse.Outcome.Failed)]      // the memories could not be read
+    [InlineData("instructionError", TestInstanceUse.Outcome.Failed)] // the instructions could not be read
+    [InlineData("embeddingError", TestInstanceUse.Outcome.Failed)]   // the prompt was given no vector to search by
+    [InlineData("cacheError", TestInstanceUse.Outcome.Answered)]     // slower, and still remembered
+    [InlineData("", TestInstanceUse.Outcome.Answered)]               // a clean answer
+    public void AnAnswerWithoutMemoryIsNoAnswer(string failedPart, TestInstanceUse.Outcome expected)
+    {
+        var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = "Ask" };
+        if (failedPart.Length > 0)
+            shown[failedPart] = "refused";
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(maas.Functions.EnrichEntryPoints.ChatText(shown)).ToJsonString();
+
+        Assert.Equal(expected, TestInstanceUse.Judge(200, envelope).Outcome);
+
+        // The factory hands back the same envelope as its call's output, read out of its own list of what the run did.
+        var activities = DeployDataFactoryPipelines.ActivityRunsIn(
+            $$"""{"value":[{"activityName":"{{maas.Data.DataFactoryPipelinePublication.AskActivity}}","status":"Succeeded","output":{{envelope}}}]}""");
+        Assert.Equal(expected, TestInstanceUse.JudgeRun("Succeeded", string.Empty, activities).Outcome);
+    }
+
+    // A run that ended badly, one still going and one whose answer is missing are each no answer.
+    [Theory]
+    [InlineData("Failed")]    // the call was refused or threw
+    [InlineData(null)]        // still going when the wait ran out
+    [InlineData("Succeeded")] // ended well with no answer to read
+    public void ARunThatGaveNoAnswerFailsTheDeploy(string? status)
+        => Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeRun(status, "refused", []).Outcome);
+
+    // refine_chunks says Succeeded when a model call failed, so a deploy that broke learning passed; what it says of each person fails it now.
+    [Theory]
+    [InlineData("Every Bronze chunk is already rechunked, so nothing was read.", null, TestInstanceUse.Outcome.Answered)] // all of it learned
+    [InlineData(null, null, TestInstanceUse.Outcome.Answered)]                                                            // read, with more left
+    [InlineData("Re-Chunk failed: 404", null, TestInstanceUse.Outcome.Failed)]                                            // the model call to rechunk refused
+    [InlineData("Re-Chunk read no facts in the model's reply", null, TestInstanceUse.Outcome.Failed)]                     // its reply cut off
+    [InlineData(null, "Distilling failed: 404", TestInstanceUse.Outcome.Failed)]                                          // the model call to distill refused
+    [InlineData(null, "Fewer than 2 Bronze chunks stand behind the lamp", TestInstanceUse.Outcome.Answered)]              // too little said to distill
+    public void ADeployThatBrokeLearningFails(string? rechunk, string? distill, TestInstanceUse.Outcome expected)
+    {
+        var refined = new System.Text.Json.Nodes.JsonObject
+        {
+            ["people"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+            {
+                ["rechunk"] = rechunk,
+                ["distilled"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["subject"] = "harbor lamp", ["message"] = distill })
+            }),
+            ["message"] = "Refined: 1 Bronze read"
+        };
+        var run = new maas.Data.DataFactoryActivityRun(maas.Data.DataFactoryPipelinePublication.RefineActivity, "Succeeded", null, maas.Functions.InvokeEnvelope.Succeeded(refined).ToJsonString());
+
+        Assert.Equal(expected, TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]).Outcome);
+    }
+
+    // A test copy with nobody to learn from yet is well, and what the run says of itself is what the deploy's log shows.
+    [Fact]
+    public void ATestCopyWithNobodyToLearnFromIsWell()
+    {
+        var refined = new System.Text.Json.Nodes.JsonObject { ["people"] = new System.Text.Json.Nodes.JsonArray(), ["message"] = "Refined: 0 Bronze read" };
+        var run = new maas.Data.DataFactoryActivityRun(maas.Data.DataFactoryPipelinePublication.RefineActivity, "Succeeded", null, maas.Functions.InvokeEnvelope.Succeeded(refined).ToJsonString());
+
+        Assert.Equal((TestInstanceUse.Outcome.Answered, "Refined: 0 Bronze read"), TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]));
+    }
 
     // An app role is held only when an assignment names both the resource and the role; either alone is someone else's.
     [Theory]

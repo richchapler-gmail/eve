@@ -48,6 +48,25 @@ public static class QueueTable
     // An item's latest row from its history, approved when any row's comment carries the mark, since the history query returns no Approved.
     public static QueueItem? Latest(IReadOnlyList<QueueItem> history)
         => history.LastOrDefault() is { } latest ? latest with { Approved = history.Any(row => CarriesApproval(row.Comment)) } : null;
+
+    // The latest row holding the last comment its history has, what an added note goes beneath, since a save with no comment leaves its own row blank.
+    public static QueueItem? LatestWithItsComment(IReadOnlyList<QueueItem> history)
+        => Latest(history) is { } latest ? latest with { Comment = history.LastOrDefault(row => row.Comment.Length > 0)?.Comment ?? "" } : null;
+
+    // Why a whole new comment is not saved: the item was saved again after the row its writer read, so it would cover a note they never saw.
+    // Read to the second, as the answer gives savedAt.
+    public static string? StaleRefusal(JsonObject body, QueueItem? latest)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        if (latest is null || string.IsNullOrWhiteSpace(body["comment"]?.ToString()) || body["readAt"]?.ToString().Trim() is not { Length: > 0 } given)
+            return null;
+        if (!DateTimeOffset.TryParse(given, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var read))
+            return "Not saved: readAt is the item's savedAt as it was read, such as 2026-12-21T15:00:00Z.";
+        return latest.SavedAt.ToUnixTimeSeconds() > read.ToUnixTimeSeconds()
+            ? $"Not saved: the item was saved again at {latest.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}, after it was read. Read item, then send the note as addComment, or the whole comment with the new readAt."
+            : null;
+    }
+
     // Whose move it is, Eve's or a person's by their sign-in id, so an item is passed back and forth by changing its owner and each empties their
     // own; Owner, the value before sign-ins were named, stands for the person asking. A new item is Eve's unless named.
     public const string Eve = "Eve";
@@ -84,7 +103,7 @@ public static class QueueTable
     // first, then soonest due. The one ordering the Dashboard, the Queue page and the hourly run all read, so each shows what will be built.
     public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count)
     {
-        var settled = latest.Where(item => item.Status is "Done" or "Dropped").Select(item => item.ItemId).ToHashSet();
+        var settled = latest.Where(item => IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet();
         var open = latest.Where(item => item.Status == "Open" && item.Owner == Eve).ToList();
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var known = latest.Select(item => item.ItemId).ToHashSet();
@@ -232,6 +251,15 @@ public static class QueueTable
         if (ClaimRefusal(Field("progress")?.Trim(), latest, now) is { } taken)
             return (null, taken);
         string comment = Field("comment")?.Trim() ?? "";
+        if (Field("addComment")?.Trim() is { Length: > 0 } note)
+        {
+            if (comment.Length > 0)
+                return (null, "Not saved: send comment to replace what is there or addComment to add to it, not both.");
+            // An approval counts only where a comment starts with it, so an added one would read as recorded and count for nothing, or start an empty log.
+            if (CarriesApproval(note))
+                return (null, "Not saved: an approval is sent as comment, never added.");
+            comment = latest is { Comment.Length: > 0 } ? latest.Comment + "\n\n" + note : note;
+        }
         string? subject = Field("subject") is { } named && SubjectFor(named) is { Length: > 0 } words ? words : null;
         if (latest is null && string.IsNullOrEmpty(subject))
             return (null, "Not saved: a new item needs a subject, such as web-interface.");
@@ -262,6 +290,23 @@ public static class QueueTable
         if (latest is not null && comment.Length == 0 && Same(item, latest))
             return (null, $"Not saved: {latest.Title} already reads that way.");
         return (item, null);
+    }
+
+    public static bool IsSettled(string status) => status is "Done" or "Dropped";
+
+    // What one item's end frees: each open item that waited on it and on nothing else still undone. A Waiting one becomes Open, so eve takes it up,
+    // with what it waited on kept in its comment for her to judge; Blocked waits on the owner himself, so only he ends it.
+    public static IReadOnlyList<QueueItem> Freed(IReadOnlyList<QueueItem> latest, QueueItem ended, string savedBy, DateTimeOffset now)
+    {
+        var unsettled = latest.Where(item => !IsSettled(item.Status) && item.ItemId != ended.ItemId).ToList();
+        var undone = unsettled.Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
+        return unsettled.Where(item => item.WaitsOnIds.Contains(ended.ItemId) && !item.WaitsOnIds.Any(undone.Contains))
+            .Select(item => item.Status != "Waiting" ? item : item with
+            {
+                SavedAt = now, SavedBy = savedBy, Status = "Open", WaitingOn = "",
+                Comment = $"Free to take up: {ended.Title} ({ended.ItemId}) is {ended.Status}."
+                    + (item.WaitingOn.Length > 0 ? $" It said it waited on: {item.WaitingOn}" : "") + (item.Comment.Length > 0 ? "\n\n" + item.Comment : ""),
+            }).ToList();
     }
 
     private static bool Same(QueueItem item, QueueItem latest)

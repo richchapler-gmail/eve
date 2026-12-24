@@ -9,7 +9,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tool: get_queue_items, the queue's items, eve's and the owner's, each as its latest row or as it stood at a moment, What's Next, In Flight, Burndown, or one item's whole history; and MCP tool:
-// set_queue_item, a new item or a change to one, appended as a new row so nothing about an item is ever lost; and MCP tool: enter_queue_asks,
+// set_queue_item, a new item or a change to one, appended as a new row so nothing about an item is ever lost, one that ends freeing what waited on it alone; and MCP tool: enter_queue_asks,
 // the queue manager's one turn, each ask the person made in it entered on its item or as a new one.
 public sealed class QueueItems
 {
@@ -153,16 +153,26 @@ public sealed class QueueItems
         QueueItem? latest = null;
         if (Text(body, "itemId") is { Length: > 0 } itemId)
         {
-            latest = QueueTable.Latest(QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false)));
+            var history = QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false));
+            latest = Text(body, "addComment") is null ? QueueTable.Latest(history) : QueueTable.LatestWithItsComment(history);
             if (latest is null)
                 return new JsonObject { ["saved"] = false, ["message"] = $"Not saved: no item {itemId}; leave itemId out to add a new one." };
+            if (QueueTable.StaleRefusal(body, latest) is { } stale)
+                return new JsonObject { ["saved"] = false, ["message"] = stale, ["item"] = QueueTable.Json(latest) };
         }
 
         var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10]);
         if (item is null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
-        await _command(QueueTable.AppendCommand([item]), cancellationToken).ConfigureAwait(false);
-        return new JsonObject { ["saved"] = true, ["item"] = QueueTable.Json(item) };
+        // Read only when an item ends, and written in the one append, so an item is never Done with what waited on it left behind.
+        var freed = QueueTable.IsSettled(item.Status) && latest is not null && !QueueTable.IsSettled(latest.Status)
+            ? QueueTable.Freed(QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false)), item, savedBy, item.SavedAt)
+            : [];
+        await _command(QueueTable.AppendCommand([item, .. freed.Where(each => each.SavedAt == item.SavedAt)]), cancellationToken).ConfigureAwait(false);
+        var answer = new JsonObject { ["saved"] = true, ["item"] = QueueTable.Json(item) };
+        if (freed.Count > 0)
+            answer["freed"] = new JsonArray(freed.Select(each => (JsonNode)new JsonObject { ["itemId"] = each.ItemId, ["title"] = each.Title, ["owner"] = QueueTable.OwnerFor(each.Owner, savedBy) }).ToArray());
+        return answer;
     }
 
     // A zone the host does not know is read as UTC, so a page in an unusual zone still gets its days rather than an error.

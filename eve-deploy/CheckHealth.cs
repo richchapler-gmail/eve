@@ -37,6 +37,9 @@ public static class CheckHealth
         // The functions refuse a caller with no token, which is the answer of a host that is up.
         await AskAsync("the function app", $"https://{context.CallHandlerName}.azurewebsites.net/api/functions", status => status is > 0 and < 500);
 
+        // Every question from here on reads Data Explorer, so one the nightly stop has caught is waited for first.
+        await DeployAll.ResumeAsync(credential, context, new HealthLog());
+
         try
         {
             var located = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None);
@@ -59,12 +62,72 @@ public static class CheckHealth
             Console.WriteLine($"::error title=Health::Data Explorer did not answer: {OneLine(ex.Message)}");
         }
 
-        if (string.Equals(Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE"), "test", StringComparison.OrdinalIgnoreCase))
+        // The test copy also learns, beside its other questions since a run takes up to a minute or two; prod's own trigger does it there.
+        // decision-a-test-deploy-makes-the-test-copy-learn
+        bool test = string.Equals(Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE"), "test", StringComparison.OrdinalIgnoreCase);
+        var learning = test
+            ? RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning)
+            : Task.FromResult(0);
+
+        if (test)
             failed += await UseAsync(credential, context);
+
+        failed += await RunThroughFactoryAsync(credential, context, DeployDataFactoryAskPipeline.PipelineName(context), "was asked a question", TestInstanceUse.JudgeRun);
+        failed += await learning;
 
         Console.WriteLine(failed == 0 ? $"Health: {context.PermanentPrefix} answers" : $"Health: {failed} not answering");
         return failed == 0 ? 0 : 1;
     }
+
+    // Every instance is asked one question by its own factory, prod above all, since the deploy identity may not call prod.
+    // decision-the-factory-asks-the-live-eve-after-each-deploy
+    private static async Task<int> RunThroughFactoryAsync(TokenCredential credential, DeployContext context, string pipelineName, string what,
+        Func<string?, string, IReadOnlyList<maas.Data.DataFactoryActivityRun>, (TestInstanceUse.Outcome Outcome, string Detail)> judge)
+    {
+        const int tries = 2;
+        for (int attempt = 1; ; attempt++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var (outcome, detail) = (TestInstanceUse.Outcome.Failed, string.Empty);
+            try
+            {
+                using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), CancellationToken.None);
+                string factoryId = DeployDataFactoryPipelines.FactoryId(context);
+                var (runId, status, message) = await DeployDataFactoryPipelines.RunAndWaitAsync(
+                    http, factoryId, pipelineName, [], CancellationToken.None, window: FactoryRunWindow);
+                var activities = status == "Succeeded"
+                    ? await DeployDataFactoryPipelines.ReadActivityRunsAsync(http, factoryId, runId, DateTimeOffset.UtcNow, CancellationToken.None)
+                    : [];
+                (outcome, detail) = judge(status, message, activities);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                detail = OneLine(ex.Message);
+            }
+
+            string elapsed = $"{watch.Elapsed.TotalSeconds:0}s";
+            if (outcome == TestInstanceUse.Outcome.Answered)
+            {
+                Console.WriteLine($"Healthy: {context.PermanentPrefix} {what} and answered, {detail}, {elapsed}");
+                return 0;
+            }
+
+            // A cluster still waking fails the first run and answers the second.
+            if (attempt < tries)
+            {
+                Console.WriteLine($"{context.PermanentPrefix} {what}: {detail}, {elapsed}; asking once more");
+                if (!await DeployAll.ResumeAsync(credential, context, new HealthLog()))
+                    await Task.Delay(TimeSpan.FromSeconds(30));
+                continue;
+            }
+
+            Console.WriteLine($"::error title=Health::{context.PermanentPrefix} {what} and answered {detail}, {elapsed}");
+            return 1;
+        }
+    }
+
+    // refine_chunks answers within App Service's 230 seconds, and the factory takes a little on either side of it.
+    private static readonly TimeSpan FactoryRunWindow = TimeSpan.FromMinutes(5);
 
     // Test is used and not only deployed: the calls a chat makes, as the deploy identity, each timed. decision-a-test-deploy-uses-test-not-only-deploys-it
     private static async Task<int> UseAsync(TokenCredential credential, DeployContext context)
@@ -131,6 +194,14 @@ public static class CheckHealth
     private static readonly HttpClient UseHttp = new() { Timeout = TimeSpan.FromSeconds(120) };
 
     private static string OneLine(string? text) => (text ?? "nothing").ReplaceLineEndings(" ").Trim();
+
+    private sealed class HealthLog : IDeployStepLog
+    {
+        public void Step(string message) => Console.WriteLine($"Data Explorer: {message}");
+        public void Detail(string message) => Console.WriteLine($"Data Explorer: {message}");
+        public void Success(string message) { }
+        public void Error(string message) => Console.WriteLine($"Data Explorer: {message}");
+    }
 
     private sealed class SilentLog : IDeployStepLog
     {

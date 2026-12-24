@@ -18,7 +18,10 @@ public static class ArmTemplateDeployment
 {
     private const string DeploymentApiVersion = "2021-04-01";
     private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(10);
-    private const int MaxActiveWaits = 60;
+
+    // Most deployments finish within a few seconds and many run one after another, so the looks start close and grow; every ten seconds is still among them.
+    // decision-a-deploy-looks-soon-and-then-less-often
+    public static TimeSpan WaitBefore(int read) => TimeSpan.FromSeconds(read switch { 0 => 0, 1 or 2 => 2, 3 or 4 => 3, <= 8 => 5, _ => PollInterval.TotalSeconds });
 
     // ARM refuses a PUT over a deployment of the same name that is still running with 409 and the code DeploymentActive.
     public static bool IsDeploymentActive(int statusCode, string body)
@@ -209,39 +212,43 @@ public static class ArmTemplateDeployment
             deploymentName, body, timeout, log, cancellationToken);
     }
 
-    private static async Task DeployToAsync(
+    public static async Task DeployToAsync(
         HttpClient http,
         string uri,
         string deploymentName,
         JsonObject body,
         TimeSpan timeout,
         IDeployStepLog log,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        TimeProvider? clock = null)
     {
+        clock ??= TimeProvider.System;
         log.Step($"Deploying the ARM template as {deploymentName}");
-        var started = DateTimeOffset.UtcNow;
-        for (int attempt = 0; ; attempt++)
+        var started = clock.GetUtcNow();
+        while (true)
         {
             using var put = await http.PutAsync(uri, new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"), cancellationToken);
             if (put.IsSuccessStatusCode)
                 break;
             string refusal = await put.Content.ReadAsStringAsync(cancellationToken);
-            // A deploy before this one that lost its poll leaves its deployment running under the same name, so this one waits it out rather than fail.
-            if (attempt < MaxActiveWaits && IsDeploymentActive((int)put.StatusCode, refusal) && DateTimeOffset.UtcNow - started <= timeout)
+            // A deploy before this one that lost its poll leaves its deployment running under the same name, so this one waits it out, for as long
+            // as the row's own timeout, since a full gateway deployment takes thirteen minutes.
+            if (IsDeploymentActive((int)put.StatusCode, refusal) && clock.GetUtcNow() - started <= timeout)
             {
                 log.Detail($"{deploymentName} is still running from an earlier deploy; waiting for it to end");
-                await Task.Delay(PollInterval, cancellationToken);
+                await Task.Delay(PollInterval, clock, cancellationToken);
                 continue;
             }
             throw new InvalidOperationException($"The ARM deployment {deploymentName} was refused: {(int)put.StatusCode} {DeployArm.Trim(refusal)}");
         }
 
         // Asked at once and then every interval, since a small deployment such as one role assignment has often finished by the first read.
-        started = DateTimeOffset.UtcNow;
+        started = clock.GetUtcNow();
+        string? said = null;
         for (int read = 0; ; read++)
         {
             if (read > 0)
-                await Task.Delay(PollInterval, cancellationToken);
+                await Task.Delay(WaitBefore(read), clock, cancellationToken);
             // A read lost in transit is read again: the deployment runs on in ARM, and giving up leaves the next deploy refused as DeploymentActive.
             string reply;
             int status;
@@ -251,7 +258,7 @@ public static class ArmTemplateDeployment
                 status = (int)get.StatusCode;
                 reply = await get.Content.ReadAsStringAsync(cancellationToken);
             }
-            catch (HttpRequestException ex) when (DateTimeOffset.UtcNow - started <= timeout)
+            catch (HttpRequestException ex) when (clock.GetUtcNow() - started <= timeout)
             {
                 log.Detail($"{deploymentName}: reading its state failed ({ex.Message}); reading again");
                 continue;
@@ -259,7 +266,7 @@ public static class ArmTemplateDeployment
             // A gateway between here and ARM can answer with its own HTML error page, which says nothing about the deployment, so it is read again.
             if (!IsStateReply(reply))
             {
-                if (DateTimeOffset.UtcNow - started > timeout)
+                if (clock.GetUtcNow() - started > timeout)
                     throw new TimeoutException($"The ARM deployment {deploymentName} gave no state for {timeout.TotalMinutes:0} minutes; its last read came back {status}.");
                 log.Detail($"{deploymentName}: reading its state came back {status} with no state; reading again");
                 continue;
@@ -268,7 +275,7 @@ public static class ArmTemplateDeployment
 
             if (string.Equals(state, "Succeeded", StringComparison.OrdinalIgnoreCase))
             {
-                log.Detail($"{deploymentName} succeeded after {(DateTimeOffset.UtcNow - started).TotalSeconds:0} seconds");
+                log.Detail($"{deploymentName} succeeded after {(clock.GetUtcNow() - started).TotalSeconds:0} seconds");
                 return;
             }
 
@@ -278,10 +285,13 @@ public static class ArmTemplateDeployment
                 throw new InvalidOperationException(FailureMessage(deploymentName, reply, inner));
             }
 
-            if (DateTimeOffset.UtcNow - started > timeout)
+            if (clock.GetUtcNow() - started > timeout)
                 throw new TimeoutException($"The ARM deployment {deploymentName} was still {state} after {timeout.TotalMinutes:0} minutes.");
 
-            log.Detail($"{deploymentName} is {state}");
+            // The close looks at the start say nothing new, so only a changed state or a long wait is a line.
+            if (state != said || WaitBefore(read) >= PollInterval)
+                log.Detail($"{deploymentName} is {state}");
+            said = state;
         }
     }
 

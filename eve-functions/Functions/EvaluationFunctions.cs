@@ -26,7 +26,7 @@ public sealed class EvaluationFunctions
     public Task<IActionResult> ListAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + EvaluationTools.ListFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, EvaluationTools.ListFunctionName, _tools.ListAsync, context.CancellationToken);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, EvaluationTools.ListFunctionName, _tools.ListAsync, context.CancellationToken, adminOnly: true);
 
     // MCP tool: saves an evaluation from its JSON.
     [Function(EvaluationTools.CreateFunctionName)]
@@ -47,14 +47,14 @@ public sealed class EvaluationFunctions
     public Task<IActionResult> ReadAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + EvaluationTools.ReadFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, EvaluationTools.ReadFunctionName, _tools.ReadAsync, context.CancellationToken);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, EvaluationTools.ReadFunctionName, _tools.ReadAsync, context.CancellationToken, adminOnly: true);
 
-    // MCP tool: one run as data, for the web's Run tab.
+    // MCP tool: one run as data, for the web's Run tab; an admin's alone, as a Packed Prompt holds eve's instructions.
     [Function(maas.Data.RunDetail.FunctionName)]
     public Task<IActionResult> DetailAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Data.RunDetail.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Data.RunDetail.FunctionName, _tools.DetailAsync, context.CancellationToken);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Data.RunDetail.FunctionName, _tools.DetailAsync, context.CancellationToken, adminOnly: true);
 
     // MCP tool: a thumb up or down on one answer; an admin's alone, as judging eve's answers is the owner's and eve's.
     [Function(maas.Data.AnswerThumbs.SetFunctionName)]

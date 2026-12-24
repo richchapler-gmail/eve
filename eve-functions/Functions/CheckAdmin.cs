@@ -1,7 +1,7 @@
 namespace maas.Functions;
 
-// Who may load a lexicon: an admin asking through the gateway, which says so in Eve-Admin after reading its own list, or eve herself,
-// a managed identity that names no one. A person signed in to the desktop is refused, since loading is eve's work and not the console's.
+// Who may call an admin-only function: an admin asking through the gateway, which says so in Eve-Admin after reading its own list, or eve herself,
+// a managed identity that names no one. A person signed in to the desktop is refused, since these are eve's tools and not the console's.
 // decision-only-an-admin-or-eve-loads-a-lexicon
 public static class CheckAdmin
 {
@@ -13,7 +13,7 @@ public static class CheckAdmin
 
         if (caller.PersonId is not null)
             return CallerCheckResult.Refused(
-                "A person signed in to the desktop cannot load a lexicon; an admin asks eve through her MCP tools, or eve runs it herself.");
+                "A person signed in to the desktop cannot call this function; an admin asks eve through her MCP tools, or eve runs it herself.");
 
         bool throughGateway = !string.IsNullOrWhiteSpace(forwardedUser) || !string.IsNullOrWhiteSpace(forwardedChannel);
         if (!throughGateway)
@@ -21,6 +21,6 @@ public static class CheckAdmin
 
         return string.Equals(forwardedAdmin?.Trim(), "true", System.StringComparison.OrdinalIgnoreCase)
             ? caller with { Reason = $"{forwardedUser} is one of eve's admins." }
-            : CallerCheckResult.Refused($"{(string.IsNullOrWhiteSpace(forwardedUser) ? "This caller" : forwardedUser)} is not one of eve's admins, so it may not load a lexicon. The owner lists admins in the gateway's admins named value.");
+            : CallerCheckResult.Refused($"{(string.IsNullOrWhiteSpace(forwardedUser) ? "This caller" : forwardedUser)} is not one of eve's admins, and only an admin may call this. The owner lists admins in the gateway's admins named value.");
     }
 }

@@ -4,6 +4,8 @@ using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 
 namespace maas.Data;
 
@@ -19,9 +21,10 @@ public static class ChunkRechunking
     public const int TurnsBefore = 2;
     public const int TurnsAfter = 0;
     public const int MostCharactersPerTurn = 600;
-    public const int MaxTokens = 4000;
+    // Forty chunks can make forty facts at about 165 tokens each; 4,000 cut a call off, and a reply cut off is worth nothing.
+    public const int MaxTokens = 8000;
 
-    // Whole turns are read at a time, oldest first, so a turn's chunks are never split between two calls; six turns keep a call near forty chunks.
+    // Whole turns are read at a time, oldest first, as many as fit MostChunksPerCall and one at least, since the read-through mark can only stand between turns.
     public const int MostTurnsPerCall = 6;
 
     // The row that says how far a person's Bronze has been read, since a chunk worth nothing alone leaves no Silver row to show it was read.
@@ -36,7 +39,7 @@ public static class ChunkRechunking
         + "One fact a sentence: split a chunk holding two. Leave out a chunk worth nothing on its own, such as a greeting, an okay or a passing remark. "
         + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
         + "different speakers. A chunk about how eve herself is built or works that only uses a person, animal or thing as its example is about eve, "
-        + "never about the example. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, and say whether "
+        + "never about the example. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, in the same words its sentence uses for it, and say whether "
         + "it is lasting or true only when it was said. Reply with JSON alone: "
         + "{\"facts\":[{\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"lasting\":true,\"chunks\":[1,2]}]}";
 
@@ -104,7 +107,8 @@ public static class ChunkRechunking
             $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
             "  | where Created > Since;",
-            $"let Turns = Latest | summarize by Created | top {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} by Created asc;",
+            "let Turns = Latest | summarize Held = count() by Created | order by Created asc | extend Through = row_cumsum(Held)",
+            $"  | where Through <= {MostChunksPerCall.ToString(CultureInfo.InvariantCulture)} or Through == Held | take {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} | project Created;",
             "Latest | where Created in (Turns)",
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created")
@@ -192,6 +196,39 @@ public static class ChunkRechunking
         return refinements;
     }
 
+    // Whether a reply holds its whole JSON: one cut off at MaxTokens never closes it, and read as an answer every chunk would pass as worth nothing alone.
+    public static bool IsWhole(string response) => ChunkDistilling.FactList(response) is not null;
+
+    // One call's chunks asked in parts of MostChunksPerCall, a part cut off asked again in halves, so a turn of any length is read through and never
+    // stops the turns behind it; each part numbers its own chunks and is gated on them, and one part's failure fails the call, which writes nothing.
+    public static async Task<(Outcome? Outcome, string Error)> AskInPartsAsync(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked, string model,
+        Func<string, string, CancellationToken, Task<(string Text, string Error)>> ask, CancellationToken cancellationToken)
+    {
+        if (chunks.Count > MostChunksPerCall)
+            return Together(await Task.WhenAll(chunks.Chunk(MostChunksPerCall).Select(part => AskInPartsAsync(userId, part, rechunked, model, ask, cancellationToken))).ConfigureAwait(false));
+        var (text, error) = await ask(Instruction, Prompt(chunks), cancellationToken).ConfigureAwait(false);
+        if (error.Length > 0)
+            return (null, error);
+        if (IsWhole(text))
+            return (Gate(userId, chunks, Parse(text), rechunked, model), string.Empty);
+        if (chunks.Count == 1)
+            return (null, $"the reply to one chunk, {chunks[0].Key}, was cut off at {text.Length.ToString(CultureInfo.InvariantCulture)} characters");
+        return Together(await Task.WhenAll(chunks.Chunk((chunks.Count + 1) / 2).Select(part => AskInPartsAsync(userId, part, rechunked, model, ask, cancellationToken))).ConfigureAwait(false));
+    }
+
+    // The parts as one outcome, a fact two parts made one row listing the chunks behind both, or the first part's error.
+    private static (Outcome? Outcome, string Error) Together(IReadOnlyList<(Outcome? Outcome, string Error)> parts)
+    {
+        if (parts.FirstOrDefault(part => part.Outcome is null) is { Error.Length: > 0 } failed)
+            return failed;
+        var outcomes = parts.Select(part => part.Outcome!).ToList();
+        return (new Outcome(Merged(outcomes.SelectMany(outcome => outcome.Rows)), outcomes.SelectMany(outcome => outcome.Quarantine).ToList(),
+            outcomes.SelectMany(outcome => outcome.Passed).ToList()), string.Empty);
+    }
+
+    private static List<SilverRow> Merged(IEnumerable<SilverRow> made)
+        => made.GroupBy(row => row.SilverId, StringComparer.Ordinal).Select(same => Joined(same.First(), same.Skip(1))).ToList();
+
     // The gates between Bronze and Silver: a fact enters Silver only with a subject it names, one sentence, its detail, one speaker, no talk of eve's build and a Bronze chunk behind it;
     // one that fails is quarantined with its reason rather than lost, and facts that say the same thing become one row listing every chunk.
     public static Outcome Gate(string userId, IReadOnlyList<Bronze> chunks, IReadOnlyList<Refinement> refinements, DateTime rechunked, string model = Model)
@@ -200,13 +237,13 @@ public static class ChunkRechunking
         var quarantine = new List<Quarantined>();
         foreach (var refinement in refinements)
         {
-            var behind = refinement.Chunks.Where(number => number <= chunks.Count).Select(number => chunks[number - 1]).ToList();
+            var behind = OneSpeaker(refinement.Chunks.Where(number => number <= chunks.Count).Select(number => chunks[number - 1]).ToList());
             string subject = Subject(refinement.Subject);
             string fact = refinement.Fact.Trim();
             string? reason = subject.Length == 0 ? NoSubject
                 : behind.Count == 0 ? NoBronze
                 : behind.Select(chunk => ChunkDistilling.Speaker(chunk.Author)).Distinct().Count() > 1 ? MixedSpeakers
-                : !Words(fact).Contains(subject, StringComparison.Ordinal) ? SubjectUnnamed
+                : !NamesSubject(fact, subject) ? SubjectUnnamed
                 : Sentences(fact) > 1 ? MoreThanOneFact
                 : PlaceholderIn(fact).Length > 0 ? Placeholder
                 : BuildTermIn(fact, subject).Length > 0 ? AboutEve
@@ -220,10 +257,17 @@ public static class ChunkRechunking
             string kind = refinement.Kind.Length > 0 ? refinement.Kind : behind[^1].Kind;
             made.Add(Row(userId, subject, fact, kind, refinement.Lasting, behind.Select(chunk => (chunk.Key, chunk.TranscriptId, chunk.Created)), rechunked, model));
         }
-        var rows = made.GroupBy(row => row.SilverId, StringComparer.Ordinal).Select(same => Joined(same.First(), same.Skip(1))).ToList();
         var cited = refinements.SelectMany(refinement => refinement.Chunks).Where(number => number <= chunks.Count).ToHashSet();
         var passed = chunks.Where((_, index) => !cited.Contains(index + 1)).Select(chunk => chunk.Key).ToList();
-        return new Outcome(rows, quarantine, passed);
+        return new Outcome(Merged(made), quarantine, passed);
+    }
+
+    // A turn's summary retells what both sides said, so Haiku cites it beside the chunk it retells: it is left out where one side's own chunk stands behind
+    // the fact, and the fact is joined across speakers only when the person's words and eve's both do.
+    private static List<Bronze> OneSpeaker(List<Bronze> behind)
+    {
+        var own = behind.Where(chunk => chunk.Author != TranscriptLanes.TurnSummaryAuthor).ToList();
+        return own.Count > 0 ? own : behind;
     }
 
     // A late turn that says a fact Silver already holds reopens it: the new version lists every Bronze chunk behind both and keeps the earliest
@@ -241,6 +285,27 @@ public static class ChunkRechunking
         }
         return written;
     }
+
+    // Whether a fact names its subject: every word of the subject in the fact, in any order and singular or plural, since "Each lexicon tool takes only
+    // a name" names lexicon tools; a pronoun, or a subject only the reply knew, still fails.
+    public static bool NamesSubject(string fact, string subject)
+    {
+        var said = Stems(fact).ToHashSet(StringComparer.Ordinal);
+        var named = Stems(subject).ToList();
+        return Words(fact).Contains(Subject(subject), StringComparison.Ordinal) || (named.Count > 0 && named.All(said.Contains));
+    }
+
+    // Words that join a name's parts and so may differ between the subject and its fact.
+    private static readonly HashSet<string> JoiningWords = new(StringComparer.Ordinal) { "the", "a", "an", "of", "for", "in", "on", "and", "to" };
+
+    // Each word in lower case without its punctuation, possessive or plural ending, the joining words left out.
+    private static IEnumerable<string> Stems(string text)
+        => new string(text.ToLowerInvariant().Replace("\u2019s", string.Empty, StringComparison.Ordinal).Replace("'s", string.Empty, StringComparison.Ordinal)
+                .Select(letter => char.IsLetterOrDigit(letter) || letter == '_' ? letter : ' ').ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(word => !JoiningWords.Contains(word))
+            .Select(word => word.Length > 4 && word.EndsWith("ies", StringComparison.Ordinal) ? word[..^3] + "y"
+                : word.Length > 3 && word.EndsWith('s') && !word.EndsWith("ss", StringComparison.Ordinal) ? word[..^1] : word);
 
     // One subject for one thing however it was said: lower case, single spaces, no leading article or trailing stop, so "The Snow." is snow.
     public static string Subject(string said)
@@ -282,18 +347,18 @@ public static class ChunkRechunking
 
     private static string Words(string text) => string.Join(' ', text.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
-    private static int Sentences(string fact)
-    {
-        string body = fact.TrimEnd('.', '!', '?').Trim();
-        return 1 + new[] { ". ", "! ", "? ", "; " }.Sum(stop => CountOf(body, stop));
-    }
+    // Words whose full stop ends no sentence, so "Mr. Lee moved to Mt. Vernon." is one fact.
+    private static readonly HashSet<string> Abbreviations = new(StringComparer.OrdinalIgnoreCase)
+        { "mr", "mrs", "ms", "dr", "prof", "st", "mt", "jr", "sr", "vs", "v", "ltd", "inc", "co", "corp", "e.g", "i.e", "a.m", "p.m" };
 
-    private static int CountOf(string text, string part)
+    // The sentences a fact holds: one, and one more for each stop inside it that ends a sentence, an abbreviation's or an initial's left out.
+    public static int Sentences(string fact)
+        => 1 + fact.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).SkipLast(1).Count(word => word[^1] is '!' or '?' or ';' || (word[^1] == '.' && !IsAbbreviation(word)));
+
+    private static bool IsAbbreviation(string word)
     {
-        int count = 0;
-        for (int at = text.IndexOf(part, StringComparison.Ordinal); at >= 0; at = text.IndexOf(part, at + part.Length, StringComparison.Ordinal))
-            count++;
-        return count;
+        string said = word[..^1].TrimStart('(', '"', '\'');
+        return Abbreviations.Contains(said) || (said.Length == 1 && char.IsUpper(said[0]));
     }
 
     private static string Day(DateTime when) => when.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);

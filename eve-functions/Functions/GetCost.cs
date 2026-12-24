@@ -56,6 +56,6 @@ public sealed class GetCost
 
         // The function app holds no deploy manifest, so Azure is billed whole rather than split by channel as the desktop splits it.
         var analysis = new CostAnalysis(new CostAnalysisInputs(calls, rates, azure, anthropic, turns, []));
-        return CostAnswer.Answer(analysis, today, days, notes, range);
+        return CostAnswer.Answer(analysis, today, days, notes, range, CostAnswer.CallsSince(body));
     }
 }
