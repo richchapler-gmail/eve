@@ -64,6 +64,19 @@ public sealed class PurgeMemoryTests
         Assert.Equal($"shared-purge-{kind}", kind == "transcripts" ? SharedPurgeEntryPoints.PurgeTranscriptsFunctionName : SharedPurgeEntryPoints.PurgeGraphFunctionName);
     }
 
+    // An erase the backup outlives says so in its answer, or the person would take their words for gone.
+    [Theory]
+    [InlineData("transcripts", true)] // a kind the export copies every hour
+    [InlineData("graph", false)] // a kind it does not, so nothing is claimed of it
+    public async Task AnEraseSaysWhatTheBackupStillHolds(string kind, bool kept)
+    {
+        var entryPoints = new SharedPurgeEntryPoints((_, _) => Task.CompletedTask);
+
+        var answer = await entryPoints.PurgeDataAsync(new System.Text.Json.Nodes.JsonObject { ["kind"] = kind, ["everyone"] = true }, CancellationToken.None);
+
+        Assert.Equal(kept, answer["keptInBackup"]?.GetValue<string>().StartsWith("The hourly backup keeps its copy", StringComparison.Ordinal) ?? false);
+    }
+
     // purge_data empties the one kind it is given, by name in any case, and refuses a kind it does not know without sending anything.
     [Theory]
     [InlineData("Graph", "Graph")] // a kind by its name, another case

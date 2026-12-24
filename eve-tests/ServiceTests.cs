@@ -776,6 +776,7 @@ public sealed class ServiceTests
     [Theory]
     [InlineData("start_hearth", "{}", "Let Hearth work for eve again")]
     [InlineData("purge_data", """{"kind":"graph"}""", "Erase Graph for good: the nouns, links and places taken from past turns, and their vectors")]
+    [InlineData("purge_data", """{"kind":"transcripts"}""", "Erase Transcripts from memory: every past turn: what was said and what it ran on. The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back")] // a kind the backup copies is never said to go for good
     [InlineData("set_instruction", """{"text":"Be brief","for":"Developer 2"}""", "Add an instruction for Developer 2: Be brief")]
     [InlineData("set_instruction", """{"id":"be-brief","retired":true,"text":"a kinder telling"}""", "Delete the instruction be-brief")]
     public void AnAskIsSaidInEvesOwnWords(string action, string input, string says)
