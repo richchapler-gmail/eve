@@ -143,6 +143,17 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // decision-the-gateway-is-republished-only-when-what-it-serves-changed
     public static string PublishedName(DeployContext context) => $"{context.PermanentPrefix}-mcp-published";
 
+    // The note while a write is under way; it equals no template's hash, so a write that fails or is cut off is never taken for the last good one.
+    public const string WritingNote = "writing";
+
+    // One write of the gateway between its two notes; whatever ends it early leaves the first, so the next deploy writes the whole gateway.
+    public static async Task WriteBetweenNotesAsync(Func<string, Task> writeNote, string published, Func<Task> write)
+    {
+        await writeNote(WritingNote);
+        await write();
+        await writeNote(published);
+    }
+
     // The template, every policy it is given and the Azure values it was given, the web interface's page not among them; equal means the tools
     // would not change. decision-the-gateway-is-republished-only-when-what-it-serves-changed
     public string Published(DeployContext context, string functionAppHost, string clientId, string usersGroupId)
@@ -559,23 +570,25 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 return DeployStepResult.Ok(unchanged, new Dictionary<string, string> { ["Name"] = McpServerName(context), ["Endpoint"] = Endpoint(context), ["Published"] = published });
             }
 
-            await RetireToolsAsync(http, context, log, cancellationToken);
+            await WriteBetweenNotesAsync(note => WriteNamedValueAsync(http, context, PublishedName(context), note, cancellationToken), published, async () =>
+            {
+                await RetireToolsAsync(http, context, log, cancellationToken);
 
-            log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
-            // A write to the MCP server itself takes every tool away until the template writes each again, one after another, for about ten
-            // minutes, so a server that exists is left alone and only what changed under it is written.
-            bool serverExists;
-            using (var server = await http.GetAsync(ApisUri(context, McpServerName(context), McpApiVersion), cancellationToken))
-                serverExists = server.StatusCode == HttpStatusCode.OK;
-            log.Detail(serverExists ? $"{McpServerName(context)} exists, so it is not written again and its tools stay standing" : $"{McpServerName(context)} does not exist yet, so it is created");
-            var parameters = TemplateParameters(context, host, clientId, usersGroupId);
-            parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
-            var (template, kept) = KeepTypesInUse(ArmTemplateDeployment.ReadEmbedded(TemplateResource), await ReadTypesInUseAsync(http, context, log, cancellationToken));
-            if (kept.Count > 0)
-                log.Detail($"Kept for operations this build does not write: {string.Join(", ", kept)}");
-            var body = ArmTemplateDeployment.Body(template, parameters);
-            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
-            await WriteNamedValueAsync(http, context, PublishedName(context), published, cancellationToken);
+                log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
+                // A write to the MCP server itself takes every tool away until the template writes each again, one after another, for about ten
+                // minutes, so a server that exists is left alone and only what changed under it is written.
+                bool serverExists;
+                using (var server = await http.GetAsync(ApisUri(context, McpServerName(context), McpApiVersion), cancellationToken))
+                    serverExists = server.StatusCode == HttpStatusCode.OK;
+                log.Detail(serverExists ? $"{McpServerName(context)} exists, so it is not written again and its tools stay standing" : $"{McpServerName(context)} does not exist yet, so it is created");
+                var parameters = TemplateParameters(context, host, clientId, usersGroupId);
+                parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
+                var (template, kept) = KeepTypesInUse(ArmTemplateDeployment.ReadEmbedded(TemplateResource), await ReadTypesInUseAsync(http, context, log, cancellationToken));
+                if (kept.Count > 0)
+                    log.Detail($"Kept for operations this build does not write: {string.Join(", ", kept)}");
+                var body = ArmTemplateDeployment.Body(template, parameters);
+                await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            });
             await PublishPageAsync(http, context, log, cancellationToken);
 
             string summary = $"{Endpoint(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)}, signed in by {EveOAuth.Issuer(context)} through Entra for {EveOAuth.AccessTokenDays} days; Claude's connector needs no Client ID";

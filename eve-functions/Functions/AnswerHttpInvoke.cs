@@ -25,9 +25,9 @@ public static class AnswerHttpInvoke
         string functionName,
         Func<JsonObject, CancellationToken, Task<JsonObject>> work,
         CancellationToken cancellationToken)
-        => RunNodeAsync(request, settings, log, functionName, async (body, token) => await work(body, token).ConfigureAwait(false), cancellationToken);
+        => RunNodeAsync(request, settings, log, functionName, async (body, token) => await work(body, token).ConfigureAwait(false), cancellationToken, adminOnly: false);
 
-    // The same, for a function whose answer is not always an object.
+    // The same, for a function whose answer is not always an object. adminOnly has no default, so every MCP tool's route says who it answers.
     public static async Task<IActionResult> RunNodeAsync(
         HttpRequest request,
         FunctionSettings settings,
@@ -35,7 +35,7 @@ public static class AnswerHttpInvoke
         string functionName,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
         CancellationToken cancellationToken,
-        bool adminOnly = false)
+        bool adminOnly)
     {
         string principal = request.Headers[CheckCaller.PrincipalHeader].ToString();
         using var source = AppLog.From(request.Headers[FunctionAppRoutes.SourceHeader].ToString());

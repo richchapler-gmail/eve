@@ -1070,9 +1070,8 @@ public sealed class EnrichFunctionTests
     public void Recall_asks_only_for_the_user_named(string userId, string users, string equivalenceClass)
         => Assert.True(maas.Data.RecallQueries.Said(userId, "current").Contains($"let userIds = {users};", StringComparison.Ordinal), equivalenceClass);
 
-    // The memories come first and the prompt last, as long-context practice puts the question after its material, and the last memory ends at
-    // its blank line, so the prompt is not read into it. Transcripts and chunks are packed as one list, best score first, each under its place alone, the score left to the report, a chunk dated and kinded, a transcript's
-    // turn before inside its memory; with nothing recalled the Packed Prompt has no memory.
+    // The memories come first and the prompt last, as long-context practice puts the question after its material, and the last memory ends at its
+    // blank line, so the prompt is not read into it.
     [Fact]
     public void Memories_are_packed_best_score_first_transcripts_and_chunks_together()
     {
@@ -2034,9 +2033,8 @@ public sealed class EnrichFunctionTests
         return new EnrichHost(new EnrichEntryPoints(client, embed, send, () => new DateTime(2026, 10, 2, 12, 0, 0, DateTimeKind.Utc), () => "log-1"), kusto, foundry);
     }
 
-    // Each query is answered by what it contains, because the embedding and fnPack's choice run in parallel.
-    // Data Explorer as enrich_prompt's steps read it, each answered by what its query is: the prompt's vector, the prompt's words and their vectors,
-    // the settings, the user's turns, the pile and the instructions.
+    // Data Explorer as enrich_prompt's steps read it, each query answered by what it contains rather than by its turn, since the embedding and the
+    // packing run in parallel.
     private sealed class ScriptedKusto
     {
         public List<JsonObject> Instructions { get; init; } = [];
