@@ -5,8 +5,8 @@ Deploy Hearth: what makes an empty Windows 11 Pro box into Hearth, eve's home ma
 - **autounattend.xml**: the answers for the USB stick; it erases the first disk without asking, installs Windows 11 Pro, names the machine Hearth and sets Central time
 - **deploy-hearth.ps1**: the rows, each checking, changing only what differs and saying what it did, safe to run again; `-Check` says what would change and changes nothing, `-Only Look,Lean` runs those rows alone, and `-DeployExecutable` sends the run's outcome to eve's Logs as an INFO row of Type service
   - **Machine**: the name, Central time and clock sync, never sleep, updates restart it only between midnight and 6 AM, privacy choices off
-  - **Look**: eve's lamp on the desktop and the lock screen, dark, amber accent, taskbar to the left, search box, task view and widgets off
-  - **Lean**: the 32 apps taken off on December 23, for every account, new ones included
+  - **Look**: eve's lamp on the desktop and the lock screen, dark, amber accent, taskbar to the left, search box and task view off
+  - **Lean**: the 32 apps taken off on December 23, widgets and the weather among them, for every account, new ones included
   - **Locks**: Remote Desktop on with sign-in first and the home network only, every firewall on, Windows asking before administrator commands; disk encryption and Secure Boot are read and said, never changed here
   - **Account**: eve's own local account, an administrator, its password random, never shown, and kept on Hearth sealed to the machine where only SYSTEM and administrators can read it
   - **Reach**: Claude, Git and the .NET 8 SDK from winget, and whether eve-service is installed

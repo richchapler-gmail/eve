@@ -134,8 +134,7 @@ function Invoke-Look {
 	$changes += Set-Value $advanced 'TaskbarAl' 0
 	$changes += Set-Value $advanced 'ShowTaskViewButton' 0
 	$changes += Set-Value 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'SearchboxTaskbarMode' 0
-	# Widgets and the weather on the taskbar are off by policy, since their own setting is guarded against scripts.
-	$changes += Set-Value 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests' 0
+	# Widgets and the weather have no setting here: Windows guards both their own and their policy against scripts, and Lean removes their app.
 	$changes += Set-Value 'HKCU:\Control Panel\Desktop' 'WallPaper' $Wallpaper 'String'
 	$lockScreen = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
 	$changes += Set-Value $lockScreen 'LockScreenImagePath' $Wallpaper 'String'
