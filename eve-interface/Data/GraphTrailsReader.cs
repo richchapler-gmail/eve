@@ -119,14 +119,17 @@ public sealed class GraphTrailsReader
     private readonly string _edgesTable;
     private readonly string _transcriptsTable;
     private readonly IReadOnlyCollection<string>? _userIds;
+    private readonly IReadOnlyDictionary<string, string>? _joined;
 
-    // userIds narrows the trails to the turns those people spoke; null reads everyone's.
+    // userIds narrows the trails to the turns those people spoke; null reads everyone's. joined moves a plural's trails to its singular.
     public GraphTrailsReader(
         Func<string, CancellationToken, Task<string>> executeQuery,
         string edgesTable = EveTables.Edges,
         string transcriptsTable = "Transcripts",
-        IReadOnlyCollection<string>? userIds = null)
+        IReadOnlyCollection<string>? userIds = null,
+        IReadOnlyDictionary<string, string>? joined = null)
     {
+        _joined = joined;
         _executeQuery = executeQuery;
         _edgesTable = edgesTable;
         _transcriptsTable = transcriptsTable;
@@ -135,13 +138,13 @@ public sealed class GraphTrailsReader
 
     public string BuildTrailsQuery() => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{_edgesTable}
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}
+{GraphUserScope.Where(_userIds)}{GraphUserScope.Join(_joined, "SourceId", "TargetId")}
 | summarize RelationshipCount = count(), Latest = max(Created), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), HasUnknown = max(toint(not(isempty(Author) or tolower(Author) == ""user"" or tolower(Author) == ""eve""))) by SourceId, TargetId, Type
 | project SourceId, TargetId, Type, RelationshipCount, Latest, HasUser, HasEve, HasUnknown
 | order by SourceId asc, TargetId asc, Type asc";
 
     public string BuildTrailOccurrencesQuery(string sourceId, string targetId) => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{_edgesTable}
-| where SourceId == {KustoText.Quote(sourceId)} and TargetId == {KustoText.Quote(targetId)}
+| where SourceId in ({GraphUserScope.Words(sourceId, _joined)}) and TargetId in ({GraphUserScope.Words(targetId, _joined)})
 {GraphUserScope.SpokenByUser}
 {GraphUserScope.Where(_userIds)}
 | join kind=leftouter (
