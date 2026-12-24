@@ -11,12 +11,15 @@ namespace maas.Service;
 // The loop that runs TakeHearthWork on Hearth beside the service's passes, since a pass comes every five minutes and eve waits thirty seconds.
 public sealed class PollHearthWork(
     string route,
-    Func<string, string?> token,
+    Func<string, string, string?> token,
     Func<CancellationToken, Task<JsonObject>> status,
     HttpClient http,
     HearthStop stop,
     ILogger<PollHearthWork> logger) : BackgroundService
 {
+    // The number eve last gave, signed into the next token; none until the first answer, whose call is handed no work for it.
+    private string _number = "";
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
@@ -50,13 +53,16 @@ public sealed class PollHearthWork(
 
     private async Task<(HttpStatusCode Status, string Body)> CallAsync(string function, JsonObject body, CancellationToken cancellationToken)
     {
-        string bearer = token(route) ?? throw new InvalidOperationException("this device has no key yet; Make Device Key makes it");
+        string bearer = token(route, _number) ?? throw new InvalidOperationException("this device has no key yet; Make Device Key makes it");
         using var request = new HttpRequestMessage(HttpMethod.Post, $"{route}/{function}/invoke")
         {
             Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", bearer);
         using var response = await http.SendAsync(request, cancellationToken);
-        return (response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
+        string answer = await response.Content.ReadAsStringAsync(cancellationToken);
+        if (response.StatusCode == HttpStatusCode.OK && TakeHearthWork.ReadNumber(answer) is { } number)
+            _number = number;
+        return (response.StatusCode, answer);
     }
 }

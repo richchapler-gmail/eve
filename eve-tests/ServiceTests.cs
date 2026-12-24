@@ -594,6 +594,58 @@ public sealed class ServiceTests
         public Task DeleteRecordAsync(string name, CancellationToken cancellationToken) { Records.Remove(name); return Task.CompletedTask; }
     }
 
+    // A call as Hearth's service makes one: the number eve gave last, signed.
+    private static async Task<System.Text.Json.Nodes.JsonObject> SignedAsync(maas.Data.HearthWork hearth, System.Text.Json.Nodes.JsonObject? body = null)
+    {
+        string number = (await hearth.TakeAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None))!["number"]!.GetValue<string>();
+        return maas.Data.HearthWork.WithSignedNumber(body ?? new System.Text.Json.Nodes.JsonObject(), number);
+    }
+
+    // A token signed ahead for a later day holds no number eve has made since, so it takes no work, leaves no answer and does not make Hearth look
+    // present; the number changing never turns away the real Hearth, nor does a second copy of the function app that has not made the number itself.
+    [Fact]
+    public async Task OnlyANumberEveMadeInTheLastTenMinutesTakesWorkOrLeavesAnAnswer()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        store.Clock = () => now;
+        maas.Data.HearthWork Copy() => new(store, () => now, (wait, token) => Task.CompletedTask);
+        var hearth = Copy();
+        string id = Guid.NewGuid().ToString("N");
+        void Ask() => store.Requests[id] = ($"{{\"id\":\"{id}\"}}", now);
+        async Task<bool> Takes(maas.Data.HearthWork copy, string? number)
+        {
+            Ask();
+            return (await copy.TakeAsync(maas.Data.HearthWork.WithSignedNumber(new System.Text.Json.Nodes.JsonObject(), number), CancellationToken.None))!["work"] is not null;
+        }
+        async Task<bool> Answers(string? number)
+        {
+            var body = new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["answer"] = "text" };
+            return (await hearth.CompleteAsync(maas.Data.HearthWork.WithSignedNumber(body, number), CancellationToken.None))!["kept"] is not null;
+        }
+        string called = store.Records[maas.Data.HearthWork.LastCalledRecord];
+        now += TimeSpan.FromMinutes(5);
+
+        Assert.False(await Takes(hearth, null));
+        Assert.False(await Takes(hearth, Guid.NewGuid().ToString("N")));
+        Assert.False(await Answers(Guid.NewGuid().ToString("N")));
+        Assert.Empty(store.Answers);
+        Assert.Equal(called, store.Records[maas.Data.HearthWork.LastCalledRecord]);
+
+        string first = (await SignedAsync(hearth))["signedNumber"]!.GetValue<string>();
+        Assert.True(await Takes(hearth, first));
+        Assert.True(await Takes(Copy(), first));
+        now += TimeSpan.FromMinutes(9);
+        Assert.True(await Takes(Copy(), first));
+        Assert.True(await Takes(hearth, first));
+        Assert.True(await Answers(first));
+        string second = (await SignedAsync(hearth))["signedNumber"]!.GetValue<string>();
+        Assert.NotEqual(first, second);
+        now += TimeSpan.FromMinutes(5);
+        Assert.False(await Takes(hearth, first));
+        Assert.True(await Takes(hearth, second));
+    }
+
     // Stop holds against everything that could go round it: work already waiting, a new request, a call from Hearth and an answer to work it took
     // before; Start lets it work again with nothing from before still waiting, and each is logged once.
     [Fact]
@@ -622,14 +674,14 @@ public sealed class ServiceTests
         Assert.Equal(0, waits);
 
         store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
-        Assert.Null((await hearth.TakeAsync(nothing, CancellationToken.None))!["work"]);
-        await hearth.CompleteAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = taken, ["answer"] = "late" }, CancellationToken.None);
+        Assert.Null((await hearth.TakeAsync(await SignedAsync(hearth), CancellationToken.None))!["work"]);
+        await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = taken, ["answer"] = "late" }), CancellationToken.None);
         Assert.Empty(store.Answers);
 
         await hearth.StartAsync(asker, CancellationToken.None);
         Assert.Empty(store.Requests);
         store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
-        Assert.Equal(waiting, (await hearth.TakeAsync(nothing, CancellationToken.None))!["work"]!["id"]!.GetValue<string>());
+        Assert.Equal(waiting, (await hearth.TakeAsync(await SignedAsync(hearth), CancellationToken.None))!["work"]!["id"]!.GetValue<string>());
         Assert.Equal(["Hearth stopped by test-person", "Hearth started by test-person"], logged);
     }
 
@@ -662,9 +714,10 @@ public sealed class ServiceTests
         var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => Task.CompletedTask);
 
         for (int call = 0; call < 24; call++, now += TimeSpan.FromSeconds(5))
-            await hearth.TakeAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+            await hearth.TakeAsync(await SignedAsync(hearth), CancellationToken.None);
 
-        Assert.Equal(2, store.RecordsWritten);
+        // The third is the number eve made for the two minutes.
+        Assert.Equal(3, store.RecordsWritten);
         Assert.Equal("2026-12-23T18:01:30.0000000+00:00", store.Records[maas.Data.HearthWork.LastCalledRecord]);
     }
 
@@ -680,9 +733,9 @@ public sealed class ServiceTests
         {
             // Hearth's service, calling in while the asker waits.
             now += wait;
-            var taken = await hearth!.TakeAsync(new System.Text.Json.Nodes.JsonObject(), token);
+            var taken = await hearth!.TakeAsync(await SignedAsync(hearth), token);
             if (taken?["work"]?["id"]?.GetValue<string>() is { } id)
-                await hearth.CompleteAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["answer"] = new System.Text.Json.Nodes.JsonObject { ["device"] = "test-device" } }, token);
+                await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["answer"] = new System.Text.Json.Nodes.JsonObject { ["device"] = "test-device" } }), token);
         });
 
         var answer = await hearth.GetStatusAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
@@ -719,7 +772,7 @@ public sealed class ServiceTests
         store.Requests[wanted] = ($"{{\"id\":\"{wanted}\"}}", now - TimeSpan.FromSeconds(10));
         var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => Task.CompletedTask);
 
-        var taken = await hearth.TakeAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+        var taken = await hearth.TakeAsync(await SignedAsync(hearth), CancellationToken.None);
 
         Assert.Equal(wanted, taken!["work"]!["id"]!.GetValue<string>());
         Assert.False(store.Requests.ContainsKey(stale));
@@ -848,7 +901,13 @@ public sealed class ServiceTests
         Assert.Equal(maas.Deploy.HearthDevice.RouteUrl(context), check.Descendants("audience").Single().Value);
         foreach (string claimed in new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Providers.TranscribeClient.ChannelHeader })
             Assert.Equal("delete", document.Descendants("set-header").Single(header => header.Attribute("name")!.Value == claimed).Attribute("exists-action")!.Value);
+        // The number is the checked token's own, over any the caller sends, and a door published before it reads as out of date.
+        var number = document.Descendants("set-header").Single(header => header.Attribute("name")!.Value == maas.Data.HearthWork.SignedNumberHeader);
+        Assert.Equal("override", number.Attribute("exists-action")!.Value);
+        Assert.Contains($"\"{check.Attribute("output-token-variable-name")!.Value}\"", number.Element("value")!.Value, StringComparison.Ordinal);
         Assert.True(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(policy, context));
+        number.Remove();
+        Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(document.ToString(), context));
         Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(maas.Deploy.DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"), context));
     }
 
@@ -870,7 +929,6 @@ public sealed class ServiceTests
 
         // A door published before the limit reads as out of date, so a deploy puts it in place.
         limit.Remove();
-        inbound[check].Attribute("output-token-variable-name")!.Remove();
         Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(inbound[check].Document!.ToString(), context));
     }
 
@@ -923,6 +981,14 @@ public sealed class ServiceTests
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
+
+    // The next token holds the number eve's answer names; an answer that names none leaves Hearth signing the one it has.
+    [Theory]
+    [InlineData("{\"output\":{\"work\":null,\"number\":\"fresh\"}}", "fresh", "eve's answer")]
+    [InlineData("{\"output\":{\"work\":null}}", null, "an eve that gives no number yet")]
+    [InlineData("<html>signed out</html>", null, "an answer that is not eve's")]
+    public void HearthSignsTheNumberEvesAnswerNames(string envelope, string? number, string equivalenceClass)
+        => Assert.True(TakeHearthWork.ReadNumber(envelope) == number, equivalenceClass);
 
     // Hearth reads the request take_hearth_work returns through the invoke envelope, and answers a job it knows and refuses one it does not.
     [Fact]
