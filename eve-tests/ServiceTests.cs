@@ -476,7 +476,56 @@ public sealed class ServiceTests
     public void ADevicesLocksAreSentWhenTheyChange(string? lastMessage, double? hoursAgo, bool due)
     {
         var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
-        Assert.Equal(due, ReadDeviceLocks.IsDue(lastMessage, "same", hoursAgo is null ? null : now.AddHours(-hoursAgo.Value), now));
+        Assert.Equal(due, SendReading.IsDue(lastMessage, "same", hoursAgo is null ? null : now.AddHours(-hoursAgo.Value), now));
+    }
+
+    // Remote Desktop fails with one message whatever is wrong with Hearth's name, so each way of asking is told apart, and no address reaches Logs.
+    [Theory]
+    [InlineData( // the name known to the router alone, which this device never asks
+        """{"usual":"not found","local":"not found","router":"answers","neighbours":"not found","neighboursAllowed":false,"localAllowed":true,"network":"Public"}""",
+        "Finding Hearth by name: Hearth not found, Hearth.local not found, asked of the router answers, asked of the network not found, asking the network turned off, .local names allowed, network public")]
+    [InlineData( // the name known, at an address where Hearth no longer is
+        """{"usual":"silent","local":"answers","router":"silent","neighbours":"answers","neighboursAllowed":true,"localAllowed":true,"network":"Private"}""",
+        "Finding Hearth by name: Hearth silent, Hearth.local answers, asked of the router silent, asked of the network answers, asking the network allowed, .local names allowed, network private")]
+    [InlineData( // nothing could be read: each part is unknown rather than the reading failing
+        "",
+        "Finding Hearth by name: Hearth unknown, Hearth.local unknown, asked of the router unknown, asked of the network unknown, asking the network unknown, .local names unknown, network unknown")]
+    public void HowADeviceFindsHearthReadsAsOneLogsRow(string reading, string message)
+        => Assert.Equal(message, ReadHearthName.Message(reading));
+
+    // The script runs only on Windows, so GitHub's machine, on a network with no Hearth, is where a mistake in it shows before the owner's laptop does.
+    [SkippableFact]
+    public async Task TheHearthNameScriptRunsOnWindows()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Windows PowerShell and its name lookups are only on Windows");
+
+        string message = await ReadHearthName.ReadMessageAsync(CancellationToken.None);
+
+        Assert.StartsWith("Finding Hearth by name: Hearth not found, Hearth.local not found, asked of the router not found, asked of the network not found, asking the network ", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("asking the network unknown", message, StringComparison.Ordinal);
+        Assert.DoesNotContain(".local names unknown", message, StringComparison.Ordinal);
+    }
+
+    // A slow reading is taken once in its while, not on every pass, and one that could not be sent is tried on the next.
+    [Fact]
+    public async Task ASlowReadingIsTakenOnceInItsWhileAndAgainAtOnceWhenNotSent()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 14, 0, 0, TimeSpan.Zero);
+        int reads = 0;
+        bool sends = false;
+        var job = new SendReading("test", _ => Task.FromResult($"reading {++reads}"), TimeSpan.FromHours(1),
+            (_, _) => sends ? Task.CompletedTask : Task.FromException(new InvalidOperationException("not sent")), () => now);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => job.RunAsync(CancellationToken.None));
+        sends = true;
+        await job.RunAsync(CancellationToken.None);
+        now = now.AddMinutes(59);
+        await job.RunAsync(CancellationToken.None);
+        Assert.Equal(2, reads);
+
+        now = now.AddMinutes(1);
+        await job.RunAsync(CancellationToken.None);
+        Assert.Equal(3, reads);
     }
 
     // The gateway will trust a device by a token its TPM key signed: one that checks against the public certificate alone, and dies in five minutes.
@@ -869,7 +918,7 @@ public sealed class ServiceTests
     [Theory]
     [InlineData(true, true, true, true, "Make Device Key,Poll Hearth Work,Update", "Hearth, even given the owner's settings")]
     [InlineData(true, false, false, true, "Make Device Key,Update", "Hearth with no door to call")]
-    [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Update", "the owner's laptop, which needs no key")]
+    [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Read Hearth Name,Update", "the owner's laptop, which needs no key")]
     [InlineData(false, false, true, true, "Update", "a device that names no eve-deploy, tenant or subscription")]
     [InlineData(false, true, true, false, "", "a device that follows no repository")]
     public void HearthRunsOnlyWhatNeedsNoAzureSignIn(bool isHearth, bool namesOwnersAzure, bool hasDoor, bool followsRepository, string expected, string equivalenceClass)
