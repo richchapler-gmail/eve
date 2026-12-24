@@ -273,12 +273,12 @@ public sealed class TriageErrors
         }
     }
 
-    // The scheduled jobs that ran and left no line. Filed at once and never written to Logs, which is what may not be working;
+    // The scheduled jobs that ran and left no line, and those that never started. Filed at once and never written to Logs, which is what may not be working;
     // runs that cannot be read are an error of their own, or this would fall silent too.
-    private async Task<IReadOnlyList<ErrorRow>> SilentJobsAsync(IReadOnlyList<ErrorRow> errors, DateTimeOffset now, CancellationToken cancellationToken)
+    private async Task<(IReadOnlyList<ErrorRow> Rows, int ScheduledRuns)> SilentJobsAsync(IReadOnlyList<ErrorRow> errors, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (_readRuns is null)
-            return [];
+            return ([], 0);
         IReadOnlyList<JobRun> runs = [];
         string? error;
         try
@@ -291,10 +291,11 @@ public sealed class TriageErrors
             error = failure.Message;
         }
         if (error is not null)
-            return [new ErrorRow(now, QuietJobs.LogsType, ErrorTriage.FunctionName, $"{QuietJobs.NotRead}\n{error}")];
-        return runs.Count == 0
-            ? []
-            : QuietJobs.Silent(runs, ErrorTriage.Read(await _query(QuietJobs.LinesQuery(now), cancellationToken).ConfigureAwait(false)), errors, now);
+            return ([new ErrorRow(now, QuietJobs.LogsType, ErrorTriage.FunctionName, $"{QuietJobs.NotRead}\n{error}")], 0);
+        if (runs.Count == 0)
+            return ([], 0);
+        var lines = ErrorTriage.Read(await _query(QuietJobs.LinesQuery(now), cancellationToken).ConfigureAwait(false));
+        return ([.. QuietJobs.Unstarted(runs, now), .. QuietJobs.Silent(runs, lines, errors, now)], runs.Count(run => run.Scheduled));
     }
 
     // False when Event Hub refused the rows, so they are put on the queue directly instead of being lost.
@@ -317,10 +318,15 @@ public sealed class TriageErrors
         IReadOnlyList<ErrorRow> rows = readLogs
             ? [.. ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false)), .. unwritten]
             : unwritten;
+        // Told in the answer, since none on an eve that runs schedules would mean a job that never starts goes unseen.
+        int scheduledRuns = 0;
         if (readLogs)
-            rows = [.. rows, .. await SilentJobsAsync(rows, now, cancellationToken).ConfigureAwait(false)];
+        {
+            (var silent, scheduledRuns) = await SilentJobsAsync(rows, now, cancellationToken).ConfigureAwait(false);
+            rows = [.. rows, .. silent];
+        }
         if (rows.Count == 0)
-            return new JsonObject { ["read"] = 0, ["changed"] = 0, ["message"] = "Errors: none in the last two hours" };
+            return new JsonObject { ["read"] = 0, ["changed"] = 0, ["scheduledRuns"] = scheduledRuns, ["message"] = "Errors: none in the last two hours" };
 
         var latest = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
         var items = new List<QueueItem>();
@@ -338,6 +344,7 @@ public sealed class TriageErrors
         {
             ["read"] = rows.Count,
             ["changed"] = items.Count,
+            ["scheduledRuns"] = scheduledRuns,
             ["items"] = new JsonArray(items.Select(item => (JsonNode)new JsonObject { ["itemId"] = item.ItemId, ["title"] = item.Title, ["status"] = item.Status }).ToArray()),
             ["message"] = items.Count == 0 ? $"Errors: {rows.Count} read, every one already counted" : $"Errors: {rows.Count} read, {items.Count} causes on the queue",
         };

@@ -341,6 +341,19 @@ public sealed class DeployStateTests
         Assert.Equal(["subscriptionId"], conflicts);
     }
 
+    // Nothing writes the record any more, so an old address in it must not outrank what Azure answers now; what Azure did not answer still falls back to it.
+    [Theory]
+    [InlineData("now.azurewebsites.net", "now.azurewebsites.net", "the live read answered, so the record yields")]
+    [InlineData("", "old.azurewebsites.net", "the live read found no value, so the record stands in")]
+    [InlineData(null, "old.azurewebsites.net", "the live read is not in yet")]
+    public void WhatAzureAnswersNowOutranksTheOldRecord(string? live, string expected, string equivalenceClass)
+    {
+        var record = new DeployState.Snapshot(null, [], new JsonObject { ["callHandlerHost"] = "old.azurewebsites.net" }, null, null);
+        var values = record.WithLive(live is null ? new Dictionary<string, string>() : new Dictionary<string, string> { ["callHandlerHost"] = live });
+
+        Assert.True(values["CallHandlerHost"] == expected, equivalenceClass);
+    }
+
     // ---- the run identifier ------------------------------------------------------------------------
 
     // A field beside the sections rather than a key inside one, and not the filename either.

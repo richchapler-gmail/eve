@@ -17,7 +17,7 @@ case "$ended" in
   *) echo "::error::mark-ready-to-merge.sh: $ended is not built, failed or tried"; exit 1 ;;
 esac
 
-# Asked three times, since a mark just written can take a moment to be read back. A pushed commit has no built mark, and its own check is its gate.
+# Asked three times, since a mark just written can take a moment to be read back. A pushed commit has no built mark, and its gate stays shut.
 for look in 1 2 3; do
   marks=$(gh api "repos/$repository/commits/$commit/status?per_page=100" --jq '.statuses[] | "\(.context)|\(.state)|\(.description)"') || marks=""
   if grep -qxF "build-and-test|pending|$built" <<< "$marks" && grep -q '^tried-on-test|success|' <<< "$marks"; then

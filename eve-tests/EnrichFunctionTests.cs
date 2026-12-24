@@ -1412,6 +1412,63 @@ public sealed class EnrichFunctionTests
         Assert.All(result.Chunks, chunk => Assert.Equal(1, chunk.PromptChunk));
     }
 
+    // An answer that is a count, a sum, an order or a list stands on several memories, so only a chunk that asks for one gets more places.
+    [Theory]
+    [InlineData("How many model kits have I worked on or bought?", true, "a count")]
+    [InlineData("how many times did I run this week", true, "a count spoken with no question mark")]
+    [InlineData("How much have I spent on the car in total?", true, "a sum")]
+    [InlineData("What is the order of the sports events I watched in January?", true, "an order")]
+    [InlineData("Can you remind me what the other four options were?", true, "a numbered list")]
+    [InlineData("List all the books I said I want to read", true, "a list asked for as a request")]
+    [InlineData("What are all my dogs called?", true, "all of something, in a question")]
+    [InlineData("Where did I attend the religious activity last week?", false, "one fact")]
+    [InlineData("How much does the vet cost?", false, "an amount one memory holds")]
+    [InlineData("What did I do the first two weeks?", false, "a number that measures time")]
+    [InlineData("In order to finish, what is left?", false, "order meaning purpose")]
+    [InlineData("I love all my dogs and there were four options.", false, "a statement that asks nothing")]
+    public void A_chunk_asks_for_several_only_when_its_answer_is_a_list(string chunk, bool several, string equivalenceClass)
+        => Assert.True(maas.Data.ChunkPrompt.AsksForSeveral(chunk) == several, equivalenceClass);
+
+    // A prompt of one chunk that asks for a count packs up to three times Most Packed, over the bar as ever; any other packs Most Packed.
+    [Theory]
+    [InlineData("How many model kits have I bought?", 12, 9)] // more match than there are places
+    [InlineData("How many model kits have I bought?", 5, 5)]  // only what is over the bar
+    [InlineData("Which model kit came last?", 12, 3)]         // an ordinary question keeps three
+    public void A_question_for_a_count_packs_more_memories(string prompt, int matching, int packed)
+    {
+        var pile = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Kit {index}.", maas.Data.ChunkKinds.Fact, index < matching ? 0.8 : 0.1, [])).ToArray();
+        var read = new EnrichPrompt.PackRead([], [], [], 0.5, 3, 1.0, [], [], 0) { PromptChunks = [prompt] };
+
+        var (_, _, chunks, _, _) = EnrichPrompt.PackList(read, pile, new Dictionary<string, double>(StringComparer.Ordinal));
+
+        Assert.Equal(packed, chunks.Count);
+    }
+
+    // The places a chunk asks for go to it, or to the nearest that recalled something when it did not, since "the other four options" names nothing itself.
+    [Theory]
+    [InlineData("You suggested a term.|What were the other four options?", "true|false", "true|false", "the asking chunk recalled nothing: the one before it")]
+    [InlineData("What were the other four options?|You suggested a term.", "false|true", "false|true", "nothing before it recalled: the one after")]
+    [InlineData("How are my dogs?|How many kits do I have?", "true|true", "false|true", "the asking chunk recalled: its own")]
+    [InlineData("How many kits do I have?|Tell me more.", "false|false", "false|false", "nothing recalled anywhere")]
+    [InlineData("How are my dogs?|Is the lease signed?", "true|true", "false|false", "no chunk asks for several")]
+    public void The_places_for_several_go_where_the_memories_are(string chunks, string recalled, string expected, string equivalenceClass)
+        => Assert.True(string.Join("|", maas.Data.RecallList.FillsSeveral(chunks.Split('|'), recalled.Split('|').Select(bool.Parse).ToArray()).Select(more => more ? "true" : "false")) == expected, equivalenceClass);
+
+    // Six terms of a list among forty memories: beside a chunk that asks for the other four they are all packed, beside one that asks for one thing, three.
+    [Theory]
+    [InlineData("What were the other four options?", 6)]
+    [InlineData("What was the other option?", 3)]
+    public void A_list_is_packed_whole_under_the_chunk_that_found_it(string asking, int packed)
+    {
+        var chunks = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Term {index}.", maas.Data.ChunkKinds.Fact, 0, [])).ToArray();
+        var found = chunks.Select((chunk, index) => maas.Data.RecallList.Chunk(chunk with { PromptSimilarity = index < 6 ? 0.9 : 0.1 }, new Dictionary<string, double>())).ToArray();
+
+        var result = maas.Data.RecallList.PackSum([found, []], chunks, 0.5, 3, ["You suggested a term and a few others.", asking]);
+
+        Assert.Equal(packed, result.Chunks.Count);
+        Assert.All(result.Chunks, chunk => Assert.Equal(1, chunk.PromptChunk));
+    }
+
     // A prompt of several chunks is embedded whole and chunk by chunk in one call, and the one pile read scores every chunk.
     [Fact]
     public async Task Each_prompt_chunk_is_embedded_and_scored_in_one_read()
