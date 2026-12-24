@@ -103,7 +103,10 @@ public sealed class EnrichEntryPoints
         string? failure = JsonKinds.StringOrNull(shown["failure"]?["message"]) ?? JsonKinds.StringOrNull(shown["recallError"])
             ?? JsonKinds.StringOrNull(shown[ChunksErrorKey]) ?? JsonKinds.StringOrNull(shown["packedPromptError"]);
         bool timed = JsonKinds.TryReadInteger(shown["totalMs"], out long ms);
-        string said = timed ? $"Packed a prompt in {ms} ms" : "Packed a prompt";
+        // The three slowest steps, as StepsShown orders them, so Logs says where a slow answer's time went.
+        var slowest = (JsonKinds.StringOrNull(shown["steps"]) ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(3)
+            .Select(step => step.Split(" (")[0].Replace(": ", " ", StringComparison.Ordinal));
+        string said = timed ? string.Join(", ", slowest.Prepend($"Packed a prompt in {ms} ms")) : "Packed a prompt";
         return new JsonObject
         {
             ["type"] = EnrichPrompt.LogTypeEnrich,
