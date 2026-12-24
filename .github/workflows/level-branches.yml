@@ -1,4 +1,4 @@
-# Joins the finished change at the front of the line with the others that keep apart from it, on main as it is, once the change before it is live, tries
+# Joins the finished change at the front of the line with the others that merge with it, on main as it is, while the change before it goes live, tries
 # them once and moves main to what was tried, so what is tried is what goes live. A change to a workflow is leveled on its own branch instead:
 # decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together and
 # decision-github-levels-a-branch-whose-only-conflict-is-the-version

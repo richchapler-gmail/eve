@@ -143,6 +143,7 @@ land_joined() {
     gh api -X PATCH "repos/$repository/pulls/$number" -f state=closed --silent
     echo "#$number: live with $joined_branch"
   done <<< "$(members_of "$joined_commit" "$joined_base")"
+  see_main_through "$joined_commit"
 }
 
 # Cuts a group already known to fail, or never finished, to its first half, until no such group is inside it; the array group holds "number branch commit".
