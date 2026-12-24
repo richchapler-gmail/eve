@@ -15,12 +15,12 @@ git config --global init.defaultBranch main
 # The stand-in gh answers a question from one file, run through the caller's own --jq, and writes down what it is asked to change.
 cat > "$work/bin/gh" <<'GH'
 #!/usr/bin/env bash
-if [ "$2" = -X ]; then echo "$*" >> "$ANSWERS/changed"; exit 0; fi
+if [ "$2" = -X ]; then echo "$*" >> "$ANSWERS/changed"; if [ -e "$ANSWERS/refused" ] && [[ "$*" == *"$(cat "$ANSWERS/refused")"* ]]; then exit 1; fi; exit 0; fi
 case "$2" in
   */deploy-eve.yml/runs\?branch=20*|*/deploy-eve.yml/runs\?branch=*-branch*) file=tries ;;
   # A later answer, deploy.next, takes the first one's place once that is given, as GitHub's list fills in.
   # Main's own runs of one commit, the later answer taking the first one's place once that is given.
-  */runs\?branch=main\&head_sha=*) file=main.$(basename "$(dirname "$2")" .yml); if [ -e "$ANSWERS/$file.next" ]; then jq -r "$4" "$ANSWERS/$file.json"; mv "$ANSWERS/$file.next" "$ANSWERS/$file.json"; exit; fi ;;
+  */runs\?branch=main\&head_sha=*) file=main.$(basename "$(dirname "$2")" .yml); if [ -e "$ANSWERS/$file.next" ]; then jq -r "$4" "$ANSWERS/$file.json"; mv "$ANSWERS/$file.next" "$ANSWERS/$file.json"; if [ -e "$ANSWERS/$file.last" ]; then mv "$ANSWERS/$file.last" "$ANSWERS/$file.next"; fi; exit; fi ;;
   */deploy-eve.yml/*) file=deploy; if [ -e "$ANSWERS/deploy.next" ]; then jq -r "$4" "$ANSWERS/deploy.json"; mv "$ANSWERS/deploy.next" "$ANSWERS/deploy.json"; exit; fi ;;
   */check-runs*) file=checks.$(basename "$(dirname "$2")") ;;
   */status) file=status.$(basename "$(dirname "$2")") ;;
@@ -170,6 +170,8 @@ reruns() { grep -c 'runs/99/rerun-failed-jobs' "$work/answers/changed" || true; 
 goes_live; mains deploy-eve in_progress "" 1; mains deploy-eve completed success 1 next; check "main's deploy is watched until it ends" "#12: live with" main; expect "one that passed is not run again" "$(reruns)" 0
 goes_live; mains deploy-eve completed failure 1; mains deploy-eve completed success 2 next; check "a deploy of main that fails is run again" "main's deploy-eve failed on its first attempt" main; expect "once" "$(reruns)" 1
 goes_live; mains build-and-test completed failure 2; check "one that fails again is left, for the line to stop on" "#12: live with" main; expect "and not run a third time" "$(reruns)" 0
+goes_live; mains deploy-eve completed failure 1; mains deploy-eve completed failure 1 next; mains deploy-eve completed success 2 last; check "a list slow to show the second attempt" "#12: live with" main; expect "does not have it asked for twice" "$(reruns)" 1
+goes_live; mains deploy-eve completed failure 1; echo rerun-failed-jobs > "$work/answers/refused"; check "a second attempt GitHub refuses is said" "GitHub would not run it again" main; expect "and the line is still looked at again" "$(grep -c 'level-branches.yml/dispatches -f ref=main' "$work/answers/changed")" 1
 
 both; check "two are joined, for main to refuse" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test
 printf '#!/bin/sh\ncat | grep -q refs/heads/main && exit 1; exit 0\n' > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"
@@ -198,7 +200,7 @@ answers; echo '[]' > "$work/answers/pulls.json"; rm "$work/answers/pull.12.json"
 marked "$(tip "$(joined)")" build-and-test tried-on-test; tried=$(tip "$(joined)"); check "and goes live as it was tried" "#7: live with" main; expect "main is that commit" "$(tip main)" "$tried"
 answers; workflow; check "a workflow's change behind the front is not joined" "#7 first-branch: leveled" first-branch
 answers; commit second-branch 2 .github/workflows/a.yml two; pull 12 second-branch; check "one behind another that changes a workflow waits for its own turn" "#12 second-branch: not joined, it changes a workflow" ""
-both; commit second-branch 2 first.txt two; pull 12 second-branch; finished second-branch; check "two that change one file are not joined" "changes a file another one does" ""
+both; commit second-branch 2 first.txt two; pull 12 second-branch; finished second-branch; check "two that change one file in ways that cannot meet are not joined" "#12 second-branch: not joined, it conflicts in first.txt" ""; expect "and the second is not sent back for it" "$(grep -c back-to-its-worker "$work/answers/changed")" 0
 both; commit first-branch 1 eve-functions/README.md one; pull 7 first-branch; commit second-branch 2 eve-documentation/a.drawio two; pull 12 second-branch; check "notes and the diagram keep nobody apart" "2 changes joined" ""
 both; commit second-branch 2 eve-interface/Deploy/EveOAuth.cs two; pull 12 second-branch; finished second-branch; check "sign-in goes alone" "#12 second-branch: not joined, sign-in" ""
 both; commit second-branch 2 eve-interface/Deploy/eve-graph-schema.kql ".create-merge table Turns (Person: string)"; pull 12 second-branch; finished second-branch; check "a table's columns go alone" "not joined, a table's columns" ""
@@ -208,14 +210,26 @@ both; commit first-branch 1 eve-service/Tray.cs one; pull 7 first-branch; commit
 check "the program on the owner's machines alone goes alone" "#7 first-branch: goes alone, only the program on the owner's machines" ""
 both; commit first-branch 1 eve-service/Tray.cs one; pull 7 first-branch; check "with other files it is joined" "2 changes joined" ""
 both; jq '.body = "⚠️ Big change. It could break."' "$work/answers/pull.12.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.12.json"; check "a big change goes alone" "not joined, a big change" ""
-# Two that change one file and still merge: joined only when named together.
+# Two that change one file and still merge go together, since what is tried is the two of them joined.
 both; for branch in first-branch second-branch; do commit $branch 1 $branch.txt x; done
 in_seed checkout --quiet main; seq 1 20 > "$work/seed/shared.txt"; in_seed add -A; in_seed commit --quiet -m shared; in_seed push --quiet origin main; start=$(in_seed rev-parse HEAD); deploy completed success "$(tip main)"
 for change in "21 top 1" "22 end 20"; do
   read -r number branch line <<< "$change"; in_seed checkout --quiet -B "$branch" "$start"; sed -i "${line}s/.*/$branch/" "$work/seed/shared.txt"; in_seed commit --quiet -am "$branch"; in_seed push --quiet origin "$branch"
   rm -f "$work/answers/pull.7.json" "$work/answers/pull.12.json"; commit main 8 main.txt "$branch"; pull "$number" "$branch"; finished "$branch"
 done; deploy completed success "$(tip main)"
-check "two that meet in a file are joined when named together" "2 changes joined" "" "" "21 22"
+check "two that meet in a file and merge are joined" "2 changes joined" ""
+expect "both are in the file that was tried" "$(git -C "$work/origin" show "$(joined):shared.txt" | grep -cxE 'top|end')" 2
+
+# One cut from another that has gone live since is read by what it adds to main now, not by what the other changed.
+answers; commit first-branch 1 tools/hearth/setup.ps1 one; commit second-branch 2 second.txt two; in_seed checkout --quiet second-branch; in_seed merge --quiet -X ours -m "built on the first" first-branch > /dev/null 2>&1; in_seed push --quiet origin second-branch
+in_seed checkout --quiet main; in_seed checkout --quiet first-branch -- tools/hearth first.txt; in_seed commit --quiet -m "the first, live"; in_seed push --quiet origin main; deploy completed success "$(tip main)"
+rm "$work/answers/pull.7.json"; pull 12 second-branch; third; check "one built on a change that is live is not kept alone for it" "2 changes joined" ""
+
+# Its place in the line.
+go_first() { jq '.body = "What it does.\nGo first: it stops a loss."' "$work/answers/pull.$1.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.$1.json"; jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"; }
+both; go_first 12; check "one whose worker says so goes first" "2 changes joined" ""; expect "ahead of a lower number, which still goes with it" "$(git -C "$work/origin" log --format=%s main.."$(joined)" | grep -oE '#[0-9]+' | paste -sd' ')" "#7 #12"
+answers; in_seed checkout --quiet second-branch; in_seed merge --quiet -X ours -m level main > /dev/null 2>&1; in_seed push --quiet origin second-branch; pull 12 second-branch; marked "$(tip second-branch)" tried-on-test
+check "one ahead of a change GitHub is about to merge waits for it" "#12 second-branch: on its way, so the rest wait" ""
 
 # The words that make GitHub start nothing are caught on the branch, before they are main's.
 words() { in_seed checkout --quiet -B words "$start"; for said in "$@"; do in_seed commit --quiet --allow-empty -m "$said"; done; (cd "$work/seed" && bash "$tools/check-skip-marks.sh" "$start" > "$work/entry" 2>&1) && echo clean || grep -c '^[0-9a-f]\{7,\} ' "$work/entry"; }

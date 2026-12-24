@@ -41,13 +41,18 @@ is_building() {
   [ -n "$running" ]
 }
 
-# The files a change touches that could meet another's; the build number, notes, the diagram and the list of linked files are touched by most, and those
-# and tests that merge cleanly do not meet.
-own_files() { git diff --name-only "origin/main...$1" | grep -vxF -e "$manifest" -e eve-linked-source.props | grep -vE '^eve-tests/|\.(md|drawio)$' || true; }
+# Main with a change merged into it, as a tree nobody checks out, so a change is read by what it would alter in main as it stands: one built on another
+# that has gone live since is not taken for that other one too. Left with its conflicts when it has any, which joining it then settles or sends back.
+merged_tree() {
+  local tree
+  tree=$(git merge-tree --write-tree --name-only --no-messages origin/main "$1") || [ $? = 1 ] || return 1
+  echo "${tree%%$'\n'*}"
+}
+changed_files() { local tree; tree=$(merged_tree "$1") && git diff --name-only origin/main "$tree"; }
 
 # A change to a workflow keeps its own branch, since GitHub lets no workflow push one merged into something new:
 # platform-githubs-own-token-cannot-push-a-workflow-file-merged-into-something-new
-changes_a_workflow() { git diff --name-only "origin/main...$1" | grep -q '^\.github/workflows/'; }
+changes_a_workflow() { grep -q '^\.github/workflows/' <<< "$(changed_files "$1")"; }
 
 # Sends a change back to its worker: a failed mark on its newest commit, which keeps it out of the line until its worker pushes again.
 send_back() {
@@ -59,17 +64,17 @@ send_back() {
 
 # Why a change is tried and goes live by itself, or nothing when it may be joined.
 goes_alone() {
-  local number="$1" commit="$2" files columns words
+  local number="$1" commit="$2" files tree columns words
   words=$(gh api "repos/$repository/pulls/$number" --jq '(.body // "") | ltrimstr("\ufeff")') || { echo "its description could not be read"; return; }
   if grep -q '⚠️' <<< "${words:0:200}"; then echo "a big change"; return; fi
   if grep -qi '^try alone' <<< "$words"; then echo "its worker asked"; return; fi
-  files=$(git diff --name-only "origin/main...$commit") || { echo "its files could not be read"; return; }
+  tree=$(merged_tree "$commit") && files=$(git diff --name-only origin/main "$tree") || { echo "its files could not be read"; return; }
   if grep -qE '^\.github/|^tools/(join|level|mark|wait)-|[Hh]earth' <<< "$files"; then echo "Hearth or the line itself"; return; fi
   # It is built onto Hearth and the laptop, and the test copy cannot try it, so it neither waits for the others' try nor hides behind it.
   if ! grep -vxF "$manifest" <<< "$files" | grep -qvE '^(eve-service|eve-tests|eve-documentation)/|\.md$' && grep -q '^eve-service/' <<< "$files"; then echo "only the program on the owner's machines"; return; fi
   if grep -E '^eve-interface/Deploy/' <<< "$files" | grep -v '/azure-api-management-schema-' \
     | grep -qE 'deploy-manifest\.json|OAuth|Access|Role|Identity|ApiManagement|api-management|EveUsers|Registration'; then echo "sign-in or permissions"; return; fi
-  columns=$(git diff "origin/main...$commit" -- 'eve-interface/Deploy/*.kql' 'eve-interface/Deploy/*Schema*.cs' eve-interface/Deploy/DataExplorerTables.cs \
+  columns=$(git diff origin/main "$tree" -- 'eve-interface/Deploy/*.kql' 'eve-interface/Deploy/*Schema*.cs' eve-interface/Deploy/DataExplorerTables.cs \
     | grep -E '^[+-][^+-]' | grep -E '\.(create|alter|drop|rename)[a-z-]* (table|column)|: ?(string|long|int|real|bool|datetime|timespan|dynamic|guid)\b') || true
   if [ -n "$columns" ]; then echo "a table's columns"; fi
 }
@@ -163,28 +168,24 @@ split_known_failures() {
   done
 }
 
-# choose_group <the front's line> <the changes named to go together, or nothing>: the front and up to four finished ones behind it that keep apart. None
-# needs a try of its own first.
+# choose_group <the front's line> <the changes named to go together, or nothing>: the front and up to four finished ones behind it. None needs a
+# try of its own first, and two that change one file go together whenever they merge, since what is tried is the two of them joined.
 choose_group() {
-  local front="$1" named="$2" number branch commit reason taken files
+  local front="$1" named="$2" number branch commit reason behind=""
   read -r number branch commit <<< "$front"
   group=("$front")
   reason=$(goes_alone "$number" "$commit")
   if [ -n "$reason" ]; then echo "#$number $branch: goes alone, $reason"; return; fi
-  taken=$(own_files "$commit")
   while read -r number branch commit <&5; do
     [ "${#group[@]}" -lt "$largest_group" ] || break
-    [ "$number" -gt "${front%% *}" ] || continue
+    if [ -z "$behind" ]; then [ "$number" = "${front%% *}" ] && behind=yes; continue; fi
     if [ -n "$named" ] && ! grep -qw "$number" <<< "$named"; then continue; fi
     [ -z "$(failed_checks "$commit")" ] || continue
     if is_building "$commit"; then echo "#$number $branch: not joined, its build has not finished"; continue; fi
     if changes_a_workflow "$commit"; then echo "#$number $branch: not joined, it changes a workflow"; continue; fi
     reason=$(goes_alone "$number" "$commit")
     if [ -n "$reason" ]; then echo "#$number $branch: not joined, $reason"; continue; fi
-    files=$(own_files "$commit")
-    # Changes a person or the Testing Manager named together may meet in a file, so long as they merge.
-    if [ -z "$named" ] && [ -n "$files" ] && grep -qxFf <(echo "$files") <<< "$taken"; then echo "#$number $branch: not joined, it changes a file another one does"; continue; fi
-    group+=("$number $branch $commit"); taken=$(printf '%s\n%s' "$taken" "$files")
+    group+=("$number $branch $commit")
   done 5<<< "$pulls"
   split_known_failures
 }

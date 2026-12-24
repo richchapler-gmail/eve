@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Puts finished changes live, each in the very form it was tried. A pull request set to merge itself is finished; the lowest-numbered with no failed
-# check is the front, and it is joined on main as it is with up to four behind it, tried once and moved to main whole: join-branches.sh.
+# check is the front, or one whose description has a line that opens "Go first", and it is joined on main as it is with up to four behind it, tried once and moved to main whole: join-branches.sh.
 # Nobody moves up while a try is on its way or after a failed deploy of main, and nothing goes live until main's newest deploy has ended well; the next is
 # tried meanwhile. A change on main that nothing deploys is deployed by this.
 # A change to a workflow goes on its own branch instead, brought up to date with main here. Run in a full clone, whose working tree it changes.
@@ -51,7 +51,7 @@ start_main() {
 # nothing when a run its own token started ends, so rerun failed on main, this workflow and pull requests to logs would all sleep through it:
 # platform-github-wakes-no-workflow-for-a-run-its-own-token-started
 see_main_through() {
-  local commit="$1" began workflow id status conclusion attempt going
+  local commit="$1" began workflow id status conclusion attempt going asked=""
   began=$(date +%s)
   while :; do
     sleep "${LOOK_AT_MAIN_SECONDS:-20}"
@@ -61,10 +61,13 @@ see_main_through() {
         --jq '.workflow_runs[0] | select(. != null) | "\(.id) \(.status) \(.conclusion // "none") \(.run_attempt)"' || true)"
       if [ "$status" != completed ]; then going="$going $workflow"; continue; fi
       [ "$conclusion" = failure ] && [ "$attempt" = 1 ] || continue
+      # Asked for once: GitHub's list may still show the first attempt a while, and it refuses a second ask.
+      if [[ " $asked " == *" $id "* ]]; then going="$going $workflow"; continue; fi
       # Never once main has moved past it, since that would put older code back live.
       git fetch --quiet origin
       if [ "$(git rev-parse origin/main)" != "$commit" ]; then echo "main's $workflow failed, and main has moved past it: left alone"; continue; fi
-      gh api -X POST "repos/$repository/actions/runs/$id/rerun-failed-jobs" --silent
+      asked="$asked $id"
+      if ! gh api -X POST "repos/$repository/actions/runs/$id/rerun-failed-jobs" --silent; then echo "::warning::main's $workflow failed, and GitHub would not run it again"; continue; fi
       echo "::warning::main's $workflow failed on its first attempt: its failed jobs are running again"; going="$going $workflow"
     done
     [ -z "$going" ] && break
@@ -169,15 +172,20 @@ move_up() {
   local failed age number branch commit refused=""
   if main_refuses; then refused=yes; echo "Nothing is joined: main refused the last joined branch"; fi
 
+  # One with a try of its own on main as it is, going or passed, is merged by GitHub itself and moves main, so whoever is ahead of it waits too.
+  while read -r number branch commit <&3; do
+    if git merge-base --is-ancestor origin/main "$commit" && [ $(( $(date +%s) - $(git log -1 --format=%ct "$commit") )) -lt "$on_its_way_seconds" ] \
+      && { try_is_going "$branch" "$commit" || has_passed "$commit" tried-on-test; } && [ -z "$(failed_checks "$commit")" ]; then
+      echo "#$number $branch: on its way, so the rest wait"; return
+    fi
+  done 3<<< "$pulls"
+
   while read -r number branch commit <&3; do
     if [ -n "$named" ] && ! grep -qw "$number" <<< "$named"; then continue; fi
     failed=$(failed_checks "$commit")
     if [ -n "$failed" ]; then echo "::warning::#$number $branch: stepped over, failed $failed"; continue; fi
     if [[ "$sent_back" == *"$commit"* ]]; then continue; fi
     if [ -z "$refused" ] && ! changes_a_workflow "$commit"; then
-      # Leveled by hand, with a try of its own on main as it is going or passed, so GitHub merges it by itself.
-      if git merge-base --is-ancestor origin/main "$commit" && [ $(( $(date +%s) - $(git log -1 --format=%ct "$commit") )) -lt "$on_its_way_seconds" ] \
-        && { try_is_going "$branch" "$commit" || has_passed "$commit" tried-on-test; }; then echo "#$number $branch: on its way, so the rest wait"; return; fi
       if is_building "$commit"; then echo "#$number $branch: its build has not finished, so the next moves up"; continue; fi
       choose_group "$number $branch $commit" "$named"
       join_group
@@ -212,7 +220,8 @@ main() {
   fi
 
   pulls=$(gh api "repos/$repository/pulls?state=open&base=main&per_page=100" \
-    --jq "[.[] | select(.draft == false and .auto_merge != null and .head.repo.full_name == \"$repository\")] | sort_by(.number)[] | \"\(.number) \(.head.ref) \(.head.sha)\"")
+    --jq "[.[] | select(.draft == false and .auto_merge != null and .head.repo.full_name == \"$repository\")]
+      | sort_by([((.body // \"\") | split(\"\n\") | any(ascii_downcase | startswith(\"go first\")) | not), .number])[] | \"\(.number) \(.head.ref) \(.head.sha)\"")
   # Before the line is looked at, since the last change to go in may have nobody behind it.
   look_at_main
   if [ "$main_is" = unpublished ]; then start_main_if_nobody_did; fi

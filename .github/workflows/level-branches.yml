@@ -29,7 +29,7 @@ on:
         required: false
         default: ''
       join:
-        description: The pull requests to try as one, by number with spaces between, which may then change the same files; each must be set to merge itself
+        description: The pull requests to try as one, by number with spaces between; each must be set to merge itself
         required: false
         default: ''
 
