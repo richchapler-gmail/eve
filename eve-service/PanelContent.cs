@@ -32,6 +32,30 @@ public static class PanelContent
             : available.StartsWith("Build ", StringComparison.Ordinal) ? "Updating: " + available["Build ".Length..].Replace(ServiceState.Installing, string.Empty, StringComparison.Ordinal)
             : available.Length > 0 ? char.ToUpperInvariant(available[0]) + available[1..] : "Not looked yet";
 
+    public static string Build(string installed) => $"Build: {installed}";
+
+    // When the build running was installed, unknown where no install wrote one.
+    public static string LastUpdated(DateTimeOffset? installedAt, DateTimeOffset now) => $"Last Updated: {(installedAt is { } at ? When(at, now) : "unknown")}";
+
+    // The wheel's hover: what a press does and what the last look found, or that it is looking.
+    public static string CheckHover(bool checking, string available, DateTimeOffset? lookedAt)
+        => checking ? "Checking" : $"Check for Updates | {Status(available, lookedAt)}";
+
+    // A tab that lists what waits on someone is named with how many.
+    public static string Tab(string name, int count) => $"{name} ({count})";
+
+    // A newer build not running yet, first in What's New with what happens next; null when there is none.
+    public static (string Title, string Detail, bool Failed)? Newer(string available)
+    {
+        if (!available.StartsWith("Build ", StringComparison.Ordinal))
+            return null;
+        bool failed = available.EndsWith(ServiceState.FailedChecks, StringComparison.Ordinal);
+        string next = failed ? "eve stays on the build above until a newer one passes"
+            : available.EndsWith(ServiceState.WaitingForChecks, StringComparison.Ordinal) ? "Installs by itself once they pass"
+            : "Installs by itself in a few minutes";
+        return (Status(available), next, failed);
+    }
+
     // Each cause once, however many jobs it stopped, a missing sign-in first, since each job behind it fails until it is done.
     public static IReadOnlyList<PanelError> Errors(IReadOnlyList<JobResult> jobs)
         => jobs.Where(job => !job.Succeeded).OrderBy(job => SignIn.IsNeeded([job]) ? 0 : 1).GroupBy(job => Plain(job.Detail), StringComparer.Ordinal)
