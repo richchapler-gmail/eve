@@ -27,12 +27,12 @@ public static class ErrorTriage
 
     // Sent by the errors pipeline's second call, after it restarted a function app that did not answer: why the first call failed.
     public const string RestartedAfterField = "restartedAfter";
-    public const string RestartType = "function app";
+    public const string RestartType = LogTypes.Function;
 
     // Sent by the errors pipeline for each scheduled run that failed again after its rerun: the pipeline's name and the run's own message.
     public const string FailedRerunField = "failedRerun";
     public const string FailedRerunReasonField = "failedRerunReason";
-    public const string FailedRerunType = "scheduled job";
+    public const string FailedRerunType = LogTypes.Scheduled;
 
     // How enrich_prompt's row opens, and how it ends for an empty prompt, which is no failure.
     public const string PackedPromptRow = "Packed a prompt";
@@ -71,7 +71,7 @@ public static class ErrorTriage
             "| order by Timestamp asc",
             $"| take {MostRows}");
 
-    // The restart as one more error row, so it is a cause on the queue like any other and counted when it happens again; none when the body names none.
+    // The restart as an error row, so it is a cause on the queue like any other and counted when it happens again; none when the body names none.
     public static ErrorRow? Restart(JsonObject? body, DateTimeOffset now)
         => body?[RestartedAfterField]?.GetValueKind() == System.Text.Json.JsonValueKind.String && body[RestartedAfterField]!.GetValue<string>() is { } reason
             ? new ErrorRow(now, RestartType, RestartSource, $"Restarted: triage_errors did not answer: {(reason.Trim().Length > 0 ? reason.Trim() : "no reason given")}")
@@ -82,6 +82,11 @@ public static class ErrorTriage
         => TextOf(body, FailedRerunField) is { Length: > 0 } pipeline
             ? new ErrorRow(now, FailedRerunType, pipeline, $"{pipeline} failed twice: {(TextOf(body, FailedRerunReasonField) is { Length: > 0 } reason ? reason : "no reason given")}")
             : null;
+
+    // An error row as Logs takes it, so what only the pipeline knew is read back by every quarter hour's own call for two hours.
+    public static LogCapture LogRow(ErrorRow row)
+        => new(Guid.NewGuid().ToString("N"), row.Timestamp, row.Type, string.Empty, string.Empty, LogLevels.Error, string.Empty, string.Empty,
+            row.Message, string.Empty, 0, string.Empty, string.Empty, row.Source);
 
     private static string? TextOf(JsonObject? body, string field)
         => body?[field]?.GetValueKind() == System.Text.Json.JsonValueKind.String ? body[field]!.GetValue<string>().Trim() : null;
@@ -208,25 +213,40 @@ public sealed class TriageErrors
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, CancellationToken, Task> _command;
+    private readonly Func<IReadOnlyList<LogCapture>, CancellationToken, Task> _writeLogs;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
 
     public TriageErrors(
-        Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
+        Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command,
+        Func<IReadOnlyList<LogCapture>, CancellationToken, Task> writeLogs, Func<DateTimeOffset>? now = null,
         Func<TimeSpan, CancellationToken, Task>? delay = null)
     {
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
+        _writeLogs = writeLogs ?? throw new ArgumentNullException(nameof(writeLogs));
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _delay = delay ?? (static (wait, token) => Task.Delay(wait, token));
     }
 
-    // One more ask after a wait when Data Explorer does not answer, then an answer that says so; the next quarter hour asks again.
+    // What the body tells goes to Logs first, by Event Hub, which holds it while Data Explorer is stopped or busy; the next quarter hour's read files it.
+    // Then one more ask after a wait when Data Explorer does not answer, and an answer that says so.
     public async Task<JsonNode?> RunAsync(JsonObject body, CancellationToken cancellationToken)
     {
+        DateTimeOffset now = _now();
+        var failedRerun = ErrorTriage.FailedRerun(body, now);
+        var told = new[] { failedRerun, ErrorTriage.Restart(body, now) }.OfType<ErrorRow>().ToList();
+        if (told.Count > 0 && await WroteToLogsAsync(told, cancellationToken).ConfigureAwait(false))
+            told.Clear();
+
+        // A failed rerun's call runs beside the quarter hour's own, which reads Logs; reading them here too would count each cause twice.
+        bool readLogs = failedRerun is null;
+        if (!readLogs && told.Count == 0)
+            return new JsonObject { ["read"] = 0, ["changed"] = 0, ["message"] = $"Errors: {failedRerun!.Source} failed twice, written to Logs" };
+
         try
         {
-            return await TriageAsync(body, cancellationToken).ConfigureAwait(false);
+            return await TriageAsync(readLogs, told, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception failure) when (ErrorTriage.DataExplorerNotAnswering(failure))
         {
@@ -235,7 +255,7 @@ public sealed class TriageErrors
         await _delay(ErrorTriage.DataExplorerWait, cancellationToken).ConfigureAwait(false);
         try
         {
-            return await TriageAsync(body, cancellationToken).ConfigureAwait(false);
+            return await TriageAsync(readLogs, told, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception failure) when (ErrorTriage.DataExplorerNotAnswering(failure))
         {
@@ -250,15 +270,26 @@ public sealed class TriageErrors
         }
     }
 
-    private async Task<JsonNode?> TriageAsync(JsonObject body, CancellationToken cancellationToken)
+    // False when Event Hub refused the rows, so they are put on the queue directly instead of being lost.
+    private async Task<bool> WroteToLogsAsync(IReadOnlyList<ErrorRow> rows, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _writeLogs(rows.Select(ErrorTriage.LogRow).ToList(), cancellationToken).ConfigureAwait(false);
+            return true;
+        }
+        catch (Exception) when (!cancellationToken.IsCancellationRequested)
+        {
+            return false;
+        }
+    }
+
+    private async Task<JsonNode?> TriageAsync(bool readLogs, IReadOnlyList<ErrorRow> unwritten, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _now();
-        // A failed rerun's call runs beside the quarter hour's own, which reads Logs; reading them here too would count each cause twice.
-        IReadOnlyList<ErrorRow> rows = ErrorTriage.FailedRerun(body, now) is { } failedRerun
-            ? [failedRerun]
-            : ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false));
-        if (ErrorTriage.Restart(body, now) is { } restart)
-            rows = [.. rows, restart];
+        IReadOnlyList<ErrorRow> rows = readLogs
+            ? [.. ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false)), .. unwritten]
+            : unwritten;
         if (rows.Count == 0)
             return new JsonObject { ["read"] = 0, ["changed"] = 0, ["message"] = "Errors: none in the last two hours" };
 

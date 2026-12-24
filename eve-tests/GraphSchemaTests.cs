@@ -751,8 +751,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // The errors pipeline's call after a restart names why the first call failed, and that restart becomes a cause of its own; a body
     // without the field, as every ordinary quarter hour sends, adds no row.
     [Theory]
-    [InlineData("{\"restartedAfter\":\"Operation timed out after 230 s\"}", "Error in function app: Restarted: triage_errors did not answer: Operation timed out after # s", "a restart with its reason")]
-    [InlineData("{\"restartedAfter\":\"\"}", "Error in function app: Restarted: triage_errors did not answer: no reason given", "a restart whose reason came back empty")]
+    [InlineData("{\"restartedAfter\":\"Operation timed out after 230 s\"}", "Error in function: Restarted: triage_errors did not answer: Operation timed out after # s", "a restart with its reason")]
+    [InlineData("{\"restartedAfter\":\"\"}", "Error in function: Restarted: triage_errors did not answer: no reason given", "a restart whose reason came back empty")]
     [InlineData("{\"pipelineRunId\":\"r\"}", null, "an ordinary quarter hour, no restart")]
     public void ARestartIsACauseOfItsOwn(string body, string? title, string equivalenceClass)
     {
@@ -760,24 +760,58 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True((row is null ? null : ErrorTriage.Title(row)) == title, equivalenceClass);
     }
 
-    // A scheduled run that failed again after its rerun becomes a cause named for its pipeline, and that call reads no Logs, since the quarter hour's own call beside
-    // it does and each cause would count twice.
-    [Fact]
-    public async System.Threading.Tasks.Task AScheduledRunThatFailedTwiceIsACauseAndItsCallReadsNoLogs()
+    // A scheduled run that failed again after its rerun is written to Logs first, so a Data Explorer that is stopped or busy at that moment cannot lose it, and
+    // the next quarter hour makes it one cause. Its own call reads no Logs, or each cause would count twice; only an Event Hub that refuses it is passed by.
+    [Theory]
+    [InlineData(true, "Event Hub takes it while Data Explorer does not answer")]
+    [InlineData(false, "Event Hub refuses it and Data Explorer answers")]
+    public async System.Threading.Tasks.Task AScheduledRunThatFailedTwiceIsWrittenWhereABusyDataExplorerCannotLoseIt(bool hubAnswers, string equivalenceClass)
     {
+        var none = System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(Array.Empty<KustoRow>());
         var queries = new System.Collections.Generic.List<string>();
+        var written = new System.Collections.Generic.List<LogCapture>();
         var triage = new TriageErrors(
-            (query, _) => { queries.Add(query); return System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(Array.Empty<KustoRow>()); },
-            (_, _) => System.Threading.Tasks.Task.CompletedTask);
+            (query, _) => { queries.Add(query); return hubAnswers ? throw new TimeoutException("Azure Data Explorer did not answer within 60 s.") : none; },
+            (_, _) => System.Threading.Tasks.Task.CompletedTask,
+            (rows, _) => { if (!hubAnswers) throw new InvalidOperationException("refused"); written.AddRange(rows); return System.Threading.Tasks.Task.CompletedTask; },
+            delay: (_, _) => System.Threading.Tasks.Task.CompletedTask);
+        const string title = "Error in scheduled: evepipeline_nightly failed twice: The nightly job Capture costs failed: refused";
 
         var answer = await triage.RunAsync(new System.Text.Json.Nodes.JsonObject
         {
             [ErrorTriage.FailedRerunField] = "evepipeline_nightly", [ErrorTriage.FailedRerunReasonField] = "The nightly job Capture costs failed: refused",
         }, default);
 
-        Assert.Equal("Error in scheduled job: evepipeline_nightly failed twice: The nightly job Capture costs failed: refused", answer!["items"]![0]!["title"]!.ToString());
-        Assert.Equal(QueueTable.LatestQuery(null, null, null), Assert.Single(queries));
+        if (hubAnswers)
+        {
+            var row = Assert.Single(written);
+            Assert.Equal((LogLevels.Error, "evepipeline_nightly"), (row.Level, row.Source));
+            Assert.Empty(queries);
+            var read = new ErrorRow(row.Timestamp, row.Type, row.Source, row.Message);
+            Assert.True(Assert.Single(ErrorTriage.Changes([read], [], DateTimeOffset.UtcNow))["title"]!.ToString() == title, equivalenceClass);
+        }
+        else
+        {
+            Assert.True(answer!["items"]![0]!["title"]!.ToString() == title, equivalenceClass);
+            Assert.Equal(QueueTable.LatestQuery(null, null, null), Assert.Single(queries));
+        }
         Assert.Null(ErrorTriage.FailedRerun(new System.Text.Json.Nodes.JsonObject { ["pipelineRunId"] = "r" }, DateTimeOffset.UnixEpoch));
+    }
+
+    // The news of a restart is written to Logs once and not also put on the queue by the same call, which reads Logs and would count it twice.
+    [Fact]
+    public async System.Threading.Tasks.Task ARestartIsWrittenToLogsOnceAndNotAlsoFiledByTheCallThatTellsIt()
+    {
+        var written = new System.Collections.Generic.List<LogCapture>();
+        var triage = new TriageErrors(
+            (_, _) => System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(Array.Empty<KustoRow>()),
+            (_, _) => System.Threading.Tasks.Task.CompletedTask,
+            (rows, _) => { written.AddRange(rows); return System.Threading.Tasks.Task.CompletedTask; });
+
+        var answer = await triage.RunAsync(new System.Text.Json.Nodes.JsonObject { [ErrorTriage.RestartedAfterField] = "timed out" }, default);
+
+        Assert.Equal((ErrorTriage.RestartType, "Restarted: triage_errors did not answer: timed out"), (Assert.Single(written).Type, written[0].Message));
+        Assert.Equal("Errors: none in the last two hours", answer!["message"]!.ToString());
     }
 
     // Data Explorer waking or busy is told from every other failure, since only it is waited out rather than restarting the function app.
@@ -811,6 +845,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             (_, _) => ++asked <= failures
                 ? throw new TimeoutException("Azure Data Explorer did not answer within 60 s.")
                 : System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(Array.Empty<KustoRow>()),
+            (_, _) => System.Threading.Tasks.Task.CompletedTask,
             (_, _) => System.Threading.Tasks.Task.CompletedTask,
             delay: (wait, _) => { waits.Add(wait); return System.Threading.Tasks.Task.CompletedTask; });
 
