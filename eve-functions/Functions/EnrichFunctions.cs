@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.ComponentModel;
+using System.Threading.Tasks;
 using maas.Providers;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -37,6 +38,7 @@ public sealed class EnrichFunctions
     // enrich_prompt as a stream: a status line each second, which steps have run, which are running and for how long, then its whole record, so
     // the prompt bubble shows what Enrich is doing while it does it.
     [Function(EnrichClient.StreamFunctionName)]
+    [Description("Private: enrich_prompt as a stream, a status line each second and then its whole record.")]
     public Task<IActionResult> EnrichStreamAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + EnrichClient.StreamFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -45,6 +47,7 @@ public sealed class EnrichFunctions
             context.CancellationToken);
 
     [Function(EnrichClient.FingerprintFunctionName)]
+    [Description("Private: a hash of what Enrich runs on, so two copies can be told apart.")]
     public Task<IActionResult> FingerprintAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + EnrichClient.FingerprintFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -53,6 +56,7 @@ public sealed class EnrichFunctions
             context.CancellationToken);
 
     [Function(EnrichClient.DiagnoseFunctionName)]
+    [Description("Private: checks that Enrich can reach what it needs.")]
     public Task<IActionResult> DiagnoseAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + EnrichClient.DiagnoseFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)

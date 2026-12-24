@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Threading.Tasks;
 using maas.Providers;
 using Microsoft.AspNetCore.Http;
@@ -25,6 +26,7 @@ public sealed class GenerateFunctions
     }
 
     [Function(GenerateClient.FunctionName)]
+    [Description("Private: one model call, its answer whole.")]
     public Task<IActionResult> GenerateAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + GenerateClient.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -34,6 +36,7 @@ public sealed class GenerateFunctions
 
     // The same call, streamed, for a client that shows the answer as it is written; the desktop's chat does.
     [Function(GenerateClient.StreamFunctionName)]
+    [Description("Private: the same model call, streamed as it is written.")]
     public Task<IActionResult> StreamAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + GenerateClient.StreamFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -42,6 +45,7 @@ public sealed class GenerateFunctions
             context.CancellationToken);
 
     [Function(GenerateClient.FingerprintFunctionName)]
+    [Description("Private: a hash of the instruction the model call carries.")]
     public Task<IActionResult> FingerprintAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + GenerateClient.FingerprintFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -50,6 +54,7 @@ public sealed class GenerateFunctions
             context.CancellationToken);
 
     [Function(GenerateClient.DiagnoseKeyFunctionName)]
+    [Description("Private: checks that the Anthropic key works.")]
     public Task<IActionResult> DiagnoseKeyAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + GenerateClient.DiagnoseKeyFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)

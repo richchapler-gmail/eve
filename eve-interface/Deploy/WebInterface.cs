@@ -751,7 +751,7 @@ window.addEventListener("message", event => {
   .callout .model { width: 270px; flex: none; font-size: var(--font-body); color: #000; }
   #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #heldModels { margin-top: var(--gap-medium); }
   .callout select { width: 270px; max-width: none; flex: none; }
-  @media (max-width: 700px) { .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
+  @media (max-width: 700px) { .callout select { flex: 0 1 270px; min-width: 0; max-width: 100%; } .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
   .hint-line { font-size: var(--font-label); color: var(--panel-ink); opacity: .65; }
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
@@ -1058,8 +1058,10 @@ __BORROWED__
     </section>
     <section id="page-documentation" class="page" hidden>
       <div class="tabs" id="documentationTabs"></div>
-      <div class="toolbar"><span data-filter="documentationSearch"></span><span class="status" id="rulesStatus"></span><button class="std small at-right" id="rulesReload" title="Read it from GitHub again"><span class="mdl">&#xE72C;</span> Reload</button></div>
+      <div class="toolbar"><span data-filter="documentationSearch"></span><span class="status" id="rulesStatus"></span><button class="std small at-right" id="rulesReload" title="Read it again"><span class="mdl">&#xE72C;</span> Reload</button></div>
       <div class="fill scroll rules" id="rulesView"></div>
+      <div class="fill" id="tablesRows" hidden></div>
+      <div class="fill" id="functionsRows" hidden></div>
     </section>
     <section id="page-interface" class="page" hidden>
       <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
@@ -1862,19 +1864,27 @@ function drawScheduledJobs(jobs, nightly, runs) {
   $("activityJobs").innerHTML = pipelines.concat(workers).join("") || `<div class="note">No scheduled jobs recorded</div>`;
 }
 
-// eve's managers, each the queue item named "<Name> manager: what it is for", and the daily scrum they meet in, all read from get_queue_items:
+// eve's managers, each the recurring queue item the manager owns or, until it is hired, the item titled "eve: a <Name> Manager, who ..." or
+// "<Name> manager: what it is for", a small m there, since "<Name> Manager:" opens every ordinary item that manager made; and the daily scrum they meet in, all read from get_queue_items:
 // the scrum as it was written, then a card a manager with its latest line, expanding to its report and its earlier lines.
-const MANAGER_TITLE = /^(?!an? )(\S.*?\bmanager)\b[^:]*:\s*(.+)$/i;
+const MANAGER_TITLES = [/^(?:eve: )?(?:[Aa]n?|[Tt]he) ((?:[A-Z][A-Za-z]* )+)[Mm]anager, (?:who )?(.+)$/, /^((?:[A-Z][A-Za-z]* )+)manager: (.+)$/];
+const MANAGER_NAME = /^(.+) Manager$/;
 const SCRUM_TITLE = /^daily scrum\b/i;
 let managersShown = [], managersScrum = null, managerOpen = "";
 
-// The managers an item list holds: one that is Open and waits on nothing is at work, any other is not hired yet.
+// The managers an item list holds, each once: one that owns its own recurring item is at work, one known by its title alone is not hired yet.
 function managersOf(items) {
-  return items.filter(item => MANAGER_TITLE.test(item.title || "") && ["Open", "Waiting"].includes(item.status)).map(item => {
-    const [, name, purpose] = MANAGER_TITLE.exec(item.title);
-    return { itemId: item.itemId, name: name.replace(/manager$/i, "Manager"), purpose: sentence(purpose), latest: item.progress || item.waitingOn || "", savedAt: item.savedAt,
-      report: item.comment || "", hired: item.status === "Open" && !(item.waitsOn || []).length };
-  }).sort((a, b) => a.name.localeCompare(b.name));
+  const managers = {};
+  items.filter(item => ["Open", "Waiting"].includes(item.status)).forEach(item => {
+    const titled = MANAGER_TITLES.map(title => title.exec(item.title || "")).find(Boolean);
+    const hired = !!item.recurrence && MANAGER_NAME.test(item.owner || "");
+    if (!hired && !titled) return;
+    const name = hired ? item.owner : titled[1] + "Manager";
+    if (managers[name] && !hired) return;
+    managers[name] = { itemId: item.itemId, name: name, purpose: sentence(titled ? titled[2] : (item.title || "").replace(/^[^:]*:\s*/, "")), latest: item.progress || item.waitingOn || "",
+      savedAt: item.savedAt, report: item.comment || "", hired: hired };
+  });
+  return Object.values(managers).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // Its earlier lines, newest first, each once, without the one its card already shows.
@@ -1943,7 +1953,10 @@ const DOCUMENTATION = [
   ["eve-deploy", "eve-deploy/README.md", "Deploy All: the steps GitHub runs on every merge to main and nightly to stand up and update eve in Azure."],
   ["eve-service", "eve-service/README.md", "The service on a device: the jobs that need that device, keeping itself and the desktop app current, and the eve icon in the notification area."],
   ["eve-tests", "eve-tests/README.md", "The test suite: how it calls the real code with no network, how to run it, and the rules a test must keep."],
-  ["eve-plugin", "eve-plugin/README.md", "The plugin for clients that run hooks: eve's MCP server and the hook that packs every prompt with her memory before the model reads it."]];
+  ["eve-plugin", "eve-plugin/README.md", "The plugin for clients that run hooks: eve's MCP server and the hook that packs every prompt with her memory before the model reads it."],
+  // A list, not a file, is read from eve herself, so it holds whatever she holds today; its second part is the id of the table it fills.
+  ["Tables", "tablesRows", "", loadTables],
+  ["Functions", "functionsRows", "", loadFunctions]];
 let documentationTab = 0, documentationText = "";
 // The one Markdown drawing, for Documentation and a queue item's description alike: headings, bullets, a name in colour and code; a search,
 // when given, keeps the headings and the lines that hold it, and marks those lines.
@@ -1980,16 +1993,91 @@ async function loadRules() {
   $("documentationTabs").innerHTML = DOCUMENTATION.map(([name], index) => `<button data-tab="${index}">${escapeText(name)}</button>`).join("");
   wireTabs("documentationTabs", tab => { documentationTab = Number(tab); loadRules(); });
   showTab("documentationTabs", String(documentationTab), {});
-  const [name, path] = DOCUMENTATION[documentationTab];
+  const [name, path, , list] = DOCUMENTATION[documentationTab];
+  // A list's headings filter it, so the search box over a file's words goes while one is shown.
+  document.querySelector("#page-documentation .toolbar").firstElementChild.hidden = !!list;
+  ["rulesView", "tablesRows", "functionsRows"].forEach(id => $(id).hidden = id !== (list ? path : "rulesView"));
+  if (list) { await list(); return; }
+  const asked = documentationTab;
   $("rulesStatus").textContent = `Reading ${path} from GitHub`;
   try {
     const response = await fetch(DOCUMENTATION_URL + path, { cache: "no-store" });
     if (!response.ok) throw new Error(`GitHub answered ${response.status}`);
-    documentationText = await response.text();
+    const text = await response.text();
+    if (asked !== documentationTab) return;
+    documentationText = text;
     drawDocumentation();
     $("rulesStatus").textContent = `${path} from main`;
     markUpdated($("rulesStatus"));
   } catch (error) { $("rulesStatus").textContent = `${name} could not be read: ` + error.message; }
+}
+
+// Documentation's two lists, each read from what runs it as the tab opens. decision-lists-of-tables-and-functions-are-read-live-not-drawn
+const listFilter = { table: "", tableWords: "", function: "", functionWords: "", livesIn: "", onMcp: "" };
+let tablesHeld = [], functionsHeld = [];
+const holds = (words, sought) => (words || "").toLowerCase().includes(sought.toLowerCase());
+const listSearch = (title, key, draw) => headerFilter({ title: title, value: () => listFilter[key], apply: value => { listFilter[key] = value; draw(); } });
+const listChoice = (title, key, choices, draw) => headerFilter({ title: title, choices: ["All", ...choices], value: () => listFilter[key], apply: value => { listFilter[key] = value === "All" ? "" : value; draw(); } });
+const LIST_OPTIONS = { pagination: false };
+
+function drawTables() {
+  const rows = tablesHeld.filter(row => holds(row.table, listFilter.table) && holds(row.description, listFilter.tableWords));
+  dataTable($("tablesRows"), [
+    { field: "table", width: 210, flex: 0, sortable: false, headerComponent: listSearch("Table", "table", drawTables) },
+    { field: "description", flex: 2, sortable: false, wrapText: true, autoHeight: true, headerComponent: listSearch("What It Holds", "tableWords", drawTables) },
+    { field: "filledBy", headerName: "Filled By", filter: false, flex: 1, wrapText: true, autoHeight: true, cellClass: "dim" },
+    { field: "rows", headerName: "Rows", width: 110, filter: false, flex: 0, type: "rightAligned", valueFormatter: cell => (cell.value || 0).toLocaleString() },
+    { field: "lastWrite", headerName: "Last Write", filter: false, width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) }
+  ], rows, LIST_OPTIONS);
+}
+
+async function loadTables() {
+  $("rulesStatus").textContent = "Reading get_data_size";
+  try {
+    const answer = await callTool("get_data_size", {});
+    tablesHeld = (answer.tables || []).slice().sort((a, b) => a.table.localeCompare(b.table));
+    drawTables();
+    $("rulesStatus").textContent = [`Tables: ${tablesHeld.length.toLocaleString()}`].concat(answer.notes || []).join(" | ");
+    markUpdated($("rulesStatus"));
+  } catch (error) { $("rulesStatus").textContent = "get_data_size failed: " + error.message; }
+}
+
+function drawFunctions() {
+  const rows = functionsHeld.filter(row => holds(row.function, listFilter.function) && holds(row.description, listFilter.functionWords)
+    && (!listFilter.livesIn || row.livesIn === listFilter.livesIn) && (!listFilter.onMcp || row.onMcp === listFilter.onMcp));
+  dataTable($("functionsRows"), [
+    { field: "function", width: 230, flex: 0, sortable: false, headerComponent: listSearch("Function", "function", drawFunctions) },
+    { field: "description", flex: 1, sortable: false, wrapText: true, autoHeight: true, headerComponent: listSearch("What It Does", "functionWords", drawFunctions) },
+    { field: "livesIn", width: 150, flex: 0, sortable: false, headerComponent: listChoice("Lives In", "livesIn", ["Function App", "Data Explorer"], drawFunctions) },
+    { field: "calledBy", headerName: "Called By", filter: false, width: 120, flex: 0, cellClass: "dim" },
+    { field: "onMcp", width: 120, flex: 0, sortable: false, headerComponent: listChoice("On MCP", "onMcp", ["Yes", "No"], drawFunctions) }
+  ], rows, LIST_OPTIONS);
+}
+
+// Every tool eve offers a chat, by name; read after a tool's answer, which is what opens the session.
+async function readTools() {
+  const tools = {};
+  let cursor;
+  do {
+    const page = await rpc("tools/list", cursor ? { cursor: cursor } : {}, nextRequestId++);
+    if (!page) throw new Error("Eve MCP gave no list of its tools");
+    (page.tools || []).forEach(tool => { if (tool.name.startsWith(TOOL_PREFIX)) tools[tool.name.slice(TOOL_PREFIX.length)] = tool.description || ""; });
+    cursor = page.nextCursor;
+  } while (cursor);
+  return tools;
+}
+
+async function loadFunctions() {
+  $("rulesStatus").textContent = "Reading get_functions";
+  try {
+    const answer = await callTool("get_functions", {});
+    const tools = await readTools();
+    const offered = row => row.livesIn === "Function App" && row.function in tools;
+    functionsHeld = (answer.functions || []).map(row => ({ ...row, onMcp: offered(row) ? "Yes" : "No", description: offered(row) ? tools[row.function] : row.description }));
+    drawFunctions();
+    $("rulesStatus").textContent = [`Functions: ${functionsHeld.length.toLocaleString()}`, `On MCP: ${functionsHeld.filter(row => row.onMcp === "Yes").length.toLocaleString()}`].concat(answer.notes || []).join(" | ");
+    markUpdated($("rulesStatus"));
+  } catch (error) { $("rulesStatus").textContent = "get_functions failed: " + error.message; }
 }
 
 // Hearth under Hardware: what get_hearth_status says of it, and the one button that stops it and starts it. The side bar shows the page once
@@ -4433,8 +4521,9 @@ async function drawWhatsNext(element, count, skip) {
 // work and is left out; one no item names is whoever its title opens with, or eve's.
 async function drawInFlight(element, whose) {
   element.dataset.inFlight = whose = whose || element.dataset.inFlight || QUEUE_EVERYONE;
-  const [answer, pulls] = await Promise.all([callTool("get_queue_items", { inFlight: true }),
-    callTool("get_logs", { range: "Last 7 Days", types: "test", search: PULL_REQUESTS_OPEN, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }))]);
+  const logged = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }));
+  const [answer, pulls, tries] = await Promise.all([callTool("get_queue_items", { inFlight: true }), logged("test", PULL_REQUESTS_OPEN),
+    whose === QUEUE_EVERYONE ? logged("deploy", TEST_COPY_TRY) : { rows: [] }]);
   const shown = owner => whose === QUEUE_EVERYONE || queueOwnerKey(owner) === whose;
   const working = answer.items || [], items = working.filter(item => shown(item.owner)), named = new Set(working.flatMap(item => (item.progress || "").match(/#\d+/g) || []));
   const alone = openPullRequests(pulls.rows || []).filter(pull => !named.has("#" + pull.number) && shown((/^(.+?)( \([^)]*\))?: /.exec(pull.title) || []).slice(1, 2).find(name => QUEUE_AGENT.test(name)) || "Eve"));
@@ -4443,7 +4532,9 @@ async function drawInFlight(element, whose) {
       + queuePillText(`#${pull.number} ${pull.title}`, [escapeText(pull.check)]) + `</span></div>`));
   // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
   if (!element.dataset.inFlight) return [];
-  element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">Nothing in flight</div>`}</div>`;
+  const tried = testCopyLine(tries.rows || []);
+  element.innerHTML = (tried ? `<div class="widget-line dim">${escapeText(tried)}</div>` : "")
+    + `<div class="queue-list">${lines.join("") || `<div class="note">Nothing in flight</div>`}</div>`;
   element.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
   openQueuePills(element);
   return items.map(item => item.itemId);
@@ -4459,6 +4550,17 @@ function openPullRequests(rows) {
     const match = /^#(\d+) ([^:]*): (.*)$/.exec(part);
     return match ? { number: match[1], check: match[2], title: match[3] } : null;
   }).filter(Boolean);
+}
+
+// The test copy in one line, from the newest try the deploy wrote to Logs: "Try of evetest: up, passed, #684 Title"; the build a title ends with is
+// left out. decision-the-test-copys-last-try-is-a-line-in-logs
+const TEST_COPY_TRY = "Try of ";
+function testCopyLine(rows) {
+  for (const row of rows) {
+    const said = /^Try of \S+: (up|not answering), (passed|failed), (.*)$/.exec(row.message || "");
+    if (said) return `Test Copy: ${said[1]} | Last Tried: ${said[3].replace(/ *\(build [^)]*\)/g, "")}, ${said[2]} ${formatWhen(row.to)}`;
+  }
+  return "";
 }
 // How long a line has run, and how long it has left or that it runs past its usual time; the one ticker below keeps it current.
 function inFlightTime(since, usualMinutes) {
