@@ -164,8 +164,8 @@ public static class ChunkRecall
             $"| serialize Position = toint({SilverPositions} + row_number())",
             $"| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity, Terms, Evidence = BronzeKeys{(chunked ? $", PromptSimilarities = pack_array({Columns()})" : string.Empty)};",
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
-            // A Bronze chunk is unrefined while Re-Chunk has not read past it and no Silver row stands on it: it alone carries the turns before its own.
-            $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ChunkRechunking.ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
+            // A Bronze chunk is unrefined while no Re-Chunk, this reading's or an earlier one's, has read past it and no Silver row stands on it: it alone carries the turns before its own.
+            $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId startswith '{ChunkRechunking.ReadThroughPrefix}' | summarize max(ValidFrom)), datetime(1900-01-01));",
             "let Refined = toscalar(CurrentSilver | mv-expand BronzeKey = BronzeKeys to typeof(string) | summarize make_set(BronzeKey));",
             // A chunk Re-Chunk found its turn does not bear out is no memory; matched by its words too, so a place chunked again is read afresh.
             // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall

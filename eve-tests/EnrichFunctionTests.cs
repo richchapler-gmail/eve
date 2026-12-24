@@ -1158,7 +1158,7 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| where array_length(Terms) > 0 or PromptSimilarity >= 0.45", query, StringComparison.Ordinal);
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
         // A Bronze chunk past the person's read-through mark that no Silver row stands on is unrefined, so it is packed with the turns before its own.
-        Assert.Contains("SilverId == 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
+        Assert.Contains("SilverId startswith 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
         Assert.Contains("| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))", query, StringComparison.Ordinal);
     }
 
