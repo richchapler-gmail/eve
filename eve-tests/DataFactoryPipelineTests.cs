@@ -1001,6 +1001,30 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.EndsWith("1 of them misread chunks, 1 chunks once called misread borne out, 1 earlier Silver ended" + (embeds ? string.Empty : $"; mends written without a vector: {refusal}"), answer!["message"]!.GetValue<string>());
     }
 
+    // A subject whose Silver makes no Gold leaves a row of no words, so it waits for new Silver; without it the same five barren subjects took every
+    // place of every run. A failed call leaves none, since it is worth asking again, and neither does a word no Silver holds.
+    [Theory]
+    [InlineData(2, """{"facts":[{"fact":"Rex is a beagle.","statements":[1]}]}""", "", "", "[\"t1\",\"t2\"]")]                      // asked, and nothing passed
+    [InlineData(1, "", "", "", "[\"t1\"]")]                                                                                       // too little behind it to ask
+    [InlineData(2, """{"facts":[{"fact":"Rex is a beagle.","statements":[1,2]}]}""", "", "Rex is a beagle.", "[\"t1\",\"t2\"]")]   // Gold made, and no mark beside it
+    [InlineData(2, "", "Anthropic answered 529", null, null)]                                                                     // the call failed
+    [InlineData(0, "", "", null, null)]                                                                                           // no Silver at all
+    public async Task ASubjectThatMakesNoGoldIsMarkedDistilled(int facts, string reply, string error, string? chunk, string? turns)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var silver = Enumerable.Range(1, facts).Select(number => $$"""{"SilverId":"s{{number}}","Kind":"fact","Chunk":"Rex is a beagle.","ValidFrom":"2026-12-0{{number}}T00:00:00Z","BronzeKeys":["t{{number}}|UserSummary|0"],"TranscriptIds":["t{{number}}"]}""").ToArray();
+        var tools = new maas.Functions.OperationalTools((_, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows(silver))),
+            now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero),
+            sendRecords: (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.CompletedTask; },
+            distill: (_, _, _, _) => Task.FromResult((reply, error)));
+
+        await tools.DistillChunksAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [ChunkDistilling.SubjectField] = "Rex" }, CancellationToken.None);
+
+        Assert.Equal(chunk is null ? 0 : 1, sent.Count);
+        Assert.All(sent, row => Assert.Equal(("rex", chunk, turns), (row["Subject"]!.GetValue<string>(), row["Chunk"]!.GetValue<string>(), row["TranscriptIds"]!.ToJsonString())));
+        Assert.Equal(2, ChunkDistilling.CurrentQuery.Split("| where isnotempty(Chunk)").Length - 1);
+    }
+
     // Rows as Data Explorer's reply carries them, a column for every name any row holds.
     private static string Rows(params string[] rows)
     {

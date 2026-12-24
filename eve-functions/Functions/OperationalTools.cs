@@ -142,9 +142,14 @@ public sealed class OperationalTools
             .Select(row => ChunkDistilling.Statement.FromSilver(row.Text("SilverId") ?? string.Empty, row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
                 (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, row.Strings("BronzeKeys"), row.Strings("TranscriptIds")))
             .ToList();
+        bool hasSilver = statements.Count > 0;
         statements = ChunkDistilling.AboutTheSubject(statements, subject).ToList();
         if (statements.Sum(statement => statement.BronzeKeys.Count) < ChunkDistilling.FewestBehind)
+        {
+            if (hasSilver)
+                await MarkDistilledAsync(userId, subject, statements, ChunkDistilling.Model, cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkDistilling.FewestBehind} Bronze chunks stand behind {subject}'s Silver, so nothing was distilled; rechunk_chunks with subject {subject} makes its Silver." };
+        }
 
         string model = await _modelFor(JobModels.Distill, cancellationToken).ConfigureAwait(false);
         var (text, error) = await _distill(model, ChunkDistilling.Instruction, ChunkDistilling.Prompt(subject, statements), cancellationToken).ConfigureAwait(false);
@@ -155,6 +160,8 @@ public sealed class OperationalTools
         var golds = ChunkDistilling.Distill(userId, subject, statements, distillates, _now().UtcDateTime, model);
         if (golds.Count > 0)
             await _sendRecords(golds.Select(gold => SendEvent.Encode(gold.Row, SendEvent.GoldChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
+        else
+            await MarkDistilledAsync(userId, subject, statements, model, cancellationToken).ConfigureAwait(false);
         return new JsonObject
         {
             ["subject"] = subject,
@@ -170,6 +177,9 @@ public sealed class OperationalTools
             ["quarantined"] = new JsonArray(ChunkDistilling.LeftOut(distillates, subject, statements).Select(left => (JsonNode)new JsonObject { ["chunk"] = left.Fact, ["reason"] = left.Reason }).ToArray())
         };
     }
+
+    private Task MarkDistilledAsync(string userId, string subject, IReadOnlyList<ChunkDistilling.Statement> statements, string model, CancellationToken cancellationToken)
+        => _sendRecords([SendEvent.Encode(ChunkDistilling.DistilledThrough(userId, subject, statements, _now().UtcDateTime, model), SendEvent.GoldChunkKind)], cancellationToken);
 
     // Private, run by Data Factory's medallion pipeline: for the person named, or everyone with Bronze when the factory names no one, Re-Chunk in turn
     // order until its budget, then Distill the subjects with new Silver, so the medallion runs and catches up without anyone asking.
