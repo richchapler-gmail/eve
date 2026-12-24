@@ -104,7 +104,12 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: bash tools/wait-for-test-instance.sh "${{ github.repository }}" "${{ github.run_id }}"
+        # Main's own script, since branches that each went by the one they were cut with took the copy at the same moment:
+        # incident-two-branches-were-on-the-test-copy-at-once
+        run: |
+          rules="$RUNNER_TEMP/wait-for-test-instance.sh"
+          gh api -H "Accept: application/vnd.github.raw" "repos/${{ github.repository }}/contents/tools/wait-for-test-instance.sh?ref=main" > "$rules" || cp tools/wait-for-test-instance.sh "$rules"
+          bash "$rules" "${{ github.repository }}" "${{ github.run_id }}"
       - uses: actions/setup-dotnet@v5
         if: env.AZURE_CLIENT_ID != '' && steps.turn.outputs.given-up != 'true'
         with:
