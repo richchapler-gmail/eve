@@ -130,13 +130,16 @@ look_at_joined() {
 # Moves main to the joined commit, the very one that was tried, starts main's build and deploy, which a push by this workflow's token does not, and closes
 # each change's own pull request, which main now holds.
 land_joined() {
-  local number member
-  if ! git push --quiet origin "$joined_commit:refs/heads/main"; then
+  local number member attempt=1
+  # Main's rule can still read build-and-test as pending a second after it was given, and one refusal holds everybody to one at a time for a day.
+  # platform-githubs-ruleset-reads-a-status-late
+  until git push --quiet origin "$joined_commit:refs/heads/main"; do
     git fetch --quiet origin
     if [ "$(git rev-parse origin/main)" != "$joined_base" ]; then echo "$joined_branch: main moved first, so its changes are joined again"; return; fi
+    if [ "$attempt" -lt 4 ]; then echo "$joined_branch: main did not take it on attempt $attempt, asked again"; attempt=$((attempt + 1)); sleep "${LOOK_AT_MAIN_SECONDS:-20}"; continue; fi
     gh api -X POST "repos/$repository/statuses/$joined_commit" -f state=failure -f context=moved-to-main -f description="passed, and main refused it" --silent
     echo "::error::$joined_branch: passed, and main refused it, so changes go one at a time for a day"; return 1
-  fi
+  done
   start_main "$joined_commit"
   while read -r number member; do
     gh api -X POST "repos/$repository/issues/$number/comments" -f body="Merged: tried on the test copy as $joined_branch, with whatever was finished beside it, and moved to main as it was tried ($joined_commit)." --silent

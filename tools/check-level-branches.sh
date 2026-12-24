@@ -174,6 +174,8 @@ goes_live; mains build-and-test completed failure 2; check "one that fails again
 goes_live; mains deploy-eve completed failure 1; mains deploy-eve completed failure 1 next; mains deploy-eve completed success 2 last; check "a list slow to show the second attempt" "#12: live with" main; expect "does not have it asked for twice" "$(reruns)" 1
 goes_live; mains deploy-eve completed failure 1; echo rerun-failed-jobs > "$work/answers/refused"; check "a second attempt GitHub refuses is said" "GitHub would not run it again" main; expect "and the line is still looked at again" "$(grep -c 'level-branches.yml/dispatches -f ref=main' "$work/answers/changed")" 1
 
+goes_live; printf '#!/bin/sh\ncat | grep -q refs/heads/main || exit 0\n[ -e asked ] && exit 0; touch asked; exit 1\n' > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"
+check "one main refuses for a moment is asked again and goes live" "#12: live with" main; expect "with no refusal marked" "$(grep -c 'context=moved-to-main' "$work/answers/changed" || true)" 0
 both; check "two are joined, for main to refuse" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test
 printf '#!/bin/sh\ncat | grep -q refs/heads/main && exit 1; exit 0\n' > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"
 check "one main refuses says so and fails the run" "main refused it, so changes go one at a time for a day" "" "" "" failed
