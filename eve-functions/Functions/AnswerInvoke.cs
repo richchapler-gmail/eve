@@ -1,4 +1,5 @@
 ﻿using System;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -160,13 +161,16 @@ public static class InvokeStreamLines
 // The Logs line for a function that refused its caller or failed: "evaluate-run-step failed: InvalidOperationException: …".
 public static class FunctionFailureLine
 {
-    // A call that answered, with how long it took, so Logs shows every function at work and not only its failures; read_logs is left out,
-    // since reading Logs would otherwise write to them on every read.
+    // Left out: reading Logs, which would write to them on every read; Hearth asking for work, which is a timer's; and enrich_prompt, which writes its own time.
+    private static readonly string[] NotNarrated =
+        [maas.Data.LogQuery.ReadLogsFunctionName, maas.Data.LogsPage.FunctionName, maas.Data.HearthWork.TakeFunctionName, maas.Providers.EnrichClient.FunctionName];
+
+    // A call that answered, with how long it took, so Logs shows how often a function works and not only its failures.
     public static string? Answered(string functionName, TimeSpan elapsed)
-        => functionName == maas.Data.LogQuery.ReadLogsFunctionName ? null : $"{functionName} answered in {elapsed.TotalMilliseconds:0} ms";
+        => NotNarrated.Contains(functionName, StringComparer.Ordinal) ? null : $"{functionName} answered in {elapsed.TotalMilliseconds:0} ms";
 
     public static string For(string functionName, string what, Exception? fault, string? reason = null)
         => fault is null
             ? $"{functionName} {what}: {reason}".TrimEnd(' ', ':')
-            : $"{functionName} {what}: {fault.GetType().Name}: {fault.Message}";
+            : $"{functionName} {what}: {fault.GetType().Name}: {maas.Diagnostics.FailureChain.Describe(fault)}";
 }

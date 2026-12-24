@@ -290,10 +290,10 @@ function Get-PassedCommit {
 	if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
 	$api = "https://api.github.com/repos/$Repository"
 	foreach ($commit in @(Invoke-RestMethod -Uri "$api/commits?sha=main&per_page=10" -Headers $headers | ForEach-Object { $_ })) {
-		$runs = @((Invoke-RestMethod -Uri "$api/commits/$($commit.sha)/check-runs?per_page=100" -Headers $headers).check_runs)
+		# Each check by name, since main's housekeeping adds runs to a commit until these two would fall off a page of them all.
 		$passed = @('build-and-test', 'deploy-eve' | Where-Object {
-			$name = $_
-			$newest = $runs | Where-Object { $_.name -eq $name } | Sort-Object id -Descending | Select-Object -First 1
+			$runs = @((Invoke-RestMethod -Uri "$api/commits/$($commit.sha)/check-runs?check_name=$_&per_page=100" -Headers $headers).check_runs)
+			$newest = $runs | Sort-Object id -Descending | Select-Object -First 1
 			$newest -and $newest.conclusion -eq 'success'
 		})
 		if ($passed.Count -eq 2) { return $commit.sha }

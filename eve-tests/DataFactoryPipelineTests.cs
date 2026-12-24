@@ -332,6 +332,33 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Same(comparison, DataFactoryTriggerRules.WithTriggerState(comparison, "evetrigger_costs", trigger));
     }
 
+    // One lost connection is asked again and the answer is whole; one lost twice is that pipeline's own error, with the inner cause, and the rest are read.
+    [Theory]
+    [InlineData(1, null)] // lost once
+    [InlineData(2, "caused by reset by peer")] // lost twice
+    public async Task ANightlyAnswerOutlivesALostConnection(int losses, string? reason)
+    {
+        int left = losses;
+        var handler = new ScriptedHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith("/queryPipelineRuns", StringComparison.Ordinal) && left > 0)
+            {
+                left--;
+                throw new HttpRequestException("An error occurred while sending the request.", new System.IO.IOException("reset by peer"));
+            }
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent("""{"value":[]}""") });
+        });
+
+        var answer = await maas.Functions.EvaluationTools.ReadNightlyAsync(new HttpClient(handler), new ScopeEchoCredential(),
+            "/subscriptions/s/resourceGroups/everg/providers/Microsoft.Kusto/clusters/evedec", DateTimeOffset.UnixEpoch, CancellationToken.None);
+
+        var schedules = answer!["schedules"]!.AsArray();
+        Assert.Equal(NightlyRuns.Scheduled.Count, schedules.Count);
+        Assert.All(schedules.Skip(1), schedule => Assert.Null(schedule!["error"]));
+        Assert.EndsWith(reason ?? "", (string?)schedules[0]!["error"] ?? "", StringComparison.Ordinal);
+        Assert.Equal(reason is null, schedules[0]!["error"] is null);
+    }
+
     // get_nightly reads the newest run, its steps in the order they ran, and the trigger's next time from its recurrence.
     [Fact]
     public void TheNightlyPageReadsTheLatestRunItsStepsAndTheNextTime()

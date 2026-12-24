@@ -1140,8 +1140,10 @@ public sealed class GenerateFunctionTests
 
     // Every function that answers writes a line with its time, so Logs shows the function app at work; read_logs writes none, or reading Logs would fill them.
     [Theory]
-    [InlineData("enrich_prompt", "enrich_prompt answered in 1250 ms")] // an MCP tool
-    [InlineData("read_logs", null)]                                 // reading Logs writes nothing
+    [InlineData("get_nightly", "get_nightly answered in 1250 ms")] // an MCP tool
+    [InlineData("read_logs", null)]                             // reading Logs writes nothing
+    [InlineData("take_hearth_work", null)]                      // a timer's call
+    [InlineData("enrich_prompt", null)]                         // writes its own time
     public void Every_answer_is_a_logs_line_but_reading_logs(string function, string? expected)
         => Assert.Equal(expected, maas.Functions.FunctionFailureLine.Answered(function, System.TimeSpan.FromMilliseconds(1250)));
 
