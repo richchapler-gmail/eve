@@ -91,6 +91,7 @@ public static class HearthDevice
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserNameHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.AdminHeader}\" exists-action=\"delete\" />"
+            + $"<set-header name=\"{OwnerPress.SignedInFromHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.ChannelHeader}\" exists-action=\"delete\" />"
             + $"<{DeployApiManagementMcpServer.IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
             + "</inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
