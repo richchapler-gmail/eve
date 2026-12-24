@@ -187,7 +187,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
                     ["Verified"] = string.Join("; ", verified)
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"The costs pipeline {pipelineName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

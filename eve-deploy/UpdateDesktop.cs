@@ -12,10 +12,7 @@ public static class UpdateDesktop
 
     public static async Task<int> RunAsync()
     {
-        string installFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory;
-        string? repository = RepositoryOf(Path.Combine(installFolder, "source"));
-        var (root, problem) = FindClone(installFolder, Directory.GetDirectories,
-            folder => File.Exists(Path.Combine(folder, DesktopPackage.SolutionFileName)) && IsOf(repository, RepositoryOf(folder)), repository?.Split('/')[^1]);
+        var (root, problem) = OwnersClone();
         if (root is null)
         {
             Console.Error.WriteLine(problem);
@@ -49,6 +46,15 @@ public static class UpdateDesktop
         // The service writes this line to Logs as it stands, so it keeps the status standard: one colon, details by commas.
         Console.WriteLine($"Desktop updated: build {build}, was {(installed.Length > 0 ? installed : "none")}");
         return 0;
+    }
+
+    // The owner's own clone, beside the folder this eve-deploy is installed in; the desktop is built from it and his settings file is in it.
+    public static (string? Root, string? Problem) OwnersClone()
+    {
+        string installFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory;
+        string? repository = RepositoryOf(Path.Combine(installFolder, "source"));
+        return FindClone(installFolder, Directory.GetDirectories,
+            folder => File.Exists(Path.Combine(folder, DesktopPackage.SolutionFileName)) && IsOf(repository, RepositoryOf(folder)), repository?.Split('/')[^1]);
     }
 
     // The clone eve-installed sits beside, the one folder beside it holding the solution; eve-installed's own source clone is inside it, not beside.

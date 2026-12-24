@@ -84,7 +84,7 @@ public sealed class EnrichEntryPoints
         // A scheduled run's prompt is packed for it but leaves nothing behind, no cache row and no kept Packed Prompt, since it is not the person's.
         bool scheduled = maas.Data.ScheduledRun.Is(prompt);
         var shown = await EnrichPromptCoreAsync(prompt, QueryRowsAsync, cancellationToken, _embed, scheduled ? null : _sendRecords, now,
-            userId, JsonKinds.StringOrNull(body["turnId"]) ?? string.Empty, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty).ConfigureAwait(false);
+            userId, JsonKinds.StringOrNull(body["turnId"]) ?? string.Empty, JsonKinds.StringOrNull(body["timeZone"]) ?? string.Empty, whereWeAre: !scheduled).ConfigureAwait(false);
         // What is kept is everything the chat is shown, the Packed Prompt, why each memory in it was packed, the time each step took and what
         // failed, so the Transcript page shows a turn's scores and failures as enrich_prompt's output did and draws its time bar from it.
         string kept = ShownText(shown);
@@ -200,7 +200,7 @@ public sealed class EnrichEntryPoints
     [
         (maas.Data.PromptCorrection.CorrectedKey, maas.Data.PromptCorrection.CorrectedLabel), (maas.Data.PromptCorrection.WordsKey, maas.Data.PromptCorrection.WordsLabel),
         ("nouns", "nouns"), ("locations", "locations"), ("turns", "turns"), ("embedding", "vector"),
-        ("recallError", "recall failed"), (ChunksErrorKey, "memories not read"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
+        ("recallError", "recall failed"), (WhereErrorKey, "where we are not read"), (ChunksErrorKey, "memories not read"), ("instructionError", "instructions not read"), ("nounError", "nouns not read"),
         ("locationError", "locations not read"), ("embeddingError", "vector not made"), ("cacheError", "cache"), ("packedPromptError", "packed prompt not kept"),
     ];
 
@@ -216,13 +216,15 @@ public sealed class EnrichEntryPoints
     public static async Task<JsonObject> EnrichPromptCoreAsync(
         string prompt, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken,
         EmbedTexts? embed = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null, DateTimeOffset? now = null,
-        string userId = "", string turnId = "", string timeZone = "")
+        string userId = "", string turnId = "", string timeZone = "", bool whereWeAre = false)
     {
+        // Read beside recall, so it adds no wait; a scheduled run and a trial ask for none, since neither is the person answering eve.
+        var where = whereWeAre && userId.Trim().Length > 0 ? ReadWhereWeAreAsync(kusto, userId.Trim(), turnId, timeZone, cancellationToken) : null;
         // A named person is recalled for; with no one named there is no memory to read, so the prompt goes with the instructions alone.
         string? recallError = null;
         if (userId.Trim().Length > 0 && embed is not null && !string.IsNullOrWhiteSpace(prompt))
         {
-            var (recalled, error) = await RecallShownAsync(prompt, kusto, cancellationToken, embed, send, userId.Trim(), turnId, timeZone).ConfigureAwait(false);
+            var (recalled, error) = await RecallShownAsync(prompt, kusto, cancellationToken, embed, send, userId.Trim(), turnId, timeZone, where).ConfigureAwait(false);
             if (recalled is not null)
                 return recalled;
             recallError = error;
@@ -241,6 +243,13 @@ public sealed class EnrichEntryPoints
         var vector = vectorRead is null ? null : await vectorRead.ConfigureAwait(false);
 
         var packed = PackedWithInstructions(prompt, instructions, instructionError);
+        if (where is not null)
+        {
+            var note = await where.ConfigureAwait(false);
+            packed["enrichedPrompt"] = Opened(note.Text, JsonKinds.StringOrNull(packed["enrichedPrompt"]) ?? string.Empty);
+            if (note.Error is not null)
+                packed[WhereErrorKey] = note.Error;
+        }
         packed["nouns"] = string.Join(" | ", nouns);
         if (nounError is not null)
             packed["nounError"] = nounError;
@@ -268,12 +277,58 @@ public sealed class EnrichEntryPoints
     // instructions alone and Claude still answers, the failure said in recallError.
     private static async Task<(JsonObject? Shown, string? Error)> RecallShownAsync(
         string prompt, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, EmbedTexts embed,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, string userId, string turnId, string timeZone)
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, string userId, string turnId, string timeZone,
+        Task<WhereRead>? where)
     {
         var result = await EnrichPrompt.EnrichResultAsync(prompt, null, kusto, turnId, timeZone, cancellationToken, userId, null, null, null, embed, send).ConfigureAwait(false);
-        return result["ok"] is JsonValue ok && ok.TryGetValue(out bool succeeded) && succeeded
-            ? (RecallShown(result, timeZone), null)
-            : (null, JsonKinds.StringOrNull(result["failure"]?["message"]) ?? "recall failed");
+        if (result["ok"] is not JsonValue ok || !ok.TryGetValue(out bool succeeded) || !succeeded)
+            return (null, JsonKinds.StringOrNull(result["failure"]?["message"]) ?? "recall failed");
+        if (where is null)
+            return (RecallShown(result, timeZone), null);
+        var note = await where.ConfigureAwait(false);
+        result["enrichedPrompt"] = Opened(note.Text, JsonKinds.StringOrNull(result["enrichedPrompt"]) ?? string.Empty);
+        (result["steps"] as JsonArray)?.Add((JsonNode)new JsonObject { ["name"] = maas.Data.WhereWeAre.Step, ["startMs"] = 0, ["ms"] = note.Ms });
+        var shown = RecallShown(result, timeZone);
+        if (note.Error is not null)
+            shown[WhereErrorKey] = note.Error;
+        return (shown, null);
+    }
+
+    public const string WhereErrorKey = "whereError";
+
+    // The note helps an answer and is never worth holding one up for.
+    public static readonly TimeSpan WhereLimit = TimeSpan.FromSeconds(3);
+
+    public sealed record WhereRead(string Text, string? Error, long Ms);
+
+    private static string Opened(string note, string packedPrompt) => note.Length == 0 ? packedPrompt : note + "\n\n" + packedPrompt;
+
+    // read_where_we_are, private, no route and no tool: the last question eve asked the person and what waits on them, read from the rows already kept; a
+    // read that fails leaves its line out and says why, and never costs the answer.
+    private static async Task<WhereRead> ReadWhereWeAreAsync(EnrichPrompt.QueryRows kusto, string userId, string turnId, string timeZone, CancellationToken cancellationToken)
+    {
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        async Task<(IReadOnlyList<JsonObject> Rows, string? Error)> Read(string query)
+        {
+            try
+            {
+                return (await kusto(query, cancellationToken).WaitAsync(WhereLimit, cancellationToken).ConfigureAwait(false), null);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                return ([], ExceptionText.Of(exception));
+            }
+        }
+
+        var asked = Read(maas.Data.WhereWeAre.AskedQuery(userId, turnId));
+        var waiting = Read(maas.Data.WhereWeAre.WaitingQuery(userId));
+        var (turns, askedError) = await asked.ConfigureAwait(false);
+        var (items, waitingError) = await waiting.ConfigureAwait(false);
+        var last = turns.Select(turn => (At: JsonKinds.PythonText(turn["AskedAt"]), Question: maas.Data.WhereWeAre.QuestionIn(JsonKinds.StringOrNull(turn["Response"]))))
+            .FirstOrDefault(turn => turn.Question is not null);
+        string text = maas.Data.WhereWeAre.Text(last.Question, last.Question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(last.At, timeZone),
+            maas.Data.WhereWeAre.WaitingIn(items.Select(item => (JsonKinds.PythonText(item["WaitingTitle"]), JsonKinds.PythonText(item["Description"]))).ToList()));
+        return new WhereRead(text, askedError ?? waitingError, clock.ElapsedMilliseconds);
     }
 
     // What claude.ai is shown of a recall: the Packed Prompt, then one line each for the words, the turns packed, the prompt's vector and each step's

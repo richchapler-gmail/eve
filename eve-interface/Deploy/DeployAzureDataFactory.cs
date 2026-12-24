@@ -255,7 +255,7 @@ public sealed class DeployAzureDataFactory : IDeployStep
             log.Success($"Data Factory ready: {name}");
             return DeployStepResult.Ok(name, Outputs(context, identity));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

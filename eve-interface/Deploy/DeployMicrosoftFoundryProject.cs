@@ -108,7 +108,7 @@ public sealed class DeployMicrosoftFoundryProject : IDeployStep
                     ["ID"] = project.Id.ToString()
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Microsoft Foundry Project {projectName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

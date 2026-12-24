@@ -790,6 +790,35 @@ public sealed class ServiceTests
     public void HearthsDoorTrustsOnlyTheCertificateTheOwnerNames(string? held, string? named, string? written, string equivalenceClass)
         => Assert.True(maas.Deploy.HearthDevice.ToWrite(held, named is null ? null : new maas.Deploy.HearthDevice.CertificateKey(named, "thumbprint")) == written, equivalenceClass);
 
+    // eve-service's copy of the repository holds no local settings, so without this Hearth's key named on the laptop never reached the gateway.
+    [Theory]
+    [InlineData("{\"trustedDeviceCertificate\":\"named\",\"permanentPrefix\":\"other\"}", "named", "the owner's clone names it")]
+    [InlineData("{\"permanentPrefix\":\"other\"}", null, "his file names no certificate")]
+    [InlineData(null, null, "his clone has no local file")]
+    public void ThePersonsRunTakesHearthsCertificateFromTheOwnersCloneAndNothingElse(string? local, string? certificate, string equivalenceClass)
+    {
+        var clone = Directory.CreateTempSubdirectory("eve-owner-clone");
+        try
+        {
+            if (local is not null)
+                File.WriteAllText(Path.Combine(clone.FullName, maas.Deploy.DeclaredSettings.LocalFileName), local);
+            var context = DeployContexts.Create();
+            var read = maas.DeployFromGitHub.DeployAll.WithOwnersCertificate(context, clone.FullName);
+            Assert.True(read.TrustedDeviceCertificate == certificate, equivalenceClass);
+            Assert.Equal(context, read with { TrustedDeviceCertificate = null, OwnerSettingsFile = null });
+            Assert.Equal(certificate is null, maas.Deploy.DeployHearthKey.NothingToWrite(read) is not null);
+        }
+        finally
+        {
+            clone.Delete(recursive: true);
+        }
+    }
+
+    // Only the owner names Hearth's key, so the row that writes it never runs as GitHub.
+    [Fact]
+    public void HearthsKeyIsWrittenByAPersonsRunAlone()
+        => Assert.True(maas.Deploy.DeployManifest.Step(maas.Deploy.DeployHearthKey.StepId).NeedsPerson);
+
     // With none held and none named the door still gets a key, a new one no device has, so the policy is accepted and nobody is admitted.
     [Fact]
     public void WithNoCertificateNamedTheDoorAdmitsNobody()

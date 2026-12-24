@@ -139,7 +139,7 @@ public sealed class DeployAzureEventHub : IDeployStep
             log.Success(summary);
             return DeployStepResult.Ok(summary, Outputs(context));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{NamespaceName(context)} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

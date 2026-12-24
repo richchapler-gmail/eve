@@ -234,7 +234,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
                     ["ID"] = site.Id.ToString()
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Call handler {siteName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

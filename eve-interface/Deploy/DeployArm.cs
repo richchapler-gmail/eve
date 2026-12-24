@@ -27,9 +27,14 @@ internal static class DeployArm
     // they are the same provider and the same generation of that API.
     private const string RoleDefinitionApiVersion = "2022-04-01";
 
+    // Null but in a drill, which plays an old failure back at a real row: a scripted Azure behind its client and a clock that skips the waiting.
+    // decision-a-safety-net-is-done-when-its-drill-passes
+    internal static readonly AsyncLocal<(HttpMessageHandler Azure, TimeProvider Clock)?> Drill = new();
+
     public static HttpClient CreateClient(string token, TimeSpan timeout)
     {
-        var http = new HttpClient { Timeout = timeout };
+        var http = Drill.Value is { } drill ? new HttpClient(drill.Azure, disposeHandler: false) : new HttpClient();
+        http.Timeout = timeout;
         http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         return http;
     }

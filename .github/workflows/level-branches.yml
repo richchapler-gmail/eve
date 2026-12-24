@@ -1,5 +1,6 @@
-# Each merge puts every other open branch in conflict on the manifest's one Version line; this brings them up to date one at a time, each once the change
-# before it is live, so what is tried is what goes live: decision-finished-changes-go-live-one-at-a-time and
+# Each merge puts every other open branch in conflict on the manifest's one Version line; this brings the front of the line up to date, joined with the
+# finished changes that keep apart from it, once the change before it is live, so what is tried is what goes live:
+# decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together and
 # decision-github-levels-a-branch-whose-only-conflict-is-the-version
 name: level branches
 
@@ -23,6 +24,10 @@ on:
     inputs:
       pull:
         description: The one pull request to level at once, by number, whether or not it is set to merge itself
+        required: false
+        default: ''
+      join:
+        description: The pull requests to try as one, by number with spaces between, which may then change the same files; each must be set to merge itself
         required: false
         default: ''
 
@@ -49,14 +54,15 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
       ONE_PULL: ${{ inputs.pull }}
+      JOIN: ${{ inputs.join }}
     steps:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
           # Always main's script, never the pull request's own, whose event only says the line may have moved.
           ref: main
-      - name: level the change at the front of the line
+      - name: level the change at the front of the line, or join it with others
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          bash tools/level-branches.sh "$REPOSITORY" "$ONE_PULL"
+          bash tools/level-branches.sh "$REPOSITORY" "$ONE_PULL" "$JOIN"
