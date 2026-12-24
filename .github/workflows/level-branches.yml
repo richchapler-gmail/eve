@@ -1,11 +1,11 @@
-# Each merge puts every other open branch in conflict on the manifest's one Version line; this brings the front of the line up to date, joined with the
-# finished changes that keep apart from it, once the change before it is live, so what is tried is what goes live:
+# Joins the finished change at the front of the line with the others that keep apart from it, on main as it is, once the change before it is live, tries
+# them once and moves main to what was tried, so what is tried is what goes live. A change to a workflow is leveled on its own branch instead:
 # decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together and
 # decision-github-levels-a-branch-whose-only-conflict-is-the-version
 name: level branches
 
-# Only a pull request set to merge itself stands in the line, since each push emails the owner and starts a build and test nobody waits on for one held
-# for him. Run workflow with its number levels one at once whatever the line holds, which is how a fix for a failed deploy of main gets through.
+# Only a pull request set to merge itself stands in the line, which is how its worker says it is finished; it needs no try of its own
+# first. Run workflow with its number levels one at once whatever the line holds, which is how a fix for a failed deploy of main gets through.
 on:
   push:
     branches: [main]

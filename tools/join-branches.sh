@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Joins finished changes into one, so they are tried on the test copy and go live once instead of each in turn. Read by level-branches.sh, never run alone.
-# A joined branch is main and one commit a change, so what was tried is moved to main whole; one that fails is split until the failing change is alone.
+# Joins finished changes into one, so they are tried on the test copy once, together, and go live as one. Read by level-branches.sh, never run alone.
+# A joined branch is main and one commit a change, so what was tried is moved to main whole; one that fails is split until the failing change is alone,
+# and that one goes back to its worker. One change with nobody to join is a joined branch of one, so every change takes the same way.
 # decision-finished-changes-are-tried-and-go-live-together
 
 # More than this and a failure costs more tries to split than the joining saved.
@@ -32,16 +33,38 @@ has_passed() {
   [ -n "$passes" ]
 }
 
-# The files a change touches that could meet another's; every change touches the build number and the changelog, and tests that merge cleanly do not meet.
-own_files() { git diff --name-only "origin/main...$1" | grep -vxF -e "$manifest" -e "$changelog" | grep -v '^eve-tests/' || true; }
+# Whether a check is still running on a commit. One that never started, as for a change of notes alone, is left to the joined branch's own build.
+is_building() {
+  local running
+  running=$(gh api "repos/$repository/commits/$1/check-runs?per_page=100" \
+    --jq '.check_runs[] | select((.name | IN("built", "build-and-test")) and (.status | IN("queued", "in_progress", "waiting", "pending"))) | .name') || return 0
+  [ -n "$running" ]
+}
+
+# The files a change touches that could meet another's; the build number, notes, the diagram and the list of linked files are touched by most, and those
+# and tests that merge cleanly do not meet.
+own_files() { git diff --name-only "origin/main...$1" | grep -vxF -e "$manifest" -e eve-linked-source.props | grep -vE '^eve-tests/|\.(md|drawio)$' || true; }
+
+# A change to a workflow keeps its own branch, since GitHub lets no workflow push one merged into something new:
+# platform-githubs-own-token-cannot-push-a-workflow-file-merged-into-something-new
+changes_a_workflow() { git diff --name-only "origin/main...$1" | grep -q '^\.github/workflows/'; }
+
+# Sends a change back to its worker: a failed mark on its newest commit, which keeps it out of the line until its worker pushes again.
+send_back() {
+  local number="$1" commit="$2" reason="$3" address="${4:-}"
+  gh api -X POST "repos/$repository/statuses/$commit" -f state=failure -f context=back-to-its-worker -f description="${reason:0:140}" ${address:+-f target_url="$address"} --silent
+  sent_back="$sent_back $commit"
+  echo "::warning::#$number: back to its worker, $reason"
+}
 
 # Why a change is tried and goes live by itself, or nothing when it may be joined.
 goes_alone() {
-  local number="$1" commit="$2" files columns opens
-  opens=$(gh api "repos/$repository/pulls/$number" --jq '(.body // "") | ltrimstr("\ufeff") | .[0:200]') || { echo "its description could not be read"; return; }
-  if grep -q '⚠️' <<< "$opens"; then echo "a big change"; return; fi
+  local number="$1" commit="$2" files columns words
+  words=$(gh api "repos/$repository/pulls/$number" --jq '(.body // "") | ltrimstr("\ufeff")') || { echo "its description could not be read"; return; }
+  if grep -q '⚠️' <<< "${words:0:200}"; then echo "a big change"; return; fi
+  if grep -qi '^try alone' <<< "$words"; then echo "its worker asked"; return; fi
   files=$(git diff --name-only "origin/main...$commit") || { echo "its files could not be read"; return; }
-  if grep -qE '^\.github/|^eve-service/|^tools/(join|level|mark|wait)-|[Hh]earth' <<< "$files"; then echo "Hearth, the service or the line itself"; return; fi
+  if grep -qE '^\.github/|^tools/(join|level|mark|wait)-|[Hh]earth' <<< "$files"; then echo "Hearth or the line itself"; return; fi
   if grep -E '^eve-interface/Deploy/' <<< "$files" | grep -v '/azure-api-management-schema-' \
     | grep -qE 'deploy-manifest\.json|OAuth|Access|Role|Identity|ApiManagement|api-management|EveUsers|Registration'; then echo "sign-in or permissions"; return; fi
   columns=$(git diff "origin/main...$commit" -- 'eve-interface/Deploy/*.kql' 'eve-interface/Deploy/*Schema*.cs' eve-interface/Deploy/DataExplorerTables.cs \
@@ -72,19 +95,27 @@ members_of() { git log --reverse --format='%(trailers:key=Joined-change,valueonl
 
 # What the newest joined branch cut from main as it stands is doing: joined_state is tried, going, or nothing when the line moves on without it.
 look_at_joined() {
-  local branch commit base number member age
+  local branch commit base number member age members failed
   joined_state=""
   while read -r branch commit base <&4; do
     [ "$base" = "$(git rev-parse origin/main)" ] || continue
-    if [ -n "$(failed_checks "$commit")" ]; then return; fi
+    members=$(members_of "$commit" "$base")
+    failed=$(failed_checks "$commit")
+    if [ -n "$failed" ]; then
+      # Alone and failed, so it is the one that broke; two or more are split by choose_group.
+      if [ "$(grep -c . <<< "$members")" = 1 ]; then send_back $members "tried alone on main as it is, failed $failed" "https://github.com/$repository/commit/$commit"; fi
+      return
+    fi
     # One pushed to again, closed or no longer set to merge itself takes the whole group back to the line.
     while read -r number member; do
       if ! grep -qE "^$number [^ ]+ $member$" <<< "$pulls"; then echo "$branch: #$number has changed since it was joined, so the group is let go"; return; fi
-    done <<< "$(members_of "$commit" "$base")"
+    done <<< "$members"
     joined_branch="$branch"; joined_commit="$commit"; joined_base="$base"
     if has_passed "$commit" build-and-test && has_passed "$commit" tried-on-test; then joined_state=tried; return; fi
     age=$(( $(date +%s) - $(git log -1 --format=%ct "$commit") ))
-    if [ "$age" -lt "$on_its_way_seconds" ]; then joined_state=going; echo "$branch: on its way, so the rest wait"; else echo "::warning::$branch: not tried after $((age / 60)) minutes, so its changes are split"; fi
+    if [ "$age" -lt "$on_its_way_seconds" ]; then joined_state=going; echo "$branch: on its way, so the rest wait"
+    elif [ "$(grep -c . <<< "$members")" = 1 ]; then send_back $members "its try never finished, $((age / 60)) minutes" "https://github.com/$repository/commit/$commit"
+    else echo "::warning::$branch: not tried after $((age / 60)) minutes, so its changes are split"; fi
     return
   done 4<<< "$(joined_branches)"
 }
@@ -101,7 +132,7 @@ land_joined() {
   fi
   start_main "$joined_commit"
   while read -r number member; do
-    gh api -X POST "repos/$repository/issues/$number/comments" -f body="Merged: tried on the test copy together with others and moved to main with them, as $joined_branch ($joined_commit)." --silent
+    gh api -X POST "repos/$repository/issues/$number/comments" -f body="Merged: tried on the test copy as $joined_branch, with whatever was finished beside it, and moved to main as it was tried ($joined_commit)." --silent
     gh api -X PATCH "repos/$repository/pulls/$number" -f state=closed --silent
     echo "#$number: live with $joined_branch"
   done <<< "$(members_of "$joined_commit" "$joined_base")"
@@ -116,6 +147,7 @@ split_known_failures() {
       [ -z "$branch" ] && continue
       members=$(members_of "$commit" "$base")
       size=$(grep -c . <<< "$members") || continue
+      [ "$size" -ge 2 ] || continue
       while read -r number member; do
         printf '%s\n' "${group[@]}" | grep -qE "^$number [^ ]+ $member$" || continue 2
       done <<< "$members"
@@ -129,13 +161,12 @@ split_known_failures() {
   done
 }
 
-# choose_group <the front's line> <the changes named to go together, or nothing>: the front and up to four finished ones behind it that keep apart.
+# choose_group <the front's line> <the changes named to go together, or nothing>: the front and up to four finished ones behind it that keep apart. None
+# needs a try of its own first.
 choose_group() {
   local front="$1" named="$2" number branch commit reason taken files
   read -r number branch commit <<< "$front"
   group=("$front")
-  has_passed "$commit" build-and-test || return 0
-  if main_refuses; then echo "Nothing is joined: main refused the last joined branch"; return; fi
   reason=$(goes_alone "$number" "$commit")
   if [ -n "$reason" ]; then echo "#$number $branch: goes alone, $reason"; return; fi
   taken=$(own_files "$commit")
@@ -143,7 +174,9 @@ choose_group() {
     [ "${#group[@]}" -lt "$largest_group" ] || break
     [ "$number" -gt "${front%% *}" ] || continue
     if [ -n "$named" ] && ! grep -qw "$number" <<< "$named"; then continue; fi
-    has_passed "$commit" build-and-test && [ -z "$(failed_checks "$commit")" ] || continue
+    [ -z "$(failed_checks "$commit")" ] || continue
+    if is_building "$commit"; then echo "#$number $branch: not joined, its build has not finished"; continue; fi
+    if changes_a_workflow "$commit"; then echo "#$number $branch: not joined, it changes a workflow"; continue; fi
     reason=$(goes_alone "$number" "$commit")
     if [ -n "$reason" ]; then echo "#$number $branch: not joined, $reason"; continue; fi
     files=$(own_files "$commit")
@@ -154,9 +187,9 @@ choose_group() {
   split_known_failures
 }
 
-# Builds the joined branch from the array group and starts its build and its try. joined_count is how many went in; under two nothing is pushed.
+# Builds the joined branch from the array group and starts its build and its try. joined_count is how many went in; with none nothing is pushed.
 join_group() {
-  local build name line number branch commit title conflicts
+  local build name line number branch commit title conflicts words
   build=$(build_now); name="$(TZ=America/Chicago date +%Y%m%d%H%M)-joined"; joined_count=0
   git checkout --quiet --detach origin/main
   for line in "${group[@]}"; do
@@ -165,23 +198,26 @@ join_group() {
     conflicts=$(git diff --name-only --diff-filter=U | grep -vxF "$manifest") || conflicts=""
     if [ -n "$conflicts" ] || ! cmp --silent <(git show "HEAD:$manifest" | without_version) <(git show "$commit:$manifest" | without_version); then
       git reset --quiet --hard
-      echo "#$number $branch: not joined, it conflicts in $(echo ${conflicts:-the manifest} | tr '\n' ' ')"; continue
+      words="it conflicts in $(echo ${conflicts:-the manifest} | tr '\n' ' ')"
+      # In conflict with main itself, it waits on its worker; with one joined before it, on nothing but its turn.
+      if [ "$joined_count" = 0 ]; then send_back "$number" "$commit" "$words"; else echo "#$number $branch: not joined, $words"; fi
+      continue
     fi
     # The last commit alone moves the build number, so What's New shows the group as one build with a line for each change.
     git checkout --quiet HEAD -- "$manifest"
     space_changelog; git add "$changelog"
-    if git diff --cached --quiet; then echo "#$number $branch: not joined, main already holds it"; continue; fi
+    if git diff --cached --quiet; then send_back "$number" "$commit" "main already holds it"; continue; fi
     title=$(gh api "repos/$repository/pulls/$number" --jq .title | sed -E "s/ *\(build 1\.[0-9.]+\)//")
     printf '%s (build %s) (#%s)\n\nJoined-change: %s %s\n' "$title" "$build" "$number" "$number" "$commit" > "$scratch"
     git commit --quiet -F "$scratch"
     joined_count=$((joined_count + 1))
   done
-  [ "$joined_count" -ge 2 ] || return 0
+  [ "$joined_count" -ge 1 ] || return 0
   git show "HEAD:$manifest" | stamp "$build" > "$manifest"
   git add "$manifest"
   git commit --quiet --amend --no-edit
   git push --quiet origin "HEAD:refs/heads/$name"
   gh api -X POST "repos/$repository/actions/workflows/build-and-test.yml/dispatches" -f ref="$name"
   gh api -X POST "repos/$repository/actions/workflows/deploy-eve.yml/dispatches" -f ref="$name"
-  echo "$name: $joined_count changes joined, build $build, build and test and test deploy started"
+  echo "$name: $joined_count change$([ "$joined_count" = 1 ] || echo s) joined, build $build, build and test and test deploy started"
 }
