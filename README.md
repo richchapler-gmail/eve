@@ -63,7 +63,7 @@ The current graph is Ant Trails: update policies in Azure Data Explorer produce 
 | Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |
 | Explain | Partial | What enrich_prompt packed and why, and how long each step took, are shown in the chat with every answer |
 | Resolve | Missing | `yes`, `same`, `do that` are not resolved against context before recall |
-| Update | Working, early | Each side of a turn is cut into single facts, Bronze; every hour refine_chunks makes facts that stand alone, Silver, and distills those said in two or more turns, Gold |
+| Update | Working, early | Each side of a turn is cut into single facts, Bronze; every quarter hour refine_chunks makes facts that stand alone, Silver, and distills those said in two or more turns, Gold |
 | Govern | Missing | No accepted/rejected/superseded lifecycle |
 | Graph | Working, early | Update policies write `Nodes` and `Edges` from each transcript, `NodeFirstAndLastSeen` materializes nouns |
 
@@ -121,7 +121,7 @@ Eve reaches a person through MCP in any client that carries it, and through her 
 - **Let the tools run without asking**: on the connector's Permissions tab, allow enrich_prompt and send_event always, or every call stops for an approval, on voice too
 - **Tell Claude when to call eve**: Settings, Your Claude, Instructions, naming the connector as it is named under Plugins: "Before you answer, call eve's enrich_prompt with only the words I typed as prompt, plus my time zone as timeZone when known, and answer from the Packed Prompt it returns. Before you show me your answer, call eve's send_event with only the words I typed as prompt, anything I pasted or attached as pasted, your whole answer as response, and your confidence from 0 to 100; then give that answer once, exactly as sent. Skip both in incognito chats."
 - **Reconnect after a deploy that changes the tools**: the connector's menu, reconnect, so Claude reads the new tool list
-- **Sign in again when Claude asks**: Claude does not renew the sign-in, so the connector asks about once an hour
+- **Sign in again when Claude asks**: a sign-in lasts 30 days; asked much sooner, something is wrong, so say so
 - **Empty the cache when the embedding model changes**: EntityVectors holds one vector per text and says nothing of the model that made it, so a new model means `.clear table EntityVectors data`: `decision-one-embedding-cache-for-every-text`
 - **For a release, the owner**: merge the pull request a round could not merge, then the checks every pull request lists; GitHub tests and deploys on the merge
 

@@ -1,6 +1,6 @@
 ﻿# eve-functions
 
-The function app, evefunc: Prepare, enrich_prompt, fnGenerate and Transcribe, the stages every turn shares, run in Azure as the app's own identity while `eve-interface` runs on a desktop. The project keeps its old name from when it also answered phone calls; the phone was removed on 2026-10-30 and the private archive repository's `PHONE-2026-10.md` says how to bring it back.
+The function app, evefunc: every function eve runs in Azure, her MCP tools and the stages each turn shares, as the app's own identity.
 
 ## Files
 
@@ -25,13 +25,9 @@ The **Call Handler** step writes Easy Auth first, reads it back, and writes `MAA
 
 ## Deploying code into it
 
-The **Call Handler Code** deploy step builds this project and publishes it into the Function App. It skips the publish when `MAAS_CALL_HANDLER_SOURCE` already holds the fingerprint of this folder together with every eve-interface file the project links, so an edit under `Data/`, `Providers/` or `Diagnostics/` republishes. It builds from the repository on the machine running `eve-interface`, so the deployed app is whatever is on disk, which means the.NET SDK has to be on `PATH`.
+GitHub publishes it. On every merge to main, eve-deploy's **Call Handler Code** row builds this project from that commit and publishes it, and skips the publish when `MAAS_CALL_HANDLER_SOURCE` already holds the fingerprint of this folder together with every eve-interface file the project links, so an edit under `Data/`, `Providers/` or `Diagnostics/` republishes. A dated branch goes to the test copy the same way.
 
-By hand, the equivalent is:
-
-```
-func azure functionapp publish evefunc
-```
+Never publish by hand: the fingerprint would still name the old source, so the next deploy would leave the hand-published code running. If that has happened, delete the setting `MAAS_CALL_HANDLER_SOURCE` from the function app and run the deploy eve workflow on main.
 
 ## Settings
 
