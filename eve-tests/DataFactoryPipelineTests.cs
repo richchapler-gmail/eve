@@ -774,6 +774,25 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public void AFactNamesItsSubjectInAnyOrderOrNumber(string fact, string subject, bool names)
         => Assert.Equal(names, ChunkRechunking.NamesSubject(fact, subject));
 
+    // Facts refused by an older gate are behind the read-through mark and are never made again, so each is judged again from the quarantine: today's
+    // gates let it through with the Bronze behind it, or refuse it still.
+    [Theory]
+    [InlineData("lexicon tools", "Each lexicon tool takes only the lexicon's name.", "UserSummary", "")]       // refused for a plural, let through now
+    [InlineData("rex", "Rex loves snow.", "UserSummary,TurnSummary", "")]                                      // refused for the turn's summary, let through now
+    [InlineData("rex", "Rex loves snow.", "UserSummary,EveSummary", ChunkRechunking.MixedSpeakers)]            // two speakers, refused still
+    [InlineData("rex", "She loves snow.", "UserSummary", ChunkRechunking.SubjectUnnamed)]                       // a pronoun, refused still
+    public void ARefusedFactIsJudgedAgainByTodaysGates(string subject, string fact, string authors, string reason)
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var refused = authors.Split(',').Select(author => new ChunkRegating.Refused(subject, fact, new ChunkRechunking.Bronze("t1", author, 0, "plan", "", day, []))).ToList();
+
+        var outcome = ChunkRegating.Judge("u1", refused, day.AddDays(9));
+
+        Assert.Equal(reason.Length > 0 ? [reason] : Array.Empty<string>(), outcome.Quarantine.Select(row => row.Reason));
+        Assert.Equal(reason.Length > 0 ? [] : new[] { (fact, "plan", day, "t1|UserSummary|0") }, outcome.Rows.Select(row => (row.Chunk, row.Kind, row.ValidFrom, row.BronzeKeys.Single())));
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkRegating.RefusedQuery("u1")));
+    }
+
     // A run's Re-Chunk budget goes to the first person with a backlog, longest unread first, and none of it to a trial's made-up people, whose Silver nothing reads.
     [Fact]
     public void ARefineRunReadsRealPeopleAloneLongestUnreadFirst()
@@ -1020,7 +1039,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string page = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Silver);
 
         Assert.Contains($"({ChunkTiers.CurrentQuarantine} | project Tier = '{ChunkTiers.Silver}', Who = UserId, Kind = '{ChunkTiers.Quarantined}'", page);
-        Assert.EndsWith("summarize Rechunked = max(Rechunked) by UserId, Subject) on UserId, Subject, Rechunked", ChunkTiers.CurrentQuarantine);
+        Assert.Contains("summarize Rechunked = max(Rechunked) by UserId, Subject) on UserId, Subject, Rechunked", ChunkTiers.CurrentQuarantine);
+        Assert.EndsWith("| project UserId, Subject, Chunk) on UserId, Subject, Chunk", ChunkTiers.CurrentQuarantine);
     }
 
     // Pressing Sources sends back the lists a row gave, so they must arrive as arrays, not as the JSON text Data Explorer wrote them as.
