@@ -9,6 +9,7 @@ inputs:
     required: true
   subscription-id:
     required: true
+# What the rows and the health check said is kept in deploy-said.txt, which mark-tried-on-test.sh reads.
 runs:
   using: composite
   steps:
@@ -25,11 +26,11 @@ runs:
       run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- names
     - name: deploy every row
       shell: bash
-      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- all "$RUNNER_TEMP/deploy"
+      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- all "$RUNNER_TEMP/deploy" | tee "$RUNNER_TEMP/deploy-said.txt"
     - name: check its health
       if: always()
       shell: bash
-      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- health
+      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- health | tee -a "$RUNNER_TEMP/deploy-said.txt"
     - name: write the summary
       if: always()
       shell: bash
