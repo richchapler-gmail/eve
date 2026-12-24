@@ -399,8 +399,7 @@ public sealed class TranscribeEntryPoints
     // padded, so its summaries stay cached, and a read that fails or finds nothing chunks the turn without it rather than waiting.
     private async Task<string> BronzePaddingAsync(JsonObject row, string turnId, string userId, DateTimeOffset said, CancellationToken cancellationToken)
     {
-        string channel = JsonKinds.StringOrNull(row["Channel"]) ?? JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["Channel"]) ?? string.Empty;
-        if (userId.Trim().Length == 0 || SummaryCache.Keeps(channel))
+        if (userId.Trim().Length == 0 || SummaryCache.Keeps(ChannelOf(row)))
             return string.Empty;
         try
         {
@@ -432,6 +431,9 @@ public sealed class TranscribeEntryPoints
         }
     }
 
+    // The channel a turn came on, which a Transcripts row keeps in its Payload and nowhere else.
+    private static string? ChannelOf(JsonObject row) => JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["Channel"]);
+
     // What the person said: what was typed, then what was attached, as the Transcript page shows it.
     public static string SaidOf(JsonObject row)
         => TranscriptPlaceholders.Prompt(JsonKinds.StringOrNull(row["Prompt"]) ?? string.Empty, JsonKinds.StringOrNull(row["Pasted"]) ?? string.Empty);
@@ -460,7 +462,7 @@ public sealed class TranscribeEntryPoints
     private async Task<(string Reply, string Error)> AskAsync(
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>> ask, string instruction, JsonObject row, string turnId, string prompt, CancellationToken cancellationToken)
     {
-        if (!SummaryCache.Keeps(JsonKinds.StringOrNull(row["Channel"])))
+        if (!SummaryCache.Keeps(ChannelOf(row)))
             return await ask(turnId, prompt, cancellationToken).ConfigureAwait(false);
         string key = SummaryCache.Key(_settings.SummaryModelFor(instruction), instruction, prompt);
         try
