@@ -28,7 +28,7 @@ public static class AnswerHttpInvoke
         => RunNodeAsync(request, settings, log, functionName, async (body, token) => await work(body, token).ConfigureAwait(false), cancellationToken, adminOnly: false);
 
     // The same, for a function whose answer is not always an object. adminOnly has no default, so every MCP tool's route says who it answers.
-    public static async Task<IActionResult> RunNodeAsync(
+    public static Task<IActionResult> RunNodeAsync(
         HttpRequest request,
         FunctionSettings settings,
         ILogger log,
@@ -36,6 +36,27 @@ public static class AnswerHttpInvoke
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
         CancellationToken cancellationToken,
         bool adminOnly)
+        => RunCheckedAsync(request, log, functionName, (principal, forwardedUser, forwardedChannel, bodyText) => adminOnly
+            ? AnswerInvoke.RunAdminAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, request.Headers[TranscribeClient.AdminHeader].ToString(), bodyText, work, cancellationToken)
+            : AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken), cancellationToken);
+
+    // The same, for a function only a person signed in as themselves may run.
+    public static Task<IActionResult> RunPersonAsync(
+        HttpRequest request,
+        FunctionSettings settings,
+        ILogger log,
+        string functionName,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
+        CancellationToken cancellationToken)
+        => RunCheckedAsync(request, log, functionName, (principal, _, _, bodyText) => AnswerInvoke.RunPersonAsync(principal, settings.CallerRole, bodyText, work, cancellationToken), cancellationToken);
+
+    // The body read, the answer asked for after the caller check it names, and its refusal, fault or time written to Logs.
+    private static async Task<IActionResult> RunCheckedAsync(
+        HttpRequest request,
+        ILogger log,
+        string functionName,
+        Func<string, string, string, string, Task<InvokeAnswer>> answerAsync,
+        CancellationToken cancellationToken)
     {
         string principal = request.Headers[CheckCaller.PrincipalHeader].ToString();
         using var source = AppLog.From(request.Headers[FunctionAppRoutes.SourceHeader].ToString());
@@ -47,11 +68,7 @@ public static class AnswerHttpInvoke
         string forwardedUser = request.Headers[TranscribeClient.UserHeader].ToString();
         string forwardedChannel = request.Headers[TranscribeClient.ChannelHeader].ToString();
         var clock = System.Diagnostics.Stopwatch.StartNew();
-        var answer = adminOnly
-            ? await AnswerInvoke.RunAdminAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, request.Headers[TranscribeClient.AdminHeader].ToString(), bodyText, work, cancellationToken)
-                .ConfigureAwait(false)
-            : await AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken)
-                .ConfigureAwait(false);
+        var answer = await answerAsync(principal, forwardedUser, forwardedChannel, bodyText).ConfigureAwait(false);
 
         if (answer.StatusCode is 401 or 403)
         {

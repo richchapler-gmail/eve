@@ -57,6 +57,9 @@ static async Task<int> RunAsync(string[] args)
     // update-desktop installs main's newer desktop build from the clone beside eve-installed; eve-service runs it while the desktop is closed.
     if (args is ["update-desktop"])
         return await UpdateDesktop.RunAsync();
+    // approvals prints the yes-or-no questions waiting on the owner, asked for as himself; eve-service's panel runs it as it opens.
+    if (args is ["approvals"])
+        return await GetApprovals.RunAsync();
     if (args is ["names"])
         return await DeployAll.CheckNamesAsync();
     if (args is ["health"])
@@ -82,6 +85,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy service-info \"eve-service started: <detail>\"");
     Console.Error.WriteLine("eve-deploy pull-requests <list as json>");
     Console.Error.WriteLine("eve-deploy update-desktop");
+    Console.Error.WriteLine("eve-deploy approvals");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
     Console.Error.WriteLine("eve-deploy load-decisions <path to DECISIONS.md>");

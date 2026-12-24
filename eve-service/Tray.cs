@@ -14,12 +14,13 @@ public sealed class Tray : ApplicationContext
     private readonly SignIn? _signIn;
     private readonly TrayPanel _panel;
 
-    public Tray(string? webInterface, string? repository, SignIn? signIn, Action stop)
+    public Tray(string? webInterface, string? repository, SignIn? signIn, ReadApprovals? approvals, Action stop)
     {
         _webInterface = webInterface;
         _signIn = signIn;
         _stop = stop;
-        _panel = new TrayPanel(new TrayPanel.Actions(() => OpenWebInterface(), () => OpenWebInterface("/#settings"), RunJobs.RunNow, CopyError, async () => await SignInAsync(), Exit), repository);
+        _panel = new TrayPanel(new TrayPanel.Actions(() => OpenWebInterface(), () => OpenWebInterface("/#settings"), RunJobs.RunNow, CopyError, async () => await SignInAsync(), Exit,
+            () => approvals?.RunAsync(CancellationToken.None) ?? Task.CompletedTask), repository);
         _icon = new NotifyIcon { Icon = LoadIcon(), Text = "eve", Visible = true };
         _icon.MouseClick += (_, _) => { if (_panel.Visible) _panel.Hide(); else if (DateTimeOffset.Now - _panel.Hidden > TimeSpan.FromMilliseconds(400)) _panel.ShowBesideTray(); };
         // Hovered, the icon says the build and whether it is current, read as the pointer arrives rather than on a timer.

@@ -38,6 +38,7 @@ if (planned.Contains(DeviceJobs.SendStart))
     builder.Services.AddSingleton<IServiceJob>(new DeployPersonRows(deployExecutable!, tenantId!, subscriptionId!, repository!, () => DateTimeOffset.UtcNow));
     builder.Services.AddSingleton(new SendFailureToLogs(deployExecutable!, tenantId!, subscriptionId!));
     builder.Services.AddSingleton(new SignIn(deployExecutable!, tenantId!));
+    builder.Services.AddSingleton(new ReadApprovals(deployExecutable!, tenantId!, subscriptionId!));
     builder.Services.AddSingleton<IServiceJob>(new UpdateDesktop(deployExecutable!, tenantId!, subscriptionId!, UpdateDesktop.IsDesktopOpen));
     Task SendInfo(string message, CancellationToken cancellationToken) => RunDeploy.SendInfoAsync(deployExecutable!, tenantId!, subscriptionId!, message, cancellationToken);
     builder.Services.AddSingleton<IServiceJob>(new SendReading(DeviceJobs.ReadDeviceLocks, ReadDeviceLocks.ReadMessageAsync, TimeSpan.Zero, SendInfo, () => DateTimeOffset.UtcNow));
@@ -80,10 +81,11 @@ var host = builder.Build();
 // The tray runs on a thread of its own in the single-threaded apartment Windows Forms needs, beside the host; Exit there stops the host.
 var lifetime = host.Services.GetRequiredService<IHostApplicationLifetime>();
 var signIn = host.Services.GetService<SignIn>();
+var approvals = host.Services.GetService<ReadApprovals>();
 var tray = new Thread(() =>
 {
     System.Windows.Forms.Application.EnableVisualStyles();
-    System.Windows.Forms.Application.Run(new Tray(builder.Configuration["Eve:WebInterface"], builder.Configuration["Eve:Repository"], signIn, lifetime.StopApplication));
+    System.Windows.Forms.Application.Run(new Tray(builder.Configuration["Eve:WebInterface"], builder.Configuration["Eve:Repository"], signIn, approvals, lifetime.StopApplication));
 }) { IsBackground = true };
 tray.SetApartmentState(ApartmentState.STA);
 tray.Start();

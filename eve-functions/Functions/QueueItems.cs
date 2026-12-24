@@ -81,6 +81,14 @@ public sealed class QueueItems
         };
     }
 
+    // Private: get_approvals, the yes-or-no questions waiting on the person asking, read by eve-service's panel as that person, signed in as themselves.
+    public async Task<JsonNode?> GetApprovalsAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string person = Text(body, NameAskingUser.UserIdField) ?? "";
+        var latest = QueueTable.Read(await _query(QueueTable.LatestQuery(person, QueueTable.ApprovalsSubject, null), cancellationToken).ConfigureAwait(false));
+        return new JsonObject { ["questions"] = new JsonArray(QueueTable.Approvals(latest, person).Select(item => (JsonNode?)QueueTable.ApprovalJson(item)).ToArray()) };
+    }
+
     public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Text(body, "itemId") is { Length: > 0 } itemId)
