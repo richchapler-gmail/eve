@@ -1192,6 +1192,8 @@ internal static class DataFactoryPipelineDefinitions
                 Trigger(DeployDataFactoryMedallionPipeline.PipelineName(context), DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
             new(DeployDataFactoryRedoPipeline.StepId, DeployDataFactoryRedoPipeline.PipelineName(context),
                 DataFactoryPipelinePublication.BuildRedoContent(DeployDataFactoryRedoPipeline.Settings(context, host, clientId)), null),
+            new(DeployDataFactoryAskPipeline.StepId, DeployDataFactoryAskPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildAskContent(DeployDataFactoryAskPipeline.Settings(context, host, clientId)), null),
             new(DeployDataFactoryDeployPipeline.StepId, DeployDataFactoryDeployPipeline.PipelineName(context),
                 DataFactoryPipelinePublication.BuildDeployContent(DeployDataFactoryDeployPipeline.Settings(context, "owner/repository")), null),
             new(DeployDataFactoryNightlyPipeline.StepId, DeployDataFactoryNightlyPipeline.PipelineName(context),
@@ -1498,6 +1500,18 @@ public sealed class ProvingRunGuardTests
         Assert.Equal((DataFactoryPipelinePublication.RedoActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/redo_outdated_turns/invoke", content, StringComparison.Ordinal);
         Assert.Contains($"\"most\": {RedoTurns.MostPerRun}", content, StringComparison.Ordinal);
+    }
+
+    // The ask is what a chat's first call is, as a person with no memory of their own, and its prompt keeps nothing: a deploy must not fill the owner's memory.
+    [Fact]
+    public void TheAskCallsEnrichPromptAsTheFactoryAndLeavesNothingBehind()
+    {
+        string content = DataFactoryPipelinePublication.BuildAskContent(DeployDataFactoryAskPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
+        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
+        Assert.Equal((DataFactoryPipelinePublication.AskActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
+        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/enrich_prompt/invoke", content, StringComparison.Ordinal);
+        Assert.Contains($"\"userId\": \"{TestInstanceUse.UserId}\"", content, StringComparison.Ordinal);
+        Assert.True(ScheduledRun.Is(DeployDataFactoryAskPipeline.Prompt));
     }
 
     private static IEnumerable<string> Strings(JsonElement element)

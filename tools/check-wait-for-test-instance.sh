@@ -28,7 +28,7 @@ jq -r "$4" "$file"
 GH
 chmod +x "$work/bin/gh"
 
-run() { printf '{"id":%s,"created_at":"2026-12-23T%sZ","status":"%s","conclusion":%s,"event":"push","head_branch":"%s","head_sha":"c%s"}' "$1" "$2" "$3" "$4" "$5" "$1"; }
+run() { printf '{"id":%s,"created_at":"2026-12-23T%sZ","status":"%s","conclusion":%s,"event":"%s","head_branch":"%s","head_sha":"c%s"}' "$1" "$2" "$3" "$4" "${6:-push}" "$5" "$1"; }
 own=$(run 20 20:00:00 in_progress null mine)
 ahead=$(run 10 19:50:00 in_progress null theirs)
 behind=$(run 30 20:10:00 in_progress null later)
@@ -60,9 +60,11 @@ answers; runs "$own" "$ahead" > "$work/answers/runs.1.json"; check "a run ahead 
 answers; runs "$own" "$ahead" > "$work/answers/runs.json"; check "a run ahead that never ends fails the step, named" "still behind theirs" no
 answers; rm "$work/answers/runs.json"; check "a line GitHub does not answer is never read as free" "still behind unread" no
 answers; runs "$own" "$(run 25 20:05:00 queued null mine)" > "$work/answers/runs.json"; check "a newer run on the branch replaces this one" "replaced by run 25" yes
+answers; runs "$own" "$(run 25 20:05:00 queued null mine workflow_dispatch)" > "$work/answers/runs.json"; check "a run level branches started replaces this one" "replaced by run 25" yes
 answers; echo '[{"number":7,"closed_at":"2026-12-23T20:05:00Z","merged_at":"2026-12-23T20:05:00Z"}]' > "$work/answers/pulls.json"; check "a merged pull request gives up the turn" "#7 merged" yes
 answers; runs "$(run 21 20:00:00 completed '"failure"' mine)" > "$work/answers/build.json"; check "a failed build gives up the turn" "its build and test failed" yes
 answers; runs "$(run 21 20:00:00 completed '"failure"' mine)" > "$work/answers/build.json"; runs "$own" "$ahead" > "$work/answers/runs.json"; check "a failed build gives up while still in line" "its build and test failed" yes
+answers; runs "$(run 21 20:00:00 completed '"failure"' mine workflow_dispatch)" > "$work/answers/build.json"; check "a failed build level branches started gives up the turn" "its build and test failed" yes
 answers; runs "$(run 21 20:00:00 in_progress null mine)" > "$work/answers/build.1.json"; check "a build still running at the front is waited for" "free" no
 answers; runs "$(run 21 20:00:00 in_progress null mine)" > "$work/answers/build.json"; check "a build that never ends is named, not deployed over" "still behind its own build and test" no
 answers; rm "$work/answers/build.json"; check "a build GitHub does not answer about is never read as passed" "still behind its own build and test" no
