@@ -28,6 +28,10 @@ public static class ErrorTriage
     // Sent by the errors pipeline's second call, after it restarted a function app that did not answer: why the first call failed.
     public const string RestartedAfterField = "restartedAfter";
     public const string RestartType = "function app";
+
+    // How enrich_prompt's row opens, and how it ends for an empty prompt, which is no failure.
+    public const string PackedPromptRow = "Packed a prompt";
+    public const string NothingToPack = "An empty prompt has nothing to pack.";
     public const string RestartSource = "pipeline_errors";
 
     // Data Explorer waking or busy is waited out and asked again here, so the call still answers and the pipeline restarts only a function app that did not.
@@ -55,7 +59,8 @@ public static class ErrorTriage
         => string.Join("\n",
             $"{EveTables.Logs}",
             $"| where Timestamp > {KustoText.Time(now - Window)}",
-            "| where tolower(Level) == 'error'",
+            // A prompt answered without its memory is a WARN, since the chat still answered; it is a cause all the same, and an empty prompt is not.
+            $"| where tolower(Level) == 'error' or (tolower(Level) == 'warn' and Message startswith {KustoText.Quote(PackedPromptRow)} and Message !endswith {KustoText.Quote(NothingToPack)})",
             $"| where Type != {KustoText.Quote(FunctionName)}",
             "| project Timestamp, Type, Source, Message",
             "| order by Timestamp asc",

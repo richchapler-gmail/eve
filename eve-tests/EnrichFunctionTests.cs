@@ -1890,7 +1890,7 @@ public sealed class EnrichFunctionTests
     [Theory]
     [InlineData(null, false, "Packed a prompt in 412 ms", "INFO", "packed, no step timed")]
     [InlineData(null, true, "Packed a prompt in 412 ms, query chunks 300 ms, parse prompt 80 ms, read turns 20 ms", "INFO", "packed, its three slowest steps named")]
-    [InlineData("parse_nouns timed out", false, "Packed a prompt in 412 ms: parse_nouns timed out", "WARN", "failed")]
+    [InlineData("parse_nouns timed out", true, "Packed a prompt in 412 ms: parse_nouns timed out", "WARN", "failed, its steps left off so the same failure is one cause")]
     public void Every_enrich_prompt_call_leaves_one_logs_row(string? failure, bool timed, string message, string level, string equivalenceClass)
     {
         var shown = new JsonObject { ["totalMs"] = 412 };
