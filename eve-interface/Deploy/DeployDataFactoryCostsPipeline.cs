@@ -19,7 +19,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
     public const string StepId = "data-factory-costs-pipeline";
 
     public const string PipelineDescription =
-        "Captures cost daily: Azure's from Cost Management for the eve resource group, and the test copy's group beside it, into AzureCosts, and Anthropic's from its cost report into AnthropicCosts, "
+        "Captures cost daily: Azure's from Cost Management for the eve resource group, and each test copy's group beside it, into AzureCosts, and Anthropic's from its cost report into AnthropicCosts, "
         + "each re-reading a trailing window of whole days. The two branches are independent, so one failing never stops the other, "
         + "and an admin key that cannot be read skips Anthropic's branch without failing the run.";
 
@@ -59,30 +59,23 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
 
     public string? ExpectedName(DeployContext context) => PipelineName(context);
 
-    public static string CostQueryUrl(DeployContext context)
-        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}"
+    public static string CostQueryUrl(DeployContext context) => CostQueryUrl(context, context.PermanentResourceGroupName);
+
+    private static string CostQueryUrl(DeployContext context, string group)
+        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{group}"
            + $"/providers/Microsoft.CostManagement/query?api-version={CostManagementApiVersion}";
 
-    // The test copy's group, read by the instance that runs schedules, since the test copy runs none; null where there is no other group to read.
+    // Each test copy's group, read by the instance that runs schedules, since a test copy runs none; empty where there is no other group to read.
     // decision-prods-factory-reads-the-test-copys-cost
-    public static string? TestCostQueryUrl(DeployContext context)
-        => context.RunsSchedules
-           && context.TestDeployDeclaredResourceGroupName is { Length: > 0 } testGroup
-           && !testGroup.Trim().Equals(context.PermanentResourceGroupName, StringComparison.OrdinalIgnoreCase)
-            ? $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{testGroup.Trim()}"
-              + $"/providers/Microsoft.CostManagement/query?api-version={CostManagementApiVersion}"
-            : null;
+    public static IReadOnlyList<DataFactoryTestCopyCosts> TestCopies(DeployContext context)
+        => !context.RunsSchedules ? []
+            : [.. context.TestCopyGroups()
+                .Where(copy => !copy.Group.Equals(context.PermanentResourceGroupName, StringComparison.OrdinalIgnoreCase))
+                .Select(copy => new DataFactoryTestCopyCosts(copy.Name, CostQueryUrl(context, copy.Group)))];
 
-    // The test copy's activities as the manifest's activity.names continues with them, since only the instance that reads its group builds them.
+    // The test copies' activities as the manifest's activity.names continues with them, since only the instance that reads their groups builds them.
     public static string TestCopyActivityNames(DeployContext context)
-        => TestCostQueryUrl(context) is null
-            ? string.Empty
-            : ", " + string.Join(", ",
-                DataFactoryPipelinePublication.ReadTestAzureCostsActivity,
-                DataFactoryPipelinePublication.CheckTestAzureCostsActivity,
-                DataFactoryPipelinePublication.AppendTestAzureCostsActivity,
-                DataFactoryPipelinePublication.FailTestAzureCostsActivity,
-                DataFactoryPipelinePublication.SkipTestAzureCostsActivity);
+        => string.Concat(TestCopies(context).SelectMany(copy => copy.Activities).Select(name => $", {name}"));
 
     public static string AdminKeySecretUrl(DeployContext context)
         => $"{context.KeyVaultUri}secrets/{DeployAnthropicAdminKey.SecretNameFor(context.PermanentPrefix)}?api-version={KeyVaultApiVersion}";
@@ -109,8 +102,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             CostCaptureCommands.AppendAzureCosts(EveTables.AzureCosts, DataFactoryPipelinePublication.QueryAzureCostsActivity),
             CostCaptureCommands.AppendAnthropicCosts(EveTables.AnthropicCosts, DataFactoryPipelinePublication.QueryAnthropicCostsActivity),
             CostCaptureCommands.DefaultWindowDays,
-            TestCostQueryUrl(context),
-            CostCaptureCommands.AppendAzureCosts(EveTables.AzureCosts, DataFactoryPipelinePublication.ReadTestAzureCostsActivity));
+            TestCopies(context));
 
     // ---- what the destination holds -----------------------------------------------------------------
 
