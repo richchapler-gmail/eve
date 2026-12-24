@@ -1085,9 +1085,10 @@ public static class DataFactoryPipelinePublication
         writer.WriteEndObject();
     }
 
-    // A Logs write is throttled by the cluster's one ingestion slot when another write holds it, and is whole or nothing, so it tries again a little later.
+    // A write to Logs or the queue is throttled by the cluster's one ingestion slot when another write holds it, and is whole or nothing, so it tries again
+    // a little later; written twice, a queue item's run row says the same thing twice.
     private static int RetryFor(string command)
-        => command.Contains(EveTables.Logs, StringComparison.Ordinal) ? LogWriteRetryCount : 0;
+        => command.Contains(EveTables.Logs, StringComparison.Ordinal) || command.Contains(EveTables.QueueItems, StringComparison.Ordinal) ? LogWriteRetryCount : 0;
 
     // ---- reading a definition back ------------------------------------------------------------------
 
