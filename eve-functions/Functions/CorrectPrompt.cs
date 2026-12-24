@@ -29,8 +29,13 @@ public static class CorrectPrompt
     // The most words a turn asks the person's own turns about, so a prompt of gibberish cannot build a query of hundreds of clauses.
     public const int MostOwnNames = 20;
 
-    // Which of the words the person's own turns have written with a capital, so a name of theirs typed in lower case, "blu" for Blu, is one
-    // of their names and stays as typed; none without a person, since another person's names are not theirs.
+    // A word eve has written this many times in answer to the person is a word: she spells right, so a typo of theirs, however often typed, is not
+    // learned from their prompts; one she has only quoted back to them three times would be.
+    public const int LearnedAnswers = 3;
+
+    // Which of the words are the person's own and stay as typed: in their dictionary, the only ones marked Own; written with a capital in their turns,
+    // "blu" for Blu; written in several of eve's answers to them; or part of the name of someone who uses eve. None without a person.
+    // decision-a-persons-own-words-are-never-corrected
     public static string? OwnNamesQuery(IReadOnlyCollection<string> words, string? userId)
     {
         var asked = words.Where(word => word.Length > 0).Take(MostOwnNames).ToList();
@@ -40,12 +45,16 @@ public static class CorrectPrompt
         var clauses = asked.Select(word =>
         {
             string capital = maas.Data.KustoText.Quote(char.ToUpperInvariant(word[0]) + word[1..]);
-            return $"(Said | where Prompt has_cs {capital} or Response has_cs {capital} | take 1 | project Known = {maas.Data.KustoText.Quote(word)})";
+            string typed = maas.Data.KustoText.Quote(word);
+            return $"(Said | summarize Names = countif(Prompt has_cs {capital} or Response has_cs {capital}), Answers = countif(Response has_cs {typed}) | where Names > 0 or Answers >= {LearnedAnswers} | project Known = {typed})";
         });
+        string everyWord = "dynamic([" + string.Join(", ", words.Where(word => word.Length > 0).Select(maas.Data.KustoText.Quote)) + "])";
+        string dictionary = $"({maas.Data.DictionaryWordsTable.StandingQuery(userId.Trim())} and Word in ({everyWord}) | project Known = Word, Own = true)";
+        string people = $"({maas.Data.EveTables.Transcripts} | where Timestamp > ago(30d) | distinct Name = tostring(Payload.UserDisplayName) | where isnotempty(Name) | mv-expand Word = {everyWord} to typeof(string) | where Name has Word | distinct Word | project Known = Word)";
         return string.Join("\n",
             $"let Said = {maas.Data.EveTables.Transcripts} | where Role == '{maas.Data.TranscriptRoles.Exchange}' and {maas.Data.TranscriptUser.Is(maas.Data.KustoText.Quote(userId.Trim()))}",
             $"    | where Prompt has_any (dynamic([{any}])) or Response has_any (dynamic([{any}]));",
-            "union isfuzzy=true " + string.Join(",\n    ", clauses));
+            "union isfuzzy=true " + string.Join(",\n    ", clauses.Append(dictionary).Append(people)));
     }
 
     // The lower-case words a prompt says, each once, in the order said: the only words correct_prompt may change.
@@ -98,18 +107,18 @@ public static class CorrectPrompt
     private static readonly SpellingDictionary Shared = new();
 
     // The prompt as it is parsed, and each word changed, a doubled word taken out after the spelling pass; any failure parses the prompt as typed
-    // and says why, since a turn never fails on spelling.
-    public static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error)> CorrectAsync(
+    // and says why, since a turn never fails on spelling. Own is the words kept because the person's dictionary holds them.
+    public static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error, IReadOnlyList<string> Own)> CorrectAsync(
         string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, string? userId = null, SpellingDictionary? dictionary = null)
     {
-        var (spelled, fixes, error) = await SpellAsync(text, kusto, cancellationToken, userId, dictionary ?? Shared).ConfigureAwait(false);
+        var (spelled, fixes, error, own) = await SpellAsync(text, kusto, cancellationToken, userId, dictionary ?? Shared).ConfigureAwait(false);
         var (undoubled, doubled) = RemoveDoubledWords(spelled);
         if (doubled.Count == 0)
-            return (spelled, fixes, error);
+            return (spelled, fixes, error, own);
         var all = new Dictionary<string, string>(fixes, StringComparer.Ordinal);
         foreach (var (typed, kept) in doubled)
             all[typed] = kept;
-        return (undoubled, all, error);
+        return (undoubled, all, error, own);
     }
 
     // A word typed twice in a row, "It it takes", the one grammar mistake the owner's prompts showed that changes nothing else when mended.
@@ -133,38 +142,42 @@ public static class CorrectPrompt
         return (undoubled, fixes);
     }
 
-    private static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error)> SpellAsync(
+    private static async Task<(string Corrected, IReadOnlyDictionary<string, string> Fixes, string? Error, IReadOnlyList<string> Own)> SpellAsync(
         string text, EnrichPrompt.QueryRows kusto, CancellationToken cancellationToken, string? userId, SpellingDictionary dictionary)
     {
         var none = new Dictionary<string, string>(StringComparer.Ordinal);
+        IReadOnlyList<string> own = [];
         try
         {
             var candidates = Candidates(text);
             if (candidates.Count == 0)
-                return (text, none, null);
+                return (text, none, null, own);
             // Until the dictionary is built, the lexicons say which words are words, so a prompt spelled right never waits for it:
             // decision-a-prompt-spelled-right-never-waits-for-the-spelling-dictionary
             var ready = dictionary.Ready;
             var loading = dictionary.LoadAsync(kusto);
             var unmatched = ready is null ? candidates : candidates.Where(word => !IsCommon(ready, word)).ToList();
             if (unmatched.Count == 0)
-                return (text, none, null);
+                return (text, none, null, own);
             var known = (await kusto(KnownQuery(unmatched), cancellationToken).ConfigureAwait(false))
                 .Select(row => JsonKinds.PythonText(row["Known"]).Trim()).ToHashSet(StringComparer.Ordinal);
             if (OwnNamesQuery(unmatched.Where(word => !known.Contains(word)).ToList(), userId) is { } ownNames)
-                known.UnionWith((await kusto(ownNames, cancellationToken).ConfigureAwait(false))
-                    .Select(row => JsonKinds.PythonText(row["Known"]).Trim()));
+            {
+                var kept = await kusto(ownNames, cancellationToken).ConfigureAwait(false);
+                known.UnionWith(kept.Select(row => JsonKinds.PythonText(row["Known"]).Trim()));
+                own = kept.Where(row => row["Own"] is JsonValue mark && mark.TryGetValue(out bool held) && held).Select(row => JsonKinds.PythonText(row["Known"]).Trim()).ToList();
+            }
             var unknown = unmatched.Where(word => !known.Contains(word)).ToList();
             if (unknown.Count == 0)
-                return (text, none, null);
+                return (text, none, null, own);
 
             var spelling = ready ?? await loading.WaitAsync(cancellationToken).ConfigureAwait(false);
             if (spelling is null)
-                return (text, none, "no counted words in Brown or the treebank");
+                return (text, none, "no counted words in Brown or the treebank", own);
             var fixes = Suggest(unknown, word => spelling.Lookup(word, SymSpell.Verbosity.Top, MaxDistance(word))
                 .Select(item => (item.term, item.distance)).FirstOrDefault(),
                 word => Split(word, spelling.WordSegmentation(word, 0).segmentedString, part => IsCommon(spelling, part)));
-            return (Apply(text, fixes), fixes, null);
+            return (Apply(text, fixes), fixes, null, own);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -172,7 +185,7 @@ public static class CorrectPrompt
         }
         catch (Exception error)
         {
-            return (text, none, error.Message);
+            return (text, none, error.Message, own);
         }
     }
 

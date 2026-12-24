@@ -87,6 +87,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> AssistantNameToolNames { get; } = [maas.Data.AssistantNames.GetFunctionName, maas.Data.AssistantNames.SetFunctionName];
 
+    // Each person's own dictionary, read and changed by that person alone, so no admin list guards it.
+    public static IReadOnlyList<string> DictionaryToolNames { get; } = [maas.Data.DictionaryWordsTable.GetFunctionName, maas.Data.DictionaryWordsTable.SetFunctionName];
+
     // Eve Remote, Hearth asked how it is, stopped and started, an admin's alone as the queue is.
     public static IReadOnlyList<string> HearthToolNames { get; } = [maas.Data.HearthWork.GetStatusFunctionName, maas.Data.HearthWork.StopFunctionName, maas.Data.HearthWork.StartFunctionName];
 
@@ -96,7 +99,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName, .. HearthToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
