@@ -170,13 +170,10 @@ public static class Program
             {
                 try
                 {
-                    var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
+                    return await AskForSummary.RunAsync(provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync, new GenerateArguments(
                         Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: await SummaryModelAsync(provider, instruction, token).ConfigureAwait(false),
                         MaxTokens: TurnSummary.MaxTokens, Instruction: instruction, Caller: TurnSummary.CallerFor(instruction), Channel: CostChannels.Automated, TurnId: turnId,
                         Thinking: ModelThinking.Low), token).ConfigureAwait(false);
-                    if (!JsonKinds.IsTruthy(output["ok"]))
-                        return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the summary's model call failed");
-                    return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty);
                 }
                 catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
                 {
