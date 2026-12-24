@@ -127,7 +127,7 @@ public sealed class DeployTestCopyLimits : IDeployStep
             : DeployStepPresence.Exists($"{WorkloadGroup} limits {string.Join(", ", databases)}");
     }
 
-    private static bool Holds(string? text, string word) => text is not null && Regex.IsMatch(text, $@"\b{word}\b");
+    private static bool Holds(string? text, string word) => text is not null && Regex.IsMatch(text.Replace("\\u0022", "\"", StringComparison.Ordinal), $@"\b{word}\b");
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
