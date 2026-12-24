@@ -160,9 +160,9 @@ Nothing in Eve holds a client secret any more: people call as themselves and Eve
 
 ### Result JSON contract
 
-After a Deploy All the app writes `eve-interface/eve-deploy.result.json`, composed by `eve-interface/Deploy/DeployState.cs`. It holds only what a deployment discovered; declared values live in `appsettings.json` instead, and it is not a log: a discovered value is rewritten by every deployment and therefore cannot describe a resource that has been replaced.
+`eve-interface/eve-deploy.result.json` is the record the desktop's own deploys once wrote. Nothing writes it now, since GitHub deploys, so it may name a resource that has been replaced: the desktop asks Azure where each part is as it signs in, and that answer outranks the record, which only stands in for what the read has not found (`Snapshot.WithLive` in `eve-interface/Deploy/DeployState.cs`). It holds only what a deployment discovered; declared values live in `appsettings.json` instead.
 
-It describes what the deployment actually produced, not what it set out to produce. A run can finish with some steps failed, so a resource appears here only when its step succeeded: an aspirational name would outrank the real value in resolution and point the app at something that does not exist. Keys:
+It describes what that deployment actually produced, not what it set out to produce. A run can finish with some steps failed, so a resource appears here only when its step succeeded: an aspirational name would outrank the real value in resolution and point the app at something that does not exist. Keys:
 
 - `timestamp`, `location`
 - `subscriptionId`, `foundryTenantId`
