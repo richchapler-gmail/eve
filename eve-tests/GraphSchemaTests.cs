@@ -2131,6 +2131,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string policy = WebInterface.PagePolicy(context);
 
         Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(policy), 1, WebInterface.MaxPolicyBytes - 32 * 1024);
+        Assert.Equal("a();\nb(); // kept, beside code\nlink = \"https://x\";", WebInterface.WithoutComments("a();\r\n  // a line of its own goes\r\nb(); // kept, beside code\r\nlink = \"https://x\";"));
         const string text = "a \"b\" 'c' <d> && ]]> &amp;";
         Assert.Equal(text, System.Xml.Linq.XElement.Parse("<e>" + WebInterface.EscapeElementText(text) + "</e>").Value);
     }
