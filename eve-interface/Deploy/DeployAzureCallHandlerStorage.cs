@@ -73,7 +73,7 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
             var armClient = new ArmClient(_credentialFactory(context.TenantId), context.SubscriptionId);
             var subscription = await armClient.GetDefaultSubscriptionAsync(cancellationToken);
 
-            string group = context.PermanentResourceGroupName;
+            string group = context.StorageHome().PermanentResourceGroupName;
 
             var resourceGroup = await DeployProbe.ReadAsync(
                 () => subscription.GetResourceGroupAsync(group, cancellationToken),
@@ -93,26 +93,27 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
             if (!account.Found)
                 return account.Unread!;
 
+            string container = context.ContainerName(DeploymentContainerName);
             var settings = DeployManifest.SettingsFor(Id, context);
             var observed = Observe(account.Value!.Data);
             var verdict = PermanentResourceCheck.Evaluate(observed, settings);
 
-            bool hasContainer = await HasDeploymentContainerAsync(account.Value!, cancellationToken);
+            bool hasContainer = await HasDeploymentContainerAsync(account.Value!, container, cancellationToken);
 
             string[] evidence = new[]
                 {
                     $"GET {group}/storageAccounts/{declared} -> 200",
                     $"loaded {LogDetail.Plural(settings.Count, "manifest setting")} for {Id}",
                     hasContainer
-                        ? $"the {DeploymentContainerName} container is present"
-                        : $"the {DeploymentContainerName} container is MISSING, so Flex Consumption has nowhere to read its package from"
+                        ? $"the {container} container is present"
+                        : $"the {container} container is MISSING, so Flex Consumption has nowhere to read its package from"
                 }
                 .Concat(PermanentResourceCheck.Explain(observed, settings))
                 .ToArray();
 
             if (!hasContainer)
                 return DeployStepPresence
-                    .Differs($"{declared} has no {DeploymentContainerName} container")
+                    .Differs($"{declared} has no {container} container")
                     .Showing(evidence);
 
             return (verdict.Outcome == PermanentResourceOutcome.PresentAndCorrect
@@ -131,7 +132,7 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
 
             // The account is the first Microsoft.Storage resource, and an unregistered subscription answers its reads with SubscriptionNotFound.
             await DeployResourceProvider.EnsureRegisteredAsync(subscription, DeployResourceProvider.Storage, log, cancellationToken);
-            var resourceGroup = await subscription.GetResourceGroupAsync(context.PermanentResourceGroupName, cancellationToken);
+            var resourceGroup = await subscription.GetResourceGroupAsync(context.StorageHome().PermanentResourceGroupName, cancellationToken);
             var accounts = resourceGroup.Value.GetStorageAccounts();
 
             string? declared = _declaredReader()?.Trim();
@@ -155,7 +156,7 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
                 var read = await accounts.GetAsync(declared, cancellationToken: cancellationToken);
                 account = read.Value;
             }
-            catch (RequestFailedException ex) when (ex.Status == 404)
+            catch (RequestFailedException ex) when (ex.Status == 404 && !context.SharesStorage)
             {
                 // Created under the declared name only; a name another subscription holds is said plainly, so a person picks the next one.
                 // Asking needs a subscription-wide read, which a deploy scoped to its group lacks; the create then says plainly if the name is taken.
@@ -187,9 +188,10 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
                 log.Detail($"Created {declared}, Standard LRS general-purpose v2 in {context.Location}");
             }
 
-            string reconciled = await ReconcileAsync(account, context, log, cancellationToken);
+            // Its settings are kept by the copy it belongs to; one that shares it makes a container there and changes nothing else.
+            string reconciled = context.SharesStorage ? $"shared with {context.SharedStoragePrefix}" : await ReconcileAsync(account, context, log, cancellationToken);
 
-            await EnsureDeploymentContainerAsync(account, log, cancellationToken);
+            await EnsureDeploymentContainerAsync(account, context.ContainerName(DeploymentContainerName), log, cancellationToken);
 
             // Recorded on every successful run so a name corrected in the portal is picked up, and the step fails if it cannot be recorded.
             // The name is declared, not discovered, so no later run can put it back.
@@ -206,10 +208,10 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
                 new Dictionary<string, string>
                 {
                     ["Name"] = declared!,
-                    ["Resource group"] = context.PermanentResourceGroupName,
+                    ["Resource group"] = context.StorageHome().PermanentResourceGroupName,
                     ["Region"] = account.Data.Location.ToString(),
                     ["Redundancy"] = account.Data.Sku?.Name.ToString() ?? "unknown",
-                    ["Container"] = DeploymentContainerName,
+                    ["Container"] = context.ContainerName(DeploymentContainerName),
                     ["Reconciled"] = reconciled,
                     ["ID"] = account.Id.ToString()
                 });
@@ -351,30 +353,32 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
 
     private static async Task<bool> HasDeploymentContainerAsync(
         StorageAccountResource account,
+        string container,
         CancellationToken cancellationToken)
     {
         var containers = account.GetBlobService().GetBlobContainers();
-        return await containers.ExistsAsync(DeploymentContainerName, cancellationToken: cancellationToken);
+        return await containers.ExistsAsync(container, cancellationToken: cancellationToken);
     }
 
     private static async Task EnsureDeploymentContainerAsync(
         StorageAccountResource account,
+        string container,
         IDeployStepLog log,
         CancellationToken cancellationToken)
     {
         var containers = account.GetBlobService().GetBlobContainers();
 
-        if (await containers.ExistsAsync(DeploymentContainerName, cancellationToken: cancellationToken))
+        if (await containers.ExistsAsync(container, cancellationToken: cancellationToken))
         {
-            log.Detail($"The {DeploymentContainerName} container already exists.");
+            log.Detail($"The {container} container already exists.");
             return;
         }
 
-        log.Step($"Creating the {DeploymentContainerName} container");
+        log.Step($"Creating the {container} container");
 
         await containers.CreateOrUpdateAsync(
             WaitUntil.Completed,
-            DeploymentContainerName,
+            container,
             new BlobContainerData(),
             cancellationToken);
     }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -96,6 +97,7 @@ public static class DeployContextBuilder
             TestDeployDeclaredResourceGroupName = TestDeployText(declared, "resourceGroup"),
             TestDeploySharedParentsPrefix = TestDeployText(declared, "sharedParentsPrefix"),
             TestDeploySharedParentsResourceGroupName = TestDeployText(declared, "sharedParentsResourceGroup"),
+            TestCopies = TestCopyNames(declared),
             CopyFrom = CopyFromSettings(declared),
 
             ModelRates = configure.ModelRatesFor(catalog.Models),
@@ -113,6 +115,12 @@ public static class DeployContextBuilder
     // One value of appsettings.json's testDeploy, the instance a dated branch deploys to; null when the file names none.
     public static string? TestDeployText(System.Text.Json.Nodes.JsonObject declared, string key)
         => declared["testDeploy"] is System.Text.Json.Nodes.JsonObject target ? DeclaredSettings.Text(target, key) : null;
+
+    // appsettings.json's testCopies, the copies beside the first by name; a further one is one more name there.
+    public static IReadOnlyList<string> TestCopyNames(System.Text.Json.Nodes.JsonObject declared)
+        => declared["testCopies"] is System.Text.Json.Nodes.JsonArray names
+            ? names.Select(name => name?.ToString().Trim() ?? string.Empty).Where(name => System.Text.RegularExpressions.Regex.IsMatch(name, "^test[0-9]{2}$")).Distinct(StringComparer.Ordinal).ToArray()
+            : [];
 
     // appsettings.json's copyFrom, the instance this one replaces; null when it names no prefix.
     public static CopySource? CopyFromSettings(System.Text.Json.Nodes.JsonObject declared)
