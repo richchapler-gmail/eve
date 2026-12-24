@@ -9,15 +9,18 @@ namespace maas.Functions;
 
 // get_instructions', set_instruction's, get_enrich_settings' and set_enrich_settings' HTTP entry points, on the routes Eve MCP's tools call;
 // an admin's alone, as the desktop's Configure is; and get_assistant_name's and set_assistant_name's, anyone's for their own name.
+// set_instruction from a chat only asks: a press on the web page changes an instruction.
 public sealed class ConfigureFunctions
 {
     private readonly ConfigureTools _configure;
+    private readonly OwnerPress _press;
     private readonly FunctionSettings _settings;
     private readonly ILogger<ConfigureFunctions> _log;
 
-    public ConfigureFunctions(ConfigureTools configure, FunctionSettings settings, ILogger<ConfigureFunctions> log)
+    public ConfigureFunctions(ConfigureTools configure, OwnerPress press, FunctionSettings settings, ILogger<ConfigureFunctions> log)
     {
         _configure = configure;
+        _press = press;
         _settings = settings;
         _log = log;
     }
@@ -32,7 +35,7 @@ public sealed class ConfigureFunctions
     public Task<IActionResult> SetInstructionAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ConfigureAnswer.SetInstructionFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ConfigureAnswer.SetInstructionFunctionName, _configure.SetInstructionAsync, context.CancellationToken, adminOnly: true);
+        => AnswerHttpInvoke.RunPressedAsync(request, _settings, _log, _press, ConfigureAnswer.SetInstructionFunctionName, context.CancellationToken);
 
     [Function(ConfigureAnswer.GetEnrichSettingsFunctionName)]
     public Task<IActionResult> GetEnrichSettingsAsync(
