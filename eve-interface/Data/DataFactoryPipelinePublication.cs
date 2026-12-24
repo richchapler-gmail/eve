@@ -38,6 +38,15 @@ public static class DataFactoryPipelinePublication
     public const string CheckValidationOpenActivity = "Check the validation is open on the queue";
     public const string RecordValidationActivity = "Record the validation on the queue";
 
+    // Each job's failure fails its check, and the night too: the validation runs after the other checks whatever they did, so they are not last steps, and only last steps decide a run.
+    // platform-a-pipeline-whose-failure-path-succeeds-reports-succeeded
+    public const string FailCostsCaptureActivity = "Fail on the costs capture";
+    public const string FailRedoActivity = "Fail on the redo";
+    public const string FailValidationActivity = "Fail on the validation";
+    public const string FailNightOnCostsCaptureActivity = "Fail the night on the costs capture";
+    public const string FailNightOnRedoActivity = "Fail the night on the redo";
+    public const string NightlyJobFailedError = "NightlyJobFailed";
+
     public const string LinkedServiceReferenceType = "LinkedServiceReference";
 
     // The Web activity signs in as the factory's own identity, so no secret sits in the definition.
@@ -232,6 +241,9 @@ public static class DataFactoryPipelinePublication
     public const string KeepFirstScheduledRunsActivity = "Keep each first scheduled run";
     public const string RerunEachActivity = "Rerun each from its start";
     public const string RerunFailedRunActivity = "Rerun one failed run";
+    public const string KeepFailedRerunsActivity = "Keep each rerun that failed too";
+    public const string TellEachFailedRerunActivity = "Tell each rerun that failed too";
+    public const string PutFailedRerunActivity = "Put one failed rerun on the queue";
     public const string FilterActivityType = "Filter";
     public const string ForEachActivityType = "ForEach";
     public const string DataFactoryApiVersion = "2018-06-01";
@@ -305,10 +317,10 @@ public static class DataFactoryPipelinePublication
             writer.WriteStartObject("properties");
             writer.WriteString("description", nightly.Description);
             writer.WriteStartArray("activities");
-            WriteQueueGatedJob(writer, CaptureCostsActivity, nightly.CostsPipeline, ReadCostsCaptureItemActivity, CheckCostsCaptureOpenActivity, RecordCostsCaptureActivity, [], nightly.References);
+            WriteQueueGatedJob(writer, CaptureCostsActivity, nightly.CostsPipeline, ReadCostsCaptureItemActivity, CheckCostsCaptureOpenActivity, RecordCostsCaptureActivity, FailCostsCaptureActivity, FailNightOnCostsCaptureActivity, [], nightly.References);
             if (!nightly.RedoPaused)
-                WriteQueueGatedJob(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, ReadRedoItemActivity, CheckRedoOpenActivity, RecordRedoActivity, [], nightly.References);
-            WriteQueueGatedJob(writer, ValidateEveActivity, nightly.DeployPipeline, ReadValidationItemActivity, CheckValidationOpenActivity, RecordValidationActivity,
+                WriteQueueGatedJob(writer, SummarizeOutdatedTurnsActivity, nightly.RedoPipeline, ReadRedoItemActivity, CheckRedoOpenActivity, RecordRedoActivity, FailRedoActivity, FailNightOnRedoActivity, [], nightly.References);
+            WriteQueueGatedJob(writer, ValidateEveActivity, nightly.DeployPipeline, ReadValidationItemActivity, CheckValidationOpenActivity, RecordValidationActivity, FailValidationActivity, null,
                 nightly.RedoPaused ? [CheckCostsCaptureOpenActivity] : [CheckCostsCaptureOpenActivity, CheckRedoOpenActivity], nightly.References);
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
@@ -317,8 +329,8 @@ public static class DataFactoryPipelinePublication
     }
 
     // One job behind its scheduled-jobs item: the item read, the job's pipeline run only while it is Open, then the run saved back onto the item,
-    // failed or not. decision-a-data-factory-job-runs-while-its-queue-item-is-open
-    private static void WriteQueueGatedJob(Utf8JsonWriter writer, string job, string pipeline, string read, string check, string record, string[] after,
+    // failed or not, then a failed job failing its check. decision-a-data-factory-job-runs-while-its-queue-item-is-open
+    private static void WriteQueueGatedJob(Utf8JsonWriter writer, string job, string pipeline, string read, string check, string record, string fail, string? failNight, string[] after,
         DataFactoryReferences references)
     {
         WriteLookup(writer, read, ScheduledJobItems.StatusQuery(job), references);
@@ -328,9 +340,13 @@ public static class DataFactoryPipelinePublication
                 WriteExecutePipeline(inner, job, pipeline, []);
                 WriteCommand(inner, record, ScheduledJobItems.RecordRunCommand(job, $"@{{activity('{job}').Status}}", "@{pipeline().RunId}"),
                     references, job, CompletedCondition);
+                WriteFail(inner, fail, [(record, CompletedCondition), (job, FailedCondition)],
+                    $"The nightly job {job} failed: @{{activity('{job}').error.message}}", NightlyJobFailedError);
             },
             _ => { },
             CompletedCondition);
+        if (failNight is not null)
+            WriteFail(writer, failNight, check, FailedCondition, $"@{{activity('{check}').error.message}}", NightlyJobFailedError);
     }
 
     // True unless the item names a status other than Open; no item, or a read that failed, runs the job as before, so a queue that cannot be
@@ -479,15 +495,7 @@ public static class DataFactoryPipelinePublication
                     ["filters"] = new JsonArray(new JsonObject { ["operand"] = "Status", ["operator"] = "Equals", ["values"] = new JsonArray("Failed") }),
                 });
 
-            writer.WriteStartObject();
-            writer.WriteString("name", KeepFirstScheduledRunsActivity);
-            writer.WriteString("type", FilterActivityType);
-            WriteDependsOn(writer, ReadFailedRunsActivity, SucceededCondition);
-            writer.WriteStartObject("typeProperties");
-            WriteExpression(writer, "items", $"@activity('{ReadFailedRunsActivity}').output.value");
-            WriteExpression(writer, "condition", FirstScheduledRunCondition);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
+            WriteFilter(writer, KeepFirstScheduledRunsActivity, FirstScheduledRunCondition);
 
             writer.WriteStartObject();
             writer.WriteString("name", RerunEachActivity);
@@ -503,10 +511,44 @@ public static class DataFactoryPipelinePublication
             writer.WriteEndObject();
             writer.WriteEndObject();
 
+            // A rerun that failed too is told to triage_errors, which reads Logs alone and would never see it.
+            WriteFilter(writer, KeepFailedRerunsActivity, FailedRerunCondition);
+            writer.WriteStartObject();
+            writer.WriteString("name", TellEachFailedRerunActivity);
+            writer.WriteString("type", ForEachActivityType);
+            WriteDependsOn(writer, KeepFailedRerunsActivity, SucceededCondition);
+            writer.WriteStartObject("typeProperties");
+            writer.WriteBoolean("isSequential", true);
+            WriteExpression(writer, "items", $"@activity('{KeepFailedRerunsActivity}').output.Value");
+            writer.WriteStartArray("activities");
+            WriteManagedIdentityPost(writer, PutFailedRerunActivity, null, SucceededCondition, errors.TriageUrl, errors.AuthenticationResource, errors.HttpRequestTimeout,
+                errors.References.ActivityTimeout, 0, new JsonObject
+                {
+                    ["pipelineRunId"] = "@{pipeline().RunId}",
+                    [ErrorTriage.FailedRerunField] = "@{item().pipelineName}",
+                    [ErrorTriage.FailedRerunReasonField] = "@{item().message}",
+                });
+            writer.WriteEndArray();
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
         });
+    }
+
+    private static void WriteFilter(Utf8JsonWriter writer, string name, string condition)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", name);
+        writer.WriteString("type", FilterActivityType);
+        WriteDependsOn(writer, ReadFailedRunsActivity, SucceededCondition);
+        writer.WriteStartObject("typeProperties");
+        WriteExpression(writer, "items", $"@activity('{ReadFailedRunsActivity}').output.value");
+        WriteExpression(writer, "condition", condition);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
     }
 
     // The trigger's interval, so each failed run falls in one quarter hour's window and is read once.
@@ -515,6 +557,10 @@ public static class DataFactoryPipelinePublication
     // The original run of a schedule's trigger that no rerun has followed yet, and not this pipeline's own.
     public const string FirstScheduledRunCondition =
         "@and(and(equals(item().runId, item().runGroupId), item().isLatest), and(equals(item().invokedBy.invokedByType, 'ScheduleTrigger'), not(equals(item().pipelineName, pipeline().Pipeline))))";
+
+    // A rerun, never a child of one, since its parent fails with it and is told once.
+    public const string FailedRerunCondition =
+        "@and(not(equals(item().runId, item().runGroupId)), and(empty(coalesce(item().invokedBy?.pipelineRunId, '')), not(equals(item().pipelineName, pipeline().Pipeline))))";
 
     private static void WriteExpression(Utf8JsonWriter writer, string property, string expression)
     {
@@ -917,11 +963,14 @@ public static class DataFactoryPipelinePublication
     }
 
     private static void WriteFail(Utf8JsonWriter writer, string name, string? dependsOn, string condition, string message, string errorCode)
+        => WriteFail(writer, name, dependsOn is null ? [] : [(dependsOn, condition)], message, errorCode);
+
+    private static void WriteFail(Utf8JsonWriter writer, string name, (string Activity, string Condition)[] dependsOn, string message, string errorCode)
     {
         writer.WriteStartObject();
         writer.WriteString("name", name);
         writer.WriteString("type", FailActivityType);
-        WriteDependsOn(writer, dependsOn, condition);
+        WriteDependsOn(writer, dependsOn);
 
         writer.WriteStartObject("typeProperties");
         writer.WriteString("message", message);
@@ -1004,10 +1053,13 @@ public static class DataFactoryPipelinePublication
     }
 
     private static void WriteDependsOn(Utf8JsonWriter writer, string? activity, string condition)
+        => WriteDependsOn(writer, string.IsNullOrEmpty(activity) ? [] : [(activity, condition)]);
+
+    private static void WriteDependsOn(Utf8JsonWriter writer, (string Activity, string Condition)[] dependsOn)
     {
         writer.WriteStartArray("dependsOn");
 
-        if (!string.IsNullOrEmpty(activity))
+        foreach (var (activity, condition) in dependsOn)
         {
             writer.WriteStartObject();
             writer.WriteString("activity", activity);

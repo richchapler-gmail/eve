@@ -759,6 +759,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True((row is null ? null : ErrorTriage.Title(row)) == title, equivalenceClass);
     }
 
+    // A scheduled run that failed again after its rerun becomes a cause named for its pipeline, and that call reads no Logs, since the quarter hour's own call beside
+    // it does and each cause would count twice.
+    [Fact]
+    public async System.Threading.Tasks.Task AScheduledRunThatFailedTwiceIsACauseAndItsCallReadsNoLogs()
+    {
+        var queries = new System.Collections.Generic.List<string>();
+        var triage = new TriageErrors(
+            (query, _) => { queries.Add(query); return System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(Array.Empty<KustoRow>()); },
+            (_, _) => System.Threading.Tasks.Task.CompletedTask);
+
+        var answer = await triage.RunAsync(new System.Text.Json.Nodes.JsonObject
+        {
+            [ErrorTriage.FailedRerunField] = "evepipeline_nightly", [ErrorTriage.FailedRerunReasonField] = "The nightly job Capture costs failed: refused",
+        }, default);
+
+        Assert.Equal("Error in scheduled job: evepipeline_nightly failed twice: The nightly job Capture costs failed: refused", answer!["items"]![0]!["title"]!.ToString());
+        Assert.Equal(QueueTable.LatestQuery(null, null, null), Assert.Single(queries));
+        Assert.Null(ErrorTriage.FailedRerun(new System.Text.Json.Nodes.JsonObject { ["pipelineRunId"] = "r" }, DateTimeOffset.UnixEpoch));
+    }
+
     // Data Explorer waking or busy is told from every other failure, since only it is waited out rather than restarting the function app.
     [Theory]
     [InlineData("timeout", true, "Data Explorer did not answer in time")]

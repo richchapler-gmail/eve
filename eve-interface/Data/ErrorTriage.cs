@@ -29,6 +29,11 @@ public static class ErrorTriage
     public const string RestartedAfterField = "restartedAfter";
     public const string RestartType = "function app";
 
+    // Sent by the errors pipeline for each scheduled run that failed again after its rerun: the pipeline's name and the run's own message.
+    public const string FailedRerunField = "failedRerun";
+    public const string FailedRerunReasonField = "failedRerunReason";
+    public const string FailedRerunType = "scheduled job";
+
     // How enrich_prompt's row opens, and how it ends for an empty prompt, which is no failure.
     public const string PackedPromptRow = "Packed a prompt";
     public const string NothingToPack = "An empty prompt has nothing to pack.";
@@ -71,6 +76,15 @@ public static class ErrorTriage
         => body?[RestartedAfterField]?.GetValueKind() == System.Text.Json.JsonValueKind.String && body[RestartedAfterField]!.GetValue<string>() is { } reason
             ? new ErrorRow(now, RestartType, RestartSource, $"Restarted: triage_errors did not answer: {(reason.Trim().Length > 0 ? reason.Trim() : "no reason given")}")
             : null;
+
+    // A scheduled run that failed again after its rerun, as one error row; none when the body names no pipeline.
+    public static ErrorRow? FailedRerun(JsonObject? body, DateTimeOffset now)
+        => TextOf(body, FailedRerunField) is { Length: > 0 } pipeline
+            ? new ErrorRow(now, FailedRerunType, pipeline, $"{pipeline} failed twice: {(TextOf(body, FailedRerunReasonField) is { Length: > 0 } reason ? reason : "no reason given")}")
+            : null;
+
+    private static string? TextOf(JsonObject? body, string field)
+        => body?[field]?.GetValueKind() == System.Text.Json.JsonValueKind.String ? body[field]!.GetValue<string>().Trim() : null;
 
     public static IReadOnlyList<ErrorRow> Read(IReadOnlyList<KustoRow> rows)
         => rows.Where(row => row.Time("Timestamp") is not null)
@@ -239,7 +253,10 @@ public sealed class TriageErrors
     private async Task<JsonNode?> TriageAsync(JsonObject body, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _now();
-        var rows = ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false));
+        // A failed rerun's call runs beside the quarter hour's own, which reads Logs; reading them here too would count each cause twice.
+        IReadOnlyList<ErrorRow> rows = ErrorTriage.FailedRerun(body, now) is { } failedRerun
+            ? [failedRerun]
+            : ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false));
         if (ErrorTriage.Restart(body, now) is { } restart)
             rows = [.. rows, restart];
         if (rows.Count == 0)

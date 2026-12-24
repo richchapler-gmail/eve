@@ -1522,7 +1522,8 @@ public sealed class ProvingRunGuardTests
         Assert.Equal(
             [(DataFactoryPipelinePublication.CaptureCostsActivity, "evepipeline_costs"), (DataFactoryPipelinePublication.SummarizeOutdatedTurnsActivity, "evepipeline_redo"), (DataFactoryPipelinePublication.ValidateEveActivity, "evepipeline_deploy")],
             pipelines.Select(activity => (activity.Name!, activity.Reference!)));
-        Assert.Equal([[], ["Read the costs capture on the queue:Completed"], [], ["Read the redo on the queue:Completed"], [],
+        Assert.Equal([[], ["Read the costs capture on the queue:Completed"], ["Check the costs capture is open on the queue:Failed"],
+            [], ["Read the redo on the queue:Completed"], ["Check the redo is open on the queue:Failed"], [],
             ["Read the validation on the queue:Completed", "Check the costs capture is open on the queue:Completed", "Check the redo is open on the queue:Completed"]], DependsOn(content));
     }
 
@@ -1534,11 +1535,30 @@ public sealed class ProvingRunGuardTests
         string content = DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create()) with { RedoPaused = true });
         Assert.Equal(
             [DataFactoryPipelinePublication.ReadCostsCaptureItemActivity, DataFactoryPipelinePublication.CheckCostsCaptureOpenActivity, DataFactoryPipelinePublication.CaptureCostsActivity,
-             DataFactoryPipelinePublication.RecordCostsCaptureActivity, DataFactoryPipelinePublication.ReadValidationItemActivity, DataFactoryPipelinePublication.CheckValidationOpenActivity,
-             DataFactoryPipelinePublication.ValidateEveActivity, DataFactoryPipelinePublication.RecordValidationActivity],
+             DataFactoryPipelinePublication.RecordCostsCaptureActivity, DataFactoryPipelinePublication.FailCostsCaptureActivity, DataFactoryPipelinePublication.FailNightOnCostsCaptureActivity,
+             DataFactoryPipelinePublication.ReadValidationItemActivity, DataFactoryPipelinePublication.CheckValidationOpenActivity,
+             DataFactoryPipelinePublication.ValidateEveActivity, DataFactoryPipelinePublication.RecordValidationActivity, DataFactoryPipelinePublication.FailValidationActivity],
             DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name!));
-        Assert.Equal([[], ["Read the costs capture on the queue:Completed"], [],
+        Assert.Equal([[], ["Read the costs capture on the queue:Completed"], ["Check the costs capture is open on the queue:Failed"], [],
             ["Read the validation on the queue:Completed", "Check the costs capture is open on the queue:Completed"]], DependsOn(content));
+    }
+
+    // A failed job fails its own check once its run is recorded, since the record succeeds either way and would hide it; a job that passed skips the Fail.
+    [Fact]
+    public void AFailedNightlyJobFailsItsCheckOnceItsRunIsRecorded()
+    {
+        string content = DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create()) with { RedoPaused = false });
+        using var document = JsonDocument.Parse(content);
+        var fails = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+            .Where(activity => activity.GetProperty("type").GetString() == DataFactoryPipelinePublication.ConditionActivityType)
+            .Select(check => check.GetProperty("typeProperties").GetProperty("ifTrueActivities").EnumerateArray().Last())
+            .Select(fail => (fail.GetProperty("type").GetString()!, string.Join(", ", fail.GetProperty("dependsOn").EnumerateArray()
+                .Select(edge => $"{edge.GetProperty("activity").GetString()}:{edge.GetProperty("dependencyConditions")[0].GetString()}"))));
+        Assert.Equal(
+            [("Fail", "Record the costs capture on the queue:Completed, Capture costs:Failed"),
+             ("Fail", "Record the redo on the queue:Completed, Summarize outdated turns:Failed"),
+             ("Fail", "Record the validation on the queue:Completed, Validate eve:Failed")],
+            fails);
     }
 
     // The queue is the schedule: each nightly job runs only while its scheduled-jobs item is Open, the item read by subject and title through the
@@ -1606,10 +1626,12 @@ public sealed class ProvingRunGuardTests
         Assert.Equal(
             [DataFactoryPipelinePublication.TriageErrorsActivity, DataFactoryPipelinePublication.RestartFunctionAppActivity, DataFactoryPipelinePublication.TriageAfterRestartActivity,
              DataFactoryPipelinePublication.ReadFailedRunsActivity, DataFactoryPipelinePublication.KeepFirstScheduledRunsActivity, DataFactoryPipelinePublication.RerunEachActivity,
-             DataFactoryPipelinePublication.RerunFailedRunActivity],
+             DataFactoryPipelinePublication.RerunFailedRunActivity, DataFactoryPipelinePublication.KeepFailedRerunsActivity, DataFactoryPipelinePublication.TellEachFailedRerunActivity,
+             DataFactoryPipelinePublication.PutFailedRerunActivity],
             activities.Select(activity => activity.Name));
         Assert.Equal(
-            [[], ["Put each error on the queue:Failed"], ["Restart the function app:Succeeded"], [], ["Read the failed runs of the factory:Succeeded"], ["Keep each first scheduled run:Succeeded"]],
+            [[], ["Put each error on the queue:Failed"], ["Restart the function app:Succeeded"], [], ["Read the failed runs of the factory:Succeeded"], ["Keep each first scheduled run:Succeeded"],
+             ["Read the failed runs of the factory:Succeeded"], ["Keep each rerun that failed too:Succeeded"]],
             DependsOn(content));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/triage_errors/invoke", content, StringComparison.Ordinal);
         Assert.Contains($"https://management.azure.com{DeployManifest.ArmIdFor("azure-call-handler", context)}/restart?synchronous=true", content, StringComparison.Ordinal);
@@ -1618,6 +1640,7 @@ public sealed class ProvingRunGuardTests
         Assert.Contains($"https://management.azure.com{factory}/queryPipelineRuns?api-version=2018-06-01", values);
         Assert.Contains($"https://management.azure.com{factory}/pipelines/@{{item().pipelineName}}/createRun?api-version=2018-06-01&referencePipelineRunId=@{{item().runId}}&isRecovery=true", values);
         Assert.Contains(DataFactoryPipelinePublication.FirstScheduledRunCondition, values);
+        Assert.Contains(DataFactoryPipelinePublication.FailedRerunCondition, values);
         var parameters = DeployDataFactoryErrorsPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
         Assert.Equal(15, DataFactoryPipelinePublication.ErrorsWindowMinutes);
@@ -1631,7 +1654,7 @@ public sealed class ProvingRunGuardTests
         string content = DataFactoryPipelinePublication.BuildErrorsContent(
             DeployDataFactoryErrorsPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
         var calls = DataFactoryPipelinePublication.ActivitiesIn(content).Where(activity => activity.Type == DataFactoryPipelinePublication.WebActivityType).ToArray();
-        Assert.Equal(5, calls.Length);
+        Assert.Equal(6, calls.Length);
         Assert.All(calls, call => Assert.Equal("MSI", call.Authentication));
         var values = Strings(JsonDocument.Parse(content).RootElement).ToArray();
         Assert.DoesNotContain(values, value => value.Contains("vault.azure.net", StringComparison.Ordinal) || value.Contains("api.github.com", StringComparison.Ordinal));
