@@ -509,7 +509,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal($"Pressed by the owner: {(yes ? "Yes" : "No")}, 2026-12-24T15:01:00Z, to these words and no others:\nMay I?\nIf you say yes: it starts.\n\nasked by eve", item!.Comment);
         Assert.Equal(("Done", yes, "a-person"), (item.Status, item.Approved, item.SavedBy));
-        Assert.Equal((AnswerRead: yes, 0), (QueueTable.Latest([question, item])!.Approved, QueueTable.Approvals([item with { Approved = false }], "a-person").Count));
+        Assert.Equal((yes, 0), (QueueTable.Latest([question, item])!.Approved, QueueTable.Approvals([item with { Approved = false }], "a-person").Count));
         var waiting = new QueueItem("q-2", DateTimeOffset.UnixEpoch, "eve", "Eve", "security", "The work", "", 1, "Waiting", "the answer", "", WaitsOn: ["q-1"]);
         Assert.StartsWith($"Free to take up: May I? (q-1) is {how}.", Assert.Single(QueueTable.Freed([waiting, question], item, "a-person", item.SavedAt, how)).Comment, StringComparison.Ordinal);
     }
