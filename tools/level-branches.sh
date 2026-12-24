@@ -2,8 +2,9 @@
 # Brings the one finished change at the front of the line up to date with main, so changes go live one at a time and each in the form it was tried.
 # The front is the lowest-numbered pull request set to merge itself that has no failed check; nobody moves up while another is on its way or
 # until main's newest deploy has succeeded. Run in a full clone of the repository, whose working tree it changes.
-# decision-finished-changes-go-live-one-at-a-time
-# Usage: level-branches.sh <owner/repo> [the one pull request to level, whatever the line holds]
+# When others behind the front are finished too and keep apart from it, they are joined and go as one: join-branches.sh.
+# decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together
+# Usage: level-branches.sh <owner/repo> [the one pull request to level, whatever the line holds] [the numbers to join, by spaces]
 set -euo pipefail
 shopt -s inherit_errexit
 
@@ -11,6 +12,9 @@ manifest=eve-interface/Package.appxmanifest
 changelog=eve-documentation/CHANGELOG.md
 # Longer than a build, a try and a merge take; past it a change at the front is passed over, so one that never finishes holds nobody.
 on_its_way_seconds=2700
+
+# Read before anything is checked out, as this file is.
+source "$(dirname "${BASH_SOURCE[0]}")/join-branches.sh"
 
 # Why main is not ready for another change, or nothing when it is.
 main_not_ready() {
@@ -39,7 +43,7 @@ failed_checks() {
 # Levels one branch and sets outcome: leveled, level when it needs nothing and is on its way, or left for its own run. Not its exit code, since a
 # caller that tests one turns off set -e inside.
 level() {
-  local number="$1" branch="$2" stage conflicts mergeable year monthday minute build title
+  local number="$1" branch="$2" stage conflicts mergeable build title
   git checkout --quiet -B "$branch" "origin/$branch"
   # A branch already holding main makes no merge, so there is nothing to abort.
   if git merge-base --is-ancestor origin/main HEAD; then echo "#$number $branch: already level with main"; outcome=level; return; fi
@@ -61,19 +65,15 @@ level() {
       echo "::warning::#$number $branch: conflicts beyond the version, left for its run: $(echo $conflicts | tr '\n' ' ')"; outcome=left; return
     fi
     # Settled only when the two manifests differ in nothing but the version, since main's file is taken whole.
-    if ! cmp --silent <(git show ":2:$manifest" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/') \
-                      <(git show ":3:$manifest" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/'); then
+    if ! cmp --silent <(git show ":2:$manifest" | without_version) <(git show ":3:$manifest" | without_version); then
       git merge --abort
       echo "::warning::#$number $branch: the manifest differs beyond its version, left for its run"; outcome=left; return
     fi
     stage=3
   fi
-  # version.year.monthday.hhmm in Central, no part starting with a zero: platform-a-package-version-part-has-no-leading-zero
-  read -r year monthday minute <<< "$(TZ=America/Chicago date '+%Y %m%d %H%M')"
-  build="1.$year.$((10#$monthday)).$((10#$minute))"
-  git show ":$stage:$manifest" | sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$build\"\1/" > "$manifest"
-  # The changelog's union join keeps both entries but not the blank line between them.
-  awk 'NR > 1 && /^### / && previous != "" { print "" } { print; previous = $0 }' "$changelog" > "$scratch" && cp "$scratch" "$changelog"
+  build=$(build_now)
+  git show ":$stage:$manifest" | stamp "$build" > "$manifest"
+  space_changelog
   git add "$manifest" "$changelog"
   git commit --quiet -m "Merge main into $branch, build $build"
   if ! git push --quiet origin "$branch"; then
@@ -92,7 +92,7 @@ level() {
 main() {
   repository="$1"
   scratch=$(mktemp)
-  local one_pull="${2:-}" pulls reason failed age number branch commit
+  local one_pull="${2:-}" named="${3:-}" pulls reason failed age number branch commit group joined_state joined_branch joined_commit joined_base joined_count
   git fetch --quiet origin
 
   if [ -n "$one_pull" ]; then
@@ -109,9 +109,22 @@ main() {
   reason=$(main_not_ready)
   if [ -n "$reason" ]; then echo "Nobody moves up: $reason"; return; fi
 
+  look_at_joined
+  if [ "$joined_state" = tried ]; then land_joined; return; fi
+  if [ "$joined_state" = going ]; then return; fi
+
   while read -r number branch commit <&3; do
+    if [ -n "$named" ] && ! grep -qw "$number" <<< "$named"; then continue; fi
     failed=$(failed_checks "$commit")
     if [ -n "$failed" ]; then echo "::warning::#$number $branch: stepped over, failed $failed"; continue; fi
+    # A change already level with main is on its way by itself and is left to finish.
+    if ! git merge-base --is-ancestor origin/main "$commit"; then
+      choose_group "$number $branch $commit" "$named"
+      if [ "${#group[@]}" -ge 2 ]; then
+        join_group
+        [ "$joined_count" -ge 2 ] && return
+      fi
+    fi
     level "$number" "$branch"
     [ "$outcome" = leveled ] && return
     if [ "$outcome" = level ]; then

@@ -21,7 +21,7 @@ elapsed() { local seconds=$(( $(date +%s) - started )); printf '%d:%02d' $(( sec
 
 # What Deploy All publishes nothing from: tests, notes, skills, workflows, the checks a worker runs and Hearth's rebuild, with the build number every branch changes.
 # deploy-eve.yml is left out, since a change to it is proven only by running it.
-publishes_nothing='[.files[] | select((.filename | test("^(eve-tests/|eve-documentation/|\\.claude/|tools/(check|level|mark|wait)-[^/]*$|tools/hearth/|\\.github/workflows/)|\\.md$"))
+publishes_nothing='[.files[] | select((.filename | test("^(eve-tests/|eve-documentation/|\\.claude/|tools/(check|join|level|mark|wait)-[^/]*$|tools/hearth/|\\.github/workflows/)|\\.md$"))
   and .filename != ".github/workflows/deploy-eve.yml" | not) | select((.filename == "eve-interface/Package.appxmanifest" and .changes == 2) | not)] | length == 0'
 nothing_to_try=""
 
