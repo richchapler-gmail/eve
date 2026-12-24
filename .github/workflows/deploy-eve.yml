@@ -102,7 +102,7 @@ jobs:
       contents: read
       actions: read
       pull-requests: read
-      # A run level branches started posts its verdict as a commit status, the one form of it a required check reads.
+      # Whether the commit was tried is said as the commit status tried-on-test, since this job is green too when it gives up its turn.
       statuses: write
     env:
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
@@ -116,7 +116,7 @@ jobs:
         if: env.AZURE_CLIENT_ID != ''
         with:
           fetch-depth: 200
-      # evetest is one instance, so branches deploy to it in the order they were pushed; a wait on a public repository's runner costs nothing.
+      # evetest is one instance, so branches take turns on it, one about to go live first; a wait on a public repository's runner costs nothing.
       # decision-branches-take-turns-on-the-test-instance
       - name: wait for the test instance
         id: turn
@@ -135,13 +135,12 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      # platform-a-dispatched-check-does-not-satisfy-a-required-check
-      - name: post the verdict to the pull request's gate
-        if: github.event_name == 'workflow_dispatch' && !cancelled()
+      # decision-a-commit-is-marked-tried-only-when-it-was-tried
+      - name: mark the commit tried on the test copy
+        if: ${{ !cancelled() }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
         run: |
-          gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" -f state="$STATE" -f context=deploy-evetest \
-            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -f description="tried on the test copy, started by level branches" --silent
+          bash tools/mark-tried-on-test.sh "${{ github.repository }}" "${{ github.sha }}" "${{ job.status }}" "${{ steps.turn.outputs.given-up }}" \
+            "${{ steps.turn.outputs.nothing-to-publish }}" "$RUNNER_TEMP/deploy-said.txt" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

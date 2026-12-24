@@ -266,6 +266,8 @@ public sealed class OperationalTools
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no chunks are read." };
+        if (body[ChunkRegating.RefusedField] is JsonValue refused && refused.TryGetValue(out bool again) && again)
+            return await PutBackRefusedAsync(userId, cancellationToken).ConfigureAwait(false);
         string subject = GraphDrawing.Text(body, ChunkDistilling.SubjectField).Trim();
         var read = (await _query(ChunkRechunking.BronzeQuery(userId, subject), cancellationToken).ConfigureAwait(false))
             .Select(row => new ChunkRechunking.Bronze(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
@@ -294,12 +296,7 @@ public sealed class OperationalTools
         var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, rechunked, _restateModel, _rechunk, cancellationToken).ConfigureAwait(false);
         if (made is not { } outcome)
             return new JsonObject { ["read"] = chunks.Count, [RechunkFailure] = error, ["message"] = $"Re-Chunk failed on {chunks.Count} Bronze, so nothing was written: {error}" };
-        IReadOnlyList<ChunkRechunking.SilverRow> current = outcome.Rows.Count == 0 ? [] : (await _query(ChunkRechunking.CurrentQuery(userId, outcome.Rows.Select(row => row.SilverId).ToList()), cancellationToken).ConfigureAwait(false))
-            .Select(row => new ChunkRechunking.SilverRow(userId, row.Text("SilverId") ?? string.Empty, row.Text("Subject") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
-                row.Text("Kind") ?? string.Empty, row.Flag("Lasting"), 0, row.Strings("BronzeKeys"), row.Strings("TranscriptIds"),
-                (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, null, true, _restateModel, (row.Time("Rechunked") ?? DateTimeOffset.MinValue).UtcDateTime))
-            .ToList();
-        var written = ChunkRechunking.Revise(current, outcome.Rows);
+        var written = await NewSilverAsync(userId, outcome.Rows, cancellationToken).ConfigureAwait(false);
 
         // A subject's turns are read out of order, so they leave the read-through mark where the next call in order expects it.
         var records = written.Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind))
@@ -321,6 +318,40 @@ public sealed class OperationalTools
             ["quarantined"] = new JsonArray(outcome.Quarantine.Select(row => (JsonNode)new JsonObject { ["chunk"] = row.Chunk, ["reason"] = row.Reason }).ToArray()),
             ["passed"] = outcome.Passed.Count,
             ["message"] = $"Re-Chunk: {chunks.Count} Bronze read, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined",
+        };
+    }
+
+    // The rows a call made that Silver does not already hold, each joined with the version it does.
+    private async Task<IReadOnlyList<ChunkRechunking.SilverRow>> NewSilverAsync(string userId, IReadOnlyList<ChunkRechunking.SilverRow> rows, CancellationToken cancellationToken)
+    {
+        IReadOnlyList<ChunkRechunking.SilverRow> current = rows.Count == 0 ? [] : (await _query(ChunkRechunking.CurrentQuery(userId, rows.Select(row => row.SilverId).ToList()), cancellationToken).ConfigureAwait(false))
+            .Select(row => new ChunkRechunking.SilverRow(userId, row.Text("SilverId") ?? string.Empty, row.Text("Subject") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
+                row.Text("Kind") ?? string.Empty, row.Flag("Lasting"), 0, row.Strings("BronzeKeys"), row.Strings("TranscriptIds"),
+                (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, null, true, _restateModel, (row.Time("Rechunked") ?? DateTimeOffset.MinValue).UtcDateTime))
+            .ToList();
+        return ChunkRechunking.Revise(current, rows);
+    }
+
+    // rechunk_chunks asked for refused: what today's gates let through goes to Silver; what they still refuse stays in the quarantine as it is.
+    private async Task<JsonNode?> PutBackRefusedAsync(string userId, CancellationToken cancellationToken)
+    {
+        var refused = (await _query(ChunkRegating.RefusedQuery(userId), cancellationToken).ConfigureAwait(false))
+            .Select(row => new ChunkRegating.Refused(row.Text("Subject") ?? string.Empty, row.Text("Fact") ?? string.Empty,
+                new ChunkRechunking.Bronze(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
+                    row.Text("Kind") ?? string.Empty, string.Empty, (row.Time("Created") ?? DateTimeOffset.MinValue).UtcDateTime, [])))
+            .ToList();
+        var outcome = ChunkRegating.Judge(userId, refused, _now().UtcDateTime, _restateModel);
+        var written = await NewSilverAsync(userId, outcome.Rows, cancellationToken).ConfigureAwait(false);
+        if (written.Count > 0)
+            await _sendRecords(written.Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
+        var reasons = new JsonObject();
+        foreach (var reason in outcome.Quarantine.GroupBy(row => row.Reason, StringComparer.Ordinal).OrderByDescending(same => same.Count()))
+            reasons[reason.Key] = reason.Count();
+        return new JsonObject
+        {
+            ["silver"] = new JsonArray(written.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = row.Kind }).ToArray()),
+            ["stillRefused"] = reasons,
+            ["message"] = $"Judged again: {written.Count} refused facts put back in Silver, {outcome.Quarantine.Count} still refused",
         };
     }
 
