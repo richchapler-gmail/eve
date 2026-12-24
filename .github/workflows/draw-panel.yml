@@ -1,0 +1,20 @@
+name: draw panel
+on:
+  push:
+    branches: ['scratch-202612241252']
+permissions:
+  contents: read
+jobs:
+  draw:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          dotnet run --project draw-panel
+      - shell: pwsh
+        run: |
+          foreach ($f in 'questions','answering') { "PNG $f " + [Convert]::ToBase64String([IO.File]::ReadAllBytes("$pwd/$f.png")) }
