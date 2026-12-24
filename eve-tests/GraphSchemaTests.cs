@@ -688,6 +688,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(ErrorTriage.Titles(rows)(rows[0]) == title, equivalenceClass);
     }
 
+    // A chat answered without its memory writes a WARN, not an ERROR, so triage reads that row too, one cause however long each prompt took;
+    // an empty prompt had nothing to pack and is no failure.
+    [Fact]
+    public void AnAnswerWithoutMemoryIsACauseAndAnEmptyPromptIsNot()
+    {
+        Assert.Contains("or (tolower(Level) == 'warn' and Message startswith \"Packed a prompt\" and Message !endswith \"An empty prompt has nothing to pack.\")",
+            ErrorTriage.Query(DateTimeOffset.UnixEpoch), StringComparison.Ordinal);
+        var rows = new[] { 518, 1300 }.Select(ms => new ErrorRow(DateTimeOffset.UnixEpoch, "enrich", "mcp", $"{ErrorTriage.PackedPromptRow} in {ms} ms: recall: Azure Data Explorer answered 400.")).ToArray();
+        Assert.Equal("Error in enrich: Packed a prompt in # ms: recall: Azure Data Explorer answered #.", Assert.Single(rows.Select(ErrorTriage.Titles(rows)).Distinct()));
+    }
+
     // The errors pipeline's call after a restart names why the first call failed, and that restart becomes a cause of its own; a body
     // without the field, as every ordinary quarter hour sends, adds no row.
     [Theory]

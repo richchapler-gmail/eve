@@ -793,13 +793,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkRegating.RefusedQuery("u1")));
     }
 
-    // A run's Re-Chunk budget goes to the first person with a backlog, so a trial's made-up people wait behind real ones, longest unread first.
+    // A run's Re-Chunk budget goes to the first person with a backlog, longest unread first, and none of it to a trial's made-up people, whose Silver nothing reads.
     [Fact]
-    public void ARefineRunReadsPeopleBeforeTrialsLongestUnreadFirst()
+    public void ARefineRunReadsRealPeopleAloneLongestUnreadFirst()
     {
         string people = ChunkRefining.PeopleQuery;
-        Assert.Contains($"MadeUp = iff(UserId startswith '{TrialRequests.TrialIdPrefix}', 1, 0)", people);
-        Assert.Contains("| order by MadeUp asc, LastRead asc nulls first", people);
+        Assert.Contains($"and UserId !startswith '{TrialRequests.TrialIdPrefix}'", people);
+        Assert.Contains("| order by LastRead asc nulls first", people);
         Assert.Empty(KustoReservedWords.ReservedNamesBound(people));
     }
 

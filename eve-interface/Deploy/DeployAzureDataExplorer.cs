@@ -262,32 +262,63 @@ public sealed class DeployAzureDataExplorer : IDeployStep
     private static async Task StartIfStoppedAsync(DeployContext context, TokenCredential credential, IDeployStepLog log, CancellationToken cancellationToken)
     {
         using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
-        var started = DateTimeOffset.UtcNow;
+        await WaitUntilRunningAsync(ClusterName(context), () => ReadStateAsync(http, context, cancellationToken), () => StartAsync(http, context, cancellationToken),
+            log, wait => Task.Delay(wait, cancellationToken));
+    }
+
+    // Asked when a row or a health question failed: true when the cluster was stopped and runs again now, so what failed is worth asking once more.
+    // A state that answers is left alone, so a failure that is not the stop costs one read.
+    internal static async Task<bool> ResumeIfStoppedAsync(DeployContext context, TokenCredential credential, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+        if (await ReadStateAsync(http, context, cancellationToken) is not { } state || HostAnswers(state))
+            return false;
+
+        log.Step($"{ClusterName(context)} is {state}, the nightly stop; waiting for it to run before going on");
+        return await WaitUntilRunningAsync(ClusterName(context), () => ReadStateAsync(http, context, cancellationToken), () => StartAsync(http, context, cancellationToken),
+            log, wait => Task.Delay(wait, cancellationToken));
+    }
+
+    // Null when there is no cluster yet.
+    private static async Task<string?> ReadStateAsync(HttpClient http, DeployContext context, CancellationToken cancellationToken)
+    {
+        using var get = await http.GetAsync(ClusterUri(context), cancellationToken);
+        return get.StatusCode == HttpStatusCode.NotFound ? null : ReadCluster(await get.Content.ReadAsStringAsync(cancellationToken)).State;
+    }
+
+    private static async Task StartAsync(HttpClient http, DeployContext context, CancellationToken cancellationToken)
+    {
+        using var start = await http.PostAsync($"{ClusterPath(context)}/start?api-version={ClusterApiVersion}", null, cancellationToken);
+        if (!start.IsSuccessStatusCode)
+            throw new InvalidOperationException($"{ClusterName(context)} could not be started: {(int)start.StatusCode} {DeployArm.Trim(await start.Content.ReadAsStringAsync(cancellationToken))}");
+    }
+
+    // Starts the cluster once, when it reads Stopped, and returns true once it runs; false when there is none.
+    internal static async Task<bool> WaitUntilRunningAsync(string cluster, Func<Task<string?>> readState, Func<Task> start, IDeployStepLog log, Func<TimeSpan, Task> wait)
+    {
+        var waited = TimeSpan.Zero;
         bool asked = false;
 
         while (true)
         {
-            using var get = await http.GetAsync(ClusterUri(context), cancellationToken);
-            if (get.StatusCode == HttpStatusCode.NotFound)
-                return;
-            var (state, _) = ReadCluster(await get.Content.ReadAsStringAsync(cancellationToken));
+            if (await readState() is not { } state)
+                return false;
             if (string.Equals(state, "Running", StringComparison.OrdinalIgnoreCase))
-                return;
+                return true;
 
             if (!asked && string.Equals(state, "Stopped", StringComparison.OrdinalIgnoreCase))
             {
-                log.Step($"{ClusterName(context)} is stopped; starting it");
-                using var start = await http.PostAsync($"{ClusterPath(context)}/start?api-version={ClusterApiVersion}", null, cancellationToken);
-                if (!start.IsSuccessStatusCode)
-                    throw new InvalidOperationException($"{ClusterName(context)} could not be started: {(int)start.StatusCode} {DeployArm.Trim(await start.Content.ReadAsStringAsync(cancellationToken))}");
+                log.Step($"{cluster} is stopped; starting it");
+                await start();
                 asked = true;
             }
 
-            if (DateTimeOffset.UtcNow - started > ProvisionTimeout)
-                throw new TimeoutException($"{ClusterName(context)} was still {state} after {ProvisionTimeout.TotalMinutes:0} minutes.");
+            if (waited >= ProvisionTimeout)
+                throw new TimeoutException($"{cluster} was still {state} after {ProvisionTimeout.TotalMinutes:0} minutes.");
 
-            log.Detail($"{ClusterName(context)} is {state}; waiting for Running");
-            await Task.Delay(PollInterval, cancellationToken);
+            log.Detail($"{cluster} is {state}; waiting for Running");
+            await wait(PollInterval);
+            waited += PollInterval;
         }
     }
 
