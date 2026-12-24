@@ -24,15 +24,6 @@ public static class Program
 
         builder.ConfigureFunctionsWebApplication();
 
-        // The shared writer for the lines the host writes itself, built on first use and handed to the HTTP edge, so every function's failure reaches
-        // Logs once any function has asked for it. decision-narration-is-written-under-the-run-that-caused-it
-        builder.Services.AddSingleton(provider =>
-        {
-            var log = CreateAppLog(provider.GetRequiredService<FunctionSettings>(), provider.GetRequiredService<TokenCredential>());
-            AnswerInvoke.FailureLog = log;
-            return log;
-        });
-
         AddModelFunctions(builder.Services);
 
         builder.Build().Run();
@@ -53,8 +44,14 @@ public static class Program
         _ = OpenConnections.RunAsync(http, credential,
             [(settings.KustoQueryUri, DataExplorerScopes.Kusto), (settings.FoundryEmbeddingsUri, EmbedText.Scope)]);
 
+        // The shared writer for the lines the host writes itself, made as the worker starts and handed to the HTTP edge: made on first use, a new worker
+        // wrote no function's failure until one that asks for it had run. incident-a-new-worker-wrote-no-failures-to-logs
+        var log = CreateAppLog(settings, credential);
+        AnswerInvoke.FailureLog = log;
+
         services.AddSingleton(settings);
         services.AddSingleton(credential);
+        services.AddSingleton(log);
         // Prepare is asked for only once a call meets a stopped cluster, since Prepare is itself built over this client.
         services.AddSingleton(provider => new NonRetryingKustoClient(http, credential, settings.KustoQueryUri, settings.KustoDatabase)
         {

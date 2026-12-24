@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.650 · My logs start with me, so a failure on a fresh worker is no longer lost
+
+Queue item q-9213162330, following #669 (build 1.2026.1224.507), which was to keep a line for each function that answers. Read back after its deploy: get_nightly answered twice at about 12:48Z and Logs held no line of it. The function app's log writer was made the first time a function asked for it, and only then handed to the HTTP edge that writes each function's answer or failure; get_nightly, get_queue_items and most tools never ask. So a new worker, after every deploy and every scale-out, wrote none of their failures until some other function had run on it, and "no errors in Logs since the deploy" could be said of a worker that was not writing. Program now makes the writer as the worker starts; making it opens nothing, the Event Hub being connected at the first line. That the missing lines come from this is read from the code and the two calls, and is proven or not by the same check after this deploy. Diagram: no box draws the log writer. Tests: unchanged; Program is not among the source the tests compile, so the live check is the test.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines less; tests unchanged.
+
 ### 2026-12-24 · Build 1.2026.1224.507 · One dropped connection no longer loses what I did overnight, and my logs keep what worked
 
 Queue items q-9080becd60, q-9213162330 and q-50e1fba114, all three found by the Error Manager when get_nightly failed at 10:31Z on December 24. get_nightly asks Azure about twelve short questions and gave up the whole answer when one lost its connection. Each only reads, so a lost one is now asked once more, and one lost twice is that pipeline's own error beside the other three. A failed function's Logs row now says the whole chain of causes, not only the outermost, so the next lost connection says why; what the caller is told is unchanged.
