@@ -19,6 +19,8 @@ if [ "$2" = -X ]; then echo "$*" >> "$ANSWERS/changed"; exit 0; fi
 case "$2" in
   */deploy-eve.yml/runs\?branch=20*|*/deploy-eve.yml/runs\?branch=*-branch*) file=tries ;;
   # A later answer, deploy.next, takes the first one's place once that is given, as GitHub's list fills in.
+  # Main's own runs of one commit, the later answer taking the first one's place once that is given.
+  */runs\?branch=main\&head_sha=*) file=main.$(basename "$(dirname "$2")" .yml); if [ -e "$ANSWERS/$file.next" ]; then jq -r "$4" "$ANSWERS/$file.json"; mv "$ANSWERS/$file.next" "$ANSWERS/$file.json"; exit; fi ;;
   */deploy-eve.yml/*) file=deploy; if [ -e "$ANSWERS/deploy.next" ]; then jq -r "$4" "$ANSWERS/deploy.json"; mv "$ANSWERS/deploy.next" "$ANSWERS/deploy.json"; exit; fi ;;
   */check-runs*) file=checks.$(basename "$(dirname "$2")") ;;
   */status) file=status.$(basename "$(dirname "$2")") ;;
@@ -53,6 +55,8 @@ pull() {
   jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"
 }
 deploy() { jq -n --arg status "$1" --arg conclusion "$2" --arg sha "$3" '{workflow_runs: [{status: $status, conclusion: $conclusion, head_sha: $sha}]}' > "$work/answers/deploy.json"; }
+# mains <workflow> <status> <conclusion> <attempt> [next, when it is the later answer]: main's own run of the commit just put live.
+mains() { jq -n --arg status "$2" --arg conclusion "$3" --argjson attempt "$4" '{workflow_runs: [{id: 99, status: $status, conclusion: $conclusion, run_attempt: $attempt}]}' > "$work/answers/main.$1.${5:-json}"; }
 failed_check() { echo "{\"check_runs\":[{\"name\":\"$2\",\"conclusion\":\"failure\"}]}" > "$work/answers/checks.$(tip "$1").json"; }
 
 # main live at build 3, and two finished branches cut before it, so each conflicts with main on its build number alone.
@@ -72,6 +76,7 @@ answers() {
   commit main 3 main.txt three
   pull 7 first-branch; pull 12 second-branch
   deploy completed success "$(tip main)"
+  mains deploy-eve completed success 1; mains build-and-test completed success 1
 }
 failures=0
 expect() { if [ "$2" = "$3" ]; then echo "passed: $1"; else echo "FAILED: $1: \"$2\", not \"$3\""; failures=$((failures + 1)); fi; }
@@ -102,7 +107,7 @@ answers; deploy completed failure "$(tip main)"; check "nobody moves up after a 
 check "one named by number moves up all the same, to fix main" "#12 second-branch: leveled" second-branch 12
 
 # A merge GitHub started nothing for: main's newest commit is 90 minutes old unless it says otherwise.
-started() { grep -oE '[a-z-]*.yml/dispatches -f ref=main' "$work/answers/changed" 2>/dev/null | cut -d/ -f1 | paste -sd' '; }
+started() { grep -oE '(build-and-test|deploy-eve).yml/dispatches -f ref=main' "$work/answers/changed" 2>/dev/null | cut -d/ -f1 | paste -sd' '; }
 marked_started() { jq -n --arg at "$(date -u -d "$1 minutes ago" +%FT%TZ)" '{statuses: [{context: "started-by-the-line", state: "success", created_at: $at}]}' > "$work/answers/status.$(tip main).json"; }
 answers; deploy completed success "$start"; check "a change on main that nothing deploys is deployed by the line" "so the line started it" ""
 expect "its build and its deploy are both started, once" "$(started)" "build-and-test.yml deploy-eve.yml"
@@ -145,8 +150,16 @@ check "nobody moves while a joined branch is on its way" "on its way, so the res
 tried=$(tip "$(joined)"); marked "$tried" build-and-test; check "one built and not yet tried is not moved to main" "on its way" ""
 marked "$tried" build-and-test tried-on-test; check "one that passed both goes live" "#12: live with" main
 expect "main is the very commit that was tried" "$(tip main)" "$tried"
-expect "main's build and deploy are started and each pull request is closed" "$(grep -oE '[a-z-]*.yml/dispatches -f ref=main|pulls/[0-9]+ -f state=closed' "$work/answers/changed" | paste -sd,)" \
+expect "the line is looked at again once main's build and deploy have ended" "$(grep -c 'level-branches.yml/dispatches -f ref=main' "$work/answers/changed")" 1
+expect "and so is the list of open changes" "$(grep -c 'pull-requests-to-logs.yml/dispatches' "$work/answers/changed")" 1
+expect "main's build and deploy are started and each pull request is closed" "$(grep -oE '(build-and-test|deploy-eve).yml/dispatches -f ref=main|pulls/[0-9]+ -f state=closed' "$work/answers/changed" | paste -sd,)" \
   "build-and-test.yml/dispatches -f ref=main,deploy-eve.yml/dispatches -f ref=main,pulls/7 -f state=closed,pulls/12 -f state=closed"
+
+goes_live() { both; check "two are joined, to go live" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test; }
+reruns() { grep -c 'runs/99/rerun-failed-jobs' "$work/answers/changed" || true; }
+goes_live; mains deploy-eve in_progress "" 1; mains deploy-eve completed success 1 next; check "main's deploy is watched until it ends" "#12: live with" main; expect "one that passed is not run again" "$(reruns)" 0
+goes_live; mains deploy-eve completed failure 1; mains deploy-eve completed success 2 next; check "a deploy of main that fails is run again" "main's deploy-eve failed on its first attempt" main; expect "once" "$(reruns)" 1
+goes_live; mains build-and-test completed failure 2; check "one that fails again is left, for the line to stop on" "#12: live with" main; expect "and not run a third time" "$(reruns)" 0
 
 both; check "two are joined, for main to refuse" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test
 printf '#!/bin/sh\ncat | grep -q refs/heads/main && exit 1; exit 0\n' > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"
@@ -182,6 +195,9 @@ both; commit second-branch 2 eve-interface/Deploy/EveOAuth.cs two; pull 12 secon
 both; commit second-branch 2 eve-interface/Deploy/eve-graph-schema.kql ".create-merge table Turns (Person: string)"; pull 12 second-branch; finished second-branch; check "a table's columns go alone" "not joined, a table's columns" ""
 both; commit first-branch 1 tools/hearth/setup.ps1 one; pull 7 first-branch; finished first-branch; check "Hearth at the front goes alone" "#7 first-branch: goes alone, Hearth" ""; expect "it is tried by itself" "$(holds)" "#7"
 both; jq '.body = "What it does.\nTry alone: it changes how a try is counted."' "$work/answers/pull.7.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.7.json"; check "one whose worker asks is tried alone" "goes alone, its worker asked" ""
+both; commit first-branch 1 eve-service/Tray.cs one; pull 7 first-branch; commit second-branch 2 eve-service/Tray.cs two; pull 12 second-branch; in_seed checkout --quiet first-branch; in_seed rm --quiet first.txt; GIT_COMMITTER_DATE="$(date -d '90 minutes ago' -R)" in_seed commit --quiet --amend -m service; in_seed push --quiet --force origin first-branch; pull 7 first-branch
+check "the program on the owner's machines alone goes alone" "#7 first-branch: goes alone, only the program on the owner's machines" ""
+both; commit first-branch 1 eve-service/Tray.cs one; pull 7 first-branch; check "with other files it is joined" "2 changes joined" ""
 both; jq '.body = "⚠️ Big change. It could break."' "$work/answers/pull.12.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.12.json"; check "a big change goes alone" "not joined, a big change" ""
 # Two that change one file and still merge: joined only when named together.
 both; for branch in first-branch second-branch; do commit $branch 1 $branch.txt x; done
