@@ -74,8 +74,16 @@ public sealed class OperationalTools
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no graph is read." };
+        var kinds = ReadKindsAsync(userId, cancellationToken);
         var (nodes, trails) = await ReadGraphAsync(userId, cancellationToken).ConfigureAwait(false);
-        return GraphDrawing.Answer(nodes.ToGraphSnapshot(trails), GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
+        return GraphDrawing.Answer(nodes.ToGraphSnapshot(trails) with { Kinds = await kinds.ConfigureAwait(false) }, GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
+    }
+
+    // The graph is worth drawing without its icons, so kinds that could not be read leave it as it was.
+    private async Task<IReadOnlyDictionary<string, string>?> ReadKindsAsync(string userId, CancellationToken cancellationToken)
+    {
+        try { return GraphKinds.Read(await _query(GraphKinds.Query(userId), cancellationToken).ConfigureAwait(false)); }
+        catch (Exception exception) when (exception is InvalidOperationException or TimeoutException) { return null; }
     }
 
     // A node or an edge pressed on the drawn graph: what the desktop's side bar said of it, the turns behind it and where each came from.

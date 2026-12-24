@@ -14,6 +14,9 @@
     var snapshot = { nodes: [], links: [] };
     var authorLegend = [];
 
+    // Each kind of node the snapshot holds, by name: its words, and its icon as one material every node of that kind shares.
+    var kinds = Object.create(null);
+
     // The authors unchecked in the side bar's legend; the host sends them with every filter.
     var hiddenAuthors = Object.create(null);
     var authorStrength = Object.create(null);
@@ -60,7 +63,7 @@
             .linkThreeObject(makeLinkLabel)
             .linkPositionUpdate(positionLinkLabel)
             .nodeThreeObjectExtend(true)
-            .nodeThreeObject(makeLabel)
+            .nodeThreeObject(makeNodeFace)
             .onNodeClick(function (node) {
                 selectedNodeId = node.id;
                 post({ kind: "nodeSelected", id: node.id });
@@ -176,8 +179,67 @@
             maxDistance: LABEL_MAX_DISTANCE
         });
 
-        sprite.position.set(0, 7, 0);
+        // Above the dot however large it is, so the name never covers the icon.
+        sprite.position.set(0, dotRadius(node) + 3, 0);
         return sprite;
+    }
+
+    // NODE ICONS What a node is, drawn on its dot and held to the side facing the camera, so it reads from any angle.
+    var ICON_MIN_PX = 14;           // apparent width below which an icon is a smudge and only the dot is drawn
+    var ICON_MAX_DISTANCE = LABEL_MAX_DISTANCE;
+    var ICON_SHARE = 0.86;          // of the dot's width, so its speaker's colour still shows as a ring
+
+    function readKinds(list) {
+        var read = Object.create(null);
+        (list || []).forEach(function (kind) {
+            var texture = new THREE.Texture();
+            texture.minFilter = THREE.LinearMipmapLinearFilter;
+            // The graph's own three.js writes sRGB, so the picture says it is sRGB too or it is washed out.
+            if ("colorSpace" in texture) texture.colorSpace = THREE.SRGBColorSpace; else texture.encoding = THREE.sRGBEncoding;
+            var image = new Image();
+            // Hidden until its picture is in, or every dot opens as a black square.
+            var material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, visible: false });
+            image.onload = function () { texture.image = image; texture.needsUpdate = true; material.visible = true; };
+            image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(kind.svg);
+            read[kind.name] = { words: kind.words, material: material };
+        });
+        return read;
+    }
+
+    function dotRadius(node) {
+        return Math.cbrt(Math.max(sizeForNode(node), 1)) * 4;
+    }
+
+    function makeNodeFace(node) {
+        var label = makeLabel(node);
+        var kind = kinds[node.kind];
+        if (!kind) return label;
+
+        var icon = new THREE.Sprite(kind.material);
+        icon.renderOrder = 5;
+        icon.userData.isEveIcon = true;
+        icon.userData.radius = dotRadius(node);
+        icon.scale.setScalar(icon.userData.radius * 2 * ICON_SHARE);
+
+        var face = new THREE.Group();
+        face.add(icon);
+        face.add(label);
+        return face;
+    }
+
+    // Set on the dot's near side each frame, since a sprite at its centre is inside it.
+    function placeIcon(icon, camera, dot, perWorldUnitAtOne) {
+        icon.parent.getWorldPosition(dot);
+        var x = camera.position.x - dot.x, y = camera.position.y - dot.y, z = camera.position.z - dot.z;
+        var distance = Math.sqrt(x * x + y * y + z * z);
+        var radius = icon.userData.radius;
+        // A sprite faces the camera's plane and not the camera, so a dot to the side needs it further out or the dot cuts through it.
+        var axes = camera.matrixWorld.elements;
+        var straightness = (x * axes[8] + y * axes[9] + z * axes[10]) / distance;
+        icon.visible = distance > radius && distance < ICON_MAX_DISTANCE && straightness > 0.3
+            && radius * 2 * ICON_SHARE * perWorldUnitAtOne / distance >= ICON_MIN_PX;
+        var out = radius * 1.03 / straightness / distance;
+        if (icon.visible) icon.position.set(x * out, y * out, z * out);
     }
 
     // An edge with no type draws no label rather than an empty box or the word "related".
@@ -244,6 +306,11 @@
         var candidates = [];
 
         graph.scene().traverse(function (object) {
+            if (object.userData && object.userData.isEveIcon) {
+                placeIcon(object, camera, worldPosition, viewportHeight / (2 * tanHalfFov));
+                return;
+            }
+
             if (!object.userData || !object.userData.isEveLabel) return;
 
             // A FILTERED-OUT EDGE DRAWS NOTHING, INCLUDING ITS LABEL.
@@ -471,7 +538,7 @@
                 across: dot(v, right),
                 upward: dot(v, up),
                 toward: dot(v, direction),
-                margin: Math.cbrt(Math.max(sizeForNode(node), 1)) * 4 + 4
+                margin: dotRadius(node) + 4
             };
         });
 
@@ -585,7 +652,8 @@
         hoverCard.appendChild(line("name", node.label || node.id));
 
         var occurrences = typeof node.occurrenceCount === "number" ? node.occurrenceCount : 0;
-        hoverCard.appendChild(line("meta", (node.type || "unknown") + " - seen " + occurrences + (occurrences === 1 ? " time" : " times")));
+        var kind = kinds[node.kind];
+        hoverCard.appendChild(line("meta", (kind ? kind.words : node.type || "unknown") + " - seen " + occurrences + (occurrences === 1 ? " time" : " times")));
 
         var attributes = node.attributes || {};
         var keys = Object.keys(attributes).sort();
@@ -666,6 +734,7 @@
                 trailMode = message.trailMode === true;
                 if (trailMode) snapshot = completeEndpoints(snapshot);
                 authorLegend = message.authorLegend || [];
+                kinds = readKinds(message.kinds);
                 matchHighlight = message.matchHighlight || null;
                 selectedNodeTypes = null;
                 selectedEdgeTypes = null;

@@ -503,6 +503,9 @@ window.addEventListener("message", event => {
   .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
   .graph-frequent { display: flex; flex-direction: column; flex: 1; min-height: 160px; }
   .graph-frequent .panel-title { color: rgba(255, 255, 255, .6); }
+  .graph-kinds { display: flex; flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); font-size: var(--font-label); }
+  .graph-kinds span { display: inline-flex; align-items: center; gap: var(--gap-small); }
+  .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
   .graph-selection .row-label { font-size: var(--font-label); color: rgba(255, 255, 255, .6); }
@@ -987,6 +990,7 @@ __BORROWED__
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
+            <div class="graph-kinds" id="graphKinds"></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
             <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="chart" id="graphFrequent"></div></div>
@@ -3496,9 +3500,16 @@ async function loadGraph() {
     if (answer.overlay) { graphOverlay(answer.overlay.title, answer.overlay.detail); return; }
     graphOverlay("Drawing", "Drawing the nodes and edges.");
     sendGraph(answer);
+    drawGraphKinds(answer.snapshot);
     drawMostFrequent(answer.snapshot);
   } catch (error) { graphOverlay("Could not read the graph", "get_graph_drawing failed: " + error.message); }
   finally { $("graphGo").disabled = false; }
+}
+
+// What each icon on the graph means, the kinds this graph holds and no others.
+function drawGraphKinds(snapshot) {
+  $("graphKinds").innerHTML = ((snapshot && snapshot.kinds) || []).map(kind =>
+    `<span title="${escapeText(kind.words)}"><img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(kind.svg)}">${escapeText(kind.name)}</span>`).join("");
 }
 
 // The nodes the most turns made, most first, as many as the panel's height holds; "user" is left out since it is in every turn. A bar pressed
