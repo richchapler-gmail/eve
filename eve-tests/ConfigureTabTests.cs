@@ -427,8 +427,26 @@ public sealed class InstructionsTabTests
     [InlineData("""{}""", "a1b2", "c3d4", "a1b2", "left out, what it was for before")]
     [InlineData("""{}""", "", "c3d4", "all", "a new one with none named is everyone's")]
     [InlineData("""{"for":"me"}""", "", "", "all", "me with nobody signed in is everyone's")]
-    public void AnInstructionIsForEveryoneOrTheSignedInPerson(string body, string before, string userId, string expected, string equivalenceClass)
+    [InlineData("""{"for":"workers"}""", "all", "a1b2", "Workers", "the workers together")]
+    [InlineData("""{"for":"cost manager"}""", "", "a1b2", "Cost Manager", "one of eve's own by name")]
+    [InlineData("""{"for":"DevOps Manager"}""", "", "a1b2", "DevOps Manager", "one spelled its own way keeps it")]
+    [InlineData("""{"for":"0A1B2C3D-0000-4000-8000-000000000001"}""", "", "a1b2", "0a1b2c3d-0000-4000-8000-000000000001", "another person, by id")]
+    [InlineData("""{"for":"the plumber"}""", "all", "a1b2", null, "a name that is nobody's is refused, not everyone's")]
+    public void AnInstructionIsForEveryoneOrTheSignedInPerson(string body, string before, string userId, string? expected, string equivalenceClass)
         => Assert.True(ConfigureAnswer.For(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), userId, before) == expected, equivalenceClass);
+
+    // One of eve's own reads its own instructions and, a worker, the workers'; everyone's say how an answer to a person reads, so they are left out.
+    [Theory]
+    [InlineData("Worker 2", "shared,second", "a worker, the shared ones and its own")]
+    [InlineData("Cost Manager", "cost", "a manager, its own alone")]
+    [InlineData("Workers", "shared", "the shared ones alone")]
+    public void OneOfEvesOwnReadsItsOwnInstructions(string name, string expected, string equivalenceClass)
+    {
+        Instruction[] saved = [Rule("roast", "all"), Rule("shared", "Workers"), Rule("second", "Worker 2"), Rule("first", "Worker 1"), Rule("cost", "Cost Manager")];
+        Assert.True(string.Join(",", InstructionTable.For(saved, name).Select(instruction => instruction.Id)) == expected, equivalenceClass);
+
+        static Instruction Rule(string id, string scope) => new(id, 1, Now, "a1b2", id, false, scope);
+    }
 
     // The instructions packed for a person are everyone's and their own, and an instruction saved before For existed is everyone's.
     [Fact]
