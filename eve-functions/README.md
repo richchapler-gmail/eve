@@ -38,7 +38,7 @@ Never publish by hand: the fingerprint would still name the old source, so the n
 - `MAAS_KUSTO_QUERY_URI` and `MAAS_KUSTO_DATABASE`: the Data Explorer cluster and database fnGenerate writes Costs to, Enrich recalls from, reading the recall settings from Heuristics and ranking past turns with RankTurns, and the shared purge functions empty
 - `MAAS_KEY_VAULT_URI` and `MAAS_ANTHROPIC_SECRET_NAME`: where fnGenerate reads the Anthropic key, as the app's managed identity. A warm worker re-reads it after 15 minutes, or at once when Anthropic refuses it, so a new secret version is picked up without a restart
 - `MAAS_CALLER_ROLE`: the app role a caller's token must carry, `Functions.Invoke`. Unset, every invoke is refused; never written while App Service authentication is off
-- `EVENT_HUB_NAMESPACE` and `EVENT_HUB_NAME`: the records Event Hub, where send_event puts each turn, embed_turn each Transcripts row and embed_entity_vectors each entity vector
+- `EVENT_HUB_NAMESPACE` and `EVENT_HUB_NAME`: the records Event Hub, where send_event puts each turn, and each saying of a spoken call as a turn of its own, embed_turn each Transcripts row and embed_entity_vectors each entity vector
 - `EmbedTurnRecords__fullyQualifiedNamespace`: the same namespace, which embed_turn's Event Hubs trigger connects to as the app's identity, holding Azure Event Hubs Data Receiver
 - `MAAS_FOUNDRY_EMBEDDINGS_URI`: the text-embedding-3-large route on evef that embed_text calls as the app's identity, for every vector Eve makes: Enrich's, embed_turn's and embed_entity_vectors'
 - `MAAS_TEST_RESOURCE_GROUP`: the resource group of the test copy, so get_cost gives its Azure bill apart from the live eve's; absent where there is no test copy.
