@@ -1846,10 +1846,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("[4528,186,1,0]", true, "Backup: 0 of 1 tables whole, QueueItems missing 1 of 4528 with 0 from before its export began", "one row is missing")]
     [InlineData("[0,0,0,0]", false, "Backup: 1 of 1 tables whole", "an empty table has nothing to miss")]
     [InlineData(null, true, "Backup: 0 of 1 tables whole, QueueItems not compared", "the copy could not be read")]
-    public void ABackupIsWholeOnlyWhenNoRowIsMissing(string? row, bool failed, string line, string equivalenceClass)
+    [InlineData("[4528,186,0,0]", false, "Backup: 1 of 1 tables whole, QueueItems given 186", "whole once its old rows were written, which is no failure", 186)]
+    public void ABackupIsWholeOnlyWhenNoRowIsMissing(string? row, bool failed, string line, string equivalenceClass, long filled = 0)
     {
         BackupComparison.Gap? gap = row is null ? null : BackupComparison.Read(
-            $$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Rows"},{"ColumnName":"Old"},{"ColumnName":"Missing"},{"ColumnName":"MissingOld"}],"Rows":[{{row}}]}]""");
+            $$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Rows"},{"ColumnName":"Old"},{"ColumnName":"Missing"},{"ColumnName":"MissingOld"}],"Rows":[{{row}}]}]""") with { Filled = filled };
 
         Assert.True((line, failed) == BackupComparison.Describe([("QueueItems", gap)]), equivalenceClass);
     }
@@ -1862,6 +1863,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             BackupComparison.RowHash("ItemId:string,SavedAt:datetime,Priority:real,WaitsOn:dynamic,Approved:bool"));
         Assert.Throws<InvalidOperationException>(() => BackupComparison.RowHash("SavedAt:datetime"));
     }
+
+    // What is written into the copy is the table's own columns in their order and nothing the search for them added, or Data Explorer refuses the export.
+    [Fact]
+    public void TheMissingRowsAreWrittenInTheTablesOwnColumns()
+        => Assert.EndsWith("| project ItemId, SavedAt, WaitsOn",
+            BackupComparison.MissingOldQuery("QueueItems", "external_table('ExportQueueItems')", "ItemId:string,SavedAt:datetime,WaitsOn:dynamic", "638", TimeSpan.FromHours(2)));
 
     // A failing export's error row says why: the cluster's newest kept failure, or that none is kept, or that the export is missing.
     [Theory]
@@ -2800,6 +2807,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains(pages, match => match.Groups[2].Value == "Queue" && match.Value.Contains("children:", StringComparison.Ordinal));
         Assert.All(pages.Where(match => match.Groups[1].Value.Length > 0), match => Assert.False(System.Text.RegularExpressions.Regex.IsMatch(match.Value, @"children: (\[|\(\))"), match.Groups[2].Value));
+    }
+
+    // Every Refresh is drawn by refreshButton, the last of its bar's left-hand buttons, and a failure is said by failedWords alone, its error on hover,
+    // so no page shows a tool's name and "failed" again.
+    [Fact]
+    public void EveryRefreshIsOneButtonAndEveryFailureIsSaidInPlainWords()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
+        var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(16, slots.Distinct().Count());
+        Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
+        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
+        Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
+        Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
     }
 
     // Every slider is drawn by sliderPrimitive and every search box by searchField, so none is styled by hand on one page: one range and one search
