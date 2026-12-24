@@ -1247,6 +1247,21 @@ public sealed class GenerateFunctionTests
         Assert.Equal(403, answer.StatusCode);
     }
 
+    // A function kept to a person takes only a token that is a person's own, whatever headers or body come with it, and is told the token's id.
+    [Theory]
+    [InlineData(true, 200, "a person signed in as themselves")]
+    [InlineData(false, 403, "the gateway's identity, which every chat and worker comes as")]
+    public async Task A_person_only_function_answers_nobody_through_the_gateway(bool person, int expected, string equivalenceClass)
+    {
+        string? asked = null;
+        var claims = person ? Principal(("roles", Invoke), ("oid", RichOid), ("scp", "user_impersonation")) : Principal(("roles", Invoke), ("azp", "gateway"));
+
+        var answer = await AnswerInvoke.RunPersonAsync(claims, Invoke, """{"userId":"someone-else","everyone":true}""",
+            (body, _) => { asked = body[NameAskingUser.UserIdField]?.ToString() + body[NameAskingUser.EveryoneField]; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
+
+        Assert.True(answer.StatusCode == expected && asked == (person ? RichOid : null), equivalenceClass);
+    }
+
     // A request with no parameters reaches the function as an empty object.
     [Theory]
     [InlineData(null)] // a fingerprint check with no body

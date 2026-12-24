@@ -1007,6 +1007,34 @@ public sealed class ServiceTests
         Assert.Equal("Checking", PanelContent.CheckHover(true, ServiceState.NothingNewer, null));
     }
 
+    // The panel reads the questions from the one line that holds them, among whatever else eve-deploy says, and a run that gave none is no answer.
+    [Fact]
+    public void ThePanelReadsTheQuestionsEveDeployPrints()
+    {
+        var questions = maas.DeployFromGitHub.GetApprovals.Questions(200, """{"output":{"questions":[{"itemId":"q-1","savedAt":"2026-12-24T15:00:00Z","question":"May I?","words":"If you say yes: it starts.\nCost: nothing."}]}}""");
+
+        var read = maas.Data.ApprovalList.Read("::warning::settings read\r\n" + maas.Data.ApprovalList.Line(questions) + "\r\n");
+
+        Assert.Equal([new maas.Data.Approval("q-1", "2026-12-24T15:00:00Z", "May I?", "If you say yes: it starts.\nCost: nothing.")], read);
+        Assert.Empty(maas.Data.ApprovalList.Read(maas.Data.ApprovalList.Line([]))!); // nothing waits
+        Assert.Null(maas.Data.ApprovalList.Read("::warning::settings read")); // no list at all
+    }
+
+    // What eve refuses or cannot answer is said in her words, never read as nothing waiting.
+    [Theory]
+    [InlineData(403, """{"errors":[{"message":"Only a person"}]}""", "Only a person")] // refused
+    [InlineData(502, "<html>", "it answered 502")] // no envelope
+    public void QuestionsEveCouldNotGiveAreAFailure(int status, string body, string reason)
+        => Assert.Contains(reason, Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.GetApprovals.Questions(status, body)).Message, StringComparison.Ordinal);
+
+    // The panel opens on what needs him first.
+    [Theory]
+    [InlineData(1, 2, PanelTab.Errors)] // something is broken
+    [InlineData(0, 2, PanelTab.Approvals)] // only questions wait
+    [InlineData(0, 0, PanelTab.WhatsNew)] // nothing waits
+    public void ThePanelOpensOnWhatNeedsHim(int errors, int approvals, PanelTab expected)
+        => Assert.Equal(expected, PanelContent.Opening(errors, approvals));
+
     // Hearth writes nothing to Logs, so a failed job reaches eve in the status answer.
     [Fact]
     public void HearthsStatusNamesEveryJobThatFailed()

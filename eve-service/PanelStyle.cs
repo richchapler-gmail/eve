@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace maas.Service;
 
-// The panel's colours, OneDrive's dark greys, and its type in the web interface's sizes, in pixels.
+// The panel's colours, OneDrive's dark greys, and its type in FontScale's sizes, the web interface's and the desktop's.
 public static class PanelStyle
 {
     public static readonly Color Background = Color.FromArgb(32, 32, 32);
@@ -16,11 +16,14 @@ public static class PanelStyle
     public static readonly Color Current = Color.FromArgb(108, 203, 95);
     public static readonly Color Failing = Color.FromArgb(255, 153, 164);
 
-    public static readonly Font Name = new("Segoe Script", 24, GraphicsUnit.Pixel);
-    public static readonly Font Tab = new("Segoe UI Semibold", 13, GraphicsUnit.Pixel);
-    public static readonly Font Body = new("Segoe UI", 13, GraphicsUnit.Pixel);
-    public static readonly Font Caption = new("Segoe UI", 11, GraphicsUnit.Pixel);
-    public static readonly Font Icons = new("Segoe MDL2 Assets", 16, GraphicsUnit.Pixel);
+    public static readonly Font Name = new("Segoe Script", Pixels("extra-large"), GraphicsUnit.Pixel);
+    public static readonly Font Tab = new("Segoe UI Semibold", Pixels("small"), GraphicsUnit.Pixel);
+    public static readonly Font Body = new("Segoe UI", Pixels("small"), GraphicsUnit.Pixel);
+    public static readonly Font Caption = new("Segoe UI", Pixels("extra-small"), GraphicsUnit.Pixel);
+    public static readonly Font FinePrint = new("Segoe UI", Pixels("extra-extra-small"), GraphicsUnit.Pixel);
+    public static readonly Font Icons = new("Segoe MDL2 Assets", Pixels("large"), GraphicsUnit.Pixel);
+
+    private static float Pixels(string size) => (float)FontScale.Pixels(size, step: 0);
 
     // The turning arrows the desktop's Check for Updates shows.
     public const string RefreshIcon = "\uE895";

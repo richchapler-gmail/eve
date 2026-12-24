@@ -17,9 +17,11 @@
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
   </ItemGroup>
 
-  <!-- Eve Remote's names and fields, one copy shared with the function app that hands out the work. -->
+  <!-- What the service shares with the rest of eve, one copy each: Eve Remote's names and fields, the questions eve-deploy prints, and the font sizes. -->
   <ItemGroup>
     <Compile Include="..\eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
+    <Compile Include="..\eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
+    <Compile Include="..\eve-interface\FontScale.cs" Link="FontScale.cs" />
   </ItemGroup>
 
   <ItemGroup>
