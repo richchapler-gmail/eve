@@ -29,6 +29,8 @@ public sealed class TranscribeEntryPoints
     private readonly HttpClient _http;
     private readonly FunctionSettings _settings;
     private readonly Func<byte[], CancellationToken, Task> _send;
+    // The model an instruction is asked on now, which keys a benchmark's kept summaries, so one model's are never read as another's.
+    private readonly Func<string, CancellationToken, Task<string>> _modelFor;
     private readonly bool _embedEntitiesAfterSend;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task>? _sendMany;
 
@@ -51,8 +53,10 @@ public sealed class TranscribeEntryPoints
         bool embedEntitiesAfterSend = false,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendMany = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
-        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null)
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
+        Func<string, CancellationToken, Task<string>>? modelFor = null)
     {
+        _modelFor = modelFor ?? ((instruction, _) => Task.FromResult(_settings!.SummaryModelFor(instruction)));
         _summarize = summarize;
         _restate = restate;
         _kusto = kusto ?? throw new ArgumentNullException(nameof(kusto));
@@ -464,7 +468,7 @@ public sealed class TranscribeEntryPoints
     {
         if (!SummaryCache.Keeps(ChannelOf(row)))
             return await ask(turnId, prompt, cancellationToken).ConfigureAwait(false);
-        string key = SummaryCache.Key(_settings.SummaryModelFor(instruction), instruction, prompt);
+        string key = SummaryCache.Key(await _modelFor(instruction, cancellationToken).ConfigureAwait(false), instruction, prompt);
         try
         {
             if ((await QueryRowsAsync(SummaryCache.LookupQuery(key), cancellationToken).ConfigureAwait(false)).FirstOrDefault() is { } kept
