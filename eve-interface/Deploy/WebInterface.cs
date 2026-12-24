@@ -225,6 +225,7 @@ window.addEventListener("message", event => {
             .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal)
             .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal)
             .Replace("__FONTSIZES__", FontScale.CssSizes(), StringComparison.Ordinal)
+            .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal)
             .Replace("__STORAGELAYOUT__", StorageLayout.Json(), StringComparison.Ordinal)
             .Replace("__QUEUEAGENT__", maas.Data.QueueTable.AgentPattern, StringComparison.Ordinal)
@@ -560,8 +561,17 @@ window.addEventListener("message", event => {
   .nightly-card.failing { outline: 3px solid #f97066; } .nightly-error { color: #fff; background: #b42318; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-body); }
   .developers-part { margin: var(--gap-small) 0 0; color: var(--panel-quiet); cursor: auto; } .developers-part summary { cursor: pointer; }
   .description-view { padding: var(--gap-small) var(--gap-small); font-size: var(--font-body); line-height: 1.45; cursor: text; min-height: 40px; border: var(--outline); border-radius: var(--corner-radius); }
-  /* The Managers page: a pressed card expands to what that manager wrote, on Surface beneath it. */
-  .manager-card { cursor: pointer; } .manager-card.expanded { margin-bottom: 0; border-radius: var(--corner-radius) var(--corner-radius) 0 0; }
+  /* The Managers page: a row a manager, its icon, its name and a speech bubble with one sentence; pressed, a row expands to what that manager wrote. */
+  .manager-row { display: flex; align-items: center; gap: var(--gap-large); padding: var(--gap-small) 0; cursor: pointer; }
+  .manager-icon { flex: none; width: 56px; height: 56px; } .manager-icon .subject-icon, .manager-icon img { display: block; width: 100%; height: 100%; }
+  .manager-icon.eve { background: var(--selected); border-radius: var(--corner-radius); padding: var(--gap-small); box-sizing: border-box; } .manager-icon.eve img { object-fit: contain; }
+  .manager-name { flex: none; width: 12em; font-size: var(--font-panel-heading); } .manager-name.eve { font-family: "Segoe Script", "Segoe UI", cursive; }
+  .manager-bubble { position: relative; flex: 0 1 auto; min-width: 0; background: var(--chosen); color: var(--surface-ink); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-large); font-size: var(--font-body); overflow-wrap: anywhere; }
+  .manager-bubble::before { content: ""; position: absolute; left: -9px; top: calc(50% - 8px); border: 8px solid transparent; border-right-color: var(--chosen); border-left: 0; }
+  .manager-bubble.silent { color: var(--surface-quiet); }
+  .manager-needs { display: inline-block; background: #b42318; color: #fff; border-radius: var(--corner-radius); padding: 0 var(--gap-small); margin-left: var(--gap-medium); font-size: var(--font-label); }
+  @media (max-width: 700px) { .manager-row { flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); } .manager-icon { width: 40px; height: 40px; } .manager-name { width: auto; flex: 1; } .manager-bubble { flex-basis: 100%; }
+    .manager-bubble::before { left: 14px; top: -8px; border: 8px solid transparent; border-bottom-color: var(--chosen); border-top: 0; } }
   .manager-report { margin: 0 0 var(--gap-medium); max-height: 60vh; overflow: auto; font-size: var(--font-body); overflow-wrap: anywhere; } .managers-heading { margin: var(--gap-medium) 0 var(--gap-small); color: var(--panel-ink); }
   /* Each document's summary, read before the wall of text below it. */
   .rules .summary { margin: 0 0 var(--gap-large); padding: var(--gap-medium); background: var(--tint); border-left: 3px solid var(--link); color: var(--panel-ink); }
@@ -1900,7 +1910,7 @@ function drawScheduledJobs(jobs, nightly, runs) {
 
 // eve's managers, each the recurring queue item the manager owns or, until it is hired, the item titled "eve: a <Name> Manager, who ..." or
 // "<Name> manager: what it is for", a small m there, since "<Name> Manager:" opens every ordinary item that manager made; and the daily scrum they meet in, all read from get_queue_items:
-// the scrum as it was written, then a card a manager with its latest line, expanding to its report and its earlier lines.
+// a row a manager with the one sentence it said there, expanding to what it does next, what it needs, its report and its earlier lines.
 const MANAGER_TITLES = [/^(?:eve: )?(?:[Aa]n?|[Tt]he) ((?:[A-Z][A-Za-z]* )+)[Mm]anager, (?:who )?(.+)$/, /^((?:[A-Z][A-Za-z]* )+)manager: (.+)$/];
 const MANAGER_NAME = /^(.+) Manager$/;
 const SCRUM_TITLE = /^daily scrum\b/i;
@@ -1928,27 +1938,54 @@ function earlierLines(history, latest) {
   return lines.length && lines[0].text === latest ? lines.slice(1) : lines;
 }
 
-function managerCard(manager) {
-  const expanded = manager.itemId === managerOpen;
-  return `<div class="card nightly-card manager-card${expanded ? " expanded" : ""}" data-manager="${escapeText(manager.itemId)}" title="Press to ${expanded ? "collapse" : "read its report"}"><div class="nightly-name">${escapeText(manager.name)}</div>`
-    + `<div>${escapeText(manager.purpose)}</div>${manager.latest ? `<div>${escapeText(manager.latest)}</div>` : ""}<div class="nightly-quiet">Updated ${escapeText(formatWhen(manager.savedAt))}</div></div>`
+const EVE_ROW = "eve";
+// The newest scrum on its item, each scrum opening "Daily scrum, <date>": a line "<Name> says: ..." is that one's sentence, "<Name> says, needs you: ..."
+// one that waits on the person, and "<Name>. Did: ... Next: ... Needs: ..." the rest of its answers. Notes managers leave each other stay on the item.
+function scrumOf(comment, today) {
+  const text = (comment || "").split(/^(?=Daily scrum, )/im).find(part => /^Daily scrum, /i.test(part)) || "", date = /^Daily scrum, ([A-Z][a-z]+ \d{1,2}, \d{4})/i.exec(text), said = {};
+  const of = name => said[name.toLowerCase()] = said[name.toLowerCase()] || {};
+  text.split("\n").forEach(line => {
+    const says = /^\W*(eve|[A-Z][A-Za-z ]* Manager) says(, needs you)?: (.+)$/i.exec(line), answers = /^\W*([A-Z][A-Za-z ]* Manager)\W+Did: .*?\bNext: (.*?)\s*\bNeeds: (.*)$/i.exec(line);
+    if (says) Object.assign(of(says[1]), { sentence: says[3].trim(), needsYou: !!says[2] });
+    if (answers) Object.assign(of(answers[1]), { next: answers[2], needs: answers[3] });
+  });
+  return { today: !!date && date[1] === today, said: said };
+}
+const centralDay = when => new Intl.DateTimeFormat("en-US", { timeZone: CENTRAL, month: "long", day: "numeric", year: "numeric" }).format(when);
+
+// What a bubble says: the sentence said at today's scrum, else the line the manager itself last wrote today, else that it has said nothing, so
+// yesterday's words never read as today's.
+function managerSays(manager, scrum, today) {
+  const said = scrum.today && scrum.said[manager.name.toLowerCase()];
+  if (said && said.sentence) return { text: said.sentence, needsYou: said.needsYou };
+  return manager.latest && centralDay(new Date(manager.savedAt)) === today ? { text: manager.latest } : { text: "Nothing said yet today", silent: true };
+}
+
+function managerRow(manager, scrum, today) {
+  const expanded = manager.itemId === managerOpen, says = managerSays(manager, scrum, today);
+  return `<div class="manager-row" data-manager="${escapeText(manager.itemId)}" title="Press to ${expanded ? "collapse" : "read its report"}">`
+    + (manager.name === EVE_ROW ? `<div class="manager-icon eve"><img src="${EVE_MARK}" alt=""></div>` : `<div class="manager-icon">${subjectIcon(manager.name.replace(MANAGER_NAME, "$1"))}</div>`)
+    + `<div class="manager-name${manager.name === EVE_ROW ? " eve" : ""}">${escapeText(manager.name)}</div><div class="manager-bubble${says.silent ? " silent" : ""}">${escapeText(says.text)}${says.needsYou ? `<span class="manager-needs">Needs You</span>` : ""}</div></div>`
     + (expanded ? `<div class="panel manager-report" id="managerReport"></div>` : "");
 }
 
 function drawManagers() {
-  const cards = (heading, managers) => managers.length ? `<div class="managers-heading">${heading}</div>` + managers.map(managerCard).join("") : "";
-  $("managersView").innerHTML = (managersScrum ? `<div class="panel manager-report"><div class="panel-title">Daily Scrum</div>${managersScrum.progress ? `<div>${escapeText(managersScrum.progress)}</div>` : ""}${markdownHtml(managersScrum.comment)}</div>` : "")
-    + cards("At Work", managersShown.filter(manager => manager.hired)) + cards("Not Hired Yet", managersShown.filter(manager => !manager.hired));
-  $("managersView").querySelectorAll("[data-manager]").forEach(card => card.onclick = () => {
-    managerOpen = managerOpen === card.dataset.manager ? "" : card.dataset.manager;
+  const today = centralDay(new Date()), scrum = scrumOf(managersScrum && managersScrum.comment, today), hired = managersShown.filter(manager => manager.hired), waiting = managersShown.filter(manager => !manager.hired);
+  const eve = managersScrum ? [{ itemId: managersScrum.itemId, name: EVE_ROW, latest: managersScrum.progress, savedAt: managersScrum.savedAt }] : [];
+  $("managersView").innerHTML = hired.concat(eve).map(manager => managerRow(manager, scrum, today)).join("")
+    + (waiting.length ? `<div class="managers-heading">Not Hired Yet</div>` + waiting.map(manager => `<div>${escapeText(manager.name)}: ${escapeText(manager.purpose)}</div>`).join("") : "");
+  $("managersView").querySelectorAll("[data-manager]").forEach(row => row.onclick = () => {
+    managerOpen = managerOpen === row.dataset.manager ? "" : row.dataset.manager;
     drawManagers();
   });
-  if (managerOpen && $("managerReport")) showManagerReport(managersShown.find(manager => manager.itemId === managerOpen));
+  const open = hired.concat(eve).find(manager => manager.itemId === managerOpen);
+  if (open) showManagerReport(open, scrum.said[open.name.toLowerCase()] || {});
 }
 
-async function showManagerReport(manager) {
+async function showManagerReport(manager, said) {
   const part = (label, html) => `<div class="rule-heading level-3">${label}</div>` + html;
-  const draw = earlier => { $("managerReport").innerHTML = part("Report", manager.report ? markdownHtml(manager.report) : `<div class="dim">Nothing written yet</div>`) + part("Before That", earlier); };
+  const draw = earlier => { $("managerReport").innerHTML = (said.next ? part("Next", `<div>${escapeText(sentence(said.next))}</div>`) : "") + (said.needs ? part("Needs", `<div>${escapeText(sentence(said.needs))}</div>`) : "")
+    + (manager.name === EVE_ROW ? "" : part("Report", manager.report ? markdownHtml(manager.report) : `<div class="dim">Nothing written yet</div>`)) + part("Before That", earlier); };
   draw(`<div class="dim">Reading earlier reports</div>`);
   let earlier;
   try {
