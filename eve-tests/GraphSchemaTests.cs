@@ -2837,22 +2837,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
-        Assert.Equal(16, slots.Distinct().Count());
+        Assert.Equal(17, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
         Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
         Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
     }
 
-    // Every slider is drawn by sliderPrimitive and every search box by searchField, so none is styled by hand on one page: one range and one search
-    // input are written in the whole page, inside those two.
+    // Every slider is drawn by sliderPrimitive, every checkbox by checkboxPrimitive and every search box by searchField, so none is styled by hand on
+    // one page: one of each input is written in the whole page, inside those three.
     [Fact]
-    public void EverySliderAndSearchBoxIsDrawnByItsPrimitive()
+    public void EverySliderCheckboxAndSearchBoxIsDrawnByItsPrimitive()
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<input type=""range"""));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"">"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "<input type=\"checkbox\""));
     }
 
     // The six font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same six and steps,
