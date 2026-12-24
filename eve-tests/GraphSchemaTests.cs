@@ -2018,10 +2018,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void TriageErrorsIsOfferedUnderItsFunctionsName()
         => Assert.Contains(ErrorTriage.FunctionName, DeployApiManagementMcpServer.QueueToolNames);
 
-    // add_user is offered on MCP under its function's name, so the Users page and a chat make the same call.
+    // list_users and add_user are offered on MCP under their functions' names, so the Users page and a chat make the same call.
     [Fact]
-    public void AddUserIsOfferedUnderItsFunctionsName()
-        => Assert.Contains(AddUser.FunctionName, DeployApiManagementMcpServer.ToolNames);
+    public void TheUserToolsAreOfferedUnderTheirFunctionsNames()
+        => Assert.Equal(new[] { ListUsers.FunctionName, AddUser.FunctionName }, DeployApiManagementMcpServer.ToolNames.Where(name => DeployApiManagementMcpServer.UserToolNames.Contains(name)));
 
     // The three benchmark tools are offered on MCP beside the rest, each under the name of the function behind it.
     [Fact]
@@ -2133,6 +2133,29 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(policy), 1, WebInterface.MaxPolicyBytes - 32 * 1024);
         const string text = "a \"b\" 'c' <d> && ]]> &amp;";
         Assert.Equal(text, System.Xml.Linq.XElement.Parse("<e>" + WebInterface.EscapeElementText(text) + "</e>").Value);
+    }
+
+    // Borrowed code runs beside the owner's sign-in, so a file from another site is refused unless it is the copy checked, and the one with no version
+    // to hold it to runs in a frame that cannot reach the sign-in; a tag or frame added without either is the hole again.
+    [Fact]
+    public void TheWebInterfaceRunsBorrowedCodeOnlyCheckedOrSealedOff()
+    {
+        string graph = WebInterface.GraphPageJson(), diagram = WebInterface.FramePageJson(WebInterface.DiagramPage);
+        string page = WebInterface.Page("o", "m", "h");
+        Assert.Contains(graph, page, StringComparison.Ordinal);
+        Assert.Contains(diagram, page, StringComparison.Ordinal);
+        string own = page.Replace(graph, string.Empty, StringComparison.Ordinal).Replace(diagram, string.Empty, StringComparison.Ordinal);
+
+        var borrowed = System.Text.RegularExpressions.Regex.Matches(own + WebInterface.GraphPage(), "<(?:script|link)[^>]*(?:src|href)=\"https:[^>]*>").Select(match => match.Value).ToList();
+        Assert.Equal(WebInterface.BorrowedFiles.Select(file => file.Url).Order(), borrowed.Select(tag => System.Text.RegularExpressions.Regex.Match(tag, "https:[^\"]*").Value).Order());
+        Assert.All(borrowed, tag => Assert.Matches("integrity=\"sha384-[A-Za-z0-9+/]{64}\" crossorigin=\"anonymous\"", tag));
+        Assert.DoesNotContain("viewer.diagrams.net/js", own, StringComparison.Ordinal);
+
+        var frames = System.Text.RegularExpressions.Regex.Matches(own, "<iframe[^>]*>").Select(match => match.Value).ToList();
+        Assert.Equal(2, frames.Count);
+        Assert.All(frames, frame => Assert.Contains(" sandbox=\"allow-scripts\">", frame, StringComparison.Ordinal));
+        // The hash published for no bytes at all, so what the health check compares is what a browser would.
+        Assert.Equal("sha384-OLBgp1GsljhM2TJ+sbHjaiH9txEUvgdDTAzHv2P24donTt6/529l+9Ua0vFImLlb", WebInterface.IntegrityOf([]));
     }
 
     // Every font is set by its role and each role is one of five named sizes, so the Magnification Slider resizes all of it; a size in pixels would
