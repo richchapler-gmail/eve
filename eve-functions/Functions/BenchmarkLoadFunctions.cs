@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -45,6 +46,7 @@ public sealed class BenchmarkLoadFunctions
 
     // Private, run by an MCP tool: one step from the benchmark-jobs hub, as long as it takes, which host.json bounds at two hours.
     [Function(LoadBenchmark.RunJobFunctionName)]
+    [Description("Private, run by an MCP tool: one step of a benchmark download, import or stage, as long as it takes.")]
     public Task RunJobAsync(
         [EventHubTrigger("%" + maas.Data.SendEvent.BenchmarkJobsHubSetting + "%", Connection = maas.Data.SendEvent.EmbedTurnConnection, IsBatched = false)] string message,
         FunctionContext context)

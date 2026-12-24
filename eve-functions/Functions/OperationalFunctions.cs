@@ -1,4 +1,5 @@
-﻿using System.Threading.Tasks;
+﻿using System.ComponentModel;
+using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
@@ -84,6 +85,7 @@ public sealed class OperationalFunctions
 
     // refine_chunks, Private, run by Data Factory's medallion pipeline every quarter hour as the factory's identity.
     [Function(ChunkRefining.FunctionName)]
+    [Description("Private, run by Data Factory every quarter hour: refines new chunks from Bronze to Silver and from Silver to Gold.")]
     public Task<IActionResult> RefineChunksAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ChunkRefining.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)

@@ -1,4 +1,5 @@
-﻿using System.Linq;
+﻿using System.ComponentModel;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Text.Json.Nodes;
 using Microsoft.AspNetCore.Http;
@@ -37,6 +38,7 @@ public sealed class TranscribeFunctions
     // Its name starts with a letter, not the two underscores of a private function, because Azure Functions refuses any other.
     // decision-send-event-only-sends-and-embed-turn-embeds-off-the-hub
     [Function(EmbedTurnFunctionName)]
+    [Description("Private, run by an MCP tool: embeds each turn send_event sent and records it in Transcripts.")]
     public async Task EmbedTurnAsync(
         [EventHubTrigger("%" + maas.Data.SendEvent.RecordsHubSetting + "%", Connection = maas.Data.SendEvent.EmbedTurnConnection, ConsumerGroup = maas.Data.SendEvent.EmbedTurnConsumerGroup, IsBatched = true)] string[] records,
         FunctionContext context)
@@ -51,6 +53,7 @@ public sealed class TranscribeFunctions
     // embed_entity_vectors, which a live turn runs after its send and a trial when a question's history has landed, on a route so the Test page and
     // a backfill call the same function. decision-every-embedding-is-made-in-the-function-app
     [Function(EmbedEntityVectors.FunctionName)]
+    [Description("Private: gives each noun and place a turn said its vector, once ever.")]
     public Task<IActionResult> EmbedEntityVectorsAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + EmbedEntityVectors.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -60,6 +63,7 @@ public sealed class TranscribeFunctions
 
     // redo_outdated_turns, Private, run by Data Factory's nightly redo: the newest turns summarized under an older rule, summarized again.
     [Function(maas.Data.RedoTurns.FunctionName)]
+    [Description("Private, run by Data Factory each night: summarizes again the newest turns summarized under an older rule.")]
     public Task<IActionResult> RedoOutdatedTurnsAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Data.RedoTurns.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -87,6 +91,7 @@ public sealed class TranscribeFunctions
     }
 
     [Function("TranscribeFingerprint")]
+    [Description("Private: the shape of the record a turn is saved as.")]
     public Task<IActionResult> FingerprintAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + "transcribe_fingerprint/invoke")] HttpRequest request,
         FunctionContext context)
@@ -95,6 +100,7 @@ public sealed class TranscribeFunctions
             context.CancellationToken);
 
     [Function("TranscribeDiagnose")]
+    [Description("Private: checks that a turn can be recorded.")]
     public Task<IActionResult> DiagnoseAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = RoutePrefix + "diagnose_transcribe/invoke")] HttpRequest request,
         FunctionContext context)

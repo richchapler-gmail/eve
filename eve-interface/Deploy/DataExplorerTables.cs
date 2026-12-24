@@ -122,7 +122,8 @@ public static class DataExplorerTables
                 ($"creating {RecordsTable}", $".create-merge table {RecordsTable} (Record: dynamic)"),
                 ($"keeping {RecordsTable} for one day", $".alter-merge table {RecordsTable} policy retention softdelete = 1d"),
                 ($"mapping each record whole into {RecordsTable}", $".create-or-alter table {RecordsTable} ingestion json mapping \"{RecordsMapping}\" '[{{\"column\":\"Record\",\"Properties\":{{\"Path\":\"$\"}}}}]'"),
-                ($"batching {RecordsTable} every ten seconds", $".alter table {RecordsTable} policy ingestionbatching '{{\"MaximumBatchingTimeSpan\":\"{BatchingTimeSpan}\",\"MaximumNumberOfItems\":500,\"MaximumRawDataSizeMB\":100}}'")
+                ($"batching {RecordsTable} every ten seconds", $".alter table {RecordsTable} policy ingestionbatching '{{\"MaximumBatchingTimeSpan\":\"{BatchingTimeSpan}\",\"MaximumNumberOfItems\":500,\"MaximumRawDataSizeMB\":100}}'"),
+                ($"describing {RecordsTable}", $".alter table {RecordsTable} docstring \"Every record the Event Hub delivers, kept a day, from which each table fed by it takes its own.\"")
             ], null),
 
             Table(EveTables.Transcripts, DataExplorerTableKind.Transcripts, TranscriptsColumns(),
@@ -131,6 +132,7 @@ public static class DataExplorerTables
                 .. TranscriptsVectorEncoding.Commands().Select(command => ($"storing {command.Split(' ')[2]} as {TranscriptsVectorEncoding.EncodingType}", command)),
                 PolicyFunction(TranscriptsFunction, "Transcript records from the Event Hub, typed by the Transcripts columns.", TranscriptsFunctionBody()),
                 UpdatePolicyCommand(EveTables.Transcripts, RecordsTable, TranscriptsFunction),
+                ($"describing {EveTables.Transcripts}", $".alter table {EveTables.Transcripts} docstring \"What was said, a row per turn, with its vectors.\""),
                 // The transcript search recall stopped asking for, retired on the owner's word; the drop finds nothing once it has run.
                 ($"dropping the retired {RetiredTranscriptQueryFunction}", $".drop function {RetiredTranscriptQueryFunction} ifexists")
             ], (RecordsTable, TranscriptsFunction))
