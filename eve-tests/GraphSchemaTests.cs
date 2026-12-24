@@ -2131,6 +2131,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string policy = WebInterface.PagePolicy(context);
 
         Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(policy), 1, WebInterface.MaxPolicyBytes - 32 * 1024);
+        Assert.Equal("a();\nb(); // kept, beside code\nlink = \"https://x\";", WebInterface.WithoutComments("a();\r\n  // a line of its own goes\r\nb(); // kept, beside code\r\nlink = \"https://x\";"));
         const string text = "a \"b\" 'c' <d> && ]]> &amp;";
         Assert.Equal(text, System.Xml.Linq.XElement.Parse("<e>" + WebInterface.EscapeElementText(text) + "</e>").Value);
     }
@@ -2222,7 +2223,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(8, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Equal(10, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
         Assert.DoesNotContain("dataset.index", page, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
     }
@@ -2285,8 +2286,32 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var foot = System.Text.RegularExpressions.Regex.Match(page, "<footer class=\"page-foot\">(.*?)</footer>");
 
         Assert.True(foot.Success);
-        Assert.Contains("Zoom", foot.Groups[1].Value, StringComparison.Ordinal);
-        Assert.Contains("id=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Contains("data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Contains("magnification: { label: \"Zoom\",", page, StringComparison.Ordinal);
+    }
+
+    // The side bar has two levels, a group and its page or a page and its children, so no page in a group may have children: three levels came back
+    // once already.
+    [Fact]
+    public void NoPageInAGroupHasChildrenInTheSideBar()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+        var pages = System.Text.RegularExpressions.Regex.Matches(page, @"\{ group: ""([^""]*)"", name: ""([^""]+)""(?:(?!\{ group: ).)*", System.Text.RegularExpressions.RegexOptions.Singleline)
+            .Where(match => match.Value.Contains("load:", StringComparison.Ordinal)).ToList();
+
+        Assert.Contains(pages, match => match.Groups[2].Value == "Queue" && match.Value.Contains("children:", StringComparison.Ordinal));
+        Assert.All(pages.Where(match => match.Groups[1].Value.Length > 0), match => Assert.False(match.Value.Contains("children: [", StringComparison.Ordinal), match.Groups[2].Value));
+    }
+
+    // Every slider is drawn by sliderPrimitive and every search box by searchField, so none is styled by hand on one page: one range and one search
+    // input are written in the whole page, inside those two.
+    [Fact]
+    public void EverySliderAndSearchBoxIsDrawnByItsPrimitive()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<input type=""range"""));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"">"));
     }
 
     // The five font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same five and steps,
@@ -2317,7 +2342,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("{ group: \"Memory\", name: \"Conversations\", id: \"memory\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Memory\", name: \"Documents\", id: \"documents\"", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-documents\"", page, StringComparison.Ordinal);
-        Assert.Contains("children: [[\"folders\", \"Folders\"], [\"rules\", \"Rules\"]]", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"documentsTabs\"><button class=\"current\" data-tab=\"directories\">Directories</button><button data-tab=\"rules\">Rules</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("const STORAGE_LAYOUT = " + StorageLayout.Json() + ";", page, StringComparison.Ordinal);
         Assert.Equal(8, StorageLayout.Folders.Select(folder => folder.Name).Distinct().Count());
         Assert.Equal("Inbox", StorageLayout.Folders[0].Name); // where every file lands before it is sorted
@@ -2368,10 +2393,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
-        Assert.Contains("children: [[\"transcripts\", \"Transcripts\"], [\"graph\", \"Graph\"], [\"cache\", \"Cache\"]] },", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"graph\">Graph</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-panel-heading);", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
-        Assert.Contains("callTool(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
+        Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
     }
 
     // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.
@@ -2394,7 +2419,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("<span data-filter=\"queueWhoFilter\"></span>", page, StringComparison.Ordinal);
         Assert.Contains("queueWhoFilter: { label: \"Who\", kind: \"choose\" },", page, StringComparison.Ordinal);
-        Assert.Contains("&& (who === QUEUE_BOTH || (who === \"Eve\") === queueIsEve(item)));", page, StringComparison.Ordinal);
+        Assert.Contains("&& (everyOpen || who === QUEUE_BOTH || (who === \"Eve\") === queueIsEve(item)));", page, StringComparison.Ordinal);
         Assert.DoesNotContain("badge(queueOwnerName(item.owner), \"\", \"Owner\")", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Last Modified: ", page, StringComparison.Ordinal);
         Assert.Contains("const queueClosing = (item, status) => (status === \"Done\" || status === \"Dropped\") && item.status !== status;", page, StringComparison.Ordinal);
@@ -2464,7 +2489,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);
         Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);
-        Assert.Contains("section(\"Search\", \"narrows when Enter is pressed or the box is left\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
+        Assert.Contains("section(\"Search\", \"narrows as you type, its cross clears it\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
