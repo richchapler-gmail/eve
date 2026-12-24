@@ -515,7 +515,6 @@ public sealed class ServiceTests
             Assert.Equal(first, MakeDeviceKey.KeptCertificate(key, path, "test-device", now.AddDays(1)));
             using var cleared = System.Security.Cryptography.RSA.Create(2048);
             Assert.NotEqual(first, MakeDeviceKey.KeptCertificate(cleared, path, "test-device", now.AddDays(2)));
-            Assert.StartsWith($"Device key: thumbprint {DeviceKey.Thumbprint(first)}, held by the TPM, certificate MII", MakeDeviceKey.Message(first));
         }
         finally
         {
@@ -537,6 +536,87 @@ public sealed class ServiceTests
         public Task WriteAnswerAsync(string id, string answer, CancellationToken cancellationToken) { Answers[id] = answer; return Task.CompletedTask; }
         public Task<string?> TakeAnswerAsync(string id, CancellationToken cancellationToken)
             => Task.FromResult(Answers.Remove(id, out var answer) ? answer : null);
+
+        // Hearth called in a moment ago unless a test says otherwise, as it does every few seconds.
+        public readonly Dictionary<string, string> Records = new() { [maas.Data.HearthWork.LastCalledRecord] = "2026-12-23T17:59:30.0000000+00:00" };
+        public int RecordsWritten;
+        public Task<string?> ReadRecordAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Records.GetValueOrDefault(name));
+        public Task WriteRecordAsync(string name, string record, CancellationToken cancellationToken) { Records[name] = record; RecordsWritten++; return Task.CompletedTask; }
+        public Task DeleteRecordAsync(string name, CancellationToken cancellationToken) { Records.Remove(name); return Task.CompletedTask; }
+    }
+
+    // Stop holds against everything that could go round it: work already waiting, a new request, a call from Hearth and an answer to work it took
+    // before; Start lets it work again with nothing from before still waiting, and each is logged once.
+    [Fact]
+    public async Task AStoppedHearthIsAskedHandedAndHeardNothingUntilItIsStarted()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        store.Clock = () => now;
+        var logged = new List<string>();
+        int waits = 0;
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => { waits++; now += wait; return Task.CompletedTask; }, logged.Add);
+        var nothing = new System.Text.Json.Nodes.JsonObject();
+        var asker = new System.Text.Json.Nodes.JsonObject { ["userId"] = "test-person" };
+        string taken = Guid.NewGuid().ToString("N"), waiting = Guid.NewGuid().ToString("N");
+        store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
+
+        await hearth.StopAsync(asker, CancellationToken.None);
+        now += TimeSpan.FromMinutes(2);
+        var again = await hearth.StopAsync(asker, CancellationToken.None);
+
+        Assert.Equal("2026-12-23T18:00:00.0000000+00:00", again!["stoppedAt"]!.GetValue<string>());
+        Assert.Empty(store.Requests);
+        var status = await hearth.GetStatusAsync(nothing, CancellationToken.None);
+        Assert.False(status!["answered"]!.GetValue<bool>());
+        Assert.True(status["stopped"]!.GetValue<bool>());
+        Assert.Equal(0, waits);
+
+        store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
+        Assert.Null((await hearth.TakeAsync(nothing, CancellationToken.None))!["work"]);
+        await hearth.CompleteAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = taken, ["answer"] = "late" }, CancellationToken.None);
+        Assert.Empty(store.Answers);
+
+        await hearth.StartAsync(asker, CancellationToken.None);
+        Assert.Empty(store.Requests);
+        store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
+        Assert.Equal(waiting, (await hearth.TakeAsync(nothing, CancellationToken.None))!["work"]!["id"]!.GetValue<string>());
+        Assert.Equal(["Hearth stopped by test-person", "Hearth started by test-person"], logged);
+    }
+
+    // A Hearth that is not calling in cannot answer, so the asker is told at once, asking and leaving nothing.
+    [Theory]
+    [InlineData(null, "never called in", "no call yet, as before its service is installed")]
+    [InlineData("2026-12-23T17:50:00.0000000+00:00", "stopped calling in", "a last call ten minutes old")]
+    public async Task AHearthNotCallingInIsNotWaitedFor(string? lastCalled, string reason, string equivalenceClass)
+    {
+        var store = new HeldHearthWork();
+        store.Records.Clear();
+        if (lastCalled is not null)
+            store.Records[maas.Data.HearthWork.LastCalledRecord] = lastCalled;
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => throw new InvalidOperationException("waited"));
+
+        var answer = await hearth.GetStatusAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.True(answer!["reason"]!.GetValue<string>().Contains(reason, StringComparison.Ordinal), equivalenceClass);
+        Assert.Equal(lastCalled, answer["lastCalledAt"]?.GetValue<string>());
+        Assert.Empty(store.Requests);
+    }
+
+    // Hearth calls every five seconds, and a write each time would be seventeen thousand a day, so its last call is kept once a minute.
+    [Fact]
+    public async Task HearthsLastCallIsKeptOnceAMinute()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => Task.CompletedTask);
+
+        for (int call = 0; call < 24; call++, now += TimeSpan.FromSeconds(5))
+            await hearth.TakeAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.Equal(2, store.RecordsWritten);
+        Assert.Equal("2026-12-23T18:01:30.0000000+00:00", store.Records[maas.Data.HearthWork.LastCalledRecord]);
     }
 
     // A status asked is taken by Hearth, answered, and the answer reaches the asker once, with the request gone: the whole round trip eve makes.
@@ -624,14 +704,17 @@ public sealed class ServiceTests
     public void HearthCallsNoDoorItCannotWorkOut(string? webInterface, string equivalenceClass)
         => Assert.True(maas.Data.HearthWork.DeviceRouteFromWebInterface(webInterface) is null, equivalenceClass);
 
-    // The key the door trusts is read from the row Hearth's service sends, and a token Hearth signs checks against it, as the gateway checks it.
+    // The key the door trusts is read from the certificate the owner carries, and a token Hearth signs checks against it, as the gateway checks it.
     [Fact]
-    public void ATokenHearthSignsChecksAgainstTheKeyReadFromItsRow()
+    public void ATokenHearthSignsChecksAgainstTheCertificateTheOwnerNames()
     {
         using var key = System.Security.Cryptography.RSA.Create(2048);
         var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
         byte[] certificate = DeviceKey.PublicCertificate(key, "test-device", now);
-        string modulus = maas.Deploy.HearthDevice.ModulusFromMessage(MakeDeviceKey.Message(certificate))!;
+        var named = maas.Deploy.HearthDevice.KeyFromCertificate(Convert.ToBase64String(certificate))!;
+        string modulus = named.Modulus;
+        Assert.Equal(DeviceKey.Thumbprint(certificate), named.Thumbprint);
+        Assert.Equal(named, maas.Deploy.HearthDevice.KeyFromCertificate(new System.Security.Cryptography.X509Certificates.X509Certificate2(certificate).ExportCertificatePem()));
         string[] parts = DeviceKey.Token(key, certificate, "https://gateway.example/eve-device", now, "nonce-1").Split('.');
 
         using var trusted = System.Security.Cryptography.RSA.Create(new System.Security.Cryptography.RSAParameters { Modulus = DeviceKey.Decode(modulus), Exponent = DeviceKey.Decode("AQAB") });
@@ -640,14 +723,40 @@ public sealed class ServiceTests
         Assert.NotEqual(modulus, maas.Deploy.HearthDevice.UnmatchableModulus());
     }
 
-    // A damaged or missing row never becomes the trusted key, so the door keeps what it held.
+    // A slip in the setting never becomes the trusted key, so the door keeps what it held.
     [Theory]
-    [InlineData("Device key: thumbprint AB, held by the TPM, certificate not-base64!", "a damaged certificate")]
-    [InlineData("Device key: thumbprint AB, held by the TPM", "no certificate at all")]
-    [InlineData("Device locks: disk encrypted", "another of the service's rows")]
-    [InlineData(null, "no row, as before Hearth has sent one")]
-    public void NoKeyIsTrustedFromARowThatHoldsNone(string? message, string equivalenceClass)
-        => Assert.True(maas.Deploy.HearthDevice.ModulusFromMessage(message) is null, equivalenceClass);
+    [InlineData("not-base64!", "damaged text")]
+    [InlineData("AAAA", "base64 that is no certificate")]
+    [InlineData("9F48B146B6607B10853F606F20907EBE7D9603BA", "a thumbprint, which is not enough to check a token")]
+    public void NoKeyIsTrustedFromTextThatIsNoCertificate(string text, string equivalenceClass)
+        => Assert.True(maas.Deploy.HearthDevice.KeyFromCertificate(text) is null, equivalenceClass);
+
+    // Hearth is trusted only by the certificate the owner names, its first one included, and a deploy that is given none keeps what he named.
+    [Theory]
+    [InlineData(null, "first", "first", "his first key taken with none held")]
+    [InlineData("unmatchable", "first", "first", "his first key taken over the one that admits nobody")]
+    [InlineData("first", "second", "second", "a new key taken after a rebuild, once he names it")]
+    [InlineData("first", "first", null, "the same key kept")]
+    [InlineData("first", null, null, "the key he named kept by GitHub's deploy, which is given none")]
+    public void HearthsDoorTrustsOnlyTheCertificateTheOwnerNames(string? held, string? named, string? written, string equivalenceClass)
+        => Assert.True(maas.Deploy.HearthDevice.ToWrite(held, named is null ? null : new maas.Deploy.HearthDevice.CertificateKey(named, "thumbprint")) == written, equivalenceClass);
+
+    // With none held and none named the door still gets a key, a new one no device has, so the policy is accepted and nobody is admitted.
+    [Fact]
+    public void WithNoCertificateNamedTheDoorAdmitsNobody()
+        => Assert.NotEqual(maas.Deploy.HearthDevice.ToWrite(null, null)!, maas.Deploy.HearthDevice.ToWrite(null, null)!);
+
+    // The tag tells a key the owner named from one an earlier build took from a Logs row, which is dropped rather than kept.
+    [Theory]
+    [InlineData("{\"properties\":{\"value\":\"k\",\"tags\":[\"named-by-owner-or-nobody\"]}}", "k", "a key written under this rule")]
+    [InlineData("{\"properties\":{\"value\":\"k\",\"tags\":[]}}", null, "a key an earlier build wrote")]
+    [InlineData("{\"properties\":{\"value\":\"k\"}}", null, "a key with no tags at all")]
+    [InlineData("{}", null, "no properties")]
+    public void AKeyTakenFromALogsRowIsNotKept(string json, string? held, string equivalenceClass)
+    {
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        Assert.True(maas.Deploy.HearthDevice.HeldFromNamedValue(document.RootElement) == held, equivalenceClass);
+    }
 
     // The door checks the device's token against the trusted key and takes away any person, channel or admin a caller claims, so it reaches no memory.
     [Fact]
@@ -665,6 +774,28 @@ public sealed class ServiceTests
         Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(maas.Deploy.DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"), context));
     }
 
+    // A token made to last is refused right after its signature is checked and before anything is called, while the one Hearth's service signs,
+    // with time to spare for its clock, always passes.
+    [Fact]
+    public void TheDeviceDoorRefusesATokenMadeToLast()
+    {
+        var context = DeployContexts.Create();
+        string policy = maas.Deploy.HearthDevice.Policy(context, "00000000-0000-0000-0000-000000000001");
+        var inbound = System.Xml.Linq.XDocument.Parse(policy).Descendants("inbound").Single().Elements().ToList();
+        int check = inbound.FindIndex(element => element.Name == "validate-jwt");
+        var limit = inbound[check + 1];
+
+        Assert.Equal("choose", limit.Name.LocalName);
+        Assert.Contains($"\"{inbound[check].Attribute("output-token-variable-name")!.Value}\"", limit.Element("when")!.Attribute("condition")!.Value, StringComparison.Ordinal);
+        Assert.Equal("401", limit.Descendants("set-status").Single().Attribute("code")!.Value);
+        Assert.True(DeviceKey.TokenLifetime + TimeSpan.FromMinutes(5) <= maas.Deploy.HearthDevice.LongestTokenLeft);
+
+        // A door published before the limit reads as out of date, so a deploy puts it in place.
+        limit.Remove();
+        inbound[check].Attribute("output-token-variable-name")!.Remove();
+        Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(inbound[check].Document!.ToString(), context));
+    }
+
     // Eve waits thirty seconds for an answer, so Hearth asks every five; a door that refuses its key is asked rarely, since only a deploy changes that.
     [Theory]
     [InlineData(200, true, 0.0, "work done, so more may wait")]
@@ -673,6 +804,47 @@ public sealed class ServiceTests
     [InlineData(500, false, 30.0, "the door failed")]
     public void HearthAsksAgainSoonestWhenWorkMayWait(int answered, bool hadWork, double seconds, string equivalenceClass)
         => Assert.True(TakeHearthWork.NextWait((System.Net.HttpStatusCode)answered, hadWork) == TimeSpan.FromSeconds(seconds), equivalenceClass);
+
+    // What Hearth hears about a stop, and nothing else, decides whether Update may run: an answer it cannot read must never lift one.
+    [Theory]
+    [InlineData(200, "{\"output\":{\"work\":null,\"stopped\":true}}", HearthStop.Stopped, HearthStop.Stopped, "stopped holds it")]
+    [InlineData(200, "{\"output\":{\"work\":null}}", null, null, "work asked for and no stop named lets it run, and lifts a stop")]
+    [InlineData(200, "<html>signed out</html>", HearthStop.NotHeardYet, HearthStop.Stopped, "an answer that is not eve's changes nothing")]
+    [InlineData(500, "{\"output\":{\"work\":null}}", HearthStop.NotHeardYet, HearthStop.Stopped, "a failure changes nothing, whatever its body says")]
+    [InlineData(401, "", null, HearthStop.Stopped, "a refusal is heard, and lifts no stop")]
+    public void OnlyEvesOwnWordStopsOrFreesHearthsUpdates(int answered, string body, string? heldBefore, string? heldAfterAStop, string equivalenceClass)
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-tests-hearth-stop").FullName;
+        try
+        {
+            var running = new HearthStop(folder);
+            Assert.Equal(HearthStop.NotHeardYet, running.Held());
+            running.Hear((System.Net.HttpStatusCode)answered, body);
+            Assert.True(heldBefore == running.Held(), equivalenceClass);
+
+            running.Hear(System.Net.HttpStatusCode.OK, "{\"output\":{\"work\":null,\"stopped\":true}}");
+            // A restarted service has only the file to go by.
+            var restarted = new HearthStop(folder);
+            Assert.Equal(HearthStop.Stopped, restarted.Held());
+            restarted.Hear((System.Net.HttpStatusCode)answered, body);
+            Assert.True(heldAfterAStop == restarted.Held(), equivalenceClass);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    // While held, Update returns before it asks GitHub anything, so nothing newer is fetched or built; the repository named here does not exist.
+    [Fact]
+    public async Task AStoppedHearthDoesNotLookForANewerBuild()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-tests-hearth-update").FullName;
+        try
+        {
+            await new UpdateSelf("nobody/nothing", folder, () => HearthStop.Stopped).RunAsync(CancellationToken.None);
+            Assert.Equal(HearthStop.Stopped, ServiceState.Available);
+            Assert.Empty(Directory.GetFileSystemEntries(folder));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
 
     // Hearth reads the request take_hearth_work returns through the invoke envelope, and answers a job it knows and refuses one it does not.
     [Fact]
@@ -697,7 +869,7 @@ public sealed class ServiceTests
     [Theory]
     [InlineData(true, true, true, true, "Make Device Key,Poll Hearth Work,Update", "Hearth, even given the owner's settings")]
     [InlineData(true, false, false, true, "Make Device Key,Update", "Hearth with no door to call")]
-    [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Make Device Key,Update", "the owner's laptop")]
+    [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Update", "the owner's laptop, which needs no key")]
     [InlineData(false, false, true, true, "Update", "a device that names no eve-deploy, tenant or subscription")]
     [InlineData(false, true, true, false, "", "a device that follows no repository")]
     public void HearthRunsOnlyWhatNeedsNoAzureSignIn(bool isHearth, bool namesOwnersAzure, bool hasDoor, bool followsRepository, string expected, string equivalenceClass)

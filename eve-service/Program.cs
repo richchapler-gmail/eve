@@ -39,9 +39,8 @@ if (planned.Contains(DeviceJobs.SendStart))
     builder.Services.AddSingleton<IServiceJob>(new ReadDeviceLocks(deployExecutable!, tenantId!, subscriptionId!, () => DateTimeOffset.UtcNow));
 }
 if (planned.Contains(DeviceJobs.MakeDeviceKey))
-    builder.Services.AddSingleton<IServiceJob>(isHearth
-        ? new MakeDeviceKey(null, null, null, certificatePath, () => DateTimeOffset.UtcNow)
-        : new MakeDeviceKey(deployExecutable, tenantId, subscriptionId, certificatePath, () => DateTimeOffset.UtcNow));
+    builder.Services.AddSingleton<IServiceJob>(new MakeDeviceKey(certificatePath, () => DateTimeOffset.UtcNow));
+HearthStop? hearthStop = planned.Contains(DeviceJobs.PollHearthWork) ? new HearthStop(installFolder) : null;
 // Eve Remote: Hearth alone calls out for eve's requests, through the door beside the web interface it is given.
 if (planned.Contains(DeviceJobs.PollHearthWork))
 {
@@ -63,12 +62,12 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
     async Task<System.Text.Json.Nodes.JsonObject> Status(CancellationToken cancellationToken)
         => TakeHearthWork.Status(Environment.MachineName, runningBuild, TimeSpan.FromMilliseconds(Environment.TickCount64), await ReadDeviceLocks.ReadMessageAsync(cancellationToken),
             ServiceState.Available, ServiceState.Jobs());
-    builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) },
+    builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, hearthStop!,
         provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
 }
 // Last in the pass, since an update ends this copy once the new one is built.
 if (planned.Contains(DeviceJobs.Update))
-    builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(repository!, installFolder));
+    builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(repository!, installFolder, hearthStop is null ? null : hearthStop.Held));
 builder.Services.AddHostedService<RunJobs>();
 var host = builder.Build();
 

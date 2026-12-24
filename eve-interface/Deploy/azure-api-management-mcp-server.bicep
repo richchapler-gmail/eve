@@ -1092,6 +1092,31 @@ module toolGetDataSize 'azure-api-management-tool-get-data-size.bicep' = {
   ]
 }
 
+module toolStopHearth 'azure-api-management-tool-stop-hearth.bicep' = {
+  name: '${namePrefix}-mcp-tool-stop-hearth'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolGetHearthStatus
+    toolGetDataSize
+  ]
+}
+
+module toolStartHearth 'azure-api-management-tool-start-hearth.bicep' = {
+  name: '${namePrefix}-mcp-tool-start-hearth'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolStopHearth
+  ]
+}
+
 module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   name: '${namePrefix}-mcp-policy-mcp-server'
   params: {
@@ -1153,6 +1178,8 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolFindPhotos
     toolGetPhoto
     toolGetDataSize
+    toolStopHearth
+    toolStartHearth
   ]
 }
 

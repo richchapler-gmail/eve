@@ -90,7 +90,7 @@ public static class Program
         DataExplorerCostStore? CostStore(IServiceProvider provider) => settings.KustoQueryUri is { Length: > 0 } && settings.KustoDatabase is { Length: > 0 } costDatabase
             ? new DataExplorerCostStore(costDatabase, EveTables.Costs, EveTables.Rates, DataExplorerCalls.StoreQuery(provider.GetRequiredService<NonRetryingKustoClient>()))
             : null;
-        services.AddSingleton(provider => new GetCost(() => CostStore(provider)));
+        services.AddSingleton(provider => new GetCost(() => CostStore(provider), settings.TestResourceGroup));
 
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
@@ -238,7 +238,8 @@ public static class Program
         services.AddSingleton(provider => new HearthWork(
             new HearthWorkStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), credential),
             () => DateTimeOffset.UtcNow,
-            Task.Delay));
+            Task.Delay,
+            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
         // The photos' pictures wait in the same account, in a private container of their own; their rows go through the records hub as every record does.
         services.AddSingleton(provider => new Photos(
             DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),

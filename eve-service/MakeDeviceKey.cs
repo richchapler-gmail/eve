@@ -3,41 +3,27 @@ using System.Security.Cryptography.X509Certificates;
 
 namespace maas.Service;
 
-// The device's TPM key made once and its public certificate sent to eve's Logs, Type service, so the gateway can be told which device to trust
-// without anyone at its screen; sent at start and once a day, as the reading is not news otherwise. Hearth names no eve-deploy, since sending
-// needs the owner's Azure sign-in, so it only makes and keeps its key and certificate, which the owner carries at the sitting.
-public sealed class MakeDeviceKey(string? deployExecutable, string? tenantId, string? subscriptionId, string certificatePath, Func<DateTimeOffset> now) : IServiceJob
+// The device's TPM key made once and its public certificate kept beside the install, for the owner to carry to eve's settings by hand: nothing
+// is sent, since a Logs row proves no machine's name. `decision-hearth-is-trusted-only-by-the-certificate-the-owner-names`
+public sealed class MakeDeviceKey(string certificatePath, Func<DateTimeOffset> now) : IServiceJob
 {
-    private string? _lastMessage;
-    private DateTimeOffset? _lastSent;
-
     public const string CertificateFile = "device-certificate.cer";
 
     public string Name => DeviceJobs.MakeDeviceKey;
 
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    public async Task RunAsync(CancellationToken cancellationToken)
+    public Task RunAsync(CancellationToken cancellationToken)
     {
-        byte[] certificate;
         try
         {
             using var key = DeviceKey.OpenOrCreate(new CngProvider(DeviceKey.PlatformProvider));
-            certificate = KeptCertificate(key, certificatePath, Environment.MachineName, now());
+            KeptCertificate(key, certificatePath, Environment.MachineName, now());
         }
         catch (CryptographicException exception)
         {
             throw new InvalidOperationException($"No key could be made in this device's TPM: {exception.Message}");
         }
-        if (deployExecutable is not { } executable || tenantId is not { } tenant || subscriptionId is not { } subscription)
-            return;
-        string message = Message(certificate);
-        if (!ReadDeviceLocks.IsDue(_lastMessage, message, _lastSent, now()))
-            return;
-        var finished = await RunDeploy.RunAsync(executable, tenant, subscription, ["service-info", message], cancellationToken);
-        if (finished.ExitCode != 0)
-            throw new InvalidOperationException($"eve-deploy service-info exited {finished.ExitCode}: {DeployPersonRows.Reason(finished.Error) ?? DeployPersonRows.Reason(finished.Output)}");
-        _lastMessage = message;
-        _lastSent = now();
+        return Task.CompletedTask;
     }
 
     // The certificate is kept on disk, since a new one each pass would change the thumbprint the gateway trusts; one whose key is no longer
@@ -56,7 +42,4 @@ public sealed class MakeDeviceKey(string? deployExecutable, string? tenantId, st
         File.WriteAllBytes(path, made);
         return made;
     }
-
-    public static string Message(byte[] certificate)
-        => $"Device key: thumbprint {DeviceKey.Thumbprint(certificate)}, held by the TPM, certificate {Convert.ToBase64String(certificate)}";
 }

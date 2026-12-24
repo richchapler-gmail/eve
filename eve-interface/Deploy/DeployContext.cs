@@ -143,6 +143,9 @@ public sealed record DeployContext(
     public string? PublisherName { get; init; }
     public string? PublisherEmail { get; init; }
 
+    // Hearth's certificate, base64, the only key its door trusts; declared by the owner alone, in the local settings file.
+    public string? TrustedDeviceCertificate { get; init; }
+
     // The catalog's default family's newest model at the time the context is built, which Deploy All writes for the function app,
     // because it does not read the manifest. decision-the-model-catalog-declares-the-choices-and-their-prices
     public string BaselineModel { get; init; } = DeployManifest.Catalog().DefaultModel;

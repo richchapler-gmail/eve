@@ -24,6 +24,7 @@ public sealed record FunctionSettings(
     public const string SummarizeModelSetting = "MAAS_SUMMARIZE_MODEL";
     public const string RestateModelSetting = "MAAS_RESTATE_MODEL";
     public const string FoundryEmbeddingsUriSetting = "MAAS_FOUNDRY_EMBEDDINGS_URI";
+    public const string TestResourceGroupSetting = "MAAS_TEST_RESOURCE_GROUP";
 
     // The host's own storage account, which the lexicon tools keep their files and queue in.
     public const string StorageAccountSetting = "AzureWebJobsStorage__accountName";
@@ -54,6 +55,9 @@ public sealed record FunctionSettings(
     // embed_text's model route on the Foundry account, which the app calls as its own identity.
     public string? FoundryEmbeddingsUri { get; init; }
 
+    // The test copy's resource group, whose bill get_cost gives apart; null where there is no test copy.
+    public string? TestResourceGroup { get; init; }
+
     public static FunctionSettings Read(Func<string, string?> lookup)
     {
         ArgumentNullException.ThrowIfNull(lookup);
@@ -74,6 +78,7 @@ public sealed record FunctionSettings(
             Value(CallerRoleSetting))
         {
             DataExplorerClusterId = Value(DataExplorerClusterIdSetting),
+            TestResourceGroup = Value(TestResourceGroupSetting),
             BaselineModel = Value(BaselineModelSetting),
             CallHandlerSource = Value(CallHandlerSourceSetting),
             SummarizeModel = Value(SummarizeModelSetting),
