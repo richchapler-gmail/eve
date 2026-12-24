@@ -44,6 +44,7 @@ if (planned.Contains(DeviceJobs.SendStart))
     builder.Services.AddSingleton<IServiceJob>(new SendReading(DeviceJobs.ReadDeviceLocks, ReadDeviceLocks.ReadMessageAsync, TimeSpan.Zero, SendInfo, () => DateTimeOffset.UtcNow));
     // Hourly, since a name nobody answers to takes some seconds to be given up on.
     builder.Services.AddSingleton<IServiceJob>(new SendReading(DeviceJobs.ReadHearthName, ReadHearthName.ReadMessageAsync, TimeSpan.FromHours(1), SendInfo, () => DateTimeOffset.UtcNow));
+    builder.Services.AddSingleton<IServiceJob>(new MakeHearthShortcut(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), installFolder));
 }
 if (planned.Contains(DeviceJobs.MakeDeviceKey))
     builder.Services.AddSingleton<IServiceJob>(new MakeDeviceKey(certificatePath, () => DateTimeOffset.UtcNow));

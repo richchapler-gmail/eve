@@ -1115,11 +1115,52 @@ public sealed class ServiceTests
         Assert.Contains("no job named format-disk", refused["refused"]!.GetValue<string>());
     }
 
+    // Any machine at home can answer to Hearth's name, so the file hands over nothing: a line that shares something, a sign-in kept, or a machine let in
+    // without proof is the harm.
+    [Fact]
+    public void TheHearthShortcutHandsOverNothing()
+    {
+        var lines = MakeHearthShortcut.Lines.Select(line => line.Split(':', 3)).ToDictionary(parts => parts[0], parts => parts[2]);
+
+        Assert.Equal(("Hearth.local", "2", "1"), (lines["full address"], lines["authentication level"], lines["enablecredsspsupport"]));
+        Assert.All(lines.Where(line => line.Key.Contains("redirect", StringComparison.Ordinal) || line.Key == "audiocapturemode"), line => Assert.True(line.Value is "" or "0", line.Key));
+        Assert.DoesNotContain(lines.Keys, key => key.Contains("user", StringComparison.Ordinal) || key.Contains("password", StringComparison.Ordinal));
+        // Shared unless turned off by name, on Microsoft's page of these settings.
+        Assert.Subset(lines.Keys.ToHashSet(), new HashSet<string> { "devicestoredirect", "redirectcomports", "redirectsmartcards", "redirectwebauthn" });
+    }
+
+    // Made once and then his: a pass never puts back one he deleted, never writes over one of his own, and waits for a desktop that is not there yet.
+    [Theory]
+    [InlineData(true, null, true, "a desktop with none")]
+    [InlineData(true, "his own", false, "a file of his by that name")]
+    [InlineData(false, null, false, "no desktop yet")]
+    public async Task TheHearthShortcutIsMadeOnceAndThenHis(bool desktopThere, string? his, bool written, string equivalenceClass)
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-shortcut-").FullName;
+        try
+        {
+            string desktop = Path.Combine(folder, "desktop"), shortcut = Path.Combine(desktop, MakeHearthShortcut.FileName);
+            if (desktopThere) Directory.CreateDirectory(desktop);
+            if (his is not null) File.WriteAllText(shortcut, his);
+            var job = new MakeHearthShortcut(desktop, folder);
+
+            await job.RunAsync(CancellationToken.None);
+
+            Assert.True(File.Exists(shortcut) == (written || his is not null), equivalenceClass);
+            Assert.True(his is null || File.ReadAllText(shortcut) == his, equivalenceClass);
+            File.Delete(Path.Combine(desktopThere ? desktop : folder, MakeHearthShortcut.FileName));
+            Directory.CreateDirectory(desktop);
+            await job.RunAsync(CancellationToken.None);
+            Assert.True(File.Exists(shortcut) == !desktopThere, equivalenceClass + ", the next pass");
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     // Hearth runs nothing that needs the owner's Azure sign-in, whatever its settings name; any other device runs his rows only with all of them.
     [Theory]
     [InlineData(true, true, true, true, "Make Device Key,Poll Hearth Work,Update", "Hearth, even given the owner's settings")]
     [InlineData(true, false, false, true, "Make Device Key,Update", "Hearth with no door to call")]
-    [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Read Hearth Name,Update", "the owner's laptop, which needs no key")]
+    [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Read Hearth Name,Make Hearth Shortcut,Update", "the owner's laptop, which needs no key")]
     [InlineData(false, false, true, true, "Update", "a device that names no eve-deploy, tenant or subscription")]
     [InlineData(false, true, true, false, "", "a device that follows no repository")]
     public void HearthRunsOnlyWhatNeedsNoAzureSignIn(bool isHearth, bool namesOwnersAzure, bool hasDoor, bool followsRepository, string expected, string equivalenceClass)
