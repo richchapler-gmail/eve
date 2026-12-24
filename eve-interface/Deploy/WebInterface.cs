@@ -1596,18 +1596,10 @@ const EVE_MARK = "data:image/webp;base64,UklGRo5tAABXRUJQVlA4WAoAAAAQAAAAKwEABQE
 // The side bar has two levels and never a third: only a page of no group has children there, and a page in a group holds tabs of its own.
 const PAGES = [
   { group: "", name: "Dashboard", id: "dashboard", load: loadDashboard },
-<<<<<<< HEAD
   { group: "Memory", name: "Conversations", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts") },
   { group: "Memory", name: "Documents", id: "documents", load: () => openDocumentsTab(documentsTab), open: child => openDocumentsTab(child || "directories") },
-  { group: "Memory", name: "Photos", id: "photos", load: loadPhotos },
-=======
-  { group: "Memory", name: "Conversations", id: "memory", load: loadOperational, open: child => openOperationalTab(child || "transcripts"),
-    children: [["transcripts", "Transcripts"], ["graph", "Graph"], ["cache", "Cache"]] },
-  { group: "Memory", name: "Documents", id: "documents", load: () => openDocumentsTab(documentsTab), open: child => openDocumentsTab(child || "folders"),
-    children: [["folders", "Folders"], ["rules", "Rules"]] },
   { group: "Memory", name: "Photos", id: "photos", load: loadPhotos, shown: () => photosHeld },
   { group: "Hardware", name: "Hearth", id: "hearth", load: loadHearth, shown: () => hearthKnown },
->>>>>>> origin/main
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "active"; loadQueue(); },
     children: [["active", "Active"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
