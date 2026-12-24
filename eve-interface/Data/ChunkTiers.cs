@@ -90,12 +90,15 @@ public static class ChunkTiers
             "| order by Timestamp desc");
     }
 
-    public static string PageQuery(int skip, int take, string search, string tier = Everyone)
+    // What was said in most turns first, over the whole tier and not the page alone.
+    public const string MostSaid = "Most Said";
+
+    public static string PageQuery(int skip, int take, string search, string tier = Everyone, string sort = "")
     {
         string filter = search.Trim().Length == 0 ? string.Empty : $"\n| where Chunk contains {KustoText.Quote(search.Trim())}";
         if (tier is Bronze or Silver or Gold)
             filter += $"\n| where Tier == '{tier}'";
-        return $"{Union}{filter}\n| order by LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
+        return $"{Union}{filter}\n| order by {(sort == MostSaid ? "SourceTurns desc, " : string.Empty)}LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
     // Every tier's count, quarantined facts left out, and, as the funnel's first stage, every turn's, counted as TranscriptPageQuery groups a turn, by ExchangeId.

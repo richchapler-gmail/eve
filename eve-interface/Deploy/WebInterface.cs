@@ -812,7 +812,7 @@ window.addEventListener("message", event => {
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
   #notes { font-size: var(--font-body); color: var(--panel-quiet); margin: 0; }
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
-  .popover .panel-title button.link { color: var(--panel-quiet); }
+  .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; }
   .popover.sources { width: 560px; }
   .popover.sources .dim { color: var(--panel-quiet); }
   .popover.sources .source { padding: var(--gap-small) 0; border-top: 1px solid var(--panel-line); white-space: pre-wrap; }
@@ -845,9 +845,9 @@ __BORROWED__
 <body>
 <header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
-<div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="link" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
-<div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><button class="link" id="whyClose">Close</button></div><div id="whyList"></div></div>
-<div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="link" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
+<div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="std small" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
+<div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><button class="std small" id="whyClose">Close</button></div><div id="whyList"></div></div>
+<div id="whatsNewPopover" class="popover" hidden><div class="panel-title"><span>What's New</span><button class="std small" id="whatsNewClose">Close</button></div><div id="whatsNewList"></div></div>
 <main>
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account, from the upper right.</p>
@@ -3733,7 +3733,7 @@ function openHeaderFilter(anchor, spec, redraw) {
 }
 
 const stamp = iso => iso ? formatWhen(iso) : "";
-let chunksPage = 0, chunksMore = false, chunksTier = "Transcripts", chunksSearch = "";
+let chunksPage = 0, chunksMore = false, chunksTier = "Transcripts", chunksSearch = "", chunksSort = "";
 const chunkSources = row => [Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Transcripts: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
 const turnRange = (first, last) => { const from = first ? formatDate(first) : "", to = last ? formatDate(last) : ""; return !from || from === to ? to : `${from} to ${to}`; };
 const CHUNK_STAGES = ["Transcripts", "Bronze", "Silver", "Gold"];
@@ -3759,17 +3759,20 @@ async function loadTierCounts() {
   try { const answer = await callTool("get_chunks", { page: 0, tier: "Gold" }); if (answer.tiers) { chunkCounts = answer.tiers; drawTierPills(); } } catch { }
 }
 
+// Sorted where the chunks are read, so what was said most is on top of the whole tier and not of one page.
+const sourcesHeader = () => headerFilter({ title: "Sources", choices: ["Newest", "Most Said"], value: () => chunksSort, apply: value => { chunksSort = value === "Most Said" ? value : ""; chunksPage = 0; loadChunks(); } });
+
 const searchHeader = () => headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } });
 
 async function loadChunkTier() {
-  const answer = await callNewest("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier });
+  const answer = await callNewest("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) });
   if (answer.message) return answer;
   chunkCounts = answer.tiers || {};
   dataTable($("chunksTable"), [
     { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a transcript's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
     { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; Quarantined is a fact Re-Chunk kept out of Silver" },
     { field: "Chunk", flex: 1, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
-    { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Silver, Bronze chunks and transcripts behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data) },
+    { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Silver, Bronze chunks and transcripts behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data), headerComponent: sourcesHeader() },
     { field: "TurnRange", headerName: "Transcript Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last transcript behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
   ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
   return answer;
@@ -3797,10 +3800,12 @@ async function openChunkSources(row) {
   try {
     const answer = await callTool("get_chunks", { sourceKeys: row.SourceKeys || [], sourceTurnIds: row.SourceTurnIds || [] });
     const chunks = answer.chunks || [], turns = answer.turns || [], silver = row.Tier === "Gold" ? answer.silver || [] : [];
+    // Bronze the same turn says twice in the same words is one saying, shown once.
+    const shown = chunks.filter((chunk, index) => chunks.findIndex(other => other.Created === chunk.Created && other.Chunk === chunk.Chunk) === index);
     const section = (title, count, total, items) => `<div class="panel-title"><span>${title}: ${count < total ? `${count} of ${total}` : count}</span></div>` + items.join("");
     list.innerHTML = (silver.length ? section("Silver", silver.length, silver.length, silver.map(fact =>
         `<div class="source"><span class="dim">${escapeText(stamp(fact.Rechunked))} | ${escapeText(fact.Subject || "")} | ${escapeText(fact.Kind || "")}</span><br>${escapeText(fact.Chunk || "")}</div>`)) : "")
-      + (chunks.length ? section("Bronze", chunks.length, Number(row.SourceBronze || 0), chunks.map(chunk =>
+      + (chunks.length ? section("Bronze", chunks.length, Number(row.SourceBronze || 0), shown.map(chunk =>
         `<div class="source"><span class="dim">${escapeText(stamp(chunk.Created))} | ${escapeText(whoName(chunk.Who))} | ${escapeText(chunk.Kind || "")}</span><br>${escapeText(chunk.Chunk || "")}</div>`)) : "")
       + section("Transcripts", turns.length, Number(row.SourceTurns || 0), turns.map(turn =>
         `<div class="source"><span class="dim">${escapeText(stamp(turn.Timestamp))}</span><br><b>Prompt:</b> ${escapeText(turn.Prompt || "")}<br><b>Response:</b> ${escapeText(turn.Response || "")}</div>`));
