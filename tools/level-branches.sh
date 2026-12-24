@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Puts finished changes live, each in the very form it was tried. A pull request set to merge itself is finished; the lowest-numbered with no failed
 # check is the front, and it is joined on main as it is with up to four behind it, tried once and moved to main whole: join-branches.sh.
-# Nobody moves up while a try is on its way or until main's newest deploy has succeeded; a change on main that nothing deploys is deployed by this.
+# Nobody moves up while a try is on its way or after a failed deploy of main, and nothing goes live until main's newest deploy has ended well; the next is
+# tried meanwhile. A change on main that nothing deploys is deployed by this.
 # A change to a workflow goes on its own branch instead, brought up to date with main here. Run in a full clone, whose working tree it changes.
 # decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together
 # Usage: level-branches.sh <owner/repo> [the one pull request to level, whatever the line holds] [the numbers to join, by spaces]
@@ -163,40 +164,9 @@ level() {
   outcome=leveled
 }
 
-# Read whole before it runs, since checking out a branch replaces this file.
-main() {
-  repository="$1"
-  scratch=$(mktemp)
-  local one_pull="${2:-}" named="${3:-}" pulls reason failed age number branch commit group joined_state joined_branch joined_commit joined_base joined_count sent_back="" refused=""
-  git fetch --quiet origin
-
-  if [ -n "$one_pull" ]; then
-    pulls=$(gh api "repos/$repository/pulls/$((10#$one_pull))" \
-      --jq "select(.state == \"open\" and .base.ref == \"main\" and .head.repo.full_name == \"$repository\") | \"\(.number) \(.head.ref)\"")
-    [ -z "$pulls" ] && { echo "#$one_pull: not an open pull request of this repository"; return; }
-    level ${pulls}
-    return
-  fi
-
-  pulls=$(gh api "repos/$repository/pulls?state=open&base=main&per_page=100" \
-    --jq "[.[] | select(.draft == false and .auto_merge != null and .head.repo.full_name == \"$repository\")] | sort_by(.number)[] | \"\(.number) \(.head.ref) \(.head.sha)\"")
-  # Before the line is looked at, since the last change to go in may have nobody behind it.
-  look_at_main
-  if [ "$main_is" = unpublished ]; then start_main_if_nobody_did; fi
-  if [ -z "$pulls" ]; then echo "Nobody is set to merge itself"; return; fi
-  case "$main_is" in
-    live) reason="" ;;
-    unread) reason="main's newest deploy could not be read" ;;
-    deploying) reason="main is still deploying" ;;
-    unpublished) reason="main's deploy has not started yet" ;;
-    *) reason="main's newest deploy ended $main_is; a fix is leveled by Run workflow with its number" ;;
-  esac
-  if [ -n "$reason" ]; then echo "Nobody moves up: $reason"; return; fi
-
-  look_at_joined
-  if [ "$joined_state" = tried ]; then land_joined; return; fi
-  if [ "$joined_state" = going ]; then return; fi
-
+# Sends the front of the line to its try: joined on main with what may go beside it, or on its own branch when it changes a workflow.
+move_up() {
+  local failed age number branch commit refused=""
   if main_refuses; then refused=yes; echo "Nothing is joined: main refused the last joined branch"; fi
 
   while read -r number branch commit <&3; do
@@ -214,6 +184,8 @@ main() {
       [ "$joined_count" -ge 1 ] && return
       continue
     fi
+    # GitHub merges it by itself the moment it passes, so it starts only once what is live is known to be good.
+    if [ "$main_is" != live ]; then echo "#$number $branch: waits until main's deploy has ended, and the rest behind it"; return; fi
     level "$number" "$branch"
     [ "$outcome" = leveled ] && return
     if [ "$outcome" = level ]; then
@@ -222,6 +194,58 @@ main() {
       echo "::warning::#$number $branch: passed over, not merged after $((age / 60)) minutes"
     fi
   done 3<<< "$pulls"
+}
+
+# Read whole before it runs, since checking out a branch replaces this file.
+main() {
+  repository="$1"
+  scratch=$(mktemp)
+  local one_pull="${2:-}" named="${3:-}" pulls reason landed started group joined_state joined_branch joined_commit joined_base joined_count sent_back=""
+  git fetch --quiet origin
+
+  if [ -n "$one_pull" ]; then
+    pulls=$(gh api "repos/$repository/pulls/$((10#$one_pull))" \
+      --jq "select(.state == \"open\" and .base.ref == \"main\" and .head.repo.full_name == \"$repository\") | \"\(.number) \(.head.ref)\"")
+    [ -z "$pulls" ] && { echo "#$one_pull: not an open pull request of this repository"; return; }
+    level ${pulls}
+    return
+  fi
+
+  pulls=$(gh api "repos/$repository/pulls?state=open&base=main&per_page=100" \
+    --jq "[.[] | select(.draft == false and .auto_merge != null and .head.repo.full_name == \"$repository\")] | sort_by(.number)[] | \"\(.number) \(.head.ref) \(.head.sha)\"")
+  # Before the line is looked at, since the last change to go in may have nobody behind it.
+  look_at_main
+  if [ "$main_is" = unpublished ]; then start_main_if_nobody_did; fi
+  if [ -z "$pulls" ]; then echo "Nobody is set to merge itself"; return; fi
+  case "$main_is" in
+    # The next try is built on main as it now stands, so it need not wait for main's deploy; only going live does.
+    live|deploying) reason="" ;;
+    unread) reason="main's newest deploy could not be read" ;;
+    unpublished) reason="main's deploy has not started yet" ;;
+    *) reason="main's newest deploy ended $main_is; a fix is leveled by Run workflow with its number" ;;
+  esac
+  if [ -n "$reason" ]; then echo "Nobody moves up: $reason"; return; fi
+
+  look_at_joined
+  if [ "$joined_state" = tried ]; then
+    if [ "$main_is" = deploying ]; then echo "$joined_branch: passed, and waits until main's deploy has ended"; return; fi
+    land_joined
+    [ "$(git rev-parse origin/main)" = "$joined_commit" ] || return 0
+    # The next is on the test copy while this one goes live, which takes main about four minutes.
+    landed=$(members_of "$joined_commit" "$joined_base")
+    pulls=$(awk 'NR == FNR { landed[$1]; next } !($1 in landed)' <(echo "$landed") - <<< "$pulls")
+    main_is=deploying
+    # Its own failure must not leave main unwatched. Apart from the test of it, since one tested where it runs would go on past an error.
+    if [ -n "$pulls" ]; then
+      set +e; ( set -e; move_up ); started=$?; set -e
+      [ "$started" = 0 ] || echo "::warning::The next in line could not be started; the look after main's deploy tries again"
+    fi
+    see_main_through "$joined_commit"
+    return
+  fi
+  if [ "$joined_state" = going ]; then return; fi
+
+  move_up
 }
 
 main "$@"; exit

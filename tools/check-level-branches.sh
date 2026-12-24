@@ -93,6 +93,7 @@ check() {
 # A finished change needs no try of its own first; a workflow's change is the one that keeps its own branch, since GitHub refuses it on a new one.
 joined() { git -C "$work/origin" for-each-ref --sort=-committerdate --format='%(refname:short)' 'refs/heads/20*-joined' | head -1; }
 holds() { git -C "$work/origin" log --reverse --format=%s main.."$(joined)" | grep -oE '#[0-9]+' | paste -sd' '; }
+marked_joined() { jq -n '{statuses: [{context: "build-and-test", state: "success"}, {context: "tried-on-test", state: "success"}]}' > "$work/answers/status.$(tip "$(joined)").json"; }
 workflow() { commit first-branch 1 .github/workflows/a.yml "${1:-one}"; pull 7 first-branch; }
 
 answers; workflow; check "a change to a workflow moves up on its own branch" "#7 first-branch: leveled with main" first-branch
@@ -102,7 +103,10 @@ git -C "$work/origin" show "first-branch:$manifest" | grep -q 'Version="1.2026.1
 rm "$work/answers/changed"; pull 7 first-branch; check "one its worker leveled by hand is tried, since a push starts no try" "already level with main, build and test and test deploy started" ""
 echo '{"statuses":[{"context":"build-and-test","state":"pending"}]}' > "$work/answers/status.$(tip first-branch).json"; check "the next waits while one is on its way" "on its way, so the rest wait" ""
 failed_check first-branch build-and-test; check "one that failed once leveled steps out and the next moves up" "1 change joined" ""; expect "the next is the one that moved" "$(holds)" "#12"
-answers; deploy in_progress "" "$(tip main)"; check "nobody moves up while main deploys" "main is still deploying" ""
+answers; deploy in_progress "" "$(tip main)"; check "the next is tried while main deploys" "2 changes joined" ""
+marked_joined; check "and does not go live until main's deploy has ended" "passed, and waits until main's deploy has ended" ""
+deploy completed success "$(tip main)"; check "then it does" "#12: live with" main
+answers; workflow; deploy in_progress "" "$(tip main)"; check "a workflow's change, which GitHub merges by itself, waits for main's deploy" "#7 first-branch: waits until main's deploy has ended" ""
 answers; deploy completed failure "$(tip main)"; check "nobody moves up after a failed deploy" "ended failure" ""
 check "one named by number moves up all the same, to fix main" "#12 second-branch: leveled" second-branch 12
 
@@ -117,7 +121,7 @@ answers; deploy completed success "$start"; marked_started 11; check "one starte
 answers; echo '[]' > "$work/answers/pulls.json"; deploy completed success "$start"; check "it is deployed with nobody behind it in the line" "so the line started it" ""
 answers; deploy completed failure "$start"; check "a fix that nothing deploys after a failed deploy is deployed too" "so the line started it" ""
 answers; commit main 4 main.txt four 1; deploy in_progress "" "$(tip main)"; mv "$work/answers/deploy.json" "$work/answers/deploy.next"; deploy completed success "$start"
-check "one just merged is given its three minutes, and GitHub's own run is left to it" "main is still deploying" ""; expect "a run only slow to show is not started twice" "$(started)" ""
+check "one just merged is given its three minutes, and GitHub's own run is left to it" "2 changes joined" ""; expect "a run only slow to show is not started twice" "$(started)" ""
 answers; live=$(tip main); in_seed checkout --quiet main; echo more > "$work/seed/README.md"; in_seed add -A; in_seed commit --quiet -m notes; in_seed push --quiet origin main
 deploy completed success "$live"; check "a merge of notes alone, which deploys nothing, holds nobody" "2 changes joined" ""
 answers; rm "$work/answers/deploy.json"; check "a deploy GitHub does not answer about is never read as done" "could not be read" ""
@@ -155,6 +159,13 @@ expect "main's build and deploy are started and each pull request is closed" "$(
   "build-and-test.yml/dispatches -f ref=main,deploy-eve.yml/dispatches -f ref=main,pulls/7 -f state=closed,pulls/12 -f state=closed"
 
 goes_live() { both; check "two are joined, to go live" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test; }
+building() { jq -n --arg name "$2" '{check_runs: [{name: $name, status: "in_progress", conclusion: null}]}' > "$work/answers/checks.$(tip "$1").json"; }
+third() { commit third-branch 4 third.txt three; pull 13 third-branch; }
+goes_live; third; building third-branch built; check "one landing has nobody ready behind it" "#13 third-branch: its build has not finished" main; expect "and main's deploy is still seen through" "$(grep -c 'level-branches.yml/dispatches -f ref=main' "$work/answers/changed")" 1
+goes_live; set_back f; tried=$(tip 200001010000-f-joined); third; check "the next is tried while this one goes live" "1 change joined" main
+expect "it holds the next alone, on main as it now stands" "$(git -C "$work/origin" log --format=%s "$tried..$(newest)" | grep -oE '#[0-9]+')" "#13"; expect "its parent is what just went live" "$(tip "$(newest)^")" "$tried"
+goes_live; third; printf '#!/bin/sh\ncat | grep -q joined && exit 1; exit 0\n' > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"
+check "a next that cannot be started leaves main watched" "could not be started" main; expect "to its end" "$(grep -c 'level-branches.yml/dispatches -f ref=main' "$work/answers/changed")" 1; expect "and nothing is begun for it" "$(grep -c 'yml/dispatches -f ref=20[0-9]*-joined' "$work/answers/changed")" 2
 reruns() { grep -c 'runs/99/rerun-failed-jobs' "$work/answers/changed" || true; }
 goes_live; mains deploy-eve in_progress "" 1; mains deploy-eve completed success 1 next; check "main's deploy is watched until it ends" "#12: live with" main; expect "one that passed is not run again" "$(reruns)" 0
 goes_live; mains deploy-eve completed failure 1; mains deploy-eve completed success 2 next; check "a deploy of main that fails is run again" "main's deploy-eve failed on its first attempt" main; expect "once" "$(reruns)" 1
@@ -181,7 +192,6 @@ check "a group is let go when a change in it was pushed to again" "#12 has chang
 both; check "two are joined, main to move" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test; set_back c
 commit main 7 more.txt more; deploy completed success "$(tip main)"; check "one tried on a main that has moved is not moved to it, but joined again" "2 changes joined" ""
 
-building() { jq -n --arg name "$2" '{check_runs: [{name: $name, status: "in_progress", conclusion: null}]}' > "$work/answers/checks.$(tip "$1").json"; }
 answers; building second-branch built; check "one still building is not joined" "#12 second-branch: not joined, its build has not finished" ""; expect "and holds nobody" "$(holds)" "#7"
 answers; building first-branch built; check "one still building at the front lets the next move up" "#7 first-branch: its build has not finished, so the next moves up" ""; expect "the next is tried" "$(holds)" "#12"
 answers; echo '[]' > "$work/answers/pulls.json"; rm "$work/answers/pull.12.json"; pull 7 first-branch; check "one with nobody to join is tried as a joined branch of one" "1 change joined" ""
