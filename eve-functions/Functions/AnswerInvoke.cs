@@ -167,7 +167,7 @@ public static class FunctionFailureLine
 
     // A call that answered, with how long it took, so Logs shows how often a function works and not only its failures.
     public static string? Answered(string functionName, TimeSpan elapsed)
-        => NotNarrated.Contains(functionName, StringComparer.Ordinal) ? null : $"{functionName} answered in {elapsed.TotalMilliseconds:0} ms";
+        => NotNarrated.Contains(functionName, StringComparer.Ordinal) ? null : $"{maas.Data.QuietJobs.AnsweredLine(functionName)}{elapsed.TotalMilliseconds:0} ms";
 
     public static string For(string functionName, string what, Exception? fault, string? reason = null)
         => fault is null
