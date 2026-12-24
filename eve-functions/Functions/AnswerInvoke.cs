@@ -118,9 +118,9 @@ public static class AnswerInvoke
         return RunAdminAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, forwardedAdmin, bodyText, chat && ask is not null ? ask : work, cancellationToken, ownRowsOnly);
     }
 
-    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a worker; what waits is at the top of the page.";
+    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a developer; what waits is at the top of the page.";
 
-    // The same, for a function only a person signed in as themselves may run, about themselves alone: every chat and worker comes through the
+    // The same, for a function only a person signed in as themselves may run, about themselves alone: every chat and developer comes through the
     // gateway, whose identity names nobody here. The id is the token's, and one written in the body is taken away.
     public static async Task<InvokeAnswer> RunPersonAsync(
         string? principalHeader,
@@ -150,7 +150,7 @@ public static class AnswerInvoke
         }
     }
 
-    public const string NotAPersonReason = "Only a person signed in as themselves may call this; a chat or a worker comes through the gateway.";
+    public const string NotAPersonReason = "Only a person signed in as themselves may call this; a chat or a developer comes through the gateway.";
 
     // A knock sends {} and a fingerprint check may send nothing; both mean no parameters.
     public static JsonObject ReadBody(string? bodyText)

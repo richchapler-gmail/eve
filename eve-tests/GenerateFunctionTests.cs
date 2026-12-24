@@ -1343,7 +1343,7 @@ public sealed class GenerateFunctionTests
     // A function kept to a person takes only a token that is a person's own, whatever headers or body come with it, and is told the token's id.
     [Theory]
     [InlineData(true, 200, "a person signed in as themselves")]
-    [InlineData(false, 403, "the gateway's identity, which every chat and worker comes as")]
+    [InlineData(false, 403, "the gateway's identity, which every chat and developer comes as")]
     public async Task A_person_only_function_answers_nobody_through_the_gateway(bool person, int expected, string equivalenceClass)
     {
         string? asked = null;

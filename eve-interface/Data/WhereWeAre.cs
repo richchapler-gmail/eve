@@ -65,7 +65,7 @@ public static class WhereWeAre
     {
         if (items.Count == 0)
             return string.Empty;
-        string forThem = items[0].Description.Split("For the workers:", 2)[0];
+        string forThem = AgentNames.ForThePerson(items[0].Description);
         var asks = Regex.Matches(forThem, @"^\s*\d+[.)]\s+(.+)$", RegexOptions.Multiline)
             .Select(line => Regex.Split(line.Groups[1].Value.Trim(), @"(?<=[.!?])\s+")[0].TrimEnd('.')).ToList();
         if (asks.Count == 0)

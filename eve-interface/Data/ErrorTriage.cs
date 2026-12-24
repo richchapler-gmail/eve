@@ -17,7 +17,7 @@ public sealed record ErrorRow(DateTimeOffset Timestamp, string Type, string Sour
 public sealed class DataExplorerUnavailableException(string message) : InvalidOperationException(message);
 
 // MCP tool: run by Data Factory's errors pipeline every quarter hour and by the Logs page's Test box: triage_errors reads Logs' ERROR rows, and the jobs that left no row, and puts each cause on one "Error in"
-// queue item at the top of Priority, so a worker takes it first and an error is handled, not only written down.
+// queue item at the top of Priority, so a developer takes it first and an error is handled, not only written down.
 public static class ErrorTriage
 {
     public const string FunctionName = "triage_errors";

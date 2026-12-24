@@ -102,7 +102,9 @@ public sealed class QueueItems
         {
             string asking = Text(body, NameAskingUser.UserIdField) ?? "";
             var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
-            return new JsonObject { ["you"] = asking, ["items"] = new JsonArray(QueueTable.Next(all, next).Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+            var everyones = all.Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, asking) }).ToList();
+            string whose = QueueTable.OwnerFor(Text(body, "owner")?.Trim() ?? QueueTable.Eve, asking);
+            return new JsonObject { ["you"] = asking, ["items"] = new JsonArray(QueueTable.Next(everyones, next, whose).Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
         }
 
         if (body["inFlight"] is JsonValue flag && flag.TryGetValue(out bool inFlight) && inFlight)

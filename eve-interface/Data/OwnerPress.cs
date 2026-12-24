@@ -20,7 +20,7 @@ public interface IWaitingAskStore
     Task<string?> TakeAsync(string id, CancellationToken cancellationToken);
 }
 
-// The few actions a chat may ask for and only a press on eve's own web page starts, since every chat and worker is signed in as the person.
+// The few actions a chat may ask for and only a press on eve's own web page starts, since every chat and developer is signed in as the person.
 // decision-four-actions-start-only-from-a-press-on-the-web-page
 public sealed class OwnerPress
 {
