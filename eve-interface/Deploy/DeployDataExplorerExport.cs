@@ -115,10 +115,10 @@ public sealed class DeployDataExplorerExport : IDeployStep
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
-        if (context.SharesParents)
-            return DeployStepResult.Ok("a test instance exports nothing", new Dictionary<string, string>());
         try
         {
+            if (context.SharesParents)
+                return await RehearseAsync(context, log, cancellationToken);
             if (string.IsNullOrWhiteSpace(context.CallHandlerStorageName))
                 return DeployStepResult.Failed("No storage account is declared, so there is nowhere to export to.");
             var credential = _credentialFactory(context.TenantId);
@@ -160,6 +160,24 @@ public sealed class DeployDataExplorerExport : IDeployStep
         }
     }
 
+    // A test instance exports nothing, but the check that says whether a backup is whole runs there on tables of its own before it judges a real one.
+    private async Task<DeployStepResult> RehearseAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        var credential = _credentialFactory(context.TenantId);
+        var found = await DataExplorerDatabase.LocateAsync(credential, context, cancellationToken)
+            ?? throw new InvalidOperationException("The Data Explorer database could not be found.");
+        var kusto = new DataExplorerClient(found.QueryUri, found.DatabaseName, credential, DeployProbe.SilentLog);
+        if (await BackupComparison.RehearseAsync(kusto, cancellationToken) is { } problem)
+        {
+            log.Error(problem);
+            return DeployStepResult.Failed(problem);
+        }
+
+        const string summary = "a test instance exports nothing | Backup check rehearsed: four rows missing, one row missing and none missing all told apart, and the missing row written once";
+        log.Success(summary);
+        return DeployStepResult.Ok(summary, new Dictionary<string, string>());
+    }
+
     public const string RestoreDrillTable = EveTables.QueueItems;
     public const string RestoreCheckPrefix = "RestoreCheck";
 
@@ -170,11 +188,11 @@ public sealed class DeployDataExplorerExport : IDeployStep
 
     public static string DropRestoreCommand(string table) => $".drop table {RestoreCheckTableName(table)} ifexists";
 
-    public sealed record ExportRun(string Name, string? LastRunResult, DateTimeOffset? LastRunTime, bool IsDisabled);
+    public sealed record ExportRun(string Name, string? LastRunResult, DateTimeOffset? LastRunTime, bool IsDisabled, string? StartCursor = null);
 
     public static IReadOnlyList<ExportRun> ReadExportRuns(string showResponse)
         => KustoTable.Read(showResponse)
-            .Select(row => new ExportRun(row.Text("Name") ?? "", row.Text("LastRunResult"), row.Time("LastRunTime"), row.Flag("IsDisabled")))
+            .Select(row => new ExportRun(row.Text("Name") ?? "", row.Text("LastRunResult"), row.Time("LastRunTime"), row.Flag("IsDisabled"), row.Text("StartCursor")))
             .ToList();
 
     // What a never-run export's table holds: its row count and its oldest row's ingestion, the clock a first run is waited on by.
@@ -262,13 +280,14 @@ public sealed class DeployDataExplorerExport : IDeployStep
         => ($"Restore drill: {table} {restored} of {live} rows read back", restored == 0 && live > 0);
 
     // What each deploy proves about the backup, written where the deploy writes, since nothing else reads the hourly runs: each export's last run,
-    // then one kept table restored from its Parquet into a table of its own, counted and dropped. A failure is logged as an error so triage takes it.
+    // then every kept table compared with its copy and given what is missing from before its export began, then one restored from its Parquet into a table of its own and dropped. A failure is logged as an error so triage takes it.
     private static async Task<string> CheckBackupAsync(DataExplorerClient kusto, IDeployStepLog log, CancellationToken cancellationToken)
     {
         var parts = new List<string>();
+        IReadOnlyList<ExportRun> runs = [];
         try
         {
-            var runs = ReadExportRuns(await kusto.ShowAsync(".show continuous-exports | project Name, LastRunResult, LastRunTime, IsDisabled", cancellationToken));
+            runs = ReadExportRuns(await kusto.ShowAsync(".show continuous-exports | project Name, LastRunResult, LastRunTime, IsDisabled, StartCursor", cancellationToken));
             var holdings = new Dictionary<string, TableHolding>();
             foreach (string table in ExportedTables)
             {
@@ -307,6 +326,8 @@ public sealed class DeployDataExplorerExport : IDeployStep
             log.Error($"The exports' last runs could not be read: {exception.Message}");
         }
 
+        parts.Add(await CompareCopiesAsync(kusto, runs, log, cancellationToken));
+
         try
         {
             await kusto.ExecuteAsync($"{RestoreDrillTable} restores from its export into {RestoreCheckTableName(RestoreDrillTable)}", RestoreCommand(RestoreDrillTable), cancellationToken);
@@ -337,6 +358,35 @@ public sealed class DeployDataExplorerExport : IDeployStep
         }
 
         return string.Join(" | ", parts);
+    }
+
+    // The hourly export takes only rows that came after it was made, so the ones before it are written once by hand, as Microsoft's page on it says.
+    public static string AddToCopyCommand(string table) => $".export to table {ExternalTableName(table)}";
+
+    private static async Task<string> CompareCopiesAsync(DataExplorerClient kusto, IReadOnlyList<ExportRun> runs, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        var gaps = new List<(string Table, BackupComparison.Gap? Gap)>();
+        var unread = new List<string>();
+        foreach (string table in ExportedTables)
+        {
+            try
+            {
+                string? cursor = runs.FirstOrDefault(run => run.Name == ExternalTableName(table))?.StartCursor;
+                gaps.Add((table, await BackupComparison.FillAsync(kusto, table, $"external_table('{ExternalTableName(table)}')", AddToCopyCommand(table), cursor, BackupComparison.SettledAfter, cancellationToken)));
+            }
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
+            {
+                gaps.Add((table, null));
+                unread.Add($"{table}: {exception.Message}");
+            }
+        }
+
+        var (line, failed) = BackupComparison.Describe(gaps);
+        if (failed)
+            log.Error($"The backup is not whole: {string.Join(" | ", unread.Prepend(line))}");
+        else
+            log.Detail(line);
+        return line;
     }
 
     private static async Task<long> CountRowsAsync(DataExplorerClient kusto, string table, CancellationToken cancellationToken)
