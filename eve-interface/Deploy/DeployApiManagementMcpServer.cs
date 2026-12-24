@@ -479,8 +479,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             await EnsureNamedValueAsync(http, context, EveOAuth.SigningKeyName(context), EveOAuth.NewSigningKey, secret: true, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.BlockedName(context), () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.AdminsName(context), () => FirstAdmins(_signedInObjectId()), secret: false, log, cancellationToken);
-            // Before the republish check, since Hearth's key can change while the template does not, and the policy names it.
-            await HearthDevice.EnsureKeyAsync(http, credential, context, log, cancellationToken);
+            // Before the republish check, since the owner can name Hearth's key while the template does not change, and the policy names it.
+            await HearthDevice.EnsureKeyAsync(http, context, log, cancellationToken);
 
             // Republishing the whole template takes the tools away for its ten minutes, so an unchanged gateway takes only the page, in seconds.
             string published = Published(context, host, clientId, usersGroupId);

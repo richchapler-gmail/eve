@@ -97,13 +97,11 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // ---- 2. every activity carries a human name ----------------------------------------------------
 
-    // Activity names are what the factory's monitoring view shows, so each is words, and the built definitions are checked
-    // against the manifest because a renamed const the manifest does not follow reports Differs on every deploy.
+    // Activity names are what the factory's monitoring view shows, so each is words.
     // The trial pipeline's, whose names are plain prose; the costs pipeline's name Azure and Anthropic, so they are held to their run order instead.
     [Fact]
-    public void EveryActivityIsNamedInWordsAndTheManifestAgrees()
+    public void EveryActivityIsNamedInWords()
     {
-        string stepId = DeployDataFactoryTrialPipeline.StepId;
         string content = DataFactoryPipelinePublication.BuildTrialContent(
             DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
 
@@ -123,14 +121,6 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
             Assert.DoesNotContain(name[1..], char.IsUpper);
         }
-
-        // And the manifest declares exactly these, in this order: the step reports Differs otherwise.
-        string declared = DeployManifest
-            .SettingsFor(stepId, DeployContexts.Create())
-            .Single(setting => setting.Path == "activity.names")
-            .Expected;
-
-        Assert.Equal(string.Join(", ", names), declared);
     }
 
     // A renamed activity whose expression was missed deploys and fails at run time, so every `activity('...')`
@@ -420,21 +410,32 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         }
     }
 
-    // The built definition and a trigger as the factory reports it match the manifest, so a fresh deploy confirms rather than reporting Differs.
-    [Fact]
-    public void TheCostsPipelineAndItsTriggerMatchTheirDeclaration()
+    // Every pipeline eve deploys, as prod builds it and as the test copy does, matches what the manifest declares for that instance, so an activity
+    // only prod builds fails here and not on prod: incident-a-branch-only-instance-cannot-prove-what-only-prod-builds
+    public static TheoryData<string, string> PipelinesByInstance()
     {
-        const string body = """
-        {"name":"evetrigger_costs","properties":{"type":"ScheduleTrigger","runtimeState":"Started",
-          "pipelines":[{"pipelineReference":{"referenceName":"evepipeline_costs","type":"PipelineReference"},"parameters":{}}],
-          "typeProperties":{"recurrence":{"frequency":"Day","interval":1,"startTime":"2026-10-19T06:00:00Z","endTime":"2036-10-18T09:00:00Z","timeZone":"UTC"}}}}
-        """;
+        var rows = new TheoryData<string, string>();
 
+        foreach (var definition in DataFactoryPipelineDefinitions.All(DeployContexts.Prod()))
+        {
+            rows.Add(definition.StepId, "prod"); // the instance that runs schedules and reads the test copy's costs
+            rows.Add(definition.StepId, "test copy"); // the instance that shares prod's parents and runs no schedule
+        }
+
+        return rows;
+    }
+
+    [Theory]
+    [MemberData(nameof(PipelinesByInstance))]
+    public void EveryPipelineMatchesItsDeclarationOnProdAndOnTheTestCopy(string stepId, string instance)
+    {
+        var context = instance == "prod" ? DeployContexts.Prod() : DeployContexts.TestCopy();
+        var definition = DataFactoryPipelineDefinitions.All(context).Single(definition => definition.StepId == stepId);
         var verdict = PermanentResourceCheck.Evaluate(
-            DataFactoryPipelinePublication.Observe(CostsContent(), DataFactoryTrigger.Parse(body)),
-            DeployManifest.SettingsFor(DeployDataFactoryCostsPipeline.StepId, DeployContexts.Create()));
+            DataFactoryPipelinePublication.Observe(definition.Content, definition.Trigger),
+            DeployManifest.SettingsFor(stepId, context));
 
-        Assert.Equal(PermanentResourceOutcome.PresentAndCorrect, verdict.Outcome);
+        Assert.True(verdict.Outcome == PermanentResourceOutcome.PresentAndCorrect, verdict.Describe());
     }
 
     // The two branches start with no dependency and never name each other, so one failing cannot stop the other.
@@ -1139,17 +1140,53 @@ public sealed class TrialPipelineTests
     private static string TrialContent()
         => DataFactoryPipelinePublication.BuildTrialContent(
             DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
+}
 
-    // The built definition matches the manifest, so a fresh deploy confirms rather than reporting Differs.
-    [Fact]
-    public void TheTrialPipelineMatchesItsDeclaration()
+// Every Data Factory pipeline eve deploys, built for one instance as its step builds it, with the trigger its step writes where it has one.
+internal static class DataFactoryPipelineDefinitions
+{
+    public sealed record Definition(string StepId, string Name, string Content, DataFactoryTrigger? Trigger);
+
+    public static IReadOnlyList<Definition> All(DeployContext context)
     {
-        var verdict = PermanentResourceCheck.Evaluate(
-            DataFactoryPipelinePublication.Observe(TrialContent(), null),
-            DeployManifest.SettingsFor(DeployDataFactoryTrialPipeline.StepId, DeployContexts.Create()));
+        string host = $"{context.PermanentPrefix}func.azurewebsites.net";
+        const string clientId = "client-id";
 
-        Assert.Equal(PermanentResourceOutcome.PresentAndCorrect, verdict.Outcome);
+        return
+        [
+            new(DeployDataFactoryCostsPipeline.StepId, DeployDataFactoryCostsPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(context)), null),
+            new(DeployDataFactoryTrialPipeline.StepId, DeployDataFactoryTrialPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildTrialContent(DeployDataFactoryTrialPipeline.Settings(context, host, clientId)), null),
+            new(DeployDataFactoryWakePipeline.StepId, DeployDataFactoryWakePipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(context, host, clientId)),
+                Trigger(DeployDataFactoryWakePipeline.PipelineName(context), DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
+            new(DeployDataFactoryErrorsPipeline.StepId, DeployDataFactoryErrorsPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(context, host, clientId)),
+                Trigger(DeployDataFactoryErrorsPipeline.PipelineName(context), DeployDataFactoryErrorsPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
+            new(DeployDataFactoryMedallionPipeline.StepId, DeployDataFactoryMedallionPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, host, clientId)),
+                Trigger(DeployDataFactoryMedallionPipeline.PipelineName(context), DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
+            new(DeployDataFactoryRedoPipeline.StepId, DeployDataFactoryRedoPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildRedoContent(DeployDataFactoryRedoPipeline.Settings(context, host, clientId)), null),
+            new(DeployDataFactoryDeployPipeline.StepId, DeployDataFactoryDeployPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildDeployContent(DeployDataFactoryDeployPipeline.Settings(context, "owner/repository")), null),
+            new(DeployDataFactoryNightlyPipeline.StepId, DeployDataFactoryNightlyPipeline.PipelineName(context),
+                DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(context)),
+                Trigger(DeployDataFactoryNightlyPipeline.PipelineName(context), DeployDataFactoryNightlyPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch)))
+        ];
     }
+
+    // The trigger as the factory reports it once the step has written these parameters.
+    private static DataFactoryTrigger Trigger(string pipelineName, Dictionary<string, JsonNode?> parameters)
+        => new(
+            DataFactoryTrigger.Started,
+            "ScheduleTrigger",
+            parameters["frequency"]!.GetValue<string>(),
+            parameters["interval"]!.GetValue<int>(),
+            parameters["timeZone"]!.GetValue<string>(),
+            parameters["startTime"]!.GetValue<string>(),
+            pipelineName);
 }
 
 // Guards activity names, KQL bindings, and what a proving run reads from a pipeline's history.
@@ -1277,23 +1314,9 @@ public sealed class ProvingRunGuardTests
 
     // ---- helpers -----------------------------------------------------------------------------------
 
+    // Prod's shape, since it builds every activity the test copy does and its own beside them.
     private static IEnumerable<(string Pipeline, string Content)> Definitions()
-    {
-        yield return ("evepipeline_costs", DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(DeployContexts.Create())));
-        yield return ("evepipeline_trial", DataFactoryPipelinePublication.BuildTrialContent(
-            DeployDataFactoryTrialPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
-        yield return ("evepipeline_wake", DataFactoryPipelinePublication.BuildWakeContent(
-            DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
-        yield return ("evepipeline_errors", DataFactoryPipelinePublication.BuildErrorsContent(
-            DeployDataFactoryErrorsPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
-        yield return ("evepipeline_medallion", DataFactoryPipelinePublication.BuildMedallionContent(
-            DeployDataFactoryMedallionPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
-        yield return ("evepipeline_redo", DataFactoryPipelinePublication.BuildRedoContent(
-            DeployDataFactoryRedoPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id")));
-        yield return ("evepipeline_deploy", DataFactoryPipelinePublication.BuildDeployContent(
-            DeployDataFactoryDeployPipeline.Settings(DeployContexts.Create(), "owner/repository")));
-        yield return ("evepipeline_nightly", DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create())));
-    }
+        => DataFactoryPipelineDefinitions.All(DeployContexts.Prod()).Select(definition => (definition.Name, definition.Content));
 
     // The nightly deploy reads the token as the factory and starts deploy eve on main with it, the token never in an output or a tracked file.
     [Fact]

@@ -503,7 +503,6 @@ public sealed class ServiceTests
             Assert.Equal(first, MakeDeviceKey.KeptCertificate(key, path, "test-device", now.AddDays(1)));
             using var cleared = System.Security.Cryptography.RSA.Create(2048);
             Assert.NotEqual(first, MakeDeviceKey.KeptCertificate(cleared, path, "test-device", now.AddDays(2)));
-            Assert.StartsWith($"Device key: thumbprint {DeviceKey.Thumbprint(first)}, held by the TPM, certificate MII", MakeDeviceKey.Message(first));
         }
         finally
         {
@@ -612,14 +611,17 @@ public sealed class ServiceTests
     public void HearthCallsNoDoorItCannotWorkOut(string? webInterface, string equivalenceClass)
         => Assert.True(maas.Data.HearthWork.DeviceRouteFromWebInterface(webInterface) is null, equivalenceClass);
 
-    // The key the door trusts is read from the row Hearth's service sends, and a token Hearth signs checks against it, as the gateway checks it.
+    // The key the door trusts is read from the certificate the owner carries, and a token Hearth signs checks against it, as the gateway checks it.
     [Fact]
-    public void ATokenHearthSignsChecksAgainstTheKeyReadFromItsRow()
+    public void ATokenHearthSignsChecksAgainstTheCertificateTheOwnerNames()
     {
         using var key = System.Security.Cryptography.RSA.Create(2048);
         var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
         byte[] certificate = DeviceKey.PublicCertificate(key, "test-device", now);
-        string modulus = maas.Deploy.HearthDevice.ModulusFromMessage(MakeDeviceKey.Message(certificate))!;
+        var named = maas.Deploy.HearthDevice.KeyFromCertificate(Convert.ToBase64String(certificate))!;
+        string modulus = named.Modulus;
+        Assert.Equal(DeviceKey.Thumbprint(certificate), named.Thumbprint);
+        Assert.Equal(named, maas.Deploy.HearthDevice.KeyFromCertificate(new System.Security.Cryptography.X509Certificates.X509Certificate2(certificate).ExportCertificatePem()));
         string[] parts = DeviceKey.Token(key, certificate, "https://gateway.example/eve-device", now, "nonce-1").Split('.');
 
         using var trusted = System.Security.Cryptography.RSA.Create(new System.Security.Cryptography.RSAParameters { Modulus = DeviceKey.Decode(modulus), Exponent = DeviceKey.Decode("AQAB") });
@@ -628,52 +630,39 @@ public sealed class ServiceTests
         Assert.NotEqual(modulus, maas.Deploy.HearthDevice.UnmatchableModulus());
     }
 
-    // A damaged or missing row never becomes the trusted key, so the door keeps what it held.
+    // A slip in the setting never becomes the trusted key, so the door keeps what it held.
     [Theory]
-    [InlineData("Device key: thumbprint AB, held by the TPM, certificate not-base64!", "a damaged certificate")]
-    [InlineData("Device key: thumbprint AB, held by the TPM", "no certificate at all")]
-    [InlineData("Device locks: disk encrypted", "another of the service's rows")]
-    [InlineData(null, "no row, as before Hearth has sent one")]
-    public void NoKeyIsTrustedFromARowThatHoldsNone(string? message, string equivalenceClass)
-        => Assert.True(maas.Deploy.HearthDevice.ModulusFromMessage(message) is null, equivalenceClass);
+    [InlineData("not-base64!", "damaged text")]
+    [InlineData("AAAA", "base64 that is no certificate")]
+    [InlineData("9F48B146B6607B10853F606F20907EBE7D9603BA", "a thumbprint, which is not enough to check a token")]
+    public void NoKeyIsTrustedFromTextThatIsNoCertificate(string text, string equivalenceClass)
+        => Assert.True(maas.Deploy.HearthDevice.KeyFromCertificate(text) is null, equivalenceClass);
 
-    // Hearth's first key is pinned and kept, and a new one waits for the owner's setting, so a machine calling itself Hearth cannot become it.
+    // Hearth is trusted only by the certificate the owner names, its first one included, and a deploy that is given none keeps what he named.
     [Theory]
-    [InlineData(null, false, null, null, maas.Deploy.HearthDevice.KeyChoice.MakeUnmatchable, "none held and none sent")]
-    [InlineData("unmatchable", false, null, null, maas.Deploy.HearthDevice.KeyChoice.Keep, "the unmatchable key held and none sent")]
-    [InlineData("unmatchable", false, "first", null, maas.Deploy.HearthDevice.KeyChoice.Take, "the first key taken over the unmatchable one")]
-    [InlineData(null, false, "first", null, maas.Deploy.HearthDevice.KeyChoice.Take, "the first key taken with nothing held")]
-    [InlineData("first", true, "first", null, maas.Deploy.HearthDevice.KeyChoice.Keep, "the same key kept")]
-    [InlineData("first", true, null, null, maas.Deploy.HearthDevice.KeyChoice.Keep, "the pinned key kept while Logs are unread")]
-    [InlineData("first", true, "other", null, maas.Deploy.HearthDevice.KeyChoice.Refuse, "a different key refused")]
-    [InlineData("first", true, "other", "THUMB-FIRST", maas.Deploy.HearthDevice.KeyChoice.Refuse, "a different key refused when the setting names another")]
-    [InlineData("first", true, "other", "thumb-other", maas.Deploy.HearthDevice.KeyChoice.Take, "a new key taken once the setting names its thumbprint, case aside")]
-    public void HearthsFirstKeyIsPinnedAndANewOneWaitsForTheOwner(string? held, bool pinned, string? latest, string? trusted, maas.Deploy.HearthDevice.KeyChoice expected, string equivalenceClass)
-    {
-        var logged = latest is null ? null : new maas.Deploy.HearthDevice.LoggedKey(latest, "THUMB-" + latest.ToUpperInvariant());
-        Assert.True(maas.Deploy.HearthDevice.Choose(held, pinned, logged, trusted) == expected, equivalenceClass);
-    }
+    [InlineData(null, "first", "first", "his first key taken with none held")]
+    [InlineData("unmatchable", "first", "first", "his first key taken over the one that admits nobody")]
+    [InlineData("first", "second", "second", "a new key taken after a rebuild, once he names it")]
+    [InlineData("first", "first", null, "the same key kept")]
+    [InlineData("first", null, null, "the key he named kept by GitHub's deploy, which is given none")]
+    public void HearthsDoorTrustsOnlyTheCertificateTheOwnerNames(string? held, string? named, string? written, string equivalenceClass)
+        => Assert.True(maas.Deploy.HearthDevice.ToWrite(held, named is null ? null : new maas.Deploy.HearthDevice.CertificateKey(named, "thumbprint")) == written, equivalenceClass);
 
-    // The pinned tag on the gateway's named value is what tells a device's key from the unmatchable one, so it is read from the reply as the gateway writes it.
+    // With none held and none named the door still gets a key, a new one no device has, so the policy is accepted and nobody is admitted.
+    [Fact]
+    public void WithNoCertificateNamedTheDoorAdmitsNobody()
+        => Assert.NotEqual(maas.Deploy.HearthDevice.ToWrite(null, null)!, maas.Deploy.HearthDevice.ToWrite(null, null)!);
+
+    // The tag tells a key the owner named from one an earlier build took from a Logs row, which is dropped rather than kept.
     [Theory]
-    [InlineData("{\"properties\":{\"value\":\"k\",\"tags\":[\"pinned\"]}}", "k", true, "a pinned key")]
-    [InlineData("{\"properties\":{\"value\":\"k\",\"tags\":[]}}", "k", false, "the unmatchable key, no tag")]
-    [InlineData("{\"properties\":{\"value\":\"k\"}}", "k", false, "a key written before keys were pinned")]
-    [InlineData("{}", null, false, "no properties")]
-    public void TheHeldKeyIsReadWithWhetherItIsPinned(string json, string? value, bool pinned, string equivalenceClass)
+    [InlineData("{\"properties\":{\"value\":\"k\",\"tags\":[\"named-by-owner-or-nobody\"]}}", "k", "a key written under this rule")]
+    [InlineData("{\"properties\":{\"value\":\"k\",\"tags\":[]}}", null, "a key an earlier build wrote")]
+    [InlineData("{\"properties\":{\"value\":\"k\"}}", null, "a key with no tags at all")]
+    [InlineData("{}", null, "no properties")]
+    public void AKeyTakenFromALogsRowIsNotKept(string json, string? held, string equivalenceClass)
     {
         using var document = System.Text.Json.JsonDocument.Parse(json);
-        Assert.True(maas.Deploy.HearthDevice.HeldFromNamedValue(document.RootElement) == (value, pinned), equivalenceClass);
-    }
-
-    // The thumbprint Hearth shows is the one read from its row, so the owner can match the two before trusting a new key.
-    [Fact]
-    public void TheThumbprintIsReadFromTheRowWithItsKey()
-    {
-        using var key = System.Security.Cryptography.RSA.Create(2048);
-        byte[] certificate = DeviceKey.PublicCertificate(key, "test-device", new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero));
-        using var expected = new System.Security.Cryptography.X509Certificates.X509Certificate2(certificate);
-        Assert.Equal(expected.Thumbprint, maas.Deploy.HearthDevice.KeyFromMessage(MakeDeviceKey.Message(certificate))!.Thumbprint);
+        Assert.True(maas.Deploy.HearthDevice.HeldFromNamedValue(document.RootElement) == held, equivalenceClass);
     }
 
     // The door checks the device's token against the trusted key and takes away any person, channel or admin a caller claims, so it reaches no memory.
@@ -724,7 +713,7 @@ public sealed class ServiceTests
     [Theory]
     [InlineData(true, true, true, true, "Make Device Key,Poll Hearth Work,Update", "Hearth, even given the owner's settings")]
     [InlineData(true, false, false, true, "Make Device Key,Update", "Hearth with no door to call")]
-    [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Make Device Key,Update", "the owner's laptop")]
+    [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Update", "the owner's laptop, which needs no key")]
     [InlineData(false, false, true, true, "Update", "a device that names no eve-deploy, tenant or subscription")]
     [InlineData(false, true, true, false, "", "a device that follows no repository")]
     public void HearthRunsOnlyWhatNeedsNoAzureSignIn(bool isHearth, bool namesOwnersAzure, bool hasDoor, bool followsRepository, string expected, string equivalenceClass)

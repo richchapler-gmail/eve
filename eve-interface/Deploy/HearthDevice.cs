@@ -6,7 +6,6 @@ using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
 using System.Threading;
 using System.Threading.Tasks;
-using Azure.Core;
 using maas.Data;
 
 namespace maas.Deploy;
@@ -26,35 +25,23 @@ public static class HearthDevice
     // The trusted key's modulus, base64url, held on the gateway so the policy names it and a new key on Hearth needs no republish.
     public static string KeyNamedValueName(DeployContext context) => $"{context.PermanentPrefix}-device-key-n";
 
-    public const string KeyMessageStart = "Device key: ";
-    private const string CertificateMarker = "certificate ";
+    // The one way a key comes to be trusted: the certificate Hearth keeps beside its service, base64, which the owner carries over by hand.
+    // `decision-hearth-is-trusted-only-by-the-certificate-the-owner-names`
+    public const string TrustedCertificateSetting = "trustedDeviceCertificate";
 
-    // Hearth's latest key, from the row its service writes at start and daily, read from Hearth by its machine name alone, so the owner's
-    // laptop, which writes the same row, is never trusted.
-    public static string KeyQuery()
-        => $"{EveTables.Logs} | where Type == {KustoText.Quote(LogTypes.Service)} and Source =~ {KustoText.Quote(HearthWork.DeviceName)}"
-            + $" and Message startswith {KustoText.Quote(KeyMessageStart)} | top 1 by Timestamp desc | project Message";
+    // A device's key as its certificate gives it: the modulus validate-jwt checks, base64url, and the thumbprint a person can compare.
+    public sealed record CertificateKey(string Modulus, string Thumbprint);
 
-    // A device's key as a "Device key:" row carries it: the modulus validate-jwt checks, base64url, and the certificate's thumbprint Hearth shows.
-    public sealed record LoggedKey(string Modulus, string Thumbprint);
-
-    // The modulus of the certificate a "Device key:" row carries, base64url as validate-jwt's key n takes it; null for a row that holds no RSA
-    // certificate, so a damaged row never becomes the trusted key.
-    public static string? ModulusFromMessage(string? message) => KeyFromMessage(message)?.Modulus;
-
-    public static LoggedKey? KeyFromMessage(string? message)
+    // Null for text that is no RSA certificate, so a damaged setting never becomes the trusted key; a certificate's BEGIN and END lines may stay.
+    public static CertificateKey? KeyFromCertificate(string text)
     {
-        if (message is null || !message.StartsWith(KeyMessageStart, StringComparison.Ordinal))
-            return null;
-        int at = message.LastIndexOf(CertificateMarker, StringComparison.Ordinal);
-        if (at < 0)
-            return null;
         try
         {
-            using var certificate = new X509Certificate2(Convert.FromBase64String(message[(at + CertificateMarker.Length)..].Trim()));
+            string body = string.Concat(text.Split('\n', '\r').Where(line => !line.StartsWith("-----", StringComparison.Ordinal)));
+            using var certificate = new X509Certificate2(Convert.FromBase64String(body));
             using var key = certificate.GetRSAPublicKey();
             byte[]? modulus = key?.ExportParameters(false).Modulus;
-            return modulus is { Length: > 0 } ? new LoggedKey(Base64Url(modulus), certificate.Thumbprint) : null;
+            return modulus is { Length: > 0 } ? new CertificateKey(Base64Url(modulus), certificate.Thumbprint) : null;
         }
         catch (Exception exception) when (exception is FormatException or CryptographicException)
         {
@@ -62,32 +49,15 @@ public static class HearthDevice
         }
     }
 
-    // The tag a held key carries once it is a device's real key, so it is told apart from the unmatchable one and never followed to another.
-    public const string PinnedTag = "pinned";
+    // The tag a key written under this rule carries. One without it came from a Logs row, which proves nothing, so it is not kept.
+    public const string OwnerTag = "named-by-owner-or-nobody";
 
-    // The setting that trusts a new key in place of the pinned one, its certificate's thumbprint, which the owner reads off Hearth's own screen.
-    public const string TrustedKeySetting = "trustedDeviceKey";
+    // The modulus to write, or null to keep the one held: the certificate named when it is not the key held, and with none named an
+    // unmatchable key when none is held, so the policy always has a key to name and nobody is admitted.
+    public static string? ToWrite(string? held, CertificateKey? named)
+        => named is not null ? (named.Modulus == held ? null : named.Modulus) : held is null ? UnmatchableModulus() : null;
 
-    public enum KeyChoice { Take, Keep, Refuse, MakeUnmatchable }
-
-    // The first real key is taken and pinned, then kept: another, however it reached Logs, is refused until the setting names its thumbprint,
-    // so a machine that calls itself Hearth cannot become it. `decision-hearth-s-first-key-is-pinned-and-a-new-one-takes-the-owner-s-word`
-    public static KeyChoice Choose(string? held, bool pinned, LoggedKey? latest, string? trustedThumbprint)
-    {
-        if (latest is null)
-            return held is null ? KeyChoice.MakeUnmatchable : KeyChoice.Keep;
-        if (latest.Modulus == held && pinned)
-            return KeyChoice.Keep;
-        if (!pinned)
-            return KeyChoice.Take;
-        return string.Equals(trustedThumbprint?.Trim(), latest.Thumbprint, StringComparison.OrdinalIgnoreCase) ? KeyChoice.Take : KeyChoice.Refuse;
-    }
-
-    // A short fingerprint of a held key, since the gateway keeps only its modulus and not the certificate's thumbprint.
-    public static string ModulusFingerprint(string modulus)
-        => Convert.ToHexString(SHA256.HashData(System.Text.Encoding.ASCII.GetBytes(modulus)))[..16];
-
-    // What the door trusts before Hearth has sent its key: the modulus of a key made here and thrown away, so no token anywhere matches it.
+    // What the door trusts before the owner names Hearth's key: the modulus of a key made here and thrown away, so no token anywhere matches it.
     public static string UnmatchableModulus()
     {
         using var thrownAway = RSA.Create(2048);
@@ -121,75 +91,46 @@ public static class HearthDevice
     private static string NamedValueUri(DeployContext context)
         => $"{DeployArm.BaseUri}{DeployAzureApiManagement.ServiceResourceId(context)}/namedValues/{KeyNamedValueName(context)}?api-version={DeployAzureApiManagement.ApiVersion}";
 
-    // Hearth's first key pinned and kept; with none sent yet, or Data Explorer unreadable, the key held is kept, and an unmatchable one made when
-    // none is held, so the policy always has a key to name and a deploy never fails for a device that is off.
-    public static async Task EnsureKeyAsync(HttpClient http, TokenCredential credential, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    // Every deploy, before the policy that names the key is written. A certificate that cannot be read keeps the key held, so a slip in the
+    // setting never lets anyone in or stops the deploy.
+    public static async Task EnsureKeyAsync(HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
-        var (held, pinned) = await ReadAsync(http, context, cancellationToken);
-        LoggedKey? latest = null;
-        try
-        {
-            if (await DataExplorerDatabase.LocateAsync(credential, context, cancellationToken) is { } located)
-            {
-                var kusto = new DataExplorerClient(located.QueryUri, located.DatabaseName, credential, DeployProbe.SilentLog);
-                latest = KeyFromMessage(KustoTable.Read(await kusto.QueryAsync(KeyQuery(), cancellationToken)).FirstOrDefault().Raw("Message"));
-            }
-        }
-        catch (Exception exception) when (exception is InvalidOperationException or HttpRequestException or System.Text.Json.JsonException)
-        {
-            log.Detail($"{HearthWork.DeviceName}'s key could not be read from Logs, so the door keeps the key it holds: {exception.Message}");
-        }
+        string name = KeyNamedValueName(context);
+        var named = context.TrustedDeviceCertificate is { } text ? KeyFromCertificate(text) : null;
+        if (context.TrustedDeviceCertificate is not null && named is null)
+            log.Error($"{TrustedCertificateSetting} is not a certificate, so {name} is kept as it is. Only the owner sets it, from {HearthWork.DeviceName}'s own disk; a worker leaves it alone and puts this to him.");
 
-        switch (Choose(held, pinned, latest, context.TrustedDeviceKey))
+        if (ToWrite(await ReadAsync(http, context, cancellationToken), named) is not { } modulus)
         {
-            case KeyChoice.Take:
-                await WriteAsync(http, context, latest!.Modulus, pinned: true, cancellationToken);
-                log.Detail(pinned
-                    ? $"{KeyNamedValueName(context)} now trusts {HearthWork.DeviceName}'s new key, thumbprint {latest.Thumbprint}, named by the {TrustedKeySetting} setting"
-                    : $"{KeyNamedValueName(context)} now trusts {HearthWork.DeviceName}'s first key, thumbprint {latest.Thumbprint}, and keeps it");
-                break;
-            case KeyChoice.Refuse:
-                log.Error($"{HearthWork.DeviceName}'s door refused a new key, thumbprint {latest!.Thumbprint}, and keeps the key it holds, fingerprint {ModulusFingerprint(held!)}: "
-                    + $"if Hearth was rebuilt, match the thumbprint to the one on Hearth's own screen and set {TrustedKeySetting} to it; otherwise another machine is calling itself Hearth");
-                break;
-            case KeyChoice.MakeUnmatchable:
-                await WriteAsync(http, context, UnmatchableModulus(), pinned: false, cancellationToken);
-                log.Detail($"{KeyNamedValueName(context)} made with no device's key, since {HearthWork.DeviceName} has sent none; nothing is admitted until it does");
-                break;
-            default:
-                log.Detail($"{KeyNamedValueName(context)} kept as it is");
-                break;
+            log.Detail($"{name} kept as it is");
+            return;
         }
+        await WriteAsync(http, context, modulus, cancellationToken);
+        log.Detail(named is null
+            ? $"{name} made with no device's key; nobody is admitted until the owner names {HearthWork.DeviceName}'s certificate in {TrustedCertificateSetting}"
+            : $"{name} now trusts the certificate the owner named, thumbprint {named.Thumbprint}");
     }
 
-    public static async Task<bool> HeldAsync(HttpClient http, DeployContext context, CancellationToken cancellationToken)
-        => (await ReadAsync(http, context, cancellationToken)).Value is not null;
-
-    private static async Task<(string? Value, bool Pinned)> ReadAsync(HttpClient http, DeployContext context, CancellationToken cancellationToken)
+    private static async Task<string?> ReadAsync(HttpClient http, DeployContext context, CancellationToken cancellationToken)
     {
         using var response = await http.GetAsync(NamedValueUri(context), cancellationToken);
         if (response.StatusCode != HttpStatusCode.OK)
-            return (null, false);
+            return null;
         using var document = System.Text.Json.JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
         return HeldFromNamedValue(document.RootElement);
     }
 
-    // The held key and whether it is pinned, from the named value as the gateway returns it; one with no pinned tag, the unmatchable key or
-    // one written before keys were pinned, is not yet any device's.
-    public static (string? Value, bool Pinned) HeldFromNamedValue(System.Text.Json.JsonElement namedValue)
-    {
-        if (!namedValue.TryGetProperty("properties", out var properties))
-            return (null, false);
-        string? value = properties.TryGetProperty("value", out var held) ? held.GetString() : null;
-        bool pinned = properties.TryGetProperty("tags", out var tags) && tags.ValueKind == System.Text.Json.JsonValueKind.Array
-            && tags.EnumerateArray().Any(tag => tag.ValueKind == System.Text.Json.JsonValueKind.String && tag.GetString() == PinnedTag);
-        return (value, pinned);
-    }
+    // The held key from the named value as the gateway returns it; one without the tag counts as none held.
+    public static string? HeldFromNamedValue(System.Text.Json.JsonElement namedValue)
+        => namedValue.TryGetProperty("properties", out var properties)
+            && properties.TryGetProperty("tags", out var tags) && tags.ValueKind == System.Text.Json.JsonValueKind.Array
+            && tags.EnumerateArray().Any(tag => tag.ValueKind == System.Text.Json.JsonValueKind.String && tag.GetString() == OwnerTag)
+            && properties.TryGetProperty("value", out var held) ? held.GetString() : null;
 
     // Written and then waited for, since a named value is made asynchronously and a policy naming one before it exists is refused.
-    private static async Task WriteAsync(HttpClient http, DeployContext context, string modulus, bool pinned, CancellationToken cancellationToken)
+    private static async Task WriteAsync(HttpClient http, DeployContext context, string modulus, CancellationToken cancellationToken)
     {
-        string body = System.Text.Json.JsonSerializer.Serialize(new { properties = new { displayName = KeyNamedValueName(context), value = modulus, secret = false, tags = pinned ? new[] { PinnedTag } : Array.Empty<string>() } });
+        string body = System.Text.Json.JsonSerializer.Serialize(new { properties = new { displayName = KeyNamedValueName(context), value = modulus, secret = false, tags = new[] { OwnerTag } } });
         using (var written = await http.PutAsync(NamedValueUri(context), new StringContent(body, System.Text.Encoding.UTF8, "application/json"), cancellationToken))
         {
             if (!written.IsSuccessStatusCode)
@@ -197,7 +138,7 @@ public static class HearthDevice
         }
         for (int attempt = 0; attempt < 30; attempt++)
         {
-            if ((await ReadAsync(http, context, cancellationToken)).Value == modulus)
+            if (await ReadAsync(http, context, cancellationToken) == modulus)
                 return;
             await Task.Delay(TimeSpan.FromSeconds(2), cancellationToken);
         }

@@ -28,7 +28,7 @@ public static class DeclaredSettings
         "eveUsers",
         "apiManagementPublisherName",
         "apiManagementPublisherEmail",
-        HearthDevice.TrustedKeySetting
+        HearthDevice.TrustedCertificateSetting
     ];
 
     // Refused by every writer below so a secret can never be committed by accident: this file is committed and the state file sits under the repository folder.
