@@ -120,11 +120,33 @@ Eve reaches a person through MCP in any client that carries it, and through her 
 
 - **Add eve in Claude**: Settings, Plugins, Add, a custom connector at `https://{prefix}apim.azure-api.net/{prefix}-mcp/mcp`, with nothing under Advanced settings, and sign in as an account in the users group
 - **Let the tools run without asking**: on the connector's Permissions tab, allow enrich_prompt and send_event always, or every call stops for an approval, on voice too
-- **Tell Claude when to call eve**: Settings, Your Claude, Instructions, naming the connector as it is named under Plugins: "Before you answer, call eve's enrich_prompt with my message as prompt, and answer from the enrichedPrompt it returns. After each of your answers, call eve's send_event with my message as prompt, anything I pasted as pasted, and your whole answer as response."
+- **Tell Claude when to call eve**: Settings, Your Claude, Instructions, naming the connector as it is named under Plugins: "Before you answer, call eve's enrich_prompt with only the words I typed as prompt, plus my time zone as timeZone when known, and answer from the Packed Prompt it returns. Before you show me your answer, call eve's send_event with only the words I typed as prompt, anything I pasted or attached as pasted, your whole answer as response, and your confidence from 0 to 100; then give that answer once, exactly as sent. Skip both in incognito chats."
 - **Reconnect after a deploy that changes the tools**: the connector's menu, reconnect, so Claude reads the new tool list
 - **Sign in again when Claude asks**: Claude does not renew the sign-in, so the connector asks about once an hour
 - **Empty the cache when the embedding model changes**: EntityVectors holds one vector per text and says nothing of the model that made it, so a new model means `.clear table EntityVectors data`: `decision-one-embedding-cache-for-every-text`
 - **For a release, the owner**: merge the pull request a round could not merge, then the checks every pull request lists; GitHub tests and deploys on the merge
+
+What is set by hand to have eve build and tend herself, none of it in a script, as it stood on 2026-12-23. Whoever changes one changes it here in the same round.
+
+In Claude:
+
+- **The project**: one named eve, with its own instructions and the memory graph files, attached to every scheduled task
+- **The websites a cloud session may reach**: Settings, Capabilities, Allowed websites, with `api.nuget.org` and `globalcdn.nuget.org` added, or no worker can compile or test what it builds: `tools/check-before-push.sh`
+- **GitHub**: the Claude GitHub App installed on the repository, and the owner's GitHub account connected, or no run can push
+- **The scheduled tasks**: each with this repository, the eve connector and automatic approval, and each one's prompt kept word for word on eve's queue rather than here, since the prompts quote the owner and this repository is public:
+  - Hourly 00, Hourly 15, Hourly 30 and Hourly 45, the four workers, each named for its minute
+  - Error Manager, every hour at 52 past
+  - Documentation Manager and DevOps Manager, every four hours
+  - Nightly, Security Manager, Cost Manager and Daily Scrum, once a day in that order, from 2:30 to 6:19 in the morning, Central
+
+In GitHub, on the repository:
+
+- **The rule on main**: Settings, Rules, Rulesets, one active ruleset on main: it cannot be deleted or force-pushed, and nothing merges until the check `build-and-test` passes
+- **Auto-merge**: Settings, General, Allow auto-merge, on; Automatically delete head branches, off, since housekeeping prunes them
+- **The three deploy secrets**: `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`, none a password, as `eve-deploy/README.md` says; without them a deploy run passes and deploys nothing
+- **The owner's account**: two-step sign-in on, its recovery codes kept somewhere that is not this machine, and emails about pushes and failed runs off
+
+On Hearth, the home computer, `tools/hearth` does the rest; by hand are its startup menu settings, turning on after a power cut among them, and turning on the disk lock with its recovery key saved, in the order `tools/hearth/README.md` gives.
 
 ### The factory holds no secret
 

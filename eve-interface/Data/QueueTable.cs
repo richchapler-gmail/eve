@@ -195,6 +195,25 @@ public static class QueueTable
         catch (System.Text.Json.JsonException) { return []; }
     }
 
+    // A run claims an item by writing "Building on branch X"; refused while another branch's work on it was written within ClaimHours, so one
+    // thing is not built twice. Any other Progress goes through, an empty one releasing the item: incident-two-workers-claimed-one-item-seconds-apart
+    public const int ClaimHours = 2;
+    private const string ClaimPrefix = "Building on branch ";
+    private static readonly string[] ClaimedWords = ["Building", "Testing", "Fixing", "Merging"];
+
+    public static string? ClaimRefusal(string? progress, QueueItem? latest, DateTimeOffset now)
+    {
+        if (latest is null || progress is null || !progress.StartsWith(ClaimPrefix, StringComparison.OrdinalIgnoreCase))
+            return null;
+        string branch = progress[ClaimPrefix.Length..].Split([' ', ',', ':', ';', '.'], 2)[0];
+        bool claimed = latest.Status is not ("Done" or "Dropped") && now - latest.SavedAt < TimeSpan.FromHours(ClaimHours)
+            && ClaimedWords.Any(word => latest.Progress.StartsWith(word, StringComparison.OrdinalIgnoreCase))
+            && !(branch.Length > 0 && latest.Progress.Contains(branch, StringComparison.OrdinalIgnoreCase));
+        return claimed
+            ? $"Not saved: another run has this item, \"{latest.Progress}\", written {latest.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}. Take the next one."
+            : null;
+    }
+
     // A change from a call: a field it names replaces the item's latest, a field it leaves out keeps it, and an item with no id is a new one,
     // which must have a title and a subject. A status or owner outside its list is refused, so a typo cannot hide an item.
     public static (QueueItem? Item, string? Refusal) Change(JsonObject body, QueueItem? latest, string savedBy, DateTimeOffset now, Func<string> newId)
@@ -210,6 +229,8 @@ public static class QueueTable
         string? owner = Field("owner")?.Trim() is { Length: > 0 } ownerNamed ? OwnerFor(ownerNamed, savedBy) : null;
         if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && owner != savedBy && owner != latest?.Owner)
             return (null, $"Not saved: owner is Eve, or the person asking, named as Owner or by their sign-in.");
+        if (ClaimRefusal(Field("progress")?.Trim(), latest, now) is { } taken)
+            return (null, taken);
         string comment = Field("comment")?.Trim() ?? "";
         string? subject = Field("subject") is { } named && SubjectFor(named) is { Length: > 0 } words ? words : null;
         if (latest is null && string.IsNullOrEmpty(subject))
