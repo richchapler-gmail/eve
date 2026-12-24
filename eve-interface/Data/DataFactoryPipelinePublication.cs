@@ -234,6 +234,7 @@ public static class DataFactoryPipelinePublication
     public const string RefineActivity = "Rechunk and distill the memory";
     public const string AskActivity = "Ask eve a question";
     public const string FindBottlenecksActivity = "Find who holds work up";
+    public const string ReadWaitingChangeActivity = "Read one waiting change";
     public const string TriageErrorsActivity = "Put each error on the queue";
     public const string RestartFunctionAppActivity = "Restart the function app";
     public const string TriageAfterRestartActivity = "Put each error on the queue after the restart";
@@ -438,12 +439,29 @@ public static class DataFactoryPipelinePublication
             medallion.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
     }
 
-    // One call to find_bottlenecks as the factory's identity, every five minutes. decision-a-holdup-is-named-by-who-holds-it
+    // Two calls side by side as the factory's identity every five minutes, neither waiting on the other: whoever holds work up is named, and one waiting change is read.
+    // decision-a-holdup-is-named-by-who-holds-it, decision-a-managers-reading-is-one-call-any-model-answers
     public static string BuildWatchContent(DataFactoryWatchSettings watch)
     {
         ArgumentNullException.ThrowIfNull(watch);
-        return BuildFunctionCallContent("watch", watch.Description, FindBottlenecksActivity, watch.FindUrl, watch.AuthenticationResource, watch.HttpRequestTimeout,
-            watch.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+        if (!Uri.TryCreate(watch.FindUrl, UriKind.Absolute, out _) || !Uri.TryCreate(watch.ReadUrl, UriKind.Absolute, out _))
+            throw new InvalidOperationException("The watch pipeline cannot be built: a function's address is not an absolute URL, so no call could reach it.");
+        if (string.IsNullOrWhiteSpace(watch.AuthenticationResource))
+            throw new InvalidOperationException("The watch pipeline cannot be built: no token audience was resolved for the function app, so App Service authentication would refuse the call.");
+
+        return Write(writer =>
+        {
+            writer.WriteStartObject("properties");
+            writer.WriteString("description", watch.Description);
+            writer.WriteStartArray("activities");
+            WriteManagedIdentityPost(writer, FindBottlenecksActivity, null, SucceededCondition, watch.FindUrl, watch.AuthenticationResource, watch.HttpRequestTimeout,
+                watch.References.ActivityTimeout, 0, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+            WriteManagedIdentityPost(writer, ReadWaitingChangeActivity, null, SucceededCondition, watch.ReadUrl, watch.AuthenticationResource, watch.HttpRequestTimeout,
+                watch.References.ActivityTimeout, 0, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}", [WaitingReadings.RepositoryField] = watch.Repository });
+            writer.WriteEndArray();
+            writer.WriteNumber("concurrency", 1);
+            writer.WriteEndObject();
+        });
     }
 
     // One question to enrich_prompt as the factory's identity, asked by each deploy once its rows are done.
@@ -1357,13 +1375,15 @@ public sealed record DataFactoryMedallionSettings(
     string AuthenticationResource,
     string HttpRequestTimeout);
 
-// The watch: the call that names whoever holds work up, every five minutes.
+// The watch: the calls that name whoever holds work up and read one waiting change, every five minutes, with the repository the change is in.
 public sealed record DataFactoryWatchSettings(
     DataFactoryReferences References,
     string Description,
     string FindUrl,
+    string ReadUrl,
     string AuthenticationResource,
-    string HttpRequestTimeout);
+    string HttpRequestTimeout,
+    string Repository);
 
 // The ask: one question to enrich_prompt after each deploy, as a made-up person with no memory of their own.
 public sealed record DataFactoryAskSettings(

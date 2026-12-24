@@ -23,7 +23,12 @@ public static class JobModels
     public static ModelJob Distill { get; } = new("modelDistillChunks", "Distill Chunks", "Boils what is known about one subject down to a few lasting facts.");
     public static ModelJob QueueAsks { get; } = new("modelEnterQueueAsks", "Queue Manager", "Finds what you asked for in a conversation and puts it on your list.");
 
-    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks];
+    public static ModelJob ReadWaitingChange { get; } = new("modelReadWaitingChange", "Managers", "Reads a finished change for the manager it waits on, and says whether it may go live.");
+
+    // A manager's reading is the one job where a miss lets something through, so it runs on the strongest kind until another is chosen.
+    public const string ReadingFamily = "Opus";
+
+    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, ReadWaitingChange];
 
     // A choice as it was last saved.
     public sealed record Choice(string Family, DateTimeOffset? SavedAt, string Source);

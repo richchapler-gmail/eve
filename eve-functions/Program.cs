@@ -155,7 +155,8 @@ public static class Program
         });
         // The model each of eve's jobs is chosen to run on, the deployed one while none is chosen.
         services.AddSingleton(provider => new JobModelTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
-            EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction) : settings.RestateModelInForce,
+            EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
+                : job == JobModels.ReadWaitingChange ? EvaluationTools.EmbeddedCatalog().Newest(JobModels.ReadingFamily).Model : settings.RestateModelInForce,
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
         static Task<string> SummaryModelAsync(IServiceProvider provider, string instruction, CancellationToken token)
@@ -242,6 +243,15 @@ public static class Program
             (rows, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.LogKind, rows, token),
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token)));
         services.AddSingleton(provider => new FindBottlenecks(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        // read_waiting_change reads GitHub with no sign-in and answers through the one model door, its rulebooks built in beside the code.
+        services.AddSingleton(provider => new ReadWaitingChange(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+            (repository, number, wanted, token) => ReadPullRequest.ReadAsync(http, repository, number, wanted, token), ReadRulebook.Read,
+            token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.ReadWaitingChange, token),
+            async (model, instruction, prompt, token) =>
+            {
+                var (text, error, _, _) = await ModelWithUsageThrough(provider, model, WaitingReadings.MaxTokens, WaitingReadings.Caller, ModelThinking.Low)(instruction, prompt, token).ConfigureAwait(false);
+                return (text, error);
+            }));
         // list_users reads Transcripts through the one client every Data Explorer read uses.
         services.AddSingleton(provider => new ListUsers(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         // add_user calls Microsoft Graph as the app's own identity; WEBSITE_SITE_NAME, set by Azure, names the instance's Eve Users.

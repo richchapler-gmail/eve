@@ -14,14 +14,16 @@ public sealed class QueueItemsFunctions
     private readonly QueueItems _queue;
     private readonly TriageErrors _triage;
     private readonly FindBottlenecks _bottlenecks;
+    private readonly ReadWaitingChange _readings;
     private readonly FunctionSettings _settings;
     private readonly ILogger<QueueItemsFunctions> _log;
 
-    public QueueItemsFunctions(QueueItems queue, TriageErrors triage, FindBottlenecks bottlenecks, FunctionSettings settings, ILogger<QueueItemsFunctions> log)
+    public QueueItemsFunctions(QueueItems queue, TriageErrors triage, FindBottlenecks bottlenecks, ReadWaitingChange readings, FunctionSettings settings, ILogger<QueueItemsFunctions> log)
     {
         _queue = queue;
         _triage = triage;
         _bottlenecks = bottlenecks;
+        _readings = readings;
         _settings = settings;
         _log = log;
     }
@@ -64,4 +66,11 @@ public sealed class QueueItemsFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + Bottlenecks.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, Bottlenecks.FunctionName, _bottlenecks.RunAsync, context.CancellationToken, adminOnly: true);
+
+    // read_waiting_change, Private: run by Data Factory's watch pipeline every five minutes as the factory's identity.
+    [Function(WaitingReadings.FunctionName)]
+    public Task<IActionResult> ReadWaitingChangeAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + WaitingReadings.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, WaitingReadings.FunctionName, _readings.RunAsync, context.CancellationToken, adminOnly: true);
 }

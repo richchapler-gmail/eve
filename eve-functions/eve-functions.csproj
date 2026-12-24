@@ -77,6 +77,8 @@
     <Compile Include="..\eve-interface\Diagnostics\*.cs" LinkBase="Shared\Diagnostics" />
     <!-- The model catalog, so run_evaluation resolves a family to the model the desktop would. -->
     <EmbeddedResource Include="..\eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />
+    <EmbeddedResource Include="..\.claude\skills\security-manager\SKILL.md" LogicalName="maas.rulebook.security-manager.md" />
+    <EmbeddedResource Include="..\.claude\skills\deployment-manager\SKILL.md" LogicalName="maas.rulebook.deployment-manager.md" />
     <Compile Include="..\eve-interface\Data\*.cs" LinkBase="Shared\Data" />
 
     <!--

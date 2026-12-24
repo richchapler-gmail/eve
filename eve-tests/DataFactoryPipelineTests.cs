@@ -1841,14 +1841,20 @@ public sealed class ProvingRunGuardTests
         Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }
 
-    // The watch is one call to find_bottlenecks as the factory's identity every five minutes, so nothing waits half a day on somebody who has not looked.
+    // The watch is two calls side by side as the factory's identity every five minutes, so nothing waits half a day on somebody who has not looked, and a
+    // reading that fails never keeps a holdup from being named.
     [Fact]
-    public void TheWatchCallsFindBottlenecksAsTheFactoryEveryFiveMinutes()
+    public void TheWatchFindsBottlenecksAndReadsOneChangeSideBySideEveryFiveMinutes()
     {
-        string content = DataFactoryPipelinePublication.BuildWatchContent(DeployDataFactoryWatchPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
-        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
-        Assert.Equal((DataFactoryPipelinePublication.FindBottlenecksActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
-        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/find_bottlenecks/invoke", content, StringComparison.Ordinal);
+        string content = DataFactoryPipelinePublication.BuildWatchContent(DeployDataFactoryWatchPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id") with { Repository = "owner/repository" });
+        Assert.Equal(new[] { DataFactoryPipelinePublication.FindBottlenecksActivity, DataFactoryPipelinePublication.ReadWaitingChangeActivity },
+            DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
+        Assert.All(DataFactoryPipelinePublication.ActivitiesIn(content), activity => Assert.Equal((DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Type, activity.Authentication)));
+        using var document = System.Text.Json.JsonDocument.Parse(content);
+        var activities = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray().ToArray();
+        Assert.All(activities, activity => Assert.Equal(0, activity.GetProperty("dependsOn").GetArrayLength()));
+        Assert.Equal(new[] { "find_bottlenecks", "read_waiting_change" }, activities.Select(activity => activity.GetProperty("typeProperties").GetProperty("url").GetString()!.Split('/')[^2]));
+        Assert.Equal("owner/repository", activities[1].GetProperty("typeProperties").GetProperty("body").GetProperty("repository").GetString());
         var parameters = DeployDataFactoryWatchPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch);
         Assert.Equal(("Minute", 5), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
     }

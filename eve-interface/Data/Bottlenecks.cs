@@ -49,6 +49,13 @@ public static class Bottlenecks
     private static readonly Regex OnManager = new(
         @"\bwait(?:s|ing)? (?:for|on) (?:the )?(?<name>(?:[A-Z][A-Za-z]* )+Manager)\b|\b(?<name>(?:[A-Z][A-Za-z]* )+Manager) (?:reads|judges|clears|looks at|checks|answers)\b", RegexOptions.Compiled);
 
+    // The manager an item's words say it waits on, or null; "Read by the Security Manager" is past and waits on nobody.
+    public static string? ManagerWaitedOn(string words)
+        => OnManager.Match(words) is { Success: true } found ? AgentNames.Current(WithoutThe(found.Groups["name"].Value)) : null;
+
+    public static IReadOnlyList<int> ChangesNamed(string words)
+        => Named.Matches(words).Select(match => int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture)).ToList();
+
     // Every item's latest row, with when its Progress began to read as it does, so a note added to an item does not make it look newly held.
     public static string SinceQuery()
         => $"{EveTables.QueueItems} | where SavedAt > ago({QueueTable.InFlightHistoryDays}d) | summarize Since = min(SavedAt) by ItemId, Progress, WaitingOn, Status";
@@ -99,15 +106,15 @@ public static class Bottlenecks
         foreach (var item in work)
         {
             string words = $"{item.Progress}\n{item.WaitingOn}";
-            var numbers = Named.Matches(words).Select(match => int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture)).ToList();
+            var numbers = ChangesNamed(words);
             bool inLine = numbers.Any(number => changes.Any(change => change.Number == number && change.State.Contains(InLine, StringComparison.Ordinal)));
             // One in line has every yes it needs, whatever its item still says.
             if (inLine)
                 continue;
-            if (OnManager.Match(words) is { Success: true } manager)
+            if (ManagerWaitedOn(words) is { } manager)
             {
                 said.UnionWith(numbers);
-                Hold(AgentNames.Current(WithoutThe(manager.Groups["name"].Value)), item, ManagerMayTake);
+                Hold(manager, item, ManagerMayTake);
             }
             else if (OnEve.IsMatch(words))
             {

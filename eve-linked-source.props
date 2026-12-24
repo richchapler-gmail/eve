@@ -649,6 +649,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ScheduledRun.cs" Link="Data\ScheduledRun.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ErrorTriage.cs" Link="Data\ErrorTriage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Bottlenecks.cs" Link="Data\Bottlenecks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\WaitingReadings.cs" Link="Data\WaitingReadings.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietJobs.cs" Link="Data\QuietJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ListUsers.cs" Link="Data\ListUsers.cs" />
@@ -711,6 +712,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JobModelTools.cs" Link="Functions\Functions\JobModelTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory).claude\skills\security-manager\SKILL.md" LogicalName="maas.rulebook.security-manager.md" />
+    <EmbeddedResource Include="$(MSBuildThisFileDirectory).claude\skills\deployment-manager\SKILL.md" LogicalName="maas.rulebook.deployment-manager.md" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Assets\Graph\index.html" LogicalName="eve.Graph.index.html" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Assets\Graph\graph.js" LogicalName="eve.Graph.graph.js" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Assets\Graph\render-errors.js" LogicalName="eve.Graph.render-errors.js" />
@@ -720,6 +723,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PurgeMemory.cs" Link="Functions\Functions\PurgeMemory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SharedPurgeEntryPoints.cs" Link="Functions\Functions\SharedPurgeEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadBenchmarkQuestion.cs" Link="Functions\Functions\ReadBenchmarkQuestion.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRulebook.cs" Link="Functions\Functions\ReadRulebook.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\LoadHistory.cs" Link="Functions\Functions\LoadHistory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\CopyBenchmarkQuestions.cs" Link="Functions\Functions\CopyBenchmarkQuestions.cs" />
 

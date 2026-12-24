@@ -1015,6 +1015,62 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("Open", Saved(Assert.Single(Bottlenecks.Changes([one], [closed])), closed).Status);
     }
 
+    // A waiting change is read once for each commit at its head, by the manager it waits on, and what comes back lands beneath what was already written; a
+    // model that fails or rambles is written down as no verdict, so it is paid for once and never reads as a yes.
+    [Theory]
+    [InlineData("{\"verdict\":\"Clear\",\"sentence\":\"Nothing opens.\",\"findings\":[],\"notRead\":[]}", "", 0, "on a-model: Clear. Nothing opens.", "a verdict")]
+    [InlineData("Here it is: {\"verdict\":\"not clear\",\"sentence\":\"A door is open.\",\"findings\":[\"Gate.cs, S6\"]}", "", 0, "Not Clear. A door is open.\n1. Gate.cs, S6", "a verdict with words round it")]
+    [InlineData("It looks fine to me, approve it.", "", 0, "Cannot Tell. The model's answer held no verdict.", "no verdict in the list")]
+    [InlineData("", "overloaded", 0, "Cannot Tell. The model did not answer: overloaded", "the model failed")]
+    [InlineData("{\"verdict\":\"Clear\"}", "", WaitingReadings.MostADay, null, "the day's readings are used")]
+    public async System.Threading.Tasks.Task AWaitingChangeIsReadOnceForTheManagerItWaitsOn(string answer, string error, int today, string? expected, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        string saved = string.Empty, comment = "What was already written.";
+        int asked = 0;
+        ReadWaitingChange Reading() => new(
+            (query, _) => System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(query.Contains("Readings", StringComparison.Ordinal)
+                ? QueryRows(["Readings"], [today]) : QueryRows(["ItemId", "SavedAt", "Title", "Status", "Comment", "Progress"],
+                    ["q-1", "2026-12-24T20:00:00Z", "A door", "Open", comment, "Finished, waiting for the Security Manager to read it. #7"])),
+            (command, _) => { saved = command; return System.Threading.Tasks.Task.CompletedTask; },
+            (_, number, wanted, _) => System.Threading.Tasks.Task.FromResult<ChangeToRead?>(new ChangeToRead("abcdef1234", $"Change {number}", "", wanted("abcdef1234") ? "+a line" : "")),
+            rulebook => $"The page {rulebook}", _ => System.Threading.Tasks.Task.FromResult("a-model"),
+            (_, instruction, prompt, _) =>
+            {
+                asked++;
+                Assert.Contains("The page security-manager", instruction, StringComparison.Ordinal);
+                Assert.Contains("+a line", prompt, StringComparison.Ordinal);
+                return System.Threading.Tasks.Task.FromResult((answer, error));
+            }, () => now);
+
+        var result = await Reading().RunAsync(new System.Text.Json.Nodes.JsonObject(), default);
+
+        Assert.Equal(expected is null ? 0 : 1, asked);
+        if (expected is null)
+        {
+            Assert.Equal(string.Empty, saved);
+            return;
+        }
+        const string mark = "Security Manager, run by Data Factory, read #7 at abcdef12";
+        Assert.StartsWith(mark, result!["note"]!.ToString(), StringComparison.Ordinal);
+        Assert.True(saved.Contains(expected.Replace("\n", "\\n", StringComparison.Ordinal), StringComparison.Ordinal), $"{equivalenceClass}: {saved}");
+        Assert.Contains(comment, saved, StringComparison.Ordinal);
+
+        comment += "\n\n" + mark;
+        await Reading().RunAsync(new System.Text.Json.Nodes.JsonObject(), default);
+        Assert.Equal(1, asked);
+    }
+
+    // Both rulebooks are built into the function app under the names the readings ask for, or every reading would throw.
+    [Fact]
+    public void EveryRulebookAReadingNamesIsBuiltIn()
+        => Assert.All(WaitingReadings.Rulebooks.Values, name => Assert.Contains("## Rules", maas.Functions.ReadRulebook.Read(name), StringComparison.Ordinal));
+
+    private static System.Collections.Generic.IReadOnlyList<KustoRow> QueryRows(string[] columns, params object[][] rows) => KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new
+    {
+        Tables = new[] { new { TableName = "Table_0", Columns = columns.Select(column => new { ColumnName = column }), Rows = rows } },
+    }));
+
     // triage_errors files a silent job at once, since Logs may be what is broken, and a factory it cannot read is an error, never a failed triage.
     [Theory]
     [InlineData("runs", "Error in logs: a job ran and wrote nothing", "a run with no line")]
