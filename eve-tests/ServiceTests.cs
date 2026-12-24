@@ -455,6 +455,7 @@ public sealed class ServiceTests
     // Who made a change leaves the front of its title for the small line beneath it, and only a maker's name does.
     [Theory]
     [InlineData("Worker 4: the panel has icons", "The panel has icons", "Worker 4")] // a worker
+    [InlineData("Hearth 02: only your press opens it", "Only your press opens it", "Hearth 02")] // a team
     [InlineData("eve: the panel has icons", "The panel has icons", "eve")] // the main conversation
     [InlineData("Error Manager: my logs say why", "My logs say why", "Error Manager")] // a manager
     [InlineData("add_user: one permission", "add_user: one permission", "")] // a colon after something else, its first letter kept

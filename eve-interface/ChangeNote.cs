@@ -9,7 +9,7 @@ namespace maas;
 // about are empty when the change does not say.
 public sealed record ChangeNote(string Title, string Maker, string About)
 {
-    private static readonly Regex MakerName = new(@"^(?<maker>Worker \d+|eve|\p{Lu}\w+ [Mm]anager):\s*", RegexOptions.CultureInvariant);
+    private static readonly Regex MakerName = new(@"^(?<maker>Worker \d+|(Hearth|Interface|Stability|Memory) \d{2}|eve|\p{Lu}\w+ [Mm]anager):\s*", RegexOptions.CultureInvariant);
     private static readonly Regex AboutLine = new(@"^\s*About:\s*(?<about>\w+)\s*$", RegexOptions.CultureInvariant);
 
     // The title as its merge message leads with it, its maker's name taken off the front.
