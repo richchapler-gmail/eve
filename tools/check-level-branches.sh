@@ -42,7 +42,7 @@ commit() {
   { echo "# Changelog"; echo; echo "### $1"; echo; tail -n +3 "$work/seed/$changelog"; } > "$work/entry"; cp "$work/entry" "$work/seed/$changelog"
   mkdir -p "$(dirname "$work/seed/$3")"; echo "$4" > "$work/seed/$3"
   in_seed add -A
-  GIT_COMMITTER_DATE="$(date -d "${5:-90} minutes ago" -R)" in_seed commit --quiet -m "$1"
+  GIT_COMMITTER_DATE="$(date -d "${5:-90} minutes ago" -R)" in_seed commit --quiet -m "$1" -m "About: Queue"
   in_seed push --quiet origin "$1"
 }
 tip() { git -C "$work/origin" rev-parse "$1"; }
@@ -139,6 +139,7 @@ both; check "two finished changes that keep apart are joined into one try" "2 ch
 expect "a joined branch is a commit a change, in order, each with its number" "$(git -C "$work/origin" log --format=%s main.."$(joined)" | grep -oE '#[0-9]+' | paste -sd' ')" "#12 #7"
 expect "only its last commit moves the build number, so it is one build" "$(git -C "$work/origin" log --format=%s main.."$(joined)" -- $manifest | grep -oE '#[0-9]+')" "#12"
 expect "it keeps every change's changelog entry" "$(git -C "$work/origin" show "$(joined):$changelog" | grep -c '^### ')" 4
+expect "each says what it is about, for its icon in What's New" "$(git -C "$work/origin" log --format=%b main.."$(joined)" | grep -c '^About: Queue$')" 2
 expect "its build and its try are both started" "$(grep -o '[a-z-]*.yml/dispatches -f ref=20[0-9]*-joined' "$work/answers/changed" | cut -d/ -f1 | paste -sd' ')" "build-and-test.yml deploy-eve.yml"
 check "nobody moves while a joined branch is on its way" "on its way, so the rest wait" ""
 tried=$(tip "$(joined)"); marked "$tried" build-and-test; check "one built and not yet tried is not moved to main" "on its way" ""
