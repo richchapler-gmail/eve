@@ -8,7 +8,7 @@ namespace maas.Service;
 public sealed record PanelError(string Name, string Reason);
 
 // One build on main as the panel's What's New lists it.
-public sealed record PanelRelease(string Title, string Build, DateTimeOffset When);
+public sealed record PanelRelease(ChangeNote Note, string Build, DateTimeOffset When);
 
 // The panel's tabs, in the order they stand.
 public enum PanelTab { WhatsNew, Approvals, Errors }
@@ -114,7 +114,7 @@ public static class PanelContent
                 || !DateTimeOffset.TryParse(commit["commit"]?["committer"]?["date"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when))
                 continue;
             string title = PullRequestTag.Replace(BuildTag.Replace(first, string.Empty), string.Empty).Trim();
-            releases.Add(new PanelRelease(title, build.Groups["build"].Value, when));
+            releases.Add(new PanelRelease(ChangeNote.Read(title, lines.Select(ChangeNote.AboutOf).LastOrDefault(about => about is not null)), build.Groups["build"].Value, when));
             if (releases.Count == MostReleases)
                 break;
         }

@@ -115,7 +115,7 @@ public static class WebInterface
 
     // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
     public static string WhatsNewJson(IReadOnlyList<WhatsNewRelease>? releases)
-        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { heading = release.Heading, when = release.When, changes = release.Changes }))
+        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { heading = release.Heading, when = release.When, changes = release.Changes, notes = release.Notes.Select(note => new { title = note.Title, maker = note.Maker, about = note.About }) }))
             .Replace("@", "\\u0040", StringComparison.Ordinal);
 
     // A file the page runs from another company's site, with the hash of the copy checked, so a browser refuses any other bytes.
@@ -216,6 +216,7 @@ window.addEventListener("message", event => {
             .Replace("__HOME__", home, StringComparison.Ordinal)
             .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
+            .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
             .Replace("__DIAGRAMPAGE__", FramePageJson(DiagramPage), StringComparison.Ordinal)
             .Replace("__BORROWED__", string.Join("\n", new[] { GridstackStyle, Chart, Gridstack, Grid }.Select(file => file.Tag())), StringComparison.Ordinal)
@@ -355,13 +356,13 @@ window.addEventListener("message", event => {
   .item-title { font-size: var(--font-body); font-weight: 400; margin-top: var(--gap-medium); }
   .item-title:first-child { margin-top: 0; }
   .item-date { font-size: var(--font-body); color: var(--panel-quiet); }
-  /* Each release is a pill, as the Queue's parents are, so the builds space evenly; its date is smallest, and a dash marks a change only where there are several. */
+  /* Each release is a pill, as the Queue's parents are, so the builds space evenly. */
   .release { cursor: copy; border: var(--outline); border-radius: var(--corner-radius); background: var(--chosen); padding: var(--gap-small) var(--gap-medium); margin: 0 0 var(--gap-small); }
   .release:hover { border-color: var(--accent); }
-  /* The build at the left and when at the right of one row, both on its bottom. */
-  .release .release-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 var(--gap-medium); }
-  .release .item-title { margin-top: 0; font-size: var(--font-body); font-weight: 400; } .release .item-date { font-size: var(--font-fine-print); padding-bottom: 2px; white-space: nowrap; }
-  .release ul.item-bullets { list-style: none; padding-left: 0; font-size: var(--font-caption); } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
+  /* A change is its subject's icon at the left of two lines, what changed and, smallest, who, when and the build. */
+  .release .change { display: flex; align-items: center; gap: var(--gap-medium); } .release .change + .change { margin-top: var(--gap-small); }
+  .release .item-title { margin-top: 0; font-size: var(--font-body); font-weight: 400; } .release .item-date { font-size: var(--font-fine-print); }
+  .subject-icon { flex: none; width: calc(28px * var(--spacing)); height: calc(28px * var(--spacing)); } .subject-icon svg { display: block; width: 100%; height: 100%; }
   .release .copied { font-size: var(--font-label); font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
@@ -1119,6 +1120,8 @@ __BORROWED__
 const GRAPH_PAGE = __GRAPHPAGE__;
 const DIAGRAM_PAGE = __DIAGRAMPAGE__;
 const WHATS_NEW = __WHATSNEW__;
+// The one set of subject icons, a word's SVG each and a plain dot under the empty word.
+const SUBJECT_ICONS = __SUBJECTICONS__;
 </script>
 <script data-file="first-pages">
 const OAUTH = "__OAUTH__";
@@ -2290,9 +2293,12 @@ async function loadDiagram() {
 // A release pressed is copied whole, its build, when and changes, so it can be pasted into a chat.
 const releaseText = release => `${release.heading}, ${release.when}\n${release.changes.map(change => "- " + change.replace(/^• /, "")).join("\n")}`;
 
+// What a thing is about as its icon, its word on hover and read aloud; a thing that does not say is a plain dot.
+const subjectIcon = about => `<span class="subject-icon"${about ? ` role="img" title="${escapeText(about)}" aria-label="${escapeText(about)}"` : " aria-hidden=\"true\""}>${SUBJECT_ICONS[about] || SUBJECT_ICONS[""]}</span>`;
+
 function whatsNewHtml(from, to) {
   return WHATS_NEW.length === 0 ? "<div class=\"item-date\">Nothing listed for this build.</div>"
-    : WHATS_NEW.map((release, index) => [release, index]).slice(from, to).map(([release, index]) => `<div class="release" data-release="${index}" title="Press to copy"><div class="release-head"><div class="item-title">${escapeText(release.heading)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div></div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
+    : WHATS_NEW.map((release, index) => [release, index]).slice(from, to).map(([release, index]) => `<div class="release" data-release="${index}" title="Press to copy">${release.notes.map((note, line) => `<div class="change">${subjectIcon(note.about)}<div><div class="item-title">${escapeText(note.title)}${line ? "" : " <span class=\"copied\"></span>"}</div><div class="item-date">${escapeText([note.maker, release.when, release.heading].filter(Boolean).join(" | "))}</div></div></div>`).join("")}</div>`).join("");
 }
 
 // Five releases a page, as the desktop shows them, with Newer and Older under them.

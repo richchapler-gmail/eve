@@ -14,6 +14,8 @@ if ! command -v dotnet >/dev/null 2>&1; then
 fi
 
 python3 tools/check-linked-source.py
+# Said rather than failed, since a commit can still be made: without the line the change is a plain dot in What's New.
+git log --format=%B origin/main..HEAD | grep -qE '^About: [A-Za-z]+$' || echo "about: no commit here says what the change is about; add a line such as 'About: Interface' to one, its words in eve-interface/Deploy/SubjectIcons.cs"
 bash tools/check-wait-for-test-instance.sh
 bash tools/check-level-branches.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q

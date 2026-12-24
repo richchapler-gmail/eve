@@ -157,7 +157,7 @@ choose_group() {
 
 # Builds the joined branch from the array group and starts its build and its try. joined_count is how many went in; under two nothing is pushed.
 join_group() {
-  local build name line number branch commit title conflicts
+  local build name line number branch commit title about conflicts
   build=$(build_now); name="$(TZ=America/Chicago date +%Y%m%d%H%M)-joined"; joined_count=0
   git checkout --quiet --detach origin/main
   for line in "${group[@]}"; do
@@ -173,7 +173,10 @@ join_group() {
     space_changelog; git add "$changelog"
     if git diff --cached --quiet; then echo "#$number $branch: not joined, main already holds it"; continue; fi
     title=$(gh api "repos/$repository/pulls/$number" --jq .title | sed -E "s/ *\(build 1\.[0-9.]+\)//")
-    printf '%s (build %s) (#%s)\n\nJoined-change: %s %s\n' "$title" "$build" "$number" "$number" "$commit" > "$scratch"
+    # What the change says it is about goes with it, since the panel by the clock draws its icon from the merged message.
+    about=$(git log --format=%B "origin/main..$commit" | sed -n 's/^[[:space:]]*\(About: [A-Za-z]*\)[[:space:]]*$/\1/p' | head -1 || true)
+    [ -z "$about" ] || about="$about"$'\n\n'
+    printf '%s (build %s) (#%s)\n\n%sJoined-change: %s %s\n' "$title" "$build" "$number" "$about" "$number" "$commit" > "$scratch"
     git commit --quiet -F "$scratch"
     joined_count=$((joined_count + 1))
   done
