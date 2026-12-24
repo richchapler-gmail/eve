@@ -2709,7 +2709,7 @@ async function loadNames() {
           button.textContent = "Block";
           button.onclick = async () => {
             $("namesStatus").textContent = `Blocking ${cell.value}`;
-            try { await excludeAndPurge(cell.value, "Blocked as not a name on the web"); loadNames(); }
+            try { await excludeAndPurge([cell.value], "Blocked as not a name on the web"); loadNames(); }
             catch (error) { $("namesStatus").textContent = `Blocking ${cell.value} failed: ${error.message}`; }
           };
           return button;
@@ -2719,9 +2719,9 @@ async function loadNames() {
   } catch (error) { $("namesStatus").textContent = "list_names failed: " + error.message; }
 }
 
-// A word put on the stop list and every node and edge it made purged, as the graph's Delete and the Names tab's Block both do.
-async function excludeAndPurge(word, because) {
-  await callTool("set_excluded_words", { words: [word], because });
+// Words put on the stop list and every node and edge it made purged, as the graph's Delete and the Names tab's Block both do.
+async function excludeAndPurge(words, because) {
+  await callTool("set_excluded_words", { words, because });
   await callTool("purge_data", { kind: "rejected" });
 }
 
@@ -3534,7 +3534,7 @@ async function loadTurn(quiet) {
 }
 
 // The graph: the desktop's page in a frame, its messages passed through, the snapshot sent once the page says it is ready.
-let graphReady = false, graphWaiting = null, graphRead = false;
+let graphReady = false, graphWaiting = null, graphRead = false, graphNodes = [];
 
 function graphOverlay(title, detail) {
   $("graphOverlay").hidden = !title;
@@ -3579,6 +3579,7 @@ async function loadGraph() {
     $("graphSearchLine").textContent = answer.searchLine;
     if (answer.overlay) { graphOverlay(answer.overlay.title, answer.overlay.detail); return; }
     graphOverlay("Drawing", "Drawing the nodes and edges.");
+    graphNodes = answer.snapshot.nodes || [];
     sendGraph(answer);
     drawGraphKinds(answer.snapshot);
     drawMostFrequent(answer.snapshot);
@@ -3603,26 +3604,29 @@ function drawMostFrequent(snapshot) {
     { horizontal: true, legend: false, ink: "#d6e2ee", onPick: index => { $("graphSearch").value = nodes[index].label; loadGraph(); } });
 }
 
+// Every word a node was said by, so Delete takes a plural out with its singular rather than leaving it a node of its own.
+const wordsOf = (nodes, id) => { const said = (nodes.find(node => node.id === id) || {}).saidAs || []; return said.length ? said : [id]; };
+
 // A node right-clicked offers Delete: the word is excluded, so no turn captures it again, then purge_data rejected takes it and its edges out.
 function openNodeMenu(message) {
   document.querySelectorAll(".node-menu").forEach(menu => menu.remove());
-  const frame = $("graphFrame").getBoundingClientRect();
+  const frame = $("graphFrame").getBoundingClientRect(), words = wordsOf(graphNodes, message.id);
   const menu = document.createElement("div");
   menu.className = "hf-pop node-menu";
   menu.style.left = (frame.left + message.x) + "px";
   menu.style.top = (frame.top + message.y) + "px";
-  menu.innerHTML = `<div class="hf-option" data-delete>Delete ${escapeText(message.id)}</div>`;
+  menu.innerHTML = `<div class="hf-option" data-delete>Delete ${escapeText(words.join(", "))}</div>`;
   document.body.appendChild(menu);
   const close = () => { menu.remove(); document.removeEventListener("click", close); };
   setTimeout(() => document.addEventListener("click", close), 0);
   menu.querySelector("[data-delete]").onclick = async event => {
     event.stopPropagation(); close();
-    $("graphStatus").textContent = `Deleting ${message.id}`;
+    $("graphStatus").textContent = `Deleting ${words.join(", ")}`;
     try {
-      await excludeAndPurge(message.id, "Deleted from the graph on the web");
+      await excludeAndPurge(words, "Deleted from the graph on the web");
       readGraphSelection({});
       loadGraph();
-    } catch (error) { $("graphStatus").textContent = `Deleting ${message.id} failed: ${error.message}`; }
+    } catch (error) { $("graphStatus").textContent = `Deleting ${words.join(", ")} failed: ${error.message}`; }
   };
 }
 

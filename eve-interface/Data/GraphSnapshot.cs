@@ -50,6 +50,9 @@ public sealed record GraphSnapshotNode(
     long Occurrences = 0)
 {
     public GraphRowAuthorship Provenance => Authorship ?? GraphRowAuthorship.Unknown;
+
+    // The words it was said by where they are more than its own, a plural beside its singular.
+    public IReadOnlyList<string> SaidAs { get; init; } = [];
 }
 
 public sealed record GraphSnapshotEdge(
@@ -205,6 +208,7 @@ public static class GraphSnapshotJson
             {
                 id = node.Id,
                 label = string.IsNullOrWhiteSpace(node.Label) ? node.Id : node.Label,
+                saidAs = node.SaidAs,
                 type = node.NodeType,
                 kind = snapshot.Kinds is null ? string.Empty : GraphKinds.Of(node.Id, snapshot.Kinds),
                 occurrenceCount = node.OccurrenceCount,

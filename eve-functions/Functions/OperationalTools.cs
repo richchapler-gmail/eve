@@ -77,10 +77,11 @@ public sealed class OperationalTools
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no graph is read." };
-        var kinds = ReadKindsAsync(userId, cancellationToken);
         var portraits = ReadPortraitsAsync(userId, cancellationToken);
-        var (nodes, trails) = await ReadGraphAsync(userId, cancellationToken).ConfigureAwait(false);
-        return GraphDrawing.Answer(nodes.ToGraphSnapshot(trails) with { Kinds = await kinds.ConfigureAwait(false), Portraits = await portraits.ConfigureAwait(false) }, GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
+        var kinds = await ReadKindsAsync(userId, cancellationToken).ConfigureAwait(false);
+        var joined = PluralForms.Joined(kinds);
+        var (nodes, trails) = await ReadGraphAsync(userId, joined, cancellationToken).ConfigureAwait(false);
+        return GraphDrawing.Answer(nodes.ToGraphSnapshot(trails) with { Kinds = kinds, Portraits = GraphPortraits.Under(joined, await portraits.ConfigureAwait(false)) }, GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
     }
 
     // The graph is worth drawing without its icons, so kinds that could not be read leave it as it was.
@@ -107,7 +108,8 @@ public sealed class OperationalTools
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no graph is read." };
         string node = GraphDrawing.Text(body, "node"), edge = GraphDrawing.Text(body, "edge");
-        var (nodes, trails) = await ReadGraphAsync(userId, cancellationToken).ConfigureAwait(false);
+        var joined = PluralForms.Joined(await ReadKindsAsync(userId, cancellationToken).ConfigureAwait(false));
+        var (nodes, trails) = await ReadGraphAsync(userId, joined, cancellationToken).ConfigureAwait(false);
         var snapshot = nodes.ToGraphSnapshot(trails);
         if (node.Length > 0)
         {
@@ -116,26 +118,26 @@ public sealed class OperationalTools
                 summary = new GraphNodeSummary(endpoint.Id, endpoint.Turns, endpoint.Occurrences, endpoint.FirstSeen, endpoint.LastSeen, endpoint.Provenance.Author);
             if (summary is null)
                 return new JsonObject { ["message"] = "That node is no longer in the last snapshot. Refresh to read again." };
-            var turns = await new GraphNodesReader(_text, userIds: [userId]).ReadNodeTurnsAsync(summary.Name, cancellationToken).ConfigureAwait(false);
-            var detail = GraphNodeDetails.ForNode(summary, turns, GraphDrawing.Time, snapshot.Edges);
-            return GraphDrawing.Detail(await WithOriginsAsync(detail, MemoryOriginReader.ForNodeQuery(summary.Name), cancellationToken).ConfigureAwait(false));
+            var turns = await new GraphNodesReader(_text, userIds: [userId], joined: joined).ReadNodeTurnsAsync(summary.Name, cancellationToken).ConfigureAwait(false);
+            var detail = GraphNodeDetails.ForNode(summary, turns, GraphDrawing.Time, snapshot.Edges, PluralForms.SaidAs(summary.Name, joined));
+            return GraphDrawing.Detail(await WithOriginsAsync(detail, MemoryOriginReader.ForNodeQuery(summary.Name, joined), cancellationToken).ConfigureAwait(false));
         }
         if (snapshot.Edges.FirstOrDefault(candidate => string.Equals(candidate.Id, edge, StringComparison.Ordinal)) is not { } found)
             return new JsonObject { ["message"] = "That edge is no longer in the last snapshot. Refresh to read again." };
-        var occurrences = await new GraphTrailsReader(_text, transcriptsTable: EveTables.Transcripts, userIds: [userId])
+        var occurrences = await new GraphTrailsReader(_text, transcriptsTable: EveTables.Transcripts, userIds: [userId], joined: joined)
             .ReadTrailOccurrencesAsync(found.SourceNodeId, found.TargetNodeId, cancellationToken).ConfigureAwait(false);
         var authors = string.Equals(found.Provenance.Author, GraphNodeAuthors.Both, StringComparison.Ordinal)
             ? new[] { GraphNodeAuthors.User, GraphNodeAuthors.Eve }
             : new[] { GraphNodeAuthors.Normalize(found.Provenance.Author) };
         var trail = new GraphTrailSummary(found.SourceNodeId, found.TargetNodeId, found.EdgeType, found.Weight, authors, [], found.LastSeen);
         return GraphDrawing.Detail(await WithOriginsAsync(GraphTrailDetails.ForTrail(trail, occurrences),
-            MemoryOriginReader.ForEdgeQuery(found.SourceNodeId, found.TargetNodeId), cancellationToken).ConfigureAwait(false));
+            MemoryOriginReader.ForEdgeQuery(found.SourceNodeId, found.TargetNodeId, joined), cancellationToken).ConfigureAwait(false));
     }
 
-    private async Task<(GraphNodesSnapshot Nodes, GraphEdgesSnapshot Trails)> ReadGraphAsync(string userId, CancellationToken cancellationToken)
+    private async Task<(GraphNodesSnapshot Nodes, GraphEdgesSnapshot Trails)> ReadGraphAsync(string userId, IReadOnlyDictionary<string, string> joined, CancellationToken cancellationToken)
     {
-        var nodes = new GraphNodesReader(_text, userIds: [userId]).ReadSnapshotAsync(cancellationToken);
-        var trails = new GraphTrailsReader(_text, transcriptsTable: EveTables.Transcripts, userIds: [userId]).ReadSnapshotAsync(cancellationToken);
+        var nodes = new GraphNodesReader(_text, userIds: [userId], joined: joined).ReadSnapshotAsync(cancellationToken);
+        var trails = new GraphTrailsReader(_text, transcriptsTable: EveTables.Transcripts, userIds: [userId], joined: joined).ReadSnapshotAsync(cancellationToken);
         return (await nodes.ConfigureAwait(false), await trails.ConfigureAwait(false));
     }
 

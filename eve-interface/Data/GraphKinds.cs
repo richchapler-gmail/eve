@@ -37,7 +37,7 @@ public static class GraphKinds
             "<path d='M20 27h16q4 0 4 4v4q0 4-4 4v4l-5-4H20q-4 0-4-4v-4q0-4 4-4z' fill='#f7b32b'/><path d='M12 9h17q5 0 5 5v7q0 5-5 5H19l-7 6v-6q-5 0-5-5v-7q0-5 5-5z' fill='#2a9d8f'/><g fill='#fff'><circle cx='14' cy='17.500' r='2'/><circle cx='20.500' cy='17.500' r='2'/><circle cx='27' cy='17.500' r='2'/></g>"),
     ];
 
-    // The person's nodes that are a place, as their own turns named one, or a word no lexicon knows; every other node is a word they talked about.
+    // Each of the person's nodes with its kind: a place, as their own turns named one, a word no lexicon knows, or a word they talked about.
     // Places are read as each turn said them, since "turkey" on a plate is not the country.
     public static string Query(string userId)
         => string.Join("\n",
@@ -46,7 +46,7 @@ public static class GraphKinds
             $"let Places = materialize({GeoNamesLocations.LookupFunction}(Said) | distinct Id = tolower(Location));",
             $"let Known = {EveTables.Lexicon} | where Word in~ (Drawn) | distinct Id = tolower(Word);",
             $"union (Places | extend Kind = {KustoText.Quote(Place)}),",
-            $"    (Drawn | where Id matches regex \"^[a-z]+$\" | join kind=leftanti Known on Id | join kind=leftanti Places on Id | extend Kind = {KustoText.Quote(Name)})");
+            $"    (Drawn | join kind=leftanti Places on Id | extend Kind = iff(Id matches regex \"^[a-z]+$\" and Id !in (Known), {KustoText.Quote(Name)}, {KustoText.Quote(Conversation)}))");
 
     public static IReadOnlyDictionary<string, string> Read(IEnumerable<KustoRow> rows)
         => (rows ?? []).Select(row => (Id: row.Text("Id") ?? string.Empty, Kind: row.Text("Kind") ?? string.Empty)).Where(row => row.Id.Length > 0)
