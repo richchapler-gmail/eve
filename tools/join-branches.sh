@@ -8,6 +8,9 @@
 largest_group=5
 # Why one goes alone that is also tried with nothing on the other copies, since it may change what the copies share.
 big_change="a big change"
+sign_in_change="sign-in or permissions"
+# Whether nothing else may be tried beside it: a big change, and one to sign-in or the gateway, which every copy shares with the live eve.
+goes_with_nothing_beside() { [ "$1" = "$big_change" ] || [ "$1" = "$sign_in_change" ]; }
 
 # The version every change stamps, blanked, so two manifests can be compared for anything else.
 without_version() { sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/'; }
@@ -70,13 +73,14 @@ goes_alone() {
   local number="$1" commit="$2" files tree columns words
   words=$(gh api "repos/$repository/pulls/$number" --jq '(.body // "") | ltrimstr("\ufeff")') || { echo "its description could not be read"; return; }
   if grep -q '⚠️' <<< "${words:0:200}"; then echo "$big_change"; return; fi
-  if grep -qi '^try alone' <<< "$words"; then echo "its worker asked"; return; fi
   tree=$(merged_tree "$commit") && files=$(git diff --name-only "$join_base" "$tree") || { echo "its files could not be read"; return; }
+  # Before the other reasons, since it alone also keeps the other copies clear.
+  if grep -E '^eve-interface/Deploy/' <<< "$files" | grep -v '/azure-api-management-schema-' \
+    | grep -qE 'deploy-manifest\.json|OAuth|Access|Role|Identity|ApiManagement|api-management|EveUsers|Registration'; then echo "$sign_in_change"; return; fi
+  if grep -qi '^try alone' <<< "$words"; then echo "its worker asked"; return; fi
   if grep -qE '^\.github/|^tools/(join|level|mark|wait)-|[Hh]earth' <<< "$files"; then echo "Hearth or the line itself"; return; fi
   # It is built onto Hearth and the laptop, and the test copy cannot try it, so it neither waits for the others' try nor hides behind it.
   if ! grep -vxF "$manifest" <<< "$files" | grep -qvE '^(eve-service|eve-tests|eve-documentation)/|\.md$' && grep -q '^eve-service/' <<< "$files"; then echo "only the program on the owner's machines"; return; fi
-  if grep -E '^eve-interface/Deploy/' <<< "$files" | grep -v '/azure-api-management-schema-' \
-    | grep -qE 'deploy-manifest\.json|OAuth|Access|Role|Identity|ApiManagement|api-management|EveUsers|Registration'; then echo "sign-in or permissions"; return; fi
   columns=$(git diff "$join_base" "$tree" -- 'eve-interface/Deploy/*.kql' 'eve-interface/Deploy/*Schema*.cs' eve-interface/Deploy/DataExplorerTables.cs \
     | grep -E '^[+-][^+-]' | grep -E '\.(create|alter|drop|rename)[a-z-]* (table|column)|: ?(string|long|int|real|bool|datetime|timespan|dynamic|guid)\b') || true
   if [ -n "$columns" ]; then echo "a table's columns"; fi
@@ -147,7 +151,7 @@ look_at_joined() {
     fi
     if [ "$stacked" = 0 ]; then joined_branch="$branch"; joined_commit="$commit"; joined_base="$base"; fi
     stacked=$((stacked + 1)); join_base="$commit"; in_line="$in_line$members"$'\n'
-    if git log --format='%(trailers:key=Nothing-beside,valueonly)' "$base..$commit" | grep -q .; then held="$branch holds a big change, which is tried with nothing beside it"; return; fi
+    if git log --format='%(trailers:key=Nothing-beside,valueonly)' "$base..$commit" | grep -q .; then held="$branch is tried with nothing beside it"; return; fi
   done
 }
 
@@ -259,7 +263,7 @@ join_group() {
     about=$(git log --format=%B "$join_base..$commit" | sed -n 's/^[[:space:]]*\(About: [A-Za-z]*\)[[:space:]]*$/\1/p' | head -1 || true)
     [ -z "$about" ] || about="$about"$'\n\n'
     printf '%s (build %s) (#%s)\n\n%sJoined-change: %s %s\n' "$title" "$build" "$number" "$about" "$number" "$commit" > "$scratch"
-    if [ "$alone" = "$big_change" ]; then echo "Nothing-beside: $alone" >> "$scratch"; fi
+    if goes_with_nothing_beside "$alone"; then echo "Nothing-beside: $alone" >> "$scratch"; fi
     git commit --quiet -F "$scratch"
     joined_count=$((joined_count + 1))
   done

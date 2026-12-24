@@ -277,7 +277,10 @@ both; two_copies; try_alone 7; commit second-branch 2 first.txt two; pull 12 sec
 both; two_copies; try_alone 7; commit second-branch 2 .github/workflows/a.yml two; pull 12 second-branch; third; check "a workflow's change waits until nothing is on its way" "#12 second-branch: waits until what is on its way is live, and the rest behind it" ""
 big() { jq '.body = "⚠️ Big change. It could break."' "$work/answers/pull.$1.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.$1.json"; jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"; }
 both; two_copies; try_alone 7; big 12; check "so does a big one, which may change what the copies share" "#12 second-branch: waits until what is on its way is live" ""
-both; two_copies; big 7; check "and nothing is tried beside a big one" "holds a big change, which is tried with nothing beside it" ""; expect "it is on its way by itself" "$(names | wc -l) $(holds)" "1 #7"
+both; two_copies; big 7; check "and nothing is tried beside a big one" "is tried with nothing beside it" ""; expect "it is on its way by itself" "$(names | wc -l) $(holds)" "1 #7"
+sign_in() { commit "$2" 1 eve-interface/Deploy/EveOAuth.cs one; pull "$1" "$2"; finished "$2"; try_alone "$1"; }
+both; two_copies; sign_in 7 first-branch; check "nor beside a sign-in change, whose gateway every copy shares, even one whose worker asks" "is tried with nothing beside it" ""; expect "it too is by itself" "$(names | wc -l) $(holds)" "1 #7"
+both; two_copies; try_alone 7; sign_in 12 second-branch; check "and it waits until nothing is on its way" "#12 second-branch: waits until what is on its way is live" ""
 
 # The words that make GitHub start nothing are caught on the branch, before they are main's.
 words() { in_seed checkout --quiet -B words "$start"; for said in "$@"; do in_seed commit --quiet --allow-empty -m "$said"; done; (cd "$work/seed" && bash "$tools/check-skip-marks.sh" "$start" > "$work/entry" 2>&1) && echo clean || grep -c '^[0-9a-f]\{7,\} ' "$work/entry"; }

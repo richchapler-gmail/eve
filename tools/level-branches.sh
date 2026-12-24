@@ -203,7 +203,7 @@ move_up() {
     if [ -z "$refused" ] && ! changes_a_workflow "$commit"; then
       if is_building "$commit"; then echo "#$number $branch: its build has not finished, so the next moves up"; continue; fi
       choose_group "$number $branch $commit" "$named"
-      if [ "$alone" = "$big_change" ] && [ "$stacked" -gt 0 ]; then echo "#$number $branch: waits until what is on its way is live, and the rest behind it"; return; fi
+      if goes_with_nothing_beside "$alone" && [ "$stacked" -gt 0 ]; then echo "#$number $branch: waits until what is on its way is live, and the rest behind it"; return; fi
       join_group
       [ "$joined_count" -ge 1 ] && return
       continue
