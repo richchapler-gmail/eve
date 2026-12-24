@@ -37,6 +37,9 @@ public static class CheckHealth
         // The functions refuse a caller with no token, which is the answer of a host that is up.
         await AskAsync("the function app", $"https://{context.CallHandlerName}.azurewebsites.net/api/functions", status => status is > 0 and < 500);
 
+        // Every question from here on reads Data Explorer, so one the nightly stop has caught is waited for first.
+        await DeployAll.ResumeAsync(credential, context, new HealthLog());
+
         try
         {
             var located = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None);
@@ -104,7 +107,8 @@ public static class CheckHealth
             if (attempt < tries)
             {
                 Console.WriteLine($"Asked {context.PermanentPrefix} a question: {detail}, {elapsed}; asking once more");
-                await Task.Delay(TimeSpan.FromSeconds(30));
+                if (!await DeployAll.ResumeAsync(credential, context, new HealthLog()))
+                    await Task.Delay(TimeSpan.FromSeconds(30));
                 continue;
             }
 
@@ -178,6 +182,14 @@ public static class CheckHealth
     private static readonly HttpClient UseHttp = new() { Timeout = TimeSpan.FromSeconds(120) };
 
     private static string OneLine(string? text) => (text ?? "nothing").ReplaceLineEndings(" ").Trim();
+
+    private sealed class HealthLog : IDeployStepLog
+    {
+        public void Step(string message) => Console.WriteLine($"Data Explorer: {message}");
+        public void Detail(string message) => Console.WriteLine($"Data Explorer: {message}");
+        public void Success(string message) { }
+        public void Error(string message) => Console.WriteLine($"Data Explorer: {message}");
+    }
 
     private sealed class SilentLog : IDeployStepLog
     {
