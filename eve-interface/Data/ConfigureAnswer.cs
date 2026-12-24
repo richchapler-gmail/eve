@@ -29,11 +29,21 @@ public static class ConfigureAnswer
             }).ToArray()),
         };
 
-    // Whom a saved instruction is for: "me", the person signed in, by their user id; "all", everyone; left out, what it was for before, else everyone.
-    public static string For(JsonObject body, string userId, string? before)
-        => (body["for"] as JsonValue)?.TryGetValue(out string? given) == true && given is { Length: > 0 }
-            ? (string.Equals(given.Trim(), "me", StringComparison.OrdinalIgnoreCase) && userId.Length > 0 ? userId : InstructionTable.Everyone)
-            : before is { Length: > 0 } ? before : InstructionTable.Everyone;
+    // Whom a saved instruction is for: "me", the person signed in, by their user id; "all", everyone; Workers, one of eve's own or a person by id;
+    // left out, what it was for before, else everyone. Null when the name given is nobody's, so a rule for one is never saved as everyone's.
+    public static string? For(JsonObject body, string userId, string? before)
+    {
+        if ((body["for"] as JsonValue)?.TryGetValue(out string? given) != true || string.IsNullOrWhiteSpace(given))
+            return before is { Length: > 0 } ? before : InstructionTable.Everyone;
+        return given.Trim().ToLowerInvariant() switch
+        {
+            "me" => userId.Length > 0 ? userId : InstructionTable.Everyone,
+            InstructionTable.Everyone => InstructionTable.Everyone,
+            _ => InstructionTable.Named(given),
+        };
+    }
+
+    public const string ForNobody = "Not saved: for is all, me, Workers, one of eve's own by name, such as Cost Manager, or a person's user id.";
 
     // set_instruction's row: a new instruction when no id is given, its words changed, or retired; refused with no words to save.
     public static (string? Id, string? Text, bool Retired, string? Refusal) Instruction(JsonObject body, DateTimeOffset now)

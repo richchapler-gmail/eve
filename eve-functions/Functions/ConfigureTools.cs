@@ -25,7 +25,17 @@ public sealed class ConfigureTools
     }
 
     public async Task<JsonNode?> GetInstructionsAsync(JsonObject body, CancellationToken cancellationToken)
-        => ConfigureAnswer.Instructions(InstructionTable.Read(await _query(InstructionTable.ActiveQuery, cancellationToken).ConfigureAwait(false)));
+    {
+        var instructions = InstructionTable.Read(await _query(InstructionTable.ActiveQuery, cancellationToken).ConfigureAwait(false));
+        if (body["for"] is JsonValue asked && asked.TryGetValue(out string? given) && !string.IsNullOrWhiteSpace(given))
+            return InstructionTable.Named(given) is { } name
+                ? ConfigureAnswer.Instructions(InstructionTable.For(instructions, name))
+                : new JsonObject { ["message"] = $"Nobody is named {given.Trim()}: for is Workers, one of eve's own by name, such as Cost Manager, or a person's user id." };
+        var answer = ConfigureAnswer.Instructions(instructions);
+        answer["agents"] = new JsonArray((await _query(InstructionTable.AgentsQuery, cancellationToken).ConfigureAwait(false))
+            .Select(row => (JsonNode?)(row.Text("Owner") ?? string.Empty)).Prepend(InstructionTable.Workers).ToArray());
+        return answer;
+    }
 
     public async Task<JsonNode?> SetInstructionAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -37,7 +47,8 @@ public sealed class ConfigureTools
         string words = text ?? before?.Text ?? string.Empty;
         int version = InstructionTable.ReadHighestVersion(await _query(InstructionTable.HighestVersionQuery(id!), cancellationToken).ConfigureAwait(false)) + 1;
         string by = body[NameAskingUser.UserIdField] is JsonValue user && user.TryGetValue(out string? who) && !string.IsNullOrWhiteSpace(who) ? who : "eve";
-        string scope = ConfigureAnswer.For(body, by == "eve" ? string.Empty : by, before?.For);
+        if (ConfigureAnswer.For(body, by == "eve" ? string.Empty : by, before?.For) is not { } scope)
+            return new JsonObject { ["saved"] = false, ["message"] = ConfigureAnswer.ForNobody };
         await _command(InstructionTable.AppendCommand(new Instruction(id!, version, _now(), by, words, retired, scope)), cancellationToken).ConfigureAwait(false);
         var answer = ConfigureAnswer.Instructions(InstructionTable.Read(await _query(InstructionTable.ActiveQuery, cancellationToken).ConfigureAwait(false)));
         answer["saved"] = true;
