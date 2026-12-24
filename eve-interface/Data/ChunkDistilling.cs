@@ -30,9 +30,8 @@ public static class ChunkDistilling
     // A person's subject to distill next, the first of PicksQuery, so a call with no subject given takes it.
     public static string PickQuery(string userId) => PicksQuery(userId, 1);
 
-    // A person's subjects whose Silver was rechunked after their newest Gold, the most such Silver first, then subjects with no Gold yet, busiest
-    // first, so a distilled subject gets fresh Gold when new Silver arrives and the backlog is worked down after it. Rechunked, not ValidFrom, since
-    // old Bronze rechunked today is new Silver that was said long ago.
+    // A person's subjects with Silver rechunked since they were last distilled, the most of it first, then those never distilled, busiest first. Rechunked,
+    // not ValidFrom, since old Bronze rechunked today is new Silver said long ago; a distilled-through mark counts, so a barren subject is not asked again.
     public static string PicksQuery(string userId, int count)
         => string.Join("\n",
             $"let Golds = {EveTables.GoldChunks} | where UserId == {KustoText.Quote(userId)} | summarize Distilled = max(Distilled) by Subject = tolower(Subject);",
@@ -63,11 +62,11 @@ public static class ChunkDistilling
     public const int FewestTurns = 2;
     public const string OneTurn = "was said in one turn only";
 
-    // A subject's current Gold is its newest distillation; older rows stay as its history.
+    // A subject's current Gold is its newest distillation that made any; older rows stay as its history, and a distilled-through mark is no Gold.
     public static string CurrentQuery
         => string.Join("\n",
-            EveTables.GoldChunks,
-            $"| join kind=inner ({EveTables.GoldChunks} | summarize Distilled = max(Distilled) by UserId, Subject) on UserId, Subject, Distilled");
+            $"{EveTables.GoldChunks} | where isnotempty(Chunk)",
+            $"| join kind=inner ({EveTables.GoldChunks} | where isnotempty(Chunk) | summarize Distilled = max(Distilled) by UserId, Subject) on UserId, Subject, Distilled");
 
     // A statement is a Bronze chunk, or a Silver fact carrying its SilverId and the Bronze and turns behind it, its speaker read from those Bronze keys.
     public sealed record Statement(string TranscriptId, string Author, int Position, string Kind, string Chunk, DateTime Created,
@@ -166,6 +165,12 @@ public static class ChunkDistilling
 
     public sealed record GoldRow(string UserId, string Subject, string Chunk, string Kind, long Count, DateTime FirstSaid, DateTime LastSaid,
         IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled);
+
+    // The row a distillation that made no fact leaves, a Gold row of no words, so the subject waits for new Silver instead of taking a place in every run.
+    // It names the turns it read, so a purge of them takes it too. decision-a-barren-subject-waits-for-new-silver
+    public static GoldRow DistilledThrough(string userId, string subject, IReadOnlyList<Statement> statements, DateTime distilled, string model = Model)
+        => new(userId, subject.Trim().ToLowerInvariant(), string.Empty, string.Empty, 0, distilled, distilled,
+            statements.SelectMany(statement => statement.TranscriptIds).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList(), [], model, distilled);
 
     // Each fact two or more Bronze chunks of one speaker in two or more turns stand behind, through the statements it cites, one row a fact; a statement may stand behind
     // several facts, since a compound one is split; a fact the model joined across speakers is dropped, so eve's advice is never the person's, and so is one

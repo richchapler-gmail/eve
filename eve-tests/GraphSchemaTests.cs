@@ -463,14 +463,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(item is null || item.Approved == saved.StartsWith("Approved", StringComparison.Ordinal), equivalenceClass);
     }
 
+    // A save that says nothing of the comment keeps it, the owner's yes at its start included, since the list reads the newest row alone; only a
+    // comment sent empty clears it.
+    [Theory]
+    [InlineData("Approved by the owner: yes", """{"progress":"Merged as #9"}""", "Approved by the owner: yes", "one field changed, the comment left out")]
+    [InlineData("a note", """{"comment":""}""", "", "the comment sent empty and nothing else")]
+    [InlineData("a note", """{"progress":"Merged as #9","comment":"the whole log again"}""", "the whole log again", "a comment sent with the field")]
+    [InlineData("a note", """{"comment":"a note"}""", null, "the comment sent as it already reads")]
+    public void AnItemsCommentIsChangedOnlyByACallThatSendsOne(string standing, string body, string? expected, string equivalenceClass)
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", "Kept", "", 1, "Open", "", "") { Comment = standing };
+
+        var (item, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.True(item?.Comment == expected, equivalenceClass + ": " + item?.Comment);
+    }
+
     // A whole comment written from an older reading is refused rather than laid over a note its writer never saw; readAt is what get_queue_items gave, to the second.
     [Theory]
     [InlineData("2026-12-24T03:37:34Z", "the whole log", false, "nothing was saved since it was read")]
     [InlineData("2026-12-24T03:37:33Z", "the whole log", true, "a row was saved after it was read")]
-    [InlineData("2026-12-24T03:37:33Z", "", false, "no comment is sent, so none can be covered")]
+    [InlineData("2026-12-24T03:37:33Z", null, false, "no comment is sent, so none can be covered")]
+    [InlineData("2026-12-24T03:37:33Z", "", true, "the comment cleared, notes its sender never saw among it")]
     [InlineData("", "the whole log", false, "readAt is left out, as every caller before it did")]
     [InlineData("just now", "the whole log", true, "readAt is not a moment")]
-    public void ACommentWrittenFromAnOlderReadingIsRefused(string readAt, string comment, bool refused, string equivalenceClass)
+    public void ACommentWrittenFromAnOlderReadingIsRefused(string readAt, string? comment, bool refused, string equivalenceClass)
     {
         var latest = new QueueItem("q-1", new DateTimeOffset(2026, 12, 24, 3, 37, 34, 500, TimeSpan.Zero), "eve", "Eve", "web-interface", "Kept", "", 1, "Open", "", "");
 
