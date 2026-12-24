@@ -122,6 +122,23 @@ public static class CheckHealth
 
         failed += await RunThroughFactoryAsync(credential, context, DeployDataFactoryAskPipeline.PipelineName(context), "was asked a question", TestInstanceUse.JudgeRun);
         failed += await learning;
+        // Scratch, never merged: what the copy recalls when asked for something it was told.
+        if (test)
+            foreach (string question in new[] { "What colour is the harbor lamp?", "What is my boat called?", "Tell me about the harbor lamp and the bell" })
+            {
+                string scratchToken = (await credential.GetTokenAsync(new TokenRequestContext([maas.Providers.FunctionAppRoutes.Scope(context.ApplicationClientId)]), CancellationToken.None)).Token;
+                var (askedStatus, askedBody) = await CallAsync(context, new TestInstanceUse.Call("enrich_prompt", new System.Text.Json.Nodes.JsonObject { ["userId"] = TestInstanceUse.UserId, ["prompt"] = question }), scratchToken);
+                string packed = System.Text.Json.Nodes.JsonNode.Parse(askedBody)?["output"]?.ToString() ?? string.Empty;
+                var memories = maas.Data.PackedMemories.Read(packed);
+                Console.WriteLine($"SCRATCH {askedStatus} {question} -> {memories.Count} memories");
+                foreach (var memory in memories)
+                    Console.WriteLine($"SCRATCH   {memory.Place} {memory.Score} {string.Join(" / ", memory.Lines)}");
+                if (question.Contains("lamp?") && !memories.Any(memory => memory.Lines.Any(line => line.Contains("green", StringComparison.OrdinalIgnoreCase))))
+                {
+                    failed++;
+                    Console.WriteLine("::error title=Health::the copy was told the harbor lamp is green and did not remember it");
+                }
+            }
         failed += await judging;
         failed += await spoken;
         failed += await line;
