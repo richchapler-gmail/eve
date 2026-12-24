@@ -562,6 +562,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NightlyRuns.cs" Link="Graph\NightlyRuns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkDistilling.cs" Link="Graph\ChunkDistilling.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRechunking.cs" Link="Graph\ChunkRechunking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownSilver.cs" Link="Graph\KnownSilver.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRefining.cs" Link="Graph\ChunkRefining.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRegating.cs" Link="Graph\ChunkRegating.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkPadding.cs" Link="Graph\ChunkPadding.cs" />

@@ -687,7 +687,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public void TheMedallionDistillsSubjectsWithNewSilverFirstThenTheBusiestNeverDistilled()
     {
         string picks = ChunkDistilling.PicksQuery("u1", ChunkRefining.MostSubjectsPerRun);
-        Assert.Contains("Fresh = countif(isnull(Distilled) or Rechunked > Distilled)", picks);
+        Assert.Contains("Fresh = sumif(array_length(TranscriptIds), isnull(Distilled) or Rechunked > Distilled)", picks);
         Assert.Contains("| where Fresh > 0", picks);
         Assert.Contains("| order by NeverDistilled asc, Fresh desc, Facts desc", picks);
         Assert.Contains($"| take {ChunkRefining.MostSubjectsPerRun}", picks);
@@ -942,6 +942,42 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Empty(ChunkRechunking.Revise([held with { Mended = true }], [held with { Mended = true }]));
     }
 
+    // "The document is still two pages" said on ten days made ten Silver facts, one behind each. A fact the reply says repeats a known one becomes a new version of
+    // it, unless code finds another figure, name, denial or speaker, or the number names nothing known: a second row costs less than a wrong join.
+    [Theory]
+    [InlineData("The sheet is still two pages.", 1, "UserSummary", true)]               // other words, the same thing
+    [InlineData("The sheet is still 2 pages.", 1, "UserSummary", true)]                 // a figure written out and not
+    [InlineData("The sheet is still three pages.", 1, "UserSummary", false)]            // another figure
+    [InlineData("The sheet is not two pages.", 1, "UserSummary", false)]                // denied
+    [InlineData("The MuseNet sheet is still two pages.", 1, "UserSummary", false)]      // another named thing
+    [InlineData("The sheet is still two pages.", 1, "EveSummary", false)]               // another speaker
+    [InlineData("The sheet is still two pages.", 7, "UserSummary", false)]              // a number past the list
+    [InlineData("The sheet is still two pages.", 0, "UserSummary", false)]              // no repeat claimed
+    public void AFactSaidAgainJoinsTheSilverThatSaysIt(string fact, int number, string author, bool joins)
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        const string words = "The document is still two pages.";
+        var held = new ChunkRechunking.SilverRow("u1", ChunkRechunking.SilverIdOf("u1", "document", words), "document", words, "fact", false, 1, ["t0|UserSummary|1"], ["t0"], day.AddDays(-3), null, true, "", day.AddDays(-3));
+        var chunks = new List<ChunkRechunking.Bronze> { new("t1", author, 1, "fact", fact, day, []) };
+        string reply = $$"""{"facts":[{"subject":"sheet","fact":"{{fact}}","kind":"fact","lasting":false,"chunks":[1],"known":{{number}}}]}""";
+
+        var made = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, known: [held]).Rows;
+        var written = Assert.Single(ChunkRechunking.Revise(made.Any(row => row.SilverId == held.SilverId) ? [held] : [], made));
+
+        Assert.Equal(joins ? (words, 2, day.AddDays(-3)) : (fact, 1, day), (written.Chunk, written.TranscriptIds.Count, written.ValidFrom));
+        Assert.Contains("Already known\n   Known 1. [person, about document] The document is still two pages.\nTurn of", ChunkRechunking.Prompt(chunks, [held]));
+        Assert.StartsWith("Turn of", ChunkRechunking.Prompt(chunks, []));
+    }
+
+    // On the test copy Haiku called an offer of three colours a repeat of an offer of three others, and nothing in code stood against it.
+    [Theory]
+    [InlineData("eve offered red, black or gold as a color for the boat.", "eve offered blue, green or white as a color for the boat.", false, "other things listed")]
+    [InlineData("eve offered blue, green or white as a color.", "The colors eve offered are green, white and blue.", true, "the same things in another order")]
+    [InlineData("The gate needs a hinge and a latch.", "The gate needs a hinge and a bolt.", false, "one thing of two is another")]
+    [InlineData("The boat is called Marigold.", "The person's boat is named Marigold.", true, "nothing listed")]
+    public void ASentenceThatListsOtherThingsIsAnotherFact(string one, string other, bool same, string equivalenceClass)
+        => Assert.True(KnownSilver.SaysTheSame(one, other) == same && KnownSilver.SaysTheSame(other, one) == same, equivalenceClass);
+
     // A chunk that took "them" for the wrong thing was rewritten into Silver as it stood, since nothing showed Haiku the words it was made from. A misread
     // chunk is quarantined under its own words and key, stands behind what was meant alone, and never behind a fact that repeats it.
     [Theory]
@@ -1009,7 +1045,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Task<IReadOnlyList<KustoRow>> Query(string csl, CancellationToken token) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
             csl.StartsWith("let Latest", StringComparison.Ordinal) || csl.StartsWith("let Since", StringComparison.Ordinal) ? Rows($"{{{turn},\"Position\":0,\"Chunk\":\"Alex wants the cats thrown out.\"}}", $"{{{turn},\"Position\":1,\"Chunk\":\"Alex likes toys.\"}}")
             : csl.StartsWith("let Read", StringComparison.Ordinal) ? Rows("{\"SilverId\":\"old\",\"Subject\":\"alex\",\"Chunk\":\"Alex is fond of toys.\",\"BronzeKeys\":[\"t1|UserSummary|1\"],\"TranscriptIds\":[\"t1\"]}")
-            : csl.StartsWith(EveTables.SilverQuarantine, StringComparison.Ordinal) ? Rows("{\"Key\":\"t1|UserSummary|1\"}", "{\"Key\":\"t9|UserSummary|1\"}")
+            : csl.StartsWith($"union ({EveTables.SilverQuarantine}", StringComparison.Ordinal) ? Rows("{\"Key\":\"t1|UserSummary|1\"}", "{\"Key\":\"t9|UserSummary|1\"}")
             : Rows()));
         const string reply = """{"wrong":[{"chunk":1,"subject":"Alex","fact":"Alex wants the old toys thrown out.","kind":"preference"}],"facts":[{"subject":"Alex","fact":"Alex likes toys.","kind":"fact","lasting":true,"chunks":[2]}]}""";
         var tools = new maas.Functions.OperationalTools(Query, now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero),
