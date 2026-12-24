@@ -16,7 +16,7 @@ public static class StorageLayout
 
     public static readonly IReadOnlyList<StorageFolder> Folders =
     [
-        new("Inbox", "Everything as it arrives, never renamed here, and sorted from here every night", "One folder per source: OneDrive, iCloud, Scans, Old Backups"),
+        new("Inbox", "Everything as it arrives, never renamed here, and sorted from here every night", "One directory per source: OneDrive, iCloud, Scans, Old Backups"),
         new("Documents", "Letters, bills, statements, policies, records and forms", "Area, then who it came from: Home, Money, Health, Legal, Cars, School, Work"),
         new("Photos", "Pictures and videos together", "Year, then month"),
         new("Keepsakes", "The children's drawings, cards and school work", "Child, then year"),
