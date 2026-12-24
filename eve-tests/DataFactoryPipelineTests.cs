@@ -1843,15 +1843,34 @@ public sealed class ProvingRunGuardTests
         Assert.DoesNotContain(values, value => value.Contains("vault.azure.net", StringComparison.Ordinal) || value.Contains("api.github.com", StringComparison.Ordinal));
     }
 
-    // The medallion is one call to refine_chunks as the factory's identity every quarter hour, so memory is refined without anyone asking.
+    // The medallion is one MCP tool call: the session opened, refine_chunks called in it through Eve Jobs as the factory's identity, and a failure made of an
+    // error, which MCP answers with a 200; no function's own route is called.
     [Fact]
-    public void TheMedallionCallsRefineChunksAsTheFactoryEveryQuarterHour()
+    public void TheMedallionCallsRefineChunksAsAnMcpTool()
     {
-        string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
-        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
-        Assert.Equal((DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
-        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/refine_chunks/invoke", content, StringComparison.Ordinal);
+        var context = DeployContexts.Create();
+        string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, "evefunc.azurewebsites.net", "client-id"));
+        Assert.Equal(
+            new[] { DataFactoryPipelinePublication.OpenMcpActivity, DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.CheckMcpActivity, DataFactoryPipelinePublication.FailMcpActivity },
+            DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
+        Assert.DoesNotContain("evefunc.azurewebsites.net", content, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(content);
+        var call = document.RootElement.GetProperty("properties").GetProperty("activities")[1].GetProperty("typeProperties");
+        Assert.Equal((JobServer.Endpoint(context), "tools/call", JobServer.ToolName(context, "refine_chunks")),
+            (call.GetProperty("url").GetString(), call.GetProperty("body").GetProperty("method").GetString(), call.GetProperty("body").GetProperty("params").GetProperty("name").GetString()));
+        Assert.Equal("application/json, text/event-stream", call.GetProperty("headers").GetProperty("Accept").GetString());
     }
+
+    // A tool's answer is read as the gateway sends it, JSON or an event, and an error is no answer, or a job that failed would read as done.
+    [Theory]
+    [InlineData("""{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"status\":\"Succeeded\"}"}]},"ADFWebActivityResponseHeaders":{}}""", """{"status":"Succeeded"}""")] // as JSON
+    [InlineData("""{"Response":"event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"isError\":false}}\n\n"}""", "done")] // as a server-sent event
+    [InlineData("""{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":[{"type":"text","text":"500"}]}}""", null)] // the tool failed
+    [InlineData("""{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"unknown tool"}}""", null)] // MCP refused
+    [InlineData("""{"status":"Succeeded","output":{}}""", null)] // not MCP at all
+    [InlineData(null, null)] // nothing read
+    public void AnMcpAnswerIsReadHoweverTheGatewaySentIt(string? output, string? text)
+        => Assert.Equal(text, McpAnswer.Text(output));
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.
     [Fact]

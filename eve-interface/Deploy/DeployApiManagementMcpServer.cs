@@ -223,7 +223,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // What Claude's custom connector is pointed at: the gateway, the server's path, and the streamable HTTP endpoint.
     public static string Endpoint(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{McpServerName(context)}/mcp";
 
-    private static string ApisUri(DeployContext context, string path, string apiVersion)
+    internal static string ApisUri(DeployContext context, string path, string apiVersion)
         => $"{DeployArm.BaseUri}{DeployAzureApiManagement.ServiceResourceId(context)}/apis/{path}?api-version={apiVersion}";
 
     public static string ProtectedResourceUrl(DeployContext context) => $"{DeployAzureApiManagement.GatewayUrl(context)}/{ProtectedResourcePath}/{McpServerName(context)}/mcp";
@@ -399,7 +399,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     }
 
     // A named value's text, or null when the gateway holds none.
-    private static async Task<string?> ReadNamedValueAsync(HttpClient http, DeployContext context, string name, CancellationToken cancellationToken)
+    internal static async Task<string?> ReadNamedValueAsync(HttpClient http, DeployContext context, string name, CancellationToken cancellationToken)
     {
         using var response = await http.GetAsync(NamedValueUri(context, name), cancellationToken);
         if (response.StatusCode != HttpStatusCode.OK)
@@ -408,7 +408,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         return document.RootElement.TryGetProperty("properties", out var properties) && properties.TryGetProperty("value", out var value) ? value.GetString() : null;
     }
 
-    private static async Task WriteNamedValueAsync(HttpClient http, DeployContext context, string name, string value, CancellationToken cancellationToken)
+    internal static async Task WriteNamedValueAsync(HttpClient http, DeployContext context, string name, string value, CancellationToken cancellationToken)
     {
         string body = System.Text.Json.JsonSerializer.Serialize(new { properties = new { displayName = name, value, secret = false } });
         using var written = await http.PutAsync(NamedValueUri(context, name), new StringContent(body, System.Text.Encoding.UTF8, "application/json"), cancellationToken);
