@@ -67,6 +67,11 @@ while true; do
   replaced=$(awk -F '\t' -v own="$own_run" -v branch="$own_branch" \
     '$6 == branch && $1 + 0 > own + 0 && $4 != "cancelled" { print "replaced by run " $1; exit }' <<< "$runs")
   not_needed="${closed:-$replaced}"
+  # A joined branch goes live only on the main it was made from. Any other branch's try still tells its worker something, so it keeps its turn.
+  if [ -z "$not_needed" ] && [[ "$own_branch" == *-joined ]]; then
+    moved=$(gh api "repos/$repository/compare/main...$own_commit" --jq '.behind_by > 0') || moved=""
+    [ "$moved" = true ] && not_needed="main has moved past it"
+  fi
   [ -z "$not_needed" ] && [ "$build" = failed ] && not_needed="its build and test failed"
   [ -z "$not_needed" ] && [ "$nothing_to_try" = true ] && not_needed="it changes nothing Deploy All publishes"
   if [ -n "$not_needed" ]; then

@@ -85,6 +85,9 @@ rm "$work/answers/jobs.30.json"; check "a run GitHub does not answer about is re
 waits_step in_progress > "$work/answers/jobs.30.1.json"; waits_step completed > "$work/answers/jobs.30.json"; rm "$work/answers/"*.looks; check "a run that had just taken its turn is caught by the second look" "still behind later" no
 answers; run 20 20:00:00 in_progress null mine 'github-actions[bot]' > "$work/answers/own.json"; runs "$(run 10 19:50:00 in_progress null theirs 'github-actions[bot]')" > "$work/answers/runs.json"
 check "two about to go live go in the order they came" "still behind theirs" no
+answers; runs "$own" > "$work/answers/runs.json"; run 20 20:00:00 in_progress null 202612232000-joined 'github-actions[bot]' > "$work/answers/own.json"; check "a joined branch made from main as it is takes the turn" "free" no
+echo '{"behind_by": 1, "files": [{"filename": "eve-interface/StorageLayout.cs", "changes": 2}]}' > "$work/answers/files.json"; check "one main has moved past, which can no longer go live, gives it up" "main has moved past it" yes
+answers; echo '{"behind_by": 1, "files": [{"filename": "eve-interface/StorageLayout.cs", "changes": 2}]}' > "$work/answers/files.json"; check "a worker's own branch behind main is tried all the same" "free" no
 
 manifest=eve-interface/Package.appxmanifest
 answers; files eve-tests/A.cs README.md .claude/skills/a/SKILL.md tools/check-before-push.sh tools/level-branches.sh tools/mark-tried-on-test.sh .github/workflows/level-branches.yml tools/hearth/deploy-hearth.ps1 "$manifest" > "$work/answers/files.json"; check "tests, notes, checks and Hearth's rebuild alone give up the turn" "changes nothing Deploy All publishes" yes
