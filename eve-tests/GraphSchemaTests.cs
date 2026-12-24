@@ -2538,10 +2538,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Fact]
     public async Task ACopiedMemoryCarriesWhatFindsItAgain()
     {
-        const string row = "{ Tier: \"Silver\", Kind: \"fact\", Who: \"\", Chunk: \"Rex is a dog.\", Reason: \"does not name its subject\", SourceBronze: \"7\", SourceTurns: \"1\", "
+        const string row = "{ Tier: \"Silver\", Kind: \"fact\", Who: \"alex\", Chunk: \"Rex is a dog.\", Reason: \"does not name its subject\", SourceBronze: \"7\", SourceTurns: \"1\", "
             + "LastTurn: \"2020-12-24T19:00:00Z\", SourceKeys: [1, 2, 3, 4, 5, 6, 7].map(each => \"k\" + each), SourceTurnIds: [\"t1\"] }";
 
-        Assert.Equal(["Silver | fact", "Rex is a dog.", "Kept out: does not name its subject", "Bronze: 7 | Transcripts: 1 | Dec 24, 2020", "Keys: k1, k2, k3, k4, k5 and 2 more", "Transcript ids: t1"],
+        Assert.Equal(["Silver | fact | alex", "Rex is a dog.", "Kept out: does not name its subject", "Bronze: 7 | Transcripts: 1 | Dec 24, 2020", "Keys: k1, k2, k3, k4, k5 and 2 more", "Transcript ids: t1"],
             System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"chunkCopied({row})"))!.Split('\n'));
     }
 
