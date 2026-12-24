@@ -1149,6 +1149,9 @@ public sealed class EnrichFunctionTests
         // A recalled Gold or Silver row's Bronze leave the pile, keyed as rechunk_chunks and distill_chunks key them, the answer's by their own position.
         Assert.Contains("let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;", query, StringComparison.Ordinal);
         Assert.Contains("| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"EveSummary\", Position - 1000, Position)))\n| where Key !in (Beneath)", query, StringComparison.Ordinal);
+        // A chunk Re-Chunk found its turn does not bear out is never recalled, whether or not the Silver that mends it is.
+        Assert.Contains($"and Reason == \"{maas.Data.ChunkRechunking.Misread}\"", query, StringComparison.Ordinal);
+        Assert.Contains("| join kind=leftanti Misread on Key, ChunkText", query, StringComparison.Ordinal);
         // A Bronze chunk past the person's read-through mark that no Silver row stands on is unrefined, so it is packed with the turns before its own.
         Assert.Contains("SilverId == 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
         Assert.Contains("| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))", query, StringComparison.Ordinal);

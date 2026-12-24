@@ -159,9 +159,13 @@ public static class ChunkRecall
             // A Bronze chunk is unrefined while Re-Chunk has not read past it and no Silver row stands on it: it alone carries the turns before its own.
             $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ChunkRechunking.ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
             "let Refined = toscalar(CurrentSilver | mv-expand BronzeKey = BronzeKeys to typeof(string) | summarize make_set(BronzeKey));",
+            // A chunk Re-Chunk found its turn does not bear out is no memory; matched by its words too, so a place chunked again is read afresh.
+            // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
+            $"let Misread = {EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and Reason == {KustoText.Quote(ChunkRechunking.Misread)}",
+            "| mv-expand Key = BronzeKeys to typeof(string) | project Key, ChunkText = Chunk | distinct Key, ChunkText;",
             "let Bronze = Latest",
             $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
-            "| where Key !in (Beneath)",
+            "| where Key !in (Beneath) | extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText",
             "| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))"
                 + (chunked ? $", PromptSimilarities = pack_array({Columns()}), PromptSimilarity = max_of({Columns()})" : string.Empty),
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",

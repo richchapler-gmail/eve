@@ -144,13 +144,18 @@ public static class ChunkDistilling
     internal static IReadOnlyList<JsonObject> Facts(string response) => FactList(response)?.OfType<JsonObject>().ToList() ?? [];
 
     // The facts list of a reply whose JSON closes, or null when it was cut off or is no JSON.
-    internal static JsonArray? FactList(string response)
+    internal static JsonArray? FactList(string response) => Whole(response)?["facts"] as JsonArray;
+
+    // Another list of the same reply, by its name, empty when the reply gives none.
+    internal static IReadOnlyList<JsonObject> List(string response, string name) => (Whole(response)?[name] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
+
+    private static JsonObject? Whole(string response)
     {
         int start = response.IndexOf('{');
         int end = response.LastIndexOf('}');
         if (start < 0 || end <= start)
             return null;
-        try { return JsonNode.Parse(response[start..(end + 1)])?["facts"] as JsonArray; }
+        try { return JsonNode.Parse(response[start..(end + 1)]) as JsonObject; }
         catch (System.Text.Json.JsonException) { return null; }
     }
 
