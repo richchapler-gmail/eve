@@ -304,9 +304,8 @@ public sealed class OperationalTools
         IReadOnlyList<ChunkRechunking.SilverRow> ended = answered.Count == 0 ? []
             : ChunkRechunking.Ended(await SilverRowsAsync(userId, ChunkRechunking.StandingOnQuery(userId, chunks.Select(chunk => chunk.Key).ToList(), answered), cancellationToken).ConfigureAwait(false),
                 outcome.Rows, rechunked);
-        // Only a subject's call reads a chunk a second time, so only it can find one misread before to be right.
-        IReadOnlyList<ChunkRechunking.Quarantined> borneOut = subject.Length == 0 ? []
-            : ChunkRechunking.BorneOutOf(userId, chunks, (await _query(ChunkRechunking.MisreadRows(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Key") ?? string.Empty).ToHashSet(StringComparer.Ordinal),
+        // A subject's call reads a chunk a second time, and so does every call after the read-through mark is given a new number.
+        var borneOut = ChunkRechunking.BorneOutOf(userId, chunks, (await _query(ChunkRechunking.MisreadRows(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Key") ?? string.Empty).ToHashSet(StringComparer.Ordinal),
                 misread, rechunked);
 
         // A subject's turns are read out of order, so they leave the read-through mark where the next call in order expects it.

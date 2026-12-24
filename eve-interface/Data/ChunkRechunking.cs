@@ -30,7 +30,12 @@ public static class ChunkRechunking
     public const int MostTurnsPerCall = 6;
 
     // The row that says how far a person's Bronze has been read, since a chunk worth nothing alone leaves no Silver row to show it was read.
-    public const string ReadThroughId = "read-through";
+    // Give it the next number when chunks already read must be read again: nobody holds the new mark, so each run reads on from the first Bronze.
+    // decision-bronze-is-read-again-by-giving-the-read-through-mark-a-new-number
+    public const string ReadThroughId = ReadThroughPrefix + "-2";
+
+    // Every reading's mark starts with this, so an earlier one is never taken for a fact.
+    public const string ReadThroughPrefix = "read-through";
 
     // Every chunking step is concise, faithful, never over-asserting or adding anything new, one fact a chunk.
     public const string Instruction =
@@ -44,8 +49,9 @@ public static class ChunkRechunking
         + "something, such as them, it, that, this or the previous thing, or only quote or suppose something: the chunk's number, those words copied from the turn, and what they "
         + "mean, read from the turns before it and from eve's answer, which shows what she took them to mean. A chunk is wrong when it says something "
         + "else than that: it took them for the wrong thing, or it gives as someone's own words or wish what they only quoted, supposed, or said was a "
-        + "mistake. List every wrong chunk under wrong with what was truly meant as its fact, one whole sentence written by these same rules, or "
-        + "an empty fact when the turns do not show it, and write no other fact from it. A chunk is not wrong for being short, vague or worded differently, nor "
+        + "mistake. List every wrong chunk under wrong with what was truly meant as its fact, one whole sentence written by these same rules, and write no "
+        + "other fact from it; when the turns do not show what was meant, it is not wrong. A question, an answer offered to one, a statement put to someone to judge "
+        + "or a score is not wrong when its turn holds it, whether or not it is true. A chunk is not wrong for being short, vague or worded differently, nor "
         + "for words you cannot see, since a long turn is cut off at '...'; when unsure, it is not wrong. "
         + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
         + "different speakers. A chunk about how eve herself is built or works that only uses a person, animal or thing as its example is about eve, "
@@ -72,8 +78,13 @@ public static class ChunkRechunking
 
     public sealed record Refinement(string Subject, string Fact, string Kind, bool Lasting, IReadOnlyList<int> Chunks);
 
-    // A chunk its own turn does not bear out, by its number, with what was meant, empty when the turns do not show it.
-    public sealed record Misreading(int Chunk, string Subject, string Meant, string Kind);
+    // A chunk a reply calls wrong, by its number, with what it says was meant.
+    public sealed record Misreading(int Chunk, string Subject, string Meant, string Kind)
+    {
+        // Only a chunk whose turn shows another meaning is misread: one called wrong with nothing meant, or with its own words again, is true nearly every time.
+        // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
+        public bool Of(string chunk) => Meant.Length > 0 && Said(Meant) != Said(chunk);
+    }
 
     // A Silver fact's versions share its SilverId; the newest Rechunked is current, and ValidTo ends a version a later fact replaced.
     public sealed record SilverRow(string UserId, string SilverId, string Subject, string Chunk, string Kind, bool Lasting, long Count,
@@ -238,7 +249,7 @@ public static class ChunkRechunking
 
     // Silver's current facts, a version each SilverId's newest, the ended ones, the read-through marks and the fold's old rows left out.
     public static string CurrentRows
-        => $"{EveTables.SilverChunks} | where isnotempty(SilverId) and SilverId != '{ReadThroughId}' | summarize arg_max(Rechunked, *) by SilverId | where {NotEnded}";
+        => $"{EveTables.SilverChunks} | where isnotempty(SilverId) and SilverId !startswith '{ReadThroughPrefix}' | summarize arg_max(Rechunked, *) by SilverId | where {NotEnded}";
 
     // Each turn's words are written once, ahead of the chunks made from it; written under every chunk, they were most of what a call sent.
     public static string Prompt(IReadOnlyList<Bronze> chunks)
@@ -325,12 +336,11 @@ public static class ChunkRechunking
         IReadOnlyList<Misreading>? misreadings = null)
     {
         var made = new List<SilverRow>();
-        var wrong = (misreadings ?? []).Where(misreading => misreading.Chunk <= chunks.Count).ToList();
+        var wrong = (misreadings ?? []).Where(misreading => misreading.Chunk <= chunks.Count && misreading.Of(chunks[misreading.Chunk - 1].Chunk)).ToList();
         var misread = wrong.Select(misreading => misreading.Chunk).ToHashSet();
         var quarantine = wrong.Select(misreading => (Chunk: chunks[misreading.Chunk - 1], About: Subject(misreading.Subject)))
             .Select(found => new Quarantined(userId, found.About, found.Chunk.Chunk.Trim(), [found.Chunk.Key], [found.Chunk.TranscriptId], Misread, rechunked)).ToList();
-        var meant = wrong.Where(misreading => misreading.Meant.Length > 0)
-            .Select(misreading => new Refinement(misreading.Subject, misreading.Meant, misreading.Kind, false, [misreading.Chunk])).ToList();
+        var meant = wrong.Select(misreading => new Refinement(misreading.Subject, misreading.Meant, misreading.Kind, false, [misreading.Chunk])).ToList();
         var others = refinements.Where(refinement => refinement.Chunks.Count == 0 || !refinement.Chunks.All(misread.Contains))
             .Select(refinement => refinement with { Chunks = refinement.Chunks.Where(number => !misread.Contains(number)).ToList() });
         foreach (var (refinement, mended) in meant.Select(refinement => (refinement, true)).Concat(others.Select(refinement => (refinement, false))))
@@ -419,7 +429,7 @@ public static class ChunkRechunking
     // The same person, subject and words make the same id, so a fact said again is a new version of its row and never a second row.
     public static string SilverIdOf(string userId, string subject, string fact)
     {
-        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{userId}|{subject}|{Words(fact).TrimEnd('.', '!', '?').Trim()}"));
+        byte[] hash = SHA256.HashData(Encoding.UTF8.GetBytes($"{userId}|{subject}|{Said(fact)}"));
         return Convert.ToHexString(hash, 0, 8).ToLowerInvariant();
     }
 
@@ -444,6 +454,9 @@ public static class ChunkRechunking
             Mended = all.Any(row => row.Mended),
         };
     }
+
+    // A sentence's words alone, so two that differ in case, spacing or a last stop are one.
+    private static string Said(string sentence) => Words(sentence).TrimEnd('.', '!', '?').Trim();
 
     private static string Words(string text) => string.Join(' ', text.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
