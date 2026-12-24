@@ -12,6 +12,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
     document: {
       components: {
         schemas: {
+          ListUsersRequest: {
+            type: 'object'
+            properties: {}
+          }
           AddUserRequest: {
             type: 'object'
             required: [
