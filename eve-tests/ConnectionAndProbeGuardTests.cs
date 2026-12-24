@@ -151,6 +151,73 @@ public class ConnectionAndProbeGuardTests
         Assert.Equal(expectedAttempts - 1, retries);
     }
 
+    // Data Explorer is stopped every night, sometimes under a deploy, and a second try at once fails as the first did; it must start the cluster once and wait.
+    [Theory]
+    [InlineData("host not found", "Stopped,Starting,Running", 2, 1)] // The row's read throws, the host's name being withdrawn
+    [InlineData("failed result", "Stopping,Stopped,Starting,Running", 2, 1)] // A row that reports the stop as its own failure, as an ARM deployment does
+    [InlineData("failed result", "", 1, 0)] // No cluster to wait for, so the failure is the row's own answer
+    public async Task ARowCaughtByTheNightlyStopWaitsForDataExplorerAndRunsOnceMore(string firstTry, string states, int expectedAttempts, int expectedStarts)
+    {
+        var left = new Queue<string>(states.Split(',', StringSplitOptions.RemoveEmptyEntries));
+        var log = new CapturingLog();
+        int attempts = 0, starts = 0;
+        bool running = false;
+
+        bool succeeded = await RetryDeployStep.RunAsync(
+            () =>
+            {
+                attempts++;
+                return running || firstTry == "failed result"
+                    ? Task.FromResult(running)
+                    : Task.FromException<bool>(new HttpRequestException("Name or service not known (evedec.westus3.kusto.windows.net:443)", new SocketException((int)SocketError.HostNotFound)));
+            },
+            _ => { },
+            result => !result,
+            async () => running = await DeployAzureDataExplorer.WaitUntilRunningAsync(
+                "evedec",
+                () => Task.FromResult(left.TryDequeue(out var state) ? state : null),
+                () => { starts++; return Task.CompletedTask; },
+                log,
+                _ => Task.CompletedTask));
+
+        Assert.Equal(expectedAttempts, attempts);
+        Assert.Equal(expectedStarts, starts);
+        Assert.Equal(expectedAttempts == 2, succeeded);
+    }
+
+    // A cluster that never comes back must fail the deploy in the end rather than hold the line behind it for good.
+    [Fact]
+    public async Task AClusterThatNeverStartsIsGivenUpOn()
+    {
+        var waited = TimeSpan.Zero;
+
+        await Assert.ThrowsAsync<TimeoutException>(() => DeployAzureDataExplorer.WaitUntilRunningAsync(
+            "evedec", () => Task.FromResult<string?>("Starting"), () => Task.CompletedTask, new CapturingLog(), wait => { waited += wait; return Task.CompletedTask; }));
+
+        Assert.Equal(TimeSpan.FromMinutes(40), waited);
+    }
+
+    // Rows run side by side, so one stop fails several at once: they share one wait, and one that asks just after it ended is not told nothing had stopped.
+    [Fact]
+    public async Task RowsCaughtByOneStopShareOneWait()
+    {
+        var cluster = new TaskCompletionSource<bool>();
+        int waits = 0;
+        var resume = new maas.DeployFromGitHub.ResumeDataExplorer(() => { waits++; return waits == 1 ? cluster.Task : Task.FromResult(false); });
+        var before = DateTimeOffset.UtcNow;
+
+        var first = resume.RanIntoStopAsync(before);
+        var second = resume.RanIntoStopAsync(before);
+        cluster.SetResult(true);
+
+        Assert.True(await first);
+        Assert.True(await second);
+        Assert.True(await resume.RanIntoStopAsync(before));
+        Assert.Equal(1, waits);
+        Assert.False(await resume.RanIntoStopAsync(DateTimeOffset.UtcNow.AddMinutes(1)));
+        Assert.Equal(2, waits);
+    }
+
     // A row that catches its own errors still lets a lost connection reach RetryDeployStep, and says the whole chain when it fails.
     [Fact]
     public async Task ARowThatCatchesItsOwnErrorsIsRunOnceMoreAfterALostConnection()
