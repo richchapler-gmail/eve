@@ -3397,13 +3397,20 @@ async function copyLogs(errorsOnly) {
   } catch (error) { $("logsStatus").textContent = "Copy failed: " + error.message; }
 }
 
+// The dashboard's two cost widgets draw from one answer: the second, asked while the first is still being read, waits for the same one.
+let dashboardCostRead = null;
+function readDashboardCost() {
+  if (!dashboardCostRead) dashboardCostRead = callTool("get_cost", { days: 5 }).finally(() => { dashboardCostRead = null; });
+  return dashboardCostRead;
+}
+
 // The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
   { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
-    draw: async () => drawChart($("dashboardCost"), await callTool("get_cost", { days: 5 })) },
+    draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
-    draw: async () => drawJobChart($("dashboardJobs"), await callTool("get_cost", { days: 5 })) },
+    draw: async () => drawJobChart($("dashboardJobs"), await readDashboardCost()) },
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
   { id: "dashboardNext", title: "What's Next", about: "The five items eve takes up next, in the order she builds them, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawWhatsNext($("dashboardNext")) },
