@@ -594,6 +594,25 @@ public sealed class InstructionsTabTests
         Assert.True(!saved || commands[0].Contains("\"modelRechunk\", \"Sonnet\"", System.StringComparison.Ordinal), equivalenceClass);
     }
 
+    // set_dictionary_words writes the asking person's own words lowercased and once each, takes one out by a later row, and writes nothing for a phrase, for no
+    // word, or for nobody, since a dictionary is one person's.
+    [Theory]
+    [InlineData("""{"userId":"person-1","words":["Rchapter","rchapter "]}""", "\"rchapter\", true", "Added: rchapter", "a word however it is typed")]
+    [InlineData("""{"userId":"person-1","words":["zorb"],"kept":false}""", "\"zorb\", false", "Removed: zorb", "a word taken out")]
+    [InlineData("""{"userId":"person-1","words":["two words"]}""", null, "Not saved: \"two words\" is not one word of at most 60 characters.", "a phrase")]
+    [InlineData("""{"userId":"person-1","words":[]}""", null, "No word was given.", "no word")]
+    [InlineData("""{"words":["zorb"]}""", null, "A dictionary is a person's own, and nobody is signed in.", "nobody signed in")]
+    public async System.Threading.Tasks.Task A_dictionary_is_changed_by_its_own_person(string body, string? row, string message, string equivalenceClass)
+    {
+        var commands = new List<string>();
+        var tools = new maas.Functions.DictionaryWords((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([]),
+            (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, () => Now);
+        var answer = (await tools.SetAsync(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), default))!;
+
+        Assert.True(message == (string?)answer["message"], $"{equivalenceClass}: {answer["message"]}");
+        Assert.True(row is null ? commands.Count == 0 : commands.Single().Split("\"person-1\", " + row).Length == 2, equivalenceClass);
+    }
+
     // set_assistant_name saves the asking person's own name, a blank one being eve again, and refuses one too long without writing anything.
     [Theory]
     [InlineData("Hal", true, "a name within the limit")]
