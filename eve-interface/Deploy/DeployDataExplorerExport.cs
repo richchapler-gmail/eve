@@ -43,25 +43,30 @@ public sealed class DeployDataExplorerExport : IDeployStep
 
     // Each resource its own template and deployment, in order: the cluster's private endpoint, the blob service's soft delete, then the
     // container. decision-infrastructure-is-bicep-one-file-per-resource
-    public static IReadOnlyList<(string Template, string DeploymentName, Dictionary<string, System.Text.Json.Nodes.JsonNode?> Parameters)> Deployments(DeployContext context)
+    public static IReadOnlyList<(string Template, string DeploymentName, string ResourceId, string Type, Dictionary<string, System.Text.Json.Nodes.JsonNode?> Parameters)> Deployments(DeployContext context)
     {
         string cluster = DeployAzureDataExplorer.ClusterName(context);
+        string providers = $"/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}/providers";
+        string blobService = $"{providers}/Microsoft.Storage/storageAccounts/{context.CallHandlerStorageName}/blobServices/default";
         static System.Text.Json.Nodes.JsonNode? Value<T>(T value) => System.Text.Json.Nodes.JsonValue.Create(value);
         return
         [
-            ("eve.Deploy.azure-data-explorer-private-endpoint.json", $"{cluster}-export", new()
+            ("eve.Deploy.azure-data-explorer-private-endpoint.json", $"{cluster}-export",
+                $"{providers}/Microsoft.Kusto/clusters/{cluster}/managedPrivateEndpoints/{ManagedPrivateEndpointName}", "Microsoft.Kusto/clusters/managedPrivateEndpoints", new()
             {
                 ["clusterName"] = Value(cluster),
                 ["storageAccountName"] = Value(context.CallHandlerStorageName),
                 ["managedPrivateEndpointName"] = Value(ManagedPrivateEndpointName),
                 ["requestMessage"] = Value(RequestMessage)
             }),
-            ("eve.Deploy.azure-storage-blob-service.json", $"{context.CallHandlerStorageName}-blob-service", new()
+            ("eve.Deploy.azure-storage-blob-service.json", $"{context.CallHandlerStorageName}-blob-service",
+                blobService, "Microsoft.Storage/storageAccounts/blobServices", new()
             {
                 ["storageAccountName"] = Value(context.CallHandlerStorageName),
                 ["deleteRetentionDays"] = Value(DeleteRetentionDays)
             }),
-            ("eve.Deploy.azure-storage-container.json", $"{context.CallHandlerStorageName}-{ContainerName}", new()
+            ("eve.Deploy.azure-storage-container.json", $"{context.CallHandlerStorageName}-{ContainerName}",
+                $"{blobService}/containers/{ContainerName}", "Microsoft.Storage/storageAccounts/blobServices/containers", new()
             {
                 ["storageAccountName"] = Value(context.CallHandlerStorageName),
                 ["containerName"] = Value(ContainerName)
@@ -119,11 +124,9 @@ public sealed class DeployDataExplorerExport : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
-            foreach (var (template, deploymentName, parameters) in Deployments(context))
-            {
-                var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(template), parameters);
-                await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(20), log, cancellationToken);
-            }
+            foreach (var (template, deploymentName, resourceId, type, parameters) in Deployments(context))
+                await ArmTemplateDeployment.DeployIfDifferentAsync(http, context, deploymentName, resourceId, type, ArmTemplateDeployment.ReadEmbedded(template), parameters,
+                    TimeSpan.FromMinutes(20), log, cancellationToken);
 
             int approved = await ApprovePendingAsync(http, context, log, cancellationToken);
             log.Detail(approved == 0 ? "the managed private endpoint was already approved" : $"approved {approved} managed private endpoint connection on the storage account");

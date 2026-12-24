@@ -1,5 +1,6 @@
 ﻿using System.IO;
 using System.Linq;
+using System.Net;
 using System.Text.Json;
 using System;
 using Xunit;
@@ -102,8 +103,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string template = DeployAzureDataExplorer.ReadDatabaseTemplate();
 
-        Assert.Empty(DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P3650D","hotCachePeriod":"P31D","provisioningState":"Succeeded"}}"""));
-        Assert.Equal(["hotCachePeriod is P7D, expected P31D"], DeployAzureDataExplorer.DatabaseDifferences(template, """{"properties":{"softDeletePeriod":"P3650D","hotCachePeriod":"P7D"}}"""));
+        Assert.Empty(ArmTemplateDeployment.Differences(template, "Microsoft.Kusto/clusters/databases", """{"properties":{"softDeletePeriod":"P3650D","hotCachePeriod":"P31D","provisioningState":"Succeeded"}}"""));
+        Assert.Equal(["hotCachePeriod is P7D, expected P31D"], ArmTemplateDeployment.Differences(template, "Microsoft.Kusto/clusters/databases", """{"properties":{"softDeletePeriod":"P3650D","hotCachePeriod":"P7D"}}"""));
     }
 
     // Every cluster setting the manifest declares is read off the live body; a guard that Azure omits reads as its default, and Kusto's display-name region reads as the declared one.
@@ -1810,14 +1811,56 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(displayNames, name => Assert.Equal("[parameters('displayName')]", name));
     }
 
+    // The backup's private endpoint, soft delete and container are left alone when they stand as declared, since writing them again held every
+    // deploy up by a minute and a half, and are written whenever a read cannot show that they do.
+    [Theory]
+    [InlineData("standing", "", "")] // each as its template declares
+    [InlineData("drifted", "days\":14", "days\":7")] // a setting changed by hand
+    [InlineData("unfinished", "provisioningState\":\"Succeeded", "provisioningState\":\"Creating")] // an endpoint still being made
+    [InlineData("elsewhere", "storageAccounts/STORE", "storageAccounts/another")] // an endpoint to another account
+    [InlineData("missing", null, "")] // nothing there, answered 404
+    public async Task ABackupResourceIsWrittenOnlyWhenItDoesNotStandAsDeclared(string equivalenceClass, string? standing, string found)
+    {
+        var context = DeployContexts.Create();
+        string Live(string uri)
+        {
+            string body = uri.Contains("/managedPrivateEndpoints/", StringComparison.Ordinal)
+                ? """{"properties":{"privateLinkResourceId":"/subscriptions/s/resourceGroups/g/providers/Microsoft.Storage/storageAccounts/STORE","groupId":"blob","requestMessage":"maas data explorer export","provisioningState":"Succeeded"}}"""
+                : uri.Contains("/containers/", StringComparison.Ordinal)
+                    ? """{"properties":{"publicAccess":"None","leaseState":"Available"}}"""
+                    : """{"properties":{"deleteRetentionPolicy":{"enabled":true,"days":14},"containerDeleteRetentionPolicy":{"enabled":true,"days":14}}}""";
+            return (string.IsNullOrEmpty(standing) ? body : body.Replace(standing, found, StringComparison.Ordinal)).Replace("STORE", context.CallHandlerStorageName, StringComparison.Ordinal);
+        }
+        var handler = new RecordingHandler((request, _) => request.RequestUri!.AbsolutePath.Contains("/deployments/", StringComparison.Ordinal)
+            ? RecordingHandler.Json(HttpStatusCode.OK, """{"properties":{"provisioningState":"Succeeded"}}""")
+            : standing is null ? RecordingHandler.Json(HttpStatusCode.NotFound, "{}") : RecordingHandler.Json(HttpStatusCode.OK, Live(request.RequestUri!.AbsolutePath)));
+        using var http = new HttpClient(handler);
+
+        var written = new List<string>();
+        foreach (var (template, deploymentName, resourceId, type, parameters) in DeployDataExplorerExport.Deployments(context))
+            if (await ArmTemplateDeployment.DeployIfDifferentAsync(http, context, deploymentName, resourceId, type, ArmTemplateDeployment.ReadEmbedded(template), parameters,
+                TimeSpan.FromMinutes(1), DeployProbe.SilentLog, CancellationToken.None))
+                written.Add(type.Split('/')[^1]);
+
+        string[] expected = equivalenceClass switch
+        {
+            "standing" => [],
+            "drifted" => ["blobServices"],
+            "missing" => ["managedPrivateEndpoints", "blobServices", "containers"],
+            _ => ["managedPrivateEndpoints"]
+        };
+        Assert.Equal(expected, written);
+        Assert.Equal(expected.Length, handler.Requests.Count(request => request.Method == HttpMethod.Put));
+    }
+
     // The hub and consumer group are compared with the template's declared properties.
     [Fact]
     public void TheEventHubIsComparedWithTheTemplate()
     {
         string template = ArmTemplateDeployment.ReadEmbedded("eve.Deploy.azure-event-hub.json");
 
-        Assert.Empty(DeployAzureEventHub.TemplateDifferences(template, "Microsoft.EventHub/namespaces/eventhubs", """{"properties":{"partitionCount":2,"messageRetentionInDays":1,"status":"Active"}}"""));
-        Assert.Single(DeployAzureEventHub.TemplateDifferences(template, "Microsoft.EventHub/namespaces/eventhubs", """{"properties":{"partitionCount":4,"messageRetentionInDays":1}}"""));
+        Assert.Empty(ArmTemplateDeployment.Differences(template, "Microsoft.EventHub/namespaces/eventhubs", """{"properties":{"partitionCount":2,"messageRetentionInDays":1,"status":"Active"}}"""));
+        Assert.Single(ArmTemplateDeployment.Differences(template, "Microsoft.EventHub/namespaces/eventhubs", """{"properties":{"partitionCount":4,"messageRetentionInDays":1}}"""));
     }
 
     // A gateway still being created reads as present, so only Succeeded counts as ready.
@@ -2530,9 +2573,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var context = DeployContexts.Create();
         var cluster = DeployAzureDataExplorer.DeploymentBody(
             DeployAzureDataExplorer.ReadTemplate(), DeployAzureDataExplorer.ClusterName(context), context.Location);
-        var database = DeployAzureDataExplorer.DatabaseDeploymentBody(
-            DeployAzureDataExplorer.ReadDatabaseTemplate(), DeployAzureDataExplorer.ClusterName(context), context.Location,
-            DeployAzureDataExplorer.DatabaseName(context));
+        var database = ArmTemplateDeployment.Body(DeployAzureDataExplorer.ReadDatabaseTemplate(), DeployAzureDataExplorer.DatabaseParameters(context));
 
         Assert.Equal(DeployAzureDataExplorer.ClusterName(context), (string?)cluster["properties"]!["parameters"]!["clusterName"]!["value"]);
         Assert.Equal(DeployAzureDataExplorer.DatabaseName(context), (string?)database["properties"]!["parameters"]!["databaseName"]!["value"]);

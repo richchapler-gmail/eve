@@ -7,6 +7,7 @@ using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -148,6 +149,101 @@ public static class ArmTemplateDeployment
 
         return new ModulePlan(root, modules.Where(module => !dropped.Contains(module.Key)).Select(module => module.Key).ToList(), modules.Count,
             modules.Select(module => module.Digest).ToList());
+    }
+
+    // Each property the template declares for a resource type that the live resource does not carry, named with both values.
+    public static IReadOnlyList<string> Differences(string template, string type, string liveBody, IReadOnlyDictionary<string, JsonNode?>? parameters = null)
+    {
+        using var liveDocument = JsonDocument.Parse(liveBody);
+        JsonElement? live = liveDocument.RootElement.TryGetProperty("properties", out var properties) ? properties : null;
+        var differences = new List<string>();
+        Compare(Declared(template, type)["properties"]!, live, "");
+        return differences;
+
+        void Compare(JsonNode expected, JsonElement? found, string path)
+        {
+            if (expected is JsonObject declared)
+            {
+                foreach (var (name, value) in declared)
+                    Compare(value!, found is { ValueKind: JsonValueKind.Object } parent && parent.TryGetProperty(name, out var child) ? child : null,
+                        path.Length == 0 ? name : $"{path}.{name}");
+                return;
+            }
+            string wanted = Resolve(expected.ToString(), parameters);
+            string? observed = found?.ToString();
+            // A resource's id is known here by its type and name; ARM's answer puts the subscription and the group before them.
+            bool same = wanted.StartsWith("/providers/", StringComparison.Ordinal)
+                ? observed?.EndsWith(wanted, StringComparison.OrdinalIgnoreCase) == true
+                : string.Equals(wanted, observed, StringComparison.OrdinalIgnoreCase);
+            if (!same)
+                differences.Add($"{path} is {observed ?? "absent"}, expected {wanted}");
+        }
+    }
+
+    private static JsonObject Declared(string template, string type)
+        => JsonNode.Parse(template)!["resources"]!.AsArray().Select(resource => resource!.AsObject()).First(resource => resource["type"]!.GetValue<string>() == type);
+
+    // The two expressions the compared templates use; any other stays as written, matches nothing live, and so is a difference.
+    private static string Resolve(string value, IReadOnlyDictionary<string, JsonNode?>? parameters)
+    {
+        string? Parameter(string name) => parameters is not null && parameters.TryGetValue(name, out var given) ? given?.ToString() : null;
+        var parameter = Regex.Match(value, @"^\[parameters\('(\w+)'\)\]$");
+        if (parameter.Success)
+            return Parameter(parameter.Groups[1].Value) ?? value;
+        var resource = Regex.Match(value, @"^\[resourceId\('([\w./]+)', parameters\('(\w+)'\)\)\]$");
+        return resource.Success && Parameter(resource.Groups[2].Value) is { } name ? $"/providers/{resource.Groups[1].Value}/{name}" : value;
+    }
+
+    // ARM takes over a minute to write a private endpoint that is already there, so a resource that stands as its template declares is left alone;
+    // one that is missing, unfinished, different or unreadable is deployed. decision-a-deploy-writes-only-what-differs-from-what-stands
+    public static async Task<bool> DeployIfDifferentAsync(
+        HttpClient http,
+        DeployContext context,
+        string deploymentName,
+        string resourceId,
+        string type,
+        string template,
+        IReadOnlyDictionary<string, JsonNode?> parameters,
+        TimeSpan timeout,
+        IDeployStepLog log,
+        CancellationToken cancellationToken,
+        bool underParents = false)
+    {
+        string? reason = await WhyDeployedAsync(http, resourceId, type, template, parameters, cancellationToken);
+        if (reason is null)
+        {
+            log.Detail($"{deploymentName} stands as declared; not written again");
+            return false;
+        }
+        log.Detail($"{deploymentName} is written because {reason}");
+        var body = Body(template, parameters);
+        await (underParents
+            ? DeployUnderParentsAsync(http, context, deploymentName, body, timeout, log, cancellationToken)
+            : DeployAsync(http, context, deploymentName, body, timeout, log, cancellationToken));
+        return true;
+    }
+
+    private static async Task<string?> WhyDeployedAsync(HttpClient http, string resourceId, string type, string template,
+        IReadOnlyDictionary<string, JsonNode?> parameters, CancellationToken cancellationToken)
+    {
+        try
+        {
+            string version = Declared(template, type)["apiVersion"]!.GetValue<string>();
+            using var response = await http.GetAsync($"{DeployArm.BaseUri}{resourceId}?api-version={version}", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return $"reading it answered {(int)response.StatusCode}";
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.TryGetProperty("properties", out var properties) && properties.TryGetProperty("provisioningState", out var state)
+                && !string.Equals(state.GetString(), "Succeeded", StringComparison.OrdinalIgnoreCase))
+                return $"it is {state.GetString()}";
+            var differences = Differences(template, type, body, parameters);
+            return differences.Count == 0 ? null : string.Join("; ", differences);
+        }
+        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        {
+            return $"it could not be read ({exception.Message})";
+        }
     }
 
     // One stable name, so re-running replaces the same deployment record rather than adding one per run.
