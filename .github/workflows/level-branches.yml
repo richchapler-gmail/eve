@@ -18,6 +18,7 @@ on:
   workflow_run:
     workflows: ['build and test', 'deploy eve']
     types: [completed]
+  # Neither starts it for a run its own token began, so a try starts it as it ends and main's own is seen through by the look that began it.
   # For a quiet hour alone, since GitHub starts few of a schedule's runs: platform-github-starts-few-of-a-quarter-hour-schedules-runs
   schedule:
     - cron: '7,22,37,52 * * * *'
@@ -51,7 +52,8 @@ concurrency:
 jobs:
   level-branches:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A look takes seconds; one that puts a change live stays with main's build and deploy until they end.
+    timeout-minutes: 35
     outputs:
       error: ${{ steps.line.outputs.error }}
     env:
