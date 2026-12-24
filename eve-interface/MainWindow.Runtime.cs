@@ -177,7 +177,7 @@ public sealed partial class MainWindow
         return ResolveWithSource(
             ("MAAS_FOUNDRY_ACCOUNT_NAME environment variable", Environment.GetEnvironmentVariable("MAAS_FOUNDRY_ACCOUNT_NAME")),
             ("Deploy page override", GetOverride("foundryAccountName")),
-            ($"recorded foundryAccountName ({statePath})", GetDeployedValue(deployed, "foundryAccountName")),
+            ($"foundryAccountName read from Azure, or recorded in {statePath}", GetDeployedValue(deployed, "foundryAccountName")),
 
             // The permanent name, composed the way the deploy composes it; a timestamped fallback would resolve to a host that does not answer.
             ("the permanent naming convention", BuildDeployContext().FoundryAccountName));
@@ -196,7 +196,7 @@ public sealed partial class MainWindow
         var projectResolution = ResolveWithSource(
             ("MAAS_FOUNDRY_PROJECT environment variable", Environment.GetEnvironmentVariable("MAAS_FOUNDRY_PROJECT")),
             ("Deploy page override", GetOverride("foundryProjectName")),
-            ($"recorded foundryProjectName ({statePath})", GetDeployedValue(deployed, "foundryProjectName")),
+            ($"foundryProjectName read from Azure, or recorded in {statePath}", GetDeployedValue(deployed, "foundryProjectName")),
             ("appsettings.json foundryProjectName", settings.FoundryProjectName),
             ("DefaultFoundryProject constant", DefaultFoundryProject));
 

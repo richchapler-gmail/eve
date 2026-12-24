@@ -550,6 +550,89 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(TranscribeEntryPoints.TurnKind, JsonNode.Parse(host.Sent[0])!["RecordKind"]!.GetValue<string>());
     }
 
+    // ---- a spoken call: send_event's list of sayings ----
+
+    private static JsonObject CallBody(string call, string prompt = "", string response = "")
+        => new() { ["prompt"] = prompt, ["response"] = response, ["confidence"] = 90, ["call"] = call };
+
+    // A call read back as one turn a saying, oldest first, each its own answer and time and the person the gateway named, is what the list is for.
+    [Theory]
+    [InlineData("", 3, "a call alone")]
+    [InlineData("So what is next?", 4, "a call and the message after it, a turn of its own")]
+    public async Task A_spoken_call_is_recorded_saying_by_saying(string prompt, int turns, string equivalenceClass)
+    {
+        var host = Host();
+        string call = """
+            [{"prompt":"Yes.","response":"Then it stays lit.","saidAt":"2026-12-24T09:14-06:00"},
+             {"prompt":"No.","response":"The bell rests.","saidAt":"2026-12-24T09:14-06:00"},
+             {"prompt":"Is the lamp lit?","response":"It is. Leave it lit?","saidAt":"2026-12-24T15:13:30Z"}]
+            """;
+
+        var result = await host.EntryPoints.SendEventAsync(CallBody(call, prompt), "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>(), equivalenceClass);
+        Assert.StartsWith("Sent 3 sayings of the call", TranscribeEntryPoints.Shown(result, false).ToString(), StringComparison.Ordinal);
+        var records = host.Sent.Select(sent => JsonNode.Parse(sent)!).ToArray();
+        Assert.Equal(turns, records.Length);
+        Assert.Equal([("Is the lamp lit?", "It is. Leave it lit?", "2026-12-24T15:13:30.0000000Z"), ("Yes.", "Then it stays lit.", "2026-12-24T15:14:00.0000000Z"), ("No.", "The bell rests.", "2026-12-24T15:14:00.0010000Z")],
+            records.Take(3).Select(record => (record["Turn"]!["Prompt"]!.GetValue<string>(), record["Turn"]!["Response"]!.GetValue<string>(), record["Turn"]!["Timestamp"]!.GetValue<string>())));
+        Assert.All(records, record => Assert.Equal("4c2b6e1a", record["Turn"]!["UserId"]!.GetValue<string>()));
+        Assert.Equal(turns, records.Select(record => record["Turn"]!["TurnId"]!.GetValue<string>()).Distinct().Count());
+        Assert.Equal([0, 1, 2, 3], records.Select(record => (record["Before"] as JsonArray)?.Count ?? 0).Concat([3]).Take(4));
+    }
+
+    // One saying that cannot be placed refuses the whole send with nothing kept, so the chat mends it and sends again without doubling the rest.
+    [Theory]
+    [InlineData("""[{"prompt":"a","saidAt":"2026-12-24T09:14-06:00"},{"prompt":"b","saidAt":"2999-01-01T00:00:00Z"}]""", "has not happened yet", "a time in the future")]
+    [InlineData("""[{"prompt":"a","saidAt":"this morning"}]""", "not a time", "words for a time")]
+    [InlineData("""[{"prompt":"a","saidAt":"2026-12-24T09:14:05"}]""", "not a time with its offset", "no offset")]
+    [InlineData("""[{"prompt":"a"}]""", "not a time", "no time")]
+    [InlineData("""[{"saidAt":"2026-12-24T09:14-06:00"}]""", "neither a prompt nor a response", "nothing said")]
+    [InlineData("he said yes", "was not a list", "text that is not a list")]
+    public async Task A_call_that_cannot_be_read_keeps_nothing(string call, string says, string equivalenceClass)
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.SendEventAsync(CallBody(call, "and this"), "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.False(result["ok"]!.GetValue<bool>(), equivalenceClass);
+        Assert.Contains(says, result["failure"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(host.Sent);
+    }
+
+    // An empty list is a chat with no call to send, which records its turn as if the list were left out.
+    [Fact]
+    public async Task An_empty_call_records_the_turn_alone()
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.SendEventAsync(CallBody("[]", "hello", "Hello."), "claude", "4c2b6e1a", CancellationToken.None);
+
+        Assert.StartsWith("Sent turn ", TranscribeEntryPoints.Shown(result, false).ToString(), StringComparison.Ordinal);
+        Assert.Null(JsonNode.Parse(Assert.Single(host.Sent))!["Sent"]);
+    }
+
+    // Re-Chunk reads on from the newest date it has read, so a saying's chunks dated when it was said could be passed over; they carry when it was
+    // sent, its transcript when it was said, and its padding the saying before, which has not landed.
+    [Fact]
+    public async Task A_sayings_chunks_are_dated_when_it_was_sent()
+    {
+        var host = Host(kusto: new FunctionHttpScript().Reply(200, RoutedKustoScript.Frames(["Timestamp", "Prompt", "Response"], [])).Reply(200, RoutedKustoScript.Frames(["Timestamp", "Prompt", "Response"], [])),
+            summarize: (_, _, _) => Task.FromResult(("fact: The lamp is lit", string.Empty)));
+        var begun = DateTimeOffset.UtcNow.AddSeconds(-1);
+        await host.EntryPoints.SendEventAsync(CallBody("""[{"prompt":"Is the \"lamp\" lit?","response":"It is.","saidAt":"2026-12-24T09:13-06:00"},{"prompt":"Leave it so.","response":"It stays lit.","saidAt":"2026-12-24T09:14-06:00"}]"""), "claude", "4c2b6e1a", CancellationToken.None);
+        string second = host.Sent[1];
+
+        await host.EntryPoints.EmbedTurnsAsync([second], CancellationToken.None);
+
+        var sent = host.Sent.Skip(2).Select(record => JsonNode.Parse(record)!).ToArray();
+        Assert.Equal("2026-12-24T15:14:00.0000000Z", sent.Single(record => record["RecordKind"]!.GetValue<string>() == TranscribeTurn.TranscriptKind)["Timestamp"]!.GetValue<string>());
+        var chunks = sent.Where(record => record["RecordKind"]!.GetValue<string>() == maas.Data.SendEvent.ChunkKind).ToArray();
+        Assert.NotEmpty(chunks);
+        Assert.All(chunks, chunk => Assert.True(DateTimeOffset.Parse(chunk["Created"]!.ToString(), System.Globalization.CultureInfo.InvariantCulture) > begun));
+        Assert.Contains(host.Kusto.Sent, asked => asked.Body.Contains("datatable(Timestamp: datetime", StringComparison.Ordinal) && asked.Body.Contains("lamp", StringComparison.Ordinal));
+    }
+
     // A scheduled run's report is one Logs row of type scheduled naming its job, and no turn, since developers write no memory.
     [Theory]
     [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", "Hourly 15", "a developer's report, as each run sends it")]

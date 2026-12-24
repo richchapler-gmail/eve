@@ -184,18 +184,45 @@ public static class RecallList
 
     public const double PackDeviations = 2;
 
+    // The members of a list score much alike, so a chunk that asks for several asks each to stand out by less, or the line would leave most of them out.
+    public const double SeveralDeviations = 1;
+
+    // How many times Most Packed a chunk that asks for several things may pack, nine to start: enough for a list, few enough to read.
+    public const int SeveralTimes = 3;
+
+    // The places a prompt of one chunk may fill.
+    public static int Places(IReadOnlyList<string> promptChunks, int cap)
+        => promptChunks.Count == 1 && ChunkPrompt.AsksForSeveral(promptChunks[0]) ? cap * SeveralTimes : cap;
+
+    // Which Prompt Chunks fill more places: one that asks for several, or, when it recalled nothing itself, as "what were the other four options" does,
+    // the nearest one before it that did, else after it. decision-a-question-for-several-things-gets-more-memories
+    public static IReadOnlyList<bool> FillsSeveral(IReadOnlyList<string> promptChunks, IReadOnlyList<bool> recalled)
+    {
+        var fills = new bool[promptChunks.Count];
+        for (int asking = 0; asking < promptChunks.Count; asking++)
+        {
+            if (!ChunkPrompt.AsksForSeveral(promptChunks[asking]))
+                continue;
+            int at = Enumerable.Range(0, asking + 1).Reverse().Concat(Enumerable.Range(asking + 1, promptChunks.Count - asking - 1)).FirstOrDefault(index => recalled[index], -1);
+            if (at >= 0)
+                fills[at] = true;
+        }
+        return fills;
+    }
+
     // Under this many scores a mean and its spread say little, so a small memory packs by the bar and the cap alone.
     public const int FewestToMeasure = 30;
 
     // The score a memory must reach to be packed for one Prompt Chunk beside its own best; zero where there is too little to measure.
-    public static double Line(IReadOnlyList<RecallEntry> list)
-        => list.Count < FewestToMeasure ? 0 : Math.Min(1, RankTurns.PackLine(list.Select(entry => entry.Score).ToList(), PackDeviations));
+    public static double Line(IReadOnlyList<RecallEntry> list, double deviations = PackDeviations)
+        => list.Count < FewestToMeasure ? 0 : Math.Min(1, RankTurns.PackLine(list.Select(entry => entry.Score).ToList(), deviations));
 
     // One list for a prompt of several chunks, both ways of choosing at once: each Prompt Chunk's own best memory is packed, so none it asks about is
     // crowded out, then the highest sums of a memory's scores against every Prompt Chunk, each under the one it came closest to and at most cap under
-    // any one. Past a chunk's own best, a memory must stand PackDeviations over the mean of that chunk's scores, so a common word packs nothing by itself.
+    // any one, more under one that asks for several. Past a chunk's own best, a memory must stand PackDeviations over the mean of that chunk's scores.
     // decision-each-prompt-chunk-is-recalled-for
-    public static RecallPacked PackSum(IReadOnlyList<IReadOnlyList<RecallEntry>> lists, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap)
+    public static RecallPacked PackSum(IReadOnlyList<IReadOnlyList<RecallEntry>> lists, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap,
+        IReadOnlyList<string>? promptChunks = null)
     {
         var byKey = (chunks ?? []).GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());
         var summed = lists.SelectMany((list, index) => list.Select(entry => (Entry: entry, Index: index)))
@@ -217,9 +244,11 @@ public static class RecallList
             if (best is not null)
                 own.Add((best.TurnId, best.Position ?? 0));
         }
-        var lines = lists.Select(Line).ToList();
+        var several = promptChunks is null ? lists.Select(_ => false).ToList() : FillsSeveral(promptChunks, lists.Select(list => list.Any(entry => entry.Score >= bar)).ToList());
+        var caps = several.Select(more => more ? cap * SeveralTimes : cap).ToList();
+        var lines = lists.Select((list, index) => Line(list, several[index] ? SeveralDeviations : PackDeviations)).ToList();
         // Each chunk's own best holds a place under the chunk it is set out beneath, which a sum packed first cannot take.
-        var room = Enumerable.Range(0, lists.Count).Select(index => cap - summed.Count(item => item.Index == index && own.Contains((item.Entry.TurnId, item.Entry.Position ?? 0)))).ToArray();
+        var room = Enumerable.Range(0, lists.Count).Select(index => caps[index] - summed.Count(item => item.Index == index && own.Contains((item.Entry.TurnId, item.Entry.Position ?? 0)))).ToArray();
         var packedChunks = new List<RecalledChunk>();
         var listed = new List<(RecallEntry Entry, bool Packed, string Why)>();
         foreach (var (entry, closest, index) in summed)
@@ -228,7 +257,7 @@ public static class RecallList
             string why = closest < bar ? $"under the {Text(bar)} bar on every Prompt Chunk"
                 : isOwn ? string.Empty
                 : closest < lines[index] ? $"under Prompt Chunk {index + 1}'s line of {Text(lines[index])}"
-                : room[index] <= 0 ? $"past the {cap} packed for Prompt Chunk {index + 1}" : string.Empty;
+                : room[index] <= 0 ? $"past the {caps[index]} packed for Prompt Chunk {index + 1}" : string.Empty;
             if (why.Length == 0 && !isOwn)
                 room[index]--;
             listed.Add((entry, why.Length == 0, why));

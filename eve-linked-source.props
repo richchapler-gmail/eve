@@ -282,6 +282,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Photos.cs" Link="Functions\Functions\Photos.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeEntryPoints.cs" Link="Functions\Functions\TranscribeEntryPoints.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SpokenCall.cs" Link="Functions\Functions\SpokenCall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EnrichPrompt.cs" Link="Functions\Functions\EnrichPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\CorrectPrompt.cs" Link="Functions\Functions\CorrectPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EnrichEntryPoints.cs" Link="Functions\Functions\EnrichEntryPoints.cs" />

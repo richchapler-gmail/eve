@@ -1,4 +1,4 @@
-# A run on main whose first attempt failed has its failed jobs rerun once, as soon as it finishes, so a passing blip does not wait on a developer:
+# A run on main whose first attempt failed has its failed jobs rerun once, as soon as it finishes, so a passing blip does not wait on a worker:
 # decision-the-errors-pipeline-reruns-a-scheduled-run-once
 # A branch's test deploy that gave up its turn to a failed build is run again once that build passes.
 name: rerun failed on main

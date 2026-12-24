@@ -927,6 +927,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal((At(end), "evepipeline_medallion", $"Error in logs: {cause}"), (silent[0].Timestamp, silent[0].Source, ErrorTriage.Title(silent[0])));
     }
 
+    // A job whose trigger stopped has no run to look for a line in, so it is told by the others' schedules having run without it; a test copy runs no
+    // schedule, and its deploy's own runs must not make it look like one that lost its others.
+    [Theory]
+    [InlineData("13:15 wake, 13:15 errors, 12:15 medallion", "", "each was started by its schedule")]
+    [InlineData("12:15 wake, 13:45 errors", "evepipeline_medallion", "one was never started")]
+    [InlineData("12:15 wake, 13:45 errors, 13:50 medallion by hand", "evepipeline_medallion", "a run by hand is not its schedule's")]
+    [InlineData("12:15 wake by hand, 12:20 errors by hand", "", "no schedule runs here, as on the test copy")]
+    [InlineData("13:30 wake, 13:45 errors", "", "the schedules are too new to judge")]
+    public void AJobItsScheduleNeverStartedIsAnError(string started, string missing, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T14:05:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var runs = started.Split(", ").Select(run => run.Split(' ')).Select(words => new JobRun(
+            "evepipeline_" + words[1], DateTimeOffset.Parse($"2026-12-24T{words[0]}:00Z", System.Globalization.CultureInfo.InvariantCulture), null, words.Length == 2)).ToList();
+
+        var unstarted = QuietJobs.Unstarted(runs, now);
+
+        Assert.True(string.Join(", ", unstarted.Select(row => row.Source)) == missing, equivalenceClass);
+        // Dated alike all through the two hours, so eight looks count one stopped job once.
+        Assert.All(unstarted, row => Assert.Equal(DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture), row.Timestamp));
+    }
+
     // triage_errors files a silent job at once, since Logs may be what is broken, and a factory it cannot read is an error, never a failed triage.
     [Theory]
     [InlineData("runs", "Error in logs: a job ran and wrote nothing", "a run with no line")]
@@ -937,7 +958,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var now = DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         var written = new System.Collections.Generic.List<LogCapture>();
         int saved = 0;
-        System.Collections.Generic.IReadOnlyList<JobRun> runs = [new JobRun("evepipeline_errors", now.AddMinutes(-45), now.AddMinutes(-44))];
+        System.Collections.Generic.IReadOnlyList<JobRun> runs = [new JobRun("evepipeline_errors", now.AddMinutes(-45), now.AddMinutes(-44), Scheduled: true)];
         var triage = new TriageErrors(
             (_, _) => System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(Array.Empty<KustoRow>()),
             (_, _) => { saved++; return System.Threading.Tasks.Task.CompletedTask; },
@@ -954,9 +975,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True(answer!["items"]![0]!["title"]!.ToString() == title, equivalenceClass);
         Assert.Equal((1, 0), (saved, written.Count));
+        Assert.Equal(read == "runs" ? 1 : 0, (int)answer["scheduledRuns"]!);
     }
 
-    // The runs are asked for by the instance's own pipeline names and read with both ends, one still going left out.
+    // The runs are asked for by the instance's own pipeline names; one still going or failed has started but has no line to look for.
     [Fact]
     public void TheQuarterHoursRunsAreAskedForByNameAndReadWithBothEnds()
     {
@@ -964,9 +986,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""["evetestpipeline_wake","evetestpipeline_errors","evetestpipeline_medallion"]""", body["filters"]![0]!["values"]!.ToJsonString());
         Assert.All(QuietJobs.Jobs, job => Assert.Contains(NightlyRuns.Scheduled, scheduled => scheduled.Pipeline == job.Pipeline));
 
-        var run = Assert.Single(QuietJobs.ReadRuns(System.Text.Json.Nodes.JsonNode.Parse(
-            """{"value":[{"pipelineName":"evepipeline_wake","runStart":"2026-12-24T14:15:00.14Z","runEnd":"2026-12-24T14:15:14Z"},{"pipelineName":"evepipeline_wake","runStart":"2026-12-24T14:30:00Z","runEnd":null}]}""")));
-        Assert.Equal(("evepipeline_wake", 14), (run.Pipeline, run.End.Second));
+        var runs = QuietJobs.ReadRuns(System.Text.Json.Nodes.JsonNode.Parse(
+            """
+            {"value":[
+              {"pipelineName":"evepipeline_wake","status":"Succeeded","runStart":"2026-12-24T14:15:00.14Z","runEnd":"2026-12-24T14:15:14Z","invokedBy":{"name":"evetrigger_wake","invokedByType":"ScheduleTrigger"}},
+              {"pipelineName":"evepipeline_wake","status":"InProgress","runStart":"2026-12-24T14:30:00Z","runEnd":null,"invokedBy":{"name":"Manual","invokedByType":"Manual"}},
+              {"pipelineName":"evepipeline_wake","status":"Failed","runStart":"2026-12-24T14:45:00Z","runEnd":"2026-12-24T14:45:09Z"}]}
+            """));
+        Assert.Equal(new (int?, bool)[] { (14, true), (null, false), (null, false) }, runs.Select(run => (run.End?.Second, run.Scheduled)));
     }
 
     // The queue as it stood at a moment leaves out every row saved after it before taking each item's latest, so a later change cannot show early.
@@ -2579,15 +2606,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, @"\}, AUTO_REFRESH_MILLISECONDS\);").Count);
     }
 
-    // Zoom sits at the centre of the page's foot, so the one slider the page has is found in one place on every page.
+    // Dark or Light and Zoom sit at the centre of the page's foot, Dark or Light first, so each is found in one place on every page and drawn once.
     [Fact]
-    public void TheZoomSliderIsInThePageFoot()
+    public void DarkOrLightAndTheZoomSliderAreInThePageFoot()
     {
         string page = WebInterface.Page("o", "m", "h");
         var foot = System.Text.RegularExpressions.Regex.Match(page, "<footer class=\"page-foot\">(.*?)</footer>");
 
         Assert.True(foot.Success);
-        Assert.Contains("data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.StartsWith("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span><span data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "id=\"colourSteps\""));
         Assert.Contains("magnification: { label: \"Zoom\",", page, StringComparison.Ordinal);
     }
 
@@ -2785,7 +2813,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"cornerSteps\"><button class=\"std small\" data-step=\"-1\">Square</button><button class=\"std small\" data-step=\"0\">Soft</button><button class=\"std small\" data-step=\"1\">Round</button></span>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"outlineSteps\"><button class=\"std small\" data-step=\"-1\">Thin</button>", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
@@ -2795,7 +2822,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(":root { --background: #0f1b2d; --surface: #1a2a42;", page, StringComparison.Ordinal);
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);
         Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }", page, StringComparison.Ordinal);
-        Assert.Contains(".toolbar .cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
+        Assert.Contains(".cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);
         Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);

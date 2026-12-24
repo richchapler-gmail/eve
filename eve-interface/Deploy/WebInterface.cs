@@ -244,7 +244,7 @@ window.addEventListener("message", event => {
 <style data-file="style">
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
-  /* Colours are four roles, Background, Surface, Foreground and Selected; Colours on Manage's Interface page picks Dark or Light, which turns
+  /* Colours are four roles, Background, Surface, Foreground and Selected; the Dark or Light keys at the page's foot pick, which turns
      Surface and Foreground and the ink on each together, Background staying dark blue behind the frame, and every page draws from the roles rather than naming a colour itself. */
   :root { --background: #0f1b2d; --surface: #1a2a42; --field: #223551; --tint: #1f3049; --chosen: #2c4468; --surface-ink: #e8eef6; --surface-quiet: #9fb3cc; --response-ink: #8fe0b0; --mark-good: #8fe0b0; --mark-late: #f2c063; --mark-bad: #ffa9a0; color-scheme: dark; --link: #8fbfff; --code-ink: #e0a060; --selected: #23446e; --button: #2f6fb3;
           --ground: var(--background);
@@ -263,9 +263,9 @@ window.addEventListener("message", event => {
           --foreground: #c8d6e8; --outline-weight: .5px; --outline: var(--outline-weight) solid var(--foreground);
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
-  /* The frame, the header, the side bar and the foot, is dark blue in Dark and Light alike; it holds these inks itself, so Light changes the pages alone. */
-  :root, body > header, #nav, footer.page-foot { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
-  body > header, #nav, footer.page-foot { color: var(--ink); color-scheme: dark; }
+  /* The frame, the header, the side bar, the foot and the words before signing in, is dark blue in Dark and Light alike; it holds these inks itself, so Light changes the pages alone. */
+  :root, body > header, #nav, footer.page-foot, #signedOut { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
+  body > header, #nav, footer.page-foot, #signedOut { color: var(--ink); color-scheme: dark; }
   :root[data-colours="light"] { --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
           --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35);
           --surface: #fff; --field: #fff; --tint: #f1f3f6; --chosen: #e7ecf3; --surface-ink: #1b2738; --surface-quiet: #5b6b80; --response-ink: #0e6b3f; --mark-good: #1e6b2e; --mark-late: #8a5a00; --mark-bad: #b42318; color-scheme: light; --link: #0f4c93; --code-ink: #8a4b00;
@@ -283,9 +283,9 @@ window.addEventListener("message", event => {
   .corner { display: flex; align-items: flex-end; gap: var(--gap-large); font-size: var(--font-label); color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
   .corner button.person { font-size: var(--font-control); color: var(--ink-strong); }
-  /* The page's foot holds Zoom at its centre, out of the way of who is signed in. */
-  footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--line); }
-  footer.page-foot label.slider > span:first-child { font-size: var(--font-label); color: var(--ink-quiet); } footer.page-foot .slider-box { padding-top: 0; padding-bottom: 0; }
+  /* The page's foot holds Dark or Light and Zoom at its centre, out of the way of who is signed in; both as tall as a small button. */
+  footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: var(--gap-large); border-top: 1px solid var(--line); }
+  footer.page-foot label.slider > span:first-child { color: var(--ink-quiet); } footer.page-foot .slider-box { height: 22px; box-sizing: border-box; }
   .popover.menu { width: auto; padding: var(--gap-medium) var(--gap-large); }
   .popover.menu button.link { color: var(--panel-ink); font-size: var(--font-control); }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
@@ -591,10 +591,10 @@ window.addEventListener("message", event => {
   .log-detail-facts { font-size: var(--font-body); color: var(--panel-quiet); user-select: text; }
   .log-detail-text { font-size: var(--font-code); font-family: Consolas, monospace; color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
   /* Logs' views press like a cassette recorder's keys: one down at a time, pressing another lets it up. */
-  .toolbar .cassette { display: inline-flex; } .toolbar .cassette button { border-radius: 0; margin: 0; } .toolbar .cassette button + button { border-left: 0; }
-  .toolbar .cassette button:first-child { border-radius: var(--corner-radius) 0 0 var(--corner-radius); } .toolbar .cassette button:last-child { border-radius: 0 var(--corner-radius) var(--corner-radius) 0; }
+  .cassette { display: inline-flex; } .cassette button { border-radius: 0; margin: 0; } .cassette button + button { border-left: 0; }
+  .cassette button:first-child { border-radius: var(--corner-radius) 0 0 var(--corner-radius); } .cassette button:last-child { border-radius: 0 var(--corner-radius) var(--corner-radius) 0; }
   /* A key held down is Selected, as the open page in the side bar is, so what is chosen reads alike on every page. */
-  .toolbar .cassette button.down { background: var(--selected); color: #fff; border-color: var(--selected); }
+  .cassette button.down { background: var(--selected); color: #fff; border-color: var(--selected); }
   .deploy-runs { font-size: var(--font-body); display: flex; flex-direction: column; gap: var(--gap-small); } .deploy-runs .dim { color: var(--panel-quiet); }
   .data-table .level-ERROR { color: #b42318; font-weight: 400; } .data-table .level-WARN { color: #8a5a00; }
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
@@ -1063,7 +1063,7 @@ __BORROWED__
     </section>
     <section id="page-interface" class="page" hidden>
       <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
-      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="cornerSteps"><button class="std small" data-step="-1">Square</button><button class="std small" data-step="0">Soft</button><button class="std small" data-step="1">Round</button></span><span class="cassette" id="outlineSteps"><button class="std small" data-step="-1">Thin</button><button class="std small" data-step="0">Fine</button><button class="std small" data-step="1">Bold</button></span><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span class="status" id="interfaceStatus"></span></div>
+      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="cornerSteps"><button class="std small" data-step="-1">Square</button><button class="std small" data-step="0">Soft</button><button class="std small" data-step="1">Round</button></span><span class="cassette" id="outlineSteps"><button class="std small" data-step="-1">Thin</button><button class="std small" data-step="0">Fine</button><button class="std small" data-step="1">Bold</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
@@ -1112,7 +1112,7 @@ __BORROWED__
     </section>
   </div>
 </main>
-<footer class="page-foot"><span data-slider="magnification"></span></footer>
+<footer class="page-foot"><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span data-slider="magnification"></span></footer>
 <script data-file="contents">
 // What the page holds beside its own code: the Graph tab's and the Diagrams page's frames, each a whole page, and What's New, the releases of the
 // build that deployed this page, newest first.
@@ -4287,7 +4287,7 @@ document.addEventListener("dragover", event => {
   else if (event.clientY > box.bottom - edge) scroller.scrollTop += Math.min(25, event.clientY - box.bottom + edge);
 }, true);
 
-// Colours, Dark or Light, set on the page's root so every role follows; kept in this browser alone as Spacing is, Dark until one is picked.
+// Colours, Dark or Light, pressed at the page's foot and set on the page's root so every role follows; kept in this browser alone as Spacing is, Dark until one is picked.
 function applyColours(choice) {
   const kept = choice === "light" ? "light" : "dark";
   document.documentElement.dataset.colours = kept;
