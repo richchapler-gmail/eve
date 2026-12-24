@@ -35,6 +35,11 @@ public static class GraphPortraits
             : !PhotoMetadata.IsJpeg(picture) ? "Not set: a portrait is a JPEG."
             : null;
 
+    // A picture chosen for a plural is its singular's once the two are one node, unless the singular has its own.
+    public static IReadOnlyDictionary<string, string>? Under(IReadOnlyDictionary<string, string> joined, IReadOnlyDictionary<string, string>? pictures)
+        => pictures?.GroupBy(picture => joined.GetValueOrDefault(picture.Key, picture.Key), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.OrderByDescending(picture => picture.Key == group.Key).First().Value, StringComparer.Ordinal);
+
     // As the graph's page draws them, each under its node.
     public static IReadOnlyDictionary<string, string> Pictures(IEnumerable<(string Node, byte[] Picture)> portraits)
         => portraits.ToDictionary(portrait => portrait.Node, portrait => "data:image/jpeg;base64," + Convert.ToBase64String(portrait.Picture), StringComparer.Ordinal);

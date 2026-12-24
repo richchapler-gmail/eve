@@ -102,23 +102,40 @@ answers; rm "$work/answers/files.json"; check "files GitHub does not answer abou
 # mark <what it covers> <what is posted: "state|words", or nothing> <job's status> <given up> <nothing to publish> <what the deploy said>
 cat > "$work/bin/gh" <<'GH'
 #!/usr/bin/env bash
+if [ "$2" != -X ]; then
+  case "$2" in */jobs) file=jobs.$(basename "$(dirname "$2")") ;; *) file=runs ;; esac
+  [ -e "$ANSWERS/$file.json" ] || exit 1
+  jq -r "$4" "$ANSWERS/$file.json"; exit
+fi
 for word in "$@"; do case "$word" in state=*) state=${word#state=} ;; description=*) words=${word#description=} ;; esac; done
 echo "$state|$words" > "$POSTED"
 GH
 mark() {
   local posted
   rm -f "$work/posted"; printf '%b' "$6" > "$work/said"
-  POSTED="$work/posted" PATH="$work/bin:$PATH" bash "$tools/mark-tried-on-test.sh" owner/repository c20 "$3" "$4" "$5" "$work/said" address > /dev/null
+  POSTED="$work/posted" ANSWERS="$work/answers" LOOK_AT_RUNS_SECONDS=0 PATH="$work/bin:$PATH" bash "$tools/mark-tried-on-test.sh" owner/repository c20 "$3" "$4" "$5" "$work/said" https://example.com/runs/20 > /dev/null
   posted=$(cat "$work/posted" 2>/dev/null) || posted=""
   if [ "$posted" = "$2" ]; then echo "passed: $1"; else echo "FAILED: $1: posted \"$posted\""; failures=$((failures + 1)); fi
 }
 rows='Deploy of evetest: 103 of 103 rows done, 0 not\n'
 answered='Use: test answered 3 of 3, elapsed 2s\n'
+# deployed <run> <when its deploy began, or nothing> [when it ended]: a run's own steps. Run 20, the one marked, began at 20:24:55.
+deployed() { jq -n --arg began "$2" --arg ended "${3:-}" '{jobs: [{steps: [{name: "Run ./.github/actions/deploy-instance", conclusion: null, started_at: (if $began == "" then null else $began end), completed_at: (if $ended == "" then null else $ended end)}]}]}' > "$work/answers/jobs.$1.json"; }
+others() { jq -n '{workflow_runs: ([{id: 20, head_branch: "mine", updated_at: "2026-12-24T20:29:00Z"}, {id: 5, head_branch: "main", updated_at: "2026-12-24T20:29:00Z"}] + $ARGS.positional | map(if type == "string" then {id: 30, head_branch: ., updated_at: "2026-12-24T20:29:00Z"} else . end))}' --args "$@" > "$work/answers/runs.json"; }
+rm -rf "$work/answers"; mkdir "$work/answers"; deployed 20 2026-12-24T20:24:56Z; others
 mark "a commit that was tried is marked with what was tried" "success|103 of 103 rows, answered 3 of 3" success "" "" "$rows$answered"
 mark "a commit with nothing to publish is marked so" "success|nothing to publish" success true true ""
 mark "a turn given up is not marked" "" success true "" ""
 mark "a try that failed is marked failed" "failure|failed on the test copy, 101 of 103 rows, answered 3 of 3" failure "" "" "Deploy of evetest: 101 of 103 rows done, 2 not\n$answered"
 mark "a wait that ran out is not marked, since nothing was tried" "" failure "" "" ""
 mark "a deploy that tried nothing is not marked" "" success "" "" "no test copy yet\n"
+# Two branches cut under different rules once took the copy five seconds apart, and one of them was about to go live.
+shared="pending|to be tried again, the copy was shared with theirs"
+others theirs; deployed 30 2026-12-24T20:25:01Z; mark "a try that shared the copy with another branch's deploy proves nothing" "$shared" success "" "" "$rows$answered"
+mark "one that failed while sharing it proves nothing either" "$shared" failure "" "" "$rows"
+deployed 30 2026-12-24T20:20:00Z 2026-12-24T20:25:30Z; mark "one whose deploy ended after this one began shared it too" "$shared" success "" "" "$rows$answered"
+deployed 30 2026-12-24T20:20:00Z 2026-12-24T20:24:50Z; mark "one that was done before this one began did not" "success|103 of 103 rows, answered 3 of 3" success "" "" "$rows$answered"
+deployed 30 ""; mark "one still waiting its turn did not" "success|103 of 103 rows, answered 3 of 3" success "" "" "$rows$answered"
+rm "$work/answers/runs.json"; mark "runs GitHub does not answer about are never read as nobody" "pending|to be tried again, the copy was shared with somebody GitHub does not name" success "" "" "$rows$answered"
 
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
