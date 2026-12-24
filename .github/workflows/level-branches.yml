@@ -10,8 +10,12 @@ on:
   # Not pull_request_target, which GitHub blocks by default in a public repository: platform-pull-request-target-is-blocked-in-a-public-repository
   pull_request:
     types: [auto_merge_enabled]
-  # GitHub starts no pull_request run while the pull request is in conflict, the very case leveling is for, so armed ones are also swept each quarter hour:
-  # platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
+  # GitHub starts no pull_request run while the pull request is in conflict, the very case leveling is for, so armed ones are also swept whenever a build
+  # and test or a deploy finishes: platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
+  workflow_run:
+    workflows: ['build and test', 'deploy eve']
+    types: [completed]
+  # For a quiet hour alone, since GitHub starts few of a schedule's runs: platform-github-starts-few-of-a-quarter-hour-schedules-runs
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
@@ -27,9 +31,10 @@ permissions:
   # A push by this workflow's own token starts no workflow, so it starts the branch's build and test and its test deploy itself.
   actions: write
 
-# A newer main levels against itself, so an older run still leveling is left to finish rather than cancelled halfway through a push.
+# A newer main levels against itself, so an older run still leveling is left to finish rather than cancelled halfway through a push. A run for one pull
+# request has a group of its own, since GitHub keeps one waiting run a group and a sweep would cancel it.
 concurrency:
-  group: level-branches
+  group: level-branches-${{ github.event.pull_request.number || inputs.pull || 'armed' }}
   cancel-in-progress: false
 
 jobs:
@@ -66,27 +71,34 @@ jobs:
             if git merge-base --is-ancestor origin/main HEAD; then
               echo "#$number $branch: already level with main, left as it is"; continue
             fi
+            stage=0
             if git merge --no-ff --no-commit --quiet origin/main >/dev/null 2>&1; then
-              git merge --abort; echo "#$number $branch: merges cleanly, left as it is"; continue
-            fi
-            conflicts=$(git diff --name-only --diff-filter=U)
-            if [ "$conflicts" != "$MANIFEST" ]; then
-              git merge --abort
-              echo "::warning::#$number $branch: conflicts beyond the version, left for its run: $(echo $conflicts | tr '\n' ' ')"
-              continue
-            fi
-            # Settled only when the two manifests differ in nothing but the version, since main's file is taken whole.
-            git show ":2:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > ours.txt
-            git show ":3:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > theirs.txt
-            if ! cmp --silent ours.txt theirs.txt; then
-              git merge --abort
-              echo "::warning::#$number $branch: the manifest differs beyond its version, left for its run"
-              continue
+              # GitHub does not read .gitattributes' union join, so a merge clean here can still be a changelog conflict there; its own word decides.
+              # platform-github-does-not-join-the-changelog-by-union
+              if [ "$(gh api "repos/$REPOSITORY/pulls/$number" --jq .mergeable)" != false ]; then
+                git merge --abort; echo "#$number $branch: merges cleanly, left as it is"; continue
+              fi
+            else
+              conflicts=$(git diff --name-only --diff-filter=U)
+              if [ "$conflicts" != "$MANIFEST" ]; then
+                git merge --abort
+                echo "::warning::#$number $branch: conflicts beyond the version, left for its run: $(echo $conflicts | tr '\n' ' ')"
+                continue
+              fi
+              # Settled only when the two manifests differ in nothing but the version, since main's file is taken whole.
+              git show ":2:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > ours.txt
+              git show ":3:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > theirs.txt
+              if ! cmp --silent ours.txt theirs.txt; then
+                git merge --abort
+                echo "::warning::#$number $branch: the manifest differs beyond its version, left for its run"
+                continue
+              fi
+              stage=3
             fi
             # version.year.monthday.hhmm in Central, no part starting with a zero: platform-a-package-version-part-has-no-leading-zero
             read -r year monthday minute <<< "$(TZ=America/Chicago date '+%Y %m%d %H%M')"
             build="1.$year.$((10#$monthday)).$((10#$minute))"
-            git show ":3:$MANIFEST" | sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$build\"\1/" > "$MANIFEST"
+            git show ":$stage:$MANIFEST" | sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$build\"\1/" > "$MANIFEST"
             # The changelog's union join keeps both entries but not the blank line between them.
             awk 'NR > 1 && /^### / && previous != "" { print "" } { print; previous = $0 }' "$CHANGELOG" > changelog.txt && mv changelog.txt "$CHANGELOG"
             git add "$MANIFEST" "$CHANGELOG"

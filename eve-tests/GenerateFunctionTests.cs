@@ -56,6 +56,7 @@ public sealed class GenerateFunctionTests
     [InlineData("claude-haiku-5-5", "off", "disabled", null)]         // Haiku 5.5 takes the plain switch
     [InlineData("claude-opus-5-5", "off", null, "low")]               // Opus 5.5 cannot stop thinking, so off is its lowest effort
     [InlineData("claude-sonnet-5-6", "off", null, "low")]             // Sonnet 5.6 always thinks, so off is its lowest effort
+    [InlineData("claude-opus-5-6", "off", null, "low")]               // Opus 5.6 always thinks too
     [InlineData("claude-haiku-5-5", "low", null, "low")]              // low leaves thinking on at the lowest effort on any model
     [InlineData("claude-sonnet-5", "off", null, null)]                // a model with no known switch is left at its default
     [InlineData("claude-sonnet-5-5", "on", null, null)]               // on is the model's own default

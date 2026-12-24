@@ -320,6 +320,35 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Contains(standing, refusal, StringComparison.Ordinal);
     }
 
+    // Finishing an item frees what waited on it alone: a Waiting one opens with its reason kept, while one still waiting on something else, and one
+    // only the owner can unblock, stay as they are, so eve never starts what cannot start.
+    [Theory]
+    [InlineData("Waiting", "q-1", "Open", true, "waited on it alone")]
+    [InlineData("Waiting", "q-1,q-2", "Waiting", false, "waits on something else still undone")]
+    [InlineData("Waiting", "q-1,q-3", "Open", true, "everything else it waited on is done")]
+    [InlineData("Waiting", "q-2", "Waiting", false, "never waited on it")]
+    [InlineData("Blocked", "q-1", "Blocked", true, "only the owner can end it")]
+    [InlineData("Open", "q-1", "Open", true, "open already, so named and left as it is")]
+    public void AnItemThatEndsFreesWhatWaitedOnItAlone(string status, string waitsOn, string after, bool freed, string equivalenceClass)
+    {
+        QueueItem Item(string id, string standing) => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", "Title " + id, "", 1, standing, "", "");
+        var waiting = Item("q-9", status) with { WaitsOn = waitsOn.Split(','), WaitingOn = "the first one", Comment = "what was said" };
+        var now = DateTimeOffset.UnixEpoch.AddDays(1);
+
+        var result = QueueTable.Freed([Item("q-1", "Open"), Item("q-2", "Open"), Item("q-3", "Done"), waiting], Item("q-1", "Done"), "eve", now);
+
+        Assert.True((result.Count == 1) == freed, equivalenceClass);
+        Assert.Equal(after, freed ? result[0].Status : waiting.Status);
+        if (freed && status == "Waiting")
+        {
+            Assert.Equal((now, ""), (result[0].SavedAt, result[0].WaitingOn));
+            Assert.Contains("the first one", result[0].Comment, StringComparison.Ordinal);
+            Assert.EndsWith("what was said", result[0].Comment, StringComparison.Ordinal);
+        }
+        else if (freed)
+            Assert.Equal(waiting, result[0]);
+    }
+
     // The owner's drag sets Position and never Priority, eve's build order, and an item never dragged is written with no Position, so the
     // Queue page falls back to Priority for it.
     [Fact]
@@ -2062,6 +2091,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(StorageLayout.Rules, rule => Assert.False(string.IsNullOrWhiteSpace(rule.AppliesTo)));
     }
 
+    // The examples are what a person copies, so each follows the rule beside it: a date is last or not there, and never first.
+    // decision-a-file-name-starts-with-the-word-a-person-would-look-for-and-ends-with-its-date
+    [Fact]
+    public void EveryExampleNameStartsWithAWordAndEndsWithItsDate()
+    {
+        var names = StorageLayout.Rules.Select(rule => rule.Example).Where(example => example.Contains('.', StringComparison.Ordinal))
+            .Select(example => Path.GetFileNameWithoutExtension(example).Split(' ')).ToList();
+
+        Assert.All(names, words => Assert.True(char.IsLetter(words[0][0])));
+        Assert.All(names, words => Assert.DoesNotContain(words[..^1], word => word.Length >= 4 && word.All(char.IsDigit)));
+        Assert.Contains(names, words => words[^1].All(char.IsDigit));
+    }
+
     // Activity sits under Manage and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
@@ -2071,6 +2113,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Manage\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
+    }
+
+    // Managers sits under Manage and reads its managers, their reports and the daily scrum from the queue through get_queue_items alone, so what the
+    // page shows is what each manager wrote and a chat reads the same.
+    [Fact]
+    public void TheManagersPageIsUnderManageAndReadsTheQueueAlone()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("<section id=\"page-managers\"", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Manage\", name: \"Managers\", id: \"managers\", load: loadManagers }", page, StringComparison.Ordinal);
+        Assert.Contains("[\"Open\", \"Waiting\"].map(status => callTool(\"get_queue_items\", { owner: \"Eve\", status: status }))", page, StringComparison.Ordinal);
     }
 
     // Transcripts is one page for every tier: a row of extra-large pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the

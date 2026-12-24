@@ -738,6 +738,29 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             ChunkRechunking.Placeholder, ChunkRechunking.AboutEve], outcome.Quarantine.Select(row => row.Reason));
     }
 
+    // Three in four of a person's new Silver facts were quarantined because the subject's words stood in another order or number: a fact names its
+    // subject when it holds each of the subject's words, and a pronoun in its place still fails.
+    [Theory]
+    [InlineData("Each lexicon tool takes only the lexicon's name.", "lexicon tools", true)]      // plural subject, singular in the fact
+    [InlineData("The author of the midterm gave every deck.", "midterm's author", true)]         // the same words in another order, a possessive
+    [InlineData("The Costs page shows tokens by day.", "Costs page", true)]                      // word for word
+    [InlineData("start_evaluation returns a run id.", "start_evaluation", true)]                 // a tool's name, underscore kept
+    [InlineData("They take only a name.", "lexicon tools", false)]                               // a pronoun in the subject's place
+    [InlineData("15 of 16 questions were right.", "midterm questions", false)]                   // part of the subject left out
+    [InlineData("A catalog was sent.", "cat", true)]                                             // inside another word, allowed as before
+    public void AFactNamesItsSubjectInAnyOrderOrNumber(string fact, string subject, bool names)
+        => Assert.Equal(names, ChunkRechunking.NamesSubject(fact, subject));
+
+    // A run's Re-Chunk budget goes to the first person with a backlog, so a trial's made-up people wait behind real ones, longest unread first.
+    [Fact]
+    public void ARefineRunReadsPeopleBeforeTrialsLongestUnreadFirst()
+    {
+        string people = ChunkRefining.PeopleQuery;
+        Assert.Contains($"MadeUp = iff(UserId startswith '{TrialRequests.TrialIdPrefix}', 1, 0)", people);
+        Assert.Contains("| order by MadeUp asc, LastRead asc nulls first", people);
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(people));
+    }
+
     // Re-Chunk runs on the restate model Deploy All wrote, not a constant, so a Silver row and the read-through mark name the model that made them.
     [Fact]
     public void ARechunkedRowNamesTheModelItWasMadeBy()

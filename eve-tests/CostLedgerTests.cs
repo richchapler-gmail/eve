@@ -1157,11 +1157,14 @@ public sealed class CostMoneyTests
     public void GetCostTakesARangeOrTheMonthSoFar(string body, CostRange range, string equivalenceClass)
         => Assert.True(CostAnswer.Range(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()) == range, equivalenceClass);
 
-    // get_cost answers what the web interface's Cost page shows: each vendor's total and the last day it reported, cost by resource this month
-    // at one grain, each Anthropic model as the table names it and each Azure resource, never a vendor beside its parts, and the month by
-    // vendor, then part.
-    [Fact]
-    public void GetCostAnswersEachVendorWhoWasPaidAndTheMonthByVendorAndPart()
+    // get_cost answers what the web interface's Cost page shows: cost by resource at one grain, never a vendor beside its parts, and the month by
+    // vendor, part and day, listing what is beneath a day only when asked, since the calls made the answer megabytes that no page drew.
+    [Theory]
+    [InlineData("{}", 0, "left out")]
+    [InlineData("""{"callsSince":"2026-12-09"}""", 1, "the day itself")]
+    [InlineData("""{"callsSince":"2026-12-10"}""", 0, "a day after it")]
+    [InlineData("""{"callsSince":"yesterday"}""", 0, "a word, not a day")]
+    public void GetCostAnswersEachVendorWhoWasPaidAndTheMonthByVendorAndPart(string body, int listed, string equivalenceClass)
     {
         var captured = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
         var analysis = new CostAnalysis(new CostAnalysisInputs([], CostRateTable.Empty,
@@ -1169,14 +1172,17 @@ public sealed class CostMoneyTests
             [new AnthropicCostRow(captured, new DateOnly(2026, 12, 10), "Claude Sonnet 5.5 input", "claude-sonnet-5-5", "tokens", 3m, "USD")],
             [], []));
 
-        var answer = CostAnswer.Answer(analysis, new DateOnly(2026, 12, 11), 3, []);
+        var answer = CostAnswer.Answer(analysis, new DateOnly(2026, 12, 11), 3, [], callsSince: CostAnswer.CallsSince(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()));
 
         Assert.Equal("2026-12-10", answer["vendors"]!["anthropic"]!["reportedThrough"]!.GetValue<string>());
         Assert.Equal("2026-12-09", answer["vendors"]!["azure"]!["reportedThrough"]!.GetValue<string>());
         Assert.Equal(new[] { answer["tree"]![0]!["children"]![0]!["name"]!.GetValue<string>(), "exampledataexplorer" }, answer["paid"]!.AsArray().Select(part => part!["name"]!.GetValue<string>()));
         Assert.DoesNotContain(answer["paid"]!.AsArray(), part => part!["name"]!.GetValue<string>() == "Anthropic");
         Assert.Equal(new[] { "Anthropic", "Azure" }, answer["tree"]!.AsArray().Select(node => node!["name"]!.GetValue<string>()));
-        Assert.Equal("exampledataexplorer", answer["tree"]![1]!["children"]![0]!["name"]!.GetValue<string>());
+        var azurePart = answer["tree"]![1]!["children"]![0]!;
+        Assert.Equal("exampledataexplorer", azurePart["name"]!.GetValue<string>());
+        Assert.Equal(("2026-12-09", 2m, "1 meter"), (azurePart["children"]![0]!["name"]!.GetValue<string>(), azurePart["children"]![0]!["amount"]!.GetValue<decimal>(), azurePart["children"]![0]!["detail"]!.GetValue<string>()));
+        Assert.True(azurePart["children"]![0]!["children"]!.AsArray().Count == listed, equivalenceClass);
     }
 
     // get_prices gives each model its price in force, the latest, and every price oldest first, so a page can draw a model's cost over time.
