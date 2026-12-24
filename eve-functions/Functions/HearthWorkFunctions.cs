@@ -48,12 +48,12 @@ public sealed class HearthWorkFunctions
     public Task<IActionResult> TakeAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.TakeFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.TakeFunctionName, _work.TakeAsync, context.CancellationToken);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.TakeFunctionName, _work.TakeAsync, context.CancellationToken, adminOnly: false);
 
     // complete_hearth_work, private, run by Hearth's service: its answer to one request.
     [Function(HearthWork.CompleteFunctionName)]
     public Task<IActionResult> CompleteAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.CompleteFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.CompleteFunctionName, _work.CompleteAsync, context.CancellationToken);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.CompleteFunctionName, _work.CompleteAsync, context.CancellationToken, adminOnly: false);
 }

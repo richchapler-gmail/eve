@@ -36,7 +36,7 @@ public static class ChunkRechunking
         + "One fact a sentence: split a chunk holding two. Leave out a chunk worth nothing on its own, such as a greeting, an okay or a passing remark. "
         + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
         + "different speakers. A chunk about how eve herself is built or works that only uses a person, animal or thing as its example is about eve, "
-        + "never about the example. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, and say whether "
+        + "never about the example. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, in the same words its sentence uses for it, and say whether "
         + "it is lasting or true only when it was said. Reply with JSON alone: "
         + "{\"facts\":[{\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"lasting\":true,\"chunks\":[1,2]}]}";
 
@@ -206,7 +206,7 @@ public static class ChunkRechunking
             string? reason = subject.Length == 0 ? NoSubject
                 : behind.Count == 0 ? NoBronze
                 : behind.Select(chunk => ChunkDistilling.Speaker(chunk.Author)).Distinct().Count() > 1 ? MixedSpeakers
-                : !Words(fact).Contains(subject, StringComparison.Ordinal) ? SubjectUnnamed
+                : !NamesSubject(fact, subject) ? SubjectUnnamed
                 : Sentences(fact) > 1 ? MoreThanOneFact
                 : PlaceholderIn(fact).Length > 0 ? Placeholder
                 : BuildTermIn(fact, subject).Length > 0 ? AboutEve
@@ -241,6 +241,27 @@ public static class ChunkRechunking
         }
         return written;
     }
+
+    // Whether a fact names its subject: every word of the subject in the fact, in any order and singular or plural, since "Each lexicon tool takes only
+    // a name" names lexicon tools; a pronoun, or a subject only the reply knew, still fails.
+    public static bool NamesSubject(string fact, string subject)
+    {
+        var said = Stems(fact).ToHashSet(StringComparer.Ordinal);
+        var named = Stems(subject).ToList();
+        return Words(fact).Contains(Subject(subject), StringComparison.Ordinal) || (named.Count > 0 && named.All(said.Contains));
+    }
+
+    // Words that join a name's parts and so may differ between the subject and its fact.
+    private static readonly HashSet<string> JoiningWords = new(StringComparer.Ordinal) { "the", "a", "an", "of", "for", "in", "on", "and", "to" };
+
+    // Each word in lower case without its punctuation, possessive or plural ending, the joining words left out.
+    private static IEnumerable<string> Stems(string text)
+        => new string(text.ToLowerInvariant().Replace("\u2019s", string.Empty, StringComparison.Ordinal).Replace("'s", string.Empty, StringComparison.Ordinal)
+                .Select(letter => char.IsLetterOrDigit(letter) || letter == '_' ? letter : ' ').ToArray())
+            .Split(' ', StringSplitOptions.RemoveEmptyEntries)
+            .Where(word => !JoiningWords.Contains(word))
+            .Select(word => word.Length > 4 && word.EndsWith("ies", StringComparison.Ordinal) ? word[..^3] + "y"
+                : word.Length > 3 && word.EndsWith('s') && !word.EndsWith("ss", StringComparison.Ordinal) ? word[..^1] : word);
 
     // One subject for one thing however it was said: lower case, single spaces, no leading article or trailing stop, so "The Snow." is snow.
     public static string Subject(string said)

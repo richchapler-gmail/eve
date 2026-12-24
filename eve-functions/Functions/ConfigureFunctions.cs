@@ -50,11 +50,11 @@ public sealed class ConfigureFunctions
     public Task<IActionResult> GetAssistantNameAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + AssistantNames.GetFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, AssistantNames.GetFunctionName, _configure.GetAssistantNameAsync, context.CancellationToken);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, AssistantNames.GetFunctionName, _configure.GetAssistantNameAsync, context.CancellationToken, adminOnly: false);
 
     [Function(AssistantNames.SetFunctionName)]
     public Task<IActionResult> SetAssistantNameAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + AssistantNames.SetFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, AssistantNames.SetFunctionName, _configure.SetAssistantNameAsync, context.CancellationToken);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, AssistantNames.SetFunctionName, _configure.SetAssistantNameAsync, context.CancellationToken, adminOnly: false);
 }

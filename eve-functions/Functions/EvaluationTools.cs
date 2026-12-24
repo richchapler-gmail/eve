@@ -140,7 +140,7 @@ public sealed class EvaluationTools
             with
             {
                 Source = "mcp",
-                JudgeModel = _catalog.ModelFor(evaluation.JudgeModel is { Length: > 0 } judge ? judge : ResponseJudge.DefaultFamily),
+                JudgeModel = _catalog.JudgeModelFor(evaluation.JudgeModel is { Length: > 0 } judge ? judge : ResponseJudge.DefaultFamily),
                 RunOrder = runOrder,
             };
         var every = TrialRequests.EveryTrial(first, TrialRequests.NewTrialId, now);

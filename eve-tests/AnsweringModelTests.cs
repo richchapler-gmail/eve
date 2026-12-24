@@ -111,9 +111,7 @@ public sealed class AnsweringModelTests
 
 }
 
-// ONE BASELINE, A MODEL PER ACTIVE CALL, AND THE CONFIGURATION ON RECORD.
-// AnsweringModelTests pins the baseline and diagram contract; this pins the Submit and Judge keys,
-// what travels with a turn, and how a seat's choice is persisted.
+// The Submit and Judge keys, what travels with a turn, and how a seat's choice is persisted; AnsweringModelTests pins the baseline beside it.
 public sealed class PerStageModelTests
 {
     // ONE SETTINGS KEY PER CALL. A shared key would restore one call's model into every call's dropdown.

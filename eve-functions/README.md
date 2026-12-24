@@ -1,6 +1,6 @@
 ﻿# eve-functions
 
-The function app, evefunctionapp: Prepare, enrich_prompt, fnGenerate and Transcribe, the stages every turn shares, run in Azure as the app's own identity while `eve-interface` runs on a desktop. The project keeps its old name from when it also answered phone calls; the phone was removed on 2026-10-30 and how to bring it back is in `eve-documentation/archive/PHONE-2026-10.md`.
+The function app, evefunc: Prepare, enrich_prompt, fnGenerate and Transcribe, the stages every turn shares, run in Azure as the app's own identity while `eve-interface` runs on a desktop. The project keeps its old name from when it also answered phone calls; the phone was removed on 2026-10-30 and the private archive repository's `PHONE-2026-10.md` says how to bring it back.
 
 ## Files
 
@@ -30,7 +30,7 @@ The **Call Handler Code** deploy step builds this project and publishes it into 
 By hand, the equivalent is:
 
 ```
-func azure functionapp publish evefunctionapp
+func azure functionapp publish evefunc
 ```
 
 ## Settings
@@ -40,7 +40,7 @@ func azure functionapp publish evefunctionapp
 - `MAAS_CALLER_ROLE`: the app role a caller's token must carry, `Functions.Invoke`. Unset, every invoke is refused; never written while App Service authentication is off
 - `EVENT_HUB_NAMESPACE` and `EVENT_HUB_NAME`: the records Event Hub, where send_event puts each turn, embed_turn each Transcripts row and embed_entity_vectors each entity vector
 - `EmbedTurnRecords__fullyQualifiedNamespace`: the same namespace, which embed_turn's Event Hubs trigger connects to as the app's identity, holding Azure Event Hubs Data Receiver
-- `MAAS_FOUNDRY_EMBEDDINGS_URI`: the text-embedding-3-large route on evefoundry that embed_text calls as the app's identity, for every vector Eve makes: Enrich's, embed_turn's and embed_entity_vectors'
+- `MAAS_FOUNDRY_EMBEDDINGS_URI`: the text-embedding-3-large route on evef that embed_text calls as the app's identity, for every vector Eve makes: Enrich's, embed_turn's and embed_entity_vectors'
 - `AzureWebJobsStorage__accountName` and `AzureWebJobsStorage__credential`: the storage account the Functions host indexes functions from, named rather than connection-stringed because shared key access is disabled on it. Without these no function is ever indexed: the package deploys, the app runs, and nothing answers
 
 `local.settings.json` holds these for local runs and is gitignored.

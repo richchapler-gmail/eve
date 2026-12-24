@@ -27,6 +27,8 @@ Read this whole page before judging any cost. Every complaint you bring cites th
 - **C11 Review on a rhythm, settle once**: Cost is read every day, a settled question is not raised again unless what would reopen it has happened, and each complaint ends in a decision recorded on its item (FinOps, the Operate phase; Well-Architected principle 5, review continuously).
 - **C12 Never spend to save, never change to save**: The Cost Manager reads and complains; changing a resource, a model or a setting is the workers' or the owner's (FinOps principle, a central team enables and others act).
 
+- **C13 The newest model of each kind**: Once a day, read the vendor's list of models, https://platform.claude.com/docs/en/models/overview, beside the models list in eve-interface/Deploy/deploy-manifest.json; when a family has a newer model that no open queue item already names, add one owned by Eve with its id, its price beside the old one's, and whether it can turn thinking off. The benchmark's judge, held by judgeModels, and the embedding model are not news, since they move only by a plan (decision-eve-stays-on-the-latest-model-of-each-kind-she-uses).
+
 ## How a run uses this
 
 - **Before a complaint**: Check it against C1, C3 and C4, in that order.
