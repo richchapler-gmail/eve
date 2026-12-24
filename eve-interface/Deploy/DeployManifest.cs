@@ -391,6 +391,7 @@ public static class DeployManifest
             .Replace("{appRegistrationPrefix}", context.AppRegistrationPrefix, StringComparison.Ordinal)
             .Replace("{foundryAccountPrefix}", context.FoundryAccountPrefix, StringComparison.Ordinal)
             .Replace("{permanentGroup}", context.PermanentResourceGroupName, StringComparison.Ordinal)
+            .Replace("{parentGroup}", context.ParentResourceGroupName, StringComparison.Ordinal)
             .Replace("{foundryProjectName}", context.FoundryProjectName, StringComparison.Ordinal)
             .Replace("{location}", context.Location, StringComparison.Ordinal)
             .Replace("{subscriptionId}", context.SubscriptionId, StringComparison.Ordinal)
