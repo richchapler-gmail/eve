@@ -103,7 +103,7 @@ joined_branches() {
 main_refuses() {
   local branch commit base
   while read -r branch commit base <&4; do
-    if [ -n "$commit" ] && grep -q 'moved-to-main' <<< "$(failed_checks "$commit")"; then return 0; fi
+    if [ -n "$commit" ] && grep -q 'main-refused' <<< "$(failed_checks "$commit")"; then return 0; fi
   done 4<<< "$(joined_branches)"
   return 1
 }
@@ -151,14 +151,26 @@ look_at_joined() {
   done
 }
 
+# Main's rule can read a check as pending for seconds after the check itself reads as passed, so main is asked again before that counts as a refusal.
+push_to_main() {
+  local said asked=0
+  while ! said=$(git push --quiet origin "$joined_commit:refs/heads/main" 2>&1); do
+    [ -z "$said" ] || echo "$said"
+    asked=$((asked + 1))
+    if [ "$asked" -ge 6 ] || ! grep -qE '(is|are) (pending|expected)' <<< "$said"; then return 1; fi
+    echo "$joined_branch: main has not seen that it passed, asked $asked times"
+    sleep "${LOOK_AT_RULE_SECONDS:-15}"
+  done
+}
+
 # Moves main to the joined commit, the very one that was tried, starts main's build and deploy, which a push by this workflow's token does not, and closes
 # each change's own pull request, which main now holds.
 land_joined() {
   local number member
-  if ! git push --quiet origin "$joined_commit:refs/heads/main"; then
+  if ! push_to_main; then
     git fetch --quiet origin
     if [ "$(git rev-parse origin/main)" != "$joined_base" ]; then echo "$joined_branch: main moved first, so its changes are joined again"; return; fi
-    gh api -X POST "repos/$repository/statuses/$joined_commit" -f state=failure -f context=moved-to-main -f description="passed, and main refused it" --silent
+    gh api -X POST "repos/$repository/statuses/$joined_commit" -f state=failure -f context=main-refused -f description="passed, and main refused it" --silent
     echo "::error::$joined_branch: passed, and main refused it, so changes go one at a time for a day"; return 1
   fi
   start_main "$joined_commit"
