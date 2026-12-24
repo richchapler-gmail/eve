@@ -3842,6 +3842,8 @@ function drawQueueTimeline(rows) {
 const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: "Dropped", waitingOn: "", comment: "Dropped: " + (why || "deleted from its panel") });
 // An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
 const queueClosing = (item, status) => (status === "Done" || status === "Dropped") && item.status !== status;
+// What an ended item freed, named on the page once the list is read again, so finishing one thing shows what it moved up.
+const queueFreed = freed => (freed || []).length ? "Ready now: " + freed.map(item => item.title).join(", ") : "";
 // A save from the pane keeps the pane as it is, so the next field is not redrawn under the cursor; a comment reopens it to show itself.
 async function saveQueueItem(change, fromDetail, reopen, close) {
   const line = fromDetail ? $("queueDetailStatus") : $("queueStatus");
@@ -3851,6 +3853,7 @@ async function saveQueueItem(change, fromDetail, reopen, close) {
     line.textContent = answer.saved ? "Saved " + formatClock(new Date()) : answer.message;
     if (answer.saved && close && queueOpen === change.itemId) { queueOpen = null; showQueueEmpty(); $("queueStatus").textContent = line.textContent; }
     await loadQueue();
+    if (queueFreed(answer.freed)) $("queueStatus").textContent = queueFreed(answer.freed);
     if (answer.saved && fromDetail && !close && (reopen || !change.itemId)) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
   } catch (error) {
     line.textContent = "set_queue_item failed: " + error.message;
