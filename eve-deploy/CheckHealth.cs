@@ -34,6 +34,12 @@ public static class CheckHealth
 
         await AskAsync("the MCP server's sign-in discovery", DeployApiManagementMcpServer.ProtectedResourceUrl(context), status => status == 200);
         await AskAsync("the web interface page", WebInterface.Url(context), status => status == 200);
+        // A page whose script or style is missing or another build's still answers 200, so each file it names is read and compared with the hash it names.
+        foreach (string problem in await WebInterface.FileProblemsAsync(WebInterface.Url(context), url => Http.GetStringAsync(url), TimeSpan.FromSeconds(10)))
+        {
+            failed++;
+            Console.WriteLine($"::error title=Health::{problem}");
+        }
         // A browser refuses a borrowed file whose bytes are not the ones checked and the page then stands without it, so the try on test finds it first;
         // one that cannot be reached says nothing about eve and fails nothing. decision-borrowed-code-is-refused-unless-it-is-the-copy-checked
         foreach (var file in WebInterface.BorrowedFiles)
