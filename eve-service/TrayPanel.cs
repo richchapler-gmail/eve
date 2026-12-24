@@ -171,6 +171,7 @@ public sealed class TrayPanel : Form
         _errorsTab.Text = PanelContent.Tab("Errors", errors.Count);
         _errorsTab.ForeColor = PanelStyle.Failing;
         _errorsTab.Visible = errors.Count > 0;
+        KeepTabOrder();
         ShowOpening(PanelTab.Errors, errors.Count);
     }
 
@@ -183,6 +184,7 @@ public sealed class TrayPanel : Form
         Fill(_approvalRows, approvals.Select(approval => (approval.Question, approval.Words, PanelStyle.Foreground)), PanelStyle.Caption);
         _approvalsTab.Text = PanelContent.Tab("Approvals", approvals.Count);
         _approvalsTab.Visible = approvals.Count > 0;
+        KeepTabOrder();
         ShowOpening(PanelTab.Approvals, approvals.Count);
     }
 
@@ -203,6 +205,14 @@ public sealed class TrayPanel : Form
         _releases.Visible = tab == PanelTab.WhatsNew;
         _approvals.Visible = tab == PanelTab.Approvals;
         _errors.Visible = tab == PanelTab.Errors;
+    }
+
+    // Windows puts a tab shown for the first time ahead of the ones beside it, so their order is set again; the last is laid out first.
+    private void KeepTabOrder()
+    {
+        PanelButton[] lastToFirst = [_errorsTab, _approvalsTab, _releasesTab];
+        for (int place = 0; place < lastToFirst.Length; place++)
+            lastToFirst[place].Parent?.Controls.SetChildIndex(lastToFirst[place], place);
     }
 
     private PanelButton Tab(string name, PanelTab tab, int width)
