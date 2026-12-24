@@ -176,7 +176,7 @@ public static class ChunkRecall
             "| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))"
                 + (chunked ? $", PromptSimilarities = pack_array({Columns()}), PromptSimilarity = max_of({Columns()})" : string.Empty),
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
-            $"| where PromptSimilarity >= {near} or Nearest >= {near}",
+            $"| where PromptSimilarity >= 9 or Nearest >= 9",
             "| join kind=leftouter Sure on TranscriptId",
             $"| extend Trust = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", iff(Answered == false, 0.0, Confidence / 100.0), 1.0)",
             "| where Trust > 0",
