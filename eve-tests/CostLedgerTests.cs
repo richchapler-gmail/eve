@@ -1213,4 +1213,59 @@ public sealed class CostMoneyTests
         if (rate is not null)
             Assert.Equal((0.4m, 1.25m, now), (rate.InputPerMillion, rate.CacheWritePerMillion, rate.EffectiveFrom));
     }
+
+    private const string SizeColumns = """[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Name"},{"ColumnName":"TotalRowCount"},{"ColumnName":"TotalExtentSize"},{"ColumnName":"TotalOriginalSize"},{"ColumnName":"HotExtentSize"},{"ColumnName":"TotalExtents"},{"ColumnName":"CachingPolicy"},{"ColumnName":"RetentionPolicy"}],"Rows":[""";
+    private const string WriteColumns = """[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Table"},{"ColumnName":"Writes"},{"ColumnName":"Rows"},{"ColumnName":"Bytes"}],"Rows":[""";
+    private const string DayColumns = """[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Day"},{"ColumnName":"Writes"},{"ColumnName":"Rows"},{"ColumnName":"Bytes"}],"Rows":[""";
+
+    private static readonly string LogsAndEmpty = SizeColumns + """
+        ["Empty",0,0.0,0.0,0.0,0,null,null],
+        ["Logs",900,3.5E9,9.0E9,1.0E9,40,"{\"DataHotSpan\":{\"Value\":\"7.00:00:00\"}}","{\"SoftDeletePeriod\":\"3650.00:00:00\"}"]]}]
+        """;
+
+    private static System.Text.Json.Nodes.JsonObject DataSizeAnswer(string viewRows, string? viewsRefusal = null)
+        => DataSize.Answer(
+            KustoTable.Read(LogsAndEmpty),
+            KustoTable.Read(SizeColumns + viewRows + "]}]"),
+            KustoTable.Read(WriteColumns + """["Logs",120,300,5000],["Dropped",2,10,70]]}]"""),
+            KustoTable.Read(DayColumns + """["2026-12-22T00:00:00Z",500,1000,9000],["2026-12-23T00:00:00Z",122,310,5070]]}]"""),
+            viewsRefusal);
+
+    // The biggest first, each beside what the last day wrote to it, and a table since dropped still counted in the day's writes, since it was billed.
+    [Fact]
+    public void What_eve_stores_reads_biggest_first_beside_what_the_last_day_wrote()
+    {
+        var answer = DataSizeAnswer("""["NodeFirstAndLastSeen",50,1000000,2000000,1000000,3,null,null]""");
+
+        var tables = answer["tables"]!.AsArray();
+        Assert.Equal(["Logs", "NodeFirstAndLastSeen", "Empty"], tables.Select(row => (string?)row!["table"]));
+        Assert.Equal(["Table", "View", "Table"], tables.Select(row => (string?)row!["kind"]));
+        Assert.Equal(3_500_000_000L, (long)tables[0]!["bytes"]!);
+        Assert.Equal((7d, 3650d), ((double)tables[0]!["hotDays"]!, (double)tables[0]!["keptDays"]!));
+        Assert.Equal(120L, (long)tables[0]!["writesLastDay"]!);
+        Assert.Equal(0L, (long)tables[2]!["writesLastDay"]!);
+        Assert.Equal(3_501_000_000L, (long)answer["bytes"]!);
+        Assert.Equal(122L, (long)answer["writesLastDay"]!);
+        Assert.Equal(["2026-12-22", "2026-12-23"], answer["days"]!.AsArray().Select(day => (string?)day!["date"]));
+        Assert.Empty(answer["notes"]!.AsArray());
+    }
+
+    // Refused views leave the tables standing and are said, rather than read as no views.
+    [Fact]
+    public void What_eve_stores_says_so_when_its_views_cannot_be_read()
+    {
+        var answer = DataSizeAnswer("", viewsRefusal: "refused");
+
+        Assert.Equal(2, answer["tables"]!.AsArray().Count);
+        Assert.Contains("refused", (string?)Assert.Single(answer["notes"]!.AsArray()));
+    }
+
+    [Theory]
+    [InlineData("""{"DataHotSpan":{"Value":"31.00:00:00"}}""", 31d)]     // a span under Value
+    [InlineData("""{"DataHotSpan":"12:00:00"}""", 0.5d)]                 // a bare span, under a day
+    [InlineData("null", null)]                                           // no policy, as the cluster writes it
+    [InlineData("""{"Other":"1.00:00:00"}""", null)]                     // a policy without the span
+    [InlineData("not json", null)]                                       // unreadable
+    public void A_policys_span_reads_in_days_or_not_at_all(string policy, double? days)
+        => Assert.Equal(days, DataSize.Days(policy, "DataHotSpan"));
 }
