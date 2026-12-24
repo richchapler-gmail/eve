@@ -166,15 +166,14 @@ public static class ChunkRecall
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
             // A Bronze chunk is unrefined while no Re-Chunk, this reading's or an earlier one's, has read past it and no Silver row stands on it: it alone carries the turns before its own.
             $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId startswith '{ChunkRechunking.ReadThroughPrefix}' | summarize max(ValidFrom)), datetime(1900-01-01));",
-            "let Refined = toscalar(CurrentSilver | mv-expand BronzeKey = BronzeKeys to typeof(string) | summarize make_set(BronzeKey));",
+            "let Refined = CurrentSilver | mv-expand BronzeKey = BronzeKeys to typeof(string) | distinct BronzeKey;",
             // A chunk Re-Chunk found its turn does not bear out is no memory; matched by its words too, so a place chunked again is read afresh.
             // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
             $"let Misread = {ChunkRechunking.MisreadRows(userId)} | project Key, ChunkText;",
             "let Bronze = Latest",
             $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
-            "| where Key !in (Beneath) | extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText",
-            "| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))"
-                + (chunked ? $", PromptSimilarities = pack_array({Columns()}), PromptSimilarity = max_of({Columns()})" : string.Empty),
+            "| where Key !in (Beneath) | extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText"
+                + (chunked ? $"\n| extend PromptSimilarities = pack_array({Columns()}), PromptSimilarity = max_of({Columns()})" : string.Empty),
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
             $"| where PromptSimilarity >= {near} or Nearest >= {near}",
             "| join kind=leftouter Sure on TranscriptId",
@@ -182,6 +181,8 @@ public static class ChunkRecall
             "| where Trust > 0",
             "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0)) * Trust",
             $"| top {(MostShown * each.Count).ToString(CultureInfo.InvariantCulture)} by Closest desc",
+            // Joined, and only to the rows kept: looked for in one set of every key Silver stands on, each row read the whole set, slower as Silver grew.
+            "| join kind=leftouter Refined on $left.Key == $right.BronzeKey | extend Unrefined = Created > ReadThrough and isempty(BronzeKey)",
             $"| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms, Unrefined{(chunked ? ", PromptSimilarities" : string.Empty)};",
             "union Bronze, Silver, Gold");
     }
