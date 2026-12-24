@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getRunDetailName}'
   properties: {
     displayName: 'get_run_detail'
-    description: 'One run as data, for the web interface\'s Run tab: each memory\'s tally, each trial, and each question, misses first, with every answer\'s response, verdict, judges\' line, criteria and Packed Prompt. Call read_run instead to read a run in words.'
+    description: 'One run as data, for the web interface\'s Run tab: each memory\'s tally, each trial, and each question, misses first, with every answer\'s response, verdict, judges\' line, criteria and Packed Prompt. Only an admin may call it. Call read_run instead to read a run in words.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getRunDetailName)
   }
   dependsOn: [

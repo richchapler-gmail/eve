@@ -67,14 +67,14 @@ Environment variables:
 - `MAAS_FUNCTION_ENRICH_URI`, `MAAS_FUNCTION_PROCESS_URI`, `MAAS_FUNCTION_TRANSCRIBE_URI`, each overriding one function's route
 - `MAAS_DATA_EXPLORER_TRANSCRIPTS_TABLE`, `MAAS_DATA_EXPLORER_APP_LOGS_TABLE`, `MAAS_DATA_EXPLORER_COSTS_TABLE`, `MAAS_DATA_EXPLORER_RATES_TABLE`
 
-The Data Explorer query URI and database come from the deploy result's `dataExplorerQueryUri` and `dataExplorerDatabase`; the function routes from `callHandlerHost`, or `https://evefunctionapp.azurewebsites.net` when none is recorded.
+The Data Explorer query URI and database come from the deploy result's `dataExplorerQueryUri` and `dataExplorerDatabase`; the function routes from `callHandlerHost`, or `https://evefunc.azurewebsites.net` when none is recorded.
 
 ## Authentication
 
 Every call is made as you, through one interactive Entra sign-in cached on disk; nothing signs in as the application registration, which holds no secret. See `decision-callers-sign-in-as-themselves`.
 - **Client**: The Azure CLI public client `04b07795-8ddb-461a-bbee-02f9e1bf7b46`, which the application registration pre-authorizes for `user_impersonation`
 - **Token cache**: The `eve-foundry` cache, with one authentication record per tenant as `eve\azure-auth-record-{tenant}.json` under the package's `LocalCache\Local`; delete it to force a fresh sign-in
-- **Functions in `evefunctionapp`**: `api://{clientId}/user_impersonation`; App Service authentication validates the token and the function admits it only if you hold the `Functions.Invoke` app role
+- **Functions in `evefunc`**: `api://{clientId}/user_impersonation`; App Service authentication validates the token and the function admits it only if you hold the `Functions.Invoke` app role
 - **Azure Data Explorer**: `https://api.kusto.windows.net/.default`
 - **Event Hub**: `https://eventhubs.azure.net/.default`, never a key
 - **Sign-in**: `https://ai.azure.com/.default`
@@ -87,20 +87,20 @@ Every resource is created or reconciled by a step in `Deploy/`, run by `eve-depl
 | --- | --- |
 | Entra application registration `eveappregistration` and its service principal, exposing the API's scope and app role; no secret | `DeployAzureApplicationRegistration` |
 | Every grant, one **Role Assignment {who} {what}** row per grantee and resource | `DeployRoleAssignment` |
-| Resource group `eve` | `DeployPermanentResourceGroup` |
-| Key Vault `evevault`, with `eve-anthropic-key` and `eve-anthropic-admin-key` | `DeployKeyVault`, `DeployAnthropicKey`, `DeployAnthropicAdminKey` |
-| Foundry account `evefoundry`, project `proj-default` and model deployments (embeddings) | `DeployMicrosoftFoundry`, `DeployMicrosoftFoundryProject`, `DeployMicrosoftFoundryModel` |
-| Azure Data Explorer `evedataexplorer`, database `evedatabase`, one row per table and per function | `DeployAzureDataExplorer`, `DeployDataExplorerTable`, `DeployDataExplorerFunction` |
+| Resource group `everg` | `DeployPermanentResourceGroup` |
+| Key Vault `evekv`, with `eve-anthropic-key` and `eve-anthropic-admin-key` | `DeployKeyVault`, `DeployAnthropicKey`, `DeployAnthropicAdminKey` |
+| Foundry account `evef`, project `eveproj` and model deployments (embeddings) | `DeployMicrosoftFoundry`, `DeployMicrosoftFoundryProject`, `DeployMicrosoftFoundryModel` |
+| Azure Data Explorer `evedec`, database `evededb`, one row per table and per function | `DeployAzureDataExplorer`, `DeployDataExplorerTable`, `DeployDataExplorerFunction` |
 | Model prices appended to `Rates` | `DeployModelRates` |
-| Event Hubs namespace `eveeventhub` and hub `records`, and the connection Data Explorer ingests it through | `DeployAzureEventHub`, `DeployDataExplorerEventHubConnection` |
-| API Management `eveapimanagement`, Developer tier, with the system-assigned identity it calls the function app as | `DeployAzureApiManagement` |
+| Event Hubs namespace `eveevhns` and hub `records`, and the connection Data Explorer ingests it through | `DeployAzureEventHub`, `DeployDataExplorerEventHubConnection` |
+| API Management `eveapim`, Developer tier, with the system-assigned identity it calls the function app as | `DeployAzureApiManagement` |
 | The gateway's Functions.Invoke on the function app | `DeployRoleAssignment` (Role Assignment API Management Call Handler) |
 | Eve Functions, the function app's routes called as the gateway, and Eve MCP at `/eve-mcp/mcp` with the enrich_prompt and send_event tools | `DeployApiManagementMcpServer` |
-| Data Factory `evedatafactory`, its linked service and dataset | `DeployAzureDataFactory` |
+| Data Factory `evedf`, its linked service and dataset | `DeployAzureDataFactory` |
 | `{prefix}pipeline_costs`, the nightly capture of Azure's and Anthropic's costs, run by `{prefix}pipeline_nightly` | `DeployDataFactoryCostsPipeline` |
 | `{prefix}pipeline_nightly` with `{prefix}trigger_nightly`, the one nightly schedule: the costs and the redo side by side, then Validate eve | `DeployDataFactoryNightlyPipeline` |
 | `{prefix}pipeline_trial`, which plays a trial one step per call to the function app, pausing where a step waits | `DeployDataFactoryTrialPipeline` |
-| Function app `evefunctionapp`, its plan, settings, App Service authentication, network and private endpoint | `DeployAzureCallHandler`, `DeployCallHandlerNetwork` |
+| Function app `evefunc`, its plan, settings, App Service authentication, network and private endpoint | `DeployAzureCallHandler`, `DeployCallHandlerNetwork` |
 | Storage account named by `storageAccountName`, created by the step when missing and adopted when present, because its name is unique across Azure and cannot be composed; it holds the function app's package | `DeployAzureCallHandlerStorage` |
 | The `eve-functions` package published into the function app | `DeployAzureCallHandlerCode` |
 

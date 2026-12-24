@@ -74,7 +74,8 @@ public sealed class TranscribeFunctions
         return AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, name,
             async (body, token) => TranscribeEntryPoints.Shown(await _entryPoints.SendEventAsync(body, channel, user, token, userName).ConfigureAwait(false),
                 body["detail"] is JsonValue asked && asked.TryGetValue(out bool detail) && detail),
-            context.CancellationToken);
+            context.CancellationToken,
+            adminOnly: false);
     }
 
     // Eve-Channel and Eve-User count only from the gateway; a person sending them directly is recorded as the desktop's turn says.

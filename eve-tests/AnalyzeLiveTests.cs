@@ -11,9 +11,8 @@ using maas.Deploy;
 
 namespace maas.Tests;
 
-// The made-up sentences against the live Analyze function, tagged apart because it needs Azure Data Explorer.
-// It reads nothing of the owner's and calls no model, so it spends nothing. Run it with: dotnet test --filter
-// Category=analyze
+// The made-up sentences against the live Analyze function, tagged apart because it needs Azure Data Explorer; it reads nothing of the owner's and
+// calls no model. Run it with: dotnet test --filter Category=analyze
 [Trait("Category", "analyze")]
 public sealed class AnalyzeLiveTests
 {
