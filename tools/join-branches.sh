@@ -65,6 +65,8 @@ goes_alone() {
   if grep -qi '^try alone' <<< "$words"; then echo "its worker asked"; return; fi
   files=$(git diff --name-only "origin/main...$commit") || { echo "its files could not be read"; return; }
   if grep -qE '^\.github/|^tools/(join|level|mark|wait)-|[Hh]earth' <<< "$files"; then echo "Hearth or the line itself"; return; fi
+  # It is built onto Hearth and the laptop, and the test copy cannot try it, so it neither waits for the others' try nor hides behind it.
+  if ! grep -vxF "$manifest" <<< "$files" | grep -qvE '^(eve-service|eve-tests|eve-documentation)/|\.md$' && grep -q '^eve-service/' <<< "$files"; then echo "only the program on the owner's machines"; return; fi
   if grep -E '^eve-interface/Deploy/' <<< "$files" | grep -v '/azure-api-management-schema-' \
     | grep -qE 'deploy-manifest\.json|OAuth|Access|Role|Identity|ApiManagement|api-management|EveUsers|Registration'; then echo "sign-in or permissions"; return; fi
   columns=$(git diff "origin/main...$commit" -- 'eve-interface/Deploy/*.kql' 'eve-interface/Deploy/*Schema*.cs' eve-interface/Deploy/DataExplorerTables.cs \
@@ -136,6 +138,7 @@ land_joined() {
     gh api -X PATCH "repos/$repository/pulls/$number" -f state=closed --silent
     echo "#$number: live with $joined_branch"
   done <<< "$(members_of "$joined_commit" "$joined_base")"
+  see_main_through "$joined_commit"
 }
 
 # Cuts a group already known to fail, or never finished, to its first half, until no such group is inside it; the array group holds "number branch commit".
@@ -189,7 +192,7 @@ choose_group() {
 
 # Builds the joined branch from the array group and starts its build and its try. joined_count is how many went in; with none nothing is pushed.
 join_group() {
-  local build name line number branch commit title conflicts words
+  local build name line number branch commit title about conflicts words
   build=$(build_now); name="$(TZ=America/Chicago date +%Y%m%d%H%M)-joined"; joined_count=0
   git checkout --quiet --detach origin/main
   for line in "${group[@]}"; do
@@ -208,7 +211,10 @@ join_group() {
     space_changelog; git add "$changelog"
     if git diff --cached --quiet; then send_back "$number" "$commit" "main already holds it"; continue; fi
     title=$(gh api "repos/$repository/pulls/$number" --jq .title | sed -E "s/ *\(build 1\.[0-9.]+\)//")
-    printf '%s (build %s) (#%s)\n\nJoined-change: %s %s\n' "$title" "$build" "$number" "$number" "$commit" > "$scratch"
+    # What the change says it is about goes with it, since the panel by the clock draws its icon from the merged message.
+    about=$(git log --format=%B "origin/main..$commit" | sed -n 's/^[[:space:]]*\(About: [A-Za-z]*\)[[:space:]]*$/\1/p' | head -1 || true)
+    [ -z "$about" ] || about="$about"$'\n\n'
+    printf '%s (build %s) (#%s)\n\n%sJoined-change: %s %s\n' "$title" "$build" "$number" "$about" "$number" "$commit" > "$scratch"
     git commit --quiet -F "$scratch"
     joined_count=$((joined_count + 1))
   done

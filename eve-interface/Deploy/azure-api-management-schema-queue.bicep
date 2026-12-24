@@ -33,7 +33,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               next: {
                 type: 'integer'
-                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, neither recurring nor only waiting on a test, most important first.'
+                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, neither recurring nor already in flight, most important first; one name\'s own when owner names a person, a worker or a manager.'
               }
               inFlight: {
                 type: 'boolean'
@@ -109,7 +109,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                   'Done'
                   'Dropped'
                 ]
-                description: 'Open for a new item when left out.'
+                description: 'Open for a new item when left out. Waiting when the work is done and only proof or someone\'s look is left, so it no longer counts as next, with waitingOn saying for what; Open again when there is work to do.'
               }
               progress: {
                 type: 'string'
@@ -117,7 +117,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               waitingOn: {
                 type: 'string'
-                description: 'Why it waits and on whom, when its status is Waiting; when Blocked, the one thing only the owner can do.'
+                description: 'Why it waits and on whom, or what would prove finished work, when its status is Waiting; when Blocked, the one thing only the owner can do.'
               }
               recurrence: {
                 type: 'string'

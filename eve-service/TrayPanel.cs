@@ -13,7 +13,8 @@ public sealed class TrayPanel : Form
 
     private const int Side = 16;
     private const int Tallest = 640;
-    private const int TabHeight = 36;
+    private const int TabHeight = 32;
+    private const int Gap = 8;
     private const int NameHeight = 38;
     private static readonly TimeSpan ReleasesKept = TimeSpan.FromMinutes(10);
 
@@ -28,11 +29,11 @@ public sealed class TrayPanel : Form
     private readonly PanelButton _releasesTab;
     private readonly PanelButton _approvalsTab;
     private readonly PanelButton _errorsTab;
-    private readonly Panel _approvals = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, 12, 0, 0) };
+    private readonly Panel _approvals = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, Gap, 0, 0) };
     private readonly FlowLayoutPanel _approvalRows = Rows();
-    private readonly Panel _errors = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, 12, 0, 0) };
+    private readonly Panel _errors = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, Gap, 0, 0) };
     private readonly FlowLayoutPanel _errorRows = Rows();
-    private readonly FlowLayoutPanel _releases = Rows(12);
+    private readonly FlowLayoutPanel _releases = Rows(Gap);
     private readonly System.Windows.Forms.Timer _refresh = new() { Interval = 1000 };
     private readonly System.Windows.Forms.Timer _turn = new() { Interval = 30 };
     private readonly ToolTip _hover = new();
@@ -64,7 +65,7 @@ public sealed class TrayPanel : Form
 
         // One row no taller than eve's name: the build and when it was installed share the name's height, and the wheel ends it.
         _check = new PanelButton(string.Empty, CheckForUpdates, PanelStyle.RefreshIcon) { Dock = DockStyle.Right, Width = NameHeight, AccessibleName = "Check for Updates" };
-        var name = new Panel { Dock = DockStyle.Top, Height = NameHeight + 16, Padding = new Padding(Side, 8, Side - 8, 8) };
+        var name = new Panel { Dock = DockStyle.Top, Height = NameHeight + 8, Padding = new Padding(Side, 4, Side - 8, 4) };
         var installed = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 0, 0, 0) };
         installed.Controls.Add(AtTop(_lastUpdated, NameHeight / 2));
         installed.Controls.Add(AtTop(_build, NameHeight / 2));
@@ -132,10 +133,12 @@ public sealed class TrayPanel : Form
         Fit();
         Show();
         Activate();
-        _ = _actions.ReadApprovals();
-        if (_repository is null || DateTimeOffset.Now - _releasesRead < ReleasesKept)
+        // Begun off this thread, which alone draws: starting eve-deploy just after an update holds whoever starts it for seconds, and the panel stood
+        // half drawn meanwhile. incident-the-panel-stood-half-drawn-while-its-thread-started-a-program
+        _ = Task.Run(_actions.ReadApprovals);
+        if (_repository is not { } repository || DateTimeOffset.Now - _releasesRead < ReleasesKept)
             return;
-        var releases = PanelContent.Releases(await GitHubMain.RecentCommitsAsync(_repository, CancellationToken.None));
+        var releases = PanelContent.Releases(await Task.Run(() => GitHubMain.RecentCommitsAsync(repository, CancellationToken.None)));
         if (releases.Count == 0)
             return;
         _releasesRead = DateTimeOffset.Now;
@@ -167,7 +170,7 @@ public sealed class TrayPanel : Form
         if (errors.SequenceEqual(_errorsShown))
             return;
         _errorsShown = errors;
-        Fill(_errorRows, errors.Select(error => (error.Name, error.Reason, PanelStyle.Failing)), PanelStyle.Caption);
+        Fill(_errorRows, errors.Select(error => new Entry(error.Name, error.Reason, PanelStyle.Failing)), PanelStyle.Caption);
         _errorsTab.Text = PanelContent.Tab("Errors", errors.Count);
         _errorsTab.ForeColor = PanelStyle.Failing;
         _errorsTab.Visible = errors.Count > 0;
@@ -181,7 +184,7 @@ public sealed class TrayPanel : Form
         if (approvals.SequenceEqual(_approvalsShown))
             return;
         _approvalsShown = approvals;
-        Fill(_approvalRows, approvals.Select(approval => (approval.Question, approval.Words, PanelStyle.Foreground)), PanelStyle.Caption);
+        Fill(_approvalRows, approvals.Select(approval => new Entry(approval.Question, approval.Words, PanelStyle.Foreground)), PanelStyle.Caption);
         _approvalsTab.Text = PanelContent.Tab("Approvals", approvals.Count);
         _approvalsTab.Visible = approvals.Count > 0;
         KeepTabOrder();
@@ -222,8 +225,8 @@ public sealed class TrayPanel : Form
     {
         _releasesShown = releases;
         _newerShown = PanelContent.Newer(ServiceState.Available);
-        var lines = releases.Select(release => (release.Title, $"{PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now)} | {release.Build}", PanelStyle.Foreground));
-        Fill(_releases, _newerShown is { } newer ? lines.Prepend((newer.Title, newer.Detail, newer.Failed ? PanelStyle.Failing : PanelStyle.Current)) : lines, PanelStyle.FinePrint);
+        var entries = releases.Select(release => new Entry(release.Note.Title, release.Note.Detail(PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now), release.Build), PanelStyle.Foreground, release.Note.About));
+        Fill(_releases, _newerShown is { } newer ? entries.Prepend(new Entry(newer.Title, newer.Detail, newer.Failed ? PanelStyle.Failing : PanelStyle.Current, "Deploy")) : entries, PanelStyle.FinePrint);
         Fit();
     }
 
@@ -235,7 +238,7 @@ public sealed class TrayPanel : Form
         int tallest = Math.Min(Tallest, area.Height - 24);
         int others = Controls.Cast<Control>().Where(control => control != _releases && control != _approvals && control != _errors).Sum(control => control.Height) + _releases.Padding.Vertical;
         int whole = 0;
-        foreach (int height in Heights(_releases))
+        foreach (int height in _releases.Controls.Cast<Control>().Select(entry => entry.Height + entry.Margin.Vertical))
         {
             if (others + whole + height > tallest)
                 break;
@@ -244,10 +247,6 @@ public sealed class TrayPanel : Form
         Height = whole == 0 ? tallest : others + whole;
         Location = new Point(area.Right - Width - 12, area.Bottom - Height - 12);
     }
-
-    // Each entry's height, its line of words and the muted line beneath it together.
-    private static IEnumerable<int> Heights(FlowLayoutPanel rows)
-        => rows.Controls.Cast<Control>().Select(line => line.GetPreferredSize(line.MaximumSize).Height + line.Margin.Vertical).Chunk(2).Select(entry => entry.Sum());
 
     // Escape closes it, as it does any flyout.
     protected override bool ProcessCmdKey(ref Message message, Keys key)
@@ -268,23 +267,50 @@ public sealed class TrayPanel : Form
         _actions.CheckForUpdates();
     }
 
-    // Every list in the panel is drawn here: a line of words and a muted line beneath it, each as tall as its own words.
-    private void Fill(FlowLayoutPanel rows, IEnumerable<(string Title, string Detail, Color Colour)> lines, Font detailFont)
+    // One entry of a list: its words, the muted line beneath them, and in What's New what it is about, null where a list has no icons.
+    private sealed record Entry(string Title, string Detail, Color Colour, string? About = null);
+
+    // Every list in the panel is drawn here: a line of words and a muted line beneath it, each as tall as its own words, an icon at their left.
+    private void Fill(FlowLayoutPanel rows, IEnumerable<Entry> entries, Font detailFont)
     {
         rows.SuspendLayout();
         while (rows.Controls.Count > 0)
-            rows.Controls[0].Dispose();
-        int width = Width - 2 * Side - SystemInformation.VerticalScrollBarWidth;
-        foreach (var (title, detail, colour) in lines)
         {
-            rows.Controls.Add(Wrapped(title, PanelStyle.Body, colour, width, new Padding(0, 0, 0, 2)));
-            rows.Controls.Add(Wrapped(detail, detailFont, PanelStyle.Muted, width, new Padding(0, 0, 0, 12)));
+            // Let go of by name, since a hover holds each control it was given after the control is gone.
+            foreach (var icon in rows.Controls[0].Controls.OfType<PictureBox>())
+                _hover.SetToolTip(icon, null);
+            rows.Controls[0].Dispose();
         }
+        int width = Width - 2 * Side - SystemInformation.VerticalScrollBarWidth;
+        foreach (var entry in entries)
+            rows.Controls.Add(Drawn(entry, detailFont, width));
         rows.ResumeLayout();
     }
 
-    private static Label Wrapped(string text, Font font, Color colour, int width, Padding margin)
-        => new() { Text = text, Font = font, ForeColor = colour, AutoSize = true, MaximumSize = new Size(width, 0), Margin = margin, UseMnemonic = false };
+    private Panel Drawn(Entry entry, Font detailFont, int width)
+    {
+        int left = entry.About is null ? 0 : SubjectPicture.Side + 12;
+        var title = Wrapped(entry.Title, PanelStyle.Body, entry.Colour, left, 0, width - left);
+        var detail = Wrapped(entry.Detail, detailFont, PanelStyle.Muted, left, title.Height + 1, width - left);
+        var drawn = new Panel { Width = width, Height = Math.Max(detail.Bottom, left == 0 ? 0 : SubjectPicture.Side), Margin = new Padding(0, 0, 0, Gap) };
+        drawn.Controls.Add(title);
+        drawn.Controls.Add(detail);
+        if (entry.About is not { } about)
+            return drawn;
+        var icon = new PictureBox { Image = SubjectPicture.Of(about), Size = new Size(SubjectPicture.Side, SubjectPicture.Side), Location = new Point(0, (drawn.Height - SubjectPicture.Side) / 2), AccessibleName = about };
+        if (about.Length > 0)
+            _hover.SetToolTip(icon, about);
+        drawn.Controls.Add(icon);
+        return drawn;
+    }
+
+    // Sized here rather than when it is laid out, since the line beneath stands on its height.
+    private static Label Wrapped(string text, Font font, Color colour, int left, int top, int width)
+    {
+        var words = new Label { Text = text, Font = font, ForeColor = colour, MaximumSize = new Size(width, 0), Location = new Point(left, top), UseMnemonic = false, Padding = Padding.Empty, Margin = Padding.Empty };
+        words.Size = words.GetPreferredSize(new Size(width, 0));
+        return words;
+    }
 
     private static Label Line(string text, Font font, Color colour)
         => new() { Text = text, Font = font, ForeColor = colour, AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, UseMnemonic = false, Padding = Padding.Empty };

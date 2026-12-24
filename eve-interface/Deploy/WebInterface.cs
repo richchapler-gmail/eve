@@ -115,7 +115,7 @@ public static class WebInterface
 
     // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
     public static string WhatsNewJson(IReadOnlyList<WhatsNewRelease>? releases)
-        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { heading = release.Heading, when = release.When, changes = release.Changes }))
+        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { heading = release.Heading, when = release.When, at = release.At, build = release.Build, changes = release.Changes, notes = release.Notes.Select(note => new { title = note.Title, maker = note.Maker, about = note.About }) }))
             .Replace("@", "\\u0040", StringComparison.Ordinal);
 
     // A file the page runs from another company's site, with the hash of the copy checked, so a browser refuses any other bytes.
@@ -216,6 +216,7 @@ window.addEventListener("message", event => {
             .Replace("__HOME__", home, StringComparison.Ordinal)
             .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
+            .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
             .Replace("__DIAGRAMPAGE__", FramePageJson(DiagramPage), StringComparison.Ordinal)
             .Replace("__BORROWED__", string.Join("\n", new[] { GridstackStyle, Chart, Gridstack, Grid }.Select(file => file.Tag())), StringComparison.Ordinal)
@@ -224,7 +225,8 @@ window.addEventListener("message", event => {
             .Replace("__FONTSIZES__", FontScale.CssSizes(), StringComparison.Ordinal)
             .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal)
             .Replace("__STORAGELAYOUT__", StorageLayout.Json(), StringComparison.Ordinal)
-            .Replace("__QUEUEAGENT__", maas.Data.QueueTable.AgentPattern, StringComparison.Ordinal);
+            .Replace("__QUEUEAGENT__", maas.Data.QueueTable.AgentPattern, StringComparison.Ordinal)
+            .Replace("__CHANGEMAKER__", ChangeNote.MakerPattern, StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
             throw new InvalidOperationException("The web interface page holds text the gateway's policy would read as a named value or an expression.");
         return page;
@@ -241,9 +243,9 @@ window.addEventListener("message", event => {
 <style data-file="style">
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
-  /* Colours are four roles, Background, Surface, Foreground and Selected; Colours on Manage's Interface page picks Dark or Light, which turns
+  /* Colours are four roles, Background, Surface, Foreground and Selected; the Dark or Light keys at the page's foot pick, which turns
      Surface and Foreground and the ink on each together, Background staying dark blue behind the frame, and every page draws from the roles rather than naming a colour itself. */
-  :root { --background: #0f1b2d; --surface: #1a2a42; --field: #223551; --tint: #1f3049; --chosen: #2c4468; --surface-ink: #e8eef6; --surface-quiet: #9fb3cc; --response-ink: #8fe0b0; color-scheme: dark; --link: #8fbfff; --code-ink: #e0a060; --selected: #23446e; --button: #2f6fb3;
+  :root { --background: #0f1b2d; --surface: #1a2a42; --field: #223551; --tint: #1f3049; --chosen: #2c4468; --surface-ink: #e8eef6; --surface-quiet: #9fb3cc; --response-ink: #8fe0b0; --mark-good: #8fe0b0; --mark-late: #f2c063; --mark-bad: #ffa9a0; color-scheme: dark; --link: #8fbfff; --code-ink: #e0a060; --selected: #23446e; --button: #2f6fb3;
           --ground: var(--background);
           --panel: var(--surface); --accent: var(--selected); --control-line: #3d5578; --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: #2c4062; --control-ink: var(--surface-ink); --header: 56px;
           /* Every font is one of five sizes, each a multiple of the Zoom slider's setting, so one slider resizes every page. */
@@ -260,12 +262,12 @@ window.addEventListener("message", event => {
           --foreground: #c8d6e8; --outline-weight: .5px; --outline: var(--outline-weight) solid var(--foreground);
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
           --spacing: 1; --gap-small: calc(4px * var(--spacing)); --gap-medium: calc(8px * var(--spacing)); --gap-large: calc(16px * var(--spacing)); }
-  /* The frame, the header, the side bar and the foot, is dark blue in Dark and Light alike; it holds these inks itself, so Light changes the pages alone. */
-  :root, body > header, #nav, footer.page-foot { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
-  body > header, #nav, footer.page-foot { color: var(--ink); color-scheme: dark; }
+  /* The frame, the header, the side bar, the foot and the words before signing in, is dark blue in Dark and Light alike; it holds these inks itself, so Light changes the pages alone. */
+  :root, body > header, #nav, footer.page-foot, #signedOut { --ink-strong: #fff; --nav-line: rgba(255, 255, 255, .22); --nav-line-open: rgba(255, 255, 255, .45); --grip: #a9bdd3; --nav-line-edit: rgba(255, 255, 255, .35); --ink: #e8eef6; --ink-quiet: #9fb3cc; --ink-soft: #b8c8dc; --raised: #162741; --line: #23344d; }
+  body > header, #nav, footer.page-foot, #signedOut { color: var(--ink); color-scheme: dark; }
   :root[data-colours="light"] { --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
           --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35);
-          --surface: #fff; --field: #fff; --tint: #f1f3f6; --chosen: #e7ecf3; --surface-ink: #1b2738; --surface-quiet: #5b6b80; --response-ink: #0e6b3f; color-scheme: light; --link: #0f4c93; --code-ink: #8a4b00;
+          --surface: #fff; --field: #fff; --tint: #f1f3f6; --chosen: #e7ecf3; --surface-ink: #1b2738; --surface-quiet: #5b6b80; --response-ink: #0e6b3f; --mark-good: #1e6b2e; --mark-late: #8a5a00; --mark-bad: #b42318; color-scheme: light; --link: #0f4c93; --code-ink: #8a4b00;
           --control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }
   html, body { height: 100%; }
   /* hidden always hides, whatever display a class gives, so one tab's boxes never show on another. */
@@ -280,9 +282,9 @@ window.addEventListener("message", event => {
   .corner { display: flex; align-items: flex-end; gap: var(--gap-large); font-size: var(--font-label); color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
   .corner button.person { font-size: var(--font-control); color: var(--ink-strong); }
-  /* The page's foot holds Zoom at its centre, out of the way of who is signed in. */
-  footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-top: 1px solid var(--line); }
-  footer.page-foot label.slider > span:first-child { font-size: var(--font-label); color: var(--ink-quiet); } footer.page-foot .slider-box { padding-top: 0; padding-bottom: 0; }
+  /* The page's foot holds Dark or Light and Zoom at its centre, out of the way of who is signed in; both as tall as a small button. */
+  footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: var(--gap-large); border-top: 1px solid var(--line); }
+  footer.page-foot label.slider > span:first-child { color: var(--ink-quiet); } footer.page-foot .slider-box { height: 22px; box-sizing: border-box; }
   .popover.menu { width: auto; padding: var(--gap-medium) var(--gap-large); }
   .popover.menu button.link { color: var(--panel-ink); font-size: var(--font-control); }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
@@ -352,17 +354,8 @@ window.addEventListener("message", event => {
   .grid-stack.fill { overflow-y: auto; overflow-x: hidden; }
   /* A widget's heading is the largest text in it and bold, a step above what it holds, set here once for every widget. */
   .widget .panel-title { display: flex; justify-content: space-between; font-size: var(--font-panel-heading); font-weight: 700; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: var(--gap-small); margin-bottom: var(--gap-medium); }
-  .item-title { font-size: var(--font-body); font-weight: 400; margin-top: var(--gap-medium); }
-  .item-title:first-child { margin-top: 0; }
-  .item-date { font-size: var(--font-body); color: var(--panel-quiet); }
-  /* Each release is a pill, as the Queue's parents are, so the builds space evenly; its date is smallest, and a dash marks a change only where there are several. */
-  .release { cursor: copy; border: var(--outline); border-radius: var(--corner-radius); background: var(--chosen); padding: var(--gap-small) var(--gap-medium); margin: 0 0 var(--gap-small); }
-  .release:hover { border-color: var(--accent); }
-  /* The build at the left and when at the right of one row, both on its bottom. */
-  .release .release-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 var(--gap-medium); }
-  .release .item-title { margin-top: 0; font-size: var(--font-body); font-weight: 400; } .release .item-date { font-size: var(--font-fine-print); padding-bottom: 2px; white-space: nowrap; }
-  .release ul.item-bullets { list-style: none; padding-left: 0; font-size: var(--font-caption); } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
-  .release .copied { font-size: var(--font-label); font-weight: 400; color: #2e7d32; }
+  /* A widget's heading holds one short status, quiet beside its name. */
+  .heading-status { font-size: var(--font-label); font-weight: 400; color: var(--panel-quiet); margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
   .chart { flex: 1; min-height: 0; position: relative; }
@@ -412,8 +405,16 @@ window.addEventListener("message", event => {
   .pill { display: inline-flex; align-items: center; gap: var(--gap-small); box-sizing: border-box; max-width: 100%; padding: 3px var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); background: var(--tint); color: var(--panel-ink); font-size: var(--font-pill); font-weight: 400; line-height: 1.3; }
   .pill .pill { gap: var(--gap-small); padding: 0 var(--gap-small); background: var(--field); color: var(--panel-quiet); font-size: var(--font-pill-inside-pill); line-height: 1.45; cursor: inherit; }
   .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
-  .pill .pill-text { display: flex; flex-direction: column; flex: 1; min-width: 0; } .pill .status-line { font-size: var(--font-caption); color: var(--panel-quiet); }
-  .status-line .in-flight-time.late { color: #b42318; } .active-heading { font-size: var(--font-page-heading); color: var(--panel-ink); margin: var(--gap-medium) 0 var(--gap-small); }
+  /* The Queue Pill: its subject's icon at the left of two lines, the title, two lines at most, and one quiet line, never two, whole on hover. */
+  .queue-pill { gap: var(--gap-medium); text-align: left; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
+  .subject-icon { flex: none; width: calc(28px * var(--spacing)); height: calc(28px * var(--spacing)); } .subject-icon svg { display: block; width: 100%; height: 100%; }
+  .queue-pill .pill-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+  .queue-pill .pill-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .queue-pill .status-line { font-size: var(--font-fine-print); font-weight: 400; color: var(--panel-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* A state is a small mark leading the quiet line, told by its shape as well as its colour. */
+  .mark, .late { font-weight: 700; } .mark.approved { color: var(--mark-good); } .mark.failed { color: var(--mark-bad); } .late { color: var(--mark-late); }
+  .in-flight-time.late::before { content: "\25B2  "; }
+  .active-heading { display: flex; gap: var(--gap-medium); font-size: var(--font-page-heading); color: var(--panel-ink); margin: var(--gap-medium) 0 var(--gap-small); }
   .pill[draggable="true"] { cursor: grab; user-select: none; } .pill[data-open]:hover, .pill[draggable="true"]:hover { border-color: var(--accent); }
   .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; margin-bottom: var(--gap-medium); }
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
@@ -595,10 +596,10 @@ window.addEventListener("message", event => {
   .log-detail-facts { font-size: var(--font-body); color: var(--panel-quiet); user-select: text; }
   .log-detail-text { font-size: var(--font-code); font-family: Consolas, monospace; color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
   /* Logs' views press like a cassette recorder's keys: one down at a time, pressing another lets it up. */
-  .toolbar .cassette { display: inline-flex; } .toolbar .cassette button { border-radius: 0; margin: 0; } .toolbar .cassette button + button { border-left: 0; }
-  .toolbar .cassette button:first-child { border-radius: var(--corner-radius) 0 0 var(--corner-radius); } .toolbar .cassette button:last-child { border-radius: 0 var(--corner-radius) var(--corner-radius) 0; }
+  .cassette { display: inline-flex; } .cassette button { border-radius: 0; margin: 0; } .cassette button + button { border-left: 0; }
+  .cassette button:first-child { border-radius: var(--corner-radius) 0 0 var(--corner-radius); } .cassette button:last-child { border-radius: 0 var(--corner-radius) var(--corner-radius) 0; }
   /* A key held down is Selected, as the open page in the side bar is, so what is chosen reads alike on every page. */
-  .toolbar .cassette button.down { background: var(--selected); color: #fff; border-color: var(--selected); }
+  .cassette button.down { background: var(--selected); color: #fff; border-color: var(--selected); }
   .deploy-runs { font-size: var(--font-body); display: flex; flex-direction: column; gap: var(--gap-small); } .deploy-runs .dim { color: var(--panel-quiet); }
   .data-table .level-ERROR { color: #b42318; font-weight: 400; } .data-table .level-WARN { color: #8a5a00; }
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
@@ -684,7 +685,7 @@ window.addEventListener("message", event => {
   /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
   .subject-head { display: flex; gap: var(--gap-medium); cursor: pointer; }
   .subject-head .chevron { margin-left: auto; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: var(--panel-quiet); padding: 2px var(--gap-small); }
-  .subject-head .subject-title:hover { text-decoration: underline; } .subject-head.top .subject-title { font-size: var(--font-panel-heading); } .subject-head.chosen, .pill-full.chosen { background: var(--selected); border-color: var(--selected); }
+  .subject-head .subject-title:hover, .subject-head .pill-title:hover { text-decoration: underline; } .subject-head.top .subject-title, .subject-head.top .pill-title { font-size: var(--font-panel-heading); } .subject-head.chosen, .pill-full.chosen { background: var(--selected); border-color: var(--selected); }
   .detail-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-medium); } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
   .subject-body { display: flex; flex-direction: column; gap: var(--gap-small); padding: var(--gap-small) 0 0 10px; }
   .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
@@ -704,12 +705,11 @@ window.addEventListener("message", event => {
   .comment { border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); margin: var(--gap-small) 0; color: var(--panel-ink); }
   .comment.completed { border-color: rgba(27, 127, 75, .55); background: rgba(27, 127, 75, .05); }
   .comment-head .when { color: var(--panel-quiet); } .comment-text { white-space: pre-wrap; user-select: text; margin-top: 2px; }
-  .queue-list .badge.due { background: #e6f0fa; color: #1f4f80; } .queue-list .badge.late { background: #fbe3e3; color: #9b1c1c; } .badge.approved { background: #e3f4e6; color: #1e6b2e; }
   .queue-node { position: relative; display: flex; align-items: center; gap: var(--gap-small); } .subject-box.queue-node { display: block; }
   .queue-node .grip { font-size: var(--font-caption); color: var(--panel-quiet); opacity: 0; cursor: move; user-select: none; } .queue-node:hover > .grip, .subject-head:hover > .grip { opacity: .8; }
   /* A pill's grip sits outside it, so a pill starts where a box's heading starts under the same parent. */
   .queue-node > .grip { position: absolute; left: -10px; }
-  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 1px dashed #000; outline-offset: -1px; } .head-badges { display: inline-flex; gap: var(--gap-small); font-weight: 400; margin-left: auto; }
+  .queue-node.dragging { opacity: .5; } #queueRows { min-height: 100%; } .queue-list.drop-top { outline: 1px dashed #000; outline-offset: -1px; }
   .drop-before { box-shadow: inset 0 3px 0 var(--drop-mark); } .drop-after { box-shadow: inset 0 -3px 0 var(--drop-mark); } .drop-into { outline: 2px solid var(--drop-mark); }
   /* An open group ends in an empty dashed pill to drop a last child on, shown only while a row is dragged. */
   /* An open group's last gap, a line only while a row is dragged and marked where it would land, as the line between two rows is. */
@@ -780,9 +780,6 @@ window.addEventListener("message", event => {
   .queue-row.top { border-left: 0; }
   .queue-row .pill { max-width: 100%; white-space: normal; }
   .queue-row .pill.parent { font-weight: 400; background: var(--chosen); }
-  /* What an item's state is shows as small boxes inside its pill, as a noun's parts do on the desktop; one waiting on another sits greyed under it. */
-  .pill:has(> .badge:last-child), .subject-head:has(> .head-badges:last-child) { padding-right: var(--pill-inset); }
-  .pill .badge.status { color: #8a5a00; border-color: #e7c873; background: #fff8e1; }
   .pill.pending { opacity: .55; background: var(--tint); }
   /* A dialog over the page, its text boxes and buttons in the page's own light look so every word reads. */
   .dialog-back { position: fixed; inset: 0; background: rgba(10,20,35,.45); z-index: 20; display: flex; align-items: center; justify-content: center; }
@@ -820,7 +817,7 @@ window.addEventListener("message", event => {
   #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-small); }
   #nav #navUpdated { font-size: var(--font-caption); color: var(--ink-quiet); text-align: center; margin-bottom: var(--gap-medium); min-height: 13px; }
   /* A box on Surface takes Surface's ink, even inside a blue box whose words are white, so its words follow Dark or Light. */
-  .release, .test-box, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
+  .test-box, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
   .subject-head, .white-box, .add-box, .set-detail .qs-row, .answer-card .bubble {
     --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: var(--control-line); color: var(--panel-ink);
   }
@@ -830,11 +827,11 @@ window.addEventListener("message", event => {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: var(--control-line); --link: #0f4c93; color: var(--panel-ink);
   }
   /* What is pressed takes Selected and white ink, a queue item and its subject's heading as a question set is. */
-  .qs-row.set.chosen, .subject-head.chosen, .pill-full.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; color: #fff; }
+  .qs-row.set.chosen, .subject-head.chosen, .pill-full.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; --mark-good: #8fe0b0; --mark-late: #f2c063; --mark-bad: #ffa9a0; color: #fff; }
   /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold; it sits on Surface, not a white sheet. */
   #diagramView { min-width: 0; min-height: 0; width: 100%; border: none; background: var(--surface); }
   /* Every box, panel, widget, card, button and field is outlined by the one --outline, as every pill is, so they read alike on every page. */
-  .panel, .card, .toolbar, .release, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: var(--outline); }
+  .panel, .card, .toolbar, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: var(--outline); }
 </style>
 __BORROWED__
 </head>
@@ -1071,7 +1068,7 @@ __BORROWED__
     </section>
     <section id="page-interface" class="page" hidden>
       <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
-      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="cornerSteps"><button class="std small" data-step="-1">Square</button><button class="std small" data-step="0">Soft</button><button class="std small" data-step="1">Round</button></span><span class="cassette" id="outlineSteps"><button class="std small" data-step="-1">Thin</button><button class="std small" data-step="0">Fine</button><button class="std small" data-step="1">Bold</button></span><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span class="status" id="interfaceStatus"></span></div>
+      <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="cornerSteps"><button class="std small" data-step="-1">Square</button><button class="std small" data-step="0">Soft</button><button class="std small" data-step="1">Round</button></span><span class="cassette" id="outlineSteps"><button class="std small" data-step="-1">Thin</button><button class="std small" data-step="0">Fine</button><button class="std small" data-step="1">Bold</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
     <section id="page-diagram" class="page" hidden>
@@ -1120,13 +1117,15 @@ __BORROWED__
     </section>
   </div>
 </main>
-<footer class="page-foot"><span data-slider="magnification"></span></footer>
+<footer class="page-foot"><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span data-slider="magnification"></span></footer>
 <script data-file="contents">
 // What the page holds beside its own code: the Graph tab's and the Diagrams page's frames, each a whole page, and What's New, the releases of the
 // build that deployed this page, newest first.
 const GRAPH_PAGE = __GRAPHPAGE__;
 const DIAGRAM_PAGE = __DIAGRAMPAGE__;
 const WHATS_NEW = __WHATSNEW__;
+// The one set of subject icons, a word's SVG each and a plain dot under the empty word.
+const SUBJECT_ICONS = __SUBJECTICONS__;
 </script>
 <script data-file="first-pages">
 const OAUTH = "__OAUTH__";
@@ -2458,28 +2457,33 @@ async function loadDiagram() {
 // A release pressed is copied whole, its build, when and changes, so it can be pasted into a chat.
 const releaseText = release => `${release.heading}, ${release.when}\n${release.changes.map(change => "- " + change.replace(/^• /, "")).join("\n")}`;
 
-function whatsNewHtml(from, to) {
-  return WHATS_NEW.length === 0 ? "<div class=\"item-date\">Nothing listed for this build.</div>"
-    : WHATS_NEW.map((release, index) => [release, index]).slice(from, to).map(([release, index]) => `<div class="release" data-release="${index}" title="Press to copy"><div class="release-head"><div class="item-title">${escapeText(release.heading)} <span class="copied"></span></div><div class="item-date">${escapeText(release.when)}</div></div><ul class="item-bullets">${release.changes.map(change => `<li>${escapeText(change.replace(/^• /, ""))}</li>`).join("")}</ul></div>`).join("");
+// What a thing is about as its icon, its word on hover and read aloud; a thing that does not say is a plain dot.
+const subjectIcon = about => `<span class="subject-icon"${about ? ` role="img" title="${escapeText(about)}" aria-label="${escapeText(about)}"` : " aria-hidden=\"true\""}>${SUBJECT_ICONS[about] || SUBJECT_ICONS[""]}</span>`;
+
+// The releases shown and the address of the file they came in. A page open since before a deploy still holds the old ones, so each refresh asks the page as
+// served now which contents file it names and reads the releases there, only when it is another one; no tool is needed, since they are the page's own.
+let whatsNew = WHATS_NEW, whatsNewFrom = (document.querySelector('script[src*="contents.js?content="]') || {}).src || "";
+async function readWhatsNew() {
+  const named = /src="([^"]*contents\.js\?content=[0-9a-f]+)"/.exec(await (await fetch(HOME, { cache: "no-store" })).text());
+  if (!named || named[1] === whatsNewFrom) return;
+  const line = /^const WHATS_NEW = (.*);$/m.exec(await (await fetch(named[1])).text());
+  if (line) { whatsNew = JSON.parse(line[1]); whatsNewFrom = named[1]; }
 }
 
-// Five releases a page, as the desktop shows them, with Newer and Older under them.
-const WHATS_NEW_PAGE = 5;
-function showWhatsNew(element, page) {
-  const pages = Math.max(1, Math.ceil(WHATS_NEW.length / WHATS_NEW_PAGE));
-  page = Math.min(Math.max(page || 0, 0), pages - 1);
-  element.innerHTML = whatsNewHtml(page * WHATS_NEW_PAGE, (page + 1) * WHATS_NEW_PAGE)
-    + (pages > 1 ? `<div class="table-footer"><span class="status">Page ${page + 1} of ${pages}</span><button class="std small" data-page="${page - 1}"${page === 0 ? " disabled" : ""}>‹ Newer</button><button class="std small" data-page="${page + 1}"${page === pages - 1 ? " disabled" : ""}>Older ›</button></div>` : "");
-  element.querySelectorAll("[data-page]").forEach(button => button.onclick = () => showWhatsNew(element, Number(button.dataset.page)));
-  element.querySelectorAll(".release").forEach(block => block.onclick = async () => {
-    const mark = block.querySelector(".copied");
-    try { await navigator.clipboard.writeText(releaseText(WHATS_NEW[Number(block.dataset.release)])); mark.textContent = "Copied"; }
-    catch (error) { mark.textContent = "Could not copy"; }
-    setTimeout(() => { mark.textContent = ""; }, 1500);
-  });
-}
-
-function drawWhatsNew() { showWhatsNew($("whatsNew")); }
+// What's New as a Queue Widget: a pill a change, its worker, when and build beneath it; one pressed copies its release.
+const whatsNewWidget = {
+  empty: "Nothing listed for this build",
+  read: async refreshing => {
+    if (refreshing) await readWhatsNew().catch(() => { });
+    return whatsNew.flatMap((release, index) => release.notes.map(note => ({ id: String(index), icon: note.about, title: note.title, hover: "Press to copy", parts: [note.maker, release.at ? formatWhen(release.at).replace(/:\d\d /, " ") : "", release.build] })));
+  },
+  press: async (index, pill) => {
+    const line = pill.querySelector(".status-line"), words = line.textContent;
+    try { await navigator.clipboard.writeText(releaseText(whatsNew[Number(index)])); line.textContent = "Copied"; }
+    catch (error) { line.textContent = "Could not copy"; }
+    setTimeout(() => { line.textContent = words; }, 1500);
+  }
+};
 
 // The web interface's one table, AG Grid Community: columns sorted and filtered from their headings, sized to its panel, in the one look;
 // every table of rows on the web draws through it.
@@ -2524,7 +2528,7 @@ function addWidgets(element, key, widgets) {
     if (widget.arrived) arrived = true;
     const content = item.querySelector(".grid-stack-item-content");
     content.classList.add("panel", "widget");
-    content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span id="${widget.id}Status"></span>${widget.remove ? `<button class="widget-remove" title="Take ${escapeText(widget.title)} off the dashboard">✕</button>` : ""}</div><div class="${widget.body}" id="${widget.id}"></div>`;
+    content.innerHTML = `<div class="panel-title"><span>${escapeText(widget.title)}</span><span class="heading-status" id="${widget.id}Status"></span>${widget.remove ? `<button class="widget-remove" title="Take ${escapeText(widget.title)} off the dashboard">✕</button>` : ""}</div><div class="${widget.body}" id="${widget.id}"></div>`;
     if (widget.remove) content.querySelector(".widget-remove").onclick = () => widget.remove(widget.id);
   });
   const keep = () => {
@@ -3969,21 +3973,22 @@ const DASHBOARD_WIDGETS = [
     draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawJobChart($("dashboardJobs"), await readDashboardCost()) },
-  { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
+  { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawQueueWidget($("whatsNew"), whatsNewWidget) },
   { id: "dashboardNext", title: "What's Next", about: "The five items eve takes up next, in the order she builds them, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
-    draw: async () => drawWhatsNext($("dashboardNext")) },
+    draw: async () => drawQueueWidget($("dashboardNext"), whatsNextWidget()) },
   { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
-    draw: async () => drawInFlight($("dashboardInFlight")) },
+    draw: async () => drawQueueWidget($("dashboardInFlight"), inFlightWidget()) },
   { id: "dashboardBurndown", title: "Burndown", about: "Items remaining at each day's end this week, eve's and yours, against the ideal line to none by Sunday, from the Queue", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawBurndown($("dashboardBurndown"), await callTool("get_queue_items", { burndown: BURNDOWN_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
   { id: "dashboardQueue", title: "Queue", about: "Your open items, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
-    draw: async () => {
-      const answer = await callTool("get_queue_items", {});
-      queueYou = answer.you || queueYou;
-      queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
-      const items = queueAll.filter(item => queueOwnerKey(item.owner) === QUEUE_ME);
-      drawQueueTree($("dashboardQueue"), items, { open: openOnQueue, add: () => { location.hash = `#queue/${QUEUE_ME}/todo`; }, drag: false, fields: true });
-    } },
+    draw: async () => drawQueueWidget($("dashboardQueue"), {
+      read: async () => {
+        const answer = await callTool("get_queue_items", { owner: "Owner" });
+        queueYou = answer.you || queueYou;
+        return (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
+      },
+      draw: (element, items) => { element.classList.add("queue-list"); drawQueueTree(element, items, { open: openOnQueue, drag: false, fields: true }); }
+    }) },
   { id: "dashboardErrors", title: "Errors", about: "Every error Logs holds over the range chosen", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => {
       const status = $("dashboardErrorsStatus");
@@ -4040,8 +4045,10 @@ async function loadDashboard() {
   dashboardAdded = null;
   await Promise.all(widgets.map(async widget => {
     const status = $(widget.id + "Status");
-    try { await widget.draw(); if (status) status.textContent = ""; }
-    catch (error) { if (status) status.textContent = "Not read: " + error.message; }
+    // Only a failure is cleared, since a widget may hold a status or a choice of its own there.
+    if (status && status.dataset.failed) { status.textContent = ""; delete status.dataset.failed; }
+    try { await widget.draw(); }
+    catch (error) { if (status) { status.textContent = "Not read: " + error.message; status.dataset.failed = "true"; } }
   }));
   markUpdated($("dashboard"));
 }
@@ -4163,26 +4170,46 @@ function toggleQueueExpanded(id, open) {
   queueStore("maas.queue.expanded", [...now]);
 }
 
-// An item's badges and its pill, one drawing wherever an item shows: the Queue, its widget and What's Next. The widget also shows every
-// item's Due and Priority, ??? where there is none, since it has no details pane to read them from.
-function queueBadges(item, ranks) {
-  const badge = (text, kind, title) => `<span class="pill badge${kind ? " " + kind : ""}"${title ? ` title="${escapeText(title)}"` : ""}>${escapeText(text)}</span>`;
-  const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
-  const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
-  const dueBadge = item.due ? badge("Due: " + formatDate(item.due + "T12:00"), late ? "late" : "due", "Due: " + item.due) : ranks ? badge("Due: ???", "due", "No due date") : "";
-  const priorityBadge = ranks ? badge("Priority: " + (ranks.has(item.itemId) ? ranks.get(item.itemId) : "???"), "", "Its place by priority among these items, 1 first") : "";
-  const approved = item.approved ? badge("Approved", "approved", "The owner said yes to this item") : "";
-  return [approved, priorityBadge, dueBadge, item.status !== "Open" ? badge(item.status, "status", item.waitingOn) : "", pending ? badge("Pending Dependency", "", "") : ""].join("");
+// The Queue Pill, eve's one drawing of a piece of work, in every Queue Widget and on the Queue alike: icon, the word it is about; title; hover; parts, the
+// quiet line's, in one order everywhere, who, where it stands, how long or when, then its build or pull request, each words or a time in flight; state,
+// approved or failed, a mark before them; and id, what a press opens.
+const QUEUE_MARKS = { approved: ["\u2713", "The owner said yes to this item"], failed: ["\u2715", "Failed"] };
+function queuePillInside(row) {
+  const parts = (row.parts || []).filter(Boolean), mark = QUEUE_MARKS[row.state];
+  const drawn = parts.map(part => part.since ? inFlightTime(part.since, part.usualMinutes) : part.late ? `<span class="late">${escapeText(part.late)}</span>` : escapeText(part)).join(" | ");
+  const whole = row.whole || parts.map(part => part.late || (part.since ? "" : part)).filter(Boolean).join(" | ");
+  return subjectIcon(row.icon) + `<span class="pill-text"><span class="pill-title">${escapeText(row.title)}</span>`
+    + (drawn || mark ? `<span class="status-line" title="${escapeText(whole)}">${mark ? `<span class="mark ${row.state}" role="img" aria-label="${mark[1]}" title="${mark[1]}">${mark[0]}</span> ` : ""}${drawn}</span>` : "") + `</span>`;
 }
-// A queue row's words: its title across the row and, beneath it, one extra-small status line of the parts given, already escaped, set apart by
-// " | "; a row with no parts has no second line. An item's parts are where it stands now, as the run on it last wrote, then its time in flight.
-const queuePillText = (title, parts) => {
-  const shown = parts.filter(Boolean);
-  return `<span class="pill-text"><span>${escapeText(title)}</span>${shown.length ? `<span class="status-line">${shown.join(" | ")}</span>` : ""}</span>`;
-};
-const queuePill = (item, chosen, attributes, options) =>
-  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(ownersPart(item.description).owner)}">`
-  + queuePillText(item.title, [options && options.owner ? "On: " + escapeText(queueOwnerName(item.owner)) : "", item.progress ? escapeText(item.progress) : "", options && options.inFlight ? inFlightTime(item.since, item.usualMinutes) : ""]) + ` ${queueBadges(item, options && options.ranks)}</span>`;
+const queuePill = (row, chosen, attributes) =>
+  `<span class="pill pill-full queue-pill${chosen || ""}"${attributes || ""}${row.id ? ` data-open="${escapeText(row.id)}"` : ""} title="${escapeText(row.hover || "")}">${queuePillInside(row)}</span>`;
+
+// What an item is about, for its icon: the first of these its subject names, else a plain dot.
+const SUBJECT_WORDS = [["Cost", "cost|budget|spend"], ["Hardware", "hearth|hardware"], ["Security", "security"], ["Memory", "memory|medallion|chunking|graph|recall|enrich"],
+  ["Error", "errors?|stabilization"], ["Testing", "test|evaluations?|benchmarks?"], ["Documentation", "documentation|decisions?|dissertation"], ["Queue", "queue|approvals"],
+  ["Worker", "agent|scheduled|scheduling"], ["DevOps", "development|deploy|redundancy|reproducible"], ["Interface", "interface|formatting|web"]].map(([word, names]) => [word, new RegExp(`(^|-)(${names})(-|$)`)]);
+const subjectWord = subject => (SUBJECT_WORDS.find(([, names]) => names.test(subject || "")) || [""])[0];
+
+// A run closes its Progress with its pull request and its own name, ". #708, Worker 1", which the quiet line gives once in places of their own.
+function progressParts(progress) {
+  const closing = /[.;,]\s*(#\d+)?(,?\s*(?:Worker|Hearth|Interface|Stability|Memory) \d+)?\.?$/.exec(progress || "");
+  return { stands: (closing ? progress.slice(0, closing.index) : progress || "").trim(), pull: (closing && closing[1]) || "" };
+}
+
+// An item as a row a Queue Pill draws: who when owner is asked for, where it stands or, in flight, its stage and time, then what a tree's row
+// needs and a list does without, and its pull request.
+function queueItemRow(item, options) {
+  options = options || {};
+  const { stands, pull } = progressParts(item.progress), ranks = options.ranks;
+  const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
+  const due = item.due ? "Due: " + formatDate(item.due + "T12:00") : ranks ? "Due: ???" : "";
+  const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
+  return { id: item.itemId, icon: subjectWord(item.subject), title: item.title, hover: ownersPart(item.description).owner, state: item.approved ? "approved" : "",
+    whole: options.inFlight ? item.progress : "",
+    parts: [options.owner ? queueOwnerName(item.owner) : "", ...(options.inFlight ? [stands.split(/[\s:]/)[0], { since: item.since, usualMinutes: item.usualMinutes }] : [
+      item.status !== "Open" ? item.status : "", stands || (item.status !== "Open" ? item.waitingOn : ""), pending ? "Pending Dependency" : "",
+      ranks ? "Priority: " + (ranks.get(item.itemId) ?? "???") : "", late ? { late: due } : due]), pull] };
+}
 
 // Each item's place in priority order among those given, 1 first; an item with no priority has no place.
 function queuePriorityRanks(items) {
@@ -4203,11 +4230,11 @@ function drawQueueTree(container, items, options) {
     const chosen = node.item && node.item.itemId === queueOpen ? " chosen" : "";
     const drag = options.drag && node.item ? ` draggable="true"` : "";
     if (!children.length && node.item)
-      return `<div class="queue-node" data-node="${escapeText(node.id)}">${queuePill(node.item, chosen, drag, { ranks })}</div>`;
+      return `<div class="queue-node" data-node="${escapeText(node.id)}">${queuePill(queueItemRow(node.item, { ranks }), chosen, drag)}</div>`;
     const open = options.expanded || expanded.has(node.id);
     const top = node.parent ? "" : " top";
-    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="pill pill-full subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
-      + `<span class="subject-title">${escapeText(title)}</span>${node.item ? `<span class="head-badges">${queueBadges(node.item, ranks)}</span>` : ""}</div>`
+    return `<div class="subject-box queue-node" data-node="${escapeText(node.id)}"><div class="pill pill-full queue-pill subject-head${top}${chosen}"${drag} data-toggle="${escapeText(node.id)}"${node.item ? ` data-open="${escapeText(node.id)}"` : ""} title="${escapeText(node.item ? node.item.description || "" : "")}">`
+      + `${node.item ? queuePillInside(queueItemRow(node.item, { ranks })) : `<span class="subject-title">${escapeText(title)}</span>`}</div>`
       + (open ? `<div class="subject-body">${children.map(draw).join("")}${options.drag && node.item ? `<div class="queue-drop-line" data-drop-into="${escapeText(node.id)}" title="Drop here to make it this group's last child"></div>` : ""}</div>` : "") + `</div>`;
   };
   const top = nodes.filter(node => !node.parent);
@@ -4251,7 +4278,7 @@ function drawQueueTree(container, items, options) {
 // and the queue tree is drawn without drag, since a drop there writes to the real queue.
 // Every font role and the one of the six sizes it takes, as the page's root sets them, so the Fonts tab shows what each thing on a page is drawn at.
 const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figure"], ["panel-heading", "Large", "a panel's or widget's heading"],
-  ["body", "Medium", "running text"], ["label", "Small", "a field's name and a quiet line"], ["caption", "Extra Small", "a badge, a tick and a chart's labels"], ["fine-print", "Extra Extra Small", "the time and build in What's New"],
+  ["body", "Medium", "running text"], ["label", "Small", "a field's name and a quiet line"], ["caption", "Extra Small", "a badge, a tick and a chart's labels"], ["fine-print", "Extra Extra Small", "a Queue Pill's quiet line"],
   ["pill", "Medium", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Medium", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
@@ -4265,6 +4292,7 @@ function openInterfaceTab(tab) {
   try { localStorage.setItem("eve.interfaceTab", tab); } catch (error) { /* the tab lasts the visit */ }
   const today = new Date().toISOString();
   const example = (itemId, title, more) => Object.assign({ itemId: itemId, title: title, description: "An example item, never saved", status: "Open", savedAt: today }, more || {});
+  const examplePill = (row, chosen, attributes) => queuePill(Object.assign({ icon: "Interface", title: "An example, never saved", parts: ["Worker 4", "Where it stands", "8:32 AM", "#700"] }, row), chosen, attributes);
   const section = (title, note, inner) => `<div class="panel"><div class="panel-title">${escapeText(title)}: ${escapeText(note)}</div><div class="pill-area">${inner}</div></div>`;
   $("interfaceStatus").textContent = "Spacing, Corners, Outline and Colours apply to every page and are kept in this browser";
   if (tab === "colour") {
@@ -4280,12 +4308,17 @@ function openInterfaceTab(tab) {
       example("primitive-example-child-two", "A child that waits", { parentId: group.itemId, status: "Waiting", waitingOn: "An example reason" })];
     $("interfaceView").innerHTML = section("Width fit", "as wide as its words, pressed to copy them", textPill("A pill as wide as its words") + textPill("Another"))
       + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", "An example kind", false) + kindPill("A bold word", "location", "", true))
-      + section("Width full", "filling its row, its badges at the right edge", queuePill(example("primitive-example-full", "A pill that fills its row", { due: today.slice(0, 10) })))
-      + section("Chosen", "the one pressed", queuePill(example("primitive-example-chosen", "A chosen pill"), " chosen"))
-      + section("Pending", "waiting on something not yet done", queuePill(example("primitive-example-pending", "A pending pill"), " pending"))
-      + section("Draggable", "the grab hand and the hover outline", queuePill(example("primitive-example-drag", "A pill that drags"), "", ` draggable="true"`))
+      + section("Queue Pill", "a piece of work wherever one shows: what it is about, what it is, and one quiet line of who, where it stands, when and its number", examplePill({}))
+      + section("Queue Pill, Approved", "the owner said yes to it", examplePill({ state: "approved" }))
+      + section("Queue Pill, In Flight", "its time runs, and turns when it is past its usual", examplePill({ parts: ["Worker 4", "Building", { since: new Date(Date.now() - 600000).toISOString(), usualMinutes: 30 }] }) + examplePill({ parts: ["Worker 4", "Testing", { since: new Date(Date.now() - 6000000).toISOString(), usualMinutes: 30 }] }))
+      + section("Queue Pill, Failed", "it could not be done", examplePill({ state: "failed" }))
+      + section("Queue Pill, Chosen", "the one pressed", examplePill({}, " chosen"))
+      + section("Queue Pill, Draggable", "the grab hand and the hover outline", examplePill({}, "", ` draggable="true"`))
+      + `<div class="panel widget"><div class="panel-title"><span>Queue Widget</span><span class="heading-status" id="primitivesWidgetStatus"></span></div><div id="primitivesWidget"></div></div>`
       + `<div class="panel"><div class="panel-title">Expand and collapse: a group's pill pressed expands it, pressed again collapses it</div><div id="primitivesTree"></div></div>`;
     drawQueueTree($("primitivesTree"), items, { drag: false, open: () => { } });
+    drawQueueWidget($("primitivesWidget"), { press: () => { }, read: async () => [1, 2].map(each => ({ id: "primitive-example-row-" + each, icon: "Queue", title: `Row ${each} of a list of work, which reads itself again while it shows`, parts: ["Worker 4", "8:32 AM"] })), status: () => ({ short: "One short status" }) });
+    $("interfaceView").querySelectorAll(".in-flight-time").forEach(showInFlightTime);
     return;
   }
   if (tab === "font") {
@@ -4314,7 +4347,7 @@ function openInterfaceTab(tab) {
     return;
   }
   $("interfaceView").innerHTML = section("Spacing", "every gap, padding and table row", textPill("One") + textPill("Two") + textPill("Three"))
-    + `<div class="panel"><div class="panel-title">The same on a queue pill</div>${queuePill(example("formatting-example", "An example item, never saved"))}</div>`;
+    + `<div class="panel"><div class="panel-title">The same on a queue pill</div>${examplePill({})}</div>`;
 }
 
 // A row dragged near or past a scrolling panel's top or bottom scrolls the panel, so a parent out of sight can still be reached.
@@ -4326,7 +4359,7 @@ document.addEventListener("dragover", event => {
   else if (event.clientY > box.bottom - edge) scroller.scrollTop += Math.min(25, event.clientY - box.bottom + edge);
 }, true);
 
-// Colours, Dark or Light, set on the page's root so every role follows; kept in this browser alone as Spacing is, Dark until one is picked.
+// Colours, Dark or Light, pressed at the page's foot and set on the page's root so every role follows; kept in this browser alone as Spacing is, Dark until one is picked.
 function applyColours(choice) {
   const kept = choice === "light" ? "light" : "dark";
   document.documentElement.dataset.colours = kept;
@@ -4562,114 +4595,126 @@ function showQueueFiltered() {
   drawQueue();
 }
 
-// Active, the first key: what is In Flight, what is next and the Recurring Jobs of the name shown, each under a large heading in one list box; an
-// item in flight is not repeated as next. Eve's and Everyone's next is the order she builds in; anyone else's is their own open items.
+// The Queue Widget, eve's one list of work: What's New, In Flight, What's Next, the Dashboard's Queue and Active's lists are each a use of it. It is given
+// read, which answers its rows, each a Queue Pill's; and where it needs them, draw, for a list that is a tree; press, what a pressed row does; empty, its
+// words with no rows; status, one short status for its heading; and drawn, told how many rows it shows. It reads itself again while it shows.
+async function drawQueueWidget(element, widget, refreshing) {
+  element.queueWidget = widget;
+  element.dataset.queueWidget = "";
+  let rows;
+  try { rows = await widget.read(refreshing); }
+  catch (error) {
+    // What is on screen is worth more than a failed reading of it; the next one mends it.
+    if (!refreshing && element.queueWidget === widget) { element.queueRows = null; element.innerHTML = `<div class="note">Not read: ${escapeText(error.message)}</div>`; if (widget.drawn) widget.drawn(1); }
+    return;
+  }
+  if (element.queueWidget !== widget) return;
+  // Drawn again only when it changed, so nothing moves under a finger.
+  const now = JSON.stringify(rows);
+  if (now !== element.queueRows || !refreshing) {
+    element.queueRows = now;
+    if (widget.draw && rows.length) widget.draw(element, rows);
+    else element.innerHTML = `<div class="queue-list">${rows.map(row => `<div class="queue-node">${queuePill(row)}</div>`).join("") || `<div class="note">${escapeText(widget.empty || "Nothing open")}</div>`}</div>`;
+    if (!widget.draw) element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => (widget.press || openQueueRow)(pill.dataset.open, pill));
+    element.querySelectorAll(".in-flight-time").forEach(showInFlightTime);
+  }
+  const status = $(element.id + "Status"), said = widget.status && widget.status();
+  if (status && widget.status) { status.textContent = said ? said.short : ""; status.title = said ? said.whole || "" : ""; }
+  if (widget.drawn) widget.drawn(rows.length);
+}
+// An item pressed opens in the details pane, or on the Queue when pressed on another page.
+const openQueueRow = id => { if (location.hash.startsWith("#queue")) openQueueDetail(id); else openOnQueue(id); };
+
+// Every Queue Widget on the page is read again on every third tick of the one Auto Refresh interval while it shows, and each time in flight moves each tick.
+let queueWidgetTicks = 0;
+function refreshQueueWidgets() {
+  if (document.hidden) return;
+  document.querySelectorAll(".in-flight-time").forEach(showInFlightTime);
+  if (++queueWidgetTicks % 3 === 0) document.querySelectorAll("[data-queue-widget]").forEach(element => { if (element.queueWidget && element.offsetParent !== null) drawQueueWidget(element, element.queueWidget, true); });
+}
+setInterval(refreshQueueWidgets, AUTO_REFRESH_MILLISECONDS);
+
+// Active, the first key: what is In Flight, what is next and the Recurring Jobs of the name shown, each a Queue Widget under a large heading in one list
+// box; a part with nothing in it is left out, but for eve's and everyone's, whose empty In Flight and What's Next say something.
 function drawActive(container) {
-  const heading = (words, id) => `<div class="active-part" hidden><div class="active-heading">${words}</div><div id="${id}"></div></div>`;
+  const heading = (words, id) => `<div class="active-part" hidden><div class="active-heading"><span>${words}</span><span class="heading-status" id="${id}Status"></span></div><div id="${id}"></div></div>`;
   container.innerHTML = heading("In Flight", "activeInFlight") + heading("What's Next", "activeNext") + heading("Recurring Jobs", "activeJobs");
-  const show = id => { if ($(id)) $(id).parentNode.hidden = false; };
-  const failed = (id, name) => error => { if ($(id)) $(id).innerHTML = `<div class="note">${name} failed: ${escapeText(error.message)}</div>`; show(id); return []; };
-  const builds = [QUEUE_EVE, QUEUE_EVERYONE].includes(queueWhose), mine = queueAll.filter(queueIsWhose), recurring = item => !!item.recurrence;
-  const inFlight = drawInFlight($("activeInFlight"), queueWhose).catch(failed("activeInFlight", "In Flight"));
-  inFlight.then(ids => { if (builds || ($("activeInFlight") && $("activeInFlight").querySelector(".queue-node"))) show("activeInFlight"); });
-  if (builds) { show("activeNext"); drawWhatsNext($("activeNext"), WHATS_NEXT_COUNT, inFlight).catch(failed("activeNext", "What's Next")); }
-  else inFlight.then(ids => {
-    if (!$("activeNext")) return;
-    const next = mine.filter(item => item.status === "Open" && !recurring(item) && !ids.includes(item.itemId)).sort(byQueuePlace).slice(0, WHATS_NEXT_COUNT);
-    drawQueuePills($("activeNext"), next);
-    if (next.length || !mine.some(recurring)) show("activeNext");
-  });
-  const jobs = queueWhose === QUEUE_EVERYONE ? [] : mine.filter(recurring).sort((a, b) => a.title.localeCompare(b.title));
-  if (jobs.length) { drawQueuePills($("activeJobs"), jobs); show("activeJobs"); }
+  const builds = [QUEUE_EVE, QUEUE_EVERYONE].includes(queueWhose), whose = queueWhose;
+  const jobs = queueWhose === QUEUE_EVERYONE ? [] : queueAll.filter(item => queueIsWhose(item) && item.recurrence).sort((a, b) => a.title.localeCompare(b.title));
+  const part = (id, widget, always) => drawQueueWidget($(id), Object.assign(widget, { drawn: count => { if ($(id)) $(id).parentNode.hidden = !count && !always; } }));
+  part("activeInFlight", inFlightWidget(whose), builds);
+  part("activeNext", whatsNextWidget(whose), builds || !jobs.length);
+  part("activeJobs", { read: async () => jobs.map(item => queueItemRow(item)) });
 }
 
-// Items as a plain list of pills, each opening in the details pane, or on the Queue when pressed on another page.
-function drawQueuePills(element, items) {
-  element.innerHTML = `<div class="queue-list">` + (items.length ? items.map(item => `<div class="queue-node">${queuePill(item)}</div>`).join("") : `<div class="note">Nothing open.</div>`) + `</div>`;
-  openQueuePills(element);
-}
-function openQueuePills(element) {
-  element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => { if (location.hash.startsWith("#queue")) openQueueDetail(pill.dataset.open); else openOnQueue(pill.dataset.open); });
-}
-
-// What's Next, on the Dashboard and on Active: the five items eve takes up next, in the order get_queue_items gives the hourly runs too,
-// so each shows what will be built; each pressed opens the item. Items given as skip, those in flight, are left out and the next ones shown.
+// What's Next, on the Dashboard and on Active: the items get_queue_items gives as next, eve's in the order she builds, the one list the hourly runs read too,
+// or one name's own, so each shows what will be done.
 const WHATS_NEXT_COUNT = 5;
-async function drawWhatsNext(element, count, skip) {
-  count = count || WHATS_NEXT_COUNT;
-  const [answer, skipped] = await Promise.all([callTool("get_queue_items", { next: count + (skip ? WHATS_NEXT_COUNT : 0) }), skip || []]);
-  const next = (answer.items || []).filter(item => !skipped.includes(item.itemId)).slice(0, count);
-  drawQueuePills(element, next);
-}
+const whatsNextWidget = whose => ({ read: async () => {
+  const eves = !whose || [QUEUE_EVE, QUEUE_EVERYONE].includes(whose), name = (queueNames().find(([key]) => key === whose) || [])[1];
+  const answer = await callTool("get_queue_items", Object.assign({ next: WHATS_NEXT_COUNT }, eves ? {} : { owner: whose === QUEUE_ME ? "Owner" : name }));
+  queueYou = answer.you || queueYou;
+  return (answer.items || []).map(item => queueItemRow(item, { owner: eves }));
+} });
 
-// In Flight, on the Dashboard and as the Queue's tab: the work under way, each item as get_queue_items gives it and each open pull request, with
-// how long it has run and has left. Who does it, a scheduled job or an agent, is on Activity and never here.
-// It answers with the ids of the items it drew, so Active leaves them out of What's Next. A pull request an item under way already names is the same
-// work and is left out; one no item names is whoever its title opens with, or eve's.
-async function drawInFlight(element, whose) {
-  element.dataset.inFlight = whose = whose || element.dataset.inFlight || QUEUE_EVERYONE;
-  const logged = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }));
-  const [answer, pulls, tries] = await Promise.all([callTool("get_queue_items", { inFlight: true }), logged("test", PULL_REQUESTS_OPEN),
-    whose === QUEUE_EVERYONE ? logged("deploy", TEST_COPY_TRY) : { rows: [] }]);
-  const shown = owner => whose === QUEUE_EVERYONE || queueOwnerKey(owner) === whose;
-  const working = answer.items || [], items = working.filter(item => shown(item.owner)), named = new Set(working.flatMap(item => (item.progress || "").match(/#\d+/g) || []));
-  const alone = openPullRequests(pulls.rows || []).filter(pull => !named.has("#" + pull.number) && shown((/^(.+?)( \([^)]*\))?: /.exec(pull.title) || []).slice(1, 2).find(name => QUEUE_AGENT.test(name)) || "Eve"));
-  const lines = items.map(item => `<div class="queue-node">${queuePill(item, "", "", { inFlight: true, owner: whose === QUEUE_EVERYONE })}</div>`)
-    .concat(alone.map(pull => `<div class="queue-node"><span class="pill pill-full" title="${escapeText(pull.check)}">`
-      + queuePillText(`#${pull.number} ${pull.title}`, [escapeText(pull.check)]) + `</span></div>`));
-  // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
-  if (!element.dataset.inFlight) return [];
-  const tried = testCopyLine(tries.rows || []);
-  element.innerHTML = (tried ? `<div class="widget-line dim">${escapeText(tried)}</div>` : "")
-    + `<div class="queue-list">${lines.join("") || `<div class="note">Nothing in flight</div>`}</div>`;
-  element.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
-  openQueuePills(element);
-  return items.map(item => item.itemId);
+// In Flight, on the Dashboard and on Active: the work under way, each item as get_queue_items gives it and each open pull request, with how long it has run
+// and has left. Who does it, a scheduled job or an agent, is on Activity and never here. A pull request an item under way already names is the same work
+// and is left out; one no item names is whoever its title opens with, or eve's.
+function inFlightWidget(whose) {
+  whose = whose || QUEUE_EVERYONE;
+  const everyone = whose === QUEUE_EVERYONE, shown = owner => everyone || queueOwnerKey(owner) === whose;
+  let tried = null;
+  return { empty: "Nothing in flight", status: () => tried, read: async () => {
+    const logged = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }));
+    const [answer, pulls, tries] = await Promise.all([callTool("get_queue_items", { inFlight: true }), logged("test", PULL_REQUESTS_OPEN), everyone ? logged("deploy", TEST_COPY_TRY) : { rows: [] }]);
+    const working = answer.items || [], named = new Set(working.flatMap(item => (item.progress || "").match(/#\d+/g) || []));
+    queueYou = answer.you || queueYou;
+    tried = testCopyLine(tries.rows || []);
+    return working.filter(item => shown(item.owner)).map(item => queueItemRow(item, { inFlight: true, owner: everyone }))
+      .concat(openPullRequests(pulls.rows || []).filter(pull => !named.has("#" + pull.number) && shown(QUEUE_AGENT.test(pull.maker) ? pull.maker : "Eve"))
+        .map(pull => ({ title: pull.title, parts: [pull.maker, pull.check, "#" + pull.number], state: /failed/.test(pull.check) ? "failed" : "" })));
+  } };
 }
 
 // The pull requests open on GitHub, from the newest row GitHub's workflow wrote to Logs: "Pull requests open | #481 build and test passed: Title | …",
 // each part its number and build and test before the first colon and its title after; decision-github-writes-its-open-pull-requests-to-logs
-const PULL_REQUESTS_OPEN = "Pull requests open";
+const PULL_REQUESTS_OPEN = "Pull requests open", CHANGE_MAKER = /__CHANGEMAKER__/u;
 function openPullRequests(rows) {
   const newest = rows.find(row => (row.message || "").startsWith(PULL_REQUESTS_OPEN));
   if (!newest || !newest.message.startsWith(PULL_REQUESTS_OPEN + " | ")) return [];
   return newest.message.split(" | ").slice(1).map(part => {
     const match = /^#(\d+) ([^:]*): (.*)$/.exec(part);
-    return match ? { number: match[1], check: match[2], title: match[3] } : null;
+    if (!match) return null;
+    const maker = (CHANGE_MAKER.exec(match[3]) || { groups: { maker: "" } });
+    const title = match[3].slice(maker[0] ? maker[0].length : 0).replace(/ *\(build [^)]*\)/g, "");
+    return { number: match[1], check: match[2], maker: maker.groups.maker, title: maker[0] ? title[0].toUpperCase() + title.slice(1) : title };
   }).filter(Boolean);
 }
 
-// The test copy in one line, from the newest try the deploy wrote to Logs: "Try of evetest: up, passed, #684 Title"; the build a title ends with is
+// The test copy as In Flight's one short status and the whole of it on hover, from the newest try the deploy wrote to Logs: "Try of evetest: up, passed, #684 Title"; the build a title ends with is
 // left out. decision-the-test-copys-last-try-is-a-line-in-logs
 const TEST_COPY_TRY = "Try of ";
 function testCopyLine(rows) {
   for (const row of rows) {
     const said = /^Try of \S+: (up|not answering), (passed|failed), (.*)$/.exec(row.message || "");
-    if (said) return `Test Copy: ${said[1]} | Last Tried: ${said[3].replace(/ *\(build [^)]*\)/g, "")}, ${said[2]} ${formatWhen(row.to)}`;
+    if (said) return { short: `Test Copy: ${said[1]}, last try ${said[2]} ${formatClock(row.to).replace(/:\d\d /, " ")}`, whole: `${said[3].replace(/ *\(build [^)]*\)/g, "")}, ${said[2]} ${formatWhen(row.to)}` };
   }
-  return "";
+  return null;
 }
 // How long a line has run, and how long it has left or that it runs past its usual time; the one ticker below keeps it current.
 function inFlightTime(since, usualMinutes) {
   if (!since) return "";
   return `<span class="in-flight-time" data-since="${escapeText(since)}" data-usual="${usualMinutes ?? ""}" title="Time so far, and time left by how long such work took before"></span>`;
 }
+function showInFlightTime(badge) { badge.textContent = inFlightTimeText(badge); }
 function inFlightTimeText(badge) {
   const minutes = Math.max(0, (Date.now() - new Date(badge.dataset.since).getTime()) / 60000);
   const clock = m => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, "0")}`;
   const usual = badge.dataset.usual === "" ? null : Number(badge.dataset.usual);
   badge.classList.toggle("late", usual !== null && minutes > usual);
   if (usual === null) return `Elapsed ${clock(minutes)}`;
-  return minutes > usual ? `Elapsed ${clock(minutes)}, slow: usually ${clock(usual)}` : `Elapsed ${clock(minutes)}, left about ${clock(usual - minutes)}`;
+  return minutes > usual ? `Elapsed ${clock(minutes)}, usually ${clock(usual)}` : `Elapsed ${clock(minutes)}, left about ${clock(usual - minutes)}`;
 }
-// Every In Flight on the page ticks on the one Auto Refresh interval: each time badge each tick, and each list read again every third while it shows.
-let inFlightTicks = 0;
-function tickInFlight() {
-  document.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
-  if (++inFlightTicks % 3 === 0) document.querySelectorAll("[data-in-flight]").forEach(element => { if (element.isConnected && element.offsetParent !== null) drawInFlight(element).catch(() => {}); });
-}
-setInterval(tickInFlight, AUTO_REFRESH_MILLISECONDS);
-
 // The As Of slider replays the whole queue: its right end is now, each step back an hour, and released, the list reads as it stood then.
 function queueAsOf() {
   const slider = $("queueAsOf"), back = Number(slider.max) - Number(slider.value);
@@ -5109,7 +5154,7 @@ $("exclusionsEvery").onclick = async () => {
   const proposed = exclusionsShown.proposed;
   for (const reason of [...new Set(proposed.map(word => word.because || ""))]) await setExclusions(proposed.filter(word => (word.because || "") === reason).map(word => word.word), true, reason);
 };
-$("buildLink").onclick = () => { showWhatsNew($("whatsNewList")); $("whatsNewPopover").hidden = false; };
+$("buildLink").onclick = () => { drawQueueWidget($("whatsNewList"), whatsNewWidget); $("whatsNewPopover").hidden = false; };
 $("whatsNewClose").onclick = () => { $("whatsNewPopover").hidden = true; };
 wireTabs("costTabs", openCostTab);
 $("queueSearch").onchange = showQueueFiltered;

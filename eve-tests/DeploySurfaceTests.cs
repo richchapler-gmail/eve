@@ -301,6 +301,59 @@ public class DeploySurfaceTests
         Assert.True(DeployStepCatalog.IsTestOnly(row, steps));
     }
 
+    // Only the test copy's function app may add people to the directory: its row is a person's, has no twin for prod, and refuses any instance that owns
+    // its own parents, as prod does, before it asks Entra anything.
+    [Fact]
+    public async Task OnlyTheTestCopyIsGivenThePermissionToAddPeople()
+    {
+        var steps = DeployManifest.Steps();
+        var row = Assert.Single(steps, step => step.Id.EndsWith("add-user-permission", StringComparison.Ordinal));
+        Assert.True(row.NeedsPerson && row.Instance == DeployManifestStep.TestDeployInstance && DeployStepCatalog.IsTestOnly(row, steps));
+
+        var result = await new DeployAddUserPermission(_ => throw new InvalidOperationException("asked to sign in")).RunAsync(DeployContexts.Prod(), DeployProbe.SilentLog, CancellationToken.None);
+        Assert.False(result.Succeeded);
+        Assert.Contains(DeployAddUserPermission.OnlyTheTestCopy, result.Summary, StringComparison.Ordinal);
+    }
+
+    // What the identity holds in the directory is read whole, so anything past the one permission and the one group is named, not passed over.
+    [Theory]
+    [InlineData("""{"value":[]}""", """{"value":[]}""", false, false, 0, "nothing yet")]
+    [InlineData("""{"value":[{"resourceId":"graph","appRoleId":"create","id":"given"},{"resourceId":"other","appRoleId":"x"}]}""", """{"value":[{"id":"group"}]}""", true, true, 0, "the two it was given, and a role that is not the directory's")]
+    [InlineData("""{"value":[{"resourceId":"graph","appRoleId":"wider"}]}""", """{"value":[{"id":"eves-group"}]}""", false, false, 2, "a wider permission and another group")]
+    public void AnythingPastTheOnePermissionAndTheOneGroupIsNamed(string assignments, string owned, bool mayCreate, bool ownsGroup, int beyond, string equivalenceClass)
+    {
+        using var held = System.Text.Json.JsonDocument.Parse(assignments);
+        using var groups = System.Text.Json.JsonDocument.Parse(owned);
+        var holding = DeployAddUserPermission.Read(held.RootElement, groups.RootElement, "graph", "create", "group");
+
+        Assert.True(holding.MayCreate == mayCreate && holding.OwnsGroup == ownsGroup && holding.Beyond.Count == beyond && holding.AssignmentId == (mayCreate ? "given" : null), equivalenceClass);
+    }
+
+    // The permission lasts for one try: once the pretend person is there, or the tag says the try is over, it is taken back and never given again, since
+    // the copy runs any pushed branch's code before anyone reads it.
+    [Theory]
+    [InlineData(false, false, false, false, "Grant,Own", "the first run gives both")]
+    [InlineData(false, false, true, true, "", "both held and the person still to come")]
+    [InlineData(false, true, true, true, "Tag,TakeBack,Disown,Delete", "the person is there, so the try is over")]
+    [InlineData(true, false, false, false, "", "over, and nothing is given again")]
+    [InlineData(true, true, true, false, "TakeBack,Delete", "a run that failed partway is finished by the next")]
+    public void ThePermissionToAddPeopleIsTakenBackOnceTried(bool tried, bool personThere, bool mayCreate, bool ownsGroup, string expected, string equivalenceClass)
+        => Assert.True(string.Join(",", DeployAddUserPermission.Next(tried, personThere, new DeployAddUserPermission.Holding(mayCreate, ownsGroup, []))) == expected, equivalenceClass);
+
+    // The line a public log carries says what became of the pretend person and never the password in the answer.
+    [Theory]
+    [InlineData(200, """{"output":{"inGroup":true,"oneTimePassword":"Secret-1"}}""", "added, and in the copy's own group", "added")]
+    [InlineData(200, """{"output":{"inGroup":false,"oneTimePassword":"Secret-1"}}""", "may not put it in its group", "the group refused")]
+    [InlineData(500, """{"output":null,"errors":[{"message":"Another object with the same value for property userPrincipalName already exists."}]}""", "already added", "added by an earlier try")]
+    [InlineData(500, """{"output":null,"errors":[{"message":"eve may not add people yet"}]}""", "not added, 500: eve may not add people yet", "not granted yet")]
+    [InlineData(0, "Secret-1 cut short", "not added, 0: no reason given", "an answer that cannot be read")]
+    public void ThePretendPersonsLineNeverCarriesTheirPassword(int status, string body, string says, string equivalenceClass)
+    {
+        string line = TestInstanceUse.PretendPersonLine(status, body);
+
+        Assert.True(line.Contains(says, StringComparison.Ordinal) && !line.Contains("Secret-1", StringComparison.Ordinal), equivalenceClass);
+    }
+
     // A test deploy fails when test does not answer, and waits rather than fails while the person row granting the deploy identity has not run.
     [Theory]
     [InlineData(200, """{"status":"Succeeded","output":{},"errors":[]}""", TestInstanceUse.Outcome.Answered)] // answered
