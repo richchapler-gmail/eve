@@ -20,8 +20,8 @@ $MachineName = 'Hearth'
 $TimeZone = 'Central Standard Time'
 $EveFolder = Join-Path $env:ProgramData 'eve\Hearth'
 $Wallpaper = Join-Path $EveFolder 'lamp.png'
-# Windows keeps an accent as ABGR; this is eve's amber, RGB 0xE8A33C.
-$AccentAbgr = 0xFF3CA3E8
+# Windows keeps an accent as ABGR; this is eve's amber, RGB 0xE8A33C. Unsigned, as the registry reads back, or it differs on every run.
+$AccentAbgr = [Convert]::ToUInt32('FF3CA3E8', 16)
 # eve's own administrator account on Hearth, so the owner's Microsoft account need not stay signed in on it.
 $AccountName = 'eve'
 $AccountSecret = Join-Path $EveFolder 'eve-account.secret'
@@ -43,6 +43,7 @@ $RemovedApps = @(
 $Installed = @('Anthropic.Claude', 'Git.Git', 'Microsoft.DotNet.SDK.8')
 
 $script:Outcomes = New-Object System.Collections.Generic.List[string]
+$script:Refused = New-Object System.Collections.Generic.List[string]
 
 function Write-Outcome([string]$Line) {
 	$script:Outcomes.Add($Line)
@@ -52,11 +53,18 @@ function Write-Outcome([string]$Line) {
 # A registry value set only when it differs; returns its description when it did, or would have under -Check.
 function Set-Value([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord') {
 	$current = $null
-	if (Test-Path $Path) { $current = (Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue).$Name }
+	# A value not there yet reads as nothing, and strict mode refuses a property of nothing, so it is looked for before it is read.
+	$held = $null
+	if (Test-Path $Path) { $held = Get-ItemProperty -Path $Path -Name $Name -ErrorAction SilentlyContinue }
+	if ($held) { $current = $held.$Name }
 	if ($null -ne $current -and "$current" -eq "$Value") { return $null }
 	if (-not $Check) {
-		if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
-		New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $Type -Force | Out-Null
+		# Windows guards some of its settings against scripts; one refused is named and fails its row, and the rest are still set.
+		try {
+			if (-not (Test-Path $Path)) { New-Item -Path $Path -Force | Out-Null }
+			New-ItemProperty -Path $Path -Name $Name -Value $Value -PropertyType $Type -Force | Out-Null
+		}
+		catch { $script:Refused.Add("$Name, $($_.Exception.Message)"); return $null }
 	}
 	return "$Name $Value"
 }
@@ -126,8 +134,7 @@ function Invoke-Look {
 	$changes += Set-Value $advanced 'TaskbarAl' 0
 	$changes += Set-Value $advanced 'ShowTaskViewButton' 0
 	$changes += Set-Value 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'SearchboxTaskbarMode' 0
-	# Widgets and the weather on the taskbar are off by policy, since their own setting is guarded against scripts.
-	$changes += Set-Value 'HKLM:\SOFTWARE\Policies\Microsoft\Dsh' 'AllowNewsAndInterests' 0
+	# Widgets and the weather have no setting here: Windows guards both their own and their policy against scripts, and Lean removes their app.
 	$changes += Set-Value 'HKCU:\Control Panel\Desktop' 'WallPaper' $Wallpaper 'String'
 	$lockScreen = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
 	$changes += Set-Value $lockScreen 'LockScreenImagePath' $Wallpaper 'String'
@@ -142,18 +149,25 @@ function Invoke-Look {
 
 function Invoke-Lean {
 	$changes = @()
+	$kept = @()
+	$everyProvisioned = @(Get-AppxProvisionedPackage -Online)
 	foreach ($app in $RemovedApps) {
 		$installed = @(Get-AppxPackage -AllUsers -Name $app -ErrorAction SilentlyContinue)
 		# Provisioned packages are what a new account receives; removing them keeps every later account lean too.
-		$provisioned = @(Get-AppxProvisionedPackage -Online | Where-Object { $_.DisplayName -eq $app })
+		$provisioned = @($everyProvisioned | Where-Object { $_.DisplayName -eq $app })
 		if ($installed.Count -eq 0 -and $provisioned.Count -eq 0) { continue }
 		if (-not $Check) {
-			foreach ($package in $installed) { try { Remove-AppxPackage -Package $package.PackageFullName -AllUsers } catch { Write-Warning "$app could not be removed: $($_.Exception.Message)" } }
-			foreach ($package in $provisioned) { Remove-AppxProvisionedPackage -Online -PackageName $package.PackageName | Out-Null }
+			# Provisioned first, since removing an app for every account takes its provisioned package with it, and removing that again fails.
+			$reason = ''
+			foreach ($package in $provisioned) { try { Remove-AppxProvisionedPackage -Online -PackageName $package.PackageName | Out-Null } catch { $reason = $_.Exception.Message.Trim() } }
+			foreach ($package in $installed) { try { Remove-AppxPackage -Package $package.PackageFullName -AllUsers } catch { $reason = $_.Exception.Message.Trim() } }
+			if (@(Get-AppxPackage -AllUsers -Name $app -ErrorAction SilentlyContinue).Count -gt 0) { $kept += "$app $reason".Trim(); continue }
 		}
 		$changes += $app
 	}
-	Write-Outcome (Format-Row 'Lean' $changes)
+	$outcome = Format-Row 'Lean' $changes
+	if ($kept.Count -gt 0) { $outcome += ' | Still installed: ' + ($kept -join ', ') }
+	Write-Outcome $outcome
 }
 
 function Invoke-Locks {
@@ -236,15 +250,18 @@ function Invoke-Reach {
 		Write-Outcome 'Reach: winget missing, update App Installer from the Store and run again'
 		return
 	}
+	$missing = @()
 	foreach ($package in $Installed) {
 		winget list --id $package --exact --accept-source-agreements | Out-Null
 		if ($LASTEXITCODE -eq 0) { continue }
 		if (-not $Check) { winget install --id $package --exact --silent --accept-package-agreements --accept-source-agreements | Out-Null }
+		if (-not $Check -and $LASTEXITCODE -ne 0) { $missing += $package; continue }
 		$changes += $package
 	}
 	$outcome = Format-Row 'Reach' $changes
-	# eve-service is installed by the desktop from the clone and then keeps itself current; its scheduled task is named eve.
-	if (-not (Get-ScheduledTask -TaskName 'eve' -ErrorAction SilentlyContinue)) { $outcome += ' | eve-service not installed: clone eve and open the desktop once' }
+	if ($missing.Count -gt 0) { $outcome += ' | Not installed: ' + ($missing -join ', ') + ', run again' }
+	# eve-service's scheduled task is named eve. Nothing here installs it on Hearth yet: that is Eve Remote's piece.
+	if (-not (Get-ScheduledTask -TaskName 'eve' -ErrorAction SilentlyContinue)) { $outcome += ' | eve-service not installed: eve cannot reach this machine yet' }
 	Write-Outcome $outcome
 }
 
@@ -256,8 +273,10 @@ if (-not $elevated -and -not $Check) { throw 'Deploy Hearth changes the machine,
 $failed = 0
 foreach ($name in $rows.Keys) {
 	if ($Only.Count -gt 0 -and $Only -notcontains $name) { continue }
+	$script:Refused.Clear()
 	try { & $rows[$name] }
 	catch { $failed++; Write-Outcome "$name failed: $($_.Exception.Message)" }
+	if ($script:Refused.Count -gt 0) { $failed++; Write-Outcome "$name refused by Windows: $($script:Refused -join ', ')" }
 }
 
 if ($DeployExecutable -and (Test-Path $DeployExecutable)) {

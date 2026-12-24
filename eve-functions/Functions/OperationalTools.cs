@@ -22,6 +22,8 @@ public sealed class OperationalTools
     // The model distill and rechunk are called on, so the rows they write name the model that made them.
     private readonly string _restateModel;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
+    // The field a failed Re-Chunk names its reason in, so a scheduled run tells it from nothing left to read.
+    private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
 
     public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
@@ -181,16 +183,22 @@ public sealed class OperationalTools
         {
             var asking = new JsonObject { [NameAskingUser.UserIdField] = userId };
             int personCalls = 0, personRead = 0;
+            JsonNode? lastRechunk = null;
             while (ChunkRefining.MayStart(_now() - started, ChunkRefining.RechunkBudget))
             {
                 DateTimeOffset? mark = await ReadThroughAsync(userId, cancellationToken).ConfigureAwait(false);
                 var rechunked = await RechunkChunksAsync(asking.DeepClone().AsObject(), cancellationToken).ConfigureAwait(false) as JsonObject;
+                lastRechunk = rechunked?["message"];
                 personCalls++;
                 personRead += JsonKinds.TryReadInteger(rechunked?["read"], out long chunks) ? (int)chunks : 0;
                 silver += rechunked?["silver"] is JsonArray written ? written.Count : 0;
-                // Nothing left to read, or a failed or cut-off reply that would fail again the same way this run.
+                // Nothing left to read, or a failed call, said in Logs since the factory reads the run as Succeeded and the person's memory would stand still unseen.
                 if (rechunked?["silver"] is not JsonArray)
+                {
+                    if (rechunked?[RechunkFailure] is not null)
+                        AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(ChunkRefining.FunctionName, "read no further for " + userId, null, rechunked["message"]?.ToString()), LogTypes.Function);
                     break;
+                }
                 // The read-through mark reaches the table through the Event Hub; a call before it lands would read the same Bronze again.
                 if (!await MarkMovedAsync(userId, mark, started, cancellationToken).ConfigureAwait(false))
                     break;
@@ -219,7 +227,7 @@ public sealed class OperationalTools
             calls += personCalls;
             read += personRead;
             left += personLeft;
-            results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["distilled"] = distilled, ["bronzeLeft"] = personLeft });
+            results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["rechunk"] = lastRechunk?.DeepClone(), ["distilled"] = distilled, ["bronzeLeft"] = personLeft });
         }
 
         return new JsonObject
@@ -278,16 +286,10 @@ public sealed class OperationalTools
         }
         var chunks = ChunkRechunking.WithTurnsAround(read, own, turns, before, after);
 
-        var (text, error) = await _rechunk(ChunkRechunking.Instruction, ChunkRechunking.Prompt(chunks), cancellationToken).ConfigureAwait(false);
-        if (error.Length > 0)
-            return new JsonObject { ["read"] = chunks.Count, ["message"] = "Re-Chunk failed: " + error };
-
         DateTime rechunked = _now().UtcDateTime;
-        var refinements = ChunkRechunking.Parse(text);
-        // A reply cut off at MaxTokens never closes its JSON and parses to nothing; read as an answer, every chunk would pass as worth nothing alone.
-        if (refinements.Count == 0 && !text.TrimEnd().EndsWith('}'))
-            return new JsonObject { ["read"] = chunks.Count, ["reply"] = text.Length <= 4000 ? text : text[..4000], ["message"] = $"Re-Chunk read no facts in the model's reply of {text.Length} characters, so nothing was written; it may have been cut off." };
-        var outcome = ChunkRechunking.Gate(userId, chunks, refinements, rechunked, _restateModel);
+        var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, rechunked, _restateModel, _rechunk, cancellationToken).ConfigureAwait(false);
+        if (made is not { } outcome)
+            return new JsonObject { ["read"] = chunks.Count, [RechunkFailure] = error, ["message"] = $"Re-Chunk failed on {chunks.Count} Bronze, so nothing was written: {error}" };
         var written = await NewSilverAsync(userId, outcome.Rows, cancellationToken).ConfigureAwait(false);
 
         // A subject's turns are read out of order, so they leave the read-through mark where the next call in order expects it.
