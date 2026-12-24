@@ -64,7 +64,7 @@ public static class KnownSilver
         return text.ToString();
     }
 
-    // The known fact a reply says a new one repeats, when code finds nothing against it: another speaker, figure, name or a denial makes it a fact of its own.
+    // The known fact a reply says a new one repeats, when code finds nothing against it: another speaker, figure, name, thing listed or a denial makes it a fact of its own.
     public static ChunkRechunking.SilverRow? Repeated(IReadOnlyList<ChunkRechunking.SilverRow> known, int number, string fact, IReadOnlyList<ChunkRechunking.Bronze> behind)
         => number >= 1 && number <= known.Count && behind.All(chunk => ChunkDistilling.Speaker(chunk.Author) == Speaker(known[number - 1])) && SaysTheSame(known[number - 1].Chunk, fact)
             ? known[number - 1] : null;
@@ -73,12 +73,14 @@ public static class KnownSilver
     private static string Speaker(ChunkRechunking.SilverRow row)
         => row.BronzeKeys.Count > 0 && row.BronzeKeys[0].Split('|') is { Length: 3 } parts ? ChunkDistilling.Speaker(parts[1]) : string.Empty;
 
-    // Whether two sentences could be one fact in other words: the same figures, both or neither denied, and every name in one said in the other.
+    // Whether two sentences could be one fact in other words: the same figures, both or neither denied, and every name and every thing listed in one said
+    // in the other, so "blue, green or white" is never "red, black or gold". One refused wrongly costs a second row; one joined wrongly loses a memory.
     public static bool SaysTheSame(string one, string other)
     {
         var first = Words(one);
         var second = Words(other);
-        return Figures(first).SetEquals(Figures(second)) && first.Any(Denies) == second.Any(Denies) && NamesIn(first, second) && NamesIn(second, first);
+        return Figures(first).SetEquals(Figures(second)) && first.Any(Denies) == second.Any(Denies) && NamesIn(first, second) && NamesIn(second, first)
+            && Listed(one).All(thing => second.Contains(thing, StringComparer.OrdinalIgnoreCase)) && Listed(other).All(thing => first.Contains(thing, StringComparer.OrdinalIgnoreCase));
     }
 
     private static readonly string[] Counted = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
@@ -92,6 +94,16 @@ public static class KnownSilver
             .Select(word => word.Trim('.', ',', ';', ':', '!', '?', '"', '\'', '(', ')', '\u201C', '\u201D'))
             .Select(word => word.EndsWith("'s", StringComparison.OrdinalIgnoreCase) ? word[..^2] : word)
             .Where(word => word.Length > 0).ToList();
+
+    // The things a sentence lists: the word before each comma, and those on either side of an "and" or an "or".
+    private static IReadOnlyList<string> Listed(string sentence)
+    {
+        var said = sentence.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Where(word => Words(word) is { Count: > 0 } bare && !Articles.Contains(bare[0])).ToList();
+        bool Joins(int at) => at >= 0 && at < said.Count && Words(said[at])[0].ToLowerInvariant() is "and" or "or";
+        return Enumerable.Range(0, said.Count).Where(at => !Joins(at) && (said[at].EndsWith(',') || Joins(at + 1) || Joins(at - 1))).Select(at => Words(said[at])[0]).ToList();
+    }
+
+    private static readonly HashSet<string> Articles = new(StringComparer.OrdinalIgnoreCase) { "a", "an", "the" };
 
     // Every word holding a digit, and a count written out as its digits; "one" is left out, being as often a pronoun.
     private static HashSet<string> Figures(IEnumerable<string> words)

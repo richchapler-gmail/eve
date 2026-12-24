@@ -56,7 +56,7 @@ public static class ChunkRechunking
         + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
         + "different speakers. Facts already known may be listed first, for finding repeats alone: they are no evidence of what a chunk means. When a chunk says the "
         + "same thing about the same thing as a known fact, in whatever words, write its fact as always and give that known fact's number under known; when it adds to a "
-        + "known fact, disagrees with it, or differs in a number, a name, a date or which one thing it is about, leave known out. A chunk about how eve herself is built or works that only uses a person, animal or thing as its example is about eve, "
+        + "known fact, disagrees with it, or differs in a number, a name, a date, a color, the things it lists or which one thing it is about, leave known out. A chunk about how eve herself is built or works that only uses a person, animal or thing as its example is about eve, "
         + "never about the example. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, in the same words its sentence uses for it, and say whether "
         + "it is lasting or true only when it was said. Reply with JSON alone: "
         + "{\"points\":[{\"chunk\":3,\"words\":\"...\",\"means\":\"...\"}],\"wrong\":[{\"chunk\":3,\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\"}],"

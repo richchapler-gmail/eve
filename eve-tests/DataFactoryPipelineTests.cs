@@ -969,6 +969,15 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.StartsWith("Turn of", ChunkRechunking.Prompt(chunks, []));
     }
 
+    // On the test copy Haiku called an offer of three colours a repeat of an offer of three others, and nothing in code stood against it.
+    [Theory]
+    [InlineData("eve offered red, black or gold as a color for the boat.", "eve offered blue, green or white as a color for the boat.", false, "other things listed")]
+    [InlineData("eve offered blue, green or white as a color.", "The colors eve offered are green, white and blue.", true, "the same things in another order")]
+    [InlineData("The gate needs a hinge and a latch.", "The gate needs a hinge and a bolt.", false, "one thing of two is another")]
+    [InlineData("The boat is called Marigold.", "The person's boat is named Marigold.", true, "nothing listed")]
+    public void ASentenceThatListsOtherThingsIsAnotherFact(string one, string other, bool same, string equivalenceClass)
+        => Assert.True(KnownSilver.SaysTheSame(one, other) == same && KnownSilver.SaysTheSame(other, one) == same, equivalenceClass);
+
     // A chunk that took "them" for the wrong thing was rewritten into Silver as it stood, since nothing showed Haiku the words it was made from. A misread
     // chunk is quarantined under its own words and key, stands behind what was meant alone, and never behind a fact that repeats it.
     [Theory]
