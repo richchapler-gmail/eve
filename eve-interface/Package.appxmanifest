@@ -12,7 +12,7 @@
   <Identity
     Name="bc47abe8-e6d7-486e-bc1e-633a47b51bb1"
     Publisher="CN=rchapler"
-    Version="1.2026.1224.308" />
+    Version="1.2026.1224.314" />
 
   <mp:PhoneIdentity PhoneProductId="bc47abe8-e6d7-486e-bc1e-633a47b51bb1" PhonePublisherId="00000000-0000-0000-0000-000000000000"/>
 
