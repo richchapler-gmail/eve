@@ -1273,8 +1273,8 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| summarize arg_min(First, Noun) by Word", query, StringComparison.Ordinal);
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
         // A subject's Gold and Silver are numbered best-known first, by the Bronze behind each, so a tie among them goes to what was said most.
-        Assert.Contains($"| order by Count desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);
-        Assert.Contains($"| order by array_length(BronzeKeys) desc, ValidFrom desc\n| serialize Position = toint({maas.Data.ChunkRecall.SilverPositions}", query, StringComparison.Ordinal);
+        Assert.Contains($"| order by array_length(TranscriptIds) desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);
+        Assert.Contains($"| order by array_length(TranscriptIds) desc, ValidFrom desc\n| serialize Position = toint({maas.Data.ChunkRecall.SilverPositions}", query, StringComparison.Ordinal);
         Assert.EndsWith("union Bronze, Silver, Gold", query, StringComparison.Ordinal);
         // A subject's current Silver joins the same way, past Gold's positions, less what a recalled Gold row already holds.
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.SilverPositions} + row_number())", query, StringComparison.Ordinal);
@@ -2060,7 +2060,7 @@ public sealed class EnrichFunctionTests
 
     // A scheduled run's prompt is packed but leaves only its Logs row behind: no cache row and no kept Packed Prompt, since it is not the person's.
     [Theory]
-    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", false, "a worker's run keeps nothing")]
+    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", false, "a developer's run keeps nothing")]
     [InlineData("Ask about a frog", true, "the person's prompt keeps its Packed Prompt")]
     public async Task Enrich_prompt_keeps_nothing_of_a_scheduled_run(string prompt, bool kept, string equivalenceClass)
     {

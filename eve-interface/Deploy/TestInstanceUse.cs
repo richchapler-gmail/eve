@@ -87,6 +87,10 @@ public static class TestInstanceUse
         => ChunkPadding.BronzeQuery(UserId, "no such conversation", "none", times[^1],
             [new ChunkRechunking.PriorTurn(CallSayings[^2].Prompt, CallSayings[^2].Response, times[^2].UtcDateTime)]);
 
+    // The Silver a call of two chunks would be shown, run by a real cluster too, since a live call goes on without it when it cannot be read.
+    public static string KnownSilverQuery(DateTimeOffset now)
+        => KnownSilver.Query(UserId, Enumerable.Range(1, 2).Select(position => new ChunkRechunking.Bronze("none", TranscriptLanes.UserSummaryAuthor, position, ChunkKinds.Fact, TrueSayings[^1], now.UtcDateTime, [])).ToList());
+
     // Null while sayings are still to land; otherwise whether each reads back once, in order, with its own answer and time.
     public static (Outcome Outcome, string Detail)? JudgeCallRead(IReadOnlyList<KustoRow> rows, IReadOnlyList<DateTimeOffset> times)
     {
@@ -110,6 +114,10 @@ public static class TestInstanceUse
         "The person's boat is named Marigold."
     ];
 
+    // Two facts already known: the boat's name in other words, which the call should join, and an offer of other colours, which it never may.
+    public const string KnownAlready = "The boat is called Marigold.";
+    public const string KnownOtherwise = "eve offered red, black or gold as a colour for the boat.";
+
     public static Call Sayings()
         => new(ChunkRechunking.FunctionName, new JsonObject
         {
@@ -118,13 +126,17 @@ public static class TestInstanceUse
                 Saying("Quiz me on harbors.", "True or false: a lighthouse lamp is kept dark at night.", TranscriptLanes.EveSummaryAuthor, ChunkKinds.Question, TrueSayings[0]),
                 Saying("What colour should I paint my boat?", "You could paint it blue, green or white.", TranscriptLanes.EveSummaryAuthor, ChunkKinds.Fact, TrueSayings[1]),
                 Saying("My boat is named Marigold. Its sails are torn. My two dogs sleep on the deck.", "Torn sails will not hold the wind.", TranscriptLanes.UserSummaryAuthor, ChunkKinds.Fact, TrueSayings[2]),
-                Saying("Get rid of them.", "Done, the torn sails are thrown out, and your dogs keep the deck.", TranscriptLanes.UserSummaryAuthor, ChunkKinds.Plan, MisreadSaying))
+                Saying("Get rid of them.", "Done, the torn sails are thrown out, and your dogs keep the deck.", TranscriptLanes.UserSummaryAuthor, ChunkKinds.Plan, MisreadSaying)),
+            [ChunkRechunking.KnownField] = new JsonArray(
+                new JsonObject { ["author"] = TranscriptLanes.UserSummaryAuthor, ["subject"] = "boat", ["fact"] = KnownAlready },
+                new JsonObject { ["author"] = TranscriptLanes.EveSummaryAuthor, ["subject"] = "boat", ["fact"] = KnownOtherwise })
         });
 
     private static JsonNode Saying(string prompt, string response, string author, string kind, string chunk)
         => new JsonObject { ["prompt"] = prompt, ["response"] = response, ["chunks"] = new JsonArray(new JsonObject { ["author"] = author, ["kind"] = kind, ["chunk"] = chunk }) };
 
-    // The copy's judgment of the sayings against their right answers: no true one called misread, and the misread one caught.
+    // The copy's judgment of the sayings against their right answers: no true one called misread, the misread one caught, and nothing joined to a
+    // known fact it does not repeat. A repeat left unjoined is said and not failed, since it costs a second row and never a wrong one.
     public static (Outcome Outcome, string Detail) JudgeSayings(int status, string body)
     {
         var verdict = Judge(status, body);
@@ -137,8 +149,11 @@ public static class TestInstanceUse
         var misread = quarantined.Where(row => row?["reason"]?.ToString() == ChunkRechunking.Misread).Select(row => row!["chunk"]?.ToString() ?? string.Empty).ToList();
         if (TrueSayings.FirstOrDefault(misread.Contains) is { } wronged)
             return (Outcome.Failed, $"200, a true memory called misread: {wronged}");
+        var facts = (output["silver"] as JsonArray ?? []).Select(row => row?["chunk"]?.ToString() ?? string.Empty).ToList();
+        if (facts.Contains(KnownOtherwise))
+            return (Outcome.Failed, $"200, a memory joined to one it does not repeat: {KnownOtherwise}");
         return misread.Contains(MisreadSaying)
-            ? (Outcome.Answered, $"{TrueSayings.Count} true memories kept and the misread one caught")
+            ? (Outcome.Answered, $"{TrueSayings.Count} true memories kept, the misread one caught and the one said again {(facts.Contains(KnownAlready) ? "joined" : "left on its own")}")
             : (Outcome.Failed, $"200, a misread memory not caught: {MisreadSaying}");
     }
 

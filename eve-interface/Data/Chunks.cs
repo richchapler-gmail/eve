@@ -72,15 +72,25 @@ public static class Chunks
         }
     }
 
+    // The chunking model's own thinking written out as if it were a chunk, "Wait, I need to follow rules": by how it opens, by saying who the speaker is, or by taking
+    // back its NONE. Never by words like the speaker or chunk alone, which true memories hold too. decision-a-model-talking-to-itself-is-no-memory
+    public const string SelfTalk = "^(Wait|Hmm)(,|\\s*[\u2014\u2013]|\\s+-)|^Speaking:|^The speaker is [\"\u201C]the answer|\\bNONE\\.?\\s+(Wait|Hmm)\\b";
+
+    public static bool IsSelfTalk(string text) => System.Text.RegularExpressions.Regex.IsMatch(text, SelfTalk);
+
+    // The same rule in KQL, for the rows kept before it.
+    public static string TalksToItself(string column) => $"({column} has_any ('Wait', 'Hmm', 'Speaking', 'speaker') and {column} matches regex {KustoText.Quote(SelfTalk)})";
+
     // A summary's chunks, one to a line as the model writes them, each marked with its kind, "opinion: the owner thinks…"; a list marker is taken
     // off, a heading line such as "Salient facts:" left out since it introduces the chunks rather than being one, and an unmarked line read as a
-    // fact.
+    // fact. A line that says again what one before it said is one saying and kept once, and the model's talk to itself is none.
     public static IReadOnlyList<ChunkLine> Lines(string? summary)
         => (summary ?? string.Empty).Split('\n')
             .Select(line => line.Trim().TrimStart('-', '*', '•').Trim())
             .Where(line => line.Length > 0 && !line.EndsWith(':'))
             .Select(Marked)
-            .Where(line => line.Text.Length > 0)
+            .Where(line => line.Text.Length > 0 && !IsSelfTalk(line.Text))
+            .DistinctBy(line => ChunkRechunking.Said(line.Text))
             .ToArray();
 
     // The chunks' words alone, as a one-line summary shows them.

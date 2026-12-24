@@ -265,6 +265,7 @@ public static class CheckHealth
                 if (TestInstanceUse.JudgeCallRead(rows, times) is { } verdict)
                 {
                     var before = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.CallPaddingQuery(times), CancellationToken.None));
+                    await client.QueryAsync(TestInstanceUse.KnownSilverQuery(DateTimeOffset.UtcNow), CancellationToken.None);
                     bool shown = before.Count > 0 && before[0].Text("Response") == TestInstanceUse.CallSayings[^2].Response;
                     bool ok = shown && verdict.Outcome == TestInstanceUse.Outcome.Answered;
                     string found = $"{context.PermanentPrefix}, {verdict.Detail}, {(shown ? "the saying before shown to the next" : "the saying before not shown to the next")}, {watch.Elapsed.TotalSeconds:0}s";
