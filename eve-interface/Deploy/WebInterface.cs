@@ -1749,9 +1749,13 @@ const ACTIVITY_PAGES = 4;
 const SCHEDULED_JOBS = "scheduled-jobs";
 // What Happened reads as plain words: a run's report is written in Markdown for a chat, so its marks are taken out.
 const plainWords = text => (text || "").replace(/\*\*|__|`/g, "").replace(/^\s*[*#-]+\s+/gm, "").replace(/\s*\n\s*/g, " ").trim();
+// Every worker is one job on this page however many there are, told by what a worker's run is called and never by a list of them, so one added joins
+// by itself; which of them ran stands on that run's own row in Logs. decision-activity-shows-every-worker-as-one
+const WORKERS = "Workers", WORKER_NAME = /^(hourly\b.*|worker \d+)$/i;
+const taskName = name => WORKER_NAME.test((name || "").trim()) ? WORKERS : name;
 const activityRun = (when, task, report) => ({
   When: when,
-  Task: task,
+  Task: taskName(task),
   Outcome: /^\W*nothing (to do|changed)/i.test(plainWords((report || "").replace(/^[^\n]*·[^\n]*\n/, ""))) ? "Idle" : "Worked",
   Response: plainWords(report)
 });
@@ -1768,28 +1772,34 @@ function activityHours(runs, now) {
   return { labels: hours.map(formatHour), series: tasks.map(task => ({ name: task, values: hours.map(hour => count(task, hour)) })) };
 }
 
-// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15", "every 4 hours at 3:30 AM" or "daily at 2:30 AM".
+// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15", "every 4 hours at 3:30 AM" or
+// "daily at 10:40 AM and 10:40 PM", the soonest of its times.
 const CENTRAL = "America/Chicago";
 function nextRun(recurrence, now) {
   now = now || new Date();
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: CENTRAL, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
   const minuteNow = Number(parts.hour) * 60 + Number(parts.minute);
-  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), timed = /(?:daily|every (\d{1,2}) hours) at (\d{1,2}):(\d\d) ?(AM|PM)/i.exec(recurrence || "");
+  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), timed = /(?:daily|every (\d{1,2}) hours) at \d/i.exec(recurrence || "");
   let wait;
   if (hourly) wait = (Number(hourly[1]) - Number(parts.minute) + 60) % 60 || 60;
   else if (timed) {
-    const at = (Number(timed[2]) % 12 + (timed[4].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(timed[3]), every = Number(timed[1] || 24) * 60;
-    wait = (at - minuteNow + 1440) % every || every;
+    const every = Number(timed[1] || 24) * 60;
+    wait = Math.min(...[...recurrence.matchAll(/(\d{1,2}):(\d\d) ?(AM|PM)/gi)].map(clock =>
+      ((Number(clock[1]) % 12 + (clock[3].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(clock[2]) - minuteNow + 1440) % every || every));
   }
   else return null;
   return new Date(Math.floor(now.getTime() / 60000) * 60000 + wait * 60000);
 }
 
-// The scheduled jobs the queue records, soonest next run first.
+// The scheduled jobs the queue records, soonest next run first, each name once, so the workers are one job due when the next of them is.
 async function scheduledJobs() {
   const items = (await callTool("get_queue_items", { subject: SCHEDULED_JOBS })).items || [];
+  return jobsOf(items);
+}
+function jobsOf(items, now) {
   return items.filter(item => item.recurrence && item.status !== "Done" && item.status !== "Dropped")
-    .map(item => ({ item: item, next: nextRun(item.recurrence) })).sort((a, b) => (a.next || Infinity) - (b.next || Infinity));
+    .map(item => ({ item: item, name: jobName(item), next: nextRun(item.recurrence, now) })).sort((a, b) => (a.next || Infinity) - (b.next || Infinity))
+    .filter((job, index, jobs) => jobs.findIndex(other => other.name === job.name) === index);
 }
 
 async function loadActivity() {
@@ -1845,17 +1855,18 @@ function scheduleCard(schedule, when) {
     + `<div>${escapeText(sentence(schedule.purpose || ""))}</div>${trouble}<div class="nightly-quiet">${escapeText(quiet.join(" | "))}</div></div>`;
 }
 
-// A job's name is its item's title before the colon, "Cost Manager" of "Cost Manager: frets every day", as its runs record it; its words are what follows
-// the colon, or else the first paragraph written for the person, since the whole item is a press away on the Queue.
-const jobName = title => (title || "").split(":")[0].trim().replace(/ manager$/i, " Manager").replace(/^daily scrum$/i, "Daily Scrum");
-const jobWords = item => sentence((item.title || "").split(":").slice(1).join(":").trim()) || plainWords(ownersPart(item.description).owner.split(/\n\s*\n/)[0]);
+// A job's name is the manager that owns its item, else the item's title before the colon, as its runs record it; its words are what follows the colon,
+// for the workers what every worker does, or else the first paragraph written for the person, since the whole item is a press away on the Queue.
+const jobName = item => MANAGER_NAME.test(item.owner || "") ? item.owner
+  : taskName((item.title || "").split(":")[0].trim().replace(/ manager$/i, " Manager").replace(/^daily scrum$/i, "Daily Scrum"));
+const jobWords = item => jobName(item) === WORKERS ? "Build what is next on the queue, try it and put it live" : sentence((item.title || "").split(":").slice(1).join(":").trim()) || plainWords(ownersPart(item.description).owner.split(/\n\s*\n/)[0]);
 
 function drawScheduledJobs(jobs, nightly, runs) {
   const when = iso => iso ? formatWhen(iso) : "";
-  const lastOf = title => runs.filter(run => (run.Task || "").toLowerCase() === jobName(title).toLowerCase()).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
-  const workers = jobs.map(({ item, next }) => {
-    const last = lastOf(item.title);
-    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(jobName(item.title))}</div>`
+  const lastOf = name => runs.filter(run => (run.Task || "").toLowerCase() === name.toLowerCase()).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
+  const workers = jobs.map(({ item, name, next }) => {
+    const last = lastOf(name);
+    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(name)}</div>`
       + (jobWords(item) ? `<div>${escapeText(jobWords(item))}</div>` : "")
       + `<div class="nightly-quiet">${escapeText((last ? `Last ran ${when(last.When)}, ${last.Outcome} | ` : "") + `Next: ${next ? formatWhen(next) : "not scheduled"}`)}</div></div>`;
   });
