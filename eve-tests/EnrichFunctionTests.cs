@@ -1292,7 +1292,9 @@ public sealed class EnrichFunctionTests
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
         // A Bronze chunk past the person's read-through mark that no Silver row stands on is unrefined, so it is packed with the turns before its own.
         Assert.Contains("SilverId startswith 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
-        Assert.Contains("| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))", query, StringComparison.Ordinal);
+        // It is asked last, of the rows already kept, and by a join: asked of all of Bronze against one set, every prompt slowed as Silver grew.
+        Assert.Contains("by Closest desc\n| join kind=leftouter Refined on $left.Key == $right.BronzeKey | extend Unrefined = Created > ReadThrough and isempty(BronzeKey)", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n\n", query, StringComparison.Ordinal);
     }
 
     // Every closeness is worked out where the vectors are read and none is carried on, for one thing said or several, with words to match or none;
