@@ -1273,8 +1273,8 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| summarize arg_min(First, Noun) by Word", query, StringComparison.Ordinal);
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
         // A subject's Gold and Silver are numbered best-known first, by the Bronze behind each, so a tie among them goes to what was said most.
-        Assert.Contains($"| order by Count desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);
-        Assert.Contains($"| order by array_length(BronzeKeys) desc, ValidFrom desc\n| serialize Position = toint({maas.Data.ChunkRecall.SilverPositions}", query, StringComparison.Ordinal);
+        Assert.Contains($"| order by array_length(TranscriptIds) desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);
+        Assert.Contains($"| order by array_length(TranscriptIds) desc, ValidFrom desc\n| serialize Position = toint({maas.Data.ChunkRecall.SilverPositions}", query, StringComparison.Ordinal);
         Assert.EndsWith("union Bronze, Silver, Gold", query, StringComparison.Ordinal);
         // A subject's current Silver joins the same way, past Gold's positions, less what a recalled Gold row already holds.
         Assert.Contains($"Position = toint({maas.Data.ChunkRecall.SilverPositions} + row_number())", query, StringComparison.Ordinal);
@@ -1292,7 +1292,9 @@ public sealed class EnrichFunctionTests
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
         // A Bronze chunk past the person's read-through mark that no Silver row stands on is unrefined, so it is packed with the turns before its own.
         Assert.Contains("SilverId startswith 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
-        Assert.Contains("| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))", query, StringComparison.Ordinal);
+        // It is asked last, of the rows already kept, and by a join: asked of all of Bronze against one set, every prompt slowed as Silver grew.
+        Assert.Contains("by Closest desc\n| join kind=leftouter Refined on $left.Key == $right.BronzeKey | extend Unrefined = Created > ReadThrough and isempty(BronzeKey)", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("\n\n", query, StringComparison.Ordinal);
     }
 
     // Every closeness is worked out where the vectors are read and none is carried on, for one thing said or several, with words to match or none;

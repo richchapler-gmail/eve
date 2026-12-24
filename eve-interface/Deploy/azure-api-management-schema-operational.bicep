@@ -48,6 +48,14 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 ]
                 description: 'Only chunks of this tier; All when left out.'
               }
+              sort: {
+                type: 'string'
+                enum: [
+                  'Newest'
+                  'Most Said'
+                ]
+                description: 'Newest first, or what was said in most turns first; Newest when left out.'
+              }
               sourceKeys: {
                 type: 'array'
                 items: {

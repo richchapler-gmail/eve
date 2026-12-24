@@ -562,6 +562,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NightlyRuns.cs" Link="Graph\NightlyRuns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkDistilling.cs" Link="Graph\ChunkDistilling.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRechunking.cs" Link="Graph\ChunkRechunking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownSilver.cs" Link="Graph\KnownSilver.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRefining.cs" Link="Graph\ChunkRefining.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRegating.cs" Link="Graph\ChunkRegating.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkPadding.cs" Link="Graph\ChunkPadding.cs" />
@@ -650,6 +651,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ListUsers.cs" Link="Data\ListUsers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\StorageContainers.cs" Link="Data\StorageContainers.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OwnerPress.cs" Link="Data\OwnerPress.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JournalTable.cs" Link="Data\JournalTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PhotosTable.cs" Link="Data\PhotosTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PhotoMetadata.cs" Link="Data\PhotoMetadata.cs" />

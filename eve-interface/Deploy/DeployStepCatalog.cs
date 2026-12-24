@@ -93,6 +93,7 @@ public static class DeployStepCatalog
         };
 
         var declared = DeployManifest.Steps();
+        var rows = DeployManifest.StepsWithCopies(services.Context().TestCopies);
         var generatedSteps = declared
             .Where(step => step.Generate is not null)
             .ToDictionary(step => step.Id, step => generated.TryGetValue(step.Generate!, out var build)
@@ -100,7 +101,7 @@ public static class DeployStepCatalog
                 : throw new InvalidOperationException($"deploy-manifest.json asks to generate '{step.Generate}' and no code builds it."), StringComparer.Ordinal);
 
         var entries = new List<DeployCatalogEntry>();
-        foreach (var step in declared)
+        foreach (var (step, original, copy) in rows)
         {
             if (step.Generate is not null)
             {
@@ -113,14 +114,14 @@ public static class DeployStepCatalog
                 ? step
                 : step with { RequiredBy = [.. step.RequiredBy, .. step.RequiredByGenerated.SelectMany(id => generatedSteps[id]).Select(generatedStep => generatedStep.Title)] };
 
-            // A test instance's row does its GitHub Deploy twin's work, so the two instances are made by one piece of code.
-            bool testOnly = IsTestOnly(step, declared);
-            var twin = step.Instance == DeployManifestStep.TestDeployInstance && !testOnly ? TwinOf(step, declared) : null;
+            // A test instance's row does its GitHub Deploy twin's work, so the two instances are made by one piece of code, and a further copy's row its first's.
+            bool testOnly = IsTestOnly(original, declared);
+            var twin = step.Instance == DeployManifestStep.TestDeployInstance && !testOnly ? TwinOf(original, declared) : null;
             var grantee = step.RoleAssignment is { } named ? RoleAssignmentGrantee.ForKey(named.Grantee, services.SignedInObjectId, services.SignedInApplicationId) : null;
 
             IDeployStep inner = step.RoleAssignment is { } assignment
                 ? new DeployRoleAssignment(credential, testOnly ? grantee!.AtSharedParents() : grantee!, assignment.Resource)
-                : work.TryGetValue(step.Id, out var build) || (twin is not null && work.TryGetValue(twin.Id, out build))
+                : work.TryGetValue(original.Id, out var build) || (twin is not null && work.TryGetValue(twin.Id, out build))
                     ? build()
                     : throw new InvalidOperationException($"deploy-manifest.json declares the row '{step.Id}' and no code does its work.");
 
@@ -128,9 +129,9 @@ public static class DeployStepCatalog
             if (step.Instance == DeployManifestStep.GitHubDeployInstance)
                 inner = DeployInstanceStep.ForGitHubDeploy(step.Id, inner);
             else if (testOnly)
-                inner = DeployInstanceStep.ForTestDeploy(step.Id, inner, asInstance: true);
+                inner = DeployInstanceStep.ForTestDeploy(step.Id, inner, asInstance: true, copy);
             else if (twin is not null)
-                inner = DeployInstanceStep.ForTestDeploy(step.Id, inner, twin.Instance == DeployManifestStep.GitHubDeployInstance);
+                inner = DeployInstanceStep.ForTestDeploy(step.Id, inner, twin.Instance == DeployManifestStep.GitHubDeployInstance, copy);
 
             entries.Add(new DeployCatalogEntry(step, [new ManifestDeployStep(inner, row)]));
         }

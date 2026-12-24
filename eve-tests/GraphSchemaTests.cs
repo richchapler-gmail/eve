@@ -1846,10 +1846,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("[4528,186,1,0]", true, "Backup: 0 of 1 tables whole, QueueItems missing 1 of 4528 with 0 from before its export began", "one row is missing")]
     [InlineData("[0,0,0,0]", false, "Backup: 1 of 1 tables whole", "an empty table has nothing to miss")]
     [InlineData(null, true, "Backup: 0 of 1 tables whole, QueueItems not compared", "the copy could not be read")]
-    public void ABackupIsWholeOnlyWhenNoRowIsMissing(string? row, bool failed, string line, string equivalenceClass)
+    [InlineData("[4528,186,0,0]", false, "Backup: 1 of 1 tables whole, QueueItems given 186", "whole once its old rows were written, which is no failure", 186)]
+    public void ABackupIsWholeOnlyWhenNoRowIsMissing(string? row, bool failed, string line, string equivalenceClass, long filled = 0)
     {
         BackupComparison.Gap? gap = row is null ? null : BackupComparison.Read(
-            $$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Rows"},{"ColumnName":"Old"},{"ColumnName":"Missing"},{"ColumnName":"MissingOld"}],"Rows":[{{row}}]}]""");
+            $$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Rows"},{"ColumnName":"Old"},{"ColumnName":"Missing"},{"ColumnName":"MissingOld"}],"Rows":[{{row}}]}]""") with { Filled = filled };
 
         Assert.True((line, failed) == BackupComparison.Describe([("QueueItems", gap)]), equivalenceClass);
     }
@@ -1862,6 +1863,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             BackupComparison.RowHash("ItemId:string,SavedAt:datetime,Priority:real,WaitsOn:dynamic,Approved:bool"));
         Assert.Throws<InvalidOperationException>(() => BackupComparison.RowHash("SavedAt:datetime"));
     }
+
+    // What is written into the copy is the table's own columns in their order and nothing the search for them added, or Data Explorer refuses the export.
+    [Fact]
+    public void TheMissingRowsAreWrittenInTheTablesOwnColumns()
+        => Assert.EndsWith("| project ItemId, SavedAt, WaitsOn",
+            BackupComparison.MissingOldQuery("QueueItems", "external_table('ExportQueueItems')", "ItemId:string,SavedAt:datetime,WaitsOn:dynamic", "638", TimeSpan.FromHours(2)));
 
     // A failing export's error row says why: the cluster's newest kept failure, or that none is kept, or that the export is missing.
     [Theory]
@@ -2167,6 +2174,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(DeployApiManagementMcpServer.PolicyCallsAsTheGateway(rest));
         Assert.True(DeployApiManagementMcpServer.PolicyNamesAdmins(rest, context));
         Assert.False(DeployApiManagementMcpServer.PolicyNamesAdmins(server, context));
+        Assert.True(DeployApiManagementMcpServer.PolicyNamesWhereSignedIn(rest));
         Assert.True(DeployApiManagementMcpServer.PolicyRequiresSignIn(server));
         Assert.False(DeployApiManagementMcpServer.PolicyRequiresSignIn(rest));
         string[] signIn =
@@ -2278,6 +2286,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(EveOAuth.Issuer(context), metadata.RootElement.GetProperty("authorization_servers")[0].GetString());
         Assert.Equal(EveOAuth.Scope(context), Assert.Single(metadata.RootElement.GetProperty("scopes_supported").EnumerateArray()).GetString());
         Assert.Contains(DeployApiManagementMcpServer.ProtectedResourceUrl(context), server, StringComparison.Ordinal);
+    }
+
+    // Only a sign-in sent back to eve's web page is the page's: the callback reads it from the signed state's own address, the token carries it, and
+    // the gateway writes it over whatever the caller sent. decision-four-actions-start-only-from-a-press-on-the-web-page
+    [Fact]
+    public void TheGatewayItselfSaysWhereASignInBegan()
+    {
+        var context = DeployContexts.Create();
+        static string Read(string policy) => System.Net.WebUtility.HtmlDecode(policy).Replace("/\" + \"/", "//", StringComparison.Ordinal);
+
+        Assert.Contains($"(string)flow[\"r\"] == \"{WebInterface.Url(context)}\" ? \"page\" : \"chat\"", Read(EveOAuth.CallbackPolicy(context, "00000000-0000-0000-0000-000000000001", UsersGroupId)), StringComparison.Ordinal);
+        string token = Read(EveOAuth.TokenPolicy(context, UsersGroupId));
+        Assert.Contains("string from = (string)held[\"f\"] ?? \"chat\";", token, StringComparison.Ordinal);
+        Assert.Contains("refresh[\"f\"] = from;", token, StringComparison.Ordinal);
+        var header = System.Xml.Linq.XDocument.Parse(DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", UsersGroupId))
+            .Descendants("set-header").Single(each => (string?)each.Attribute("name") == OwnerPress.SignedInFromHeader);
+        Assert.Equal("override", (string?)header.Attribute("exists-action"));
+        Assert.Contains("GetValueOrDefault(\"signed_in_from\", \"chat\")", header.Element("value")!.Value, StringComparison.Ordinal);
     }
 
     // Claude finds the sign-in from its issuer, so the metadata names the issuer and the three endpoints under it, PKCE by S256 and no client secret.
@@ -2438,6 +2464,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             """;
         Assert.Equal("""["Developers 15:30","Interface Manager 16:40","Nightly 18:30","Governance Manager 22:50"]""",
             await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
+    }
+
+    // A manager's bubble holds the sentence it said at today's scrum, or what it wrote itself today; yesterday's words never read as today's, whichever
+    // place they stand in, and only a sentence marked so says it needs the person.
+    [Theory]
+    [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "I found $20 a month to save.|needs", "the sentence said today, which waits on the person")]
+    [InlineData("eve", "2026-12-24T12:00:00Z", "December 24, 2026", "Hearth comes first.|", "eve's own, last")]
+    [InlineData("Error Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "Its own line|", "at the scrum with no sentence, so the line it wrote today")]
+    [InlineData("Error Manager", "2026-12-23T12:00:00Z", "December 24, 2026", "Nothing said yet today|", "a line it wrote yesterday")]
+    [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 25, 2026", "Nothing said yet today|", "a sentence and a line, both yesterday's")]
+    public async Task AManagersBubbleIsWhatItSaidToday(string name, string savedAt, string today, string expected, string equivalenceClass)
+    {
+        const string scrum = "Daily scrum, December 24, 2026, 6:06 AM Central.\\nCost Manager says, needs you: I found $20 a month to save.\\nError Manager. Did: named it. Next: wait. Needs: nothing.\\neve says: Hearth comes first.\\n\\nDaily scrum, December 23, 2026.\\nError Manager says: an old sentence";
+        string said = await RunWebInterfaceAsync($"[managerSays({{ name: \"{name}\", latest: \"Its own line\", savedAt: \"{savedAt}\" }}, scrumOf(\"{scrum}\", \"{today}\"), \"{today}\")].map(says => says.text + \"|\" + (says.needsYou ? \"needs\" : \"\"))[0]");
+
+        Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
     }
 
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
@@ -2655,6 +2697,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(pages.Where(match => match.Groups[1].Value.Length > 0), match => Assert.False(System.Text.RegularExpressions.Regex.IsMatch(match.Value, @"children: (\[|\(\))"), match.Groups[2].Value));
     }
 
+    // Every Refresh is drawn by refreshButton, the last of its bar's left-hand buttons, and a failure is said by failedWords alone, its error on hover,
+    // so no page shows a tool's name and "failed" again.
+    [Fact]
+    public void EveryRefreshIsOneButtonAndEveryFailureIsSaidInPlainWords()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
+        var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(16, slots.Distinct().Count());
+        Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
+        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
+        Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
+        Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
+    }
+
     // Every slider is drawn by sliderPrimitive and every search box by searchField, so none is styled by hand on one page: one range and one search
     // input are written in the whole page, inside those two.
     [Fact]
@@ -2749,7 +2807,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"graph\">Graph</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-panel-heading);", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
-        Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
+        Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
     }
 
     // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.
