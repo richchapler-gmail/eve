@@ -141,16 +141,17 @@ public static class ChunkDistilling
     }
 
     // The facts array of a chunking model's JSON, shared by Re-Chunk and Distill so both read a reply the same way.
-    internal static IReadOnlyList<JsonObject> Facts(string response)
+    internal static IReadOnlyList<JsonObject> Facts(string response) => FactList(response)?.OfType<JsonObject>().ToList() ?? [];
+
+    // The facts list of a reply whose JSON closes, or null when it was cut off or is no JSON.
+    internal static JsonArray? FactList(string response)
     {
         int start = response.IndexOf('{');
         int end = response.LastIndexOf('}');
         if (start < 0 || end <= start)
-            return [];
-        JsonNode? root;
-        try { root = JsonNode.Parse(response[start..(end + 1)]); }
-        catch (System.Text.Json.JsonException) { return []; }
-        return root?["facts"] is JsonArray facts ? facts.OfType<JsonObject>().ToList() : [];
+            return null;
+        try { return JsonNode.Parse(response[start..(end + 1)])?["facts"] as JsonArray; }
+        catch (System.Text.Json.JsonException) { return null; }
     }
 
     internal static IReadOnlyList<int> Numbers(JsonNode? node)
