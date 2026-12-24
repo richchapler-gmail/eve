@@ -701,6 +701,18 @@ public class DeploySurfaceTests
         Assert.Equal(line, audit.Line);
     }
 
+    // The projects whose packages are audited are the solution's own list, since a second list left the laptop's service unaudited.
+    [Fact]
+    public void EveryProjectTheSolutionBuildsIsAudited()
+        => Assert.Equal(["eve-interface/eve-interface.csproj", "eve-service/eve-service.csproj"], maas.DeployFromGitHub.TestReport.Projects("""
+            <Solution>
+              <Configurations><Platform Name="x64" /></Configurations>
+              <Project Path="eve-interface/eve-interface.csproj"><Platform Solution="*|x64" Project="x64" /></Project>
+              <Project Path="eve-service/eve-service.csproj"><Build Solution="Debug|*" Project="false" /></Project>
+              <Project Path="eve-documentation/eve-documentation.csproj"><Build Solution="*|*" Project="false" /></Project>
+            </Solution>
+            """));
+
     // A LICENSE's copyright line names its holder by law, so the owner's name passes there and nowhere else, not even elsewhere in the LICENSE.
     [Theory]
     [InlineData("LICENSE", "Copyright (c) 2026 Alex Doe", 0)]                 // the holder, where the law puts it

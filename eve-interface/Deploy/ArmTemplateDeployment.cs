@@ -376,10 +376,7 @@ public static class ArmTemplateDeployment
             }
 
             if (state is "Failed" or "Canceled")
-            {
-                string inner = await FailedOperationsAsync(http, uri, depth: 0, cancellationToken);
-                throw new InvalidOperationException(FailureMessage(deploymentName, reply, inner));
-            }
+                throw await FailureAsync(http, uri, deploymentName, reply, cancellationToken);
 
             if (clock.GetUtcNow() - started > timeout)
                 throw new TimeoutException($"The ARM deployment {deploymentName} was still {state} after {timeout.TotalMinutes:0} minutes.");
@@ -390,6 +387,9 @@ public static class ArmTemplateDeployment
             said = state;
         }
     }
+
+    public static async Task<Exception> FailureAsync(HttpClient http, string deploymentUri, string deploymentName, string stateReply, CancellationToken cancellationToken)
+        => new InvalidOperationException(FailureMessage(deploymentName, stateReply, await FailedOperationsAsync(http, deploymentUri, depth: 0, cancellationToken)));
 
     // ARM's own error on a failed deployment says only "list deployment operations", so the operations are read and a nested deployment's followed,
     // to name the resource that failed and why; a read that fails adds nothing rather than hide the deployment's own error.
@@ -409,7 +409,7 @@ public static class ArmTemplateDeployment
                 string nested = operation.IsDeployment && depth < 3 && operation.Id.Length > 0
                     ? await FailedOperationsAsync(http, $"{DeployArm.BaseUri}{operation.Id}?api-version={DeploymentApiVersion}", depth + 1, cancellationToken)
                     : string.Empty;
-                parts.Add(nested.Length > 0 ? nested : $"{operation.ResourceType} {operation.ResourceName}: {operation.Message}");
+                parts.Add(nested.Length > 0 ? nested : operation.Line);
             }
             return string.Join(" | ", parts.Distinct().Take(6));
         }
@@ -422,6 +422,12 @@ public static class ArmTemplateDeployment
     public sealed record FailedOperation(string ResourceType, string ResourceName, string Id, string Message)
     {
         public bool IsDeployment => string.Equals(ResourceType, "Microsoft.Resources/deployments", StringComparison.OrdinalIgnoreCase);
+
+        // Only the last parts of the names, and Azure's reason on one line, since Logs keep one line of 200 characters and the reason must be in it.
+        public string Line
+            => $"{LastParts(ResourceType, 1)} {LastParts(ResourceName, 2)}: {string.Join(' ', Message.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))}";
+
+        private static string LastParts(string path, int count) => string.Join('/', path.Split('/').TakeLast(count));
     }
 
     // Each failed operation in a deployment's operations list, with the innermost message its status gives.
@@ -481,7 +487,7 @@ public static class ArmTemplateDeployment
     }
 
     // The failed operations lead, since Logs keep only the first 200 characters of a link and ARM's own error is a generic pointer to them;
-    // of that error only its code and correlation id stay, last, so a cut drops them first.
+    // the deployment's own name, the error's code and the correlation id come last, so a cut drops them first.
     public static string FailureMessage(string deploymentName, string stateReply, string failedOperations)
     {
         var (state, error) = ReadState(stateReply);
@@ -493,8 +499,8 @@ public static class ArmTemplateDeployment
         string Read(JsonElement element, string name) => element.ValueKind == JsonValueKind.Object && element.TryGetProperty(name, out var found) && found.ValueKind == JsonValueKind.String ? found.GetString() ?? string.Empty : string.Empty;
         string code = properties.ValueKind == JsonValueKind.Object && properties.TryGetProperty("error", out var e) ? Read(e, "code") : string.Empty;
         string correlation = Read(properties, "correlationId");
-        string tail = string.Join(", ", new[] { code, correlation.Length == 0 ? string.Empty : $"correlation {correlation}" }.Where(part => part.Length > 0));
-        return $"The ARM deployment {deploymentName} ended {state}: {failedOperations}{(tail.Length == 0 ? string.Empty : $"; {tail}")}";
+        string tail = string.Join(", ", new[] { $"deployment {deploymentName}", code, correlation.Length == 0 ? string.Empty : $"correlation {correlation}" }.Where(part => part.Length > 0));
+        return $"ARM {state} at {failedOperations}; {tail}";
     }
 
     public static (string State, string Error) ReadState(string body)

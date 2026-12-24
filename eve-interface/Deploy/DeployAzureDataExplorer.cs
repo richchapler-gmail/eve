@@ -213,7 +213,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
 
             using var get = await http.GetAsync(deploymentUri, cancellationToken);
             string text = await get.Content.ReadAsStringAsync(cancellationToken);
-            var (state, queryUri, error) = ReadDeployment(text);
+            var (state, queryUri, _) = ReadDeployment(text);
 
             if (string.Equals(state, "Succeeded", StringComparison.OrdinalIgnoreCase))
             {
@@ -222,7 +222,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
             }
 
             if (state is "Failed" or "Canceled")
-                throw new InvalidOperationException($"The ARM deployment {deploymentName} ended {state}: {error}");
+                throw await ArmTemplateDeployment.FailureAsync(http, deploymentUri, deploymentName, text, cancellationToken);
 
             if (DateTimeOffset.UtcNow - started > ProvisionTimeout)
                 throw new TimeoutException($"The ARM deployment {deploymentName} was still {state} after {ProvisionTimeout.TotalMinutes:0} minutes.");
