@@ -73,7 +73,7 @@ public static class AnswerHttpInvoke
         CancellationToken cancellationToken)
         => RunCheckedAsync(request, log, functionName, (principal, _, _, bodyText) => AnswerInvoke.RunPersonAsync(principal, settings.CallerRole, bodyText, work, cancellationToken), cancellationToken);
 
-    // The worker or manager the gateway says is calling; sent by anybody who did not come through it, the call is refused.
+    // The developer, tester or manager the gateway says is calling; sent by anybody who did not come through it, the call is refused.
     private static string? Agent(HttpRequest request)
         => request.Headers[TranscribeClient.AgentHeader].ToString().Trim() is { Length: > 0 } agent ? agent : null;
 

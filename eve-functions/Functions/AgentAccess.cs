@@ -7,7 +7,7 @@ using maas.Providers;
 
 namespace maas.Functions;
 
-// What one of eve's own, a worker or a manager signed in as itself, may ask of her: the queue, Logs, decisions and its own instructions, never a
+// What one of eve's own, a developer, a tester or a manager signed in as itself, may ask of her: the queue, Logs, decisions and its own instructions, never a
 // person's memories and never an admin's tools. decision-eves-own-sign-in-with-the-least-each-needs
 public static class AgentAccess
 {
@@ -32,7 +32,7 @@ public static class AgentAccess
     {
         ArgumentNullException.ThrowIfNull(body);
         if (!QueueTable.IsEves(agent) || agent == QueueTable.Eve)
-            return $"{agent} is not the name of a worker or a manager, so it may call nothing. The owner lists them in the gateway's agents named value.";
+            return $"{agent} is not the name of a developer, a tester or a manager, so it may call nothing. The owner lists them in the gateway's agents named value.";
         if (!Everyones.Contains(functionName, StringComparer.Ordinal) && !(Extras.TryGetValue(agent, out string[]? extra) && extra.Contains(functionName, StringComparer.Ordinal)))
             return $"{agent} may not call {functionName}: one of eve's own reads and writes the queue, Logs and decisions, and nothing that is the owner's.";
         if (functionName == TranscribeClient.SendFunctionName && TranscribeEntryPoints.ScheduledPrompt(body) is null)

@@ -51,7 +51,7 @@ public static class QueueTable
 
     // A yes is the owner's to give, so one of eve's own may write a comment again only with the words of a yes already there kept as they are.
     // decision-eves-own-sign-in-with-the-least-each-needs
-    public const string OnlyTheOwnerApproves = "Not saved: only the owner's yes is written as an approval, and a worker or a manager is not him. Ask him under the subject approvals.";
+    public const string OnlyTheOwnerApproves = "Not saved: only the owner's yes is written as an approval, and a developer, a tester or a manager is not him. Ask him under the subject approvals.";
 
     public static string? AgentApprovalRefusal(JsonObject body, QueueItem? latest)
     {
@@ -79,7 +79,7 @@ public static class QueueTable
             : null;
     }
 
-    // Whose move it is, Eve's, one of her workers' or managers' by name, or a person's by their sign-in id, so an item is passed on by changing its
+    // Whose move it is, Eve's, one of her developers', testers' or managers' by name, or a person's by their sign-in id, so an item is passed on by changing its
     // owner and each empties their own; Owner, the value before sign-ins were named, stands for the person asking. A new item is Eve's unless named.
     public const string Eve = "Eve";
     public const string OwnerAlias = "Owner";
@@ -87,20 +87,17 @@ public static class QueueTable
     public const string DefaultOwner = Eve;
 
     // The owner a call names, as stored: Owner becomes the person asking when one is known.
-    public static string OwnerFor(string owner, string person) => owner == OwnerAlias && IsPerson(person) ? person : owner;
+    public static string OwnerFor(string owner, string person) => owner == OwnerAlias && IsPerson(person) ? person : AgentNames.Current(owner);
 
     // The person eve's own work for: the sign-in most of the queue's rows in a person's name carry.
     public static string PersonQuery { get; } =
         $"{EveTables.QueueItems} | where Owner matches regex '^[0-9a-f]{{8}}-[0-9a-f]{{4}}-' | summarize Rows = count() by Owner | top 1 by Rows desc | project Owner";
 
-    // One of eve's own, by name until each signs in as itself: Worker 1, or a manager such as Cost Manager. Kusto and the page read the same pattern,
+    // One of eve's own, by name until each signs in as itself: Developer 1, or a manager such as Cost Manager. Kusto and the page read the same pattern,
     // so it holds only what all three read alike. decision-everyone-has-a-queue-and-eves-holds-her-workers-and-managers
-    private const string WorkerPattern = "^Worker [1-9][0-9]?$";
-    public const string AgentPattern = "^(Worker [1-9][0-9]?|([A-Z][A-Za-z]* )+Manager)$";
+    public const string AgentPattern = $"^({AgentNames.NumberedPattern}|([A-Z][A-Za-z]* )+Manager)$";
 
-    public static bool IsWorker(string owner) => System.Text.RegularExpressions.Regex.IsMatch(owner, WorkerPattern);
-
-    // Eve's work, whether still hers or handed to a worker or a manager, so a name on an item never hides it from what she builds next.
+    // Eve's work, whether still hers or handed to a developer, a tester or a manager, so a name on an item never hides it from what she builds next.
     public static bool IsEves(string owner) => owner == Eve || System.Text.RegularExpressions.Regex.IsMatch(owner, AgentPattern);
 
     public static bool IsPerson(string id) => id.Length > 0 && !string.Equals(id, "eve", StringComparison.OrdinalIgnoreCase);
@@ -112,14 +109,14 @@ public static class QueueTable
     private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment, Due, Progress, Position";
 
     // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest. Eve's
-    // are her workers' and managers' too, so a run reading her list still sees what another has taken.
+    // are her developers', testers' and managers' too, so a run reading her list still sees what another has taken.
     // Given asOf, rows saved after it are left out before each item's latest is taken, so the queue reads as it stood at that moment.
     public static string LatestQuery(string? owner, string? subject, string? status, DateTimeOffset? asOf = null)
     {
         var filters = new List<string>();
         if (!string.IsNullOrWhiteSpace(owner))
             filters.Add(owner.Trim() == Eve ? $"(Owner == {KustoText.Quote(Eve)} or Owner matches regex {KustoText.Quote(AgentPattern)})"
-                : $"Owner in ({string.Join(", ", owner.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(KustoText.Quote))})");
+                : $"Owner in ({string.Join(", ", owner.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).SelectMany(name => new[] { AgentNames.Current(name), AgentNames.Earlier(AgentNames.Current(name)) }).OfType<string>().Select(KustoText.Quote))})");
         if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"replace_regex(tolower(trim(@'[\\s_-]+', Subject)), @'[\\s_-]+', '-') == {KustoText.Quote(SubjectFor(subject))}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
@@ -127,23 +124,20 @@ public static class QueueTable
         return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
-    // What's Next: the items eve takes up next, open, hers, with nothing open beneath them and nothing they wait on still undone, most important
-    // first, then soonest due. The one ordering the Dashboard, the Queue page and the hourly run all read, so each shows what will be built.
-    public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count)
+    // What's Next: the items eve takes up next, or one name's own, open, not in flight, with nothing open beneath them and nothing they wait on still
+    // undone, most important first, a person's by where they dragged it, then soonest due. The one list the Dashboard, the Queue page and the hourly run
+    // read. Work that is done and waits only on proof or a look is Waiting, so its status keeps it out: decision-finished-work-that-waits-on-proof-is-waiting
+    public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count, string owner = Eve)
     {
         var settled = latest.Where(item => IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet();
-        var open = latest.Where(item => item.Status == "Open" && IsEves(item.Owner)).ToList();
+        var open = latest.Where(item => item.Status == "Open" && (owner == Eve ? IsEves(item.Owner) : item.Owner == owner)).ToList();
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var known = latest.Select(item => item.ItemId).ToHashSet();
         return open.Where(item => !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id))
-                && item.Recurrence.Length == 0 && !WaitsOnATest(item.Progress))
-            .OrderBy(item => item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
+                && item.Recurrence.Length == 0 && !IsInFlight(item.Progress))
+            .OrderBy(item => IsEves(item.Owner) ? item.Priority : item.Position ?? item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
             .Take(Math.Max(0, count)).ToList();
     }
-
-    // Built and only waiting on someone's test is not the next thing eve builds, and a recurring job is a standing one, not a build.
-    public static bool WaitsOnATest(string progress)
-        => System.Text.RegularExpressions.Regex.IsMatch(progress, @"waiting on [^;,.]*\btest", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     // The words a run's Progress opens with while it is at work on an item, as the Hourly writes them; "Merged as #423" or "Waiting on your test"
     // is not at work, so In Flight reads the same words every run writes rather than a column of its own.
@@ -199,7 +193,7 @@ public static class QueueTable
             DateOnly Day(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
             DateOnly? completed = status == "Done" && row.Time("Completed") is { } done ? Day(done) : null;
             DateOnly? closed = status is "Done" or "Dropped" && row.Time("Closed") is { } shut ? Day(shut) : null;
-            // A worker's or a manager's work is eve's here, so finished work is not split over a dozen lines.
+            // A developer's, a tester's or a manager's work is eve's here, so finished work is not split over a dozen lines.
             return (Owner: row.Text("Owner") is { Length: > 0 } named && !IsEves(named) ? named : Eve, Opened: Day(row.Time("Opened")!.Value), Completed: completed, Closed: closed);
         }).ToList();
         DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
@@ -229,10 +223,11 @@ public static class QueueTable
     public static string HistoryQuery(string itemId)
         => $"{EveTables.QueueItems} | where ItemId == {KustoText.Quote(itemId)} | order by SavedAt asc | project {Columns}";
 
+    // Who holds an item and who its title names read as they are called now; what was said in its words, its comments and its Progress stays as written.
     public static IReadOnlyList<QueueItem> Read(IReadOnlyList<KustoRow> rows)
         => rows.Where(row => !string.IsNullOrEmpty(row.Text("ItemId")) && row.Time("SavedAt") is not null)
-            .Select(row => new QueueItem(row.Text("ItemId")!, row.Time("SavedAt")!.Value, row.Text("SavedBy") ?? "", row.Text("Owner") ?? "",
-                SubjectFor(row.Text("Subject") ?? ""), row.Text("Title") ?? "", row.Text("Description") ?? "", row.Number("Priority") ?? 0, row.Text("Status") ?? "",
+            .Select(row => new QueueItem(row.Text("ItemId")!, row.Time("SavedAt")!.Value, row.Text("SavedBy") ?? "", AgentNames.Current(row.Text("Owner") ?? ""),
+                SubjectFor(row.Text("Subject") ?? ""), AgentNames.Current(row.Text("Title") ?? ""), row.Text("Description") ?? "", row.Number("Priority") ?? 0, row.Text("Status") ?? "",
                 row.Text("WaitingOn") ?? "", row.Text("Recurrence") ?? "", row.Text("ParentId") ?? "", Ids(row.Text("WaitsOn"))) { Comment = row.Text("Comment") ?? "", Due = row.Text("Due") ?? "", Progress = row.Text("Progress") ?? "", Position = row.Number("Position"), Approved = row.Bool("Approved") ?? false })
             .ToList();
 
@@ -262,16 +257,16 @@ public static class QueueTable
             : null;
     }
 
-    // Whose queue a run's Progress moves an item to: the worker its note opens with while work is under way, and back to eve's when a worker's own
+    // Whose queue a run's Progress moves an item to: whoever its note opens with while work is under way, and back to eve's when a developer's or tester's own
     // work on it stops short of done. Null leaves it: a recurring item is its owner's standing job, and a person's item is only passed on by name.
     private static string? OwnerByClaim(string? progress, string? note, string owner, string status, string recurrence)
     {
-        if (progress is null || recurrence.Length > 0 || IsSettled(status) || !(owner == Eve || IsWorker(owner)))
+        if (progress is null || recurrence.Length > 0 || IsSettled(status) || !(owner == Eve || AgentNames.IsNumbered(owner)))
             return null;
         if (!IsInFlight(progress))
-            return IsWorker(owner) ? Eve : null;
-        var claims = System.Text.RegularExpressions.Regex.Matches(note ?? "", @"^(Worker [1-9][0-9]?)\b", System.Text.RegularExpressions.RegexOptions.Multiline);
-        return claims.Count > 0 ? claims[^1].Groups[1].Value : null;
+            return AgentNames.IsNumbered(owner) ? Eve : null;
+        var claims = System.Text.RegularExpressions.Regex.Matches(note ?? "", $@"^({AgentNames.NumberedPattern})\b", System.Text.RegularExpressions.RegexOptions.Multiline);
+        return claims.Count > 0 ? AgentNames.Current(claims[^1].Groups[1].Value) : null;
     }
 
     // A change from a call: a field it names replaces the item's latest, a field it leaves out keeps it, and an item with no id is a new one,
@@ -279,7 +274,7 @@ public static class QueueTable
     public static (QueueItem? Item, string? Refusal) Change(JsonObject body, QueueItem? latest, string savedBy, DateTimeOffset now, Func<string> newId, string? person = null)
     {
         ArgumentNullException.ThrowIfNull(body);
-        // Whom Owner stands for, who is not the one saving when a worker saves.
+        // Whom Owner stands for, who is not the one saving when a developer saves.
         person ??= savedBy;
         string? Field(string name) => body[name] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
         string? title = Field("title")?.Trim();
@@ -290,7 +285,7 @@ public static class QueueTable
             return (null, $"Not saved: status is one of {string.Join(", ", Statuses)}.");
         string? owner = Field("owner")?.Trim() is { Length: > 0 } ownerNamed ? OwnerFor(ownerNamed, person) : null;
         if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && !IsEves(owner) && owner != person && owner != latest?.Owner)
-            return (null, "Not saved: owner is Eve, a worker or manager by name, such as Worker 1 or Cost Manager, or the person asking, named as Owner or by their sign-in.");
+            return (null, "Not saved: owner is Eve, a developer, tester or manager by name, such as Developer 1 or Cost Manager, or the person asking, named as Owner or by their sign-in.");
         if (ClaimRefusal(Field("progress")?.Trim(), latest, now) is { } taken)
             return (null, taken);
         // Left out, the comment stays as every other field does, or a word of Progress would hide each note, and the owner's yes, from whoever reads next.
@@ -339,17 +334,16 @@ public static class QueueTable
         return (item, null);
     }
 
-    // get_approvals: the yes-or-no questions waiting on a person, each an open item of theirs under this subject, one that holds up a worker first.
+    // get_approvals: the yes-or-no questions waiting on a person, each an open item of theirs under this subject, one that holds up a developer first.
     public const string GetApprovalsFunctionName = "get_approvals";
     public const string ApprovalsSubject = "approvals";
     private const string HoldingUp = "Holding up:";
-    private const string ForTheWorkers = "For the workers:";
 
     public static IReadOnlyList<QueueItem> Approvals(IReadOnlyList<QueueItem> latest, string person)
         => !IsPerson(person) ? [] : latest.Where(item => item.Owner == person && item.Subject == ApprovalsSubject && !IsSettled(item.Status) && !item.Approved)
             .OrderBy(item => Words(item).Contains(HoldingUp, StringComparison.Ordinal) ? 0 : 1).ThenBy(item => item.Priority).ThenBy(item => item.SavedAt).ToList();
 
-    // A question as a person reads it, without what the workers need; savedAt is when its words were last set, for an answer to be held to.
+    // A question as a person reads it, without what the developers need; savedAt is when its words were last set, for an answer to be held to.
     public static JsonObject ApprovalJson(QueueItem item)
         => new()
         {
@@ -359,8 +353,7 @@ public static class QueueTable
             ["words"] = Words(item),
         };
 
-    private static string Words(QueueItem item)
-        => (item.Description.IndexOf(ForTheWorkers, StringComparison.Ordinal) is >= 0 and var at ? item.Description[..at] : item.Description).Trim();
+    private static string Words(QueueItem item) => AgentNames.ForThePerson(item.Description);
 
     public static bool IsSettled(string status) => status is "Done" or "Dropped";
 

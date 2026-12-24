@@ -33,7 +33,7 @@ public sealed class TranscribeClient
     // The header the gateway sets on every call, over anything the caller sent, to "true" only for a person on its admins list.
     public const string AdminHeader = "Eve-Admin";
 
-    // The name of the worker or manager calling, from the gateway's own list and over anything sent; empty for everybody else.
+    // The name of the developer, tester or manager calling, from the gateway's own list and over anything sent; empty for everybody else.
     public const string AgentHeader = "Eve-Agent";
 
     // One small POST. Long enough for a cold worker, short enough that a wedged send does not outlive

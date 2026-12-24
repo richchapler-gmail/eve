@@ -52,7 +52,7 @@ public static class NameAskingUser
         return scoped;
     }
 
-    // Whose name a saved row carries: the worker or manager asking, else the person, else eve.
+    // Whose name a saved row carries: the developer, tester or manager asking, else the person, else eve.
     public static string SavedBy(JsonObject body)
         => AgentAccess.Asking(body) ?? (body[UserIdField] is JsonValue user && user.TryGetValue(out string? who) && !string.IsNullOrWhiteSpace(who) ? who.Trim() : "eve");
 

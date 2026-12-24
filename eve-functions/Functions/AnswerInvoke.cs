@@ -98,7 +98,7 @@ public static class AnswerInvoke
             : Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(admin.Reason), null));
     }
 
-    // The same, for a call the gateway says is a worker's or a manager's: what it may ask is AgentAccess' to say, whoever else may call the function.
+    // The same, for a call the gateway says is a developer's, a tester's or a manager's: what it may ask is AgentAccess' to say, whoever else may call the function.
     public static async Task<InvokeAnswer> RunAgentAsync(
         string? principalHeader,
         string? requiredRole,
@@ -119,13 +119,13 @@ public static class AnswerInvoke
             refusal = AgentAccess.Refusal(agent, functionName, body);
             if (refusal is not null)
                 return null;
-            body[AgentAccess.AgentField] = agent;
+            body[AgentAccess.AgentField] = maas.Data.AgentNames.Current(agent);
             return await work(body, token).ConfigureAwait(false);
         }, cancellationToken).ConfigureAwait(false);
         return refusal is null ? answer : new InvokeAnswer(403, InvokeEnvelope.Refused(refusal), null);
     }
 
-    public const string NotThroughTheGatewayReason = "Only the gateway says who a worker or a manager is, and it names the account that signed in.";
+    public const string NotThroughTheGatewayReason = "Only the gateway says who a developer, a tester or a manager is, and it names the account that signed in.";
 
     // The same, for an action only a press on eve's web page starts: a chat's call is kept as an ask by ask, or refused where there is none.
     public static Task<InvokeAnswer> RunPageAsync(
@@ -147,9 +147,9 @@ public static class AnswerInvoke
         return RunAdminAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, forwardedAdmin, bodyText, chat && ask is not null ? ask : work, cancellationToken, ownRowsOnly);
     }
 
-    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a worker; what waits is at the top of the page.";
+    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a developer; what waits is at the top of the page.";
 
-    // The same, for a function only a person signed in as themselves may run, about themselves alone: every chat and worker comes through the
+    // The same, for a function only a person signed in as themselves may run, about themselves alone: every chat and developer comes through the
     // gateway, whose identity names nobody here. The id is the token's, and one written in the body is taken away.
     public static async Task<InvokeAnswer> RunPersonAsync(
         string? principalHeader,
@@ -179,7 +179,7 @@ public static class AnswerInvoke
         }
     }
 
-    public const string NotAPersonReason = "Only a person signed in as themselves may call this; a chat or a worker comes through the gateway.";
+    public const string NotAPersonReason = "Only a person signed in as themselves may call this; a chat or a developer comes through the gateway.";
 
     // A knock sends {} and a fingerprint check may send nothing; both mean no parameters.
     public static JsonObject ReadBody(string? bodyText)

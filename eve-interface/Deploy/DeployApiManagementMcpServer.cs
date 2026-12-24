@@ -338,7 +338,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         => policyBody is not null && policyBody.Contains(maas.Providers.TranscribeClient.AdminHeader, StringComparison.Ordinal)
             && policyBody.Contains(EveOAuth.AdminsName(context), StringComparison.Ordinal);
 
-    // The REST API's policy must say which of eve's own is calling, or a worker's account is treated as a person's.
+    // The REST API's policy must say which of eve's own is calling, or a developer's account is treated as a person's.
     public static bool PolicyNamesAgents(string? policyBody, DeployContext context)
         => policyBody is not null && policyBody.Contains(maas.Providers.TranscribeClient.AgentHeader, StringComparison.Ordinal)
             && policyBody.Contains(EveOAuth.AgentsName(context), StringComparison.Ordinal);
@@ -451,7 +451,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             if (!PolicyNamesAdmins(policy.Body, context))
                 return DeployStepPresence.Differs($"{RestApiName(context)} does not say who is an admin, so the lexicon tools would refuse everyone through the gateway").Showing([.. evidence]);
             if (!PolicyNamesAgents(policy.Body, context))
-                return DeployStepPresence.Differs($"{RestApiName(context)} does not say which worker or manager is calling, so one signed in as itself would be taken for a person").Showing([.. evidence]);
+                return DeployStepPresence.Differs($"{RestApiName(context)} does not say which developer, tester or manager is calling, so one signed in as itself would be taken for a person").Showing([.. evidence]);
             if (!PolicyNamesWhereSignedIn(policy.Body))
                 return DeployStepPresence.Differs($"{RestApiName(context)} does not say where a call was signed in, so no press on the web page would start anything").Showing([.. evidence]);
             if (!PolicyShowsPlainOutput(policy.Body))
