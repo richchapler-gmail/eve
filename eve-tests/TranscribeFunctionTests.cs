@@ -278,6 +278,7 @@ public sealed class TranscribeFunctionTests
     [Theory]
     [InlineData("Asked: dogs. Answered: three.", "Asked: dogs. Answered: three.", "a clean restatement")]
     [InlineData("Wait, no name was given. Asked: dogs. Answered: three.", "Asked: dogs. Answered: three.", "thinking written before it")]
+    [InlineData("Asked: cats. Answered: NONE. Hmm, the format requires a single line. Asked: dogs. Answered: three.", "Asked: dogs. Answered: three.", "taken back and written again")]
     [InlineData("NONE", "", "nothing worth keeping")]
     public void A_restatement_keeps_only_what_starts_at_asked(string reply, string expected, string equivalenceClass)
         => Assert.True(maas.Data.TurnSummary.Restatement(reply) == expected, equivalenceClass);

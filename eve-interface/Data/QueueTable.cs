@@ -108,9 +108,9 @@ public static class QueueTable
     public static string PersonQuery { get; } =
         $"{EveTables.QueueItems} | where Owner matches regex '^[0-9a-f]{{8}}-[0-9a-f]{{4}}-' | summarize Rows = count() by Owner | top 1 by Rows desc | project Owner";
 
-    // One of eve's own, by name until each signs in as itself: Developer 1, or a manager such as Cost Manager. Kusto and the page read the same pattern,
-    // so it holds only what all three read alike. decision-everyone-has-a-queue-and-eves-holds-her-workers-and-managers
-    public const string AgentPattern = $"^({AgentNames.NumberedPattern}|([A-Z][A-Za-z]* )+Manager)$";
+    // One of eve's own, by name until each signs in as itself: Developer 1, or a manager such as Cost Manager or Devil's Advocate. Kusto and the page read
+    // the same pattern, so it holds only what all three read alike. decision-everyone-has-a-queue-and-eves-holds-her-workers-and-managers
+    public const string AgentPattern = $"^({AgentNames.NumberedPattern}|{AgentNames.ManagerPattern})$";
 
     // Eve's work, whether still hers or handed to a developer, a tester or a manager, so a name on an item never hides it from what she builds next.
     public static bool IsEves(string owner) => owner == Eve || System.Text.RegularExpressions.Regex.IsMatch(owner, AgentPattern);

@@ -113,12 +113,24 @@ failed_checks() {
   } | sort -u | paste -sd, - | sed 's/,/, /g'
 }
 
-# Whether a branch's own newest commit has a try waiting its turn or deploying, as one leveled here or started by hand has.
+# Whether a branch's own newest commit has a try waiting its turn or deploying, as one leveled here or started by hand has; a third argument is a run
+# not to count.
 try_is_going() {
   local going
   going=$(gh api "repos/$repository/actions/workflows/deploy-eve.yml/runs?branch=$1&per_page=10" \
     --jq ".workflow_runs[] | select(.head_sha == \"$2\" and .status != \"completed\") | .id") || return 0
+  [ -n "${3:-}" ] && going=$(grep -vxF "$3" <<< "$going" || true)
   [ -n "$going" ]
+}
+
+# Starts a commit's try again when its last one shared the test copy with another branch, which its mark says: neither passed nor failed. The run that
+# wrote the mark is not counted as going, since it is the one waking this and has not ended yet.
+try_again_if_shared() {
+  local shared
+  shared=$(gh api "repos/$repository/commits/$2/status" --jq '.statuses[] | select(.context == "tried-on-test" and .state == "pending") | .target_url // "unread"') || return 0
+  if [ -z "$shared" ] || try_is_going "$1" "$2" "$(basename "$shared")"; then return 0; fi
+  gh api -X POST "repos/$repository/actions/workflows/deploy-eve.yml/dispatches" -f ref="$1"
+  echo "$1: its try shared the test copy with another branch, so it is tried again"
 }
 
 # Starts a branch's build and its try, in that order, since the try waits on the build and finds it by its commit.
@@ -199,7 +211,7 @@ move_up() {
     [ "$outcome" = leveled ] && return
     if [ "$outcome" = level ]; then
       age=$(( $(date +%s) - $(git log -1 --format=%ct "origin/$branch") ))
-      if [ "$age" -lt "$on_its_way_seconds" ]; then echo "#$number $branch: on its way, so the rest wait"; return; fi
+      if [ "$age" -lt "$on_its_way_seconds" ]; then echo "#$number $branch: on its way, so the rest wait"; try_again_if_shared "$branch" "$(git rev-parse "origin/$branch")"; return; fi
       echo "::warning::#$number $branch: passed over, not merged after $((age / 60)) minutes"
     fi
   done 3<<< "$pulls"
@@ -253,7 +265,7 @@ main() {
     see_main_through "$joined_commit"
     return
   fi
-  if [ "$joined_state" = going ]; then return; fi
+  if [ "$joined_state" = going ]; then try_again_if_shared "$joined_branch" "$joined_commit"; return; fi
 
   move_up
 }

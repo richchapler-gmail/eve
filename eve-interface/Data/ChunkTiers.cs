@@ -19,7 +19,7 @@ public static class ChunkTiers
     public static readonly IReadOnlyList<string> Choices = [Everyone, Bronze, Silver, Gold];
 
     // A Silver row's Kind when Re-Chunk kept the fact out, shown in the Silver tier with its Reason but never counted as Silver.
-    public const string Quarantined = "Quarantined";
+    public const string Quarantined = "quarantined";
 
     // Each subject's facts its latest Re-Chunk kept out, so a gate that fails is seen as it lands and an older run's reasons do not pile up; one put
     // back in Silver since is refused no longer. A misread chunk goes by its own newest reading, since the row that bears it out names no subject.
@@ -37,7 +37,7 @@ public static class ChunkTiers
         "  | summarize arg_max(Written, Chunk, Kind, Created, UserId) by TranscriptId, Author, Position",
         $"  | extend Who = {BronzeWho}",
         $"  | project Tier = '{Bronze}', Who, Kind, Chunk, SourceBronze = tolong(0), SourceTurns = tolong(1), FirstTurn = Created, LastTurn = Created, SourceKeys = dynamic([]), SourceTurnIds = pack_array(TranscriptId), Reason = ''),",
-        $"({ChunkRechunking.CurrentRows} | project Tier = '{Silver}', Who = UserId, Kind, Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = ValidFrom, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason = ''),",
+        $"({ChunkRechunking.CurrentRows} | project Tier = '{Silver}', Who = UserId, Kind, Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = ValidFrom, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason = '', Lasting = iff(Lasting, 'yes', 'no')),",
         $"({CurrentQuarantine} | project Tier = '{Silver}', Who = UserId, Kind = '{Quarantined}', Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = Rechunked, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason),",
         $"({ChunkDistilling.CurrentQuery} | mv-apply ChunkKey = ChunkKeys to typeof(string) on (summarize Authors = make_set(tostring(split(ChunkKey, '|')[1])))",
         $"  | extend Who = case(array_length(Authors) == 1 and tostring(Authors[0]) == '{TranscriptLanes.EveSummaryAuthor}', 'eve', set_has_element(Authors, '{TranscriptLanes.TurnSummaryAuthor}') or set_has_element(Authors, '{TranscriptLanes.EveSummaryAuthor}'), 'both', UserId)",
@@ -90,12 +90,15 @@ public static class ChunkTiers
             "| order by Timestamp desc");
     }
 
-    public static string PageQuery(int skip, int take, string search, string tier = Everyone)
+    // What was said in most turns first, over the whole tier and not the page alone.
+    public const string MostSaid = "Most Said";
+
+    public static string PageQuery(int skip, int take, string search, string tier = Everyone, string sort = "")
     {
         string filter = search.Trim().Length == 0 ? string.Empty : $"\n| where Chunk contains {KustoText.Quote(search.Trim())}";
         if (tier is Bronze or Silver or Gold)
             filter += $"\n| where Tier == '{tier}'";
-        return $"{Union}{filter}\n| order by LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
+        return $"{Union}{filter}\n| order by {(sort == MostSaid ? "SourceTurns desc, " : string.Empty)}LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
     // Every tier's count, quarantined facts left out, and, as the funnel's first stage, every turn's, counted as TranscriptPageQuery groups a turn, by ExchangeId.
