@@ -2091,6 +2091,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(StorageLayout.Rules, rule => Assert.False(string.IsNullOrWhiteSpace(rule.AppliesTo)));
     }
 
+    // The examples are what a person copies, so each follows the rule beside it: a date is last or not there, and never first.
+    // decision-a-file-name-starts-with-the-word-a-person-would-look-for-and-ends-with-its-date
+    [Fact]
+    public void EveryExampleNameStartsWithAWordAndEndsWithItsDate()
+    {
+        var names = StorageLayout.Rules.Select(rule => rule.Example).Where(example => example.Contains('.', StringComparison.Ordinal))
+            .Select(example => Path.GetFileNameWithoutExtension(example).Split(' ')).ToList();
+
+        Assert.All(names, words => Assert.True(char.IsLetter(words[0][0])));
+        Assert.All(names, words => Assert.DoesNotContain(words[..^1], word => word.Length >= 4 && word.All(char.IsDigit)));
+        Assert.Contains(names, words => words[^1].All(char.IsDigit));
+    }
+
     // Activity sits under Manage and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
@@ -2100,6 +2113,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Manage\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
+    }
+
+    // Managers sits under Manage and reads its managers, their reports and the daily scrum from the queue through get_queue_items alone, so what the
+    // page shows is what each manager wrote and a chat reads the same.
+    [Fact]
+    public void TheManagersPageIsUnderManageAndReadsTheQueueAlone()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("<section id=\"page-managers\"", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Manage\", name: \"Managers\", id: \"managers\", load: loadManagers }", page, StringComparison.Ordinal);
+        Assert.Contains("[\"Open\", \"Waiting\"].map(status => callTool(\"get_queue_items\", { owner: \"Eve\", status: status }))", page, StringComparison.Ordinal);
     }
 
     // Transcripts is one page for every tier: a row of extra-large pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
