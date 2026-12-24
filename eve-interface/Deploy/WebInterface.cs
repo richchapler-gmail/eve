@@ -1551,16 +1551,19 @@ function activityHours(runs, now) {
   return { labels: hours.map(formatHour), series: tasks.map(task => ({ name: task, values: hours.map(hour => count(task, hour)) })) };
 }
 
-// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15" or "daily at 2:13 AM".
+// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15", "every 4 hours at 3:30 AM" or "daily at 2:30 AM".
 const CENTRAL = "America/Chicago";
 function nextRun(recurrence, now) {
   now = now || new Date();
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: CENTRAL, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
   const minuteNow = Number(parts.hour) * 60 + Number(parts.minute);
-  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), daily = /daily at (\d{1,2}):(\d\d) ?(AM|PM)/i.exec(recurrence || "");
+  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), timed = /(?:daily|every (\d{1,2}) hours) at (\d{1,2}):(\d\d) ?(AM|PM)/i.exec(recurrence || "");
   let wait;
   if (hourly) wait = (Number(hourly[1]) - Number(parts.minute) + 60) % 60 || 60;
-  else if (daily) { const at = (Number(daily[1]) % 12 + (daily[3].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(daily[2]); wait = (at - minuteNow + 1440) % 1440 || 1440; }
+  else if (timed) {
+    const at = (Number(timed[2]) % 12 + (timed[4].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(timed[3]), every = Number(timed[1] || 24) * 60;
+    wait = (at - minuteNow + 1440) % every || every;
+  }
   else return null;
   return new Date(Math.floor(now.getTime() / 60000) * 60000 + wait * 60000);
 }

@@ -11,6 +11,28 @@ internal sealed class ScriptedHandler(Func<HttpRequestMessage, Task<HttpResponse
         => respond(request);
 }
 
+// A clock whose every delay ends at once and moves the time on by its length, so a wait of minutes is tested in none.
+internal sealed class SkippingClock : TimeProvider
+{
+    private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    public override DateTimeOffset GetUtcNow() => _now;
+
+    public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+    {
+        _now += dueTime;
+        callback(state);
+        return new EndedTimer();
+    }
+
+    private sealed class EndedTimer : ITimer
+    {
+        public bool Change(TimeSpan dueTime, TimeSpan period) => false;
+        public void Dispose() { }
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
+
 // Shared plumbing for the deploy guards that assert on the wire.
 // The deploy engine's HTTP paths are linked in, so the tests drive the real code and record what it sent.
 internal sealed class RecordingHandler : HttpMessageHandler

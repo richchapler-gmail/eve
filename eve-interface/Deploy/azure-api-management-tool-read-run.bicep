@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${readRunName}'
   properties: {
     displayName: 'read_run'
-    description: 'How a run stands: each trial\'s status, memory, model and how it ended, and how many have ended, then each memory\'s Benchmark Score and every question with what was expected and each answer\'s verdict and the judges\' lines; with no run named, the newest runs of every evaluation. Call it to watch a run run_evaluation started and to read its result.'
+    description: 'How a run stands: each trial\'s status, memory, model and how it ended, and how many have ended, then each memory\'s Benchmark Score and every question with what was expected and each answer\'s verdict and the judges\' lines; with no run named, the newest runs of every evaluation. Only an admin may call it. Call it to watch a run run_evaluation started and to read its result.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, readRunName)
   }
   dependsOn: [
