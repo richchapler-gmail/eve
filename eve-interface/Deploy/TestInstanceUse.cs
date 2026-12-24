@@ -18,32 +18,48 @@ public static class TestInstanceUse
     // One plain fact said on every deploy, so refine_chunks has Bronze to rechunk and, said twice, a subject to distill.
     public const string Response = "The harbor lamp is green.";
 
+    // A second fact no earlier try has said, a ship named by the minute from three lists, so only today's memory can answer for it; named alike, an
+    // older try's Silver answered with recall broken. decision-a-try-asks-for-the-fact-it-told
+    public static string Ship(DateTimeOffset said)
+    {
+        // Stepped by a prime, so two tries near in time share no word.
+        long at = said.ToUnixTimeSeconds() / 60 * 7919 % (Manners.Length * Animals.Length * Ports.Length);
+        return $"{Manners[at / (Animals.Length * Ports.Length)]} {Animals[at / Ports.Length % Animals.Length]} of {Ports[at % Ports.Length]}";
+    }
+
+    private static readonly string[] Manners = ["Brave", "Gentle", "Patient", "Merry", "Quiet", "Proud", "Humble", "Clever", "Loyal", "Sleepy", "Curious", "Stubborn", "Cheerful", "Restless", "Graceful", "Honest", "Lucky", "Wandering", "Faithful", "Bashful"];
+    private static readonly string[] Animals = ["Otter", "Heron", "Badger", "Falcon", "Tortoise", "Dolphin", "Raven", "Walrus", "Lynx", "Pelican", "Hedgehog", "Salmon", "Beaver", "Sparrow", "Moose", "Lobster", "Camel", "Gazelle", "Panther", "Octopus"];
+    private static readonly string[] Ports = ["Lisbon", "Dover", "Bergen", "Naples", "Halifax", "Osaka", "Cardiff", "Marseille", "Tangier", "Riga", "Valencia", "Galway", "Athens", "Hobart", "Savannah", "Mumbai", "Antwerp", "Seattle", "Odessa", "Durban"];
+
+    public const string ShipLamp = "amber";
+
     public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
 
-    // Asked once the copy has learned, so a change that forgets fails here and not in front of the owner. decision-a-try-asks-for-the-fact-it-told
-    public const string Question = "What colour is the harbor lamp?";
-
-    public const string Remembered = "green";
-
     // send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
-    public static Call Say() => new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 });
+    public static Call Say(string ship) => new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = $"{Response} The lamp aboard the ship {ship} is {ShipLamp}.", ["confidence"] = 100 });
 
-    public static Call Remember() => new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Question });
+    public static string Question(string ship) => $"What colour is the lamp aboard the ship {ship}?";
+
+    public static Call Remember(string ship) => new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Question(ship) });
+
+    // Counts the chunks that hold the fact, which stands in Bronze alone until the learning run reads it.
+    public static string LandedQuery(string ship)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Chunk contains {KustoText.Quote(ship)} | count";
 
     // Searched for by its own words, since the spoken call's turns stand beside it.
     public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });
 
     // Read in the memories alone, since an instruction may name a colour too.
-    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body)
+    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship)
     {
         var verdict = Judge(status, body);
         if (verdict.Outcome != Outcome.Answered)
             return verdict;
 
         var memories = PackedMemories.Read(OutputOf(body)?.ToString());
-        return memories.Any(memory => memory.Lines.Any(line => line.Contains(Remembered, StringComparison.OrdinalIgnoreCase)))
-            ? (Outcome.Answered, $"remembered the lamp is {Remembered}, {memories.Count} memories")
-            : (Outcome.Failed, $"200, without remembering what it was told: \"{Response}\" is in none of the {memories.Count} memories brought back for \"{Question}\"");
+        return memories.Any(memory => memory.Lines.Any(line => line.Contains(ship, StringComparison.OrdinalIgnoreCase) && line.Contains(ShipLamp, StringComparison.OrdinalIgnoreCase)))
+            ? (Outcome.Answered, $"remembered that the lamp of the {ship} is {ShipLamp}, {memories.Count} memories")
+            : (Outcome.Failed, $"200, without remembering what it was told: the {ship}'s {ShipLamp} lamp is in none of the {memories.Count} memories brought back");
     }
 
     // A turn of an earlier try says the same words, so it is told apart by its time, two minutes allowed for clocks that differ.
