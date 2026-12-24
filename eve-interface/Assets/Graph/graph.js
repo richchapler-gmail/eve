@@ -688,6 +688,7 @@
         while (hoverCard.firstChild) hoverCard.removeChild(hoverCard.firstChild);
 
         hoverCard.appendChild(line("name", node.label || node.id));
+        if ((node.saidAs || []).length) hoverCard.appendChild(line("meta", "said as " + node.saidAs.join(", ")));
 
         var occurrences = typeof node.occurrenceCount === "number" ? node.occurrenceCount : 0;
         var kind = kinds[node.kind];

@@ -2343,6 +2343,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
         => Assert.Equal(string.Empty, await RunWebInterfaceAsync(string.Empty));
 
+    // Delete on the graph takes out every word its node was said by, since the plural alone would come back as a node of its own.
+    [Theory]
+    [InlineData("button", "[\"button\",\"buttons\"]")]  // a word drawn with its plural
+    [InlineData("dog", "[\"dog\"]")]                      // a word said one way
+    public async Task DeletingANodeTakesEveryWordItWasSaidBy(string node, string words)
+        => Assert.Equal(words, await RunWebInterfaceAsync($"wordsOf([{{ id: \"button\", saidAs: [\"button\", \"buttons\"] }}, {{ id: \"dog\", saidAs: [] }}], \"{node}\")"));
+
     // The titles are the queue's own: a manager's name opens every ordinary item it made, so reading that as a manager drew a card for each, and a
     // standing item reworded lost its card.
     [Fact]

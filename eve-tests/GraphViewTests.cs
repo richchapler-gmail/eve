@@ -184,7 +184,7 @@ public sealed class GraphViewTests
         Assert.Equal("turn-1", Assert.Single(turns).TurnId);
         Assert.Equal("dog runs", turns[0].Prompt);
         Assert.Contains("let turnIds = Nodes", queries[0], StringComparison.Ordinal);
-        Assert.Contains("where NodeId ==", queries[0], StringComparison.Ordinal);
+        Assert.Contains("where NodeId in (\"dog\")", queries[0], StringComparison.Ordinal);
         Assert.Contains("where Role == \"Exchange\"", queries[0], StringComparison.Ordinal);
     }
 
@@ -550,6 +550,56 @@ public sealed class GraphViewTests
         Assert.Empty(unread.RootElement.GetProperty("kinds").EnumerateArray());
     }
 
+    // Button 14 and buttons 5 stood apart on the graph: a plural goes under its singular where both were said, and only as a word, never a name.
+    [Theory]
+    [InlineData("button", "buttons", true)]
+    [InlineData("city", "cities", true)]        // the y changes
+    [InlineData("box", "boxes", true)]          // the plural adds es
+    [InlineData("shoe", "shoes", true)]         // ends as an es plural does, and is not one
+    [InlineData("knife", "knives", true)]       // the f changes
+    [InlineData("child", "children", true)]     // no rule makes it
+    [InlineData("glass", "glasses", false)]     // a plural that is a thing of its own
+    [InlineData("princes", "princess", false)]  // a double s is no plural
+    [InlineData("rex", "rexs", false)]          // a name is never cut
+    [InlineData("texa", "texas", false)]        // nor a place
+    [InlineData("user", "users", false)]        // the person's own node is not a word for users
+    public void AWordAndItsPluralAreOneNode(string singular, string plural, bool joined)
+    {
+        var kinds = new Dictionary<string, string> { [singular] = GraphKinds.Conversation, [plural] = plural switch { "rexs" => GraphKinds.Name, "texas" => GraphKinds.Place, _ => GraphKinds.Conversation } };
+
+        Assert.Equal(joined ? new Dictionary<string, string> { [plural] = singular } : [], PluralForms.Joined(kinds));
+    }
+
+    // The drawing counts both words in Data Explorer, so a turn that said both counts once; a search for either finds the node, a picture chosen for
+    // the plural stays on it, and pressed it says both words and reads the turns of both.
+    [Fact]
+    public async Task APluralIsCountedFoundAndPressedUnderItsSingular()
+    {
+        var asked = new List<string>();
+        Task<string> Text(string query, CancellationToken _)
+        {
+            asked.Add(query);
+            return Task.FromResult(query.Contains("summarize Turns", StringComparison.Ordinal)
+                ? KustoResponse(["name", "Turns", "Occurrences", "First", "Last", "Author"], ["button", 3, 4, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z", "User"])
+                : query.Contains("RelationshipCount", StringComparison.Ordinal) ? EdgeAggregateResponse()
+                : KustoResponse(["TurnId", "Prompt"], ["turn-1", "two buttons"]));
+        }
+        var tools = new maas.Functions.OperationalTools(
+            (query, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(query.Contains("Places", StringComparison.Ordinal)
+                ? KustoResponse(["Id", "Kind"], ["button", GraphKinds.Conversation], ["buttons", GraphKinds.Conversation]) : KustoResponse([], []))),
+            Text, readPortraits: (_, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string> { ["buttons"] = "picture" }));
+
+        var drawing = await tools.GetGraphDrawingAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "u1", ["search"] = "buttons" }, default);
+        var pressed = await tools.GetGraphSelectionAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "u1", ["node"] = "button" }, default);
+
+        Assert.Equal("""["button","buttons"]""", drawing!["snapshot"]!["nodes"]![0]!["saidAs"]!.ToJsonString());
+        Assert.Equal("""["button"]""", drawing["filter"]!["matchedIds"]!.ToJsonString());
+        Assert.Equal("""{"button":"picture"}""", drawing["snapshot"]!["portraits"]!.ToJsonString());
+        Assert.Contains(asked, query => query.Contains("| extend NodeId = coalesce(tostring(dynamic({\"buttons\":\"button\"})[NodeId]), NodeId)\n| summarize Turns", StringComparison.Ordinal));
+        Assert.Equal("""{"label":"Said As","text":"button, buttons"}""", pressed!["rows"]![0]!.ToJsonString());
+        Assert.Contains(asked, query => query.Contains("| where NodeId in (\"button\", \"buttons\")", StringComparison.Ordinal));
+    }
+
     private enum BrowserRender { MissingEndpoint, HideEve, Error }
 
     // One headless browser renders all three, because starting it is most of each render's time; the first test to ask starts it.
@@ -632,8 +682,8 @@ public sealed class MemoryOriginTests
 
     // A node's origin joins the turns that put it in Nodes to their Transcripts rows and reads the Payload's channel, speaker and test.
     [Theory]
-    [InlineData("node", "| where NodeId == \"moose\"")] // a node is found by its id
-    [InlineData("edge", "| where SourceId == \"dog\" and TargetId == \"moose\"")] // an edge by its two ends
+    [InlineData("node", "| where NodeId in (\"moose\")")] // a node is found by its id
+    [InlineData("edge", "| where SourceId in (\"dog\") and TargetId in (\"moose\")")] // an edge by its two ends
     public void TheOriginReaderJoinsTheTurnsThatPlantedIt(string kind, string predicate)
     {
         string query = kind == "node" ? MemoryOriginReader.ForNodeQuery("moose") : MemoryOriginReader.ForEdgeQuery("dog", "moose");

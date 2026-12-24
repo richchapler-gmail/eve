@@ -365,7 +365,7 @@ public static class ChunkRechunking
                 : behind.Count == 0 ? NoBronze
                 : behind.Select(chunk => ChunkDistilling.Speaker(chunk.Author)).Distinct().Count() > 1 ? MixedSpeakers
                 : !NamesSubject(fact, subject) ? SubjectUnnamed
-                : Stems(fact).All(Stems(subject).Contains) ? NothingSaid
+                : Stems(fact).All(word => Stems(subject).Any(named => PluralForms.Same(word, named))) ? NothingSaid
                 : Sentences(fact) > 1 ? MoreThanOneFact
                 : PlaceholderIn(fact).Length > 0 ? Placeholder
                 : BuildTermIn(fact, subject).Length > 0 ? AboutEve
@@ -412,22 +412,20 @@ public static class ChunkRechunking
     // a name" names lexicon tools; a pronoun, or a subject only the reply knew, still fails.
     public static bool NamesSubject(string fact, string subject)
     {
-        var said = Stems(fact).ToHashSet(StringComparer.Ordinal);
+        var said = Stems(fact).ToList();
         var named = Stems(subject).ToList();
-        return Words(fact).Contains(Subject(subject), StringComparison.Ordinal) || (named.Count > 0 && named.All(said.Contains));
+        return Words(fact).Contains(Subject(subject), StringComparison.Ordinal) || (named.Count > 0 && named.All(word => said.Any(other => PluralForms.Same(word, other))));
     }
 
     // Words that join a name's parts and so may differ between the subject and its fact.
     private static readonly HashSet<string> JoiningWords = new(StringComparer.Ordinal) { "the", "a", "an", "of", "for", "in", "on", "and", "to" };
 
-    // Each word in lower case without its punctuation, possessive or plural ending, the joining words left out.
+    // Each word in lower case without its punctuation, possessive, the joining words left out.
     private static IEnumerable<string> Stems(string text)
         => new string(text.ToLowerInvariant().Replace("\u2019s", string.Empty, StringComparison.Ordinal).Replace("'s", string.Empty, StringComparison.Ordinal)
                 .Select(letter => char.IsLetterOrDigit(letter) || letter == '_' ? letter : ' ').ToArray())
             .Split(' ', StringSplitOptions.RemoveEmptyEntries)
-            .Where(word => !JoiningWords.Contains(word))
-            .Select(word => word.Length > 4 && word.EndsWith("ies", StringComparison.Ordinal) ? word[..^3] + "y"
-                : word.Length > 3 && word.EndsWith('s') && !word.EndsWith("ss", StringComparison.Ordinal) ? word[..^1] : word);
+            .Where(word => !JoiningWords.Contains(word));
 
     // One subject for one thing however it was said: lower case, single spaces, no leading article or trailing stop, so "The Snow." is snow.
     public static string Subject(string said)
