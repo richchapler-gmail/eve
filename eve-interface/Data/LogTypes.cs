@@ -74,7 +74,7 @@ public static class LogTypes
     // so a run that fails can be read in Logs.
     public const string Trial = "trial";
 
-    // ONE LINE PER SCHEDULED RUN: the job that ran and its report, which send_event logs in place of a transcript, since workers write no memory.
+    // ONE LINE PER SCHEDULED RUN: the job that ran and its report, which send_event logs in place of a transcript, since developers write no memory.
     public const string Scheduled = "scheduled";
 
     // Any function in evefunc that failed or refused its caller, written at the HTTP edge every invoke passes through.

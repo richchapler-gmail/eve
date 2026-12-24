@@ -17,26 +17,26 @@ public static class InstructionTable
     // decision-an-instruction-is-for-everyone-or-one-person
     public const string Everyone = "all";
 
-    // Eve's own by role: her workers share one set, and each worker and manager may have some of its own, by the name its queue items carry.
+    // Eve's own by role: her developers share one set and her testers another, and each of them and each manager may have some of its own, by the name its queue items carry.
     // decision-an-instruction-may-be-for-one-of-eves-own
-    public const string Workers = "Workers";
+    public static IReadOnlyList<string> Groups { get; } = [AgentNames.Developers, AgentNames.Testers];
 
-    // Whom a name given stands for, as it is stored: Workers, one of eve's own or a person's sign-in id; null when it is none of them.
+    // Whom a name given stands for, as it is stored: Developers, Testers, one of eve's own or a person's sign-in id; null when it is none of them.
     public static string? Named(string given)
     {
         string said = string.Join(' ', given.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         // As it was written first, since DevOps Manager is spelled its own way.
         foreach (string name in new[] { said, CultureInfo.InvariantCulture.TextInfo.ToTitleCase(said.ToLowerInvariant()) })
-            if (name == Workers || name != QueueTable.Eve && QueueTable.IsEves(name)) return name;
+            if (AgentNames.Current(name) is var now && (Groups.Contains(now) || now != QueueTable.Eve && QueueTable.IsEves(now))) return now;
         return Guid.TryParseExact(given.Trim(), "D", out var person) ? person.ToString("D") : null;
     }
 
-    // What one of eve's own reads when it wakes: its own instructions, and a worker's the workers' too. Everyone's are left out, since they say how
+    // What one of eve's own reads when it wakes: its own instructions, and those its kind shares. Everyone's are left out, since they say how
     // an answer to a person reads.
     public static IReadOnlyList<Instruction> For(IReadOnlyList<Instruction> instructions, string name)
-        => instructions.Where(instruction => string.Equals(instruction.For, name, StringComparison.OrdinalIgnoreCase) || instruction.For == Workers && QueueTable.IsWorker(name)).ToArray();
+        => instructions.Where(instruction => string.Equals(instruction.For, name, StringComparison.OrdinalIgnoreCase) || instruction.For == AgentNames.GroupOf(name)).ToArray();
 
-    // Every name an instruction may be for: the workers together, then each of eve's own that has had a queue item in its name.
+    // Every name an instruction may be for: the developers together, the testers together, then each of eve's own that has had a queue item in its name.
     public static string AgentsQuery { get; } =
         $"{EveTables.QueueItems} | where Owner matches regex {KustoText.Quote(QueueTable.AgentPattern)} | distinct Owner | order by Owner asc";
 
@@ -91,7 +91,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
                 row.Text("SavedBy") ?? string.Empty,
                 row.Text("Text") ?? string.Empty,
                 string.Equals(row.Text("Retired"), "true", StringComparison.OrdinalIgnoreCase),
-                row.Text("For") is { Length: > 0 } scope ? scope : Everyone))
+                row.Text("For") is { Length: > 0 } scope ? AgentNames.Current(scope) : Everyone))
             .Where(instruction => instruction.Id.Length > 0 && !instruction.Retired && instruction.Text.Trim().Length > 0)
             .ToArray();
 
