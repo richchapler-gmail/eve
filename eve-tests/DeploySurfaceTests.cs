@@ -388,6 +388,51 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRun("Succeeded", string.Empty, activities).Outcome);
     }
 
+    // Asked for the one fact it was told, the copy must bring it back: every other check passed with recall broken.
+    [Theory]
+    [InlineData("The lamp aboard the ship Brave Otter of Lisbon is amber.", TestInstanceUse.Outcome.Answered)] // remembered
+    [InlineData("", TestInstanceUse.Outcome.Failed)]                                                           // nothing remembered, though the question and an instruction hold the words
+    [InlineData("The lamp aboard the ship Merry Lynx of Dover is amber.", TestInstanceUse.Outcome.Failed)]     // an earlier try's memory only
+    public void ATryFailsWhenTheFactItToldIsNotRemembered(string remembered, TestInstanceUse.Outcome expected)
+    {
+        string memory = remembered.Length == 0 ? string.Empty
+            : $"\n\n{maas.Data.PackedMemories.Header}\n{maas.Data.PackedMemories.HeadingOf(1, maas.Data.ChunkKinds.Fact)} {maas.Data.PackedMemories.Chunk("2026-12-24 18:24", remembered)}";
+        var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = $"Write links in amber.{memory}\n\n{TestInstanceUse.Question("Brave Otter of Lisbon")}" };
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(maas.Functions.EnrichEntryPoints.ChatText(shown)).ToJsonString();
+
+        Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
+    }
+
+    // Two tries that named one ship could answer for each other, which is how the harbor lamp passed with recall broken.
+    [Fact]
+    public void TriesOfFiveDaysNeverNameOneShip()
+    {
+        var first = new DateTimeOffset(2026, 12, 24, 20, 0, 0, TimeSpan.Zero);
+        const int minutes = 5 * 24 * 60;
+
+        Assert.Equal(minutes, Enumerable.Range(0, minutes).Select(minute => TestInstanceUse.Ship(first.AddMinutes(minute))).Distinct().Count());
+    }
+
+    // An answer that said Succeeded and held no turn, or an earlier try's, passed as a turn read back.
+    [Theory]
+    [InlineData(0, TestInstanceUse.Outcome.Answered)]   // the turn just sent
+    [InlineData(-10, TestInstanceUse.Outcome.Failed)]   // an earlier try's, the same words
+    [InlineData(null, TestInstanceUse.Outcome.Failed)]  // no turn at all
+    public void ATryFailsWhenTheTurnItSentDoesNotReadBack(int? minutes, TestInstanceUse.Outcome expected)
+    {
+        var said = new DateTimeOffset(2026, 12, 24, 20, 0, 0, TimeSpan.Zero);
+        var turn = minutes is { } after
+            ? new System.Text.Json.Nodes.JsonObject
+            {
+                ["timestamp"] = said.AddMinutes(after).UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                ["prompt"] = new System.Text.Json.Nodes.JsonObject { ["text"] = TestInstanceUse.Prompt },
+            }
+            : null;
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["turn"] = turn }).ToJsonString();
+
+        Assert.Equal(expected, TestInstanceUse.JudgeReadBack(200, envelope, said).Outcome);
+    }
+
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
     [Theory]
     [InlineData("success", true, 0, "#684 My web page | five boxes", "Try of evetest: up, passed, #684 My web page | five boxes")] // every row and every question
@@ -465,9 +510,10 @@ public class DeploySurfaceTests
     [Fact]
     public void WhatATrySaysIsTheMadeUpPersons()
     {
-        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Calls()[0].Body, null, null, DateTimeOffset.UnixEpoch);
+        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say("Brave Otter of Lisbon").Body, null, null, DateTimeOffset.UnixEpoch);
 
-        Assert.Equal((TestInstanceUse.UserId, TestInstanceUse.Response), (turn["UserId"]!.GetValue<string>(), turn["Response"]!.GetValue<string>()));
+        Assert.Equal(TestInstanceUse.UserId, turn["UserId"]!.GetValue<string>());
+        Assert.Equal("The harbor lamp is green. The lamp aboard the ship Brave Otter of Lisbon is amber.", turn["Response"]!.GetValue<string>());
     }
 
     // The call a try sends is one send_event reads, and only every saying once, in order, with its answer and time passes it.
