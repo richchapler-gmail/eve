@@ -171,6 +171,13 @@ public static class ErrorTriage
         => CauseLine.Match(item.Description) is { Success: true } found ? found.Groups["cause"].Value.Trim()
             : item.Title.StartsWith(TitlePrefix, StringComparison.Ordinal) ? item.Title : null;
 
+    private static readonly Regex ItemId = new(@"\bq-[0-9a-f]{10}\b", RegexOptions.Compiled);
+
+    // Settled, or Waiting only for proof. One Waiting on an item still open stays, or one cause is handed to two developers; Blocked is the owner's to end.
+    private static bool ThoughtMended(QueueItem item, IReadOnlySet<string> open)
+        => QueueTable.IsSettled(item.Status)
+           || (item.Status == "Waiting" && !item.WaitsOnIds.Concat(ItemId.Matches(item.WaitingOn).Select(named => named.Value)).Any(open.Contains));
+
     private static string CountedIn(QueueItem item)
         => CountLine.Match(item.Description) is { Success: true } found ? found.Value : item.Description;
 
@@ -182,7 +189,7 @@ public static class ErrorTriage
             : item.SavedAt;
 
     // Each cause with rows its item has not counted yet becomes one change: a new item at the top of Priority, an open one counted again,
-    // or a done one reopened at the top, since the error came back.
+    // or a mended one reopened at the top, since the error came back.
     public static IReadOnlyList<JsonObject> Changes(IReadOnlyList<ErrorRow> rows, IReadOnlyList<QueueItem> latest, DateTimeOffset now)
     {
         rows = rows.Where(row => !FollowsAnotherFailure(row)).ToList();
@@ -192,6 +199,8 @@ public static class ErrorTriage
             .ToDictionary(group => group.Key, group => group.OrderBy(item => QueueTable.IsSettled(item.Status)).ThenByDescending(item => item.SavedAt).First(), StringComparer.Ordinal);
         double top = latest.Where(item => item.Status is not ("Done" or "Dropped") && item.Recurrence.Length == 0)
             .Select(item => item.Priority).DefaultIfEmpty(0).Min() - 0.001;
+
+        var open = latest.Where(item => !QueueTable.IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
 
         var changes = new List<JsonObject>();
         foreach (var cause in rows.GroupBy(Titles(rows), StringComparer.Ordinal))
@@ -220,9 +229,10 @@ public static class ErrorTriage
             else
             {
                 change["itemId"] = item.ItemId;
-                if (item.Status is "Done" or "Dropped")
+                if (ThoughtMended(item, open))
                 {
                     change["status"] = "Open";
+                    change["waitingOn"] = "";
                     change["priority"] = top;
                     change["progress"] = "";
                 }

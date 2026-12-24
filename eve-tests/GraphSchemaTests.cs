@@ -752,6 +752,29 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.EndsWith($"\nCause: {made["title"]}\n- Last seen by hand, last seen 2026-12-24T23:00:00Z", description);
     }
 
+    // A mended error waits for proof, where What's Next leaves it out, so its coming back reopens it at the top; one that waits on another open item,
+    // by its list or named in its words, only counts, and so does a Blocked one. Read through QueueTable.Change, so what is saved is what is checked.
+    [Theory]
+    [InlineData("Waiting", "Proof that it stops", "", "Open", "Open", "waiting for proof alone")]
+    [InlineData("Waiting", "The mend", "q-aaaaaaaaaa", "Open", "Waiting", "waiting on an item still open")]
+    [InlineData("Waiting", "The mend, q-aaaaaaaaaa", "", "Open", "Waiting", "waiting on an open item only its words name")]
+    [InlineData("Waiting", "The mend, q-aaaaaaaaaa", "q-aaaaaaaaaa", "Done", "Open", "waiting on an item since done")]
+    [InlineData("Blocked", "A yes from the owner", "", "Open", "Blocked", "blocked, which only the owner ends")]
+    public void AnErrorThatComesBackReopensAnItemThoughtMended(string status, string waitingOn, string waitsOn, string otherStatus, string expected, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var row = new ErrorRow(now.AddMinutes(-5), "test", "github", "Language: 4 found");
+        var item = new QueueItem("q-bbbbbbbbbb", now.AddHours(-1), "eve", "Eve", ErrorTriage.Subject, ErrorTriage.Title(row), "seen 2 times", 7, status, waitingOn, "", "",
+            waitsOn.Length > 0 ? [waitsOn] : []) { Progress = "Live, waiting for proof" };
+        var other = new QueueItem("q-aaaaaaaaaa", now.AddHours(-1), "eve", "Eve", ErrorTriage.Subject, "The mend", "", 3, otherStatus, "", "");
+
+        var (saved, _) = QueueTable.Change(Assert.Single(ErrorTriage.Changes([row], [item, other], now)), item, ErrorTriage.SavedBy, now, () => "q-new");
+
+        Assert.Contains("seen 3 times", saved!.Description);
+        bool reopened = expected == "Open";
+        Assert.True(saved.Status == expected && saved.Priority < 7 == reopened && saved.WaitingOn == (reopened ? "" : waitingOn) && saved.Progress.Length == 0 == reopened, equivalenceClass);
+    }
+
     // The search of memory slowed for hours on December 24 and then was stopped, and nothing said so while it was only slow. The figures are that day's own.
     [Theory]
     [InlineData("3810,3853,3246,3189,3895,3906", true, "the hour before it stopped")]
