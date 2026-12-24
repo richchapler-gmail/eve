@@ -274,6 +274,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PrepareEntryPoints.cs" Link="Functions\Functions\PrepareEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeTurn.cs" Link="Functions\Functions\TranscribeTurn.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedText.cs" Link="Functions\Functions\EmbedText.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Photos.cs" Link="Functions\Functions\Photos.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeEntryPoints.cs" Link="Functions\Functions\TranscribeEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EnrichPrompt.cs" Link="Functions\Functions\EnrichPrompt.cs" />
@@ -630,6 +631,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JournalTable.cs" Link="Data\JournalTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PhotosTable.cs" Link="Data\PhotosTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PhotoMetadata.cs" Link="Data\PhotoMetadata.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DecisionsTable.cs" Link="Data\DecisionsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BenchmarkAccuracy.cs" Link="Testing\BenchmarkAccuracy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChallengeAssessment.cs" Link="Testing\ChallengeAssessment.cs" />
