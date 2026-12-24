@@ -96,10 +96,13 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The photos, added, found, shown and put on the graph by an admin alone, as the web interface's Photos page does.
     public static IReadOnlyList<string> PhotoToolNames { get; } = [maas.Data.PhotosTable.AddFunctionName, maas.Data.PhotosTable.FindFunctionName, maas.Data.PhotosTable.GetFunctionName, maas.Data.GraphPortraits.SetFunctionName];
 
+    // What was already said or decided about a question eve is about to ask, an admin's alone as the queue and Decisions are.
+    public const string FindAnswerToolName = maas.Data.EarlierAnswers.FunctionName;
+
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindAnswerToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 

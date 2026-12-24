@@ -403,6 +403,14 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
     }
 
+    // A look up that could not read one place must fail the try, though it answered 200.
+    [Theory]
+    [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched
+    [InlineData("the queue, refused", TestInstanceUse.Outcome.Failed)] // one place refused
+    public void ATryFailsWhenALookUpCouldNotSearchEverywhere(string? failure, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeLookUp(200, maas.Functions.InvokeEnvelope.Succeeded(
+            maas.Data.EarlierAnswers.Text([], failure is null ? [] : [failure], _ => "")).ToJsonString()).Outcome);
+
     // Two tries that named one ship could answer for each other, which is how the harbor lamp passed with recall broken.
     [Fact]
     public void TriesOfFiveDaysNeverNameOneShip()
