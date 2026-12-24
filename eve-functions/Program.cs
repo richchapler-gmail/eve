@@ -280,7 +280,8 @@ public static class Program
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
             modelFor: provider.GetRequiredService<JobModelTools>().ForAsync,
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
-            embed: new EmbedTexts(embed.EmbedAsync)));
+            embed: new EmbedTexts(embed.EmbedAsync),
+            readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.
