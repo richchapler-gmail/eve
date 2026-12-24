@@ -226,9 +226,9 @@ public sealed class DeployAzureDataExplorer : IDeployStep
         }
 
         var started = DateTimeOffset.UtcNow;
-        while (true)
+        for (int read = 1; ; read++)
         {
-            await Task.Delay(PollInterval, cancellationToken);
+            await Task.Delay(ArmTemplateDeployment.WaitBefore(read), cancellationToken);
 
             using var get = await http.GetAsync(deploymentUri, cancellationToken);
             string text = await get.Content.ReadAsStringAsync(cancellationToken);
