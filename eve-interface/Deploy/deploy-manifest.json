@@ -118,6 +118,7 @@
     {"id": "data-factory-errors-pipeline", "title": "Data Factory Errors Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Errors)", "description": "Deploys the errors pipeline and its trigger every fifteen minutes into the Data Factory from Bicep. One web call, as the factory's identity: triage_errors in the function app, which reads Logs' ERROR rows of the last two hours, groups them by cause and puts each cause on one queue item at the top of Priority. When that call fails, the factory restarts the function app through ARM and calls triage_errors again with the reason, so the restart is a cause on the queue too. When Data Explorer does not answer, triage_errors waits half a minute and asks again, then answers that it waits on Data Explorer, so a function app that answered is not restarted. Beside it, the factory reads its own runs that failed in the last quarter hour and reruns each schedule's first run once, from where it failed; main's failed GitHub runs are rerun by GitHub's own rerun failed on main workflow. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Role Assignment Data Factory Function App", "Role Assignment Data Factory Data Factory", "Call Handler Code"]},
     {"id": "data-factory-medallion-pipeline", "title": "Data Factory Medallion Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Medallion)", "description": "Deploys the medallion pipeline and its quarter-hourly trigger into the Data Factory from Bicep. One web call, as the factory's identity: refine_chunks in the function app, which rechunks each person's Bronze to Silver in the order it was said, then distills to Gold a handful of subjects, those whose Silver is newer than their Gold first, then those with no Gold yet, busiest first, within a budget the call outlives, and answers with how much Bronze is left. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-redo-pipeline", "title": "Data Factory Redo Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Redo)", "description": "Deploys the redo pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. One web call, as the factory's identity: redo_outdated_turns in the function app, which summarizes again the newest turns an older summary rule summarized, at most a night's budget. Proved by one real call, except while RedoTurns.Paused, when the nightly pipeline leaves it out and no call is made.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
+    {"id": "data-factory-ask-pipeline", "title": "Data Factory Ask Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Ask)", "description": "Deploys the ask pipeline into the Data Factory from Bicep, with no trigger: each deploy runs it once its rows are done and fails when eve does not answer. One web call, as the factory's identity: enrich_prompt in the function app, as a made-up person, keeping nothing but its Logs row. Proved by one real call.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-deploy-pipeline", "title": "Data Factory Deploy Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Deploy)", "description": "Deploys Validate eve, the deploy pipeline, into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. Two web calls: the GitHub token read from the vault as the factory's identity, then GitHub's deploy eve workflow started on main with it. Not proved by a run, since a run starts a deploy.", "alsoRequires": ["Role Assignment Data Factory Key Vault"]},
     {"id": "data-factory-nightly-pipeline", "title": "Data Factory Nightly Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Nightly)", "description": "Deploys the one nightly schedule into the Data Factory from Bicep: a pipeline that runs the costs and redo pipelines side by side, then Validate eve once both have finished, and its daily trigger at 07:47 UTC. Each job runs only while its own queue item under scheduled-jobs, titled as its activity is named (Capture costs, Summarize outdated turns, Validate eve), is Open, or when no such item is found, and each run is written back to that item as a new row. Not proved by a run, since a run validates eve, which starts a deploy; each job is proved by its own row. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Data Factory Costs Pipeline", "Data Factory Redo Pipeline", "Data Factory Deploy Pipeline", "QueueItems"]},
     {"id": "role-assignment-you-data-factory", "title": "Role Assignment You Data Factory", "parent": "azure-data-factory", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Data Factory under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Data Factory"}},
@@ -1064,6 +1065,46 @@
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because summarizing calls a model, which only the function app does; Data Explorer finds the turns, the function app summarizes them"
+        },
+        {
+          "path": "activity.authentication",
+          "kind": "required",
+          "expected": "MSI",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the function app's Easy Auth accepts only a token, and the factory's identity is the one granted the caller role"
+        }
+      ],
+      "grants": []
+    },
+    {
+      "id": "data-factory-ask-pipeline",
+      "name": "{permanentPrefix}pipeline_ask",
+      "type": "Microsoft.DataFactory/factories/pipelines",
+      "apiVersion": "2018-06-01",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "ASKING EVE AFTER EACH DEPLOY, in the Data Factory: decision-the-factory-asks-the-live-eve-after-each-deploy.",
+        "One WebActivity: enrich_prompt in the function app, called as the factory's identity, since the deploy identity holds no role to call prod.",
+        "No trigger: eve-deploy health runs it once the rows are done. One run at a time."
+      ],
+      "settings": [
+        {
+          "path": "activity.names",
+          "kind": "required",
+          "expected": "Ask eve a question",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because this is the declaration of what the ask consists of; an activity added beside it runs after every deploy with nothing asking for it"
+        },
+        {
+          "path": "activity.type",
+          "kind": "required",
+          "expected": "WebActivity",
+          "azureDefault": null,
+          "converge": true,
+          "reason": "necessary because the ask is one call to the function a chat calls; anything else in its place would not prove a chat is answered"
         },
         {
           "path": "activity.authentication",

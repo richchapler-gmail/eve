@@ -84,7 +84,7 @@ public static class QueueTable
     // first, then soonest due. The one ordering the Dashboard, the Queue page and the hourly run all read, so each shows what will be built.
     public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count)
     {
-        var settled = latest.Where(item => item.Status is "Done" or "Dropped").Select(item => item.ItemId).ToHashSet();
+        var settled = latest.Where(item => IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet();
         var open = latest.Where(item => item.Status == "Open" && item.Owner == Eve).ToList();
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var known = latest.Select(item => item.ItemId).ToHashSet();
@@ -262,6 +262,23 @@ public static class QueueTable
         if (latest is not null && comment.Length == 0 && Same(item, latest))
             return (null, $"Not saved: {latest.Title} already reads that way.");
         return (item, null);
+    }
+
+    public static bool IsSettled(string status) => status is "Done" or "Dropped";
+
+    // What one item's end frees: each open item that waited on it and on nothing else still undone. A Waiting one becomes Open, so eve takes it up,
+    // with what it waited on kept in its comment for her to judge; Blocked waits on the owner himself, so only he ends it.
+    public static IReadOnlyList<QueueItem> Freed(IReadOnlyList<QueueItem> latest, QueueItem ended, string savedBy, DateTimeOffset now)
+    {
+        var unsettled = latest.Where(item => !IsSettled(item.Status) && item.ItemId != ended.ItemId).ToList();
+        var undone = unsettled.Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
+        return unsettled.Where(item => item.WaitsOnIds.Contains(ended.ItemId) && !item.WaitsOnIds.Any(undone.Contains))
+            .Select(item => item.Status != "Waiting" ? item : item with
+            {
+                SavedAt = now, SavedBy = savedBy, Status = "Open", WaitingOn = "",
+                Comment = $"Free to take up: {ended.Title} ({ended.ItemId}) is {ended.Status}."
+                    + (item.WaitingOn.Length > 0 ? $" It said it waited on: {item.WaitingOn}" : "") + (item.Comment.Length > 0 ? "\n\n" + item.Comment : ""),
+            }).ToList();
     }
 
     private static bool Same(QueueItem item, QueueItem latest)

@@ -32,7 +32,7 @@ while true; do
   # A look GitHub does not answer leaves the verdict unread and is asked again, never read as passed.
   if [ "$build" = running ]; then
     build=$(gh api "repos/$repository/actions/workflows/build-and-test.yml/runs?head_sha=$own_commit&per_page=20" \
-      --jq '[.workflow_runs[] | select(.event == "push")][0] | if . == null then "settled" elif .status != "completed" then "running" elif (.conclusion | IN("failure", "timed_out", "startup_failure")) then "failed" else "settled" end') || build=running
+      --jq '.workflow_runs[0] | if . == null then "settled" elif .status != "completed" then "running" elif (.conclusion | IN("failure", "timed_out", "startup_failure")) then "failed" else "settled" end') || build=running
   fi
 
   if [ -z "$nothing_to_try" ]; then
@@ -46,9 +46,9 @@ while true; do
   closed=$(gh api "repos/$repository/pulls?state=closed&head=${repository%%/*}:$own_branch&per_page=100" \
     --jq "[.[] | select(.closed_at > \"$own_created\")][0] | select(. != null) | \"#\(.number) \(if .merged_at then \"merged\" else \"closed\" end)\"") || closed=""
 
-  # A newer commit alone does not replace this run, since GitHub's own leveling push starts no test deploy; only a newer run does.
+  # A newer commit alone does not replace this run, since its own test deploy may not have started; only a newer run does, a push's or level branches'.
   replaced=$(awk -F '\t' -v own="$own_run" -v branch="$own_branch" \
-    '$6 == branch && $1 + 0 > own + 0 && $4 != "cancelled" && $5 == "push" { print "replaced by run " $1; exit }' <<< "$runs")
+    '$6 == branch && $1 + 0 > own + 0 && $4 != "cancelled" && ($5 == "push" || $5 == "workflow_dispatch") { print "replaced by run " $1; exit }' <<< "$runs")
   not_needed="${closed:-$replaced}"
   [ -z "$not_needed" ] && [ "$build" = failed ] && not_needed="its build and test failed"
   [ -z "$not_needed" ] && [ "$nothing_to_try" = true ] && not_needed="it changes nothing Deploy All publishes"
