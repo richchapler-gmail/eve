@@ -707,7 +707,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t1|UserSummary|1"], outcome.Passed);
         Assert.Empty(outcome.Quarantine);
         string prompt = ChunkRechunking.Prompt(chunks);
-        Assert.StartsWith("1. [person, fact, said 2026-12-01] She loves the snow.\n   Turn before, 2026-11-30: person: Rex went out in the yard this morning. | eve: Sounds fun for Rex.\n", prompt);
+        Assert.Equal("Turn of 2026-12-01\n   Turn before, 2026-11-30: person: Rex went out in the yard this morning. | eve: Sounds fun for Rex.\n"
+            + "1. [person, fact, said 2026-12-01] She loves the snow.\n2. [person, fact, said 2026-12-01] Okay.\nTurn of 2026-12-05\n3. [person, fact, said 2026-12-05] Rex loves snow.\n", prompt);
     }
 
     // A fact that fails a gate between Bronze and Silver is kept in the quarantine with its reason rather than lost, one row per reason.
@@ -910,6 +911,51 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t0|UserSummary|2", "t1|UserSummary|0"], version.BronzeKeys);
     }
 
+    // A chunk that took "them" for the wrong thing was rewritten into Silver as it stood, since nothing showed Haiku the words it was made from. A misread
+    // chunk is quarantined under its own words and key, stands behind what was meant alone, and never behind a fact that repeats it.
+    [Theory]
+    [InlineData("""{"chunk":1,"subject":"old toys","meant":"Alex wants the old toys thrown out."}""", "Alex wants the old toys thrown out.;Alex asked how the cats are.", 1)] // what was meant is known
+    [InlineData("""{"chunk":1,"subject":"","meant":""}""", "Alex asked how the cats are.", 1)]                      // the turns do not show what was meant
+    [InlineData("""{"chunk":9,"subject":"cats","meant":"Alex likes cats."}""", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)] // a number past the list
+    [InlineData("", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)]                                 // nothing wrong
+    public void AMisreadChunkIsMendedInSilverAndQuarantined(string wrong, string silver, int misread)
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = new List<ChunkRechunking.Bronze>
+        {
+            new("t1", TranscriptLanes.UserSummaryAuthor, 0, "preference", "Alex wants the cats thrown out.", day, []),
+            new("t1", TranscriptLanes.UserSummaryAuthor, 1, "question", "Alex asked how the cats are.", day, []),
+        };
+        string reply = "{\"wrong\":[" + wrong + "],\"facts\":[{\"subject\":\"Alex\",\"fact\":\"Alex wants the cats thrown out.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[1]},"
+            + "{\"subject\":\"Alex\",\"fact\":\"Alex asked how the cats are.\",\"kind\":\"fact\",\"lasting\":false,\"chunks\":[1,2]}]}";
+
+        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, misreadings: ChunkRechunking.ParseWrong(reply));
+
+        Assert.Equal(silver.Split(';'), outcome.Rows.Select(row => row.Chunk));
+        Assert.Equal(misread == 0 ? 2 : 1, outcome.Rows[^1].Count);
+        Assert.Empty(outcome.Passed);
+        var kept = outcome.Quarantine.Where(row => row.Reason == ChunkRechunking.Misread).ToList();
+        Assert.Equal(misread, kept.Count);
+        Assert.All(kept, row => Assert.Equal(("Alex wants the cats thrown out.", "t1|UserSummary|0"), (row.Chunk, Assert.Single(row.BronzeKeys))));
+        Assert.Equal(misread, outcome.Quarantine.Count);
+    }
+
+    // Silver made from a misread chunk before it was found wrong is ended, not deleted, and a fact the same call made again is left standing.
+    [Fact]
+    public void SilverStandingOnMisreadChunksIsEndedUnlessMadeAgain()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var wrong = new ChunkRechunking.SilverRow("u1", "s1", "alex", "Alex wants the cats thrown out.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day, null, true, ChunkRechunking.Model, day);
+        var again = wrong with { SilverId = "s2", Chunk = "Alex wants the old toys thrown out." };
+
+        var ended = Assert.Single(ChunkRechunking.Ended([wrong, again], [again with { Rechunked = day.AddDays(1) }], day.AddDays(1)));
+
+        Assert.Equal(("s1", false, day.AddDays(1), day.AddDays(1), day), (ended.SilverId, ended.IsCurrent, ended.ValidTo, ended.Rechunked, ended.ValidFrom));
+        Assert.EndsWith("| where coalesce(IsCurrent, true)", ChunkRechunking.CurrentRows);
+        Assert.Contains("set_difference(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))) == 0", ChunkRechunking.StandingOnQuery("u1", ["t1|UserSummary|0", "t1|UserSummary|0"]));
+        Assert.Contains($"Reason != \"{ChunkRechunking.Misread}\"", ChunkRegating.RefusedQuery("u1"));
+    }
+
     // By default Haiku sees only the turns said before a chunk's own, two at most; Silver Padding After adds the turns after it, shown as turns
     // after; and a call marks the newest Bronze it read so the next starts after it, even when every chunk was worth nothing alone.
     [Fact]
@@ -924,14 +970,17 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var turns = new List<ChunkRechunking.PriorTurn>
         {
             new("a", "a", day), new("b", "b", day.AddDays(1)), new("c", "c", day.AddDays(1).AddHours(1)), new("d", "d", day.AddDays(3)),
+            new("own", "own", day.AddDays(2).AddSeconds(1), "e2"),  // the chunk's own exchange, its row written a moment later, is neither before nor after it
         };
 
-        var given = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, DateTime> { ["t2"] = day.AddDays(2) }, turns);
-        var padded = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, DateTime> { ["t2"] = day.AddDays(2) }, turns, before: 1, after: 1);
+        var given = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, ChunkRechunking.OwnTurn> { ["t2"] = new(day.AddDays(2), "e2") }, turns);
+        var padded = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, ChunkRechunking.OwnTurn> { ["t2"] = new(day.AddDays(2), "e2") }, turns, before: 1, after: 1);
         var mark = ChunkRechunking.ReadThrough("u1", chunks, day.AddDays(10));
 
         Assert.Equal(["b", "c"], given[0].Before.Select(turn => turn.Prompt));
-        Assert.Equal(["c", "d"], given[1].Before.Select(turn => turn.Prompt));
+        Assert.Equal(["own", "d"], given[1].Before.Select(turn => turn.Prompt));
+        Assert.Equal(("own", null as string), (given[0].Own?.Prompt, given[1].Own?.Prompt));
+        Assert.Contains("   Its own words: person: own | eve: own\n1. [person", ChunkRechunking.Prompt(given));
         Assert.Empty(given[0].After);
         Assert.Equal(["c"], padded[0].Before.Select(turn => turn.Prompt));
         Assert.Equal(["d"], padded[0].After.Select(turn => turn.Prompt));
@@ -1521,6 +1570,20 @@ public sealed class ProvingRunGuardTests
         Assert.Equal((DataFactoryPipelinePublication.LookupActivityType, DataFactoryPipelinePublication.DataExplorerSourceType), (validation.Type, validation.SourceType));
         Assert.Equal(DataFactoryPipelinePublication.CommandActivityType,
             activities.Single(activity => activity.Name == DataFactoryPipelinePublication.RecordValidationActivity).Type);
+    }
+
+    // The nightly run of December 24, 2026 read Failed though every job passed: the cluster was busy for the one write that says so, sent once.
+    [Fact]
+    public void AJobsRunIsRecordedOnTheQueueAgainWhenTheClusterIsBusy()
+    {
+        using var document = JsonDocument.Parse(DataFactoryPipelinePublication.BuildNightlyContent(DeployDataFactoryNightlyPipeline.Settings(DeployContexts.Create())));
+        var records = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+            .Where(activity => activity.GetProperty("type").GetString() == "IfCondition")
+            .SelectMany(gate => gate.GetProperty("typeProperties").GetProperty("ifTrueActivities").EnumerateArray())
+            .Where(activity => activity.GetProperty("type").GetString() == DataFactoryPipelinePublication.CommandActivityType).ToArray();
+
+        Assert.NotEmpty(records);
+        Assert.All(records, record => Assert.Equal(DataFactoryPipelinePublication.LogWriteRetryCount, record.GetProperty("policy").GetProperty("retry").GetInt32()));
     }
 
     private static string[][] DependsOn(string content)

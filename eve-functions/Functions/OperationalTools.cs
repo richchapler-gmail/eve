@@ -21,6 +21,7 @@ public sealed class OperationalTools
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _rechunk;
     // The model distill and rechunk are called on, so the rows they write name the model that made them.
     private readonly string _restateModel;
+    private readonly Func<Task<string?>> _clusterState;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
     // The field a failed Re-Chunk names its reason in, so a scheduled run tells it from nothing left to read.
     private const string RechunkFailure = "failure";
@@ -31,8 +32,9 @@ public sealed class OperationalTools
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null,
         Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null,
-        string restateModel = ChunkRechunking.Model)
+        string restateModel = ChunkRechunking.Model, Func<Task<string?>>? clusterState = null)
     {
+        _clusterState = clusterState ?? (static () => Task.FromResult<string?>(null));
         _restateModel = restateModel;
         _compare = compare ?? ((_, _, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _rechunk = rechunk ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
@@ -167,7 +169,11 @@ public sealed class OperationalTools
 
     // Private, run by Data Factory's medallion pipeline: for the person named, or everyone with Bronze when the factory names no one, Re-Chunk in turn
     // order until its budget, then Distill the subjects with new Silver, so the medallion runs and catches up without anyone asking.
-    public async Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
+    public Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
+        => ChunkRefining.SkipWhenStoppedAsync(() => RefineAsync(body, cancellationToken), _clusterState,
+            line => AnswerInvoke.FailureLog?.Info(line, LogTypes.Function));
+
+    private async Task<JsonNode?> RefineAsync(JsonObject body, CancellationToken cancellationToken)
     {
         DateTimeOffset started = _now();
         var people = new List<string>();
@@ -274,15 +280,15 @@ public sealed class OperationalTools
             .Select(setting => _query(setting.LiveQuery, cancellationToken))).ConfigureAwait(false);
         int before = RecallRankSetting.SilverPaddingBefore.Count(padding[0]);
         int after = RecallRankSetting.SilverPaddingAfter.Count(padding[1]);
-        var own = new Dictionary<string, DateTime>(StringComparer.Ordinal);
+        var own = new Dictionary<string, ChunkRechunking.OwnTurn>(StringComparer.Ordinal);
         var turns = new List<ChunkRechunking.PriorTurn>();
         foreach (var row in await _query(ChunkRechunking.TurnsQuery(userId, read.Select(chunk => chunk.TranscriptId).ToList(), before, after), cancellationToken).ConfigureAwait(false))
         {
             DateTime said = (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime;
             if (row.Text("Row") == "own")
-                own[row.Text("TranscriptId") ?? string.Empty] = said;
+                own[row.Text("TranscriptId") ?? string.Empty] = new ChunkRechunking.OwnTurn(said, row.Text("ExchangeId") ?? string.Empty);
             else
-                turns.Add(new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, said));
+                turns.Add(new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, said, row.Text("ExchangeId") ?? string.Empty));
         }
         var chunks = ChunkRechunking.WithTurnsAround(read, own, turns, before, after);
 
@@ -291,9 +297,12 @@ public sealed class OperationalTools
         if (made is not { } outcome)
             return new JsonObject { ["read"] = chunks.Count, [RechunkFailure] = error, ["message"] = $"Re-Chunk failed on {chunks.Count} Bronze, so nothing was written: {error}" };
         var written = await NewSilverAsync(userId, outcome.Rows, cancellationToken).ConfigureAwait(false);
+        var misread = outcome.Quarantine.Where(row => row.Reason == ChunkRechunking.Misread).SelectMany(row => row.BronzeKeys).ToList();
+        IReadOnlyList<ChunkRechunking.SilverRow> ended = misread.Count == 0 ? []
+            : ChunkRechunking.Ended(await SilverRowsAsync(userId, ChunkRechunking.StandingOnQuery(userId, misread), cancellationToken).ConfigureAwait(false), outcome.Rows, rechunked);
 
         // A subject's turns are read out of order, so they leave the read-through mark where the next call in order expects it.
-        var records = written.Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind))
+        var records = written.Concat(ended).Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind))
             .Concat(outcome.Quarantine.Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)))
             .Concat(subject.Length > 0 ? Array.Empty<byte[]>() : new[] { SendEvent.Encode(ChunkRechunking.ReadThrough(userId, chunks, rechunked, _restateModel), SendEvent.SilverChunkKind) })
             .ToList();
@@ -311,20 +320,25 @@ public sealed class OperationalTools
             }).ToArray()),
             ["quarantined"] = new JsonArray(outcome.Quarantine.Select(row => (JsonNode)new JsonObject { ["chunk"] = row.Chunk, ["reason"] = row.Reason }).ToArray()),
             ["passed"] = outcome.Passed.Count,
-            ["message"] = $"Re-Chunk: {chunks.Count} Bronze read, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined",
+            ["message"] = $"Re-Chunk: {chunks.Count} Bronze read, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined"
+                + (misread.Count > 0 ? $", {misread.Count} of them misread chunks, which ended {ended.Count} Silver" : string.Empty),
         };
     }
 
     // The rows a call made that Silver does not already hold, each joined with the version it does.
     private async Task<IReadOnlyList<ChunkRechunking.SilverRow>> NewSilverAsync(string userId, IReadOnlyList<ChunkRechunking.SilverRow> rows, CancellationToken cancellationToken)
     {
-        IReadOnlyList<ChunkRechunking.SilverRow> current = rows.Count == 0 ? [] : (await _query(ChunkRechunking.CurrentQuery(userId, rows.Select(row => row.SilverId).ToList()), cancellationToken).ConfigureAwait(false))
+        IReadOnlyList<ChunkRechunking.SilverRow> current = rows.Count == 0 ? []
+            : await SilverRowsAsync(userId, ChunkRechunking.CurrentQuery(userId, rows.Select(row => row.SilverId).ToList()), cancellationToken).ConfigureAwait(false);
+        return ChunkRechunking.Revise(current, rows);
+    }
+
+    private async Task<IReadOnlyList<ChunkRechunking.SilverRow>> SilverRowsAsync(string userId, string query, CancellationToken cancellationToken)
+        => (await _query(query, cancellationToken).ConfigureAwait(false))
             .Select(row => new ChunkRechunking.SilverRow(userId, row.Text("SilverId") ?? string.Empty, row.Text("Subject") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
                 row.Text("Kind") ?? string.Empty, row.Flag("Lasting"), 0, row.Strings("BronzeKeys"), row.Strings("TranscriptIds"),
                 (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, null, true, _restateModel, (row.Time("Rechunked") ?? DateTimeOffset.MinValue).UtcDateTime))
             .ToList();
-        return ChunkRechunking.Revise(current, rows);
-    }
 
     // rechunk_chunks asked for refused: what today's gates let through goes to Silver; what they still refuse stays in the quarantine as it is.
     private async Task<JsonNode?> PutBackRefusedAsync(string userId, CancellationToken cancellationToken)

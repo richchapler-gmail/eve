@@ -831,7 +831,57 @@ public sealed class GenerateFunctionTests
 
         await prepare.PrepareConversationAsync(CancellationToken.None);
 
-        Assert.True(logged.Count == lines && logged.All(line => line == PrepareEntryPoints.StartedLine("evedec")), equivalenceClass);
+        Assert.True(logged.Count == lines && logged.All(line => line == PrepareEntryPoints.StartedLine("evedec", PrepareEntryPoints.AskedByPrepare)), equivalenceClass);
+    }
+
+    // Calls that meet a stopped cluster together ask Azure once between them, and one a minute later asks again, since the first may have found it
+    // still Stopping, which cannot be started yet.
+    [Fact]
+    public async Task Calls_that_meet_a_stopped_cluster_share_one_ask_a_minute()
+    {
+        var states = new Queue<string>(["Stopping", "Stopped"]);
+        var logged = new List<string>();
+        int starts = 0;
+        var now = DateTimeOffset.UnixEpoch;
+        var prepare = new PrepareEntryPoints("evedec", _ => Task.FromResult(states.Dequeue()), _ => { starts++; return Task.CompletedTask; },
+            new List<(string Name, Func<CancellationToken, Task> Work)>(), logged.Add, () => now);
+
+        Assert.Equal(new[] { "Stopping", "Stopping" }, await Task.WhenAll(prepare.StartIfStoppedAsync(), prepare.StartIfStoppedAsync()));
+        Assert.Equal(0, starts);
+        now += PrepareEntryPoints.StartAskedAtMost;
+        Assert.Equal(new[] { "Stopped", "Stopped" }, await Task.WhenAll(prepare.StartIfStoppedAsync(), prepare.StartIfStoppedAsync()));
+        Assert.Equal(1, starts);
+        Assert.Equal(new[] { PrepareEntryPoints.StartedLine("evedec", PrepareEntryPoints.AskedByACall) }, logged);
+    }
+
+    // A start Azure refuses is said in Logs and never thrown at the call that met the stop, which has its own failure to answer with.
+    [Fact]
+    public async Task A_refused_start_is_said_and_not_thrown()
+    {
+        var logged = new List<string>();
+        var prepare = new PrepareEntryPoints("evedec", _ => Task.FromResult("Stopped"), _ => throw new InvalidOperationException("ARM answered 403"),
+            new List<(string Name, Func<CancellationToken, Task> Work)>(), logged.Add);
+
+        Assert.Null(await prepare.StartIfStoppedAsync());
+        Assert.Contains("403", Assert.Single(logged));
+    }
+
+    // The client tells of a stop only when the cluster's host does not resolve, so no other failure asks Azure to start anything.
+    [Theory]
+    [InlineData("Name or service not known (evedec.westus3.kusto.windows.net:443)", 1, "a stopped cluster, its host withdrawn")]
+    [InlineData("Connection refused (evedec.westus3.kusto.windows.net:443)", 0, "a cluster that is there and refused the connection")]
+    public async Task The_client_tells_of_a_stopped_cluster_alone(string message, int told, string equivalenceClass)
+    {
+        int found = 0;
+        var client = new NonRetryingKustoClient(new HttpClient(new FailingHandler(message)), new ScopeEchoCredential(), KustoUri, "evededb") { FoundStopped = () => found++ };
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => client.QueryV2Async("print 1", TimeSpan.FromSeconds(5), CancellationToken.None));
+        Assert.True(found == told, equivalenceClass);
+    }
+
+    private sealed class FailingHandler(string message) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => throw new HttpRequestException(message);
     }
 
     // Prepare does not ask a starting cluster to start again and warms nothing yet.
