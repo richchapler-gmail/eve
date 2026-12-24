@@ -22,9 +22,11 @@ public static class ChunkTiers
     public const string Quarantined = "Quarantined";
 
     // Each subject's facts its latest Re-Chunk kept out, so a gate that fails is seen as it lands and an older run's reasons do not pile up; one put
-    // back in Silver since is refused no longer.
+    // back in Silver since is refused no longer. A misread chunk goes by its own newest reading, since the row that bears it out names no subject.
     public static string CurrentQuarantine
         => $"{EveTables.SilverQuarantine} | join kind=inner ({EveTables.SilverQuarantine} | summarize Rechunked = max(Rechunked) by UserId, Subject) on UserId, Subject, Rechunked | where Reason != '{ChunkRechunking.BorneOut}'"
+            + $" | extend Key = iff(Reason == '{ChunkRechunking.Misread}', tostring(BronzeKeys[0]), ''), ChunkText = Chunk"
+            + $" | join kind=leftanti ({ChunkRechunking.BorneOutRows} | project UserId, Key, ChunkText) on UserId, Key, ChunkText"
             + $" | join kind=leftanti ({ChunkRechunking.CurrentRows} | project UserId, Subject, Chunk) on UserId, Subject, Chunk";
 
     // Each chunk's latest write beside its Silver and Gold. Who is whose words it reads: the person, eve, or both; Silver reads the person, as Re-Chunk

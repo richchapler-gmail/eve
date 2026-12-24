@@ -1203,6 +1203,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Contains($"({ChunkTiers.CurrentQuarantine} | project Tier = '{ChunkTiers.Silver}', Who = UserId, Kind = '{ChunkTiers.Quarantined}'", page);
         Assert.Contains("summarize Rechunked = max(Rechunked) by UserId, Subject) on UserId, Subject, Rechunked", ChunkTiers.CurrentQuarantine);
+        // A misread chunk read again and borne out was listed as wrong for good, since the row that says so names no subject to be newest by.
+        Assert.Contains($"leftanti ({ChunkRechunking.BorneOutRows} | project UserId, Key, ChunkText)", ChunkTiers.CurrentQuarantine);
         Assert.EndsWith("| project UserId, Subject, Chunk) on UserId, Subject, Chunk", ChunkTiers.CurrentQuarantine);
     }
 

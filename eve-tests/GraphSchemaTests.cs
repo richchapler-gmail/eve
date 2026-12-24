@@ -290,7 +290,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
     [InlineData("""{"owner":"someone"}""", true, false, "an owner it does not know")]
     [InlineData("""{"owner":"Cost Manager"}""", true, true, "an item passed to a manager by name")]
-    [InlineData("""{"owner":"worker 1"}""", true, false, "a worker's name mistyped, which would be a queue of its own")]
+    [InlineData("""{"owner":"developer 1"}""", true, false, "a developer's name mistyped, which would be a queue of its own")]
     [InlineData("""{"comment":"looks right"}""", true, true, "a comment and nothing else")]
     [InlineData("""{"waitsOn":["q-1"]}""", true, false, "an item waiting on itself")]
     [InlineData("""{"waitsOn":["q-2"]}""", true, true, "an item waiting on another")]
@@ -450,22 +450,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(item!.Approved == expected && QueueTable.Json(item)["approved"]!.GetValue<bool>() == expected, equivalenceClass);
     }
 
-    // The questions waiting on a person are their own open ones, not yet answered, one that holds up a worker first, and read without the workers' part.
+    // The questions waiting on a person are their own open ones, not yet answered, one that holds up a developer first, and read without the developers' part, under
+    // the heading it has now or the one older items carry.
     [Fact]
-    public void ApprovalsAreAPersonsOpenQuestionsTheOneHoldingUpAWorkerFirst()
+    public void ApprovalsAreAPersonsOpenQuestionsTheOneHoldingUpADeveloperFirst()
     {
         QueueItem Question(string id, double priority, string description = "If you say yes: it starts.", string owner = "a-person", string subject = QueueTable.ApprovalsSubject, string status = "Open", bool approved = false)
             => new(id, DateTimeOffset.UnixEpoch, "eve", owner, subject, "Title " + id, description, priority, status, "", "") { Approved = approved };
         var latest = new[]
         {
             Question("later", 2), Question("first", 3, "If you say yes: it starts.\nHolding up: Worker 2.\n\nFor the workers:\nthe codes"),
-            Question("workers-only", 1, "If you say yes: it starts.\n\nFor the workers:\nHolding up: nobody."),
+            Question("developers-only", 1, "If you say yes: it starts.\n\nFor the developers:\nHolding up: nobody."),
             Question("someone-elses", 1, owner: "another-person"), Question("a-to-test", 1, subject: "to-test"), Question("answered", 1, approved: true), Question("ended", 1, status: "Dropped"),
         };
 
         var waiting = QueueTable.Approvals(latest, "a-person");
 
-        Assert.Equal(["first", "workers-only", "later"], waiting.Select(item => item.ItemId));
+        Assert.Equal(["first", "developers-only", "later"], waiting.Select(item => item.ItemId));
         Assert.Equal("If you say yes: it starts.\nHolding up: Worker 2.", QueueTable.ApprovalJson(waiting[0])["words"]!.GetValue<string>());
         Assert.Empty(QueueTable.Approvals(latest, "")); // nobody signed in
     }
@@ -514,7 +515,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.StartsWith($"Free to take up: May I? (q-1) is {how}.", Assert.Single(QueueTable.Freed([waiting, question], item, "a-person", item.SavedAt, how)).Comment, StringComparison.Ordinal);
     }
 
-    // The words a press is kept by cannot be written by a chat or a worker, wherever in the comment they are put and in however many saves; a yes
+    // The words a press is kept by cannot be written by a chat or a developer, wherever in the comment they are put and in however many saves; a yes
     // said out loud keeps the words it always had.
     [Theory]
     [InlineData("", "comment", "Pressed by the owner: Yes, to all of it", true, "the whole comment")]
@@ -781,7 +782,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var reopened = Assert.Single(changes, change => change["itemId"]?.ToString() == "q-done");
         Assert.Equal("Open", reopened["status"]!.ToString());
         Assert.Contains("seen 3 times, first seen 2026-12-21T00:38:30Z, last seen 2026-12-22T00:40:00Z", reopened["description"]!.ToString());
-        // Counted again, an item keeps what a worker wrote on it, so the count is a note added and never the comment itself.
+        // Counted again, an item keeps what a developer wrote on it, so the count is a note added and never the comment itself.
         Assert.True(reopened["comment"] is null && reopened["addComment"] is not null && added["comment"] is not null);
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
@@ -1071,18 +1072,20 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain("where SavedAt <=", now);
     }
 
-    // A worker takes an item by saying it is at work in a note opening with its name, and gives it back by saying it is not, so its own queue is true
+    // A developer or a tester takes an item by saying it is at work in a note opening with its name, and gives it back by saying it is not, so its own queue is true
     // without any run learning a new step; a standing job and a person's item never move this way.
     [Theory]
-    [InlineData("Eve", "Building: the thing", "Worker 3 (Hourly 30), 5:12 AM: claimed.", "", "Worker 3", "a claim")]
-    [InlineData("Worker 1", "Fixing: the thing", "Worker 3 (Hourly 30): taken over.", "", "Worker 3", "a claim gone quiet, taken over")]
-    [InlineData("Worker 3", "Live: the thing", "Worker 3 (Hourly 30): merged.", "", "Eve", "work ended short of done")]
-    [InlineData("Worker 3", "", null, "", "Eve", "a claim released")]
-    [InlineData("Eve", "Building: the thing", "Asked for by Worker 3.", "", "Eve", "a worker named only in passing")]
-    [InlineData("Worker 3", null, "Security Manager: looked at.", "", "Worker 3", "a note that says nothing of where it stands")]
-    [InlineData("Worker 3", "5 AM run: nothing new", "Worker 3: ran.", "hourly at :30", "Worker 3", "a worker's own standing job")]
-    [InlineData("person-1", "Testing: the thing", "Worker 3: ready to try.", "", "person-1", "a person's item")]
-    public void AWorkersProgressMovesTheItemToItsQueueAndBack(string owner, string? progress, string? note, string recurrence, string expected, string equivalenceClass)
+    [InlineData("Eve", "Building: the thing", "Developer 3 (Hourly 30), 5:12 AM: claimed.", "", "Developer 3", "a claim")]
+    [InlineData("Eve", "Building: the thing", "Worker 3 (Hourly 30), 5:12 AM: claimed.", "", "Developer 3", "a claim signed with the name a run was told before the word changed")]
+    [InlineData("Eve", "Testing: the thing", "Tester 1: trying it on test01.", "", "Tester 1", "a tester's claim")]
+    [InlineData("Developer 1", "Fixing: the thing", "Developer 3 (Hourly 30): taken over.", "", "Developer 3", "a claim gone quiet, taken over")]
+    [InlineData("Developer 3", "Live: the thing", "Developer 3 (Hourly 30): merged.", "", "Eve", "work ended short of done")]
+    [InlineData("Developer 3", "", null, "", "Eve", "a claim released")]
+    [InlineData("Eve", "Building: the thing", "Asked for by Developer 3.", "", "Eve", "a developer named only in passing")]
+    [InlineData("Developer 3", null, "Security Manager: looked at.", "", "Developer 3", "a note that says nothing of where it stands")]
+    [InlineData("Developer 3", "5 AM run: nothing new", "Developer 3: ran.", "hourly at :30", "Developer 3", "a developer's own standing job")]
+    [InlineData("person-1", "Testing: the thing", "Developer 3: ready to try.", "", "person-1", "a person's item")]
+    public void ADevelopersProgressMovesTheItemToItsQueueAndBack(string owner, string? progress, string? note, string recurrence, string expected, string equivalenceClass)
     {
         var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", owner, "web-interface", "Kept", "", 1, "Open", "", recurrence);
         var body = new System.Text.Json.Nodes.JsonObject();
@@ -1094,15 +1097,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(item?.Owner == expected, $"{equivalenceClass}: {item?.Owner} {refusal}");
     }
 
-    // Eve's list holds what her workers and managers hold, so a run that reads it before building still sees what is taken; one of them by name is theirs alone.
+    // Eve's list holds what her developers, testers and managers hold, so a run that reads it before building still sees what is taken; one of them by name is theirs alone,
+    // the rows saved while a developer was called a worker among them.
     [Fact]
-    public void EvesListHoldsHerWorkersAndManagersToo()
+    public void EvesListHoldsHerDevelopersTestersAndManagersToo()
     {
         Assert.Contains("Owner == 'Eve' or Owner matches regex", QueueTable.LatestQuery("Eve", null, null).Replace('"', '\''), StringComparison.Ordinal);
-        Assert.Contains("Owner in (", QueueTable.LatestQuery("Worker 1", null, null), StringComparison.Ordinal);
-        Assert.All(new[] { "Eve", "Worker 1", "Worker 12", "Cost Manager", "DevOps Manager" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
-        Assert.All(new[] { "Owner", "Worker 0", "Manager", "person-1", "Worker 1 Manager" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Developer 1", "Worker 1" }, named => Assert.Contains("Owner in ('Developer 1', 'Worker 1')", QueueTable.LatestQuery(named, null, null).Replace('"', '\''), StringComparison.Ordinal));
+        Assert.Contains("Owner in ('Tester 1')", QueueTable.LatestQuery("Tester 1", null, null).Replace('"', '\''), StringComparison.Ordinal);
+        Assert.All(new[] { "Eve", "Developer 1", "Worker 12", "Tester 3", "Cost Manager", "DevOps Manager" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Owner", "Developer 0", "Manager", "person-1", "Developer 1 Manager" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
     }
+
+    // A name saved while a developer was called a worker reads as it is now, wherever a title or an owner holds it; the word alone is nobody's name.
+    [Theory]
+    [InlineData("Worker 3", "Developer 3", "an owner")]
+    [InlineData("Worker 3: a fix to Worker 12's page", "Developer 3: a fix to Developer 12's page", "a title that opens with one and names another")]
+    [InlineData("eve: a Worker Manager, who approves", "eve: a Developer Manager, who approves", "the manager")]
+    [InlineData("eve: my workers sign in, and Worker safety", "eve: my workers sign in, and Worker safety", "words that name nobody")]
+    [InlineData("Tester 1", "Tester 1", "a tester, who never had another name")]
+    public void ANameReadsAsItIsNow(string written, string expected, string equivalenceClass)
+        => Assert.True(AgentNames.Current(written) == expected, $"{equivalenceClass}: {AgentNames.Current(written)}");
 
     // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not already in
     // flight, not finished and waiting on proof, and not a recurring job, most important first, then soonest due; another name's is their own.
@@ -1119,7 +1134,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Item("a-parent", 0), Item("its-child", 3, parent: "a-parent"),
             Item("blocked", 0, waitsOn: ["first"]), Item("unblocked", 4, waitsOn: ["done"]),
             Item("live-until-proven", 0, status: "Waiting", progress: "Live. Left: a week with none slipping through"), Item("a-schedule", 0, recurrence: "hourly at :00"),
-            Item("building", 5, owner: "Worker 1", progress: "Building #430"),
+            Item("building", 5, owner: "Developer 1", progress: "Building #430"),
         };
 
         Assert.Equal(new[] { "first", "sooner-due", "later-due" }, QueueTable.Next(latest, 3).Select(item => item.ItemId));
@@ -1889,6 +1904,36 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.False(DeployDataExplorerExport.DescribeRestore("QueueItems", 0, 0).Failed);
     }
 
+    // The backup fails on one missing row and on a table that could not be compared, read from the comparison as Data Explorer answers it.
+    [Theory]
+    [InlineData("[4528,186,0,0]", false, "Backup: 1 of 1 tables whole", "every row is in the copy")]
+    [InlineData("[4528,186,1,0]", true, "Backup: 0 of 1 tables whole, QueueItems missing 1 of 4528 with 0 from before its export began", "one row is missing")]
+    [InlineData("[0,0,0,0]", false, "Backup: 1 of 1 tables whole", "an empty table has nothing to miss")]
+    [InlineData(null, true, "Backup: 0 of 1 tables whole, QueueItems not compared", "the copy could not be read")]
+    [InlineData("[4528,186,0,0]", false, "Backup: 1 of 1 tables whole, QueueItems given 186", "whole once its old rows were written, which is no failure", 186)]
+    public void ABackupIsWholeOnlyWhenNoRowIsMissing(string? row, bool failed, string line, string equivalenceClass, long filled = 0)
+    {
+        BackupComparison.Gap? gap = row is null ? null : BackupComparison.Read(
+            $$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Rows"},{"ColumnName":"Old"},{"ColumnName":"Missing"},{"ColumnName":"MissingOld"}],"Rows":[{{row}}]}]""") with { Filled = filled };
+
+        Assert.True((line, failed) == BackupComparison.Describe([("QueueItems", gap)]), equivalenceClass);
+    }
+
+    // A row is told from another only by what Parquet gives back exactly, so a rounded time never reads as a missing row.
+    [Fact]
+    public void ARowIsComparedByTheColumnsParquetKeepsExactly()
+    {
+        Assert.Equal("hash_combine(hash(tostring(ItemId)), hash(tostring(Approved)))",
+            BackupComparison.RowHash("ItemId:string,SavedAt:datetime,Priority:real,WaitsOn:dynamic,Approved:bool"));
+        Assert.Throws<InvalidOperationException>(() => BackupComparison.RowHash("SavedAt:datetime"));
+    }
+
+    // What is written into the copy is the table's own columns in their order and nothing the search for them added, or Data Explorer refuses the export.
+    [Fact]
+    public void TheMissingRowsAreWrittenInTheTablesOwnColumns()
+        => Assert.EndsWith("| project ItemId, SavedAt, WaitsOn",
+            BackupComparison.MissingOldQuery("QueueItems", "external_table('ExportQueueItems')", "ItemId:string,SavedAt:datetime,WaitsOn:dynamic", "638", TimeSpan.FromHours(2)));
+
     // A failing export's error row says why: the cluster's newest kept failure, or that none is kept, or that the export is missing.
     [Theory]
     [InlineData(true, true, "Decisions: last run Failed at 2026-12-23 13:57Z, newest failure Permanent: The table has no data", "a failed run with a kept failure names its kind and details")]
@@ -2422,7 +2467,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
               { owner: "Eve", status: "Waiting", title: "Hardware manager: keeps Hearth healthy" },
               { owner: "Eve", status: "Open", title: "Error Manager: My logs show what worked, not only what failed" },
               { owner: "Error Manager", status: "Open", title: "Error Manager: an item it took on itself" },
-              { owner: "Eve", status: "Open", title: "eve: the Worker Manager wakes up when a worker adds something, instead of every half hour" },
+              { owner: "Eve", status: "Open", title: "eve: the Developer Manager wakes up when a developer adds something, instead of every half hour" },
               { owner: "Eve", status: "Waiting", title: "A manager for each priority: security, stability, memory and cost, who reads what we build" },
               { owner: "Eve", status: "Done", title: "Stability manager: gone" }
             ]
@@ -2432,9 +2477,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
     }
 
-    // However many workers there are they are one job on Activity, one series and one card, by what a worker's run is called; every other job keeps its own.
+    // However many developers there are they are one job on Activity, one series and one card, by what a developer's run is called, now or before, and the
+    // testers another; every other job keeps its own.
     [Fact]
-    public async Task ActivityShowsEveryWorkerAsOneJob()
+    public async Task ActivityShowsEveryDeveloperAsOneJob()
     {
         const string runs = """
             activityRuns([
@@ -2442,24 +2488,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
               { type: "scheduled", to: "2026-12-24T14:40:00Z", activity: "Hourly 45", message: "b" },
               { type: "scheduled", to: "2026-12-24T14:30:00Z", activity: "Worker 10", message: "c" },
               { type: "scheduled", to: "2026-12-24T14:20:00Z", activity: "Error Manager", message: "d" },
-              { type: "scheduled", to: "2026-12-24T14:10:00Z", activity: "Worker Manager", message: "e" }
+              { type: "scheduled", to: "2026-12-24T14:10:00Z", activity: "Worker Manager", message: "e" },
+              { type: "scheduled", to: "2026-12-24T14:09:00Z", activity: "Developer 2", message: "f" },
+              { type: "scheduled", to: "2026-12-24T14:08:00Z", activity: "Tester 1", message: "g" }
             ])
             """;
-        Assert.Equal("""["Error Manager 1","Worker Manager 1","Workers 3"]""",
+        Assert.Equal("""["Developer Manager 1","Developers 4","Error Manager 1","Testers 1"]""",
             await RunWebInterfaceAsync($"activityHours({runs}, new Date(\"2026-12-24T15:00:00Z\")).series.map(line => `${{line.name}} ${{line.values[23]}}`)"));
 
         // 9:20 AM Central: a job is named for the manager that owns it, and one that runs twice a day is due at the sooner of its times.
         const string items = """
             [
-              { owner: "Worker 1", recurrence: "hourly at :00", status: "Open", title: "Hourly 00" },
-              { owner: "Worker 3", recurrence: "hourly at :30", status: "Open", title: "Hourly 30" },
+              { owner: "Developer 1", recurrence: "hourly at :00", status: "Open", title: "Hourly 00" },
+              { owner: "Developer 3", recurrence: "hourly at :30", status: "Open", title: "Hourly 30" },
               { owner: "Interface Manager", recurrence: "daily at 10:40 AM and 10:40 PM", status: "Open", title: "eve: an Interface Manager, who keeps my pages simple" },
               { owner: "Governance Manager", recurrence: "daily at 4:50 AM and 4:50 PM", status: "Open", title: "eve: a Governance Manager, who checks" },
               { owner: "Eve", recurrence: "every 4 hours at 12:30 AM", status: "Open", title: "Nightly" },
               { owner: "Eve", recurrence: "daily at 6:00 AM", status: "Done", title: "Daily scrum: over" }
             ]
             """;
-        Assert.Equal("""["Workers 15:30","Interface Manager 16:40","Nightly 18:30","Governance Manager 22:50"]""",
+        Assert.Equal("""["Developers 15:30","Interface Manager 16:40","Nightly 18:30","Governance Manager 22:50"]""",
             await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
     }
 
@@ -2678,6 +2726,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(pages.Where(match => match.Groups[1].Value.Length > 0), match => Assert.False(System.Text.RegularExpressions.Regex.IsMatch(match.Value, @"children: (\[|\(\))"), match.Groups[2].Value));
     }
 
+    // Every Refresh is drawn by refreshButton, the last of its bar's left-hand buttons, and a failure is said by failedWords alone, its error on hover,
+    // so no page shows a tool's name and "failed" again.
+    [Fact]
+    public void EveryRefreshIsOneButtonAndEveryFailureIsSaidInPlainWords()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
+        var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(16, slots.Distinct().Count());
+        Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
+        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
+        Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
+        Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
+    }
+
     // Every slider is drawn by sliderPrimitive and every search box by searchField, so none is styled by hand on one page: one range and one search
     // input are written in the whole page, inside those two.
     [Fact]
@@ -2816,14 +2880,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("$(\"queueDelete\").onclick = () => saveQueueItem(queueDeleteChange(itemId, $(\"queueComment\").value.trim()), true, false, true);", page, StringComparison.Ordinal);
     }
 
-    // The person reads what an item means for them and never how it is built: the words after "For the workers:" are a collapsed box in the pane, left out
+    // What an item says for the developers is parted from the person's words under either heading, and only where the heading opens a line.
+    [Theory]
+    [InlineData("What it does.\\n\\n**For the developers:**\\n- the codes", "What it does.|- the codes", "the heading as it is now, in bold")]
+    [InlineData("What it does.\\nFor the workers:\\n- the codes", "What it does.|- the codes", "the heading older items carry")]
+    [InlineData("A page For the developers: a joke", "A page For the developers: a joke|", "the words mid-sentence")]
+    public async Task AnItemsWordsForThePersonStandApart(string description, string expected, string equivalenceClass)
+    {
+        string parts = await RunWebInterfaceAsync($"[ownersPart(\"{description}\")].map(part => part.owner + \"|\" + part.developers)[0]");
+        Assert.True($"\"{expected}\"" == parts, $"{equivalenceClass}: {parts}");
+    }
+
+    // The person reads what an item means for them and never how it is built: the words for the developers are a collapsed box in the pane, left out
     // of the hover.
     [Fact]
-    public void TheWorkersPartOfAnItemIsCollapsed()
+    public void TheDevelopersPartOfAnItemIsCollapsed()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("(text || \"\").split(/^[ \\t]*\\**For the workers:\\**/im)", page, StringComparison.Ordinal);
         Assert.Contains("$(\"queueDescriptionView\").innerHTML = descriptionHtml($(\"queueDescription\").value)", page, StringComparison.Ordinal);
         Assert.Contains("hover: ownersPart(item.description).owner", page, StringComparison.Ordinal);
     }

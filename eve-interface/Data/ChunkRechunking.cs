@@ -122,9 +122,15 @@ public static class ChunkRechunking
 
     // The person's misread chunks by their newest reading, each Bronze key with the chunk's words.
     public static string MisreadRows(string userId)
-        => $"{EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and Reason in ({KustoText.Quote(Misread)}, {KustoText.Quote(BorneOut)})"
-            + " | mv-expand Key = BronzeKeys to typeof(string) | project Key, ChunkText = Chunk, Reason, Rechunked"
-            + $" | summarize arg_max(Rechunked, Reason) by Key, ChunkText | where Reason == {KustoText.Quote(Misread)}";
+        => $"{EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} | {NewestReadings} | where Reason == {KustoText.Quote(Misread)}";
+
+    // Everyone's chunks whose newest reading bears them out.
+    public static string BorneOutRows => $"{EveTables.SilverQuarantine} | {NewestReadings} | where Reason == {KustoText.Quote(BorneOut)}";
+
+    private static string NewestReadings
+        => $"where Reason in ({KustoText.Quote(Misread)}, {KustoText.Quote(BorneOut)})"
+            + " | mv-expand Key = BronzeKeys to typeof(string) | project UserId, Key, ChunkText = Chunk, Reason, Rechunked"
+            + " | summarize arg_max(Rechunked, Reason) by UserId, Key, ChunkText";
 
     // Words a model writes when the detail was lost, so a fact holding one says nothing: "Blu was born on a certain date" reached Gold.
     public static readonly IReadOnlyList<string> PlaceholderWords =

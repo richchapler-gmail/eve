@@ -447,14 +447,15 @@ public sealed class ServiceTests
         var releases = PanelContent.Releases(commits);
 
         Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|" }, releases.Select(release => $"{release.Note.Title}|{release.Build}"));
-        Assert.Equal(new ChangeNote("The desktop takes its own Zoom", "Worker 4", "Interface"), releases[0].Note);
+        Assert.Equal(new ChangeNote("The desktop takes its own Zoom", "Developer 4", "Interface"), releases[0].Note);
         Assert.Equal(string.Empty, releases[1].Note.About);
         Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 54, 0, TimeSpan.Zero), releases[0].When);
     }
 
     // Who made a change leaves the front of its title for the small line beneath it, and only a maker's name does.
     [Theory]
-    [InlineData("Worker 4: the panel has icons", "The panel has icons", "Worker 4")] // a worker
+    [InlineData("Developer 4: the panel has icons", "The panel has icons", "Developer 4")] // a developer
+    [InlineData("Worker 4: the panel has icons", "The panel has icons", "Developer 4")] // the same, merged before the word changed
     [InlineData("Hearth 02: only your press opens it", "Only your press opens it", "Hearth 02")] // a team
     [InlineData("eve: the panel has icons", "The panel has icons", "eve")] // the main conversation
     [InlineData("Error Manager: my logs say why", "My logs say why", "Error Manager")] // a manager
@@ -467,6 +468,7 @@ public sealed class ServiceTests
     [InlineData("About: Hardware", "Hardware")] // said
     [InlineData("  about: github", null)] // the line's name is written as it is named
     [InlineData("About: github", "GitHub")] // the word in any case
+    [InlineData("About: Worker", "Developer")] // the word before it changed
     [InlineData("About: Gardening", null)] // a word with no icon
     [InlineData("About: Hardware and its key", null)] // a sentence that happens to begin so
     public void AChangeSaysWhatItIsAbout(string line, string? about)
@@ -479,7 +481,7 @@ public sealed class ServiceTests
 
     // The small line leaves out a maker the change does not name.
     [Theory]
-    [InlineData("Worker 4", "Worker 4 | 8:32 AM | 1.2026.1224.828")] // named
+    [InlineData("Developer 4", "Developer 4 | 8:32 AM | 1.2026.1224.828")] // named
     [InlineData("", "8:32 AM | 1.2026.1224.828")] // not named
     public void AChangesSmallLineSaysWhoWhenAndTheBuild(string maker, string line)
         => Assert.Equal(line, new ChangeNote("Icons", maker, string.Empty).Detail("8:32 AM", "1.2026.1224.828"));
@@ -487,19 +489,41 @@ public sealed class ServiceTests
     // A machine's locks read through Logs: the gaps lead, since they are what the owner acts on, and an account's name never leaves the machine.
     [Theory]
     [InlineData( // a fresh machine as Hearth was found: one administrator, Remote Desktop open to any address, administrator commands not asked
-        """{"bitLocker":2,"secureBoot":0,"firewallOff":[],"remoteDesktopDenied":0,"remoteDesktopScopes":"Any","administrators":"DEVICE\\someone","userAccountControl":1,"adminPrompt":0,"antivirus":true,"tamperProtected":true,"signatureAgeDays":0}""",
+        """{"bitLocker":2,"secureBoot":0,"firewallOff":"","remoteDesktopDenied":0,"remoteDesktopScopes":"Any","administrators":"DEVICE\\someone","userAccountControl":1,"adminPrompt":0,"antivirus":true,"tamperProtected":true,"signatureAgeDays":0}""",
         "Device locks: disk not encrypted, Secure Boot off, Remote Desktop open to any address, administrator commands not asked, firewall on, Windows Security on, administrators 1")]
     [InlineData( // every lock in place, Remote Desktop kept to the home network
-        """{"bitLocker":1,"secureBoot":1,"firewallOff":[],"remoteDesktopDenied":0,"remoteDesktopScopes":["LocalSubnet"],"administrators":["A\\one","A\\two"],"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"signatureAgeDays":1}""",
+        """{"bitLocker":1,"secureBoot":1,"firewallOff":"","remoteDesktopDenied":0,"remoteDesktopScopes":"LocalSubnet","administrators":"A\\one|A\\two","userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"signatureAgeDays":1}""",
         "Device locks: disk encrypted, Secure Boot on, firewall on, Remote Desktop local only, administrator commands asked, Windows Security on, administrators 2")]
     [InlineData( // nothing could be read: each lock is unknown rather than the reading failing
         "",
-        "Device locks: disk encryption unknown, Secure Boot unknown, firewall unknown, Remote Desktop's reach unknown, administrator prompt unknown, Windows Security unknown, administrators unknown")]
+        "Device locks: disk encryption unknown because Windows gave no answer, Secure Boot unknown because Windows gave no answer, firewall unknown because Windows gave no answer, Remote Desktop's reach unknown because Windows gave no answer, administrator prompt unknown because Windows gave no answer, Windows Security unknown because Windows gave no answer, administrators unknown because Windows gave no answer")]
+    [InlineData( // nobody signed in, as Hearth runs: the shell does not know and what Windows recorded at its start answers
+        """{"bitLocker":0,"bitLockerAtStart":1,"secureBoot":1,"firewallOff":"","remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"administrators":"A\\one","why":{}}""",
+        "Device locks: disk encrypted when Windows started, Secure Boot on, firewall on, Remote Desktop off, administrator commands asked, Windows Security on, administrators 1")]
+    [InlineData( // nobody signed in and the disk open at the start
+        """{"bitLocker":null,"bitLockerAtStart":0,"secureBoot":1,"firewallOff":"","remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"administrators":"A\\one"}""",
+        "Device locks: disk not encrypted when Windows started, Secure Boot on, firewall on, Remote Desktop off, administrator commands asked, Windows Security on, administrators 1")]
+    [InlineData( // Windows refuses two readings: its own first sentence is the reason, without marks or a path that could name a person; a disk being decrypted is not called encrypted by its start
+        """{"bitLocker":4,"bitLockerAtStart":1,"secureBoot":1,"firewallOff":null,"remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"administrators":null,"why":{"firewallOff":"Access is denied. \r\nTry again","administrators":"Cannot find path 'C:\\Users\\someone' (0x5): refused"}}""",
+        "Device locks: disk not encrypted, firewall unknown because Access is denied, Secure Boot on, Remote Desktop off, administrator commands asked, Windows Security on, administrators unknown because Cannot find path 'a path' 0x5 refused")]
     [InlineData( // Remote Desktop refused outright, a firewall profile off and old virus definitions
-        """{"bitLocker":3,"secureBoot":1,"firewallOff":["Public","Private"],"remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":false,"signatureAgeDays":9,"administrators":[]}""",
+        """{"bitLocker":3,"secureBoot":1,"firewallOff":"Public|Private","remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":false,"signatureAgeDays":9,"administrators":""}""",
         "Device locks: firewall off for Public and Private, Windows Security or tamper protection off, virus definitions 9 days old, disk encrypted, Secure Boot on, Remote Desktop off, administrator commands asked, administrators 0")]
     public void ADevicesLocksReadAsOneLogsRow(string reading, string message)
         => Assert.Equal(message, ReadDeviceLocks.Message(ReadDeviceLocks.Parse(reading)));
+
+    // The script runs only on Windows, so GitHub's machine is where a mistake in it shows; its firewall is read either way, never dropped as an empty list.
+    [SkippableFact]
+    public async Task TheDeviceLocksScriptRunsOnWindows()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Windows PowerShell and Windows' locks are only on Windows");
+
+        string message = await ReadDeviceLocks.ReadMessageAsync(CancellationToken.None);
+
+        Assert.StartsWith("Device locks: ", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("firewall unknown", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("administrators unknown", message, StringComparison.Ordinal);
+    }
 
     // An unchanged reading is not news: it is sent when it changes and once a day, so Logs is not filled every five minutes.
     [Theory]
