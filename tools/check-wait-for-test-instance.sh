@@ -88,6 +88,9 @@ check "two about to go live go in the order they came" "still behind theirs" no
 
 manifest=eve-interface/Package.appxmanifest
 answers; files eve-tests/A.cs README.md .claude/skills/a/SKILL.md tools/check-before-push.sh tools/level-branches.sh tools/mark-tried-on-test.sh .github/workflows/level-branches.yml tools/hearth/deploy-hearth.ps1 "$manifest" > "$work/answers/files.json"; check "tests, notes, checks and Hearth's rebuild alone give up the turn" "changes nothing Deploy All publishes" yes
+answers; files eve-service/TrayPanel.cs eve-tests/ServiceTests.cs "$manifest" > "$work/answers/files.json"; check "the program on the owner's machines alone gives up the turn" "changes nothing Deploy All publishes" yes
+answers; files eve-service/TrayPanel.cs eve-interface/Data/HearthWork.cs "$manifest" > "$work/answers/files.json"; check "with a file it shares with the rest it is tried" "free" no
+answers; files eve-service/TrayPanel.cs eve-deploy/GetApprovals.cs "$manifest" > "$work/answers/files.json"; check "with eve-deploy it is tried" "free" no
 answers; files README.md .github/workflows/deploy-eve.yml > "$work/answers/files.json"; check "a change to the deploy workflow is tried" "free" no
 answers; files README.md tools/publish-package.ps1 > "$work/answers/files.json"; check "a script Deploy All runs is tried" "free" no
 answers; files README.md "$manifest 6" > "$work/answers/files.json"; check "a manifest changed beyond its build number is tried" "free" no
