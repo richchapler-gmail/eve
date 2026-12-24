@@ -118,10 +118,10 @@ public static class CheckHealth
 
         // Kept in Logs for the page's In Flight, which has no other sight of the test copy: decision-the-test-copys-last-try-is-a-line-in-logs
         if (test && TestInstanceUse.TryLine(context.PermanentPrefix, Environment.GetEnvironmentVariable("EVE_DEPLOY_ROWS"), up, failed,
-                Environment.GetEnvironmentVariable("EVE_DEPLOY_CHANGE")) is { } line)
+                Environment.GetEnvironmentVariable("EVE_DEPLOY_CHANGE")) is { } tryLine)
         {
-            Console.WriteLine(line);
-            await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, line)]);
+            Console.WriteLine(tryLine);
+            await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, tryLine)]);
         }
 
         Console.WriteLine(failed == 0 ? $"Health: {context.PermanentPrefix} answers" : $"Health: {failed} not answering");
