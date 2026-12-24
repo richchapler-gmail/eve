@@ -1276,6 +1276,18 @@ public sealed class CostMoneyTests
         Assert.Equal(122L, (long)answer["writesLastDay"]!);
         Assert.Equal(["2026-12-22", "2026-12-23"], answer["days"]!.AsArray().Select(day => (string?)day!["date"]));
         Assert.Empty(answer["notes"]!.AsArray());
+        Assert.Equal("Each noun and place once, with when it was first and last said.", (string?)tables[1]!["description"]);
+    }
+
+    // The cluster dates the last write of a table nothing was ever written to as the year 1, which the Tables list drew as a date.
+    [Theory]
+    [InlineData("0001-01-01T00:00:00Z", null)]                             // never written
+    [InlineData("2026-12-24T15:21:27Z", "2026-12-24T15:21:27Z")]           // written
+    public void A_table_never_written_to_has_no_last_write(string cluster, string? lastWrite)
+    {
+        var rows = KustoTable.Read($$"""{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"Name"},{"ColumnName":"MaxExtentsCreationTime"}],"Rows":[["Photos","{{cluster}}"]]}]}""");
+
+        Assert.Equal(lastWrite, (string?)DataSize.Answer(rows, [], [], [])["tables"]![0]!["lastWrite"]);
     }
 
     // Refused views leave the tables standing and are said, rather than read as no views.

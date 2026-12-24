@@ -250,7 +250,7 @@ window.addEventListener("message", event => {
           --magnification: 1; __FONTSIZES__
           /* Each thing on a page takes its role's size and never names one of the five itself, so a role is resized in one place. */
           --font-page-heading: var(--font-extra-large); --font-panel-heading: var(--font-large); --font-body: var(--font-medium); --font-label: var(--font-small);
-          --font-caption: var(--font-extra-small); --font-pill: var(--font-medium); --font-pill-inside-pill: var(--font-extra-small);
+          --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-medium); --font-pill-inside-pill: var(--font-extra-small);
           --font-control: var(--font-medium); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
           /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
           --corner-radius: 6px; --footer: 28px;
@@ -360,7 +360,7 @@ window.addEventListener("message", event => {
   .release:hover { border-color: var(--accent); }
   /* The build at the left and when at the right of one row, both on its bottom. */
   .release .release-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 var(--gap-medium); }
-  .release .item-title { margin-top: 0; font-size: var(--font-body); font-weight: 400; } .release .item-date { font-size: var(--font-caption); padding-bottom: 2px; white-space: nowrap; }
+  .release .item-title { margin-top: 0; font-size: var(--font-body); font-weight: 400; } .release .item-date { font-size: var(--font-fine-print); padding-bottom: 2px; white-space: nowrap; }
   .release ul.item-bullets { list-style: none; padding-left: 0; font-size: var(--font-caption); } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
   .release .copied { font-size: var(--font-label); font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
@@ -921,7 +921,7 @@ __BORROWED__
       </div>
       <div class="page-part fill scroll" id="configureInstructions" hidden>
         <div class="lead" id="instructionsStatus" hidden></div>
-        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><label class="dropdown"><span>For</span><select id="newInstructionFor" class="filter-control"><option value="all">Everyone</option><option value="me">Only me</option></select></label><button class="std small accent" id="addInstruction"><span class="mdl">&#xE710;</span>Add</button></div>
+        <div class="add-box"><input id="newInstruction" placeholder="A new instruction, said as you would say it to her"><label class="dropdown"><span>For</span><select id="newInstructionFor" class="filter-control"></select></label><button class="std small accent" id="addInstruction"><span class="mdl">&#xE710;</span>Add</button></div>
         <div id="instructionList"></div>
       </div>
       <div class="updated" data-updated></div>
@@ -1750,9 +1750,13 @@ const ACTIVITY_PAGES = 4;
 const SCHEDULED_JOBS = "scheduled-jobs";
 // What Happened reads as plain words: a run's report is written in Markdown for a chat, so its marks are taken out.
 const plainWords = text => (text || "").replace(/\*\*|__|`/g, "").replace(/^\s*[*#-]+\s+/gm, "").replace(/\s*\n\s*/g, " ").trim();
+// Every worker is one job on this page however many there are, told by what a worker's run is called and never by a list of them, so one added joins
+// by itself; which of them ran stands on that run's own row in Logs. decision-activity-shows-every-worker-as-one
+const WORKERS = "Workers", WORKER_NAME = /^(hourly\b.*|worker \d+)$/i;
+const taskName = name => WORKER_NAME.test((name || "").trim()) ? WORKERS : name;
 const activityRun = (when, task, report) => ({
   When: when,
-  Task: task,
+  Task: taskName(task),
   Outcome: /^\W*nothing (to do|changed)/i.test(plainWords((report || "").replace(/^[^\n]*·[^\n]*\n/, ""))) ? "Idle" : "Worked",
   Response: plainWords(report)
 });
@@ -1769,28 +1773,34 @@ function activityHours(runs, now) {
   return { labels: hours.map(formatHour), series: tasks.map(task => ({ name: task, values: hours.map(hour => count(task, hour)) })) };
 }
 
-// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15", "every 4 hours at 3:30 AM" or "daily at 2:30 AM".
+// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15", "every 4 hours at 3:30 AM" or
+// "daily at 10:40 AM and 10:40 PM", the soonest of its times.
 const CENTRAL = "America/Chicago";
 function nextRun(recurrence, now) {
   now = now || new Date();
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: CENTRAL, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
   const minuteNow = Number(parts.hour) * 60 + Number(parts.minute);
-  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), timed = /(?:daily|every (\d{1,2}) hours) at (\d{1,2}):(\d\d) ?(AM|PM)/i.exec(recurrence || "");
+  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), timed = /(?:daily|every (\d{1,2}) hours) at \d/i.exec(recurrence || "");
   let wait;
   if (hourly) wait = (Number(hourly[1]) - Number(parts.minute) + 60) % 60 || 60;
   else if (timed) {
-    const at = (Number(timed[2]) % 12 + (timed[4].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(timed[3]), every = Number(timed[1] || 24) * 60;
-    wait = (at - minuteNow + 1440) % every || every;
+    const every = Number(timed[1] || 24) * 60;
+    wait = Math.min(...[...recurrence.matchAll(/(\d{1,2}):(\d\d) ?(AM|PM)/gi)].map(clock =>
+      ((Number(clock[1]) % 12 + (clock[3].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(clock[2]) - minuteNow + 1440) % every || every));
   }
   else return null;
   return new Date(Math.floor(now.getTime() / 60000) * 60000 + wait * 60000);
 }
 
-// The scheduled jobs the queue records, soonest next run first.
+// The scheduled jobs the queue records, soonest next run first, each name once, so the workers are one job due when the next of them is.
 async function scheduledJobs() {
   const items = (await callTool("get_queue_items", { subject: SCHEDULED_JOBS })).items || [];
+  return jobsOf(items);
+}
+function jobsOf(items, now) {
   return items.filter(item => item.recurrence && item.status !== "Done" && item.status !== "Dropped")
-    .map(item => ({ item: item, next: nextRun(item.recurrence) })).sort((a, b) => (a.next || Infinity) - (b.next || Infinity));
+    .map(item => ({ item: item, name: jobName(item), next: nextRun(item.recurrence, now) })).sort((a, b) => (a.next || Infinity) - (b.next || Infinity))
+    .filter((job, index, jobs) => jobs.findIndex(other => other.name === job.name) === index);
 }
 
 async function loadActivity() {
@@ -1846,17 +1856,18 @@ function scheduleCard(schedule, when) {
     + `<div>${escapeText(sentence(schedule.purpose || ""))}</div>${trouble}<div class="nightly-quiet">${escapeText(quiet.join(" | "))}</div></div>`;
 }
 
-// A job's name is its item's title before the colon, "Cost Manager" of "Cost Manager: frets every day", as its runs record it; its words are what follows
-// the colon, or else the first paragraph written for the person, since the whole item is a press away on the Queue.
-const jobName = title => (title || "").split(":")[0].trim().replace(/ manager$/i, " Manager").replace(/^daily scrum$/i, "Daily Scrum");
-const jobWords = item => sentence((item.title || "").split(":").slice(1).join(":").trim()) || plainWords(ownersPart(item.description).owner.split(/\n\s*\n/)[0]);
+// A job's name is the manager that owns its item, else the item's title before the colon, as its runs record it; its words are what follows the colon,
+// for the workers what every worker does, or else the first paragraph written for the person, since the whole item is a press away on the Queue.
+const jobName = item => MANAGER_NAME.test(item.owner || "") ? item.owner
+  : taskName((item.title || "").split(":")[0].trim().replace(/ manager$/i, " Manager").replace(/^daily scrum$/i, "Daily Scrum"));
+const jobWords = item => jobName(item) === WORKERS ? "Build what is next on the queue, try it and put it live" : sentence((item.title || "").split(":").slice(1).join(":").trim()) || plainWords(ownersPart(item.description).owner.split(/\n\s*\n/)[0]);
 
 function drawScheduledJobs(jobs, nightly, runs) {
   const when = iso => iso ? formatWhen(iso) : "";
-  const lastOf = title => runs.filter(run => (run.Task || "").toLowerCase() === jobName(title).toLowerCase()).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
-  const workers = jobs.map(({ item, next }) => {
-    const last = lastOf(item.title);
-    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(jobName(item.title))}</div>`
+  const lastOf = name => runs.filter(run => (run.Task || "").toLowerCase() === name.toLowerCase()).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
+  const workers = jobs.map(({ item, name, next }) => {
+    const last = lastOf(name);
+    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(name)}</div>`
       + (jobWords(item) ? `<div>${escapeText(jobWords(item))}</div>` : "")
       + `<div class="nightly-quiet">${escapeText((last ? `Last ran ${when(last.When)}, ${last.Outcome} | ` : "") + `Next: ${next ? formatWhen(next) : "not scheduled"}`)}</div></div>`;
   });
@@ -2775,7 +2786,15 @@ async function runPurge() {
 function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? loadUsers() : loadInstructions(); }
 
 const savedStamp = iso => stamp(iso);
-let instructionsShown = [], instructionEditing = null;
+let instructionsShown = [], instructionEditing = null, instructionAgents = [];
+
+// Whom an instruction may be for: everyone, the person signed in, the workers together or one of eve's own; one saved for another person keeps its own line.
+function forOptions(chosen, savedBy) {
+  const options = [["all", "Everyone"], ["me", "Only me"], ...instructionAgents.map(name => [name, name])];
+  const selected = chosen === tokenClaims().oid ? "me" : chosen;
+  if (!options.some(([value]) => value === selected)) options.push([selected, selected === savedBy ? "Only its saver" : /^[0-9a-f-]{36}$/.test(selected) ? "One person" : selected]);
+  return options.map(([value, words]) => `<option value="${escapeText(value)}"${value === selected ? " selected" : ""}>${escapeText(words)}</option>`).join("");
+}
 
 function drawInstructions() {
   $("instructionList").innerHTML = instructionsShown.map(instruction => {
@@ -2783,15 +2802,15 @@ function drawInstructions() {
     return `<div class="instruction-card" data-id="${escapeText(instruction.id)}"><div class="row">`
       + (editing ? `<textarea rows="2">${escapeText(instruction.text)}</textarea>` : `<div class="text">${escapeText(instruction.text)}</div>`)
       + `<div class="actions">${editing ? `<button class="std small accent" data-save><span class="mdl">&#xE74E;</span>Save</button><button class="std small" data-cancel><span class="mdl">&#xE711;</span>Cancel</button>`
-        : `<button class="std small" data-for title="Press to make it ${instruction.for === "all" ? "only yours" : "everyone's"}"><span class="mdl">&#xE716;</span>${instruction.for === "all" ? "Everyone" : "Only " + escapeText(instruction.for === instruction.savedBy ? "its saver" : "one person")}</button><button class="std small" data-delete><span class="mdl">&#xE74D;</span>Delete</button><button class="std small" data-edit><span class="mdl">&#xE70F;</span>Edit</button>`}</div></div>`
+        : `<label class="dropdown"><span>For</span><select class="filter-control" data-for>${forOptions(instruction.for, instruction.savedBy)}</select></label><button class="std small" data-delete><span class="mdl">&#xE74D;</span>Delete</button><button class="std small" data-edit><span class="mdl">&#xE70F;</span>Edit</button>`}</div></div>`
       + `<div class="footer">Saved ${escapeText(savedStamp(instruction.savedAt))} by ${escapeText(instruction.savedBy || "unknown")}</div></div>`;
   }).join("");
   $("instructionList").querySelectorAll(".instruction-card").forEach(card => {
     const id = card.dataset.id;
     const press = (name, action) => { const button = card.querySelector(`[data-${name}]`); if (button) button.onclick = action; };
     press("delete", () => saveInstruction({ id: id, retired: true }));
-    // An instruction is everyone's or only the signed-in person's; pressed, it turns to the other.
-    press("for", () => saveInstruction({ id: id, for: (instructionsShown.find(each => each.id === id) || {}).for === "all" ? "me" : "all" }));
+    const chosen = card.querySelector("[data-for]");
+    if (chosen) chosen.onchange = () => saveInstruction({ id: id, for: chosen.value });
     press("edit", () => { instructionEditing = id; drawInstructions(); });
     press("cancel", () => { instructionEditing = null; drawInstructions(); });
     press("save", () => saveInstruction({ id: id, text: card.querySelector("textarea").value }));
@@ -2802,7 +2821,8 @@ function instructionsLine(text) { $("instructionsStatus").hidden = !text; $("ins
 
 async function loadInstructions() {
   instructionsLine("Reading get_instructions");
-  try { instructionsShown = (await callTool("get_instructions", {})).instructions || []; drawInstructions(); instructionsLine(""); markUpdated($("instructionList")); }
+  try { const answer = await callTool("get_instructions", {}); instructionsShown = answer.instructions || []; instructionAgents = answer.agents || [];
+    const adding = $("newInstructionFor"); adding.innerHTML = forOptions(adding.value || "all"); drawInstructions(); instructionsLine(""); markUpdated($("instructionList")); }
   catch (error) { instructionsLine("get_instructions failed: " + error.message); }
 }
 
@@ -2810,7 +2830,7 @@ async function saveInstruction(change) {
   instructionsLine("Saving");
   try {
     const answer = await callTool("set_instruction", change);
-    if (answer.saved === false) { instructionsLine(answer.message); return; }
+    if (answer.saved === false) { drawInstructions(); instructionsLine(answer.message); return; }
     instructionEditing = null;
     instructionsShown = answer.instructions || [];
     drawInstructions();
@@ -4153,9 +4173,9 @@ function drawQueueTree(container, items, options) {
 // Interface: each Primitive on a tab of its own, drawn by the functions its pages call, every variant side by side and live, so what shows here is
 // what the pages show; Spacing in the toolbar applies to the whole interface from any tab and is kept. The examples are invented and never saved,
 // and the queue tree is drawn without drag, since a drop there writes to the real queue.
-// Every font role and the one of the five sizes it takes, as the page's root sets them, so the Fonts tab shows what each thing on a page is drawn at.
+// Every font role and the one of the six sizes it takes, as the page's root sets them, so the Fonts tab shows what each thing on a page is drawn at.
 const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figure"], ["panel-heading", "Large", "a panel's or widget's heading"],
-  ["body", "Medium", "running text"], ["label", "Small", "a field's name and a quiet line"], ["caption", "Extra Small", "a badge, a tick and a chart's labels"],
+  ["body", "Medium", "running text"], ["label", "Small", "a field's name and a quiet line"], ["caption", "Extra Small", "a badge, a tick and a chart's labels"], ["fine-print", "Extra Extra Small", "the time and build in What's New"],
   ["pill", "Medium", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Medium", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.

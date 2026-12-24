@@ -450,6 +450,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(item!.Approved == expected && QueueTable.Json(item)["approved"]!.GetValue<bool>() == expected, equivalenceClass);
     }
 
+    // The questions waiting on a person are their own open ones, not yet answered, one that holds up a worker first, and read without the workers' part.
+    [Fact]
+    public void ApprovalsAreAPersonsOpenQuestionsTheOneHoldingUpAWorkerFirst()
+    {
+        QueueItem Question(string id, double priority, string description = "If you say yes: it starts.", string owner = "a-person", string subject = QueueTable.ApprovalsSubject, string status = "Open", bool approved = false)
+            => new(id, DateTimeOffset.UnixEpoch, "eve", owner, subject, "Title " + id, description, priority, status, "", "") { Approved = approved };
+        var latest = new[]
+        {
+            Question("later", 2), Question("first", 3, "If you say yes: it starts.\nHolding up: Worker 2.\n\nFor the workers:\nthe codes"),
+            Question("workers-only", 1, "If you say yes: it starts.\n\nFor the workers:\nHolding up: nobody."),
+            Question("someone-elses", 1, owner: "another-person"), Question("a-to-test", 1, subject: "to-test"), Question("answered", 1, approved: true), Question("ended", 1, status: "Dropped"),
+        };
+
+        var waiting = QueueTable.Approvals(latest, "a-person");
+
+        Assert.Equal(["first", "workers-only", "later"], waiting.Select(item => item.ItemId));
+        Assert.Equal("If you say yes: it starts.\nHolding up: Worker 2.", QueueTable.ApprovalJson(waiting[0])["words"]!.GetValue<string>());
+        Assert.Empty(QueueTable.Approvals(latest, "")); // nobody signed in
+    }
+
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
     // approval is refused as one, since only a comment that starts with it counts.
     [Theory]
@@ -2318,6 +2338,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
     }
 
+    // However many workers there are they are one job on Activity, one series and one card, by what a worker's run is called; every other job keeps its own.
+    [Fact]
+    public async Task ActivityShowsEveryWorkerAsOneJob()
+    {
+        const string runs = """
+            activityRuns([
+              { type: "scheduled", to: "2026-12-24T14:50:00Z", activity: "Hourly 00", message: "a" },
+              { type: "scheduled", to: "2026-12-24T14:40:00Z", activity: "Hourly 45", message: "b" },
+              { type: "scheduled", to: "2026-12-24T14:30:00Z", activity: "Worker 10", message: "c" },
+              { type: "scheduled", to: "2026-12-24T14:20:00Z", activity: "Error Manager", message: "d" },
+              { type: "scheduled", to: "2026-12-24T14:10:00Z", activity: "Worker Manager", message: "e" }
+            ])
+            """;
+        Assert.Equal("""["Error Manager 1","Worker Manager 1","Workers 3"]""",
+            await RunWebInterfaceAsync($"activityHours({runs}, new Date(\"2026-12-24T15:00:00Z\")).series.map(line => `${{line.name}} ${{line.values[23]}}`)"));
+
+        // 9:20 AM Central: a job is named for the manager that owns it, and one that runs twice a day is due at the sooner of its times.
+        const string items = """
+            [
+              { owner: "Worker 1", recurrence: "hourly at :00", status: "Open", title: "Hourly 00" },
+              { owner: "Worker 3", recurrence: "hourly at :30", status: "Open", title: "Hourly 30" },
+              { owner: "Interface Manager", recurrence: "daily at 10:40 AM and 10:40 PM", status: "Open", title: "eve: an Interface Manager, who keeps my pages simple" },
+              { owner: "Governance Manager", recurrence: "daily at 4:50 AM and 4:50 PM", status: "Open", title: "eve: a Governance Manager, who checks" },
+              { owner: "Eve", recurrence: "every 4 hours at 12:30 AM", status: "Open", title: "Nightly" },
+              { owner: "Eve", recurrence: "daily at 6:00 AM", status: "Done", title: "Daily scrum: over" }
+            ]
+            """;
+        Assert.Equal("""["Workers 15:30","Interface Manager 16:40","Nightly 18:30","Governance Manager 22:50"]""",
+            await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
+    }
+
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
     private static async Task<string> RunWebInterfaceAsync(string expression)
     {
@@ -2388,14 +2439,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("sha384-OLBgp1GsljhM2TJ+sbHjaiH9txEUvgdDTAzHv2P24donTt6/529l+9Ua0vFImLlb", WebInterface.IntegrityOf([]));
     }
 
-    // Every font is set by its role and each role is one of five named sizes, so the Magnification Slider resizes all of it; a size in pixels would
+    // Every font is set by its role and each role is one of six named sizes, so the Magnification Slider resizes all of it; a size in pixels would
     // not. The Graph tab's frame is its own document and is left out.
     [Fact]
     public void EveryWebInterfaceFontIsSetByItsRole()
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
-        string[] sizes = ["extra-small", "small", "medium", "large", "extra-large"];
-        string[] roles = ["page-heading", "panel-heading", "body", "label", "caption", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
+        string[] sizes = ["extra-extra-small", "extra-small", "small", "medium", "large", "extra-large"];
+        string[] roles = ["page-heading", "panel-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
 
         var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(named);
@@ -2543,13 +2594,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"">"));
     }
 
-    // The five font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same five and steps,
-    // every desktop role takes one of the five, and a kept step that is not one of the five reads as the middle.
+    // The six font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same six and steps,
+    // every desktop role takes one of the six, and a kept step that is not one of the five reads as the middle.
     [Fact]
-    public void BothAppsTakeTheFiveFontSizesAndZoomStepsFromFontScale()
+    public void BothAppsTakeTheSixFontSizesAndZoomStepsFromFontScale()
     {
         string page = WebInterface.Page("o", "m", "h");
 
+        Assert.Contains("--font-extra-extra-small: calc(9px * var(--magnification));", page, StringComparison.Ordinal);
         Assert.Contains("--font-medium: calc(14px * var(--magnification));", page, StringComparison.Ordinal);
         Assert.Contains("const MAGNIFICATIONS = { \"-2\": 0.8, \"-1\": 0.9, \"0\": 1, \"1\": 1.15, \"2\": 1.3 };", page, StringComparison.Ordinal);
         Assert.All(FontScale.DesktopRoles.Values, size => Assert.Contains(size, FontScale.Sizes.Select(named => named.Name)));
@@ -2670,16 +2722,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // The person reads what an item means for them and never how it is built: the words after "For the workers:" are a collapsed box in the pane, left out
-    // of the hover, and Activity's card is a job's name and purpose, matched to its runs by that name.
+    // of the hover.
     [Fact]
-    public void TheWorkersPartOfAnItemIsCollapsedAndActivityNamesAJobByItsTitle()
+    public void TheWorkersPartOfAnItemIsCollapsed()
     {
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("(text || \"\").split(/^[ \\t]*\\**For the workers:\\**/im)", page, StringComparison.Ordinal);
         Assert.Contains("$(\"queueDescriptionView\").innerHTML = descriptionHtml($(\"queueDescription\").value)", page, StringComparison.Ordinal);
         Assert.Contains("title=\"${escapeText(ownersPart(item.description).owner)}\"", page, StringComparison.Ordinal);
-        Assert.Contains("(run.Task || \"\").toLowerCase() === jobName(title).toLowerCase()", page, StringComparison.Ordinal);
     }
 
     // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.

@@ -321,6 +321,29 @@ public static class QueueTable
         return (item, null);
     }
 
+    // get_approvals: the yes-or-no questions waiting on a person, each an open item of theirs under this subject, one that holds up a worker first.
+    public const string GetApprovalsFunctionName = "get_approvals";
+    public const string ApprovalsSubject = "approvals";
+    private const string HoldingUp = "Holding up:";
+    private const string ForTheWorkers = "For the workers:";
+
+    public static IReadOnlyList<QueueItem> Approvals(IReadOnlyList<QueueItem> latest, string person)
+        => !IsPerson(person) ? [] : latest.Where(item => item.Owner == person && item.Subject == ApprovalsSubject && !IsSettled(item.Status) && !item.Approved)
+            .OrderBy(item => Words(item).Contains(HoldingUp, StringComparison.Ordinal) ? 0 : 1).ThenBy(item => item.Priority).ThenBy(item => item.SavedAt).ToList();
+
+    // A question as a person reads it, without what the workers need; savedAt is when its words were last set, for an answer to be held to.
+    public static JsonObject ApprovalJson(QueueItem item)
+        => new()
+        {
+            ["itemId"] = item.ItemId,
+            ["savedAt"] = item.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            ["question"] = item.Title,
+            ["words"] = Words(item),
+        };
+
+    private static string Words(QueueItem item)
+        => (item.Description.IndexOf(ForTheWorkers, StringComparison.Ordinal) is >= 0 and var at ? item.Description[..at] : item.Description).Trim();
+
     public static bool IsSettled(string status) => status is "Done" or "Dropped";
 
     // What one item's end frees: each open item that waited on it and on nothing else still undone. A Waiting one becomes Open, so eve takes it up,

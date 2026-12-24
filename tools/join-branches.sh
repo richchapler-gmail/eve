@@ -99,8 +99,7 @@ land_joined() {
     gh api -X POST "repos/$repository/statuses/$joined_commit" -f state=failure -f context=moved-to-main -f description="passed, and main refused it" --silent
     echo "::error::$joined_branch: passed, and main refused it, so changes go one at a time for a day"; return 1
   fi
-  gh api -X POST "repos/$repository/actions/workflows/build-and-test.yml/dispatches" -f ref=main
-  gh api -X POST "repos/$repository/actions/workflows/deploy-eve.yml/dispatches" -f ref=main
+  start_main "$joined_commit"
   while read -r number member; do
     gh api -X POST "repos/$repository/issues/$number/comments" -f body="Merged: tried on the test copy together with others and moved to main with them, as $joined_branch ($joined_commit)." --silent
     gh api -X PATCH "repos/$repository/pulls/$number" -f state=closed --silent

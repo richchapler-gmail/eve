@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getInstructionsName}'
   properties: {
     displayName: 'get_instructions'
-    description: 'The instructions in force, in the order they are packed, each with its id, who saved it and when. Only an admin may call it. Call it when the person asks what Eve\'s instructions are.'
+    description: 'The instructions in force, in the order they are packed, each with its id, who saved it and when. Only an admin may call it. Call it when the person asks what Eve\'s instructions are, or, with for, when one of eve\'s own wakes and reads its rules.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getInstructionsName)
   }
   dependsOn: [
