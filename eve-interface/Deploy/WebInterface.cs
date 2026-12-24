@@ -254,7 +254,7 @@ window.addEventListener("message", event => {
           --magnification: 1; __FONTSIZES__
           /* Each thing on a page takes its role's size and never names one of the five itself, so a role is resized in one place. */
           --font-page-heading: var(--font-extra-large); --font-panel-heading: var(--font-large); --font-body: var(--font-medium); --font-label: var(--font-small);
-          --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
+          --font-navigation-heading: var(--font-medium); --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
           --font-control: var(--font-small); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
           /* The three tiers of memory are the metals they are named for, in Dark and Light alike, and Transcripts a pale blue that is none of them. */
           --bronze: #cd7f32; --silver: #c0c0c0; --gold: #d4af37; --transcripts: #dbe8f7; --metal-ink: #0f1720;
@@ -303,10 +303,10 @@ window.addEventListener("message", event => {
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: var(--gap-medium); }
   header .brand button.build { align-self: flex-start; padding: 0; font-size: var(--font-caption); line-height: 1.2; color: var(--ink-quiet); }
-  /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
-  #nav .group { font-size: var(--font-panel-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; margin: var(--gap-medium) 0 var(--gap-small); }
+  /* A navigation group is the size of the items it holds and in capitals, so a child never reads bigger than its parent. */
+  #nav .group { font-size: var(--font-navigation-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; margin: var(--gap-medium) 0 var(--gap-small); }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
-  #nav a.top { font-size: var(--font-panel-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; padding: var(--gap-small) 0; margin: var(--gap-small) 0; border-radius: 0; }
+  #nav a.top { font-size: var(--font-navigation-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; padding: var(--gap-small) 0; margin: var(--gap-small) 0; border-radius: 0; }
   #nav a.top:hover { background: transparent; color: var(--ink); }
   #nav a.top.current { background: transparent; color: var(--ink); font-weight: 400; }
   #nav a { display: block; color: var(--ink); text-decoration: none; padding: var(--gap-small) var(--gap-medium); border-radius: var(--corner-radius); font-size: var(--font-body); }
@@ -748,7 +748,7 @@ window.addEventListener("message", event => {
      its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
   #nav .nav-box { position: relative; border: 1px solid var(--nav-line); border-radius: var(--corner-radius); margin: var(--gap-small) 0; padding: 2px var(--gap-small) var(--gap-small); }
   #nav .nav-box.open { border-color: var(--nav-line-open); }
-  #nav .nav-box > .grip, #nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 9px; font-size: var(--font-caption); color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
+  #nav .nav-box > .grip, #nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 6px; font-size: var(--font-caption); color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
   #nav .nav-box:hover > .grip, #nav .nav-box:hover > .group > .grip { opacity: .8; }
   /* A grip stands one gap from its word at every level, so a group's name starts past its grip as a child's does. */
   #nav .nav-box .group, #nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-large); margin: 0; padding: var(--gap-small) var(--gap-small) var(--gap-small) 18px; cursor: pointer; }
@@ -853,6 +853,8 @@ window.addEventListener("message", event => {
     .shell > #nav, .shell.menu-open > .page { display: none; }
     .shell.menu-open > #nav { display: flex; }
     #nav .grip { display: none; }
+    /* A heading keeps a finger's height whatever its words' size. */
+    #nav .group, #nav a.top { min-height: 40px; box-sizing: border-box; display: flex; align-items: center; }
     .tabs, .cassette { overflow-x: auto; max-width: 100%; }
     .tabs button, .cassette button { flex: none; }
     .toolbar label.filter, .search-field, .toolbar .at-right, .toolbar input, .test-row input, .filter-control { max-width: 100%; min-width: 0; box-sizing: border-box; }

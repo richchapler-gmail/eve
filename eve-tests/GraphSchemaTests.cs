@@ -2525,6 +2525,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
             using var seen = System.Text.Json.JsonDocument.Parse(drawn);
             Assert.Empty(seen.RootElement.GetProperty("past").EnumerateArray().Select(control => control.GetString()));
+            // The side bar's headings are small, yet never smaller than what they hold nor too short for a finger.
+            var headings = seen.RootElement.GetProperty("headings");
+            Assert.InRange(headings.GetProperty("smallest").GetDouble(), headings.GetProperty("largestItem").GetDouble(), 100);
+            Assert.InRange(headings.GetProperty("shortestOnAPhone").GetDouble(), 40, 100);
             Assert.Equal("""{"menu":false,"sideBar":true}""", seen.RootElement.GetProperty("desk").GetRawText());
             Assert.Equal(
             [
@@ -2664,7 +2668,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
         string[] sizes = ["extra-extra-small", "extra-small", "small", "medium", "large", "extra-large"];
-        string[] roles = ["page-heading", "panel-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
+        string[] roles = ["page-heading", "panel-heading", "navigation-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
 
         var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(named);

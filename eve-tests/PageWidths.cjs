@@ -77,6 +77,9 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send }) => {
             for (const control of await evaluate(unreachable)) past.push(`${width} ${id}: ${control}`);
         }
     }
+    // The side bar's headings against the items beneath them.
+    const fonts = selector => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(element => parseFloat(getComputedStyle(element).fontSize))`);
+    const headings = { smallest: Math.min(...await fonts('#nav .group, #nav a.top')), largestItem: Math.max(...await fonts('#nav a:not(.top)')) };
     const desk = { menu: await shows('#menuButton'), sideBar: await shows('#nav') };
 
     await size(390);
@@ -85,9 +88,10 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send }) => {
     const seen = async () => ({ sideBar: await shows('#nav'), list: await shows('#queueRows'), details: await shows('#queueDetail') });
     const phone = [await seen()];
     await press('#menuButton'); phone.push(await seen());
+    headings.shortestOnAPhone = await evaluate("Math.min(...[...document.querySelectorAll('#nav .group, #nav a.top')].map(heading => heading.getBoundingClientRect().height))");
     await press('#nav a.pinned'); await until("location.hash === '#dashboard'");
     await evaluate("location.hash = 'queue'; new Promise(resolve => setTimeout(resolve, 300))"); phone.push(await seen());
     await evaluate("openQueueDetail('q-0')"); phone.push(await seen());
     await press('#queueDetailClose'); phone.push(await seen());
-    console.log(JSON.stringify({ past, desk, phone }));
+    console.log(JSON.stringify({ past, headings, desk, phone }));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));
