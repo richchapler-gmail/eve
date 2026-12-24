@@ -399,6 +399,7 @@ public static class WebInterface
   .nightly-card { margin: 0 0 var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); background: var(--selected); color: #fff; border: 0; border-radius: var(--corner-radius); padding: var(--gap-medium); }
   .nightly-name { font-size: var(--font-panel-heading); } .nightly-quiet { color: #c9d7e8; font-size: var(--font-label); } .nightly-step { margin-left: 18px; } .nightly-result { background: #b42318; color: #fff; border-radius: var(--corner-radius); padding: 0 var(--gap-small); font-size: var(--font-label); }
   .nightly-card.failing { outline: 3px solid #f97066; } .nightly-error { color: #fff; background: #b42318; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-body); }
+  .workers-part { margin: var(--gap-small) 0 0; color: var(--panel-quiet); cursor: auto; } .workers-part summary { cursor: pointer; }
   .description-view { padding: var(--gap-small) var(--gap-small); font-size: var(--font-body); line-height: 1.45; cursor: text; min-height: 40px; border: var(--outline); border-radius: var(--corner-radius); }
   /* The Managers page: a pressed card expands to what that manager wrote, on Surface beneath it. */
   .manager-card { cursor: pointer; } .manager-card.expanded { margin-bottom: 0; border-radius: var(--corner-radius) var(--corner-radius) 0 0; }
@@ -1674,13 +1675,18 @@ function scheduleCard(schedule, when) {
     + `<div>${escapeText(sentence(schedule.purpose || ""))}</div>${trouble}<div class="nightly-quiet">${escapeText(quiet.join(" | "))}</div></div>`;
 }
 
+// A job's name is its item's title before the colon, "Cost Manager" of "Cost Manager: frets every day", as its runs record it; its words are what follows
+// the colon, or else the first paragraph written for the person, since the whole item is a press away on the Queue.
+const jobName = title => (title || "").split(":")[0].trim().replace(/ manager$/i, " Manager").replace(/^daily scrum$/i, "Daily Scrum");
+const jobWords = item => sentence((item.title || "").split(":").slice(1).join(":").trim()) || plainWords(ownersPart(item.description).owner.split(/\n\s*\n/)[0]);
+
 function drawScheduledJobs(jobs, nightly, runs) {
   const when = iso => iso ? formatWhen(iso) : "";
-  const lastOf = title => runs.filter(run => run.Task === title).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
+  const lastOf = title => runs.filter(run => (run.Task || "").toLowerCase() === jobName(title).toLowerCase()).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
   const workers = jobs.map(({ item, next }) => {
     const last = lastOf(item.title);
-    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(item.title)}</div>`
-      + (item.description ? `<div>${escapeText(item.description)}</div>` : "")
+    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(jobName(item.title))}</div>`
+      + (jobWords(item) ? `<div>${escapeText(jobWords(item))}</div>` : "")
       + `<div class="nightly-quiet">${escapeText((last ? `Last ran ${when(last.When)}, ${last.Outcome} | ` : "") + `Next: ${next ? formatWhen(next) : "not scheduled"}`)}</div></div>`;
   });
   const pipelines = nightly.message ? [`<div class="nightly-error">${escapeText(nightly.message)}</div>`] : (nightly.schedules || []).map(schedule => scheduleCard(schedule, when));
@@ -1783,6 +1789,17 @@ function markdownHtml(text, search) {
     if (bullet) return mark(line, `<div class="rule${bullet[1].length ? " sub" : ""}">${inline(bullet[2])}</div>`);
     return line.trim() ? mark(line, `<div class="rule-text">${inline(line)}</div>`) : "";
   }).join("");
+}
+
+// A queue item's words are the person's down to a line starting "For the workers:"; what follows is how it is built, for the runs that build it.
+function ownersPart(text) {
+  const [owner, ...workers] = (text || "").split(/^[ \t]*\**For the workers:\**/im);
+  return { owner: owner.trim(), workers: workers.join("").trim() };
+}
+// Drawn with the workers' part collapsed; text that is all for the workers is still one collapsed box, never an empty pane.
+function descriptionHtml(text) {
+  const { owner, workers } = ownersPart(text);
+  return markdownHtml(owner) + (workers ? `<details class="workers-part" title="Press to expand or collapse"><summary>For the Workers</summary>${markdownHtml(workers)}</details>` : "");
 }
 
 function drawDocumentation() {
@@ -3654,7 +3671,7 @@ const queuePillText = (title, parts) => {
   return `<span class="pill-text"><span>${escapeText(title)}</span>${shown.length ? `<span class="status-line">${shown.join(" | ")}</span>` : ""}</span>`;
 };
 const queuePill = (item, chosen, attributes, options) =>
-  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(item.description || "")}">`
+  `<span class="pill pill-full${chosen || ""}"${attributes || ""} data-open="${escapeText(item.itemId)}" title="${escapeText(ownersPart(item.description).owner)}">`
   + queuePillText(item.title, [item.progress ? escapeText(item.progress) : "", options && options.inFlight ? inFlightTime(item.since, item.usualMinutes) : ""]) + ` ${queueBadges(item, options && options.ranks)}</span>`;
 
 // Each item's place in priority order among those given, 1 first; an item with no priority has no place.
@@ -3914,8 +3931,8 @@ async function openQueueDetail(itemId) {
   $("queueStatusPick").onchange = () => { showWaiting(); saveFields(); }; showWaiting();
   ["queueTitle", "queueSubject", "queueDue", "queueOwner", "queueWaitingOn", "queueDescription"].forEach(id => $(id).onchange = saveFields);
   // The description reads formatted, from its Markdown; pressed, it opens as text, and leaving it shows it formatted again.
-  const showDescription = () => { $("queueDescriptionView").innerHTML = markdownHtml($("queueDescription").value) || `<div class="dim">No description; press to write one.</div>`; $("queueDescriptionView").hidden = false; $("queueDescription").hidden = true; };
-  $("queueDescriptionView").onclick = () => { $("queueDescriptionView").hidden = true; $("queueDescription").hidden = false; $("queueDescription").focus(); };
+  const showDescription = () => { $("queueDescriptionView").innerHTML = descriptionHtml($("queueDescription").value) || `<div class="dim">No description; press to write one.</div>`; $("queueDescriptionView").hidden = false; $("queueDescription").hidden = true; };
+  $("queueDescriptionView").onclick = pressed => { if (pressed.target.closest(".workers-part")) return; $("queueDescriptionView").hidden = true; $("queueDescription").hidden = false; $("queueDescription").focus(); };
   $("queueDescription").addEventListener("blur", showDescription);
   showDescription();
   $("queueCommentSave").onclick = () => { const comment = $("queueComment").value.trim(); if (comment) saveQueueItem({ itemId: itemId, comment: comment }, true, true); };
@@ -3961,7 +3978,7 @@ function drawQueueTimeline(rows) {
     const value = key => key === "owner" ? queueOwnerName(row.owner) : row[key] === undefined || row[key] === null || row[key] === "" ? "none" : String(row[key]);
     $("queueTimelineAt").innerHTML = `<div><span class="when">${escapeText(`Change ${at + 1} of ${rows.length}: ${formatWhen(row.savedAt)}`)}</span> ${escapeText(queueWho(row.savedBy))}${at === 0 ? " added it" : ""}</div>`
       + QUEUE_ROW_FIELDS.filter(([key]) => key !== "description").map(([key, label]) => `<div class="${changed.includes(key) ? "changed" : ""}">${escapeText(label)}: ${escapeText(value(key))}</div>`).join("")
-      + `<div class="${changed.includes("description") ? "changed" : ""}">Description${changed.includes("description") ? ", changed here" : ""}</div><div class="rules">${markdownHtml(row.description || "") || "none"}</div>`
+      + `<div class="${changed.includes("description") ? "changed" : ""}">Description${changed.includes("description") ? ", changed here" : ""}</div><div class="rules">${descriptionHtml(row.description) || "none"}</div>`
       + (row.comment ? `<div class="comment-text">${escapeText(row.comment)}</div>` : "");
   };
   slider.oninput = show;

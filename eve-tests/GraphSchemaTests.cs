@@ -2183,6 +2183,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("$(\"queueDelete\").onclick = () => saveQueueItem(queueDeleteChange(itemId, $(\"queueComment\").value.trim()), true, false, true);", page, StringComparison.Ordinal);
     }
 
+    // The person reads what an item means for them and never how it is built: the words after "For the workers:" are a collapsed box in the pane, left out
+    // of the hover, and Activity's card is a job's name and purpose, matched to its runs by that name.
+    [Fact]
+    public void TheWorkersPartOfAnItemIsCollapsedAndActivityNamesAJobByItsTitle()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.Contains("(text || \"\").split(/^[ \\t]*\\**For the workers:\\**/im)", page, StringComparison.Ordinal);
+        Assert.Contains("$(\"queueDescriptionView\").innerHTML = descriptionHtml($(\"queueDescription\").value)", page, StringComparison.Ordinal);
+        Assert.Contains("title=\"${escapeText(ownersPart(item.description).owner)}\"", page, StringComparison.Ordinal);
+        Assert.Contains("(run.Task || \"\").toLowerCase() === jobName(title).toLowerCase()", page, StringComparison.Ordinal);
+    }
+
     // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.
     [Fact]
     public void AnOpenGroupEndsInADropLineAndToolbarIconsAreCentred()
