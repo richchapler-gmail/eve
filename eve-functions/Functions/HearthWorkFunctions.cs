@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace maas.Functions;
 
-// Eve Remote's HTTP entry points: get_hearth_status on the route Eve MCP's tool calls, an admin's alone, and the two routes Hearth's
+// Eve Remote's HTTP entry points: get_hearth_status, stop_hearth and start_hearth on the routes Eve MCP's tools call, an admin's alone, and the two routes Hearth's
 // service reaches through the gateway's device route, which the function app admits only from the gateway's own identity.
 public sealed class HearthWorkFunctions
 {
@@ -28,6 +28,20 @@ public sealed class HearthWorkFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.GetStatusFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.GetStatusFunctionName, _work.GetStatusAsync, context.CancellationToken, adminOnly: true);
+
+    // stop_hearth, MCP tool: Hearth cut off until it is started.
+    [Function(HearthWork.StopFunctionName)]
+    public Task<IActionResult> StopAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.StopFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.StopFunctionName, _work.StopAsync, context.CancellationToken, adminOnly: true);
+
+    // start_hearth, MCP tool: a stopped Hearth let work again.
+    [Function(HearthWork.StartFunctionName)]
+    public Task<IActionResult> StartAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.StartFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.StartFunctionName, _work.StartAsync, context.CancellationToken, adminOnly: true);
 
     // take_hearth_work, private, run by Hearth's service: the oldest request still wanted.
     [Function(HearthWork.TakeFunctionName)]

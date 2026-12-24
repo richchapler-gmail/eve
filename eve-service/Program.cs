@@ -39,9 +39,7 @@ if (planned.Contains(DeviceJobs.SendStart))
     builder.Services.AddSingleton<IServiceJob>(new ReadDeviceLocks(deployExecutable!, tenantId!, subscriptionId!, () => DateTimeOffset.UtcNow));
 }
 if (planned.Contains(DeviceJobs.MakeDeviceKey))
-    builder.Services.AddSingleton<IServiceJob>(isHearth
-        ? new MakeDeviceKey(null, null, null, certificatePath, () => DateTimeOffset.UtcNow)
-        : new MakeDeviceKey(deployExecutable, tenantId, subscriptionId, certificatePath, () => DateTimeOffset.UtcNow));
+    builder.Services.AddSingleton<IServiceJob>(new MakeDeviceKey(certificatePath, () => DateTimeOffset.UtcNow));
 // Eve Remote: Hearth alone calls out for eve's requests, through the door beside the web interface it is given.
 if (planned.Contains(DeviceJobs.PollHearthWork))
 {

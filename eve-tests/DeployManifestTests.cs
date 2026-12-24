@@ -272,6 +272,55 @@ public sealed class DataExplorerGrantTests
         Assert.Equal(("Contributor", DeployManifest.ArmIdFor(DeployAzureDataExplorer.StepId, context)), (grant.Role, grant.Scope));
     }
 
+    // The test copy runs a branch's code before anyone approves it, so its app holds nothing on the whole of a parent it shares with prod:
+    // its own hubs by the names it writes, and only a read of the cluster. Prod, which shares nothing, holds each parent whole as before.
+    [Fact]
+    public void ASharingInstancesAppIsGrantedOnlyItsOwnPartOfWhatItShares()
+    {
+        var prod = DeployContexts.Create() with { PermanentPrefix = "eve", DeclaredResourceGroupName = "everg", GitHubDeployPrefix = "eve", GitHubDeployDeclaredResourceGroupName = "everg", TestDeployDeclaredResourceGroupName = "evetestrg" };
+        var test = prod.AsTestDeploy().ForGitHubDeploy();
+        string hubs = $"{DeployAzureEventHub.NamespaceResourceId(prod)}/eventhubs/";
+        string[] own = [DeployAzureEventHub.RecordsHub(test), DeployAzureEventHub.LexiconJobsHub(test), DeployAzureEventHub.BenchmarkJobsHub(test)];
+
+        var onHubs = DeployAccess.GrantsFrom("role-assignment-call-handler-event-hub", test);
+        Assert.Equal(own.SelectMany(hub => new[] { ("Azure Event Hubs Data Receiver", hubs + hub), ("Azure Event Hubs Data Sender", hubs + hub) }).Order(),
+            onHubs.Select(grant => (grant.Role, grant.Scope)).Order());
+        Assert.All(onHubs, grant => Assert.Equal((grant.Role, DeployAzureEventHub.NamespaceResourceId(prod)), (grant.InPlaceOf!.Role, grant.InPlaceOf.Scope)));
+
+        var onCluster = Assert.Single(DeployAccess.GrantsFrom("role-assignment-call-handler-data-explorer", test));
+        Assert.Equal(("Reader", DeployAzureDataExplorer.ClusterResourceId(prod), "Contributor"), (onCluster.Role, onCluster.Scope, onCluster.InPlaceOf!.Role));
+
+        Assert.All(DeployAccess.GrantsFrom("role-assignment-call-handler-event-hub", prod), grant => Assert.Equal((DeployAzureEventHub.NamespaceResourceId(prod), null), (grant.Scope, grant.InPlaceOf)));
+    }
+
+    // The grant on the whole parent goes only once every narrower one was already held, so the app never waits minutes on a role just made.
+    [Theory]
+    [InlineData(AccessGrantState.Held, AccessGrantState.Held, 1)] // both held before this run, so the one they replace goes, once
+    [InlineData(AccessGrantState.Held, AccessGrantState.Absent, 0)] // one is about to be granted, so it waits for the next deploy
+    [InlineData(AccessGrantState.Held, AccessGrantState.Unreadable, 0)] // an unread grant proves nothing, so nothing is taken away
+    public void AWholeGrantIsTakenAwayOnlyOnceItsPartsWereHeld(AccessGrantState first, AccessGrantState second, int removed)
+    {
+        var whole = new AccessGrant("Sender", "/namespace", "why");
+        AccessGrantRead Part(string hub, AccessGrantState state) => new(whole with { Scope = $"/namespace/eventhubs/{hub}", InPlaceOf = whole }, state, string.Empty);
+
+        Assert.Equal(Enumerable.Repeat(whole, removed), DeployAccess.Replaced([Part("a", first), Part("b", second)]));
+    }
+
+    // A list at a scope also carries what is held above and other roles, none of which is this row's to take away.
+    [Fact]
+    public void OnlyTheAssignmentOfThatRoleAtThatScopeIsTakenAway()
+    {
+        const string list = """
+            {"value":[
+              {"id":"/ns/providers/a/1","properties":{"scope":"/ns","roleDefinitionId":"/roles/sender"}},
+              {"id":"/ns/providers/a/2","properties":{"scope":"/ns","roleDefinitionId":"/roles/reader"}},
+              {"id":"/group/providers/a/3","properties":{"scope":"/group","roleDefinitionId":"/roles/sender"}},
+              {"id":"/ns/hub/providers/a/4","properties":{"scope":"/ns/hub","roleDefinitionId":"/roles/sender"}}]}
+            """;
+
+        Assert.Equal(["/ns/providers/a/1"], DeployArm.AssignmentIds(list, "/ns", "sender"));
+    }
+
     // You are granted once, cluster-wide, rather than per database, because the deploy creates the tables as you.
     [Fact]
     public void YouAreGrantedAllDatabasesAdminOnTheCluster()
