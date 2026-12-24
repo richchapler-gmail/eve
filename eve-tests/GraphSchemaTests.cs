@@ -2420,6 +2420,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(order == "\"" + expected + "\"", equivalenceClass + ": " + order);
     }
 
+    // Where an item stands is said without what only a machine reads: a pipeline's run id and UTC time, and a run's name and pull request at the end.
+    [Theory]
+    [InlineData("Last run YEAR-12-24 07:47 UTC: Succeeded, run d15d03f5-98d1-4922-b85f-d35f403779fb", "Ran Dec 24 7:47 AM", "a job that worked")]
+    [InlineData("Last run YEAR-12-24 07:47 UTC: Failed, run d15d03f5-98d1-4922-b85f-d35f403779fb", "Failed Dec 24 7:47 AM", "a job that failed")]
+    [InlineData("Testing: it is tried now. #708, Worker 1", "Testing: it is tried now", "a worker's own words")]
+    public async Task AnItemsLineLeavesOutWhatOnlyAMachineReads(string progress, string expected, string equivalenceClass)
+    {
+        // A date of this year is said without its year.
+        string said = await RunWebInterfaceAsync($"progressParts({System.Text.Json.JsonSerializer.Serialize(progress.Replace("YEAR", DateTime.UtcNow.Year.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))}).stands");
+        Assert.True(said == "\"" + expected + "\"", equivalenceClass + ": " + said);
+    }
+
     // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.
     [Theory]
     [InlineData("bronze")]
@@ -2489,6 +2501,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             var start = new System.Diagnostics.ProcessStartInfo("node") { RedirectStandardOutput = true, UseShellExecute = false };
             start.Environment["EVE_EXPRESSION"] = expression;
+            start.Environment["TZ"] = "UTC"; // a clock reads the same on every machine
             start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-tests", "WebInterfaceScripts.cjs"));
             foreach (var file in WebInterface.ServedFiles(DeployContexts.Create()).Where(file => file.Address.EndsWith(".js", StringComparison.Ordinal)))
             {

@@ -4043,6 +4043,9 @@ const queueNames = () => [[QUEUE_ME, queueMe()], [QUEUE_EVE, "Eve"], [QUEUE_EVER
 // #queue/worker-1/done opens one name's queue with one key down.
 function openQueue(whose, state) {
   queueWhose = whose || QUEUE_ME;
+  // An item of the queue left goes from the details with it, so what is read there is always in the list beside it.
+  const reading = queueAll.concat(queueDone).find(item => item.itemId === queueOpen);
+  if (reading && !queueIsWhose(reading)) queueOpen = null;
   queueState = QUEUE_STATES.includes(state) ? state : "active";
   showQueueState();
   loadQueue();
@@ -4144,7 +4147,10 @@ const SUBJECT_WORDS = [["Cost", "cost|budget|spend"], ["Hardware", "hearth|hardw
 const subjectWord = subject => (SUBJECT_WORDS.find(([, names]) => names.test(subject || "")) || [""])[0];
 
 // A run closes its Progress with its pull request and its own name, ". #708, Worker 1", which the quiet line gives once in places of their own.
+// A pipeline's own line, "Last run 2026-12-24 07:47 UTC: Succeeded, run" and its id, reads as when it ran here, in the reader's time.
 function progressParts(progress) {
+  const run = /^Last run (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC: (\w+), run \S+$/.exec(progress || "");
+  if (run) return { stands: `${run[3] === "Succeeded" ? "Ran" : "Failed"} ${formatWhen(run[1] + "T" + run[2] + ":00Z").replace(/:\d\d (?=[AP]M)/, " ")}`, pull: "" };
   const closing = /[.;,]\s*(#\d+)?(,?\s*(?:Worker|Hearth|Interface|Stability|Memory) \d+)?\.?$/.exec(progress || "");
   return { stands: (closing ? progress.slice(0, closing.index) : progress || "").trim(), pull: (closing && closing[1]) || "" };
 }
