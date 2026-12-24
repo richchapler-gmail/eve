@@ -36,7 +36,7 @@ public static class EnrichPrompt
     public const string StepSaid = "read turns";
     public const string StepSettings = "read settings";
     public const string StepInstructions = "read instructions";
-    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepSimilar, StepEnrich, StepParse, StepEmbedWords, StepLocations, StepSaid, StepSettings, StepInstructions];
+    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepSimilar, StepEnrich, StepParse, StepEmbedWords, StepLocations, StepSaid, StepSettings, StepInstructions, StepQueryChunks];
 
     // Without a user there is no memory to read, and reading everyone's would leak one user's turns into another's prompt.
     public const string NoUserMessage = "No user was named, so there is no memory to recall.";
