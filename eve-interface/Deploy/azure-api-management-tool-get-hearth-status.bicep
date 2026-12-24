@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getHearthStatusName}'
   properties: {
     displayName: 'get_hearth_status'
-    description: 'Asks Hearth, the owner\'s home computer where eve lives, how it is, through Eve Remote: its service, which only calls out, answers within 30 seconds, or the answer says it did not. Only an admin may call it. Call it when the person asks how Hearth is or whether eve can reach it.'
+    description: 'Asks Hearth, the owner\'s home computer where eve lives, how it is, through Eve Remote: its service, which only calls out, answers within 30 seconds, or the answer says why not: stopped, not calling in, or silent, and when it last called. Only an admin may call it. Call it when the person asks how Hearth is or whether eve can reach it.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getHearthStatusName)
   }
   dependsOn: [

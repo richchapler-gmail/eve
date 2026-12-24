@@ -1,4 +1,6 @@
 ﻿using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -19,7 +21,7 @@ internal static class DeployArm
 
     public const string Scope = "https://management.azure.com/.default";
 
-    private const string RoleAssignmentApiVersion = "2022-04-01";
+    public const string RoleAssignmentApiVersion = "2022-04-01";
 
     // Role definitions are read with the same api-version the assignments are written with, because
     // they are the same provider and the same generation of that API.
@@ -91,6 +93,18 @@ internal static class DeployArm
         string uri = $"{BaseUri}{scope}/providers/Microsoft.Authorization/roleAssignments?api-version={RoleAssignmentApiVersion}&$filter={filter}";
 
         return await http.GetAsync(uri, cancellationToken);
+    }
+
+    // The ids of the listed assignments of this role at this exact scope, since a list at a scope also carries what is inherited from above it.
+    public static IReadOnlyList<string> AssignmentIds(string body, string scope, string roleId)
+    {
+        using var document = JsonDocument.Parse(body);
+        return document.RootElement.GetProperty("value").EnumerateArray()
+            .Where(assignment => assignment.GetProperty("properties") is var properties
+                && string.Equals(properties.GetProperty("scope").GetString()?.TrimEnd('/'), scope.TrimEnd('/'), StringComparison.OrdinalIgnoreCase)
+                && properties.GetProperty("roleDefinitionId").GetString()?.EndsWith($"/{roleId}", StringComparison.OrdinalIgnoreCase) == true)
+            .Select(assignment => assignment.GetProperty("id").GetString()!)
+            .ToArray();
     }
 
     // Whether the listed assignments include this role at this exact scope.

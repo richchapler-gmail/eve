@@ -1715,6 +1715,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/v", "key-vault", "eve")] // a vault, by the reader and writer roles
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Storage/storageAccounts/a", "storage-account", "eve")] // the function app's storage
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.EventHub/namespaces/n", "event-hub-namespace", "eve")] // the records hub's senders and receivers
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.EventHub/namespaces/n/eventhubs/h", "event-hub", "eve")] // one hub, all a sharing instance's app may reach
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Kusto/clusters/c", "data-explorer", "eve")] // Contributor on the cluster, to start it
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/f", "foundry", "eve")] // the embedding model's callers
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.DataFactory/factories/d", "data-factory", "eve")] // who may start a pipeline

@@ -16,6 +16,14 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
+          StopHearthRequest: {
+            type: 'object'
+            properties: {}
+          }
+          StartHearthRequest: {
+            type: 'object'
+            properties: {}
+          }
         }
       }
     }
