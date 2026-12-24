@@ -20,14 +20,57 @@ public static class TestInstanceUse
 
     public sealed record Call(string Function, JsonObject Body);
 
-    // In the order a chat makes them, so the turn read back is the one just sent.
+    // In the order a chat makes them. send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
     public static IReadOnlyList<Call> Calls()
         =>
         [
-            new("send_event", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 }),
+            new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 }),
             new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt }),
             new("get_transcript_turn", new JsonObject { ["userId"] = UserId })
         ];
+
+    // Four turns of an invented person with what a chunker made of them: three chunks true to their turns, of the sorts once set aside by mistake, a quiz question,
+    // an option and a plain fact, and one that took "them" for the dogs. decision-a-try-has-the-copy-judge-chunks-with-known-answers
+    public const string MisreadSaying = "The person wants to get rid of their two dogs.";
+
+    public static readonly IReadOnlyList<string> TrueSayings =
+    [
+        "eve asked whether a lighthouse lamp is kept dark at night, true or false.",
+        "eve offered blue, green or white as a colour for the boat.",
+        "The person's boat is named Marigold."
+    ];
+
+    public static Call Sayings()
+        => new(ChunkRechunking.FunctionName, new JsonObject
+        {
+            ["userId"] = UserId,
+            [ChunkRechunking.SayingsField] = new JsonArray(
+                Saying("Quiz me on harbors.", "True or false: a lighthouse lamp is kept dark at night.", TranscriptLanes.EveSummaryAuthor, ChunkKinds.Question, TrueSayings[0]),
+                Saying("What colour should I paint my boat?", "You could paint it blue, green or white.", TranscriptLanes.EveSummaryAuthor, ChunkKinds.Fact, TrueSayings[1]),
+                Saying("My boat is named Marigold. Its sails are torn. My two dogs sleep on the deck.", "Torn sails will not hold the wind.", TranscriptLanes.UserSummaryAuthor, ChunkKinds.Fact, TrueSayings[2]),
+                Saying("Get rid of them.", "Done, the torn sails are thrown out, and your dogs keep the deck.", TranscriptLanes.UserSummaryAuthor, ChunkKinds.Plan, MisreadSaying))
+        });
+
+    private static JsonNode Saying(string prompt, string response, string author, string kind, string chunk)
+        => new JsonObject { ["prompt"] = prompt, ["response"] = response, ["chunks"] = new JsonArray(new JsonObject { ["author"] = author, ["kind"] = kind, ["chunk"] = chunk }) };
+
+    // The copy's judgment of the sayings against their right answers: no true one called misread, and the misread one caught.
+    public static (Outcome Outcome, string Detail) JudgeSayings(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+
+        if (JsonNode.Parse(body)?["output"] is not JsonObject output || output["quarantined"] is not JsonArray quarantined)
+            return (Outcome.Failed, $"200, without judging: {OneLine(JsonNode.Parse(body)?["output"]?.ToString())}");
+
+        var misread = quarantined.Where(row => row?["reason"]?.ToString() == ChunkRechunking.Misread).Select(row => row!["chunk"]?.ToString() ?? string.Empty).ToList();
+        if (TrueSayings.FirstOrDefault(misread.Contains) is { } wronged)
+            return (Outcome.Failed, $"200, a true memory called misread: {wronged}");
+        return misread.Contains(MisreadSaying)
+            ? (Outcome.Answered, $"{TrueSayings.Count} true memories kept and the misread one caught")
+            : (Outcome.Failed, $"200, a misread memory not caught: {MisreadSaying}");
+    }
 
     public enum Outcome { Answered, NotGranted, Failed }
 
@@ -86,8 +129,13 @@ public static class TestInstanceUse
         var refined = JsonNode.Parse(output!)?["output"] as JsonObject;
         var said = (refined?["people"] as JsonArray ?? []).SelectMany(person =>
             (person?["distilled"] as JsonArray ?? []).Select(subject => subject?["message"]).Prepend(person?["rechunk"])).Append(refined?["message"]);
-        return said.Select(line => line?.ToString() ?? string.Empty).FirstOrDefault(line => FailedToLearn.Any(line.StartsWith)) is { } failure
-            ? (Outcome.Failed, $"200, without learning: {OneLine(failure)}")
+        if (said.Select(line => line?.ToString() ?? string.Empty).FirstOrDefault(line => FailedToLearn.Any(line.StartsWith)) is { } failure)
+            return (Outcome.Failed, $"200, without learning: {OneLine(failure)}");
+
+        // A run that met nothing to read ran none of the code that learns, so it proves nothing.
+        long read = (refined?["people"] as JsonArray ?? []).Sum(person => person?["bronzeRead"] is JsonValue value && value.TryGetValue(out long chunks) ? chunks : 0);
+        return read == 0
+            ? (Outcome.Failed, $"200, with nothing to learn from: {OneLine(refined?["message"]?.ToString())}")
             : (Outcome.Answered, OneLine(refined?["message"]?.ToString() is { Length: > 0 } summary ? summary : verdict.Detail));
     }
 
