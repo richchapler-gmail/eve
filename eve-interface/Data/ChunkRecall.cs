@@ -101,6 +101,10 @@ public static class ChunkRecall
             string.Concat(searched.Select((word, index) => $"let WordVector{index} = dynamic({RecallQueries.Shortened((JsonArray)word.Embedding!)});\n"))
                 + $"let Words = datatable(Index:long, Noun:string, Kind:string) [{string.Join(", ", searched.Select((word, index) => $"{index}, {KustoText.Quote(word.Noun)}, {KustoText.Quote(word.Kind)}"))}];",
             $"let SaidWords = datatable(Noun:string) [{string.Join(", ", named)}];",
+            // The person's current Silver, read once for the rows it adds and the Bronze it covers. Only a mend has a vector, so only it is found by meaning.
+            $"let CurrentSilver = materialize({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk)",
+            $"| extend Mended = coalesce(array_length(Embedding), 0) > 0 | extend {string.Join(", ", each.Select((vector, index) => (chunked ? $"P{index + 1}" : "PromptSimilarity") + " = " + (vector.Count == 0 ? "0.0" : $"iff(Mended, round(coalesce(series_cosine_similarity(Embedding, {Name(index)}), 0.0), 4), 0.0)")))}",
+            $"| project SilverId, Subject, Chunk, Kind, BronzeKeys, TranscriptIds, ValidFrom, Mended, {(chunked ? $"{Columns()}, PromptSimilarity = max_of({Columns()})" : "PromptSimilarity")});",
             $"let Mine = materialize({EveTables.Chunks}",
             $"| where UserId == {KustoText.Quote(userId)} and Author in (\"{TranscriptLanes.UserSummaryAuthor}\", \"{TranscriptLanes.EveSummaryAuthor}\") and TranscriptId != {KustoText.Quote(currentTurnId)}",
             // Each side numbers its chunks from 1, so the answer's are set past the person's or the two sides would collapse into one.
@@ -144,25 +148,28 @@ public static class ChunkRecall
             $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = ChunkKeys;",
             // A recalled Gold row stands for the Silver and Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
             "let UnderGold = toscalar(Gold | mv-expand BronzeKey = Evidence to typeof(string) | summarize make_set(BronzeKey));",
-            // The person's current Silver, read once for the rows it adds and the Bronze it covers.
-            $"let CurrentSilver = materialize({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} | project Subject, Chunk, Kind, BronzeKeys, TranscriptIds, ValidFrom);",
-            // Silver has no vector either: a subject's current Silver joins by name as Gold does, unless a recalled Gold row already holds all its Bronze.
-            "let Silver = CurrentSilver | where isnotempty(Chunk)",
-            $"| extend Subject = tolower(Subject) | extend Spoken = {SpokenKey("Subject")}",
+            // A subject's current Silver joins by name as Gold does, unless a recalled Gold row already holds all its Bronze.
+            $"let SilverNamed = CurrentSilver | extend Subject = tolower(Subject) | extend Spoken = {SpokenKey("Subject")}",
             $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
+            $"| summarize NamedTerms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)) by SilverId;",
+            // A mend joins by its meaning and by the prompt's words it says, since the misread chunk that would have led to it is left out of the pile.
+            // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
+            "let SilverSaid = CurrentSilver | where Mended | extend Every = 1 | join kind=inner (Words | project Noun, Every = 1) on Every | where Chunk has Noun",
+            "| summarize SaidTerms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Noun)) by SilverId;",
+            "let Silver = CurrentSilver | join kind=leftouter SilverNamed on SilverId | join kind=leftouter SilverSaid on SilverId",
+            "| extend Terms = array_concat(coalesce(NamedTerms, dynamic([])), coalesce(SaidTerms, dynamic([])))",
+            $"| where array_length(Terms) > 0 or PromptSimilarity >= {near}",
             "| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0",
             "| order by array_length(BronzeKeys) desc, ValidFrom desc",
             $"| serialize Position = toint({SilverPositions} + row_number())",
-            "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity = 0.0,",
-            $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = BronzeKeys;",
+            $"| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity, Terms, Evidence = BronzeKeys{(chunked ? $", PromptSimilarities = pack_array({Columns()})" : string.Empty)};",
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
             // A Bronze chunk is unrefined while Re-Chunk has not read past it and no Silver row stands on it: it alone carries the turns before its own.
             $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ChunkRechunking.ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
             "let Refined = toscalar(CurrentSilver | mv-expand BronzeKey = BronzeKeys to typeof(string) | summarize make_set(BronzeKey));",
             // A chunk Re-Chunk found its turn does not bear out is no memory; matched by its words too, so a place chunked again is read afresh.
             // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
-            $"let Misread = {EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and Reason == {KustoText.Quote(ChunkRechunking.Misread)}",
-            "| mv-expand Key = BronzeKeys to typeof(string) | project Key, ChunkText = Chunk | distinct Key, ChunkText;",
+            $"let Misread = {ChunkRechunking.MisreadRows(userId)} | project Key, ChunkText;",
             "let Bronze = Latest",
             $"| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", Position - {AnswerPositions}, Position)))",
             "| where Key !in (Beneath) | extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText",

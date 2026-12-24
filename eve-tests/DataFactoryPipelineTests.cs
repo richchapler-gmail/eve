@@ -910,6 +910,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var version = Assert.Single(written);
         Assert.Equal((2L, day, day.AddDays(4)), (version.Count, version.ValidFrom, version.Rechunked));
         Assert.Equal(["t0|UserSummary|2", "t1|UserSummary|0"], version.BronzeKeys);
+        // A mend made before mends had vectors is written once more to be given one, and no more after that.
+        Assert.Single(ChunkRechunking.Revise([held], [held with { Mended = true }]));
+        Assert.Empty(ChunkRechunking.Revise([held with { Mended = true }], [held with { Mended = true }]));
     }
 
     // A chunk that took "them" for the wrong thing was rewritten into Silver as it stood, since nothing showed Haiku the words it was made from. A misread
@@ -939,6 +942,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(misread, kept.Count);
         Assert.All(kept, row => Assert.Equal(("Alex wants the cats thrown out.", "t1|UserSummary|0"), (row.Chunk, Assert.Single(row.BronzeKeys))));
         Assert.Equal(misread, outcome.Quarantine.Count);
+        // What was meant alone is a mend, which is given a vector, since recall never reaches it through the chunk it mends.
+        Assert.Equal(outcome.Rows.Select(row => row.Chunk == "Alex wants the old toys thrown out."), outcome.Rows.Select(row => row.Mended));
     }
 
     // Silver made from a misread chunk before it was found wrong is ended, not deleted, and a fact the same call made again is left standing.
@@ -953,11 +958,61 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Equal(("s1", false, day.AddDays(1), day.AddDays(1), day), (ended.SilverId, ended.IsCurrent, ended.ValidTo, ended.Rechunked, ended.ValidFrom));
         Assert.EndsWith("| where coalesce(IsCurrent, true)", ChunkRechunking.CurrentRows);
-        // The two chunks behind one wrong fact are often read in different calls, so those found before count beside this call's.
-        string standing = ChunkRechunking.StandingOnQuery("u1", ["t1|UserSummary|0", "t1|UserSummary|0"]);
-        Assert.Contains("let Misread = set_union(coalesce(Before, dynamic([])), dynamic([\"t1|UserSummary|0\"]));", standing);
+        // The two chunks behind one wrong fact are often read in different calls, so those found before count beside this call's; only Silver standing on a
+        // chunk this call read is asked for, or each new misread chunk ended every mend made before it.
+        string standing = ChunkRechunking.StandingOnQuery("u1", ["t1|UserSummary|0", "t1|UserSummary|1"], ["t1|UserSummary|0", "t1|UserSummary|0"]);
+        Assert.Contains("let Read = dynamic([\"t1|UserSummary|0\", \"t1|UserSummary|1\"]);", standing);
+        Assert.Contains("let Answered = set_union(coalesce(Before, dynamic([])), dynamic([\"t1|UserSummary|0\"]));", standing);
+        Assert.Contains("| where array_length(set_intersect(BronzeKeys, Read)) > 0 and array_length(set_difference(BronzeKeys, Answered)) == 0", standing);
         Assert.Empty(KustoReservedWords.ReservedNamesBound(standing));
-        Assert.Contains($"Reason != \"{ChunkRechunking.Misread}\"", ChunkRegating.RefusedQuery("u1"));
+        Assert.Contains($"Reason !in (\"{ChunkRechunking.Misread}\", \"{ChunkRechunking.BorneOut}\")", ChunkRegating.RefusedQuery("u1"));
+    }
+
+    // A subject's call reads chunks a second time: the mend is written with its vector, an earlier wording of what it made again is ended, and a chunk
+    // once called misread that is not this time is written as borne out, so recall reads it again.
+    [Theory]
+    [InlineData(true, "[0.1,0.2]", "")]                       // the mend is embedded
+    [InlineData(false, null, "Foundry answered 429")]         // it is not, so it is written without a vector and the answer says why
+    public async Task AChunkReadAgainIsGoneByItsNewestReading(bool embeds, string? vector, string refusal)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        const string turn = "\"TranscriptId\":\"t1\",\"Author\":\"UserSummary\",\"Kind\":\"fact\",\"Created\":\"2026-12-01T00:00:00Z\"";
+        Task<IReadOnlyList<KustoRow>> Query(string csl, CancellationToken token) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
+            csl.StartsWith("let Latest", StringComparison.Ordinal) ? Rows($"{{{turn},\"Position\":0,\"Chunk\":\"Alex wants the cats thrown out.\"}}", $"{{{turn},\"Position\":1,\"Chunk\":\"Alex likes toys.\"}}")
+            : csl.StartsWith("let Read", StringComparison.Ordinal) ? Rows("{\"SilverId\":\"old\",\"Subject\":\"alex\",\"Chunk\":\"Alex is fond of toys.\",\"BronzeKeys\":[\"t1|UserSummary|1\"],\"TranscriptIds\":[\"t1\"]}")
+            : csl.StartsWith(EveTables.SilverQuarantine, StringComparison.Ordinal) ? Rows("{\"Key\":\"t1|UserSummary|1\"}", "{\"Key\":\"t9|UserSummary|1\"}")
+            : Rows()));
+        const string reply = """{"wrong":[{"chunk":1,"subject":"Alex","fact":"Alex wants the old toys thrown out.","kind":"preference"}],"facts":[{"subject":"Alex","fact":"Alex likes toys.","kind":"fact","lasting":true,"chunks":[2]}]}""";
+        var tools = new maas.Functions.OperationalTools(Query, now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero),
+            sendRecords: (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.CompletedTask; },
+            rechunk: (_, _, _) => Task.FromResult((reply, string.Empty)),
+            embed: (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding(embeds ? [0.1000001, 0.2] : null, refusal)).ToList()));
+
+        var answer = await tools.RechunkChunksAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [ChunkDistilling.SubjectField] = "toys" }, CancellationToken.None);
+
+        System.Text.Json.Nodes.JsonObject Sent(string chunk) => Assert.Single(sent, record => record["Chunk"]!.GetValue<string>() == chunk);
+        Assert.Equal(vector, Sent("Alex wants the old toys thrown out.")["Embedding"]?.ToJsonString());
+        Assert.Equal(ChunkRechunking.Misread, Sent("Alex wants the cats thrown out.")["Reason"]!.GetValue<string>());
+        Assert.False(Sent("Alex is fond of toys.")["IsCurrent"]!.GetValue<bool>());
+        Assert.Equal([ChunkRechunking.BorneOut], sent.Where(record => record["BronzeKeys"]?.ToJsonString() == "[\"t1|UserSummary|1\"]" && record["Reason"] is not null).Select(record => record["Reason"]!.GetValue<string>()));
+        Assert.Equal(5, sent.Count);
+        Assert.EndsWith("1 of them misread chunks, 1 chunks once called misread borne out, 1 earlier Silver ended" + (embeds ? string.Empty : $"; mends written without a vector: {refusal}"), answer!["message"]!.GetValue<string>());
+    }
+
+    // Rows as Data Explorer's reply carries them, a column for every name any row holds.
+    private static string Rows(params string[] rows)
+    {
+        var read = rows.Select(row => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(row)!).ToList();
+        var names = read.SelectMany(row => row.Select(cell => cell.Key)).Distinct().ToList();
+        return new System.Text.Json.Nodes.JsonObject
+        {
+            ["Tables"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
+            {
+                ["TableKind"] = "PrimaryResult",
+                ["Columns"] = new System.Text.Json.Nodes.JsonArray(names.Select(name => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject { ["ColumnName"] = name }).ToArray()),
+                ["Rows"] = new System.Text.Json.Nodes.JsonArray(read.Select(row => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonArray(names.Select(name => row[name]?.DeepClone()).ToArray())).ToArray()),
+            }),
+        }.ToJsonString();
     }
 
     // By default Haiku sees only the turns said before a chunk's own, two at most; Silver Padding After adds the turns after it, shown as turns

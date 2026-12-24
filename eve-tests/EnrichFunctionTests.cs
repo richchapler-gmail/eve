@@ -1150,8 +1150,13 @@ public sealed class EnrichFunctionTests
         Assert.Contains("let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;", query, StringComparison.Ordinal);
         Assert.Contains("| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"EveSummary\", Position - 1000, Position)))\n| where Key !in (Beneath)", query, StringComparison.Ordinal);
         // A chunk Re-Chunk found its turn does not bear out is never recalled, whether or not the Silver that mends it is.
-        Assert.Contains($"and Reason == \"{maas.Data.ChunkRechunking.Misread}\"", query, StringComparison.Ordinal);
+        Assert.Contains($"let Misread = {maas.Data.ChunkRechunking.MisreadRows("ash")} | project Key, ChunkText;", query, StringComparison.Ordinal);
         Assert.Contains("| join kind=leftanti Misread on Key, ChunkText", query, StringComparison.Ordinal);
+        // Its mend is found by its own meaning and by the prompt's words it says, where other Silver is found by its subject alone.
+        Assert.Contains("PromptSimilarity = iff(Mended, round(coalesce(series_cosine_similarity(Embedding, PromptVector), 0.0), 4), 0.0)", query, StringComparison.Ordinal);
+        Assert.Contains("let SilverSaid = CurrentSilver | where Mended", query, StringComparison.Ordinal);
+        Assert.Contains("| where array_length(Terms) > 0 or PromptSimilarity >= 0.45", query, StringComparison.Ordinal);
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
         // A Bronze chunk past the person's read-through mark that no Silver row stands on is unrefined, so it is packed with the turns before its own.
         Assert.Contains("SilverId == 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
         Assert.Contains("| extend Unrefined = Created > ReadThrough and not(set_has_element(coalesce(Refined, dynamic([])), Key))", query, StringComparison.Ordinal);

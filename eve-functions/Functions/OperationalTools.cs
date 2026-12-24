@@ -22,6 +22,7 @@ public sealed class OperationalTools
     // The model distill and rechunk are called on, so the rows they write name the model that made them.
     private readonly string _restateModel;
     private readonly Func<Task<string?>> _clusterState;
+    private readonly EmbedTexts _embed;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
     // The field a failed Re-Chunk names its reason in, so a scheduled run tells it from nothing left to read.
     private const string RechunkFailure = "failure";
@@ -32,8 +33,9 @@ public sealed class OperationalTools
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null,
         Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null,
-        string restateModel = ChunkRechunking.Model, Func<Task<string?>>? clusterState = null)
+        string restateModel = ChunkRechunking.Model, Func<Task<string?>>? clusterState = null, EmbedTexts? embed = null)
     {
+        _embed = embed ?? ((texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding(null, "no embedding model is known to the function app")).ToList()));
         _clusterState = clusterState ?? (static () => Task.FromResult<string?>(null));
         _restateModel = restateModel;
         _compare = compare ?? ((_, _, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
@@ -296,14 +298,20 @@ public sealed class OperationalTools
         var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, rechunked, _restateModel, _rechunk, cancellationToken).ConfigureAwait(false);
         if (made is not { } outcome)
             return new JsonObject { ["read"] = chunks.Count, [RechunkFailure] = error, ["message"] = $"Re-Chunk failed on {chunks.Count} Bronze, so nothing was written: {error}" };
-        var written = await NewSilverAsync(userId, outcome.Rows, cancellationToken).ConfigureAwait(false);
+        var (written, unfound) = await WithVectorsAsync(await NewSilverAsync(userId, outcome.Rows, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         var misread = outcome.Quarantine.Where(row => row.Reason == ChunkRechunking.Misread).SelectMany(row => row.BronzeKeys).ToList();
-        IReadOnlyList<ChunkRechunking.SilverRow> ended = misread.Count == 0 ? []
-            : ChunkRechunking.Ended(await SilverRowsAsync(userId, ChunkRechunking.StandingOnQuery(userId, misread), cancellationToken).ConfigureAwait(false), outcome.Rows, rechunked);
+        var answered = misread.Concat(outcome.Rows.SelectMany(row => row.BronzeKeys)).ToList();
+        IReadOnlyList<ChunkRechunking.SilverRow> ended = answered.Count == 0 ? []
+            : ChunkRechunking.Ended(await SilverRowsAsync(userId, ChunkRechunking.StandingOnQuery(userId, chunks.Select(chunk => chunk.Key).ToList(), answered), cancellationToken).ConfigureAwait(false),
+                outcome.Rows, rechunked);
+        // Only a subject's call reads a chunk a second time, so only it can find one misread before to be right.
+        IReadOnlyList<ChunkRechunking.Quarantined> borneOut = subject.Length == 0 ? []
+            : ChunkRechunking.BorneOutOf(userId, chunks, (await _query(ChunkRechunking.MisreadRows(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Key") ?? string.Empty).ToHashSet(StringComparer.Ordinal),
+                misread, rechunked);
 
         // A subject's turns are read out of order, so they leave the read-through mark where the next call in order expects it.
         var records = written.Concat(ended).Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind))
-            .Concat(outcome.Quarantine.Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)))
+            .Concat(outcome.Quarantine.Concat(borneOut).Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)))
             .Concat(subject.Length > 0 ? Array.Empty<byte[]>() : new[] { SendEvent.Encode(ChunkRechunking.ReadThrough(userId, chunks, rechunked, _restateModel), SendEvent.SilverChunkKind) })
             .ToList();
         await _sendRecords(records, cancellationToken).ConfigureAwait(false);
@@ -321,8 +329,32 @@ public sealed class OperationalTools
             ["quarantined"] = new JsonArray(outcome.Quarantine.Select(row => (JsonNode)new JsonObject { ["chunk"] = row.Chunk, ["reason"] = row.Reason }).ToArray()),
             ["passed"] = outcome.Passed.Count,
             ["message"] = $"Re-Chunk: {chunks.Count} Bronze read, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined"
-                + (misread.Count > 0 ? $", {misread.Count} of them misread chunks, which ended {ended.Count} Silver" : string.Empty),
+                + (misread.Count > 0 ? $", {misread.Count} of them misread chunks" : string.Empty)
+                + (borneOut.Count > 0 ? $", {borneOut.Count} chunks once called misread borne out" : string.Empty)
+                + (ended.Count > 0 ? $", {ended.Count} earlier Silver ended" : string.Empty)
+                + (unfound.Length > 0 ? $"; mends written without a vector: {unfound}" : string.Empty),
         };
+    }
+
+    // Each mend with its vector, to five places as a prompt's is; one that cannot be embedded is written without it and gets it when its chunk is read again.
+    private async Task<(IReadOnlyList<ChunkRechunking.SilverRow> Rows, string Refusal)> WithVectorsAsync(IReadOnlyList<ChunkRechunking.SilverRow> rows, CancellationToken cancellationToken)
+    {
+        var mended = rows.Where(row => row.Mended).ToList();
+        if (mended.Count == 0)
+            return (rows, string.Empty);
+        IReadOnlyList<TextEmbedding> vectors;
+        try
+        {
+            vectors = await _embed(mended.Select(row => row.Chunk).ToList(), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return (rows, ExceptionText.Of(error));
+        }
+        var byId = mended.Zip(vectors).Where(pair => pair.Second.Vector is not null)
+            .ToDictionary(pair => pair.First.SilverId, pair => pair.Second.Vector!.Select(value => Math.Round(value, RecallQueries.VectorPlaces)).ToList(), StringComparer.Ordinal);
+        return (rows.Select(row => byId.TryGetValue(row.SilverId, out var vector) ? row with { Embedding = vector } : row).ToList(),
+            vectors.FirstOrDefault(vector => vector.Vector is null)?.Refusal ?? string.Empty);
     }
 
     // The rows a call made that Silver does not already hold, each joined with the version it does.
@@ -337,7 +369,7 @@ public sealed class OperationalTools
         => (await _query(query, cancellationToken).ConfigureAwait(false))
             .Select(row => new ChunkRechunking.SilverRow(userId, row.Text("SilverId") ?? string.Empty, row.Text("Subject") ?? string.Empty, row.Text("Chunk") ?? string.Empty,
                 row.Text("Kind") ?? string.Empty, row.Flag("Lasting"), 0, row.Strings("BronzeKeys"), row.Strings("TranscriptIds"),
-                (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, null, true, _restateModel, (row.Time("Rechunked") ?? DateTimeOffset.MinValue).UtcDateTime))
+                (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, null, true, _restateModel, (row.Time("Rechunked") ?? DateTimeOffset.MinValue).UtcDateTime) { Mended = row.Flag("Mended") })
             .ToList();
 
     // rechunk_chunks asked for refused: what today's gates let through goes to Silver; what they still refuse stays in the quarantine as it is.
