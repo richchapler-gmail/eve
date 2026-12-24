@@ -20,11 +20,11 @@ public static class TestInstanceUse
 
     public sealed record Call(string Function, JsonObject Body);
 
-    // In the order a chat makes them, so the turn read back is the one just sent.
+    // In the order a chat makes them. send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
     public static IReadOnlyList<Call> Calls()
         =>
         [
-            new("send_event", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 }),
+            new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 }),
             new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt }),
             new("get_transcript_turn", new JsonObject { ["userId"] = UserId })
         ];

@@ -387,6 +387,15 @@ public class DeploySurfaceTests
         Assert.EndsWith($"Refined: {read} Bronze read", detail);
     }
 
+    // send_event was sent the person under a name it does not read, so every try's turn was filed under eve and the made-up person had nothing to learn from.
+    [Fact]
+    public void WhatATrySaysIsTheMadeUpPersons()
+    {
+        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Calls()[0].Body, null, null, DateTimeOffset.UnixEpoch);
+
+        Assert.Equal((TestInstanceUse.UserId, TestInstanceUse.Response), (turn["UserId"]!.GetValue<string>(), turn["Response"]!.GetValue<string>()));
+    }
+
     // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.
     [Theory]
     [InlineData("""{"wrong":[{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Answered)] // the misread one alone
