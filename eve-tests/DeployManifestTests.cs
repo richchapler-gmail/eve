@@ -92,15 +92,33 @@ public sealed class DeployManifestTests
 
     // ---- the model catalog -------------------------------------------------------------------------
 
-    // Only the latest of each family stays: a seat names the family, so an older one would be priced and never run.
+    // Only the latest of each family stays, beside the one its judge is held to: any other would be priced and never run.
     [Fact]
-    public void TheCatalogHoldsOneModelPerFamilyAndMarksADefaultFamily()
+    public void TheCatalogHoldsEachFamilysLatestAndItsJudgeAndMarksADefaultFamily()
     {
         var catalog = DeployManifest.Catalog();
 
-        Assert.Equal(catalog.Models.Count, catalog.Families.Count);
+        Assert.Equal(catalog.Families.Select(family => catalog.Newest(family).Model).Concat(catalog.JudgeModels.Values).Distinct().Order(), catalog.Models.Select(model => model.Model).Order());
         Assert.Contains(catalog.DefaultFamily, catalog.Families);
     }
+
+    // A newer model of a family answers from the day it is in the catalog, while the benchmark's judge stays where its old scores were made.
+    [Theory]
+    [InlineData("Sonnet", "claude-sonnet-5-6", "claude-sonnet-5-5", "a family whose judge is held")]
+    [InlineData("claude-opus-5-5", "claude-opus-5-6", "claude-opus-5-5", "an exact id, read as its family")]
+    [InlineData("Haiku", "claude-haiku-5-5", "claude-haiku-5-5", "a family with no judge held judges on its newest")]
+    [InlineData(null, "claude-sonnet-5-6", "claude-sonnet-5-5", "no seat stored is the default family's")]
+    public void TheNewestModelAnswersAndTheJudgeStaysWhereItIsHeld(string? seat, string answers, string judges, string equivalenceClass)
+    {
+        var catalog = DeployManifest.Catalog();
+
+        Assert.True((answers, judges) == (catalog.ModelFor(seat), catalog.JudgeModelFor(seat)), $"{equivalenceClass}: {catalog.ModelFor(seat)}, {catalog.JudgeModelFor(seat)}");
+    }
+
+    // A judge held to a model nothing prices stops the deploy rather than judging at no recorded cost.
+    [Fact]
+    public void AJudgeHeldToAModelTheCatalogLacksIsRefused()
+        => Assert.Throws<InvalidOperationException>(() => new ModelCatalog(DeployManifest.CatalogModels(), "Sonnet", judgeModels: new Dictionary<string, string> { ["Sonnet"] = "claude-sonnet-0" }));
 
     // Each model is in the catalog once with a real reason, so Configure never offers a duplicate or an unexplained model.
     [Fact]
