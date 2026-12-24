@@ -1246,6 +1246,43 @@ public sealed class DeployNamingAndCascadeTests
         static HttpResponseMessage Answer(HttpStatusCode status, string body) => new(status) { Content = new StringContent(body) };
     }
 
+    // A deployment Azure finishes in seconds cost the full ten of the first wait, a dozen times in a row, on every deploy.
+    [Theory]
+    [InlineData(3, 4)] // done in seconds, seen in seconds
+    [InlineData(18, 20)] // longer than the close looks, seen no later than a look every ten seconds would
+    [InlineData(95, 100)] // a long one, asked every ten seconds as before
+    public async Task ADeploymentIsSeenSoonAfterItEnds(int runsSeconds, int seenAtSeconds)
+    {
+        var clock = new SkippingClock();
+        var started = clock.GetUtcNow();
+        using var http = new HttpClient(new ScriptedHandler(request => Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(clock.GetUtcNow() - started < TimeSpan.FromSeconds(runsSeconds)
+                ? "{\"properties\":{\"provisioningState\":\"Running\"}}"
+                : "{\"properties\":{\"provisioningState\":\"Succeeded\"}}")
+        })));
+
+        await ArmTemplateDeployment.DeployToAsync(http, "https://management.example/deployments/pipeline", "pipeline",
+            new JsonObject(), TimeSpan.FromMinutes(15), new CapturingLog(), CancellationToken.None, clock);
+
+        Assert.Equal(seenAtSeconds, (clock.GetUtcNow() - started).TotalSeconds);
+    }
+
+    // GitHub's identity may not read the directory, and every deploy asked it three times, ten seconds apart, before asking ARM, which knew.
+    [Theory]
+    [InlineData("app", null, 1, "app")] // the directory answers, nothing else is asked for
+    [InlineData(null, "client", 1, "client")] // the directory refuses, ARM answers on the same try
+    [InlineData(null, null, 3, null)] // a fresh identity neither knows yet, asked again to the last try
+    public async Task TheFactorysIdIsAskedOfArmOnTheTryTheDirectoryRefuses(string? directory, string? arm, int tries, string? expected)
+    {
+        int asked = 0;
+        var (id, _) = await DataFactoryIdentity.ApplicationIdAsync(
+            _ => { asked++; return directory is null ? throw new InvalidOperationException("403 Forbidden") : Task.FromResult<string?>(directory); },
+            _ => Task.FromResult(arm), attempts: 3, TimeSpan.Zero, CancellationToken.None);
+
+        Assert.Equal((expected, tries), (id, asked));
+    }
+
     // A poll answered by a gateway's HTML page failed the nightly pipeline's row on '<', so only ARM's JSON is read as a state.
     [Theory]
     [InlineData("{\"properties\":{\"provisioningState\":\"Running\"}}", true)] // ARM's answer, read
