@@ -7,7 +7,7 @@ using maas.Providers;
 
 namespace maas.Deploy;
 
-// The medallion pipeline and its hourly trigger: refine_chunks as the factory's identity rechunks each person's Bronze to Silver and distills their
+// The medallion pipeline and its quarter-hourly trigger: refine_chunks as the factory's identity rechunks each person's Bronze to Silver and distills their
 // subjects with new Silver to Gold, so memory is refined without anyone asking. decision-the-medallion-runs-on-a-schedule-until-it-catches-up
 public sealed class DeployDataFactoryMedallionPipeline : DeployDataFactoryFunctionCallPipeline
 {
@@ -17,7 +17,7 @@ public sealed class DeployDataFactoryMedallionPipeline : DeployDataFactoryFuncti
         "Refines memory: calls refine_chunks in the function app as the factory's identity, which rechunks each person's Bronze to Silver in the order it was said, "
         + "then distills to Gold the subjects whose Silver is newer than their Gold, then the subjects with no Gold yet, busiest first, within a budget the call outlives.";
 
-    public const string MedallionTriggerDescription = "Every hour, so the Bronze backlog is worked down and new Silver reaches Gold within the hour. Created started; a person may stop it and a deploy starts it again.";
+    public const string MedallionTriggerDescription = "Every quarter hour, so the Bronze backlog is worked down faster than new Bronze arrives. Created started; a person may stop it and a deploy starts it again.";
 
     public DeployDataFactoryMedallionPipeline(Func<string, TokenCredential> credentialFactory)
         : base(credentialFactory)
@@ -28,7 +28,7 @@ public sealed class DeployDataFactoryMedallionPipeline : DeployDataFactoryFuncti
 
     protected override string Job => "medallion";
 
-    protected override string Purpose => "rechunking and distilling memory every hour";
+    protected override string Purpose => "rechunking and distilling memory every quarter hour";
 
     protected override string TriggerDescription => MedallionTriggerDescription;
 
