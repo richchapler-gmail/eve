@@ -40,6 +40,17 @@ public static class AgentAccess
         return null;
     }
 
+    // The Types of Logs one of eve's own reads: the work of eve, never a turn's, since a turn's rows can hold a line of what a person said.
+    // A Type not named here is not read, so a new one is hidden until somebody has looked at what it holds.
+    private static readonly string[] ReadableLogTypes =
+    [
+        LogTypes.Deploy, LogTypes.Update, LogTypes.Test, LogTypes.Service, LogTypes.Import, LogTypes.Probe, LogTypes.Extract,
+        LogTypes.Scheduled, LogTypes.Function, LogTypes.Prepare, LogTypes.Start, LogTypes.Trial, LogTypes.Transcribe,
+    ];
+
+    // The Types this caller's reading of Logs is kept to, or null for a person, who reads them all.
+    public static IReadOnlyList<string>? LogTypesFor(JsonObject body) => Asking(body) is null ? null : ReadableLogTypes;
+
     // The agent asking, as the function app wrote it in the body, or null for a person, a chat or eve herself.
     public static string? Asking(JsonObject body) => body[AgentField] is JsonValue value && value.TryGetValue(out string? name) && name.Length > 0 ? name : null;
 }

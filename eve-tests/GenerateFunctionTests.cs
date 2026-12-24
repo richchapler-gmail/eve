@@ -1285,6 +1285,25 @@ public sealed class GenerateFunctionTests
         Assert.True(answer.StatusCode == status && asking == (status == 200 ? agent : null), equivalenceClass);
     }
 
+    // Logs show a worker what eve did and never a turn's own rows, whatever it asks for or searches; the owner reads them all.
+    [Theory]
+    [InlineData("{}", true, "a person reading every Type")]
+    [InlineData("""{"askingAgent":"Worker 2"}""", false, "a worker naming no Type")]
+    [InlineData("""{"askingAgent":"Worker 2","type":"enrich","types":"enrich","search":"dog"}""", false, "a worker asking for a turn's rows by name")]
+    public void AWorkersReadingOfLogsLeavesOutTheRowsOfATurn(string body, bool reachesTurns, string equivalenceClass)
+    {
+        var asked = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
+        var allowed = AgentAccess.LogTypesFor(asked);
+        string[] queries = [ReadLogs.Query(asked, DateTimeOffset.UnixEpoch), LogsPage.Query(asked, DateTimeOffset.UnixEpoch, allowed)];
+
+        Assert.True((allowed is null) == reachesTurns, equivalenceClass);
+        // The filter comes before the search, or a word a worker may not read could still be found by looking for it.
+        string kept = $"| where tolower(Type) in ({KustoText.Quote(LogTypes.Deploy)}";
+        Assert.All(queries, query => Assert.True(query.Contains(kept, StringComparison.Ordinal) != reachesTurns, equivalenceClass));
+        Assert.All(queries.Where(query => query.Contains("Message contains", StringComparison.Ordinal)), query => Assert.True(query.IndexOf(kept, StringComparison.Ordinal) < query.IndexOf("Message contains", StringComparison.Ordinal), equivalenceClass));
+        Assert.True(allowed is null || !allowed.Intersect([LogTypes.Enrich, LogTypes.Complete, LogTypes.Process, LogTypes.Windows, LogTypes.Learn]).Any(), equivalenceClass);
+    }
+
     // The name counts only from the gateway: a person at the desktop who claims one is refused, and one written in a chat's body is taken away.
     [Fact]
     public async Task Nobody_can_say_they_are_a_worker()
