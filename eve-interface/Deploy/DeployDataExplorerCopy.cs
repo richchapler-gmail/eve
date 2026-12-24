@@ -79,7 +79,7 @@ public sealed class DeployDataExplorerCopy : IDeployStep
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string> { ["From"] = database });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error("The copy was cancelled; the next run picks up where it stopped, since every table's copy is tagged.");
             return DeployStepResult.Failed("Cancelled");

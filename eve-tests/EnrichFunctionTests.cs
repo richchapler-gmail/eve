@@ -2390,7 +2390,7 @@ public sealed class CorrectPromptTests
                 : query.StartsWith("let Said", StringComparison.Ordinal) ? [new() { ["Known"] = "blu" }] : [];
             return Task.FromResult(rows);
         }
-        var (corrected, _, error) = await CorrectPrompt.CorrectAsync("the blu dog", Kusto, CancellationToken.None, userId);
+        var (corrected, _, error) = await CorrectPrompt.CorrectAsync("the blu dog", Kusto, CancellationToken.None, userId, new CorrectPrompt.SpellingDictionary());
         Assert.Null(error);
         Assert.Equal(expected, corrected);
     }

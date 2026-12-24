@@ -121,7 +121,7 @@ public sealed class DeployModelRates : IDeployStep
                 ["Database"] = located.DatabaseName
             });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error("Model Rates was cancelled.");
             return DeployStepResult.Failed("Cancelled");
