@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Puts finished changes live, each in the very form it was tried. A pull request set to merge itself is finished; the lowest-numbered with no failed
-# check is the front, or one whose description has a line that opens "Go first", and it is joined on main as it is with up to four behind it, tried once and moved to main whole: join-branches.sh.
+# check is the front, or one whose description has a line that opens "Go first", and it is joined on main as it is with up to four behind it, tried
+# once and moved to main whole: join-branches.sh.
 # Nobody moves up while a try is on its way or after a failed deploy of main, and nothing goes live until main's newest deploy has ended well; the next is
 # tried meanwhile. A change on main that nothing deploys is deployed by this.
 # A change to a workflow goes on its own branch instead, brought up to date with main here. Run in a full clone, whose working tree it changes.
