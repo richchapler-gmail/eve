@@ -1,0 +1,64 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text.RegularExpressions;
+using maas.Data;
+
+namespace maas.Functions;
+
+// One reading a manager was asked for on a queue item: the pull request, the model's family where one was named, and which such ask on the item it is.
+public sealed record ManagerAsk(string ItemId, int Pull, string Family, int Number, string Words, DateTimeOffset AskedAt)
+{
+    // Names the reading in storage and on its Costs rows, so letters, digits and hyphens alone.
+    public string Id => string.Create(CultureInfo.InvariantCulture, $"{ItemId}-{Pull}-{(Family.Length == 0 ? "chosen" : Family.ToLowerInvariant())}-{Number}");
+}
+
+// How a manager whose job runs from the factory's clock is asked and how it answers, a line of an item's comment each, so who waits is found by a plain
+// query and no model: "Ask Security Manager: read #744", or "Ask Security Manager with Opus: read #744" for a second model's reading of the same change.
+public static class ManagerAsks
+{
+    public const string SecurityManager = "Security Manager";
+    public const string AskOpening = "Ask " + SecurityManager;
+
+    private static readonly Regex Asked = new($@"^{AskOpening}(?: with (?<family>[A-Za-z]+))?: read #(?<pull>[1-9][0-9]{{0,6}})\b(?<words>[^\r\n]*)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex Answered = new($@"^{SecurityManager}(?: with (?<family>[A-Za-z]+))? answers #(?<pull>[1-9][0-9]{{0,6}})\b", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex ApprovalWords = new(@"\b(approved|sniffed)\s+by\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    // The open items whose comment holds an ask at all, so an empty check reads no other item's words.
+    public static string Query()
+        => QueueTable.LatestQuery(null, null, null) + $" | where Status !in ('Done', 'Dropped') and Comment contains {KustoText.Quote(AskOpening)}";
+
+    // The asks of one item no answer below them settles, oldest first; the item's own last save stands for when each was asked until its history is read.
+    public static IReadOnlyList<ManagerAsk> Waiting(QueueItem item)
+    {
+        var answers = Answered.Matches(item.Comment).ToList();
+        var seen = new Dictionary<(int, string), int>();
+        var waiting = new List<ManagerAsk>();
+        foreach (Match ask in Asked.Matches(item.Comment))
+        {
+            int pull = int.Parse(ask.Groups["pull"].Value, CultureInfo.InvariantCulture);
+            string family = ask.Groups["family"].Value;
+            var key = (pull, family.ToLowerInvariant());
+            int number = seen[key] = seen.GetValueOrDefault(key) + 1;
+            if (!answers.Any(answer => answer.Index > ask.Index && int.Parse(answer.Groups["pull"].Value, CultureInfo.InvariantCulture) == pull
+                    && string.Equals(answer.Groups["family"].Value, family, StringComparison.OrdinalIgnoreCase)))
+                waiting.Add(new ManagerAsk(item.ItemId, pull, family, number, ask.Groups["words"].Value.Trim(), item.SavedAt));
+        }
+        return waiting;
+    }
+
+    // When the ask first stood on the item, from its history, so the wait told is the asker's and not the clock's.
+    public static DateTimeOffset FirstAsked(ManagerAsk ask, IReadOnlyList<QueueItem> history)
+        => history.OrderBy(row => row.SavedAt).FirstOrDefault(row => Asked.Matches(row.Comment).Count(match =>
+                match.Groups["pull"].Value == ask.Pull.ToString(CultureInfo.InvariantCulture) && string.Equals(match.Groups["family"].Value, ask.Family, StringComparison.OrdinalIgnoreCase)) >= ask.Number)?.SavedAt
+            ?? ask.AskedAt;
+
+    public static string AnswerOpening(ManagerAsk ask) => $"{SecurityManager}{(ask.Family.Length == 0 ? "" : $" with {ask.Family}")} answers #{ask.Pull.ToString(CultureInfo.InvariantCulture)}";
+
+    // What a model wrote, as it may stand on the queue: each line set in, so none reads as an ask or an answer, and no words of approval, which are
+    // never a model's to write.
+    public static string Quoted(string? written)
+        => string.Join("\n", ApprovalWords.Replace(written ?? string.Empty, "[an approval is not mine to write]").Replace("\r\n", "\n", StringComparison.Ordinal)
+            .Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0).Select(line => "  " + line));
+}

@@ -155,7 +155,8 @@ public static class Program
         });
         // The model each of eve's jobs is chosen to run on, the deployed one while none is chosen.
         services.AddSingleton(provider => new JobModelTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
-            EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction) : settings.RestateModelInForce,
+            EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
+                : job == JobModels.SecurityManager ? EvaluationTools.EmbeddedCatalog().DefaultModel : settings.RestateModelInForce,
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
         static Task<string> SummaryModelAsync(IServiceProvider provider, string instruction, CancellationToken token)
@@ -254,6 +255,25 @@ public static class Program
             () => DateTimeOffset.UtcNow,
             Task.Delay,
             message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
+        // A manager's reading keeps its place in the same account between two ticks of the factory's clock.
+        services.AddSingleton(provider => new RunWaitingJobs(
+            async token =>
+            {
+                var report = PrepareReport.Read(await provider.GetRequiredService<PrepareEntryPoints>().PrepareConversationAsync(token).ConfigureAwait(false));
+                foreach (string line in report?.EvidenceLines ?? [])
+                    provider.GetRequiredService<AppLog>().Warn(line, LogTypes.Prepare);
+                return (report?.Ready == true, report?.ClusterState ?? "unknown");
+            },
+            DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+            provider.GetRequiredService<QueueItems>().SetAsync,
+            new ReadingStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(ReadingStorage.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
+            repository => new ReadRepository(http, repository),
+            provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync,
+            async (family, token) => family.Length == 0 ? await provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.SecurityManager, token).ConfigureAwait(false)
+                : EvaluationTools.EmbeddedCatalog() is var catalog && catalog.Families.FirstOrDefault(each => string.Equals(each, family, StringComparison.OrdinalIgnoreCase)) is { } known ? catalog.Newest(known).Model : null,
+            DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),
+            line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
+            line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function)));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(
             new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(OwnerPress.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),

@@ -227,7 +227,7 @@ public static class DataFactoryPipelinePublication
         });
     }
 
-    public const string WakeActivity = "Start Data Explorer if stopped";
+    public const string WakeActivity = "Wake Data Explorer and run what waits";
     public const string ReadGitHubTokenActivity = "Read the GitHub token";
     public const string StartDeployActivity = "Start deploy eve";
     public const string RedoActivity = "Redo the outdated turns";
@@ -409,14 +409,13 @@ public static class DataFactoryPipelinePublication
         writer.WriteEndObject();
     }
 
-    // One call to prepare_conversation as the factory's identity, which starts the cluster when it is stopped and answers at once when it runs;
-    // a Dev cluster stops itself when idle and Azure withdraws its host name, so every tool fails until something starts it.
-    // decision-data-factory-keeps-data-explorer-awake
+    // One call to run_waiting_jobs as the factory's identity, which starts the cluster when it is stopped, since every tool fails until something
+    // does, then runs what waits for a manager whose job lives in the function app. decision-data-factory-keeps-data-explorer-awake
     public static string BuildWakeContent(DataFactoryWakeSettings wake)
     {
         ArgumentNullException.ThrowIfNull(wake);
-        return BuildFunctionCallContent("wake", wake.Description, WakeActivity, wake.PrepareUrl, wake.AuthenticationResource, wake.HttpRequestTimeout,
-            wake.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+        return BuildFunctionCallContent("wake", wake.Description, WakeActivity, wake.RunUrl, wake.AuthenticationResource, wake.HttpRequestTimeout,
+            wake.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}", ["repository"] = wake.Repository });
     }
 
     // One call to redo_outdated_turns as the factory's identity, with the most turns a night may redo.
@@ -1311,13 +1310,14 @@ public sealed record DataFactoryTrialSettings(
     string RecordTrialFailedCommand,
     string StartUrl);
 
-// The wake job: the one call that starts Data Explorer when it has stopped itself.
+// The wake job: the one call that starts Data Explorer when it has stopped itself and runs what waits, told which repository a manager reads.
 public sealed record DataFactoryWakeSettings(
     DataFactoryReferences References,
     string Description,
-    string PrepareUrl,
+    string RunUrl,
     string AuthenticationResource,
-    string HttpRequestTimeout);
+    string HttpRequestTimeout,
+    string Repository = "");
 
 // The errors job: the call that puts each cause of Logs' errors on one queue item, every fifteen minutes, the function app it restarts when that call fails,
 // and the factory whose failed scheduled runs it reruns once.

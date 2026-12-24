@@ -12,6 +12,7 @@ using Azure.Core;
 using Xunit;
 using maas.Data;
 using maas.Deploy;
+using maas.Functions;
 
 namespace maas.Tests;
 
@@ -1767,17 +1768,18 @@ public sealed class ProvingRunGuardTests
             .ToArray();
     }
 
-    // The wake is one call to prepare_conversation as the factory's identity, every fifteen minutes, so a cluster that stopped itself starts again
-    // without a page or a chat having to ask.
+    // The wake is one call to run_waiting_jobs as the factory's identity, every five minutes, so a cluster that stopped itself starts again, and what
+    // waits for a manager is taken up, without a page or a chat having to ask.
     [Fact]
-    public void TheWakeCallsPrepareAsTheFactoryEveryFifteenMinutes()
+    public void TheWakeRunsWhatWaitsAsTheFactoryEveryFiveMinutes()
     {
         string content = DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
         var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
         Assert.Equal((DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
-        Assert.Contains("https://evefunc.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke", content, StringComparison.Ordinal);
+        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/run_waiting_jobs/invoke", content, StringComparison.Ordinal);
         var parameters = DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        Assert.Equal(("Minute", 5), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        Assert.Equal(RunWaitingJobs.FunctionName, DeployDataFactoryWakePipeline.RunWaitingJobsName);
     }
 
     // The errors job calls triage_errors as the factory's identity every fifteen minutes; only when that call fails is the function app restarted
