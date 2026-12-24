@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -16,25 +17,30 @@ public sealed class GetDataSize
 
     public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
     {
-        var views = ViewsAsync(cancellationToken);
+        var views = ToleratedAsync(DataSize.ViewsCommand, cancellationToken);
+        var policies = ToleratedAsync(DataSize.UpdatePoliciesCommand, cancellationToken);
+        var sources = ToleratedAsync(DataSize.ViewSourcesCommand, cancellationToken);
         var answers = await Task.WhenAll(
             _command(DataSize.TablesCommand, cancellationToken),
             _command(DataSize.WritesLastDayCommand, cancellationToken),
             _command(DataSize.WritesByDayCommand, cancellationToken)).ConfigureAwait(false);
-        var (viewsText, refusal) = await views.ConfigureAwait(false);
-        return DataSize.Answer(KustoTable.Read(answers[0]), viewsText is null ? [] : KustoTable.Read(viewsText), KustoTable.Read(answers[1]), KustoTable.Read(answers[2]), refusal);
+        var (viewRows, viewsRefusal) = await views.ConfigureAwait(false);
+        var (policyRows, policiesRefusal) = await policies.ConfigureAwait(false);
+        var (sourceRows, sourcesRefusal) = await sources.ConfigureAwait(false);
+        return DataSize.Answer(KustoTable.Read(answers[0]), viewRows, KustoTable.Read(answers[1]), KustoTable.Read(answers[2]), viewsRefusal,
+            DataSize.FilledBy(policyRows, sourceRows), policiesRefusal ?? sourcesRefusal);
     }
 
-    // The views are a small part of what is kept, so their refusal is told beside the tables rather than losing them.
-    private async Task<(string? Text, string? Refusal)> ViewsAsync(CancellationToken cancellationToken)
+    // The views and what fills each table are a small part of the answer, so a refusal of one is told beside the tables rather than losing them.
+    private async Task<(IReadOnlyList<KustoRow> Rows, string? Refusal)> ToleratedAsync(string command, CancellationToken cancellationToken)
     {
         try
         {
-            return (await _command(DataSize.ViewsCommand, cancellationToken).ConfigureAwait(false), null);
+            return (KustoTable.Read(await _command(command, cancellationToken).ConfigureAwait(false)), null);
         }
         catch (InvalidOperationException exception)
         {
-            return (null, exception.Message);
+            return ([], exception.Message);
         }
     }
 }

@@ -223,6 +223,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CostCopies.cs" Link="Cost\CostCopies.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PriceAnswer.cs" Link="Cost\PriceAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DataSize.cs" Link="Cost\DataSize.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\FunctionList.cs" Link="Cost\FunctionList.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CostTree.cs" Link="Cost\CostTree.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\GenerateClient.cs" Link="Providers\GenerateClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\FunctionAppRoutes.cs" Link="Providers\FunctionAppRoutes.cs" />

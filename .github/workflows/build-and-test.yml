@@ -38,6 +38,7 @@ jobs:
           bash tools/check-merge-markers.sh
           bash tools/check-wait-for-test-instance.sh
           bash tools/check-level-branches.sh
+          bash tools/check-mark-ready-to-merge.sh
 
   build-and-test:
     runs-on: windows-latest
@@ -94,17 +95,17 @@ jobs:
           AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
           EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
         run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- test-report TestResults
-      # A workflow_dispatch run's check has no pull request, and main's ruleset held such a branch as "expected" though it passed, so the run's
-      # own verdict is posted as the status build-and-test: platform-a-dispatched-check-does-not-satisfy-a-required-check
-      - name: post the verdict to the pull request's gate
+      # A workflow_dispatch run's check has no pull request, and main's ruleset held such a branch as "expected" though it passed, so the verdict is a
+      # status: platform-a-dispatched-check-does-not-satisfy-a-required-check. It turns green only once this commit was tried on the test copy too:
+      # decision-a-leveled-change-merges-only-once-its-own-commit-was-tried
+      - name: mark the commit built, and ready to merge if it was tried
         if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !cancelled()
-        shell: pwsh
+        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $state = if ('${{ job.status }}' -eq 'success') { 'success' } else { 'failure' }
-          gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" -f state=$state -f context=build-and-test `
-            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -f description="build and test, started by level branches" --silent
+          bash tools/mark-ready-to-merge.sh "${{ github.repository }}" "${{ github.sha }}" "${{ job.status == 'success' && 'built' || 'failed' }}" \
+            "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
       - name: keep the results
         if: always()
         uses: actions/upload-artifact@v6

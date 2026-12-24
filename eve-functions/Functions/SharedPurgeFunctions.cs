@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -30,6 +31,7 @@ public sealed class SharedPurgeFunctions
             async (body, token) => await _entryPoints.PurgeDataAsync(body, token).ConfigureAwait(false), context.CancellationToken, adminOnly: true);
 
     [Function(SharedPurgeEntryPoints.PurgeTranscriptsFunctionName)]
+    [Description("Private: empties what was said, for one person or for everyone.")]
     public Task<IActionResult> PurgeTranscriptsAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.SharedItem + "/functions/" + FunctionAppRoutes.PurgeTranscriptsFunction + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -38,6 +40,7 @@ public sealed class SharedPurgeFunctions
             context.CancellationToken);
 
     [Function(SharedPurgeEntryPoints.PurgeGraphFunctionName)]
+    [Description("Private: empties the nouns and links built from what was said.")]
     public Task<IActionResult> PurgeGraphAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.SharedItem + "/functions/" + FunctionAppRoutes.PurgeGraphFunction + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -46,6 +49,7 @@ public sealed class SharedPurgeFunctions
             context.CancellationToken);
 
     [Function(SharedPurgeEntryPoints.PurgeLogsFunctionName)]
+    [Description("Private: empties Logs.")]
     public Task<IActionResult> PurgeLogsAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.SharedItem + "/functions/" + FunctionAppRoutes.PurgeLogsFunction + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -54,6 +58,7 @@ public sealed class SharedPurgeFunctions
             context.CancellationToken);
 
     [Function(SharedPurgeEntryPoints.PurgeCostsFunctionName)]
+    [Description("Private: empties Costs, for everyone at once.")]
     public Task<IActionResult> PurgeCostsAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.SharedItem + "/functions/" + FunctionAppRoutes.PurgeCostsFunction + "/invoke")] HttpRequest request,
         FunctionContext context)

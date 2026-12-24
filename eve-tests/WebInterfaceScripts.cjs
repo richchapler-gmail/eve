@@ -15,9 +15,10 @@ page.location = { search: '', hash: '', href: '' };
 page.window = page;
 vm.createContext(page);
 
+// After them, the expression the caller names, where it names one, whose value as JSON is printed in place of what was thrown.
 const thrown = process.argv.slice(2).flatMap(file => {
     try { vm.runInContext(fs.readFileSync(file, 'utf8'), page, { filename: file }); return []; }
     catch (error) { return [`${error.name}: ${error.message}`]; }
 });
-console.log(thrown.join('\n'));
+console.log(thrown.length || !process.env.EVE_EXPRESSION ? thrown.join('\n') : vm.runInContext(`JSON.stringify(${process.env.EVE_EXPRESSION})`, page));
 process.exit(0);

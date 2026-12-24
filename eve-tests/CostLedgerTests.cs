@@ -1288,6 +1288,37 @@ public sealed class CostMoneyTests
         Assert.Contains("refused", (string?)Assert.Single(answer["notes"]!.AsArray()));
     }
 
+    // The Tables list says what fills each table as the cluster says it: a policy turned off fills nothing, and a table nothing feeds is left out.
+    [Fact]
+    public void What_fills_each_table_reads_from_its_policy_or_its_view()
+    {
+        const string columns = """{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"EntityName"},{"ColumnName":"Policy"}],"Rows":[""";
+        var filled = DataSize.FilledBy(
+            KustoTable.Read(columns + """
+                ["[evededb].[Nodes]","[{\"IsEnabled\":true,\"Source\":\"Transcripts\",\"Query\":\"fnNodesFromTranscripts()\"}]"],
+                ["[evededb].[Edges]","[{\"IsEnabled\":false,\"Source\":\"Transcripts\",\"Query\":\"fnEdgesFromTranscripts()\"}]"],
+                ["[evededb].[Rates]",null]]}]}
+                """),
+            KustoTable.Read("""{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"Name"},{"ColumnName":"SourceTable"}],"Rows":[["NodeFirstAndLastSeen","Nodes"]]}]}"""));
+
+        Assert.Equal(["Nodes=Transcripts by fnNodesFromTranscripts", "NodeFirstAndLastSeen=Nodes, as a view"], filled.Select(each => $"{each.Key}={each.Value}"));
+    }
+
+    // One list of both kinds of function, by name, and one that could not be read is said rather than read as none.
+    [Fact]
+    public void Eves_functions_read_as_one_list_and_say_what_could_not_be_read()
+    {
+        AppFunction[] app = [new("send_event", "HTTP", ""), new("embed_turn", "Event Hub", "Private: embeds each turn.")];
+        var read = FunctionList.Answer(app, KustoTable.Read("""{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"Name"},{"ColumnName":"DocString"}],"Rows":[["fnParse","Each word."]]}]}"""));
+        var refused = FunctionList.Answer(app, [], "refused");
+
+        Assert.Equal(["embed_turn, Function App, Event Hub", "fnParse, Data Explorer, Query", "send_event, Function App, HTTP"],
+            read["functions"]!.AsArray().Select(row => $"{row!["function"]}, {row["livesIn"]}, {row["calledBy"]}"));
+        Assert.Empty(read["notes"]!.AsArray());
+        Assert.Equal(2, refused["functions"]!.AsArray().Count);
+        Assert.Contains("refused", (string?)Assert.Single(refused["notes"]!.AsArray()));
+    }
+
     [Theory]
     [InlineData("""{"DataHotSpan":{"Value":"31.00:00:00"}}""", 31d)]     // a span under Value
     [InlineData("""{"DataHotSpan":"12:00:00"}""", 0.5d)]                 // a bare span, under a day

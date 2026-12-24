@@ -18,6 +18,7 @@ python3 tools/check-linked-source.py
 git log --format=%B origin/main..HEAD | grep -qE '^About: [A-Za-z]+$' || echo "about: no commit here says what the change is about; add a line such as 'About: Interface' to one, its words in eve-interface/Deploy/SubjectIcons.cs"
 bash tools/check-wait-for-test-instance.sh
 bash tools/check-level-branches.sh
+bash tools/check-mark-ready-to-merge.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
 dotnet build eve-functions/eve-functions.csproj -nologo -v q
 
