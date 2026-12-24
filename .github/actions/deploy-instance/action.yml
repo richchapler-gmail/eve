@@ -24,15 +24,10 @@ runs:
     - name: check the names
       shell: bash
       run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- names
-    - name: deploy every row
-      id: rows
-      shell: bash
-      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- all "$RUNNER_TEMP/deploy" | tee "$RUNNER_TEMP/deploy-said.txt"
     - name: check its health
       if: always()
       shell: bash
       env:
-        EVE_DEPLOY_ROWS: ${{ steps.rows.outcome }}
         GH_TOKEN: ${{ github.token }}
       # The test copy's check writes what it tried to Logs, so it is given the pull request's title; one that cannot be read goes unnamed.
       run: |
@@ -42,14 +37,3 @@ runs:
         fi
         export EVE_DEPLOY_CHANGE
         dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- health | tee -a "$RUNNER_TEMP/deploy-said.txt"
-    - name: write the summary
-      if: always()
-      shell: bash
-      run: cat "$RUNNER_TEMP/deploy/eve-deploy-run.md" >> "$GITHUB_STEP_SUMMARY" || true
-    - name: keep the run's rows
-      if: always()
-      uses: actions/upload-artifact@v6
-      with:
-        name: eve-deploy-run
-        path: ${{ runner.temp }}/deploy/
-        if-no-files-found: ignore
