@@ -21,7 +21,9 @@ public sealed class GetCost
 
     private readonly Func<DataExplorerCostStore?> _store;
 
-    public GetCost(Func<DataExplorerCostStore?> store) => _store = store;
+    private readonly string? _testGroup;
+
+    public GetCost(Func<DataExplorerCostStore?> store, string? testGroup = null) => (_store, _testGroup) = (store, testGroup);
 
     public async Task<JsonNode?> ReadAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -56,6 +58,6 @@ public sealed class GetCost
 
         // The function app holds no deploy manifest, so Azure is billed whole rather than split by channel as the desktop splits it.
         var analysis = new CostAnalysis(new CostAnalysisInputs(calls, rates, azure, anthropic, turns, []));
-        return CostAnswer.Answer(analysis, today, days, notes, range, CostAnswer.CallsSince(body));
+        return CostAnswer.Answer(analysis, today, days, notes, range, CostAnswer.CallsSince(body), _testGroup);
     }
 }

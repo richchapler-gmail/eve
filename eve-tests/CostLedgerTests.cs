@@ -1148,6 +1148,25 @@ public sealed class CostMoneyTests
         Assert.Equal([0m, 2m], services[1]!["amounts"]!.AsArray().Select(amount => amount!.GetValue<decimal>()));
     }
 
+    // get_cost's Azure bill is split by the copy of eve that took it, the test copy's being the one group named, however it is cased, and every other the
+    // live one's, the group she was billed under before her rename among them; a day a copy was not billed is null, never free.
+    [Fact]
+    public void GetCostSplitsEachDaysAzureBillByLiveAndTestCopy()
+    {
+        var captured = new DateTimeOffset(2026, 3, 12, 0, 0, 0, TimeSpan.Zero);
+        var today = new DateOnly(2026, 3, 11);
+        AzureCostRow Row(int day, string group, decimal cost)
+            => new(captured, new DateOnly(2026, 3, day), $"/subscriptions/s/resourcegroups/{group}/providers/microsoft.storage/storageaccounts/files", "m", cost, "USD");
+        var analysis = new CostAnalysis(new CostAnalysisInputs([], CostRateTable.Empty, [Row(10, "before", 9m), Row(11, "live", 8m), Row(11, "before", 1m), Row(11, "copy", 2m)], [], [], []));
+
+        var copies = CostAnswer.Answer(analysis, today, 2, [], testGroup: "COPY")["copies"]!.AsArray();
+
+        Assert.Equal([CostCopies.Live, CostCopies.Test], copies.Select(copy => copy!["copy"]!.GetValue<string>()));
+        Assert.Equal([9m, 9m], copies[0]!["amounts"]!.AsArray().Select(amount => amount?.GetValue<decimal>()));
+        Assert.Equal([null, 2m], copies[1]!["amounts"]!.AsArray().Select(amount => amount?.GetValue<decimal>()));
+        Assert.Empty(CostAnswer.Answer(analysis, today, 2, [])["copies"]!.AsArray());
+    }
+
     // get_cost's range names the span the vendor totals and the per-turn figure cover, and anything it does not name is the month so far.
     [Theory]
     [InlineData("""{"range":"Last7Days"}""", CostRange.Last7Days, "a range named as CostRange names it")]
