@@ -2655,6 +2655,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(pages.Where(match => match.Groups[1].Value.Length > 0), match => Assert.False(System.Text.RegularExpressions.Regex.IsMatch(match.Value, @"children: (\[|\(\))"), match.Groups[2].Value));
     }
 
+    // Every Refresh is drawn by refreshButton, the last of its bar's left-hand buttons, and a failure is said by failedWords alone, its error on hover,
+    // so no page shows a tool's name and "failed" again.
+    [Fact]
+    public void EveryRefreshIsOneButtonAndEveryFailureIsSaidInPlainWords()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
+        var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
+        Assert.Equal(16, slots.Distinct().Count());
+        Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
+        Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
+        Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
+        Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
+    }
+
     // Every slider is drawn by sliderPrimitive and every search box by searchField, so none is styled by hand on one page: one range and one search
     // input are written in the whole page, inside those two.
     [Fact]
