@@ -318,7 +318,7 @@ public class DeploySurfaceTests
     // What the identity holds in the directory is read whole, so anything past the one permission and the one group is named, not passed over.
     [Theory]
     [InlineData("""{"value":[]}""", """{"value":[]}""", false, false, 0, "nothing yet")]
-    [InlineData("""{"value":[{"resourceId":"graph","appRoleId":"create"},{"resourceId":"other","appRoleId":"x"}]}""", """{"value":[{"id":"group"}]}""", true, true, 0, "the two it was given, and a role that is not the directory's")]
+    [InlineData("""{"value":[{"resourceId":"graph","appRoleId":"create","id":"given"},{"resourceId":"other","appRoleId":"x"}]}""", """{"value":[{"id":"group"}]}""", true, true, 0, "the two it was given, and a role that is not the directory's")]
     [InlineData("""{"value":[{"resourceId":"graph","appRoleId":"wider"}]}""", """{"value":[{"id":"eves-group"}]}""", false, false, 2, "a wider permission and another group")]
     public void AnythingPastTheOnePermissionAndTheOneGroupIsNamed(string assignments, string owned, bool mayCreate, bool ownsGroup, int beyond, string equivalenceClass)
     {
@@ -326,8 +326,19 @@ public class DeploySurfaceTests
         using var groups = System.Text.Json.JsonDocument.Parse(owned);
         var holding = DeployAddUserPermission.Read(held.RootElement, groups.RootElement, "graph", "create", "group");
 
-        Assert.True(holding.MayCreate == mayCreate && holding.OwnsGroup == ownsGroup && holding.Beyond.Count == beyond, equivalenceClass);
+        Assert.True(holding.MayCreate == mayCreate && holding.OwnsGroup == ownsGroup && holding.Beyond.Count == beyond && holding.AssignmentId == (mayCreate ? "given" : null), equivalenceClass);
     }
+
+    // The permission lasts for one try: once the pretend person is there, or the tag says the try is over, it is taken back and never given again, since
+    // the copy runs any pushed branch's code before anyone reads it.
+    [Theory]
+    [InlineData(false, false, false, false, "Grant,Own", "the first run gives both")]
+    [InlineData(false, false, true, true, "", "both held and the person still to come")]
+    [InlineData(false, true, true, true, "Tag,TakeBack,Disown,Delete", "the person is there, so the try is over")]
+    [InlineData(true, false, false, false, "", "over, and nothing is given again")]
+    [InlineData(true, true, true, false, "TakeBack,Delete", "a run that failed partway is finished by the next")]
+    public void ThePermissionToAddPeopleIsTakenBackOnceTried(bool tried, bool personThere, bool mayCreate, bool ownsGroup, string expected, string equivalenceClass)
+        => Assert.True(string.Join(",", DeployAddUserPermission.Next(tried, personThere, new DeployAddUserPermission.Holding(mayCreate, ownsGroup, []))) == expected, equivalenceClass);
 
     // The line a public log carries says what became of the pretend person and never the password in the answer.
     [Theory]

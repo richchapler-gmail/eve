@@ -11,7 +11,8 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // What add_user needs on the test copy alone: its function app's identity may make an account, and owns the copy's own Eve Users, so it may change that one
-// group. Then the one pretend person the copy made with it is deleted. Refused for any other instance, since the owner's yes was for the copy.
+// group. Once the one pretend person it made is there, they are deleted, both are taken away and neither is given again, since the copy runs any pushed
+// branch before anyone reads it. Refused for any other instance, since the owner's yes was for the copy.
 // decision-eve-adds-people-as-her-own-identity
 public sealed class DeployAddUserPermission : IDeployStep
 {
@@ -37,7 +38,19 @@ public sealed class DeployAddUserPermission : IDeployStep
     public string? ExpectedName(DeployContext context) => context.CallHandlerName;
 
     // What the identity holds, read from the directory: whether it may make accounts and owns the group, and anything it holds past those two.
-    public sealed record Holding(bool MayCreate, bool OwnsGroup, IReadOnlyList<string> Beyond);
+    public sealed record Holding(bool MayCreate, bool OwnsGroup, IReadOnlyList<string> Beyond, string? AssignmentId = null);
+
+    public enum Work { Grant, Own, Tag, Delete, TakeBack, Disown }
+
+    // What a run does, in order. The try is over once the person is there or the tag says so; from then on holding nothing is what is right. The tag goes
+    // on first, so a run that fails after it never gives anything again, and what it left undone is done by the next.
+    public static IReadOnlyList<Work> Next(bool tried, bool personThere, Holding holding)
+    {
+        if (!tried && !personThere)
+            return [.. holding.MayCreate ? Array.Empty<Work>() : [Work.Grant], .. holding.OwnsGroup ? Array.Empty<Work>() : [Work.Own]];
+        return [.. tried ? Array.Empty<Work>() : [Work.Tag], .. holding.MayCreate ? [Work.TakeBack] : Array.Empty<Work>(),
+            .. holding.OwnsGroup ? [Work.Disown] : Array.Empty<Work>(), .. personThere ? [Work.Delete] : Array.Empty<Work>()];
+    }
 
     // The permission's id in this tenant, from Microsoft Graph's own list of what an application may be given.
     public static string? PermissionId(JsonElement graph)
@@ -48,7 +61,8 @@ public sealed class DeployAddUserPermission : IDeployStep
         var onGraph = Values(assignments, "value").Where(item => Text(item, "resourceId") == graphId).Select(item => Text(item, "appRoleId") ?? "unnamed").ToArray();
         var owns = Values(owned, "value").Select(item => Text(item, "id") ?? "unnamed").ToArray();
         return new Holding(onGraph.Contains(permissionId), owns.Contains(groupId),
-            [.. onGraph.Where(id => id != permissionId).Select(id => $"the Microsoft Graph permission {id}"), .. owns.Where(id => id != groupId).Select(id => $"owning {id}")]);
+            [.. onGraph.Where(id => id != permissionId).Select(id => $"the Microsoft Graph permission {id}"), .. owns.Where(id => id != groupId).Select(id => $"owning {id}")],
+            Values(assignments, "value").Where(item => Text(item, "resourceId") == graphId && Text(item, "appRoleId") == permissionId).Select(item => Text(item, "id")).FirstOrDefault());
     }
 
     private static IEnumerable<JsonElement> Values(JsonElement page, string name)
@@ -56,7 +70,10 @@ public sealed class DeployAddUserPermission : IDeployStep
 
     private static string? Text(JsonElement item, string name) => DeployAzureApplicationRegistration.GetString(item, name);
 
-    private sealed record Found(string Token, string PrincipalId, string GroupId, string GraphId, string PermissionId, Holding Holding, string? PretendPersonId);
+    private sealed record Found(string Token, string PrincipalId, string GroupId, string GraphId, string PermissionId, Holding Holding, string? PretendPersonId, bool Tried)
+    {
+        public IReadOnlyList<Work> Next => DeployAddUserPermission.Next(Tried, PretendPersonId is not null, Holding);
+    }
 
     private static async Task<JsonElement> GetAsync(string token, string path, CancellationToken cancellationToken)
     {
@@ -84,7 +101,8 @@ public sealed class DeployAddUserPermission : IDeployStep
         string? person = null;
         if (await DeployEveUsers.ResolveDefaultDomainAsync(credential, cancellationToken) is { } domain)
             person = Values(await GetAsync(token, $"users?$filter=userPrincipalName eq '{PretendPerson}@{domain}'&$select=id", cancellationToken), "value").Select(item => Text(item, "id")).FirstOrDefault();
-        return new Found(token, principal, group, graphId, permission, holding, person);
+        bool tried = (await GroupAsync(context, cancellationToken)).Data.Tags.ContainsKey(TriedTag);
+        return new Found(token, principal, group, graphId, permission, holding, person, tried);
     }
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
@@ -95,11 +113,9 @@ public sealed class DeployAddUserPermission : IDeployStep
             string name = context.CallHandlerName;
             if (found.Holding.Beyond.Count > 0)
                 return DeployStepPresence.Differs($"{name} holds more than it was given: {string.Join(", ", found.Holding.Beyond)}");
-            if (!found.Holding.MayCreate || !found.Holding.OwnsGroup)
-                return DeployStepPresence.Differs($"{name} may not yet {(found.Holding.MayCreate ? "change who is in" : "make an account for")} {DeployEveUsers.Name(context)}");
-            return found.PretendPersonId is null
-                ? DeployStepPresence.Exists($"{name} | {Permission}, owner of {DeployEveUsers.Name(context)}, nothing more")
-                : DeployStepPresence.Differs($"{PretendPerson} is there and is deleted when this row runs");
+            if (found.Next.Count > 0)
+                return DeployStepPresence.Differs($"{name} is not as it should be yet: {string.Join(", ", found.Next.Select(Words))}");
+            return DeployStepPresence.Exists(found.Tried ? $"{name} | the try is over and it holds nothing in the directory" : $"{name} | {Permission}, owner of {DeployEveUsers.Name(context)}, nothing more, until the try is over");
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -109,24 +125,10 @@ public sealed class DeployAddUserPermission : IDeployStep
         try
         {
             var found = await FindAsync(context, cancellationToken);
-            if (!found.Holding.MayCreate)
+            foreach (var work in found.Next)
             {
-                log.Step($"Letting {name} make an account, with {Permission} and nothing wider");
-                using var _ = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Post, $"servicePrincipals/{found.GraphId}/appRoleAssignedTo", found.Token,
-                    new Dictionary<string, object> { ["principalId"] = found.PrincipalId, ["resourceId"] = found.GraphId, ["appRoleId"] = found.PermissionId }, cancellationToken);
-            }
-            if (!found.Holding.OwnsGroup)
-            {
-                log.Step($"Making {name} an owner of {group}, its own group alone");
-                using var _ = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Post, $"groups/{found.GroupId}/owners/$ref", found.Token,
-                    DeployEveUsers.MemberReference(found.PrincipalId), cancellationToken);
-            }
-            if (found.PretendPersonId is { } person)
-            {
-                // The tag first: a deletion that then fails is tried again on the next run, and nobody is added twice.
-                await TagAsync(context, cancellationToken);
-                log.Step($"Deleting {PretendPerson}, the one pretend person the copy added");
-                using var _ = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Delete, $"users/{person}", found.Token, null, cancellationToken);
+                log.Step($"{name}: {Words(work)}");
+                await DoAsync(work, found, context, cancellationToken);
             }
             if (found.Holding.Beyond.Count > 0)
             {
@@ -135,8 +137,10 @@ public sealed class DeployAddUserPermission : IDeployStep
                 return DeployStepResult.Failed(more);
             }
 
-            string summary = $"{name} may make an account and change who is in {group}, and holds nothing more in the directory"
-                + (found.PretendPersonId is null ? string.Empty : $"; {PretendPerson} was there and is deleted");
+            bool over = found.Tried || found.PretendPersonId is not null;
+            string summary = over
+                ? $"{name}'s try is over: {(found.PretendPersonId is null ? "nobody was left to delete" : $"{PretendPerson} is deleted")}, and it holds nothing in the directory"
+                : $"{name} may make an account and change who is in {group}, and nothing more, until it has added {PretendPerson}";
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string> { ["Name"] = name, ["Permission"] = Permission, ["Group"] = group });
         }
@@ -152,10 +156,38 @@ public sealed class DeployAddUserPermission : IDeployStep
         }
     }
 
-    private async Task TagAsync(DeployContext context, CancellationToken cancellationToken)
+    private static string Words(Work work) => work switch
+    {
+        Work.Grant => $"given {Permission} and nothing wider",
+        Work.Own => "made an owner of its own users group alone",
+        Work.Tag => "the try marked over, so nothing is given again",
+        Work.TakeBack => $"{Permission} taken back",
+        Work.Disown => "no longer an owner of its users group",
+        _ => $"{PretendPerson} deleted",
+    };
+
+    private async Task DoAsync(Work work, Found found, DeployContext context, CancellationToken cancellationToken)
+    {
+        if (work == Work.Tag)
+        {
+            await (await GroupAsync(context, cancellationToken)).AddTagAsync(TriedTag, "yes", cancellationToken);
+            return;
+        }
+        var (method, path, body) = work switch
+        {
+            Work.Grant => (HttpMethod.Post, $"servicePrincipals/{found.GraphId}/appRoleAssignedTo",
+                (object?)new Dictionary<string, object> { ["principalId"] = found.PrincipalId, ["resourceId"] = found.GraphId, ["appRoleId"] = found.PermissionId }),
+            Work.Own => (HttpMethod.Post, $"groups/{found.GroupId}/owners/$ref", DeployEveUsers.MemberReference(found.PrincipalId)),
+            Work.TakeBack => (HttpMethod.Delete, $"servicePrincipals/{found.PrincipalId}/appRoleAssignments/{found.Holding.AssignmentId}", null),
+            Work.Disown => (HttpMethod.Delete, $"groups/{found.GroupId}/owners/{found.PrincipalId}/$ref", null),
+            _ => (HttpMethod.Delete, $"users/{found.PretendPersonId}", null),
+        };
+        using var _ = await DeployAzureApplicationRegistration.SendAsync(method, path, found.Token, body, cancellationToken);
+    }
+
+    private async Task<global::Azure.ResourceManager.Resources.ResourceGroupResource> GroupAsync(DeployContext context, CancellationToken cancellationToken)
     {
         var subscription = await new global::Azure.ResourceManager.ArmClient(_credentialFactory(context.TenantId), context.SubscriptionId).GetDefaultSubscriptionAsync(cancellationToken);
-        var group = await subscription.GetResourceGroupAsync(context.PermanentResourceGroupName, cancellationToken);
-        await group.Value.AddTagAsync(TriedTag, "yes", cancellationToken);
+        return (await subscription.GetResourceGroupAsync(context.PermanentResourceGroupName, cancellationToken)).Value;
     }
 }
