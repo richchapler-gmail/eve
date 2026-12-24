@@ -585,6 +585,10 @@ public sealed class DeployAzureCallHandler : IDeployStep
         // embed_text's model route, a name this deployment always knows, called as the app's identity, which holds Cognitive Services OpenAI User.
         settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.FoundryEmbeddingsUri, Value = EmbeddingFunction.DirectEndpoint(context.FoundryAccountName) });
 
+        // The test copy's group, so get_cost tells its bill from the live one's; the function app does not read appsettings.json, where it is declared.
+        if (context.TestDeployDeclaredResourceGroupName?.Trim() is { Length: > 0 } testGroup)
+            settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.TestResourceGroup, Value = testGroup });
+
         if (functions.DataExplorer is { } dataExplorer)
         {
             settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.KustoQueryUri, Value = dataExplorer.QueryUri });
