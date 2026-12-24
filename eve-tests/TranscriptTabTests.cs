@@ -95,7 +95,7 @@ public sealed class TranscriptTabTests
     public void APageListsOnlyTheChosenUsersTurns()
     {
         Assert.Contains("| where (UserId in (\"ash\", \"tr-1\") or (isempty(UserId) and tostring(Payload.UserId) in (\"ash\", \"tr-1\")))\n| extend RowPrompt",
-            maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, null, ["ash", "tr-1"]).Replace("\r\n", "\n"), StringComparison.Ordinal);
+            maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25, null, null, ["ash", "tr-1"]), StringComparison.Ordinal);
         Assert.DoesNotContain("UserId in", maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25), StringComparison.Ordinal);
     }
 
@@ -150,7 +150,7 @@ public sealed class TranscriptTabTests
     [Fact]
     public void APageTurnWithNoPackedPromptIsShownWhatEnrichPromptKept()
     {
-        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25).Replace("\r\n", "\n");
+        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25);
         Assert.Contains("| where isempty(PackedPrompt)", query, StringComparison.Ordinal);
         Assert.Contains("PackedPrompts | project UserId", query, StringComparison.Ordinal);
         Assert.Contains("on UserId\n", query, StringComparison.Ordinal);

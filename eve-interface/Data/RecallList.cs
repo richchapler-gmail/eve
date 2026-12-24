@@ -53,17 +53,20 @@ public static class RecallList
         return Math.Round(weights.Sum(weight => (best.TryGetValue(weight.Key, out double similarity) ? similarity : 0) * weight.Value) / whole, 4);
     }
 
-    // Each word's rarity among the chunks, as RankTurns weighs it among turns: one over the share of chunks, as a percent, it clears the rarity bar in.
+    // Each word's rarity among the chunks: one over the share of chunks, as a percent, it clears the rarity bar in. A word no chunk holds is no rare find,
+    // so it weighs as the held ones do on average: decision-a-word-no-memory-holds-weighs-as-an-ordinary-one
     public static IReadOnlyDictionary<string, double> ChunkWeights(IReadOnlyList<ChunkCandidate> chunks, IEnumerable<string> nouns, double rarityBar,
         IReadOnlyDictionary<string, double>? nounShares = null)
     {
         int total = Math.Max(chunks.Count, 1);
-        return (nouns ?? []).Distinct(StringComparer.Ordinal).ToDictionary(noun => noun, noun =>
+        double Rarity(int found) => 1 / Math.Round(100.0 * found / total, 2);
+        var holding = (nouns ?? []).Distinct(StringComparer.Ordinal).ToDictionary(noun => noun,
+            noun => chunks.Count(chunk => chunk.Terms.Any(term => term.Noun == noun && term.Similarity >= rarityBar)), StringComparer.Ordinal);
+        double unheld = holding.Values.Where(found => found > 0).Select(Rarity).DefaultIfEmpty(Rarity(1)).Average();
+        return holding.ToDictionary(word => word.Key, word =>
         {
-            int found = chunks.Count(chunk => chunk.Terms.Any(term => term.Noun == noun && term.Similarity >= rarityBar));
-            double share = Math.Round(100.0 * Math.Max(found, 1) / total, 2);
-            double agreement = nounShares is not null && nounShares.TryGetValue(noun, out double agreed) ? agreed : 1.0;
-            return Math.Round(agreement / share, 6);
+            double agreement = nounShares is not null && nounShares.TryGetValue(word.Key, out double agreed) ? agreed : 1.0;
+            return Math.Round(agreement * (word.Value > 0 ? Rarity(word.Value) : unheld), 6);
         }, StringComparer.Ordinal);
     }
 
@@ -104,6 +107,13 @@ public static class RecallList
             .Select(group => (Noun: group.Key, Similarity: group.Max(term => term.Similarity)))
             .OrderByDescending(term => term.Similarity).Take(3).Select(term => $"{term.Noun} {Text(term.Similarity)}"));
 
+    // Highest score first; a tie goes to a chunk over a transcript, then to the purer tier, Gold, Silver, Bronze, then to the best-known fact, and
+    // among Bronze, which all rank alike, to the one closest in meaning, never first to whichever turn id sorts first.
+    private static IOrderedEnumerable<T> BestFirst<T>(IEnumerable<T> items, Func<T, RecallEntry> entryOf)
+        => items.OrderByDescending(item => entryOf(item).Score).ThenBy(item => entryOf(item).IsChunk ? 0 : 1)
+            .ThenBy(item => entryOf(item).Position is int at ? ChunkRecall.Tier(at) : 3).ThenBy(item => entryOf(item).Position is int rank ? ChunkRecall.Rank(rank) : 0)
+            .ThenByDescending(item => entryOf(item).PromptScore).ThenBy(item => entryOf(item).TurnId, StringComparer.Ordinal);
+
     // The list sorted highest first and the best cap of it packed, transcripts and chunks alike, nothing under the bar; a chunk of a transcript
     // already packed, or a transcript one of whose chunks is, adds nothing and is passed over.
     public static RecallPacked Pack(IReadOnlyList<RecallEntry> entries, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap)
@@ -113,10 +123,8 @@ public static class RecallList
         var packedChunks = new List<RecalledChunk>();
         var chunkTurns = new HashSet<string>(StringComparer.Ordinal);
         var listed = new List<(RecallEntry, bool, string)>();
-        // One entry a candidate, its best; a tie goes to a chunk over a transcript, then to the purer tier, Gold, Silver, Bronze.
-        foreach (var entry in (entries ?? []).GroupBy(entry => (entry.TurnId, entry.Position)).Select(group => group.OrderByDescending(entry => entry.Score).First())
-                     .OrderByDescending(entry => entry.Score).ThenBy(entry => entry.IsChunk ? 0 : 1).ThenBy(entry => entry.Position is int at ? ChunkRecall.Tier(at) : 3)
-                     .ThenBy(entry => entry.Position is int rank ? ChunkRecall.Rank(rank) : 0).ThenBy(entry => entry.TurnId, StringComparer.Ordinal))
+        // One entry a candidate, its best.
+        foreach (var entry in BestFirst((entries ?? []).GroupBy(entry => (entry.TurnId, entry.Position)).Select(group => group.OrderByDescending(entry => entry.Score).First()), entry => entry))
         {
             if (entry.Score < bar)
             {
@@ -225,7 +233,7 @@ public static class RecallList
         IReadOnlyList<string>? promptChunks = null)
     {
         var byKey = (chunks ?? []).GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());
-        var summed = lists.SelectMany((list, index) => list.Select(entry => (Entry: entry, Index: index)))
+        var summed = BestFirst(lists.SelectMany((list, index) => list.Select(entry => (Entry: entry, Index: index)))
             .GroupBy(item => (item.Entry.TurnId, Position: item.Entry.Position ?? 0))
             .Where(group => byKey.ContainsKey(group.Key))
             .Select(group =>
@@ -233,14 +241,12 @@ public static class RecallList
                 var scores = Enumerable.Range(0, lists.Count).Select(index => group.Where(item => item.Index == index).Select(item => item.Entry.Score).DefaultIfEmpty(0).Max()).ToList();
                 var closest = group.OrderByDescending(item => item.Entry.Score).ThenBy(item => item.Index).First();
                 return (Entry: closest.Entry with { Score = Math.Round(scores.Sum(), 4), Equation = SumEquation(scores) }, Closest: closest.Entry.Score, closest.Index);
-            })
-            .OrderByDescending(item => item.Entry.Score).ThenBy(item => ChunkRecall.Tier(item.Entry.Position ?? 0)).ThenBy(item => ChunkRecall.Rank(item.Entry.Position ?? 0)).ThenBy(item => item.Entry.TurnId, StringComparer.Ordinal)
+            }), item => item.Entry)
             .ToList();
         var own = new HashSet<(string TurnId, int Position)>();
         foreach (var list in lists)
         {
-            var best = list.Where(entry => entry.Score >= bar && !own.Contains((entry.TurnId, entry.Position ?? 0))).OrderByDescending(entry => entry.Score)
-                .ThenBy(entry => ChunkRecall.Tier(entry.Position ?? 0)).ThenBy(entry => ChunkRecall.Rank(entry.Position ?? 0)).ThenBy(entry => entry.TurnId, StringComparer.Ordinal).FirstOrDefault();
+            var best = BestFirst(list.Where(entry => entry.Score >= bar && !own.Contains((entry.TurnId, entry.Position ?? 0))), entry => entry).FirstOrDefault();
             if (best is not null)
                 own.Add((best.TurnId, best.Position ?? 0));
         }

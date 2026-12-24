@@ -299,6 +299,7 @@ window.addEventListener("message", event => {
   #colourSteps button { justify-content: center; min-width: 48px; height: 100%; padding: 0 var(--gap-small); border: 0; border-radius: 0; font-size: var(--font-compact-control); line-height: 1; font-weight: 400; }
   #colourSteps button[data-colours=dark] { background: #0f1b2d; color: #e8eef6; } #colourSteps button[data-colours=light] { background: #fff; color: #0f1720; } #colourSteps button.down { font-weight: 700; }
   .popover.menu { width: auto; padding: var(--gap-medium) var(--gap-large); }
+  .popover.menu .dim { color: var(--panel-quiet); font-size: var(--font-control); } .corrected-word { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   .popover.menu button.link { color: var(--panel-ink); font-size: var(--font-control); }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
   .shell { display: grid; grid-template-columns: max-content 1fr; gap: var(--gap-large); height: 100%; }
@@ -617,6 +618,7 @@ window.addEventListener("message", event => {
   .exclusion-area.proposed { background: #f3f7fb; border: var(--outline); }
   .exclusion-area.over { outline: 2px solid var(--accent); outline-offset: 2px; }
   .exclusion-pill { cursor: grab; user-select: none; }
+  .dictionary-pill { cursor: pointer; background: var(--field); color: var(--control-ink); border: var(--outline); }
   .excluded .exclusion-pill { background: #b42318; border: 1px solid #912018; color: #fff; }
   .proposed .exclusion-pill { background: #fff; border: var(--outline); color: #0f4c93; }
   .exclusion-area .empty { font-size: var(--font-body); color: var(--panel-quiet); }
@@ -925,7 +927,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-metadata" class="page" hidden>
-      <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="names">Names</button><button data-tab="exclusions">Exclusions</button></div>
+      <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="names">Names</button><button data-tab="exclusions">Exclusions</button><button data-tab="dictionary">Dictionary</button></div>
       <div class="page-part fill" id="metadataWords">
         <div class="toolbar"><span data-filter="lexiconChoice"></span>
           <button class="std small" data-lexicon-step="download_lexicon" title="Download the lexicon from its published source and convert it"><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-lexicon-step="stage_lexicon" title="Load the downloaded rows into Data Explorer beside its table"><span class="mdl">&#xE8F4;</span> Stage</button><button class="std small" data-lexicon-step="import_lexicon" title="Replace the lexicon's words with the staged rows"><span class="mdl">&#xE8B5;</span> Import</button><span class="status" id="lexiconStatus"></span>
@@ -954,6 +956,11 @@ __BORROWED__
         <div class="exclusion-area excluded" id="exclusionsExcluded"></div>
         <div class="exclusion-heading-row"><span class="exclusion-heading">Proposed from the build's own lexicons</span><button class="std" id="exclusionsEvery" title="Put every proposed word on the list, each with its reason"><span class="mdl">&#xE711;</span>Exclude every proposed</button></div>
         <div class="exclusion-area proposed" id="exclusionsProposed"></div>
+      </div>
+      <div class="page-part fill scroll" id="metadataDictionary" hidden>
+        <div class="lead">Words of your own, left as you type them. A word here is never corrected; press one to take it out.</div>
+        <div class="toolbar"><input id="dictionaryWord" placeholder="A word" aria-label="A word to add"><button class="std small accent" id="dictionaryAdd"><span class="mdl">&#xE710;</span>Add</button><span class="status" id="dictionaryStatus"></span></div>
+        <div class="exclusion-area" id="dictionaryWords"></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1180,6 +1187,7 @@ __BORROWED__
     </section>
   </div>
 </main>
+<div id="correctedMenu" class="popover menu" hidden></div>
 <footer class="page-foot"><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span data-slider="magnification"></span></footer>
 <script data-file="contents">
 // What the page holds beside its own code: the Graph tab's and the Diagrams page's frames, each a whole page, and What's New, the releases of the
@@ -2748,7 +2756,7 @@ let metadataTab = "words";
 
 function openMetadataTab(tab) {
   metadataTab = tab;
-  showTab("metadataTabs", tab, { words: "metadataWords", exclusions: "metadataExclusions", locations: "metadataLocations", names: "metadataNames" });
+  showTab("metadataTabs", tab, { words: "metadataWords", exclusions: "metadataExclusions", locations: "metadataLocations", names: "metadataNames", dictionary: "metadataDictionary" });
   loadMetadata();
 }
 
@@ -2756,6 +2764,7 @@ function loadMetadata() {
   if (metadataTab === "words") return loadWords();
   if (metadataTab === "locations") return loadLocations();
   if (metadataTab === "names") return loadNames();
+  if (metadataTab === "dictionary") return loadDictionary();
   return loadExclusions();
 }
 
@@ -2975,6 +2984,27 @@ function drawExclusions(answer) {
   exclusionsShown = { excluded: answer.excluded || [], proposed: answer.proposed || [] };
   exclusionPills($("exclusionsExcluded"), exclusionsShown.excluded, true);
   exclusionPills($("exclusionsProposed"), exclusionsShown.proposed, false);
+}
+
+// The person's own dictionary, the words the spelling pass leaves alone, each a pill that a press takes out.
+function drawDictionary(answer) {
+  $("dictionaryWords").innerHTML = (answer.words || []).map(word => `<button class="pill pill-fit dictionary-pill" data-word="${escapeText(word.word)}" title="Added ${escapeText(stamp(word.at))}. Press to take it out">${escapeText(word.word)}</button>`).join("")
+    || `<span class="empty">No words yet</span>`;
+  $("dictionaryWords").querySelectorAll(".dictionary-pill").forEach(pill => pill.onclick = () => setDictionary(pill.dataset.word, false));
+}
+
+async function loadDictionary() {
+  await readPage($("dictionaryStatus"), "your dictionary", async () => drawDictionary(await callTool("get_dictionary_words", {})));
+}
+
+async function setDictionary(word, kept) {
+  if (!word) { $("dictionaryStatus").textContent = "Type a word to add"; return; }
+  $("dictionaryStatus").textContent = "Saving";
+  try {
+    const answer = await callTool("set_dictionary_words", { words: [word], kept: kept });
+    if (answer.saved !== false) drawDictionary(answer);
+    $("dictionaryStatus").textContent = answer.message;
+  } catch (error) { $("dictionaryStatus").textContent = "Your dictionary could not be saved, try again"; $("dictionaryStatus").title = error.message; }
 }
 
 async function loadExclusions() {
@@ -3601,11 +3631,33 @@ function turnSection(label, sub, inner) {
   return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value">${inner}</div>`;
 }
 
-// The prompt the parse read, each word the spelling pass changed in bold and what it was typed as on its hover; otherwise why there is none.
+// The prompt the parse read, each word the spelling pass changed in bold and pressed for its small menu, where what was typed joins the person's own
+// dictionary; otherwise why there is none.
 function turnCorrected(corrected) {
   if (corrected.state) return `<div class="text one missing">${escapeText(corrected.state)}</div>`;
-  return `<div class="text one" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<b>${escapeText(part.text)}</b>` : escapeText(part.text)).join("")}</div>`;
+  return `<div class="text one" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<button class="corrected-word" data-typed="${escapeText(typedAs(corrected.fixes, part.text))}">${escapeText(part.text)}</button>` : escapeText(part.text)).join("")}</div>`;
 }
+
+// What a corrected word was typed as, from the changes as they are kept, "taht → that".
+const typedAs = (fixes, word) => (fixes.map(fix => fix.split(" \u2192 ")).find(([, to]) => to === word) || [""])[0];
+
+// A corrected word pressed offers what was typed for the dictionary, beside the word; said there, since the row keeps what this turn's parse read.
+document.addEventListener("click", event => {
+  const word = event.target.closest && event.target.closest(".corrected-word");
+  if (!word || !word.dataset.typed) return;
+  event.stopPropagation();
+  const typed = word.dataset.typed, menu = $("correctedMenu"), at = word.getBoundingClientRect();
+  menu.innerHTML = `<div class="dim">Typed as ${escapeText(typed)}</div>` + (/\s/.test(typed) ? "" : `<button class="link" id="addToDictionary">Add to Dictionary</button>`);
+  menu.hidden = false;
+  menu.style.right = "auto";
+  menu.style.top = Math.min(at.bottom + 4, window.innerHeight - menu.offsetHeight - 8) + "px";
+  menu.style.left = Math.max(8, Math.min(at.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
+  if ($("addToDictionary")) $("addToDictionary").onclick = async () => {
+    menu.innerHTML = `<div class="dim">Saving</div>`;
+    try { const answer = await callTool("set_dictionary_words", { words: [typed] }); menu.innerHTML = `<div class="dim">${escapeText(answer.saved === false ? answer.message : `${typed} stays as you type it from now on`)}</div>`; }
+    catch (error) { menu.innerHTML = `<div class="dim" title="${escapeText(error.message)}">Could not be saved, press the word to try again</div>`; }
+  };
+}, true);
 
 // A side reads its text, then Corrected on the Prompt, then Parsed, then Chunked, its Bronze then the Silver and Gold made from them, each with its tier badge; the Prompt adds Packed past Chunked.
 function turnSide(side, label, response, packed) {
@@ -5363,7 +5415,7 @@ document.querySelectorAll("#logsViews button").forEach(button => button.onclick 
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 // Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
 // the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.
-const POPOVERS = [["personMenu", "person"], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
+const POPOVERS = [["personMenu", "person"], ["correctedMenu", null], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
 const closePopovers = keep => POPOVERS.forEach(([id, opener]) => { if (!keep || !keep(id, opener)) $(id).hidden = true; });
 document.addEventListener("pointerdown", event => closePopovers((id, opener) => $(id).contains(event.target) || (opener && $(opener).contains(event.target))));
 document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
@@ -5442,6 +5494,8 @@ $("wordsPrevious").onclick = () => { if (wordsPage > 0) { wordsPage--; loadWords
 $("wordsNext").onclick = () => { if (wordsPage + 1 < wordsPages) { wordsPage++; loadWords(); } };
 $("wordsSearch").onchange = () => { wordsPage = 0; loadWords(); };
 $("exclusionsAdd").onclick = () => { const word = $("exclusionsWord").value.trim(), reason = $("exclusionsReason").value.trim(); $("exclusionsWord").value = ""; $("exclusionsReason").value = ""; setExclusions(word ? [word] : [], true, reason); };
+$("dictionaryAdd").onclick = () => { const word = $("dictionaryWord").value.trim(); $("dictionaryWord").value = ""; setDictionary(word, true); };
+$("dictionaryWord").onkeydown = event => { if (event.key === "Enter") $("dictionaryAdd").click(); };
 $("exclusionsEvery").onclick = async () => {
   const proposed = exclusionsShown.proposed;
   for (const reason of [...new Set(proposed.map(word => word.because || ""))]) await setExclusions(proposed.filter(word => (word.because || "") === reason).map(word => word.word), true, reason);
