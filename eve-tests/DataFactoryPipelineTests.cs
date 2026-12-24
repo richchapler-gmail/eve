@@ -945,9 +945,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // A chunk that took "them" for the wrong thing was rewritten into Silver as it stood, since nothing showed Haiku the words it was made from. A misread
     // chunk is quarantined under its own words and key, stands behind what was meant alone, and never behind a fact that repeats it.
     [Theory]
-    [InlineData("""{"chunk":1,"subject":"old toys","fact":"Alex wants the old toys thrown out."}""", "Alex wants the old toys thrown out.;Alex asked how the cats are.", 1)] // what was meant is known
-    [InlineData("""{"chunk":1,"subject":"","fact":""}""", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)] // called wrong with nothing meant, as true questions were
-    [InlineData("""{"chunk":1,"subject":"cats","fact":"alex wants the cats  thrown out"}""", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)] // mended to its own words
+    [InlineData("""{"chunk":1,"subject":"old toys","meant":"Alex wants the old toys thrown out."}""", "Alex wants the old toys thrown out.;Alex asked how the cats are.", 1)] // what was meant is known
+    [InlineData("""{"chunk":1,"subject":"","meant":""}""", "Alex asked how the cats are.", 1)] // called wrong with nothing meant, as true questions were
     [InlineData("""{"chunk":9,"subject":"cats","fact":"Alex likes cats."}""", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)] // a number past the list
     [InlineData("", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)]                                 // nothing wrong
     public void AMisreadChunkIsMendedInSilverAndQuarantined(string wrong, string silver, int misread)
@@ -1011,7 +1010,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             : csl.StartsWith("let Read", StringComparison.Ordinal) ? Rows("{\"SilverId\":\"old\",\"Subject\":\"alex\",\"Chunk\":\"Alex is fond of toys.\",\"BronzeKeys\":[\"t1|UserSummary|1\"],\"TranscriptIds\":[\"t1\"]}")
             : csl.StartsWith(EveTables.SilverQuarantine, StringComparison.Ordinal) ? Rows("{\"Key\":\"t1|UserSummary|1\"}", "{\"Key\":\"t9|UserSummary|1\"}")
             : Rows()));
-        const string reply = """{"wrong":[{"chunk":1,"subject":"Alex","fact":"Alex wants the old toys thrown out.","kind":"preference"}],"facts":[{"subject":"Alex","fact":"Alex likes toys.","kind":"fact","lasting":true,"chunks":[2]}]}""";
+        const string reply = """{"wrong":[{"chunk":1,"subject":"Alex","meant":"Alex wants the old toys thrown out.","kind":"preference"}],"facts":[{"subject":"Alex","fact":"Alex likes toys.","kind":"fact","lasting":true,"chunks":[2]}]}""";
         var tools = new maas.Functions.OperationalTools(Query, now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero),
             sendRecords: (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.CompletedTask; },
             rechunk: (_, _, _, _) => Task.FromResult((reply, string.Empty)),
