@@ -132,8 +132,9 @@ public static class CostQuery
         => Build(tableName, StartOf(since), null, WindowRowCeiling);
 
     // Each day is the whole of its latest capture, so a charge a later capture restates away is gone rather than left at its old value.
+    // Each resource group is captured by an append of its own, so the latest is taken per group: per day alone, the test copy's capture hid eve's own costs.
     public static string BuildAzureDaily(string tableName, DateOnly since)
-        => LatestCaptureOfEachDay(tableName, since)
+        => LatestCaptureOfEachDay(tableName, since, "ResourceGroup", "tolower(extract(@'(?i)/resourceGroups/([^/]+)', 1, ResourceId))")
            + $"| project {string.Join(", ", AzureCostColumns)} "
            + "| order by UsageDate asc, ResourceId asc, MeterSubCategory asc";
 
@@ -142,9 +143,14 @@ public static class CostQuery
            + $"| project {string.Join(", ", AnthropicCostColumns)} "
            + "| order by UsageDate asc, Description asc";
 
-    private static string LatestCaptureOfEachDay(string tableName, DateOnly since)
-        => $"let costDays = {tableName} | where UsageDate >= {KustoText.Time(StartOf(since))}; "
-           + "costDays | join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by UsageDate) on UsageDate, CapturedAt ";
+    private static string LatestCaptureOfEachDay(string tableName, DateOnly since, string? capturedTogether = null, string? expression = null)
+    {
+        string named = capturedTogether is null ? string.Empty : $" | extend {capturedTogether} = {expression}";
+        string keys = capturedTogether is null ? "UsageDate" : $"UsageDate, {capturedTogether}";
+
+        return $"let costDays = {tableName} | where UsageDate >= {KustoText.Time(StartOf(since))}{named}; "
+               + $"costDays | join kind=inner (costDays | summarize CapturedAt = max(CapturedAt) by {keys}) on {keys}, CapturedAt ";
+    }
 
     // One row per exchange, grouped as the Transcripts tab groups them, so a row without a TurnId is still a turn; its ExchangeId stands in, matching no Costs row.
     public static string BuildTurns(string transcriptsTableName, DateOnly since)
