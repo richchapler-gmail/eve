@@ -71,7 +71,8 @@ public static class TurnSummary
     public static string Restatement(string? reply)
     {
         string said = string.Join(' ', (reply ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)).Trim('"').Trim();
-        int asked = said.IndexOf("Asked:", StringComparison.Ordinal);
+        // A reply that took itself back holds two restatements in one; the last is the one it settled on.
+        int asked = Chunks.IsSelfTalk(said) ? said.LastIndexOf("Asked:", StringComparison.Ordinal) : said.IndexOf("Asked:", StringComparison.Ordinal);
         if (asked > 0)
             said = said[asked..];
         return said.Length == 0 || string.Equals(said.TrimEnd('.'), NoFacts, StringComparison.OrdinalIgnoreCase) ? string.Empty : said;
