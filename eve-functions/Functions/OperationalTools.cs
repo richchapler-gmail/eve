@@ -24,6 +24,7 @@ public sealed class OperationalTools
     private readonly Func<ModelJob, CancellationToken, Task<string>> _modelFor;
     private readonly Func<Task<string?>> _clusterState;
     private readonly EmbedTexts _embed;
+    private readonly Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>> _readPortraits;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
     // The field a failed Re-Chunk names its reason in, so a scheduled run tells it from nothing left to read.
     private const string RechunkFailure = "failure";
@@ -34,9 +35,11 @@ public sealed class OperationalTools
         Func<string, string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null,
         Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null,
-        Func<ModelJob, CancellationToken, Task<string>>? modelFor = null, Func<Task<string?>>? clusterState = null, EmbedTexts? embed = null)
+        Func<ModelJob, CancellationToken, Task<string>>? modelFor = null, Func<Task<string?>>? clusterState = null, EmbedTexts? embed = null,
+        Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? readPortraits = null)
     {
         _embed = embed ?? ((texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding(null, "no embedding model is known to the function app")).ToList()));
+        _readPortraits = readPortraits ?? ((_, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()));
         _clusterState = clusterState ?? (static () => Task.FromResult<string?>(null));
         _modelFor = modelFor ?? ((_, _) => Task.FromResult(ChunkRechunking.Model));
         _compare = compare ?? ((_, _, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
@@ -88,8 +91,28 @@ public sealed class OperationalTools
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no graph is read." };
+        var kinds = ReadKindsAsync(userId, cancellationToken);
+        var portraits = ReadPortraitsAsync(userId, cancellationToken);
         var (nodes, trails) = await ReadGraphAsync(userId, cancellationToken).ConfigureAwait(false);
-        return GraphDrawing.Answer(nodes.ToGraphSnapshot(trails), GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
+        return GraphDrawing.Answer(nodes.ToGraphSnapshot(trails) with { Kinds = await kinds.ConfigureAwait(false), Portraits = await portraits.ConfigureAwait(false) }, GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
+    }
+
+    // The graph is worth drawing without its icons, so kinds that could not be read leave it as it was.
+    private async Task<IReadOnlyDictionary<string, string>?> ReadKindsAsync(string userId, CancellationToken cancellationToken)
+    {
+        try { return GraphKinds.Read(await _query(GraphKinds.Query(userId), cancellationToken).ConfigureAwait(false)); }
+        catch (Exception exception) when (exception is InvalidOperationException or TimeoutException) { return null; }
+    }
+
+    // As with its icons, the graph is worth drawing without its pictures; the failure is on Logs as a storage error.
+    private async Task<IReadOnlyDictionary<string, string>?> ReadPortraitsAsync(string userId, CancellationToken cancellationToken)
+    {
+        try { return await _readPortraits(userId, cancellationToken).ConfigureAwait(false); }
+        catch (global::Azure.RequestFailedException exception)
+        {
+            AnswerInvoke.FailureLog?.Error($"The graph was drawn without its pictures, which could not be read: {exception.Message}", LogTypes.Function);
+            return null;
+        }
     }
 
     // A node or an edge pressed on the drawn graph: what the desktop's side bar said of it, the turns behind it and where each came from.

@@ -19,7 +19,7 @@ namespace maas.Tests;
 public sealed class PhotosTests
 {
     // A drawn 24 by 16 picture whose camera date is 2026-12-20 14:30:05.
-    private static readonly byte[] Drawn = Convert.FromBase64String(
+    internal static readonly byte[] Drawn = Convert.FromBase64String(
         "/9j/4AAQSkZJRgABAQAAAQABAAD/4QBURXhpZgAATU0AKgAAAAgAAgESAAMAAAABAAEAAIdpAAQAAAABAAAAJgAAAAAAAZADAAIAAAAUAAAAOAAAAAAyMDI2OjEyOjIwIDE0OjMwOjA1AP/bAEMAGx"
         + "IUFxQRGxcWFx4cGyAoQisoJSUoUTo9MEJgVWVkX1VdW2p4mYFqcZBzW12FtYaQnqOrratngLzJuqbHmairpP/bAEMBHB4eKCMoTisrTqRuXW6kpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk"
         + "pKSkpKSkpKSkpKSkpKSkpKSkpP/AABEIABAAGAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMo"
@@ -36,6 +36,8 @@ public sealed class PhotosTests
         public readonly Dictionary<string, byte[]> Files = new();
         public Task WriteAsync(string name, byte[] content, CancellationToken cancellationToken) { Files[name] = content; return Task.CompletedTask; }
         public Task<byte[]?> ReadAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Files.TryGetValue(name, out var content) ? content : null);
+        public Task<IReadOnlyList<(string Name, byte[] Content)>> ReadFolderAsync(string folder, CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<(string, byte[])>>(Files.Where(file => file.Key.StartsWith(folder, StringComparison.Ordinal)).Select(file => (file.Key, file.Value)).ToArray());
         public Task DeleteAsync(string name, CancellationToken cancellationToken) { Files.Remove(name); return Task.CompletedTask; }
     }
 
@@ -114,6 +116,38 @@ public sealed class PhotosTests
 
         var given = await photos.GetAsync(new JsonObject { ["userId"] = "person-1", ["photoId"] = id }, CancellationToken.None);
         Assert.Equal(store.Files[$"photos/person-1/{id}.jpg"], Convert.FromBase64String(given!["content"]!.ToString()));
+    }
+
+    // A portrait is its own person's alone, stands on the node named whatever case it was said in, and comes off when no picture is sent.
+    [Fact]
+    public async Task APortraitIsPutOnItsPersonsNodeAndTakenOff()
+    {
+        var (photos, _, _, _) = Eve();
+        Task<JsonNode?> Set(string person, string? content) => photos.SetPortraitAsync(new JsonObject { ["userId"] = person, ["node"] = "../Biscuit", ["content"] = content }, CancellationToken.None);
+
+        Assert.True((await Set("person-1", Convert.ToBase64String(Drawn)))!["set"]!.GetValue<bool>());
+
+        Assert.Equal("data:image/jpeg;base64," + Convert.ToBase64String(Drawn), Assert.Single(await photos.ReadPortraitsAsync("person-1", CancellationToken.None), pair => pair.Key == "../biscuit").Value);
+        Assert.Empty(await photos.ReadPortraitsAsync("person-10", CancellationToken.None));
+        Assert.True((await Set("person-1", null))!["set"]!.GetValue<bool>());
+        Assert.Empty(await photos.ReadPortraitsAsync("person-1", CancellationToken.None));
+    }
+
+    // What could not be drawn on the graph, or would weigh it down, is refused and nothing is kept.
+    [Theory]
+    [InlineData("", 0, "node is a word")]                    // no node named
+    [InlineData("biscuit", 70, "at most 64 KB")]             // a whole photo rather than a face cut from one
+    [InlineData("biscuit", 1, "is a JPEG")]                  // not a picture
+    public async Task APortraitThatCannotBeDrawnIsRefused(string node, int kilobytes, string reason)
+    {
+        var (photos, store, _, _) = Eve();
+        byte[] content = kilobytes == 0 ? Drawn : new byte[kilobytes * 1024];
+
+        var answer = await photos.SetPortraitAsync(new JsonObject { ["userId"] = "person-1", ["node"] = node, ["content"] = Convert.ToBase64String(content) }, CancellationToken.None);
+
+        Assert.False(answer!["set"]!.GetValue<bool>());
+        Assert.Contains(reason, answer["message"]!.ToString());
+        Assert.Empty(store.Files);
     }
 
     // The row a photo sends is typed by name from the hub, so a column it names otherwise would land empty.

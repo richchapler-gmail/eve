@@ -58,7 +58,7 @@ async function run() {
             const result = await send('Runtime.evaluate', { expression: `JSON.stringify((function() {
                 const graph = window.__graph;
                 const data = graph ? graph.graphData() : {nodes: [], links: []};
-                let spheres = 0, labels = 0;
+                let spheres = 0, labels = 0, icons = 0;
                 data.nodes.forEach(function(node) {
                     if (node.__threeObj) node.__threeObj.traverse(function(object) {
                         if (object.geometry && object.geometry.type === 'SphereGeometry') spheres++;
@@ -66,12 +66,14 @@ async function run() {
                 });
                 if (graph) graph.scene().traverse(function(object) {
                     if (object.userData && object.userData.linkId) labels++;
+                    if (object.userData && object.userData.isEveIcon && object.material.visible) icons++;
                 });
                 return {
                     nodes: data.nodes.length,
                     lines: data.links.length,
                     dots: spheres,
                     edgeLabels: labels,
+                    icons: icons,
                     arrowLength: graph ? graph.linkDirectionalArrowLength()(data.links[0]) : 0,
                     drawnAuthors: data.nodes.map(node => node.id + '=' + node.author).sort(),
                     messages: window.__messages
