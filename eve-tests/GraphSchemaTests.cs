@@ -926,6 +926,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal((At(end), "evepipeline_medallion", $"Error in logs: {cause}"), (silent[0].Timestamp, silent[0].Source, ErrorTriage.Title(silent[0])));
     }
 
+    // A job whose trigger stopped has no run to look for a line in, so it is told by the others' schedules having run without it; a test copy runs no
+    // schedule, and its deploy's own runs must not make it look like one that lost its others.
+    [Theory]
+    [InlineData("13:15 wake, 13:15 errors, 12:15 medallion", "", "each was started by its schedule")]
+    [InlineData("12:15 wake, 13:45 errors", "evepipeline_medallion", "one was never started")]
+    [InlineData("12:15 wake, 13:45 errors, 13:50 medallion by hand", "evepipeline_medallion", "a run by hand is not its schedule's")]
+    [InlineData("12:15 wake by hand, 12:20 errors by hand", "", "no schedule runs here, as on the test copy")]
+    [InlineData("13:30 wake, 13:45 errors", "", "the schedules are too new to judge")]
+    public void AJobItsScheduleNeverStartedIsAnError(string started, string missing, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T14:05:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var runs = started.Split(", ").Select(run => run.Split(' ')).Select(words => new JobRun(
+            "evepipeline_" + words[1], DateTimeOffset.Parse($"2026-12-24T{words[0]}:00Z", System.Globalization.CultureInfo.InvariantCulture), null, words.Length == 2)).ToList();
+
+        var unstarted = QuietJobs.Unstarted(runs, now);
+
+        Assert.True(string.Join(", ", unstarted.Select(row => row.Source)) == missing, equivalenceClass);
+        // Dated alike all through the two hours, so eight looks count one stopped job once.
+        Assert.All(unstarted, row => Assert.Equal(DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture), row.Timestamp));
+    }
+
     // triage_errors files a silent job at once, since Logs may be what is broken, and a factory it cannot read is an error, never a failed triage.
     [Theory]
     [InlineData("runs", "Error in logs: a job ran and wrote nothing", "a run with no line")]
@@ -936,7 +957,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var now = DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         var written = new System.Collections.Generic.List<LogCapture>();
         int saved = 0;
-        System.Collections.Generic.IReadOnlyList<JobRun> runs = [new JobRun("evepipeline_errors", now.AddMinutes(-45), now.AddMinutes(-44))];
+        System.Collections.Generic.IReadOnlyList<JobRun> runs = [new JobRun("evepipeline_errors", now.AddMinutes(-45), now.AddMinutes(-44), Scheduled: true)];
         var triage = new TriageErrors(
             (_, _) => System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(Array.Empty<KustoRow>()),
             (_, _) => { saved++; return System.Threading.Tasks.Task.CompletedTask; },
@@ -953,9 +974,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True(answer!["items"]![0]!["title"]!.ToString() == title, equivalenceClass);
         Assert.Equal((1, 0), (saved, written.Count));
+        Assert.Equal(read == "runs" ? 1 : 0, (int)answer["scheduledRuns"]!);
     }
 
-    // The runs are asked for by the instance's own pipeline names and read with both ends, one still going left out.
+    // The runs are asked for by the instance's own pipeline names; one still going or failed has started but has no line to look for.
     [Fact]
     public void TheQuarterHoursRunsAreAskedForByNameAndReadWithBothEnds()
     {
@@ -963,9 +985,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""["evetestpipeline_wake","evetestpipeline_errors","evetestpipeline_medallion"]""", body["filters"]![0]!["values"]!.ToJsonString());
         Assert.All(QuietJobs.Jobs, job => Assert.Contains(NightlyRuns.Scheduled, scheduled => scheduled.Pipeline == job.Pipeline));
 
-        var run = Assert.Single(QuietJobs.ReadRuns(System.Text.Json.Nodes.JsonNode.Parse(
-            """{"value":[{"pipelineName":"evepipeline_wake","runStart":"2026-12-24T14:15:00.14Z","runEnd":"2026-12-24T14:15:14Z"},{"pipelineName":"evepipeline_wake","runStart":"2026-12-24T14:30:00Z","runEnd":null}]}""")));
-        Assert.Equal(("evepipeline_wake", 14), (run.Pipeline, run.End.Second));
+        var runs = QuietJobs.ReadRuns(System.Text.Json.Nodes.JsonNode.Parse(
+            """
+            {"value":[
+              {"pipelineName":"evepipeline_wake","status":"Succeeded","runStart":"2026-12-24T14:15:00.14Z","runEnd":"2026-12-24T14:15:14Z","invokedBy":{"name":"evetrigger_wake","invokedByType":"ScheduleTrigger"}},
+              {"pipelineName":"evepipeline_wake","status":"InProgress","runStart":"2026-12-24T14:30:00Z","runEnd":null,"invokedBy":{"name":"Manual","invokedByType":"Manual"}},
+              {"pipelineName":"evepipeline_wake","status":"Failed","runStart":"2026-12-24T14:45:00Z","runEnd":"2026-12-24T14:45:09Z"}]}
+            """));
+        Assert.Equal(new (int?, bool)[] { (14, true), (null, false), (null, false) }, runs.Select(run => (run.End?.Second, run.Scheduled)));
     }
 
     // The queue as it stood at a moment leaves out every row saved after it before taking each item's latest, so a later change cannot show early.
@@ -2357,6 +2384,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
     }
 
+    // However many workers there are they are one job on Activity, one series and one card, by what a worker's run is called; every other job keeps its own.
+    [Fact]
+    public async Task ActivityShowsEveryWorkerAsOneJob()
+    {
+        const string runs = """
+            activityRuns([
+              { type: "scheduled", to: "2026-12-24T14:50:00Z", activity: "Hourly 00", message: "a" },
+              { type: "scheduled", to: "2026-12-24T14:40:00Z", activity: "Hourly 45", message: "b" },
+              { type: "scheduled", to: "2026-12-24T14:30:00Z", activity: "Worker 10", message: "c" },
+              { type: "scheduled", to: "2026-12-24T14:20:00Z", activity: "Error Manager", message: "d" },
+              { type: "scheduled", to: "2026-12-24T14:10:00Z", activity: "Worker Manager", message: "e" }
+            ])
+            """;
+        Assert.Equal("""["Error Manager 1","Worker Manager 1","Workers 3"]""",
+            await RunWebInterfaceAsync($"activityHours({runs}, new Date(\"2026-12-24T15:00:00Z\")).series.map(line => `${{line.name}} ${{line.values[23]}}`)"));
+
+        // 9:20 AM Central: a job is named for the manager that owns it, and one that runs twice a day is due at the sooner of its times.
+        const string items = """
+            [
+              { owner: "Worker 1", recurrence: "hourly at :00", status: "Open", title: "Hourly 00" },
+              { owner: "Worker 3", recurrence: "hourly at :30", status: "Open", title: "Hourly 30" },
+              { owner: "Interface Manager", recurrence: "daily at 10:40 AM and 10:40 PM", status: "Open", title: "eve: an Interface Manager, who keeps my pages simple" },
+              { owner: "Governance Manager", recurrence: "daily at 4:50 AM and 4:50 PM", status: "Open", title: "eve: a Governance Manager, who checks" },
+              { owner: "Eve", recurrence: "every 4 hours at 12:30 AM", status: "Open", title: "Nightly" },
+              { owner: "Eve", recurrence: "daily at 6:00 AM", status: "Done", title: "Daily scrum: over" }
+            ]
+            """;
+        Assert.Equal("""["Workers 15:30","Interface Manager 16:40","Nightly 18:30","Governance Manager 22:50"]""",
+            await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
+    }
+
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
     private static async Task<string> RunWebInterfaceAsync(string expression)
     {
@@ -2710,16 +2768,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // The person reads what an item means for them and never how it is built: the words after "For the workers:" are a collapsed box in the pane, left out
-    // of the hover, and Activity's card is a job's name and purpose, matched to its runs by that name.
+    // of the hover.
     [Fact]
-    public void TheWorkersPartOfAnItemIsCollapsedAndActivityNamesAJobByItsTitle()
+    public void TheWorkersPartOfAnItemIsCollapsed()
     {
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("(text || \"\").split(/^[ \\t]*\\**For the workers:\\**/im)", page, StringComparison.Ordinal);
         Assert.Contains("$(\"queueDescriptionView\").innerHTML = descriptionHtml($(\"queueDescription\").value)", page, StringComparison.Ordinal);
         Assert.Contains("title=\"${escapeText(ownersPart(item.description).owner)}\"", page, StringComparison.Ordinal);
-        Assert.Contains("(run.Task || \"\").toLowerCase() === jobName(title).toLowerCase()", page, StringComparison.Ordinal);
     }
 
     // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.

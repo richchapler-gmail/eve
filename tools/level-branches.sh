@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Brings the one finished change at the front of the line up to date with main, so changes go live one at a time and each in the form it was tried.
-# The front is the lowest-numbered pull request set to merge itself that has no failed check; nobody moves up while another is on its way or
-# until main's newest deploy has succeeded. Run in a full clone of the repository, whose working tree it changes.
-# When others behind the front are finished too and keep apart from it, they are joined and go as one: join-branches.sh.
+# Puts finished changes live, each in the very form it was tried. A pull request set to merge itself is finished; the lowest-numbered with no failed
+# check is the front, and it is joined on main as it is with up to four behind it, tried once and moved to main whole: join-branches.sh.
+# Nobody moves up while a try is on its way or until main's newest deploy has succeeded; a change on main that nothing deploys is deployed by this.
+# A change to a workflow goes on its own branch instead, brought up to date with main here. Run in a full clone, whose working tree it changes.
 # decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together
 # Usage: level-branches.sh <owner/repo> [the one pull request to level, whatever the line holds] [the numbers to join, by spaces]
 set -euo pipefail
@@ -12,53 +12,99 @@ manifest=eve-interface/Package.appxmanifest
 changelog=eve-documentation/CHANGELOG.md
 # Longer than a build, a try and a merge take; past it a change at the front is passed over, so one that never finishes holds nobody.
 on_its_way_seconds=2700
+# How long GitHub has to start the deploy of a merge before the line does, and how long the line's own start has to show before it is an error.
+merge_unpublished_seconds=180
+start_must_show_seconds=600
+# The commit status on main that says so.
+started_by_the_line=started-by-the-line
 
 # Read before anything is checked out, as this file is.
 source "$(dirname "${BASH_SOURCE[0]}")/join-branches.sh"
 
-# Why main is not ready for another change, or nothing when it is.
-main_not_ready() {
+# What main's newest deploy did, as main_is: live, deploying, unread, unpublished when it holds nothing of main's newest change, or how it ended.
+look_at_main() {
   local newest status conclusion commit since
   newest=$(gh api "repos/$repository/actions/workflows/deploy-eve.yml/runs?branch=main&per_page=1" \
     --jq '.workflow_runs[0] | select(. != null) | "\(.status) \(.conclusion // "none") \(.head_sha)"') || newest=""
-  if [ -z "$newest" ]; then echo "main's newest deploy could not be read"; return; fi
+  if [ -z "$newest" ]; then main_is=unread; return; fi
   read -r status conclusion commit <<< "$newest"
   since=$(git diff --name-only "$commit" origin/main) || since="unread"
-  if [ "$status" != completed ]; then echo "main is still deploying"
-  elif [ "$conclusion" != success ]; then echo "main's newest deploy ended $conclusion; a fix is leveled by Run workflow with its number"
-  # The deploy of a merge just made is not in the list for a few seconds; the paths are the ones deploy-eve.yml starts nothing for.
-  elif [ -n "$since" ] && grep -qvE '^eve-documentation/|\.md$' <<< "$since"; then echo "main's deploy has not started yet"
+  if [ "$status" != completed ]; then main_is=deploying
+  # The paths are the ones deploy-eve.yml starts nothing for. Asked before how it ended, since a fix merged after a failed deploy needs its own.
+  elif [ -n "$since" ] && grep -qvE '^eve-documentation/|\.md$' <<< "$since"; then main_is=unpublished
+  elif [ "$conclusion" != success ]; then main_is="$conclusion"
+  else main_is=live
   fi
+}
+
+# Starts main's build and its deploy, and marks its commit so no later look starts them again.
+start_main() {
+  gh api -X POST "repos/$repository/actions/workflows/build-and-test.yml/dispatches" -f ref=main
+  gh api -X POST "repos/$repository/actions/workflows/deploy-eve.yml/dispatches" -f ref=main
+  gh api -X POST "repos/$repository/statuses/$1" -f state=success -f context="$started_by_the_line" -f description="main's build and deploy, started by level branches" --silent
+}
+
+# Puts main's newest change live when GitHub started no deploy for it, as a mark in a commit's words makes it do:
+# decision-a-merge-nothing-deploys-is-started-by-the-line
+start_main_if_nobody_did() {
+  local tip merged started
+  tip=$(git rev-parse origin/main)
+  merged=$(git log -1 --format=%ct origin/main)
+  started=$(gh api "repos/$repository/commits/$tip/status" --jq "[.statuses[] | select(.context == \"$started_by_the_line\") | .created_at | fromdateiso8601] | first // empty")
+  if [ -n "$started" ]; then
+    [ $(( $(date +%s) - started )) -lt "$start_must_show_seconds" ] && return
+    echo "::error::main's newest change ${tip:0:8} is not live: its deploy was started by hand and GitHub shows none"; return 1
+  fi
+  # A run just made is not in the list for a few seconds, so it is looked for until it should have shown, and at least once more.
+  while :; do
+    sleep "${LOOK_AT_MAIN_SECONDS:-15}"
+    look_at_main
+    [ "$main_is" = unpublished ] || return 0
+    [ $(( $(date +%s) - merged )) -ge "$merge_unpublished_seconds" ] && break
+  done
+  git fetch --quiet origin
+  if [ "$(git rev-parse origin/main)" != "$tip" ]; then echo "main moved while its deploy was looked for"; return; fi
+  start_main "$tip"
+  echo "::warning::main's newest change ${tip:0:8} had no deploy $(( ($(date +%s) - merged) / 60 )) minutes after it was made, so the line started it"
 }
 
 # The commit's failed checks, by name; this script's own workflow says nothing about the change.
 failed_checks() {
   {
     gh api "repos/$repository/commits/$1/check-runs?per_page=100" \
-      --jq '.check_runs[] | select((.conclusion | IN("failure", "timed_out", "startup_failure")) and .name != "level-branches") | .name'
+      --jq '.check_runs[] | select((.conclusion | IN("failure", "timed_out", "startup_failure")) and (.name | IN("level-branches", "start-the-line") | not)) | .name'
     gh api "repos/$repository/commits/$1/status" --jq '.statuses[] | select(.state == "failure" or .state == "error") | .context'
   } | sort -u | paste -sd, - | sed 's/,/, /g'
 }
 
-# Levels one branch and sets outcome: leveled, level when it needs nothing and is on its way, or left for its own run. Not its exit code, since a
-# caller that tests one turns off set -e inside.
+# Whether a branch's own newest commit has a try waiting its turn or deploying, as one leveled here or started by hand has.
+try_is_going() {
+  local going
+  going=$(gh api "repos/$repository/actions/workflows/deploy-eve.yml/runs?branch=$1&per_page=10" \
+    --jq ".workflow_runs[] | select(.head_sha == \"$2\" and .status != \"completed\") | .id") || return 0
+  [ -n "$going" ]
+}
+
+# Starts a branch's build and its try, in that order, since the try waits on the build and finds it by its commit.
+start_try() {
+  gh api -X POST "repos/$repository/actions/workflows/build-and-test.yml/dispatches" -f ref="$1"
+  gh api -X POST "repos/$repository/actions/workflows/deploy-eve.yml/dispatches" -f ref="$1"
+}
+
+# Levels one branch and sets outcome: leveled, level when it is on its way, or left for its own run. Not its exit code, since a caller that tests one
+# turns off set -e inside.
 level() {
-  local number="$1" branch="$2" stage conflicts mergeable build title
+  local number="$1" branch="$2" stage conflicts build title marks
   git checkout --quiet -B "$branch" "origin/$branch"
-  # A branch already holding main makes no merge, so there is nothing to abort.
-  if git merge-base --is-ancestor origin/main HEAD; then echo "#$number $branch: already level with main"; outcome=level; return; fi
+  # A branch already holding main makes no merge; one its worker pushed so has had no try, since a push starts none, and only a try leaves a mark.
+  if git merge-base --is-ancestor origin/main HEAD; then
+    marks=$(gh api "repos/$repository/commits/$(git rev-parse HEAD)/status" --jq '.statuses[].context') || marks=unread
+    if [ -n "$marks" ] || try_is_going "$branch" "$(git rev-parse HEAD)"; then echo "#$number $branch: already level with main"; outcome=level; return; fi
+    start_try "$branch"
+    echo "#$number $branch: already level with main, build and test and test deploy started"; outcome=leveled; return
+  fi
   stage=0
-  if git merge --no-ff --no-commit --quiet origin/main >/dev/null 2>&1; then
-    # GitHub does not read .gitattributes' union join, so a merge clean here can still be a changelog conflict there; its own word decides.
-    # platform-github-does-not-join-the-changelog-by-union
-    # Null while GitHub is still working it out, a few seconds after main moves.
-    for _ in 1 2 3; do
-      mergeable=$(gh api "repos/$repository/pulls/$number" --jq '.mergeable | tostring') || mergeable=null
-      [ "$mergeable" != null ] && break
-      sleep "${LOOK_AT_MERGEABLE_SECONDS:-4}"
-    done
-    if [ "$mergeable" != false ]; then git merge --abort; echo "#$number $branch: merges cleanly, left as it is"; outcome=level; return; fi
-  else
+  if ! git merge --no-ff --no-commit --quiet origin/main >/dev/null 2>&1; then
     conflicts=$(git diff --name-only --diff-filter=U)
     if [ "$conflicts" != "$manifest" ]; then
       git merge --abort
@@ -81,9 +127,7 @@ level() {
   fi
   title=$(gh api "repos/$repository/pulls/$number" --jq .title | sed -E "s/\(build 1\.[0-9.]+\)/(build $build)/")
   gh api -X PATCH "repos/$repository/pulls/$number" -f title="$title" --silent
-  gh api -X POST "repos/$repository/actions/workflows/build-and-test.yml/dispatches" -f ref="$branch"
-  # After the build and test, which the test deploy waits on and finds by its commit.
-  gh api -X POST "repos/$repository/actions/workflows/deploy-eve.yml/dispatches" -f ref="$branch"
+  start_try "$branch"
   echo "#$number $branch: leveled with main, build $build, build and test and test deploy started"
   outcome=leveled
 }
@@ -92,7 +136,7 @@ level() {
 main() {
   repository="$1"
   scratch=$(mktemp)
-  local one_pull="${2:-}" named="${3:-}" pulls reason failed age number branch commit group joined_state joined_branch joined_commit joined_base joined_count
+  local one_pull="${2:-}" named="${3:-}" pulls reason failed age number branch commit group joined_state joined_branch joined_commit joined_base joined_count sent_back="" refused=""
   git fetch --quiet origin
 
   if [ -n "$one_pull" ]; then
@@ -105,25 +149,39 @@ main() {
 
   pulls=$(gh api "repos/$repository/pulls?state=open&base=main&per_page=100" \
     --jq "[.[] | select(.draft == false and .auto_merge != null and .head.repo.full_name == \"$repository\")] | sort_by(.number)[] | \"\(.number) \(.head.ref) \(.head.sha)\"")
+  # Before the line is looked at, since the last change to go in may have nobody behind it.
+  look_at_main
+  if [ "$main_is" = unpublished ]; then start_main_if_nobody_did; fi
   if [ -z "$pulls" ]; then echo "Nobody is set to merge itself"; return; fi
-  reason=$(main_not_ready)
+  case "$main_is" in
+    live) reason="" ;;
+    unread) reason="main's newest deploy could not be read" ;;
+    deploying) reason="main is still deploying" ;;
+    unpublished) reason="main's deploy has not started yet" ;;
+    *) reason="main's newest deploy ended $main_is; a fix is leveled by Run workflow with its number" ;;
+  esac
   if [ -n "$reason" ]; then echo "Nobody moves up: $reason"; return; fi
 
   look_at_joined
   if [ "$joined_state" = tried ]; then land_joined; return; fi
   if [ "$joined_state" = going ]; then return; fi
 
+  if main_refuses; then refused=yes; echo "Nothing is joined: main refused the last joined branch"; fi
+
   while read -r number branch commit <&3; do
     if [ -n "$named" ] && ! grep -qw "$number" <<< "$named"; then continue; fi
     failed=$(failed_checks "$commit")
     if [ -n "$failed" ]; then echo "::warning::#$number $branch: stepped over, failed $failed"; continue; fi
-    # A change already level with main is on its way by itself and is left to finish.
-    if ! git merge-base --is-ancestor origin/main "$commit"; then
+    if [[ "$sent_back" == *"$commit"* ]]; then continue; fi
+    if [ -z "$refused" ] && ! changes_a_workflow "$commit"; then
+      # Leveled by hand, with a try of its own on main as it is going or passed, so GitHub merges it by itself.
+      if git merge-base --is-ancestor origin/main "$commit" && [ $(( $(date +%s) - $(git log -1 --format=%ct "$commit") )) -lt "$on_its_way_seconds" ] \
+        && { try_is_going "$branch" "$commit" || has_passed "$commit" tried-on-test; }; then echo "#$number $branch: on its way, so the rest wait"; return; fi
+      if is_building "$commit"; then echo "#$number $branch: its build has not finished, so the next moves up"; continue; fi
       choose_group "$number $branch $commit" "$named"
-      if [ "${#group[@]}" -ge 2 ]; then
-        join_group
-        [ "$joined_count" -ge 2 ] && return
-      fi
+      join_group
+      [ "$joined_count" -ge 1 ] && return
+      continue
     fi
     level "$number" "$branch"
     [ "$outcome" = leveled ] && return

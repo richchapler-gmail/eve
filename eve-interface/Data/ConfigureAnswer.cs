@@ -87,7 +87,7 @@ public static class ConfigureAnswer
             new("similarityThreshold", "Similarity threshold", similarity?.Threshold ?? RecallSimilarity.Default, 0, 1, 0.01,
                 "High packs only close matches. Low packs loose ones too.", true, "similarity threshold", similarity?.Timestamp, similarity?.Source ?? ""),
             new("mostPacked", "Most packed", packed?.Cap ?? RecallPackedTurns.Default, 1, 20, 1,
-                "The best memories for each Prompt Chunk, a sentence or so of what you typed. High packs more. Low keeps the prompt short.", false, "most packed", packed?.Timestamp, packed?.Source ?? ""),
+                "The best memories for each Prompt Chunk, a sentence or so of what you typed. One that asks for a count, an order or a list gets three times as many. High packs more. Low keeps the prompt short.", false, "most packed", packed?.Timestamp, packed?.Source ?? ""),
             new("turnsBefore", "Turns before each", before?.Count ?? RecallPrecedingTurns.Default, 0, 5, 1,
                 "High packs more of what led to each transcript. Zero packs each alone.", false, "turns before each", before?.Timestamp, before?.Source ?? ""),
             new("assistantWeight", "The assistant's words weigh", weight?.Weight ?? RecallEveWeight.Default, 0, 1, 0.01,

@@ -33,14 +33,21 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
-      - name: check for half-finished merges and the line's scripts
+        with:
+          # Every commit since main, whose words are read.
+          fetch-depth: 0
+      - name: check for half-finished merges, marks that stop a deploy and the line's scripts
         run: |
           bash tools/check-merge-markers.sh
+          bash tools/check-skip-marks.sh
           bash tools/check-wait-for-test-instance.sh
           bash tools/check-level-branches.sh
           bash tools/check-mark-ready-to-merge.sh
 
+  # Named built on a push to a branch, since main's rule asks for build-and-test: a pushed commit is not tried, so it cannot go live, set to merge itself
+  # or not. mark-ready-to-merge.sh gives that name to a commit both built and tried.
   build-and-test:
+    name: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'built' || 'build-and-test' }}
     runs-on: windows-latest
     timeout-minutes: 30
     steps:
