@@ -41,6 +41,27 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          GetModelsRequest: {
+            type: 'object'
+            properties: {}
+          }
+          SetModelRequest: {
+            type: 'object'
+            required: [
+              'job'
+              'family'
+            ]
+            properties: {
+              job: {
+                type: 'string'
+                description: 'The job to change, as get_models names it, such as Re-Chunk.'
+              }
+              family: {
+                type: 'string'
+                description: 'The kind of model it runs on, whose newest is used: Haiku, Sonnet or Opus.'
+              }
+            }
+          }
           PurgeDataRequest: {
             type: 'object'
             required: [
