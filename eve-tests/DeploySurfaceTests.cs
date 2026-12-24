@@ -312,6 +312,37 @@ public class DeploySurfaceTests
     public void UsingTestJudgesEachAnswer(int status, string body, TestInstanceUse.Outcome expected)
         => Assert.Equal(expected, TestInstanceUse.Judge(status, body).Outcome);
 
+    // enrich_prompt says Succeeded even when it could not remember, so a chat still gets its instructions; a deploy that broke memory must fail all the same.
+    [Theory]
+    [InlineData("recallError", TestInstanceUse.Outcome.Failed)]      // nothing recalled
+    [InlineData("chunksError", TestInstanceUse.Outcome.Failed)]      // the memories could not be read
+    [InlineData("instructionError", TestInstanceUse.Outcome.Failed)] // the instructions could not be read
+    [InlineData("embeddingError", TestInstanceUse.Outcome.Failed)]   // the prompt was given no vector to search by
+    [InlineData("cacheError", TestInstanceUse.Outcome.Answered)]     // slower, and still remembered
+    [InlineData("", TestInstanceUse.Outcome.Answered)]               // a clean answer
+    public void AnAnswerWithoutMemoryIsNoAnswer(string failedPart, TestInstanceUse.Outcome expected)
+    {
+        var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = "Ask" };
+        if (failedPart.Length > 0)
+            shown[failedPart] = "refused";
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(maas.Functions.EnrichEntryPoints.ChatText(shown)).ToJsonString();
+
+        Assert.Equal(expected, TestInstanceUse.Judge(200, envelope).Outcome);
+
+        // The factory hands back the same envelope as its call's output, read out of its own list of what the run did.
+        var activities = DeployDataFactoryPipelines.ActivityRunsIn(
+            $$"""{"value":[{"activityName":"{{maas.Data.DataFactoryPipelinePublication.AskActivity}}","status":"Succeeded","output":{{envelope}}}]}""");
+        Assert.Equal(expected, TestInstanceUse.JudgeRun("Succeeded", string.Empty, activities).Outcome);
+    }
+
+    // A run that ended badly, one still going and one whose answer is missing are each no answer.
+    [Theory]
+    [InlineData("Failed")]    // the call was refused or threw
+    [InlineData(null)]        // still going when the wait ran out
+    [InlineData("Succeeded")] // ended well with no answer to read
+    public void ARunThatGaveNoAnswerFailsTheDeploy(string? status)
+        => Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeRun(status, "refused", []).Outcome);
+
     // An app role is held only when an assignment names both the resource and the role; either alone is someone else's.
     [Theory]
     [InlineData("resource-1", "role-1", true)] // the assignment the row makes
