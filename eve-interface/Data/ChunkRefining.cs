@@ -3,7 +3,7 @@ using System.Globalization;
 
 namespace maas.Data;
 
-// refine_chunks, run by Data Factory's medallion pipeline every hour: each person's Bronze rechunked to Silver in turn order, then their subjects with
+// refine_chunks, run by Data Factory's medallion pipeline every quarter hour: each person's Bronze rechunked to Silver in turn order, then their subjects with
 // new Silver distilled to Gold, within a budget the call outlives. decision-the-medallion-runs-on-a-schedule-until-it-catches-up
 public static class ChunkRefining
 {

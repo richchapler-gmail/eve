@@ -1157,11 +1157,14 @@ public sealed class CostMoneyTests
     public void GetCostTakesARangeOrTheMonthSoFar(string body, CostRange range, string equivalenceClass)
         => Assert.True(CostAnswer.Range(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()) == range, equivalenceClass);
 
-    // get_cost answers what the web interface's Cost page shows: each vendor's total and the last day it reported, cost by resource this month
-    // at one grain, each Anthropic model as the table names it and each Azure resource, never a vendor beside its parts, and the month by
-    // vendor, then part.
-    [Fact]
-    public void GetCostAnswersEachVendorWhoWasPaidAndTheMonthByVendorAndPart()
+    // get_cost answers what the web interface's Cost page shows: cost by resource at one grain, never a vendor beside its parts, and the month by
+    // vendor, part and day, listing what is beneath a day only when asked, since the calls made the answer megabytes that no page drew.
+    [Theory]
+    [InlineData("{}", 0, "left out")]
+    [InlineData("""{"callsSince":"2026-12-09"}""", 1, "the day itself")]
+    [InlineData("""{"callsSince":"2026-12-10"}""", 0, "a day after it")]
+    [InlineData("""{"callsSince":"yesterday"}""", 0, "a word, not a day")]
+    public void GetCostAnswersEachVendorWhoWasPaidAndTheMonthByVendorAndPart(string body, int listed, string equivalenceClass)
     {
         var captured = new DateTimeOffset(2026, 12, 11, 0, 0, 0, TimeSpan.Zero);
         var analysis = new CostAnalysis(new CostAnalysisInputs([], CostRateTable.Empty,
@@ -1169,14 +1172,17 @@ public sealed class CostMoneyTests
             [new AnthropicCostRow(captured, new DateOnly(2026, 12, 10), "Claude Sonnet 5.5 input", "claude-sonnet-5-5", "tokens", 3m, "USD")],
             [], []));
 
-        var answer = CostAnswer.Answer(analysis, new DateOnly(2026, 12, 11), 3, []);
+        var answer = CostAnswer.Answer(analysis, new DateOnly(2026, 12, 11), 3, [], callsSince: CostAnswer.CallsSince(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()));
 
         Assert.Equal("2026-12-10", answer["vendors"]!["anthropic"]!["reportedThrough"]!.GetValue<string>());
         Assert.Equal("2026-12-09", answer["vendors"]!["azure"]!["reportedThrough"]!.GetValue<string>());
         Assert.Equal(new[] { answer["tree"]![0]!["children"]![0]!["name"]!.GetValue<string>(), "exampledataexplorer" }, answer["paid"]!.AsArray().Select(part => part!["name"]!.GetValue<string>()));
         Assert.DoesNotContain(answer["paid"]!.AsArray(), part => part!["name"]!.GetValue<string>() == "Anthropic");
         Assert.Equal(new[] { "Anthropic", "Azure" }, answer["tree"]!.AsArray().Select(node => node!["name"]!.GetValue<string>()));
-        Assert.Equal("exampledataexplorer", answer["tree"]![1]!["children"]![0]!["name"]!.GetValue<string>());
+        var azurePart = answer["tree"]![1]!["children"]![0]!;
+        Assert.Equal("exampledataexplorer", azurePart["name"]!.GetValue<string>());
+        Assert.Equal(("2026-12-09", 2m, "1 meter"), (azurePart["children"]![0]!["name"]!.GetValue<string>(), azurePart["children"]![0]!["amount"]!.GetValue<decimal>(), azurePart["children"]![0]!["detail"]!.GetValue<string>()));
+        Assert.True(azurePart["children"]![0]!["children"]!.AsArray().Count == listed, equivalenceClass);
     }
 
     // get_prices gives each model its price in force, the latest, and every price oldest first, so a page can draw a model's cost over time.
@@ -1213,4 +1219,59 @@ public sealed class CostMoneyTests
         if (rate is not null)
             Assert.Equal((0.4m, 1.25m, now), (rate.InputPerMillion, rate.CacheWritePerMillion, rate.EffectiveFrom));
     }
+
+    private const string SizeColumns = """[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Name"},{"ColumnName":"TotalRowCount"},{"ColumnName":"TotalExtentSize"},{"ColumnName":"TotalOriginalSize"},{"ColumnName":"HotExtentSize"},{"ColumnName":"TotalExtents"},{"ColumnName":"CachingPolicy"},{"ColumnName":"RetentionPolicy"}],"Rows":[""";
+    private const string WriteColumns = """[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Table"},{"ColumnName":"Writes"},{"ColumnName":"Rows"},{"ColumnName":"Bytes"}],"Rows":[""";
+    private const string DayColumns = """[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Day"},{"ColumnName":"Writes"},{"ColumnName":"Rows"},{"ColumnName":"Bytes"}],"Rows":[""";
+
+    private static readonly string LogsAndEmpty = SizeColumns + """
+        ["Empty",0,0.0,0.0,0.0,0,null,null],
+        ["Logs",900,3.5E9,9.0E9,1.0E9,40,"{\"DataHotSpan\":{\"Value\":\"7.00:00:00\"}}","{\"SoftDeletePeriod\":\"3650.00:00:00\"}"]]}]
+        """;
+
+    private static System.Text.Json.Nodes.JsonObject DataSizeAnswer(string viewRows, string? viewsRefusal = null)
+        => DataSize.Answer(
+            KustoTable.Read(LogsAndEmpty),
+            KustoTable.Read(SizeColumns + viewRows + "]}]"),
+            KustoTable.Read(WriteColumns + """["Logs",120,300,5000],["Dropped",2,10,70]]}]"""),
+            KustoTable.Read(DayColumns + """["2026-12-22T00:00:00Z",500,1000,9000],["2026-12-23T00:00:00Z",122,310,5070]]}]"""),
+            viewsRefusal);
+
+    // The biggest first, each beside what the last day wrote to it, and a table since dropped still counted in the day's writes, since it was billed.
+    [Fact]
+    public void What_eve_stores_reads_biggest_first_beside_what_the_last_day_wrote()
+    {
+        var answer = DataSizeAnswer("""["NodeFirstAndLastSeen",50,1000000,2000000,1000000,3,null,null]""");
+
+        var tables = answer["tables"]!.AsArray();
+        Assert.Equal(["Logs", "NodeFirstAndLastSeen", "Empty"], tables.Select(row => (string?)row!["table"]));
+        Assert.Equal(["Table", "View", "Table"], tables.Select(row => (string?)row!["kind"]));
+        Assert.Equal(3_500_000_000L, (long)tables[0]!["bytes"]!);
+        Assert.Equal((7d, 3650d), ((double)tables[0]!["hotDays"]!, (double)tables[0]!["keptDays"]!));
+        Assert.Equal(120L, (long)tables[0]!["writesLastDay"]!);
+        Assert.Equal(0L, (long)tables[2]!["writesLastDay"]!);
+        Assert.Equal(3_501_000_000L, (long)answer["bytes"]!);
+        Assert.Equal(122L, (long)answer["writesLastDay"]!);
+        Assert.Equal(["2026-12-22", "2026-12-23"], answer["days"]!.AsArray().Select(day => (string?)day!["date"]));
+        Assert.Empty(answer["notes"]!.AsArray());
+    }
+
+    // Refused views leave the tables standing and are said, rather than read as no views.
+    [Fact]
+    public void What_eve_stores_says_so_when_its_views_cannot_be_read()
+    {
+        var answer = DataSizeAnswer("", viewsRefusal: "refused");
+
+        Assert.Equal(2, answer["tables"]!.AsArray().Count);
+        Assert.Contains("refused", (string?)Assert.Single(answer["notes"]!.AsArray()));
+    }
+
+    [Theory]
+    [InlineData("""{"DataHotSpan":{"Value":"31.00:00:00"}}""", 31d)]     // a span under Value
+    [InlineData("""{"DataHotSpan":"12:00:00"}""", 0.5d)]                 // a bare span, under a day
+    [InlineData("null", null)]                                           // no policy, as the cluster writes it
+    [InlineData("""{"Other":"1.00:00:00"}""", null)]                     // a policy without the span
+    [InlineData("not json", null)]                                       // unreadable
+    public void A_policys_span_reads_in_days_or_not_at_all(string policy, double? days)
+        => Assert.Equal(days, DataSize.Days(policy, "DataHotSpan"));
 }

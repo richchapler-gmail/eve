@@ -930,7 +930,7 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-cost" class="page" hidden>
-      <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button></div>
+      <div class="tabs" id="costTabs"><button class="current" data-tab="spend">Spend</button><button data-tab="prices">Prices</button><button data-tab="storage">Storage</button></div>
       <div class="toolbar">
         <button id="refresh" class="std small"><span class="glyph">↻</span>Refresh</button>
         <button id="copy" class="std small"><span class="glyph">⧉</span>Copy</button>
@@ -942,6 +942,11 @@ public static class WebInterface
       <div class="page-part fill" id="costPrices" hidden>
         <div class="panel fill"><div class="panel-title">Input Price per Million Tokens, Over Time</div><div class="chart" id="priceChart"></div></div>
         <div class="panel fill scroll"><table class="tree"><thead><tr><th>Model</th><th class="number">Input</th><th class="number">Cache Write</th><th class="number">Cache Read</th><th class="number">Output</th><th>Since</th><th></th></tr></thead><tbody id="priceRows"></tbody></table></div>
+      </div>
+      <div class="page-part fill" id="costStorage" hidden>
+        <div class="panel fill"><div class="panel-title">Writes by Day, Last 14 Days</div><div class="chart" id="storageChart"></div></div>
+        <div class="panel fill" id="storageRows"></div>
+        <div class="table-footer"><span class="status" id="storageStatus"></span></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -1434,7 +1439,8 @@ async function loadCost() {
   }
 }
 
-// Cost's tabs: Spend, what was billed, and Prices, what each model costs and has cost, read through get_prices and changed through set_prices.
+// Cost's tabs: Spend, what was billed; Prices, what each model costs and has cost, read through get_prices and changed through set_prices; and
+// Storage, how much each table holds and was written, read through get_data_size.
 // Every tab bar works one way: the pressed tab is marked current and only the panel named for it shows; each page adds only what is its own.
 function showTab(barId, tab, panels) {
   $(barId).querySelectorAll("button").forEach(button => button.classList.toggle("current", button.dataset.tab === tab));
@@ -1445,9 +1451,49 @@ function wireTabs(barId, open) {
   $(barId).querySelectorAll("button").forEach(button => button.onclick = () => open(button.dataset.tab));
 }
 
+let costTab = "spend";
 function openCostTab(tab) {
-  showTab("costTabs", tab, { spend: "costSpend", prices: "costPrices" });
-  if (tab === "prices") loadPrices(); else loadCost();
+  costTab = tab;
+  showTab("costTabs", tab, { spend: "costSpend", prices: "costPrices", storage: "costStorage" });
+  refreshCost();
+}
+function refreshCost() { return ({ spend: loadCost, prices: loadPrices, storage: loadStorage })[costTab](); }
+
+// A size as a person reads it: two figures or more, in the largest unit that keeps it above one.
+function fileSize(bytes) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let size = bytes || 0, unit = 0;
+  while (size >= 1024 && unit < units.length - 1) { size /= 1024; unit++; }
+  return `${size >= 100 || unit === 0 ? Math.round(size) : size.toFixed(1)} ${units[unit]}`;
+}
+
+let storageRows = [], storageSearch = "";
+function drawStorage() {
+  const shown = storageRows.filter(row => row.table.toLowerCase().includes(storageSearch.toLowerCase()));
+  const size = (field, heading) => ({ field: field, headerName: heading, type: "rightAligned", filter: false, valueFormatter: cell => fileSize(cell.value) });
+  const count = (field, heading) => ({ field: field, headerName: heading, type: "rightAligned", filter: false, valueFormatter: cell => (cell.value || 0).toLocaleString() });
+  const days = (field, heading) => ({ field: field, headerName: heading, type: "rightAligned", filter: false, valueFormatter: cell => cell.value === null || cell.value === undefined ? "" : Math.round(cell.value).toLocaleString() });
+  dataTable($("storageRows"), [
+    { field: "table", flex: 2, sortable: false, filter: false, headerComponent: headerFilter({ title: "Table", value: () => storageSearch, apply: value => { storageSearch = value; drawStorage(); } }) },
+    size("bytes", "Size"), size("bytesAddedLastDay", "Added, 24h"), count("writesLastDay", "Writes, 24h"), count("rows", "Rows"),
+    size("hotBytes", "Kept Fast"), days("hotDays", "Days Fast"), days("keptDays", "Days Kept")
+  ], shown, { pagination: false });
+}
+
+async function loadStorage() {
+  $("status").textContent = "Reading get_data_size";
+  try {
+    const answer = await callTool("get_data_size", {});
+    storageRows = answer.tables || [];
+    stackedBarChart($("storageChart"), (answer.days || []).map(day => shortDate(day.date)), [{ name: "Writes", values: (answer.days || []).map(day => day.writes) }],
+      value => Math.round(value).toLocaleString(), { legend: false });
+    drawStorage();
+    $("storageStatus").textContent = [`Stored: ${fileSize(answer.bytes)}`, `Kept Fast: ${fileSize(answer.hotBytes)}`, `Added Last Day: ${fileSize(answer.bytesAddedLastDay)}`,
+      `Writes Last Day: ${(answer.writesLastDay || 0).toLocaleString()}`].concat(answer.notes || []).join(" | ");
+    $("status").textContent = ""; markUpdated($("status"));
+  } catch (error) {
+    $("status").textContent = "get_data_size failed: " + error.message;
+  }
 }
 
 const RATE_FIELDS = ["inputPerMillion", "cacheWritePerMillion", "cacheReadPerMillion", "outputPerMillion"];
@@ -1509,7 +1555,7 @@ const PAGES = [
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: child => { queueState = child || "active"; loadQueue(); },
     children: [["active", "Active"], ["todo", "To Do"], ["pending", "Pending"], ["blockers", "Blockers"], ["done", "Done"]] },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
-  { group: "Manage", name: "Spend", id: "cost", load: loadCost },
+  { group: "Manage", name: "Spend", id: "cost", load: refreshCost },
   { group: "Manage", name: "Logs", id: "logs", load: () => refreshLogs() },
   { group: "Manage", name: "Activity", id: "activity", load: loadActivity },
   { group: "Manage", name: "Managers", id: "managers", load: loadManagers },
@@ -3414,13 +3460,20 @@ async function copyLogs(errorsOnly) {
   } catch (error) { $("logsStatus").textContent = "Copy failed: " + error.message; }
 }
 
+// The dashboard's two cost widgets draw from one answer: the second, asked while the first is still being read, waits for the same one.
+let dashboardCostRead = null;
+function readDashboardCost() {
+  if (!dashboardCostRead) dashboardCostRead = callTool("get_cost", { days: 5 }).finally(() => { dashboardCostRead = null; });
+  return dashboardCostRead;
+}
+
 // The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
   { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
-    draw: async () => drawChart($("dashboardCost"), await callTool("get_cost", { days: 5 })) },
+    draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
-    draw: async () => drawJobChart($("dashboardJobs"), await callTool("get_cost", { days: 5 })) },
+    draw: async () => drawJobChart($("dashboardJobs"), await readDashboardCost()) },
   { id: "whatsNew", title: "What's New", about: "The latest releases", body: "fill scroll", position: { w: 4, h: 6 }, draw: async () => drawWhatsNew() },
   { id: "dashboardNext", title: "What's Next", about: "The five items eve takes up next, in the order she builds them, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawWhatsNext($("dashboardNext")) },
@@ -3936,6 +3989,8 @@ function drawQueueTimeline(rows) {
 const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: "Dropped", waitingOn: "", comment: "Dropped: " + (why || "deleted from its panel") });
 // An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
 const queueClosing = (item, status) => (status === "Done" || status === "Dropped") && item.status !== status;
+// What an ended item freed, named on the page once the list is read again, so finishing one thing shows what it moved up.
+const queueFreed = freed => (freed || []).length ? "Ready now: " + freed.map(item => item.title).join(", ") : "";
 // A save from the pane keeps the pane as it is, so the next field is not redrawn under the cursor; a comment reopens it to show itself.
 async function saveQueueItem(change, fromDetail, reopen, close) {
   const line = fromDetail ? $("queueDetailStatus") : $("queueStatus");
@@ -3945,6 +4000,7 @@ async function saveQueueItem(change, fromDetail, reopen, close) {
     line.textContent = answer.saved ? "Saved " + formatClock(new Date()) : answer.message;
     if (answer.saved && close && queueOpen === change.itemId) { queueOpen = null; showQueueEmpty(); $("queueStatus").textContent = line.textContent; }
     await loadQueue();
+    if (queueFreed(answer.freed)) $("queueStatus").textContent = queueFreed(answer.freed);
     if (answer.saved && fromDetail && !close && (reopen || !change.itemId)) openQueueDetail(change.itemId || (answer.item && answer.item.itemId));
   } catch (error) {
     line.textContent = "set_queue_item failed: " + error.message;
@@ -4340,7 +4396,7 @@ document.querySelectorAll("#colourSteps button").forEach(button => button.onclic
 try { applyColours(localStorage.getItem("eve.colours")); } catch (error) { applyColours("dark"); }
 // Charts draw on canvases, which do not follow a style, so the page is drawn again once the Zoom slider is let go.
 $("magnification").onchange = () => { if (token()) openPage(); };
-$("refresh").onclick = loadCost;
+$("refresh").onclick = refreshCost;
 $("range").onchange = loadCost;
 $("logsRefresh").onclick = refreshLogs;
 document.querySelectorAll("#logsViews button").forEach(button => button.onclick = () => setLogsView(button.dataset.view));
