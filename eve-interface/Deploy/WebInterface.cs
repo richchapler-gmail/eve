@@ -1093,8 +1093,8 @@ __BORROWED__
         <button id="copy" class="std small"><span class="glyph">⧉</span>Copy</button>
         <button class="std small" data-sources="cost" title="The vendors' cost exports this page reads, listed on Sources"><span class="mdl">&#xE8F1;</span> Sources</button>
         <span data-refresh="costRefresh" data-what="what eve costs"></span>
-        <span class="status" id="status"></span>
         <span data-filter="range"></span>
+        <span class="status" id="status"></span>
       </div>
       <div class="grid-stack fill" id="costSpend"></div>
       <div class="page-part fill" id="costPrices" hidden>
