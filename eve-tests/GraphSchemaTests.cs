@@ -2437,7 +2437,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             ]
             """;
 
-        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Error Manager, at work: Won't let go until she knows why","Devil's Advocate, at work: Finds what I got wrong today","Hardware Manager, not hired: Keeps Hearth healthy","Query Optimizer, not hired: Reads every query","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
+        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Devil's Advocate, at work: Finds what I got wrong today","Error Manager, at work: Won't let go until she knows why","Hardware Manager, not hired: Keeps Hearth healthy","Query Optimizer, not hired: Reads every query","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
             await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
     }
 
