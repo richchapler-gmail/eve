@@ -2466,6 +2466,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
     }
 
+    // A manager's bubble holds the sentence it said at today's scrum, or what it wrote itself today; yesterday's words never read as today's, whichever
+    // place they stand in, and only a sentence marked so says it needs the person.
+    [Theory]
+    [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "I found $20 a month to save.|needs", "the sentence said today, which waits on the person")]
+    [InlineData("eve", "2026-12-24T12:00:00Z", "December 24, 2026", "Hearth comes first.|", "eve's own, last")]
+    [InlineData("Error Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "Its own line|", "at the scrum with no sentence, so the line it wrote today")]
+    [InlineData("Error Manager", "2026-12-23T12:00:00Z", "December 24, 2026", "Nothing said yet today|", "a line it wrote yesterday")]
+    [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 25, 2026", "Nothing said yet today|", "a sentence and a line, both yesterday's")]
+    public async Task AManagersBubbleIsWhatItSaidToday(string name, string savedAt, string today, string expected, string equivalenceClass)
+    {
+        const string scrum = "Daily scrum, December 24, 2026, 6:06 AM Central.\\nCost Manager says, needs you: I found $20 a month to save.\\nError Manager. Did: named it. Next: wait. Needs: nothing.\\neve says: Hearth comes first.\\n\\nDaily scrum, December 23, 2026.\\nError Manager says: an old sentence";
+        string said = await RunWebInterfaceAsync($"[managerSays({{ name: \"{name}\", latest: \"Its own line\", savedAt: \"{savedAt}\" }}, scrumOf(\"{scrum}\", \"{today}\"), \"{today}\")].map(says => says.text + \"|\" + (says.needsYou ? \"needs\" : \"\"))[0]");
+
+        Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
+    }
+
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
     private static async Task<string> RunWebInterfaceAsync(string expression)
     {
@@ -2791,7 +2807,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"graph\">Graph</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-panel-heading);", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
-        Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
+        Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
     }
 
     // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.
