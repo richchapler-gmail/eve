@@ -4,7 +4,7 @@ namespace maas.Service;
 
 // The service keeps itself on main: when main moves past the commit it was built from and that commit passed, it builds main in a clone of its own beside the install,
 // hands the swap to a script that waits for it to exit, and is started again by its own scheduled task. The desktop is no longer needed for it.
-public sealed class UpdateSelf(string repository, string installFolder) : IServiceJob
+public sealed class UpdateSelf(string repository, string installFolder, Func<string?>? held = null) : IServiceJob
 {
     public const string CommitFile = "installed-commit.txt";
     public const string BuildFile = "installed-build.txt";
@@ -22,6 +22,8 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
         if (TakeLastFailure(installFolder) is { } failure)
             throw new InvalidOperationException($"the last update stopped: {failure}");
         string installed = ReadOr(Path.Combine(installFolder, BuildFile), "unknown");
+        if (IsHeld(installed))
+            return;
         string? main = await GitHubMain.CommitAsync(repository, cancellationToken);
         if (main is null)
         {
@@ -44,6 +46,9 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
                 ServiceState.SetBuilds(installed, $"Build {mainBuild ?? main[..7]}{ServiceState.FailedChecks}");
                 return;
         }
+        // Asked again right before main's code runs here, in its build and in the swap, since a stop can come during either wait.
+        if (IsHeld(installed))
+            return;
         ServiceState.SetBuilds(installed, $"Build {mainBuild ?? main[..7]}{ServiceState.Installing}");
 
         string source = Path.Combine(installFolder, "source");
@@ -62,10 +67,21 @@ public sealed class UpdateSelf(string repository, string installFolder) : IServi
         if (File.Exists(settings))
             File.Copy(settings, Path.Combine(staging, "service", "appsettings.json"), overwrite: true);
 
+        if (IsHeld(installed))
+            return;
         string script = Path.Combine(installFolder, "update-eve-service.cmd");
         await File.WriteAllTextAsync(script, SwapScript(installFolder, Environment.ProcessId, main, mainBuild ?? main[..7], installed), cancellationToken);
         Process.Start(new ProcessStartInfo("cmd.exe", ["/c", script]) { UseShellExecute = false, CreateNoWindow = true, WorkingDirectory = installFolder });
         Environment.Exit(0);
+    }
+
+    // Whether the device says not to update now, which is then what it shows in place of main's build.
+    private bool IsHeld(string installed)
+    {
+        if (held?.Invoke() is not { } reason)
+            return false;
+        ServiceState.SetBuilds(installed, reason);
+        return true;
     }
 
     // Behind when main names another commit than the one installed, an unknown install included, since a build the desktop made from a branch

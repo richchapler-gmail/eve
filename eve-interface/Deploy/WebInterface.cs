@@ -608,8 +608,10 @@ public static class WebInterface
   .callout input[type=range] { width: 180px; flex: none; }
   .callout .number { width: 36px; flex: none; font-size: var(--font-body); color: #000; }
   .callout .meaning { font-size: var(--font-label); color: #000; opacity: .65; max-width: 560px; }
-  .callout .model { width: 190px; flex: none; font-size: var(--font-body); color: #000; }
-  #summaryModels { display: flex; flex-direction: column; gap: var(--gap-medium); margin-top: var(--gap-medium); }
+  .callout .model { width: 270px; flex: none; font-size: var(--font-body); color: #000; }
+  #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #heldModels { margin-top: var(--gap-medium); }
+  .callout select { width: 270px; max-width: none; flex: none; }
+  @media (max-width: 700px) { .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
   .hint-line { font-size: var(--font-label); color: var(--panel-ink); opacity: .65; }
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
@@ -759,7 +761,7 @@ public static class WebInterface
       <div class="updated" data-updated></div>
     </section>
     <section id="page-settings" class="page" hidden>
-      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button><button data-tab="users">Users</button></div>
+      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="models">Models</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button><button data-tab="users">Users</button></div>
       <div class="page-part fill scroll" id="configureUsers" hidden>
         <div class="lead">Adds a person to eve through add_user: an Entra account at the tenant's default domain, put in Eve Users. The one-time password is shown here once and never kept.</div>
         <div class="test-box"><div class="test-title">Test: add_user</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><button id="addUserRun" class="std small accent">▶ Add</button></div><div id="addUserResult" class="test-result"></div></div>
@@ -774,7 +776,12 @@ public static class WebInterface
       <div class="page-part fill scroll" id="configurePacking">
         <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next transcript once saved.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Packing</span><button class="std accent" id="packingSave"><span class="mdl">&#xE74E;</span>Save</button></div>
-          <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div id="summaryModels"></div><div class="hint-line" id="summaryModelsChosenIn"></div><div class="body-line" id="packingStatus"></div></div></div>
+          <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
+      </div>
+      <div class="page-part fill scroll" id="configureModels" hidden>
+        <div class="lead">Which model does each of eve's own jobs. Choose one and it is saved, and in use within a minute. The newest of each kind is always the one used.</div>
+        <div class="blue-box"><div class="box-head"><span class="title">Models</span></div>
+          <div class="white-box"><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configureInstructions" hidden>
         <div class="lead" id="instructionsStatus" hidden></div>
@@ -2498,13 +2505,13 @@ async function setExclusions(words, excluded, because) {
 
 
 // Configure as the desktop drew it: Packing, Enrich's six settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
-// set_enrich_settings, and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
+// set_enrich_settings; Models, the model each of eve's own jobs runs on, through get_models and set_model; and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
 // set_instruction; each change a new version as the desktop saved it.
 let configureTab = "packing";
 
 function openConfigureTab(tab) {
   configureTab = tab;
-  showTab("configureTabs", tab, { packing: "configurePacking", instructions: "configureInstructions", purge: "configurePurge", users: "configureUsers" });
+  showTab("configureTabs", tab, { packing: "configurePacking", models: "configureModels", instructions: "configureInstructions", purge: "configurePurge", users: "configureUsers" });
   loadConfigure();
 }
 
@@ -2543,7 +2550,7 @@ async function runPurge() {
   $("purgeStatus").textContent = said.join(" | ");
 }
 
-function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? Promise.resolve() : loadInstructions(); }
+function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? Promise.resolve() : loadInstructions(); }
 
 const savedStamp = iso => stamp(iso);
 let instructionsShown = [], instructionEditing = null;
@@ -2606,10 +2613,38 @@ function drawEnrichSettings(answer) {
   });
   $("packingHistory").textContent = "Last saved: " + enrichSettings.map(setting => setting.savedAt
     ? `${setting.historyName} ${savedStamp(setting.savedAt)} by ${setting.source || "nobody named"}` : `${setting.historyName} not saved, its default in force`).join(" · ");
-  // The models summaries run on, to read beside the packing: chosen in the repository, not here.
-  $("summaryModels").innerHTML = (answer.models || []).map(model => `<div class="callout"><span class="name">${escapeText(model.job)} Model</span>`
-    + `<span class="model">${escapeText(model.model)}</span><span class="meaning">${escapeText(model.meaning)}</span></div>`).join("");
-  $("summaryModelsChosenIn").textContent = (answer.models || []).length ? answer.modelsChosenIn || "" : "";
+}
+
+function drawModels(answer) {
+  const price = choice => `$${choice.inputPerMillion.toFixed(2)} in, $${choice.outputPerMillion.toFixed(2)} out`;
+  const jobs = answer.jobs || [], choices = answer.choices || [];
+  $("jobModels").innerHTML = jobs.map(job => `<div class="callout"><span class="name">${escapeText(job.name)}</span>`
+    + `<select class="filter-control" data-job="${escapeText(job.job)}" aria-label="${escapeText(job.name)} model">${choices.map(choice =>
+      `<option value="${escapeText(choice.family)}"${choice.family === job.family ? " selected" : ""}>${escapeText(choice.name.replace("Claude ", ""))}, ${price(choice)}</option>`).join("")}</select>`
+    + `<span class="meaning">${escapeText(job.meaning)}</span></div>`).join("");
+  $("heldModels").innerHTML = (answer.held || []).map(held => `<div class="callout"><span class="name">${escapeText(held.name)}</span>`
+    + `<span class="model">${escapeText(held.displayName.replace("Claude ", ""))}</span><span class="meaning">${escapeText(held.meaning)}</span></div>`).join("");
+  $("modelsHistory").textContent = "Last saved: " + jobs.map(job => job.savedAt
+    ? `${job.name} ${savedStamp(job.savedAt)} by ${job.source || "nobody named"}` : `${job.name} not saved, its default in force`).join(" · ");
+  $("jobModels").querySelectorAll("select").forEach(select => select.onchange = () => saveModel(select.dataset.job, select.value));
+}
+
+async function loadModels() {
+  $("modelsStatus").textContent = "Reading get_models";
+  try { drawModels(await callTool("get_models", {})); $("modelsStatus").textContent = ""; markUpdated($("modelsStatus")); }
+  catch (error) { $("modelsStatus").textContent = "get_models failed: " + error.message; }
+}
+
+// A choice is one press, so nothing else is chosen while it saves; one that fails is drawn again as it stands, never as it was asked.
+async function saveModel(job, family) {
+  $("jobModels").querySelectorAll("select").forEach(select => select.disabled = true);
+  $("modelsStatus").textContent = "Saving";
+  try {
+    const answer = await callTool("set_model", { job: job, family: family });
+    drawModels(answer);
+    $("modelsStatus").textContent = answer.message || "";
+    markUpdated($("modelsStatus"));
+  } catch (error) { await loadModels(); $("modelsStatus").textContent = "The model was not saved: " + error.message; }
 }
 
 async function loadEnrichSettings() {

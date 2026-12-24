@@ -98,30 +98,9 @@ public static class ConfigureAnswer
     private static Setting Padding(string key, string name, RecallRankSetting setting, RecallRankSetting.Version? live, string meaning)
         => new(key, name, live?.Value ?? setting.Default, setting.Least, setting.Most, 1, meaning, false, setting.Noun, live?.Timestamp, live?.Source ?? "");
 
-    // A model a summary job runs on, shown beside the packing settings to read, not to change: deploy-manifest.json's summaryFamilies is where
-    // it is chosen, so the choice lives in the repository and Deploy All writes it. decision-every-summary-job-runs-on-haiku
-    public sealed record SummaryModel(string Job, string Model, string Caller, string Meaning);
-
-    public const string SummaryModelsChosenIn = "Chosen in deploy-manifest.json's summaryFamilies; Deploy All writes it to the function app.";
-
-    // Each job's model as the function app runs it: its setting, or TurnSummary's when the setting is unset.
-    public static IReadOnlyList<SummaryModel> SummaryModels(string? summarizeModel, string? restateModel)
-    =>
-    [
-        new("Restate", string.IsNullOrWhiteSpace(restateModel) ? TurnSummary.RestateModel : restateModel.Trim(), TurnSummary.RestateCaller,
-            "Each turn said again in one line, Asked and Answered, the line recall reads first."),
-        new("Summarize", string.IsNullOrWhiteSpace(summarizeModel) ? TurnSummary.SummarizeModel : summarizeModel.Trim(), TurnSummary.Caller,
-            "Each side's words broken into facts, opinions, preferences, plans and questions, the chunks recall matches."),
-    ];
-
-    public static JsonObject EnrichSettings(IReadOnlyList<Setting> settings, IReadOnlyList<SummaryModel>? models = null)
+    public static JsonObject EnrichSettings(IReadOnlyList<Setting> settings)
         => new()
         {
-            ["models"] = new JsonArray((models ?? []).Select(model => (JsonNode?)new JsonObject
-            {
-                ["job"] = model.Job, ["model"] = model.Model, ["caller"] = model.Caller, ["meaning"] = model.Meaning,
-            }).ToArray()),
-            ["modelsChosenIn"] = SummaryModelsChosenIn,
             ["settings"] = new JsonArray(settings.Select(setting => (JsonNode?)new JsonObject
             {
                 ["key"] = setting.Key, ["name"] = setting.Name, ["value"] = setting.Value, ["least"] = setting.Least,

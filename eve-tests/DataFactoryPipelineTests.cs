@@ -987,7 +987,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         const string reply = """{"wrong":[{"chunk":1,"subject":"Alex","fact":"Alex wants the old toys thrown out.","kind":"preference"}],"facts":[{"subject":"Alex","fact":"Alex likes toys.","kind":"fact","lasting":true,"chunks":[2]}]}""";
         var tools = new maas.Functions.OperationalTools(Query, now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero),
             sendRecords: (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.CompletedTask; },
-            rechunk: (_, _, _) => Task.FromResult((reply, string.Empty)),
+            rechunk: (_, _, _, _) => Task.FromResult((reply, string.Empty)),
             embed: (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding(embeds ? [0.1000001, 0.2] : null, refusal)).ToList()));
 
         var answer = await tools.RechunkChunksAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [ChunkDistilling.SubjectField] = subject }, CancellationToken.None);
