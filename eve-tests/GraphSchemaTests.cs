@@ -297,6 +297,29 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
     }
 
+    // Two runs that both read an item as free cannot both claim it: the second is told which work has it, and every other change still goes through.
+    [Theory]
+    [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231735", false, "a claim over another branch's, seconds later")]
+    [InlineData("Testing #9, build 1.2", 60, "Open", "Building on branch 202612231735", false, "a claim over an open pull request being tested")]
+    [InlineData("Building on branch 202612231734", 121, "Open", "Building on branch 202612231735", true, "a claim over one left for more than two hours")]
+    [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231734, tests next", true, "the same branch saying more")]
+    [InlineData("Building on branch 202612231734", 1, "Open", "Building #9, build 1.2", true, "the pull request opened")]
+    [InlineData("Building on branch 202612231734", 1, "Open", "", true, "the claim given back")]
+    [InlineData("Merged as #9; left: the page", 1, "Open", "Building on branch 202612231735", true, "a follow-up to merged work")]
+    [InlineData("Building on branch 202612231734", 1, "Done", "Building on branch 202612231735", true, "a finished item taken up again")]
+    [InlineData("", 1, "Open", "Building on branch 202612231735", true, "an item nobody has")]
+    public void AnItemIsClaimedByOneRunAtATime(string standing, int minutesAgo, string status, string progress, bool saved, string equivalenceClass)
+    {
+        var now = DateTimeOffset.UnixEpoch.AddDays(1);
+        var latest = new QueueItem("q-1", now.AddMinutes(-minutesAgo), "eve", "Eve", "web-interface", "Kept", "", 1, status, "", "") { Progress = standing };
+
+        var (item, refusal) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["progress"] = progress }, latest, "eve", now, () => "q-new");
+
+        Assert.True((item is not null) == saved, equivalenceClass + ": " + refusal);
+        if (!saved)
+            Assert.Contains(standing, refusal, StringComparison.Ordinal);
+    }
+
     // The owner's drag sets Position and never Priority, eve's build order, and an item never dragged is written with no Position, so the
     // Queue page falls back to Priority for it.
     [Fact]
@@ -1590,6 +1613,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Walk(document.RootElement);
 
         Assert.Equal(DeployApiManagementMcpServer.ToolNames.Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
+    }
+
+    // Another branch's tool left on the test copy names a type this build's schema lacks, and the gateway refused the schema and so the whole deploy.
+    [Fact]
+    public void ATypeAnOperationOnTheGatewayNamesStaysInItsSchema()
+    {
+        string template = ArmTemplateDeployment.ReadEmbedded("eve.Deploy.azure-api-management-mcp-server.json");
+        var (types, next) = DeployApiManagementMcpServer.RequestTypes("""
+            {"value":[
+              {"name":"another_branch","properties":{"request":{"representations":[{"contentType":"application/json","schemaId":"hearthRequest","typeName":"AnotherBranchRequest"}]}}},
+              {"name":"get_hearth_status","properties":{"request":{"representations":[{"contentType":"application/json","schemaId":"hearthRequest","typeName":"GetHearthStatusRequest"}]}}},
+              {"name":"no_schema","properties":{"request":{"representations":[{"contentType":"application/json"}]}}},
+              {"name":"no_request","properties":{}}],
+             "nextLink":"https://management.azure.com/next"}
+            """);
+        Assert.Equal("https://management.azure.com/next", next);
+        Assert.Equal([("hearthRequest", "AnotherBranchRequest"), ("hearthRequest", "GetHearthStatusRequest")], types);
+
+        var (kept, added) = DeployApiManagementMcpServer.KeepTypesInUse(template, types);
+        Assert.Equal(["hearthRequest AnotherBranchRequest"], added);
+        // Kept once, so a second pass over its own result finds nothing to add.
+        Assert.Empty(DeployApiManagementMcpServer.KeepTypesInUse(kept, types).Kept);
+        // Nothing foreign on the gateway leaves the template as it was compiled.
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(template),
+            System.Text.Json.Nodes.JsonNode.Parse(DeployApiManagementMcpServer.KeepTypesInUse(template, []).Template)));
     }
 
     // API Management refuses a second API of one display name, so the test copy sharing prod's gateway could not create its APIs while
