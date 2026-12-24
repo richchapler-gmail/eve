@@ -214,7 +214,7 @@ public sealed class DeployAzureCallHandlerStorage : IDeployStep
                     ["ID"] = account.Id.ToString()
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error("Reading the storage account was cancelled.");
             return DeployStepResult.Failed("Cancelled");

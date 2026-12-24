@@ -102,7 +102,7 @@ public sealed class DeployDataExplorerFunction : IDeployStep
             log.Success($"{_name} is declared");
             return DeployStepResult.Ok(_name, new Dictionary<string, string> { ["Name"] = _name, ["Database"] = located.DatabaseName });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{_name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

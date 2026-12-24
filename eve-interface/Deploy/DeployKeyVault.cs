@@ -149,7 +149,7 @@ public sealed class DeployKeyVault : IDeployStep
                     ["Resource group"] = context.PermanentResourceGroupName
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{context.KeyVaultName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

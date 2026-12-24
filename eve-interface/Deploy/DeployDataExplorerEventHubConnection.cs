@@ -155,7 +155,7 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
                 ["Consumer group"] = DeployAzureEventHub.ConsumerGroupName
             });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{DataConnectionName(context)} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

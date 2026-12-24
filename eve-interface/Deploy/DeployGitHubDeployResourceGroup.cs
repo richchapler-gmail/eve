@@ -131,7 +131,7 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
                 ["Eve Users Group ID"] = wanted[EveUsersGroupIdTag]!
             });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Resource group {name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
