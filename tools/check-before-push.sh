@@ -11,6 +11,7 @@ if ! command -v dotnet >/dev/null 2>&1; then
 fi
 
 python3 tools/check-linked-source.py
+bash tools/check-wait-for-test-instance.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
 dotnet build eve-functions/eve-functions.csproj -nologo -v q
 

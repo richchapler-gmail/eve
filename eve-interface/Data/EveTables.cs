@@ -133,6 +133,10 @@ public static class EveTables
     // decision-eve-keeps-a-journal-of-her-own
     public const string Journal = "Journal";
 
+    // Each photo's words and where its picture is kept, append-only and read latest-row-wins, found by the meaning of its words.
+    // decision-a-photo-is-one-row-found-by-its-words
+    public const string Photos = "Photos";
+
     // Each finished run's results report and its evaluation's, in one form, JSON in parts; append-only and kept by a purge.
     // decision-a-results-report-is-one-form-kept-in-data-explorer
     public const string Reports = "Reports";

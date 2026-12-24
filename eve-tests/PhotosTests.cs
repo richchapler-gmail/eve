@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Xml.Linq;
+using Xunit;
+using maas.Data;
+using maas.Deploy;
+using maas.Functions;
+
+namespace maas.Tests;
+
+// Photos: the words written inside a picture, the pieces it is sent in, and the row it is found by. The picture is drawn and every name invented.
+public sealed class PhotosTests
+{
+    // A drawn 24 by 16 picture whose camera date is 2026-12-20 14:30:05.
+    private static readonly byte[] Drawn = Convert.FromBase64String(
+        "/9j/4AAQSkZJRgABAQAAAQABAAD/4QBURXhpZgAATU0AKgAAAAgAAgESAAMAAAABAAEAAIdpAAQAAAABAAAAJgAAAAAAAZADAAIAAAAUAAAAOAAAAAAyMDI2OjEyOjIwIDE0OjMwOjA1AP/bAEMAGx"
+        + "IUFxQRGxcWFx4cGyAoQisoJSUoUTo9MEJgVWVkX1VdW2p4mYFqcZBzW12FtYaQnqOrratngLzJuqbHmairpP/bAEMBHB4eKCMoTisrTqRuXW6kpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSkpKSk"
+        + "pKSkpKSkpKSkpKSkpKSkpKSkpP/AABEIABAAGAMBIgACEQEDEQH/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMo"
+        + "GRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK"
+        + "0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/xAAfAQADAQEBAQEBAQEBAAAAAAAAAQIDBAUGBwgJCgv/xAC1EQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIz"
+        + "NS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY"
+        + "2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/ANS5uY7ZA0hPPQDqapDWBkZgIHfDf/WqxqFmbtF2sA69M9DmswabdkgGMD3LDilJyvoOKjbU2oJknjEkZyD+Y9qKZZW32WDYW3MTk+maK0"
+        + "V7ambtfQ//2Q==");
+
+    private static readonly DateTimeOffset Now = new(2026, 12, 23, 23, 0, 0, TimeSpan.Zero);
+
+    private sealed class HeldPhotos : IPhotoStore
+    {
+        public readonly Dictionary<string, byte[]> Files = new();
+        public Task WriteAsync(string name, byte[] content, CancellationToken cancellationToken) { Files[name] = content; return Task.CompletedTask; }
+        public Task<byte[]?> ReadAsync(string name, CancellationToken cancellationToken) => Task.FromResult(Files.TryGetValue(name, out var content) ? content : null);
+        public Task DeleteAsync(string name, CancellationToken cancellationToken) { Files.Remove(name); return Task.CompletedTask; }
+    }
+
+    private static string Fingerprint(byte[] picture) => Convert.ToHexString(SHA256.HashData(picture)).ToLowerInvariant();
+
+    private static Photo Words(string place = "Test Beach", string taken = "2026-12")
+        => new("photo-1", Now, "person-1", "Biscuit and Waffle - Test Beach", ["Alex Example"], ["Biscuit", "Waffle"], place, taken, PhotosTable.About, "Two dogs & a <ball>", "f", PhotosTable.AzureStore, "person-1/photo-1.jpg", 0);
+
+    private static (Photos Photos, HeldPhotos Store, List<JsonObject> Sent, List<string> Queries) Eve(Func<JsonObject?>? row = null)
+    {
+        var store = new HeldPhotos();
+        var sent = new List<JsonObject>();
+        var queries = new List<string>();
+        var photos = new Photos(
+            (query, _) =>
+            {
+                queries.Add(query);
+                if (row?.Invoke() is not { } held)
+                    return Task.FromResult<IReadOnlyList<KustoRow>>([]);
+                // Data Explorer hands a dynamic column back as its text, as the queries ask for it.
+                var cells = held.Where(pair => pair.Key is not ("Embedding" or "RecordKind")).ToDictionary(pair => pair.Key, pair => pair.Value is JsonArray ? JsonValue.Create(pair.Value.ToJsonString()) : pair.Value?.DeepClone());
+                string reply = new JsonObject { ["Tables"] = new JsonArray(new JsonObject
+                {
+                    ["Columns"] = new JsonArray(cells.Keys.Select(name => (JsonNode)new JsonObject { ["ColumnName"] = name }).ToArray()),
+                    ["Rows"] = new JsonArray(new JsonArray(cells.Values.ToArray()))
+                }) }.ToJsonString();
+                return Task.FromResult(KustoTable.Read(reply));
+            },
+            store,
+            (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0.5, 0.25], string.Empty)).ToArray()),
+            (body, _) => { sent.Add(JsonNode.Parse(body)!.AsObject()); return Task.CompletedTask; },
+            () => Now);
+        return (photos, store, sent, queries);
+    }
+
+    private static JsonObject Piece(byte[] picture, int piece, int pieces, string fingerprint)
+    {
+        int size = (picture.Length + pieces - 1) / pieces;
+        return new JsonObject
+        {
+            ["userId"] = "person-1", ["fingerprint"] = fingerprint, ["piece"] = piece, ["pieces"] = pieces,
+            ["content"] = Convert.ToBase64String(picture.Skip((piece - 1) * size).Take(size).ToArray())
+        };
+    }
+
+    // A photo's whole road: sent in three pieces, kept as it arrived and with its words inside, its row on the hub, found, and its picture given back.
+    [Fact]
+    public async Task APhotoSentInPiecesIsKeptFoundAndGivenBack()
+    {
+        JsonObject? row = null;
+        var (photos, store, sent, queries) = Eve(() => row);
+        string fingerprint = Fingerprint(Drawn);
+        await photos.AddAsync(Piece(Drawn, 1, 3, fingerprint), CancellationToken.None);
+        await photos.AddAsync(Piece(Drawn, 2, 3, fingerprint), CancellationToken.None);
+        Assert.Empty(sent);
+        var last = Piece(Drawn, 3, 3, fingerprint);
+        last["description"] = "Two dogs asleep on the sand";
+        last["pets"] = new JsonArray("Biscuit", "Waffle");
+        last["place"] = "Test Beach";
+
+        var added = await photos.AddAsync(last, CancellationToken.None);
+
+        Assert.True(added!["added"]!.GetValue<bool>(), added.ToJsonString());
+        row = Assert.Single(sent);
+        string id = PhotosTable.IdOf(fingerprint);
+        Assert.Equal(new[] { $"originals/person-1/{id}.jpg", $"photos/person-1/{id}.jpg" }, store.Files.Keys.Order()); // the pieces are gone
+        Assert.Equal(Drawn, store.Files[$"originals/person-1/{id}.jpg"]);
+        Assert.Equal(("photo", "Biscuit and Waffle - Test Beach", "2026-12-20T14:30:05", PhotosTable.Exact), // named from who and where, dated by the camera
+            (row["RecordKind"]!.ToString(), row["Name"]!.ToString(), row["Taken"]!.ToString(), row["TakenSureness"]!.ToString()));
+
+        var found = await photos.FindAsync(new JsonObject { ["userId"] = "person-1", ["search"] = "dogs asleep" }, CancellationToken.None);
+        Assert.Equal(id, found!["photos"]![0]!["photoId"]!.ToString());
+        Assert.Equal(new[] { "Biscuit", "Waffle" }, found["photos"]![0]!["pets"]!.AsArray().Select(pet => pet!.ToString()));
+        Assert.Contains("series_cosine_similarity(Embedding, dynamic([0.5,0.25]))", queries[^1]);
+        Assert.Contains("UserId == \"person-1\"", queries[^1]);
+
+        var given = await photos.GetAsync(new JsonObject { ["userId"] = "person-1", ["photoId"] = id }, CancellationToken.None);
+        Assert.Equal(store.Files[$"photos/person-1/{id}.jpg"], Convert.FromBase64String(given!["content"]!.ToString()));
+    }
+
+    // The row a photo sends is typed by name from the hub, so a column it names otherwise would land empty.
+    [Fact]
+    public void APhotosRowHasTheColumnsPhotosDeclares()
+        => Assert.Equal(GraphSchemaScript.DeclaredTableColumns(EveTables.Photos).Select(column => column.Split(':')[0].Trim()), PhotosTable.Row(Words(), [0.5]).Select(pair => pair.Key));
+
+    // What would add a wrong or unfindable photo is refused, and nothing is kept or sent.
+    [Theory]
+    [InlineData("""{"fingerprint":"abc"}""", "SHA-256", "a fingerprint that is not one")]
+    [InlineData("""{"fingerprint":"0000000000000000000000000000000000000000000000000000000000000000"}""", "do not make the picture", "a picture that is not the one named")]
+    [InlineData("""{"description":""}""", "needs a description", "no words to find it by")]
+    [InlineData("""{"taken":"last summer"}""", "taken is as much", "a date that is not one")]
+    [InlineData("""{"taken":"2026-13"}""", "taken is as much", "a month there is not")]
+    [InlineData("""{"takenSureness":"Maybe"}""", "takenSureness is one of", "a sureness outside the two")]
+    [InlineData("""{"piece":2,"pieces":2}""", "piece 1 of 2 has not arrived", "the last piece before the first")]
+    [InlineData("""{"content":"!"}""", "Base64", "content that is not Base64")]
+    [InlineData("""{"userId":"../other"}""", "no person", "a person's id that names another folder")]
+    public async Task APhotoThatCannotBeKeptWellIsRefused(string change, string reason, string equivalenceClass)
+    {
+        var (photos, store, sent, _) = Eve();
+        var body = Piece(Drawn, 1, 1, Fingerprint(Drawn));
+        body["description"] = "Two dogs";
+        foreach (var (name, value) in JsonNode.Parse(change)!.AsObject())
+            body[name] = value?.DeepClone();
+
+        var answer = await photos.AddAsync(body, CancellationToken.None);
+
+        Assert.False(answer!["added"]!.GetValue<bool>());
+        Assert.True(answer["message"]!.ToString().Contains(reason, StringComparison.Ordinal), $"{equivalenceClass}: {answer["message"]}");
+        Assert.Empty(store.Files);
+        Assert.Empty(sent);
+    }
+
+    // The words are in the standard's own fields, the picture itself is untouched, and writing again replaces them rather than doubling them.
+    [Fact]
+    public void APhotosWordsAreWrittenInsideItAndThePictureIsUntouched()
+    {
+        byte[] once = PhotoMetadata.Write(Drawn, Words(place: "Old Beach", taken: "2025"));
+        byte[] twice = PhotoMetadata.Write(once, Words());
+
+        var packet = XDocument.Parse(PhotoMetadata.Read(twice)[(PhotoMetadata.Read(twice).IndexOf("?>", StringComparison.Ordinal) + 2)..]);
+        string[] Field(string name) => packet.Descendants().Where(element => element.Name.LocalName == name).Select(element => element.Value).ToArray();
+        Assert.Equal(new[] { "Alex Example" }, Field("PersonInImage"));
+        Assert.Equal(new[] { "BiscuitWaffle" }, Field("subject"));
+        Assert.Equal(new[] { "Test Beach" }, Field("Location"));
+        Assert.Equal(new[] { "2026-12" }, Field("DateCreated"));
+        Assert.Equal(new[] { "Two dogs & a <ball>" }, Field("description"));
+
+        int scan = Drawn.AsSpan().IndexOf(new byte[] { 0xFF, 0xDA });
+        Assert.True(twice.AsSpan().EndsWith(Drawn.AsSpan(scan)));
+        Assert.Equal("2026-12-20T14:30:05", PhotoMetadata.CameraTaken(twice)); // what the camera wrote stays
+        Assert.Equal(twice.Length, PhotoMetadata.Write(twice, Words()).Length);
+        Assert.DoesNotContain("Location", PhotoMetadata.Read(PhotoMetadata.Write(Drawn, Words(place: "")))); // an unknown is left out
+    }
+
+    // A file that is not a whole JPEG is known before anything is written into it.
+    [Theory]
+    [InlineData(0, "nothing")]
+    [InlineData(1, "a cut-off header")]
+    [InlineData(2, "another kind of file")]
+    public void OnlyAWholeJpegIsOne(int kind, string equivalenceClass)
+        => Assert.False(PhotoMetadata.IsJpeg(kind == 0 ? [] : kind == 1 ? Drawn[..40] : [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), equivalenceClass);
+}
