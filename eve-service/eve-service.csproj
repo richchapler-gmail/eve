@@ -25,6 +25,7 @@
     <Compile Include="..\eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
     <Compile Include="..\eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
     <Compile Include="..\eve-interface\FontScale.cs" Link="FontScale.cs" />
+    <Compile Include="..\eve-interface\Data\AgentNames.cs" Link="Data\AgentNames.cs" />
     <Compile Include="..\eve-interface\ChangeNote.cs" Link="ChangeNote.cs" />
     <Compile Include="..\eve-interface\Deploy\SubjectIcons.cs" Link="Deploy\SubjectIcons.cs" />
   </ItemGroup>

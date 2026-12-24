@@ -17,7 +17,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             properties: {
               for: {
                 type: 'string'
-                description: 'Only the instructions of one of eve\'s own, by name, such as Worker 1, which gives the workers\' shared ones too, or Cost Manager; or of a person, by user id. Every instruction when left out.'
+                description: 'Only the instructions of one of eve\'s own, by name, such as Developer 1, which gives the developers\' shared ones too, or Cost Manager; or of a person, by user id. Every instruction when left out.'
               }
             }
           }
@@ -38,7 +38,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               for: {
                 type: 'string'
-                description: 'Whom it is for: all, everyone; me, only the person signed in; Workers, eve\'s workers together; one of eve\'s own by name, such as Worker 1 or Cost Manager; or a person, by user id. Left out, what it was for before, else everyone.'
+                description: 'Whom it is for: all, everyone; me, only the person signed in; Developers, eve\'s developers together; Testers, her testers together; one of eve\'s own by name, such as Developer 1 or Cost Manager; or a person, by user id. Left out, what it was for before, else everyone.'
               }
             }
           }

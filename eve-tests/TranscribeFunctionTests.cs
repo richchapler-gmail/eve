@@ -550,9 +550,9 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(TranscribeEntryPoints.TurnKind, JsonNode.Parse(host.Sent[0])!["RecordKind"]!.GetValue<string>());
     }
 
-    // A scheduled run's report is one Logs row of type scheduled naming its job, and no turn, since workers write no memory.
+    // A scheduled run's report is one Logs row of type scheduled naming its job, and no turn, since developers write no memory.
     [Theory]
-    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", "Hourly 15", "a worker's report, as each run sends it")]
+    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", "Hourly 15", "a developer's report, as each run sends it")]
     [InlineData("  (Scheduled Task: Nightly) run", "Nightly", "leading space and other case still a run's")]
     public async Task A_scheduled_run_is_logged_and_never_transcribed(string prompt, string job, string equivalenceClass)
     {

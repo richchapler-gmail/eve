@@ -547,6 +547,7 @@
     <!-- Pure definitions, linked so the tests build them rather than read them. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\WordListPublication.cs" Link="Deploy\WordListPublication.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TranscriptPageQuery.cs" Link="Graph\TranscriptPageQuery.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AgentNames.cs" Link="Graph\AgentNames.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\InstructionTable.cs" Link="Graph\InstructionTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ConfigureAnswer.cs" Link="Graph\ConfigureAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JobModels.cs" Link="Graph\JobModels.cs" />

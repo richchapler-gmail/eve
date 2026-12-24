@@ -112,7 +112,7 @@ public static class HearthDevice
         string name = KeyNamedValueName(context);
         var named = context.TrustedDeviceCertificate is { } text ? KeyFromCertificate(text) : null;
         if (context.TrustedDeviceCertificate is not null && named is null)
-            log.Error($"{TrustedCertificateSetting} is not a certificate, so {name} is kept as it is. Only the owner sets it, from {HearthWork.DeviceName}'s own disk; a worker leaves it alone and puts this to him.");
+            log.Error($"{TrustedCertificateSetting} is not a certificate, so {name} is kept as it is. Only the owner sets it, from {HearthWork.DeviceName}'s own disk; a developer leaves it alone and puts this to him.");
 
         if (ToWrite(await ReadAsync(http, context, cancellationToken), named) is not { } modulus)
         {
