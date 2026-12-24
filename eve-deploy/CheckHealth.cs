@@ -114,9 +114,9 @@ public static class CheckHealth
                 learning = RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning,
                     async attempt =>
                     {
-                        await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
+                        bool writtenDown = await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
                         // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
-                        forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship), token);
+                        forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
                     });
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
@@ -245,15 +245,17 @@ public static class CheckHealth
     // A turn's chunks are made after send_event answers and reach the table through the Event Hub, so a run started at once reads nothing.
     private static readonly TimeSpan BronzeWait = TimeSpan.FromMinutes(3);
 
-    private static async Task WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, string ship, bool sayAgain)
+    // Whether the fact was written down as a chunk, which one that cannot be looked for is taken to be.
+    private static async Task<bool> WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, string ship, bool sayAgain)
     {
         if (sayAgain)
             await CallAsync(context, TestInstanceUse.Say(ship), token);
         if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
-            return;
+            return true;
 
         var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        bool toldAgain = false;
         var began = DateTimeOffset.UtcNow.AddMinutes(-2);
         string answer = string.Empty;
         bool landed = await TestInstanceUse.WaitForFactAsync(
@@ -264,19 +266,20 @@ public static class CheckHealth
             },
             async () =>
             {
-                Console.WriteLine($"Learning: the ship {ship} is in no memory after {watch.Elapsed.TotalSeconds:0}s, so {context.PermanentPrefix} is told once more");
+                toldAgain = true;
                 await CallAsync(context, TestInstanceUse.Say(ship), token);
             },
             () => watch.Elapsed,
             () => Task.Delay(TimeSpan.FromSeconds(5)));
-        if (landed)
-        {
-            Console.WriteLine($"Learning: {OneNumber(answer)} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
-            return;
-        }
+        Console.WriteLine($"Learning: {OneNumber(answer)?.ToString() ?? "an unreadable count of"} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
+        if (!toldAgain)
+            return landed;
 
-        var written = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(began), CancellationToken.None)).Select(row => $"\"{row.Text("Chunk")}\"");
-        Console.WriteLine($"Learning: the ship {ship} became no memory of {context.PermanentPrefix} in {watch.Elapsed.TotalSeconds:0}s; {OneNumber(answer)?.ToString() ?? "an unreadable count of"} Bronze to read, and written since: {OneLine(string.Join(", ", written))}");
+        var written = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(began), CancellationToken.None)).Select(row => row.Text("Chunk") ?? string.Empty);
+        string line = TestInstanceUse.ToldAgainLine(context.PermanentPrefix, ship, landed, written);
+        Console.WriteLine(line);
+        await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, line)]);
+        return landed;
     }
 
     // A chat's ask waits and only the page's press starts it, on the real function app and its storage.

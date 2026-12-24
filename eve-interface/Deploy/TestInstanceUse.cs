@@ -51,6 +51,11 @@ public static class TestInstanceUse
     public static string WrittenQuery(DateTimeOffset said)
         => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= datetime({said.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
 
+    // Kept in Logs, since a telling that passes on the second time would else hide how often the first is lost, on the live eve too.
+    public static string ToldAgainLine(string prefix, string ship, bool landed, IEnumerable<string> written)
+        => $"{prefix} was told of the {ship} once more, since no chunk held it: "
+            + (landed ? "then it was written down" : "still not written down") + $"; its chunks since: {OneLine(string.Join(" | ", written))}";
+
     // A chunk is a model's wording and now and then leaves the ship's name out, so a fact not landed by TellAgainAfter is told once more before the wait
     // runs out. A recall that forgets still fails, since then the fact has landed. decision-a-try-asks-for-the-fact-it-told
     public static readonly TimeSpan FactWait = TimeSpan.FromMinutes(3);
@@ -77,7 +82,7 @@ public static class TestInstanceUse
     public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });
 
     // Read in the memories alone, since an instruction may name a colour too.
-    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship)
+    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship, bool writtenDown = true)
     {
         var verdict = Judge(status, body);
         if (verdict.Outcome != Outcome.Answered)
@@ -86,6 +91,7 @@ public static class TestInstanceUse
         var memories = PackedMemories.Read(OutputOf(body)?.ToString());
         return memories.Any(memory => memory.Lines.Any(line => line.Contains(ship, StringComparison.OrdinalIgnoreCase) && line.Contains(ShipLamp, StringComparison.OrdinalIgnoreCase)))
             ? (Outcome.Answered, $"remembered that the lamp of the {ship} is {ShipLamp}, {memories.Count} memories")
+            : !writtenDown ? (Outcome.Failed, $"200, and what it was told was never written down: no chunk holds the {ship}, so look at how chunks are made and not at recall")
             : (Outcome.Failed, $"200, without remembering what it was told: the {ship}'s {ShipLamp} lamp is in none of the {memories.Count} memories brought back");
     }
 

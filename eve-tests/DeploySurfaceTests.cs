@@ -403,6 +403,17 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
     }
 
+    // A fact never written down is no fault of recall, and the reader is sent to the right place.
+    [Fact]
+    public void ATrySaysWhenTheFactWasNeverWrittenDown()
+    {
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = TestInstanceUse.Question("Brave Otter of Lisbon") }).ToJsonString();
+        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon", writtenDown: false);
+
+        Assert.Equal(TestInstanceUse.Outcome.Failed, outcome);
+        Assert.Contains("never written down", detail, StringComparison.Ordinal);
+    }
+
     // Two tries that named one ship could answer for each other, which is how the harbor lamp passed with recall broken.
     [Fact]
     public void TriesOfFiveDaysNeverNameOneShip()
