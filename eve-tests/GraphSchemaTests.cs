@@ -2174,6 +2174,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(DeployApiManagementMcpServer.PolicyCallsAsTheGateway(rest));
         Assert.True(DeployApiManagementMcpServer.PolicyNamesAdmins(rest, context));
         Assert.False(DeployApiManagementMcpServer.PolicyNamesAdmins(server, context));
+        Assert.True(DeployApiManagementMcpServer.PolicyNamesWhereSignedIn(rest));
         Assert.True(DeployApiManagementMcpServer.PolicyRequiresSignIn(server));
         Assert.False(DeployApiManagementMcpServer.PolicyRequiresSignIn(rest));
         string[] signIn =
@@ -2285,6 +2286,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(EveOAuth.Issuer(context), metadata.RootElement.GetProperty("authorization_servers")[0].GetString());
         Assert.Equal(EveOAuth.Scope(context), Assert.Single(metadata.RootElement.GetProperty("scopes_supported").EnumerateArray()).GetString());
         Assert.Contains(DeployApiManagementMcpServer.ProtectedResourceUrl(context), server, StringComparison.Ordinal);
+    }
+
+    // Only a sign-in sent back to eve's web page is the page's: the callback reads it from the signed state's own address, the token carries it, and
+    // the gateway writes it over whatever the caller sent. decision-four-actions-start-only-from-a-press-on-the-web-page
+    [Fact]
+    public void TheGatewayItselfSaysWhereASignInBegan()
+    {
+        var context = DeployContexts.Create();
+        static string Read(string policy) => System.Net.WebUtility.HtmlDecode(policy).Replace("/\" + \"/", "//", StringComparison.Ordinal);
+
+        Assert.Contains($"(string)flow[\"r\"] == \"{WebInterface.Url(context)}\" ? \"page\" : \"chat\"", Read(EveOAuth.CallbackPolicy(context, "00000000-0000-0000-0000-000000000001", UsersGroupId)), StringComparison.Ordinal);
+        string token = Read(EveOAuth.TokenPolicy(context, UsersGroupId));
+        Assert.Contains("string from = (string)held[\"f\"] ?? \"chat\";", token, StringComparison.Ordinal);
+        Assert.Contains("refresh[\"f\"] = from;", token, StringComparison.Ordinal);
+        var header = System.Xml.Linq.XDocument.Parse(DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", UsersGroupId))
+            .Descendants("set-header").Single(each => (string?)each.Attribute("name") == OwnerPress.SignedInFromHeader);
+        Assert.Equal("override", (string?)header.Attribute("exists-action"));
+        Assert.Contains("GetValueOrDefault(\"signed_in_from\", \"chat\")", header.Element("value")!.Value, StringComparison.Ordinal);
     }
 
     // Claude finds the sign-in from its issuer, so the metadata names the issuer and the three endpoints under it, PKCE by S256 and no client secret.

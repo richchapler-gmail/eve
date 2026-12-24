@@ -16,6 +16,7 @@ public static class FunctionAppSettingRemoval
     [
         "AzureWebJobsStorage__accountName",
         "AzureWebJobsStorage__credential",
+        maas.Data.StorageContainers.PrefixSetting,
         "EVENT_HUB_NAMESPACE",
         maas.Data.SendEvent.RecordsHubSetting,
         maas.Data.SendEvent.LexiconJobsHubSetting,
