@@ -747,6 +747,92 @@ public sealed class EnrichFunctionTests
         Assert.Equal("the prompt's vector took longer than 0.05 s", enrich["chunksError"]!.GetValue<string>());
     }
 
+    // Recall starts while the new vector is still being written to the cache, since on a new worker opening Event Hub held the search up.
+    [Fact]
+    public async Task Recall_does_not_wait_for_the_vector_to_be_kept()
+    {
+        var kusto = new ScriptedKusto();
+        var recalled = new TaskCompletionSource();
+        async Task<IReadOnlyList<JsonObject>> Query(string query, CancellationToken cancellationToken)
+        {
+            if (query.Contains(maas.Data.EveTables.SilverChunks, StringComparison.Ordinal))
+                recalled.TrySetResult();
+            return await kusto.QueryAsync(query, cancellationToken).ConfigureAwait(false);
+        }
+        bool kept = false;
+        async Task Send(IReadOnlyList<byte[]> records, CancellationToken cancellationToken)
+        {
+            await recalled.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken).ConfigureAwait(false);
+            kept = true;
+        }
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, Query, userId: User, embed: kusto.EmbedAsync, send: Send);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.True(kept); // and the call answers only once it is written, since a worker may stop after its answer
+        Assert.Null(result["steps"]![0]!["cacheError"]);
+    }
+
+    // A vector that could not be kept is said on the step that made it, though the step had ended, and the prompt is still packed.
+    [Fact]
+    public async Task A_vector_that_could_not_be_kept_is_said_on_its_step()
+    {
+        var kusto = new ScriptedKusto();
+
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, kusto.QueryAsync, userId: User, embed: kusto.EmbedAsync,
+            send: (_, _) => throw new InvalidOperationException("Event Hub refused it."));
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Contains("Event Hub refused it.", result["steps"]![0]!["cacheError"]!.GetValue<string>());
+    }
+
+    // A worker signs in to and connects to each service with an address, once each, and to none without one.
+    [Fact]
+    public async Task A_new_worker_opens_each_connection_a_question_needs()
+    {
+        var sent = new List<FunctionHttpRequest>();
+        var credential = new CountedScopes();
+
+        await OpenConnections.RunAsync(new HttpClient(new RootOnly(sent)), credential,
+            [("https://eve.kusto.example", "kusto"), ("https://eve.foundry.example/openai/embeddings?api-version=1", "foundry"), (null, "unset")]);
+
+        Assert.Equal(["foundry", "kusto"], credential.Asked.Order(StringComparer.Ordinal));
+        Assert.Equal(["HEAD https://eve.foundry.example/", "HEAD https://eve.kusto.example/"],
+            sent.Select(request => $"{request.Method} {request.Url}").Order(StringComparer.Ordinal));
+    }
+
+    // Neither a refused sign-in nor an unreachable service stops the worker starting: the call that needs it says so.
+    [Fact]
+    public async Task A_connection_that_cannot_be_opened_is_left_to_the_call_that_needs_it()
+        => await OpenConnections.RunAsync(new HttpClient(new RootOnly(null)), new ScopeEchoCredential(failing: true), [("https://eve.kusto.example", "kusto")]);
+
+    // Records each request sent, or refuses every one when it has nowhere to record.
+    private sealed class RootOnly(List<FunctionHttpRequest>? sent) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (sent is null)
+                throw new HttpRequestException("Connection refused");
+            lock (sent)
+                sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), new Dictionary<string, string>(), string.Empty));
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
+    }
+
+    // The scopes asked for, safe to ask from two threads at once.
+    private sealed class CountedScopes : TokenCredential
+    {
+        public ConcurrentQueue<string> Asked { get; } = new();
+
+        public override AccessToken GetToken(TokenRequestContext requestContext, CancellationToken cancellationToken)
+        {
+            Asked.Enqueue(requestContext.Scopes[0]);
+            return new AccessToken("token", DateTimeOffset.UtcNow.AddHours(1));
+        }
+
+        public override ValueTask<AccessToken> GetTokenAsync(TokenRequestContext requestContext, CancellationToken cancellationToken) => new(GetToken(requestContext, cancellationToken));
+    }
+
     // enrich_prompt reads the prompt's vector through the cache enrich_prompt fills, so a prompt either channel embedded is not embedded again.
     [Fact]
     public async Task Fn_enrich_takes_a_cached_prompts_vector_without_embedding_it()
