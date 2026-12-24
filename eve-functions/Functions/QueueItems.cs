@@ -16,17 +16,17 @@ public sealed class QueueItems
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, CancellationToken, Task> _command;
     private readonly Func<DateTimeOffset> _now;
-    private readonly Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
-    private readonly string _askModel;
+    private readonly Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
+    private readonly Func<CancellationToken, Task<string>> _askModel;
 
     public QueueItems(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
-        Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null, string askModel = QueueAsks.Model)
+        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null, Func<CancellationToken, Task<string>>? askModel = null)
     {
-        _askModel = askModel;
+        _askModel = askModel ?? (_ => Task.FromResult(QueueAsks.Model));
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _now = now ?? (() => DateTimeOffset.UtcNow);
-        _ask = ask ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
+        _ask = ask ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
     }
 
     // MCP tool: the person asking's newest turn, or the newest holding search, read by Haiku beside the open items' titles; each ask in it, in their
@@ -42,8 +42,9 @@ public sealed class QueueItems
 
         var open = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false))
             .Where(item => item.Status is not ("Done" or "Dropped")).ToList();
-        var (text, error, inputTokens, outputTokens) = await _ask(QueueAsks.Instruction, QueueAsks.Prompt(turn, open), cancellationToken).ConfigureAwait(false);
-        var usage = new JsonObject { ["model"] = _askModel, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens, ["costsCaller"] = QueueAsks.Caller };
+        string model = await _askModel(cancellationToken).ConfigureAwait(false);
+        var (text, error, inputTokens, outputTokens) = await _ask(model, QueueAsks.Instruction, QueueAsks.Prompt(turn, open), cancellationToken).ConfigureAwait(false);
+        var usage = new JsonObject { ["model"] = model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens, ["costsCaller"] = QueueAsks.Caller };
         if (error.Length > 0)
             return new JsonObject { ["entered"] = 0, ["turn"] = turn.ExchangeId, ["usage"] = usage, ["message"] = "The queue manager's call failed: " + error };
 
