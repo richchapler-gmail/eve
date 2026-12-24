@@ -234,7 +234,8 @@ public static class Program
         services.AddSingleton(provider => new HearthWork(
             new HearthWorkStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), credential),
             () => DateTimeOffset.UtcNow,
-            Task.Delay));
+            Task.Delay,
+            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
         // The photos' pictures wait in the same account, in a private container of their own; their rows go through the records hub as every record does.
         services.AddSingleton(provider => new Photos(
             DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),

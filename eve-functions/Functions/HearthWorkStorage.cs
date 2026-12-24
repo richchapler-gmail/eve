@@ -12,11 +12,12 @@ using maas.Data;
 namespace maas.Functions;
 
 // Hearth's requests and answers as blobs in a container of their own in the app's storage account, reached as its identity;
-// requests/<id> waits for Hearth, answers/<id> for the asker.
+// requests/<id> waits for Hearth, answers/<id> for the asker, and hearth/<name> is what is kept about Hearth itself.
 public sealed class HearthWorkStorage : IHearthWorkStore
 {
     private const string RequestFolder = "requests/";
     private const string AnswerFolder = "answers/";
+    private const string RecordFolder = "hearth/";
 
     private readonly BlobContainerClient _container;
 
@@ -76,4 +77,27 @@ public sealed class HearthWorkStorage : IHearthWorkStore
             return null;
         }
     }
+
+    // Only a missing record reads as none: any other failure is thrown, so a stop that cannot be read is never taken for no stop.
+    public async Task<string?> ReadRecordAsync(string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var content = await _container.GetBlobClient(RecordFolder + name).DownloadContentAsync(cancellationToken).ConfigureAwait(false);
+            return content.Value.Content.ToString();
+        }
+        catch (RequestFailedException exception) when (exception.Status == 404)
+        {
+            return null;
+        }
+    }
+
+    public async Task WriteRecordAsync(string name, string record, CancellationToken cancellationToken)
+    {
+        await _container.CreateIfNotExistsAsync(cancellationToken: cancellationToken).ConfigureAwait(false);
+        await _container.GetBlobClient(RecordFolder + name).UploadAsync(BinaryData.FromString(record), overwrite: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task DeleteRecordAsync(string name, CancellationToken cancellationToken)
+        => _container.GetBlobClient(RecordFolder + name).DeleteIfExistsAsync(cancellationToken: cancellationToken);
 }
