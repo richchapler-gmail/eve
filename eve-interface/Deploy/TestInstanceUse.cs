@@ -6,7 +6,7 @@ using maas.Data;
 
 namespace maas.Deploy;
 
-// What a test deploy asks of the test instance after it deploys, as a chat would: a turn recorded, a prompt enriched, the turn read back.
+// What a test deploy asks of the test instance after it deploys, as a chat would: a turn recorded, its fact remembered, the turn read back.
 // A change that deploys and does not answer fails here, before main. decision-a-test-deploy-uses-test-not-only-deploys-it
 public static class TestInstanceUse
 {
@@ -18,16 +18,65 @@ public static class TestInstanceUse
     // One plain fact said on every deploy, so refine_chunks has Bronze to rechunk and, said twice, a subject to distill.
     public const string Response = "The harbor lamp is green.";
 
+    // A second fact no earlier try has said, a ship named by the minute from three lists, so only today's memory can answer for it; named alike, an
+    // older try's Silver answered with recall broken. decision-a-try-asks-for-the-fact-it-told
+    public static string Ship(DateTimeOffset said)
+    {
+        // Stepped by a prime, so two tries near in time share no word.
+        long at = said.ToUnixTimeSeconds() / 60 * 7919 % (Manners.Length * Animals.Length * Ports.Length);
+        return $"{Manners[at / (Animals.Length * Ports.Length)]} {Animals[at / Ports.Length % Animals.Length]} of {Ports[at % Ports.Length]}";
+    }
+
+    private static readonly string[] Manners = ["Brave", "Gentle", "Patient", "Merry", "Quiet", "Proud", "Humble", "Clever", "Loyal", "Sleepy", "Curious", "Stubborn", "Cheerful", "Restless", "Graceful", "Honest", "Lucky", "Wandering", "Faithful", "Bashful"];
+    private static readonly string[] Animals = ["Otter", "Heron", "Badger", "Falcon", "Tortoise", "Dolphin", "Raven", "Walrus", "Lynx", "Pelican", "Hedgehog", "Salmon", "Beaver", "Sparrow", "Moose", "Lobster", "Camel", "Gazelle", "Panther", "Octopus"];
+    private static readonly string[] Ports = ["Lisbon", "Dover", "Bergen", "Naples", "Halifax", "Osaka", "Cardiff", "Marseille", "Tangier", "Riga", "Valencia", "Galway", "Athens", "Hobart", "Savannah", "Mumbai", "Antwerp", "Seattle", "Odessa", "Durban"];
+
+    public const string ShipLamp = "amber";
+
     public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
 
-    // In the order a chat makes them. send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
-    public static IReadOnlyList<Call> Calls()
-        =>
-        [
-            new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 }),
-            new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt }),
-            new("get_transcript_turn", new JsonObject { ["userId"] = UserId })
-        ];
+    // send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
+    public static Call Say(string ship) => new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = $"{Response} The lamp aboard the ship {ship} is {ShipLamp}.", ["confidence"] = 100 });
+
+    public static string Question(string ship) => $"What colour is the lamp aboard the ship {ship}?";
+
+    public static Call Remember(string ship) => new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Question(ship) });
+
+    // Counts the chunks that hold the fact, which stands in Bronze alone until the learning run reads it.
+    public static string LandedQuery(string ship)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Chunk contains {KustoText.Quote(ship)} | count";
+
+    // Searched for by its own words, since the spoken call's turns stand beside it.
+    public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });
+
+    // Read in the memories alone, since an instruction may name a colour too.
+    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+
+        var memories = PackedMemories.Read(OutputOf(body)?.ToString());
+        return memories.Any(memory => memory.Lines.Any(line => line.Contains(ship, StringComparison.OrdinalIgnoreCase) && line.Contains(ShipLamp, StringComparison.OrdinalIgnoreCase)))
+            ? (Outcome.Answered, $"remembered that the lamp of the {ship} is {ShipLamp}, {memories.Count} memories")
+            : (Outcome.Failed, $"200, without remembering what it was told: the {ship}'s {ShipLamp} lamp is in none of the {memories.Count} memories brought back");
+    }
+
+    // A turn of an earlier try says the same words, so it is told apart by its time, two minutes allowed for clocks that differ.
+    public static (Outcome Outcome, string Detail) JudgeReadBack(int status, string body, DateTimeOffset said)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+
+        var turn = (OutputOf(body) as JsonObject)?["turn"] as JsonObject;
+        if ((turn?["prompt"] as JsonObject)?["text"]?.ToString() != Prompt)
+            return (Outcome.Failed, "200, without the turn just sent");
+        return DateTimeOffset.TryParse(turn!["timestamp"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
+            && at >= said.AddMinutes(-2)
+            ? (Outcome.Answered, "the turn just sent read back")
+            : (Outcome.Failed, $"200, with an earlier turn, of {turn["timestamp"]}, and not the one just sent");
+    }
 
     // The four things only a press on the web page starts, tried with the gateway's own headers: a chat asks to start Hearth, is not believed when it
     // answers its own ask, and the page's press starts it. decision-four-actions-start-only-from-a-press-on-the-web-page
