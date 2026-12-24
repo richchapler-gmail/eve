@@ -1128,6 +1128,30 @@ public sealed class GenerateFunctionTests
             answer.Envelope.ToJsonString());
     }
 
+    // A page closed on a call lets it go, which is no failure; work that gives up by itself while its caller waits, or that a restart cuts, still is.
+    [Theory]
+    [InlineData(true, false, InvokeAnswer.CallerLeft)] // the page was closed
+    [InlineData(false, false, 500)]                    // a timeout inside
+    [InlineData(true, true, 500)]                      // the function app is stopping, which cancels the call the same way
+    public async Task ACallItsCallerLeftIsNotAFailure(bool cancelled, bool stopping, int status)
+    {
+        using var call = new CancellationTokenSource();
+        using var app = new CancellationTokenSource();
+        if (stopping) app.Cancel();
+        AnswerInvoke.Stopping = app.Token;
+        try
+        {
+            var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, "{}", (_, _) =>
+            {
+                if (cancelled) call.Cancel();
+                throw new TaskCanceledException();
+            }, call.Token);
+
+            Assert.Equal((status, status != 500), (answer.StatusCode, answer.Fault is null));
+        }
+        finally { AnswerInvoke.Stopping = default; }
+    }
+
     // A stopped cluster reaches an MCP caller as the one sentence that says so, never the host-not-found the function app's Linux words it as.
     [Fact]
     public async Task A_stopped_cluster_answers_with_the_one_sentence()
@@ -1188,6 +1212,33 @@ public sealed class GenerateFunctionTests
     [InlineData("""{"prompt":"p"}""", null, true, """{"prompt":"p"}""", "the trial pipeline naming no one is left as sent")]
     public void The_body_is_scoped_to_who_is_asking(string body, string? user, bool mayNameAnyone, string expected, string equivalenceClass)
         => Assert.True(NameAskingUser.ScopeBody(JsonNode.Parse(body)!.AsObject(), new AskingUser(user, mayNameAnyone)).ToJsonString() == expected, equivalenceClass);
+
+    // An erase that names someone else is refused before the work, never run on the caller's own rows, and one that names no one or the caller runs.
+    [Theory]
+    [InlineData("""{"kind":"graph","everyone":true}""", false, "everyone's")]
+    [InlineData("""{"kind":"graph","userIdStartsWith":"tr-"}""", false, "every trial user's")]
+    [InlineData("""{"kind":"graph","exceptUserId":"4c2b6e1a"}""", false, "everyone's but the caller's")]
+    [InlineData("""{"kind":"graph","userId":"ash"}""", false, "one other person's")]
+    [InlineData("""{"kind":"graph","Everyone":"true"}""", false, "a field written in another case and as text")]
+    [InlineData("""{"kind":"graph"}""", true, "no one named, so the caller's own")]
+    [InlineData("""{"kind":"graph","userId":"4c2b6e1a"}""", true, "the caller named")]
+    [InlineData("""{"kind":"graph","userId":"","everyone":false}""", true, "fields a client fills in to leave out")]
+    public async Task An_erase_that_names_someone_else_erases_nothing(string body, bool runs, string equivalenceClass)
+    {
+        JsonObject? received = null;
+
+        var answer = await AnswerInvoke.RunAdminAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "true", body,
+            (scoped, _) => { received = scoped; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None, ownRowsOnly: true);
+
+        Assert.True((answer.StatusCode, received?["userId"]?.ToString()) == (runs ? (200, "4c2b6e1a") : (403, null)), equivalenceClass);
+        if (!runs)
+            Assert.StartsWith("Nothing was erased.", answer.Envelope["errors"]![0]!["message"]!.ToString(), StringComparison.Ordinal);
+    }
+
+    // Eve's own identity still names whose rows go, since it answers for no one person.
+    [Fact]
+    public void Eves_own_identity_may_still_name_whose_rows_go()
+        => Assert.Null(NameAskingUser.NamesAnother(new JsonObject { ["everyone"] = true }, new AskingUser(null, MayNameAnyone: true)));
 
     // A call through the gateway reaches the function as the person it names and no one else.
     [Fact]

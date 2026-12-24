@@ -35,10 +35,11 @@ public static class AnswerHttpInvoke
         string functionName,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
         CancellationToken cancellationToken,
-        bool adminOnly)
+        bool adminOnly,
+        bool ownRowsOnly = false)
         => RunCheckedAsync(request, log, functionName, (principal, forwardedUser, forwardedChannel, bodyText) => adminOnly
-            ? AnswerInvoke.RunAdminAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, request.Headers[TranscribeClient.AdminHeader].ToString(), bodyText, work, cancellationToken)
-            : AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken), cancellationToken);
+            ? AnswerInvoke.RunAdminAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, request.Headers[TranscribeClient.AdminHeader].ToString(), bodyText, work, cancellationToken, ownRowsOnly)
+            : AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken, ownRowsOnly), cancellationToken);
 
     // The same, for a function only a person signed in as themselves may run.
     public static Task<IActionResult> RunPersonAsync(
@@ -76,6 +77,8 @@ public static class AnswerHttpInvoke
             log.LogWarning("{Function} refused a caller: {Reason}", functionName, reason);
             AnswerInvoke.FailureLog?.Warn(FunctionFailureLine.For(functionName, "refused a caller", null, reason), LogTypes.Function);
         }
+        else if (answer.StatusCode == InvokeAnswer.CallerLeft)
+            AnswerInvoke.FailureLog?.Info(FunctionFailureLine.CallerLeft(functionName, clock.Elapsed), LogTypes.Function);
         else if (answer.Fault is not null)
         {
             log.LogError(answer.Fault, "{Function} failed.", functionName);
