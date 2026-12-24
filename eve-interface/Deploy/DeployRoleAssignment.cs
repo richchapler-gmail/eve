@@ -91,6 +91,11 @@ public sealed class DeployRoleAssignment : IDeployStep
 
             log.Step($"Granting {_grantee.Name} {LogDetail.Plural(grants.Count, "role")} on {_resourceName}");
 
+            // Read first where a grant stands in for one on a whole shared parent, since that one goes only once these were already held.
+            var replaced = grants.Any(grant => grant.InPlaceOf is not null)
+                ? DeployAccess.Replaced(await RoleAssignmentPlanes.ReadAsync(credential, context, principal, grants, cancellationToken))
+                : [];
+
             var failures = await RoleAssignmentPlanes.ApplyAsync(credential, context, principal, grants, log, cancellationToken);
 
             if (failures.Count > 0)
@@ -120,6 +125,18 @@ public sealed class DeployRoleAssignment : IDeployStep
                 foreach (var read in notHeld)
                     log.Detail($"{read.Grant.Role} on {read.ScopeName}: {read.Detail}");
                 return DeployStepResult.Failed(unconfirmed);
+            }
+
+            if (replaced.Count > 0)
+            {
+                using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+                var refused = await DeployAccess.RemoveAsync(http, context.SubscriptionId, principal.ObjectId, replaced, log, cancellationToken);
+                if (refused.Count > 0)
+                {
+                    foreach (string refusal in refused)
+                        log.Error(refusal);
+                    return DeployStepResult.Failed(string.Join(" ", refused));
+                }
             }
 
             log.Success($"{_grantee.Name} holds {reads.Count(read => read.State == AccessGrantState.Held)} of {LogDetail.Plural(grants.Count, "role")} on {_resourceName}.");

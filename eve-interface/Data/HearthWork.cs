@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,6 +22,13 @@ public interface IHearthWorkStore
 
     // The answer and its removal in one, so an answer is read once; null while none has come.
     Task<string?> TakeAnswerAsync(string id, CancellationToken cancellationToken);
+
+    // What eve keeps about Hearth itself, by name: that it is stopped, and when it last called in. Null when nothing is kept under the name.
+    Task<string?> ReadRecordAsync(string name, CancellationToken cancellationToken);
+
+    Task WriteRecordAsync(string name, string record, CancellationToken cancellationToken);
+
+    Task DeleteRecordAsync(string name, CancellationToken cancellationToken);
 }
 
 // Eve Remote's way in: eve writes a request, Hearth's service, which only calls out, takes it and sends back its answer, so nothing on
@@ -28,6 +36,8 @@ public interface IHearthWorkStore
 public sealed class HearthWork
 {
     public const string GetStatusFunctionName = "get_hearth_status";
+    public const string StopFunctionName = "stop_hearth";
+    public const string StartFunctionName = "start_hearth";
     public const string TakeFunctionName = "take_hearth_work";
     public const string CompleteFunctionName = "complete_hearth_work";
     public const string ContainerName = "hearth-work";
@@ -37,6 +47,12 @@ public sealed class HearthWork
     public const string AskedAtField = "askedAt";
     public const string AnswerField = "answer";
     public const string WorkField = "work";
+    public const string StoppedField = "stopped";
+    public const string StoppedAtField = "stoppedAt";
+    public const string LastCalledField = "lastCalledAt";
+
+    public const string StoppedRecord = "stopped";
+    public const string LastCalledRecord = "last-called";
 
     // The one machine whose key the gateway's device door trusts, named as Hearth's rebuild names it (tools/hearth/autounattend.xml).
     public const string DeviceName = "Hearth";
@@ -61,46 +77,113 @@ public sealed class HearthWork
     public static readonly TimeSpan RequestLife = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan AnswerCheck = TimeSpan.FromSeconds(1);
 
+    // Hearth calls every five seconds, so its last call is written at most once a minute, and one three minutes old means it is not calling.
+    public static readonly TimeSpan CallKept = TimeSpan.FromMinutes(1);
+    public static readonly TimeSpan CallsExpected = TimeSpan.FromMinutes(3);
+
     private readonly IHearthWorkStore _store;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
+    private readonly Action<string>? _log;
 
-    public HearthWork(IHearthWorkStore store, Func<DateTimeOffset> now, Func<TimeSpan, CancellationToken, Task> delay)
+    public HearthWork(IHearthWorkStore store, Func<DateTimeOffset> now, Func<TimeSpan, CancellationToken, Task> delay, Action<string>? log = null)
     {
+        _log = log;
         _store = store;
         _now = now;
         _delay = delay;
     }
 
-    // MCP tool: get_hearth_status asks Hearth how it is and waits for its answer, or says plainly that it did not come.
+    // MCP tool: stop_hearth cuts Hearth off until start_hearth. The stop is a record no deploy writes, checked before Hearth is asked, handed
+    // or heard, so it holds whatever key the door trusts. `decision-stopping-hearth-is-a-record-no-deploy-writes`
+    public async Task<JsonNode?> StopAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string? since = await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false);
+        if (since is null)
+        {
+            since = _now().ToString("O");
+            await _store.WriteRecordAsync(StoppedRecord, since, cancellationToken).ConfigureAwait(false);
+            _log?.Invoke($"Hearth stopped by {Asker(body)}");
+        }
+        await ClearRequestsAsync(cancellationToken).ConfigureAwait(false);
+        return new JsonObject { [StoppedField] = true, [StoppedAtField] = since };
+    }
+
+    // MCP tool: start_hearth lets Hearth work again, with nothing asked before now still waiting for it.
+    public async Task<JsonNode?> StartAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        await ClearRequestsAsync(cancellationToken).ConfigureAwait(false);
+        if (await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false) is not null)
+        {
+            await _store.DeleteRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false);
+            _log?.Invoke($"Hearth started by {Asker(body)}");
+        }
+        return new JsonObject { [StoppedField] = false };
+    }
+
+    private static string Asker(JsonObject body) => body["userId"]?.ToString() ?? "eve";
+
+    private async Task ClearRequestsAsync(CancellationToken cancellationToken)
+    {
+        foreach (var (id, _, _) in await _store.ListRequestsAsync(cancellationToken).ConfigureAwait(false))
+            await _store.DeleteRequestAsync(id, cancellationToken).ConfigureAwait(false);
+    }
+
+    // The answer when Hearth gave none: why, whether it is stopped and when it last called in.
+    private static JsonObject NoAnswer(DateTimeOffset asked, string? stoppedAt, string? lastCalled, string reason) => new()
+    {
+        ["answered"] = false,
+        ["askedAt"] = asked.ToString("O"),
+        [StoppedField] = stoppedAt is not null,
+        [StoppedAtField] = stoppedAt,
+        [LastCalledField] = lastCalled,
+        ["reason"] = reason,
+    };
+
+    // MCP tool: get_hearth_status asks Hearth how it is and waits for its answer, or says plainly that it did not come; at once when Hearth
+    // is stopped or not calling in, since then no answer can.
     public async Task<JsonNode?> GetStatusAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string id = Guid.NewGuid().ToString("N");
         DateTimeOffset asked = _now();
+        string? lastCalled = await _store.ReadRecordAsync(LastCalledRecord, cancellationToken).ConfigureAwait(false);
+        if (await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false) is { } stoppedAt)
+            return NoAnswer(asked, stoppedAt, lastCalled, $"Hearth is stopped: it is asked nothing and handed nothing until {StartFunctionName}");
+        if (lastCalled is null)
+            return NoAnswer(asked, null, null, "Hearth has never called in: its service is not installed, or the door does not trust its key yet");
+        if (!CalledWithin(lastCalled, asked, CallsExpected))
+            return NoAnswer(asked, null, lastCalled, "Hearth has stopped calling in: it may be off, asleep or offline");
+
         var request = new JsonObject { [IdField] = id, [JobField] = StatusJob, [AskedAtField] = asked.ToString("O") };
         await _store.WriteRequestAsync(id, request.ToJsonString(), cancellationToken).ConfigureAwait(false);
 
         while (_now() - asked < AnswerWait)
         {
             if (await _store.TakeAnswerAsync(id, cancellationToken).ConfigureAwait(false) is { } answer)
-                return new JsonObject { ["answered"] = true, ["askedAt"] = asked.ToString("O"), [AnswerField] = ParseOrText(answer) };
+                return new JsonObject { ["answered"] = true, ["askedAt"] = asked.ToString("O"), [StoppedField] = false, [LastCalledField] = lastCalled, [AnswerField] = ParseOrText(answer) };
             await _delay(AnswerCheck, cancellationToken).ConfigureAwait(false);
         }
 
         // Left for Hearth would be answered to no one, so the request goes with the wait.
         await _store.DeleteRequestAsync(id, cancellationToken).ConfigureAwait(false);
-        return new JsonObject
-        {
-            ["answered"] = false,
-            ["askedAt"] = asked.ToString("O"),
-            ["reason"] = $"Hearth did not answer in {AnswerWait.TotalSeconds:0} seconds: it may be off, asleep or offline, or its service not yet calling in",
-        };
+        return NoAnswer(asked, await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false), lastCalled,
+            $"Hearth did not answer in {AnswerWait.TotalSeconds:0} seconds: it may be off, asleep or offline, or was stopped while asked");
     }
 
-    // Private, run by Hearth's service through the gateway's device route: the oldest request still wanted, or none; a stale one is cleared on the way.
+    private static bool CalledWithin(string lastCalled, DateTimeOffset now, TimeSpan span)
+        => DateTimeOffset.TryParse(lastCalled, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var called) && now - called < span;
+
+    // Private, run by Hearth's service through the gateway's device route: the oldest request still wanted, or none; a stale one is cleared on the
+    // way. While Hearth is stopped it is handed none, and its call is still kept, so eve can say it is there.
     public async Task<JsonNode?> TakeAsync(JsonObject body, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _now();
+        string? lastCalled = await _store.ReadRecordAsync(LastCalledRecord, cancellationToken).ConfigureAwait(false);
+        if (lastCalled is null || !CalledWithin(lastCalled, now, CallKept))
+            await _store.WriteRecordAsync(LastCalledRecord, now.ToString("O"), cancellationToken).ConfigureAwait(false);
+        if (await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false) is not null)
+            return new JsonObject { [WorkField] = null, [StoppedField] = true };
+
         foreach (var (id, request, written) in await _store.ListRequestsAsync(cancellationToken).ConfigureAwait(false))
         {
             if (!IsRequestId(id) || now - written > RequestLife)
@@ -120,6 +203,9 @@ public sealed class HearthWork
         if (!IsRequestId(id))
             throw new ArgumentException($"{IdField} is the request's id as {TakeFunctionName} gave it: 32 hexadecimal digits.");
         JsonNode answer = body[AnswerField] ?? throw new ArgumentException($"{AnswerField} is what Hearth found.");
+        // An answer to work taken before the stop is not heard either.
+        if (await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false) is not null)
+            return new JsonObject { ["kept"] = null, [StoppedField] = true };
 
         await _store.WriteAnswerAsync(id!, answer.ToJsonString(), cancellationToken).ConfigureAwait(false);
         await _store.DeleteRequestAsync(id!, cancellationToken).ConfigureAwait(false);

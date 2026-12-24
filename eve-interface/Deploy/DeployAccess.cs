@@ -23,6 +23,9 @@ public sealed record AccessGrant(
     public bool Required { get; init; } = true;
 
     public string Mechanism { get; init; } = GrantMechanisms.Arm;
+
+    // The grant on a whole shared parent this one stands in for, on an instance that shares it; null for every other grant.
+    public AccessGrant? InPlaceOf { get; init; }
 }
 
 // What a read of one grant established. Absent and Unreadable are separate because they license
@@ -73,11 +76,60 @@ public static class DeployAccess
                     ? DeployManifest.ArmIdFor(resource.Id, context)
                     : grant.Scope;
 
-                grants.Add(new AccessGrant(grant.Role, scope, grant.Reason) { Required = grant.Required, Mechanism = grant.Mechanism });
+                var whole = new AccessGrant(grant.Role, scope, grant.Reason) { Required = grant.Required, Mechanism = grant.Mechanism };
+
+                if (context.SharesParents && grant.WhenShared is { } shared)
+                    grants.AddRange(shared.Scopes.Select(part => whole with { Role = shared.Role, Scope = part, InPlaceOf = whole }));
+                else
+                    grants.Add(whole);
             }
         }
 
         return grants;
+    }
+
+    // The grants on a whole shared parent that these narrower ones stand in for, each once, to be taken away; none until every narrower one was
+    // already held when the row started, since a role just granted can take minutes to work and the app would answer nobody meanwhile.
+    public static IReadOnlyList<AccessGrant> Replaced(IReadOnlyList<AccessGrantRead> before)
+        => before.Any(read => read.Grant.Required && read.State != AccessGrantState.Held)
+            ? []
+            : before.Select(read => read.Grant.InPlaceOf).OfType<AccessGrant>().Distinct().ToArray();
+
+    // Takes each replaced grant from the principal, at its own scope alone, and returns what was refused.
+    public static async Task<IReadOnlyList<string>> RemoveAsync(
+        HttpClient http,
+        string subscriptionId,
+        string principalId,
+        IReadOnlyList<AccessGrant> grants,
+        IDeployStepLog log,
+        CancellationToken cancellationToken)
+    {
+        var failures = new List<string>();
+
+        foreach (var grant in grants)
+        {
+            string scopeName = grant.Scope.Split('/').LastOrDefault() ?? grant.Scope;
+            string? roleId = await ResolveRoleIdAsync(http, subscriptionId, grant.Role, cancellationToken);
+            using var response = await DeployArm.GetRoleAssignmentsAsync(http, grant.Scope, principalId, cancellationToken);
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
+
+            if (roleId is null || !response.IsSuccessStatusCode)
+            {
+                failures.Add($"{grant.Role} on all of {scopeName} could not be read to take it away: {(int)response.StatusCode} {DeployArm.Trim(body)}");
+                continue;
+            }
+
+            foreach (string assignment in DeployArm.AssignmentIds(body, grant.Scope, roleId))
+            {
+                using var deleted = await http.DeleteAsync($"{DeployArm.BaseUri}{assignment}?api-version={DeployArm.RoleAssignmentApiVersion}", cancellationToken);
+                if (deleted.IsSuccessStatusCode)
+                    log.Detail($"{grant.Role} on all of {scopeName} taken away; its own part is what it holds.");
+                else
+                    failures.Add($"{grant.Role} on all of {scopeName} could not be taken away: {(int)deleted.StatusCode} {DeployArm.Trim(await deleted.Content.ReadAsStringAsync(cancellationToken))}");
+            }
+        }
+
+        return failures;
     }
 
     // resolveByName roles are looked up by name because some recorded GUIDs outlive the name Azure now resolves.
