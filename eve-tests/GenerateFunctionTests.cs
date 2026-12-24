@@ -1128,6 +1128,30 @@ public sealed class GenerateFunctionTests
             answer.Envelope.ToJsonString());
     }
 
+    // A page closed on a call lets it go, which is no failure; work that gives up by itself while its caller waits, or that a restart cuts, still is.
+    [Theory]
+    [InlineData(true, false, InvokeAnswer.CallerLeft)] // the page was closed
+    [InlineData(false, false, 500)]                    // a timeout inside
+    [InlineData(true, true, 500)]                      // the function app is stopping, which cancels the call the same way
+    public async Task ACallItsCallerLeftIsNotAFailure(bool cancelled, bool stopping, int status)
+    {
+        using var call = new CancellationTokenSource();
+        using var app = new CancellationTokenSource();
+        if (stopping) app.Cancel();
+        AnswerInvoke.Stopping = app.Token;
+        try
+        {
+            var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, "{}", (_, _) =>
+            {
+                if (cancelled) call.Cancel();
+                throw new TaskCanceledException();
+            }, call.Token);
+
+            Assert.Equal((status, status != 500), (answer.StatusCode, answer.Fault is null));
+        }
+        finally { AnswerInvoke.Stopping = default; }
+    }
+
     // A stopped cluster reaches an MCP caller as the one sentence that says so, never the host-not-found the function app's Linux words it as.
     [Fact]
     public async Task A_stopped_cluster_answers_with_the_one_sentence()
