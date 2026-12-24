@@ -29,6 +29,27 @@ public static class TestInstanceUse
             new("get_transcript_turn", new JsonObject { ["userId"] = UserId })
         ];
 
+    // The one pretend person the copy adds, once it may; the owner's device deletes them after. decision-eve-adds-people-as-her-own-identity
+    public static Call AddPretendPerson() => new(AddUser.FunctionName, new JsonObject { [AddUser.NameField] = DeployAddUserPermission.PretendPerson, [AddUser.DisplayNameField] = "Pretend Person" });
+
+    // What adding them came to, in one line that never carries the answer itself, since it holds a password; no line fails a deploy, being about the copy's
+    // permission and not the change tried.
+    public static string PretendPersonLine(int status, string body)
+    {
+        JsonNode? answer = null;
+        try { answer = JsonNode.Parse(body); }
+        catch (System.Text.Json.JsonException) { }
+
+        if (status == 200 && (answer?["output"] as JsonObject)?["inGroup"] is JsonValue inGroup)
+            return inGroup.TryGetValue(out bool joined) && joined
+                ? "Pretend person: added, and in the copy's own group; the owner's device deletes them next"
+                : "Pretend person: the account was made and the copy may not put it in its group; the owner's device deletes it next";
+        string why = (answer?["errors"] as JsonArray)?.FirstOrDefault()?["message"]?.ToString() ?? "no reason given";
+        return why.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+            ? "Pretend person: already added, waiting for the owner's device to delete them"
+            : $"Pretend person: not added, {status}: {OneLine(why)}";
+    }
+
     // Four turns of an invented person with what a chunker made of them: three chunks true to their turns, of the sorts once set aside by mistake, a quiz question,
     // an option and a plain fact, and one that took "them" for the dogs. decision-a-try-has-the-copy-judge-chunks-with-known-answers
     public const string MisreadSaying = "The person wants to get rid of their two dogs.";
