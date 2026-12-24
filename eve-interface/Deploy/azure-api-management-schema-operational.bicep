@@ -152,6 +152,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'string'
                 description: 'One subject, such as a dog\'s name, whose chunks in its newest six turns are rechunked now, out of order; left out, the next turns after the last Re-Chunk.'
               }
+              refused: {
+                type: 'boolean'
+                description: 'True to judge again, by today\'s gates and with no model call, the facts earlier Re-Chunks kept in the quarantine, and put back in Silver those that now pass; no Bronze is read then.'
+              }
             }
           }
           CompareChunkingModelsRequest: {
