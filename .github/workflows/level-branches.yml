@@ -71,27 +71,34 @@ jobs:
             if git merge-base --is-ancestor origin/main HEAD; then
               echo "#$number $branch: already level with main, left as it is"; continue
             fi
+            stage=0
             if git merge --no-ff --no-commit --quiet origin/main >/dev/null 2>&1; then
-              git merge --abort; echo "#$number $branch: merges cleanly, left as it is"; continue
-            fi
-            conflicts=$(git diff --name-only --diff-filter=U)
-            if [ "$conflicts" != "$MANIFEST" ]; then
-              git merge --abort
-              echo "::warning::#$number $branch: conflicts beyond the version, left for its run: $(echo $conflicts | tr '\n' ' ')"
-              continue
-            fi
-            # Settled only when the two manifests differ in nothing but the version, since main's file is taken whole.
-            git show ":2:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > ours.txt
-            git show ":3:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > theirs.txt
-            if ! cmp --silent ours.txt theirs.txt; then
-              git merge --abort
-              echo "::warning::#$number $branch: the manifest differs beyond its version, left for its run"
-              continue
+              # GitHub does not read .gitattributes' union join, so a merge clean here can still be a changelog conflict there; its own word decides.
+              # platform-github-does-not-join-the-changelog-by-union
+              if [ "$(gh api "repos/$REPOSITORY/pulls/$number" --jq .mergeable)" != false ]; then
+                git merge --abort; echo "#$number $branch: merges cleanly, left as it is"; continue
+              fi
+            else
+              conflicts=$(git diff --name-only --diff-filter=U)
+              if [ "$conflicts" != "$MANIFEST" ]; then
+                git merge --abort
+                echo "::warning::#$number $branch: conflicts beyond the version, left for its run: $(echo $conflicts | tr '\n' ' ')"
+                continue
+              fi
+              # Settled only when the two manifests differ in nothing but the version, since main's file is taken whole.
+              git show ":2:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > ours.txt
+              git show ":3:$MANIFEST" | sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/' > theirs.txt
+              if ! cmp --silent ours.txt theirs.txt; then
+                git merge --abort
+                echo "::warning::#$number $branch: the manifest differs beyond its version, left for its run"
+                continue
+              fi
+              stage=3
             fi
             # version.year.monthday.hhmm in Central, no part starting with a zero: platform-a-package-version-part-has-no-leading-zero
             read -r year monthday minute <<< "$(TZ=America/Chicago date '+%Y %m%d %H%M')"
             build="1.$year.$((10#$monthday)).$((10#$minute))"
-            git show ":3:$MANIFEST" | sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$build\"\1/" > "$MANIFEST"
+            git show ":$stage:$MANIFEST" | sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$build\"\1/" > "$MANIFEST"
             # The changelog's union join keeps both entries but not the blank line between them.
             awk 'NR > 1 && /^### / && previous != "" { print "" } { print; previous = $0 }' "$CHANGELOG" > changelog.txt && mv changelog.txt "$CHANGELOG"
             git add "$MANIFEST" "$CHANGELOG"
