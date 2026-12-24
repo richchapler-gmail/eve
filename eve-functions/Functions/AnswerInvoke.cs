@@ -60,6 +60,10 @@ public static class AnswerInvoke
             var output = await work(body, cancellationToken).ConfigureAwait(false);
             return new InvokeAnswer(200, InvokeEnvelope.Succeeded(output), null);
         }
+        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
+        {
+            return new InvokeAnswer(InvokeAnswer.CutOff, InvokeEnvelope.Failed(exception), null);
+        }
         catch (Exception exception)
         {
             return new InvokeAnswer(500, InvokeEnvelope.Failed(exception), exception);
@@ -103,6 +107,10 @@ public static class AnswerInvoke
             var body = NameAskingUser.ScopeBody(ReadBody(bodyText), new AskingUser(person, MayNameAnyone: false));
             return new InvokeAnswer(200, InvokeEnvelope.Succeeded(await work(body, cancellationToken).ConfigureAwait(false)), null);
         }
+        catch (OperationCanceledException exception) when (cancellationToken.IsCancellationRequested)
+        {
+            return new InvokeAnswer(InvokeAnswer.CutOff, InvokeEnvelope.Failed(exception), null);
+        }
         catch (Exception exception)
         {
             return new InvokeAnswer(500, InvokeEnvelope.Failed(exception), exception);
@@ -122,7 +130,11 @@ public static class AnswerInvoke
     }
 }
 
-public sealed record InvokeAnswer(int StatusCode, JsonObject Envelope, Exception? Fault);
+public sealed record InvokeAnswer(int StatusCode, JsonObject Envelope, Exception? Fault)
+{
+    // The call was let go before it answered, as when a page is closed on it; nothing in the work failed, and nobody is there to read this.
+    public const int CutOff = 499;
+}
 
 // The three envelopes an invoke can answer with.
 public static class InvokeEnvelope
@@ -196,6 +208,10 @@ public static class FunctionFailureLine
     // A call that answered, with how long it took, so Logs shows how often a function works and not only its failures.
     public static string? Answered(string functionName, TimeSpan elapsed)
         => NotNarrated.Contains(functionName, StringComparer.Ordinal) ? null : $"{maas.Data.QuietJobs.AnsweredLine(functionName)}{elapsed.TotalMilliseconds:0} ms";
+
+    // Told apart from a failure, since a closed page is not one; still a warning, since a restart cuts a call the same way.
+    public static string CutOff(string functionName, TimeSpan elapsed)
+        => $"{functionName} was cut off after {elapsed.TotalMilliseconds:0} ms: its caller left, or eve was restarting";
 
     public static string For(string functionName, string what, Exception? fault, string? reason = null)
         => fault is null

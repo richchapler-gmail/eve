@@ -1128,6 +1128,24 @@ public sealed class GenerateFunctionTests
             answer.Envelope.ToJsonString());
     }
 
+    // A page closed on a call lets it go, which is no failure; work that gives up by itself while its caller waits still is.
+    [Theory]
+    [InlineData(true, InvokeAnswer.CutOff)]
+    [InlineData(false, 500)]
+    public async Task ACallItsCallerLeftIsCutOffAndNotAFailure(bool callerLeft, int status)
+    {
+        using var caller = new CancellationTokenSource();
+
+        var answer = await AnswerInvoke.RunAsync(Principal(("roles", Invoke)), Invoke, "{}", (_, _) =>
+        {
+            if (callerLeft) caller.Cancel();
+            throw new TaskCanceledException();
+        }, caller.Token);
+
+        Assert.Equal((status, callerLeft), (answer.StatusCode, answer.Fault is null));
+        Assert.Equal("get_hearth_status was cut off after 4700 ms: its caller left, or eve was restarting", FunctionFailureLine.CutOff("get_hearth_status", TimeSpan.FromMilliseconds(4700)));
+    }
+
     // A stopped cluster reaches an MCP caller as the one sentence that says so, never the host-not-found the function app's Linux words it as.
     [Fact]
     public async Task A_stopped_cluster_answers_with_the_one_sentence()
