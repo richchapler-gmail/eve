@@ -2066,6 +2066,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Throws<InvalidOperationException>(() => WebInterface.Page("https://gateway/{{secret}}", "m", "h"));
     }
 
+    // API Management refused the page once it passed 512 KiB, found only on the test copy; this fails first, with 32 KB left for What's New and
+    // the change that comes next, and the page read back is the one written, whatever it holds.
+    [Fact]
+    public void TheWebInterfacesPolicyKeepsRoomUnderTheGatewaysLimit()
+    {
+        var context = DeployContexts.Create();
+        string policy = WebInterface.PagePolicy(context);
+
+        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(policy), 1, WebInterface.MaxPolicyBytes - 32 * 1024);
+        const string text = "a \"b\" 'c' <d> && ]]> &amp;";
+        Assert.Equal(text, System.Xml.Linq.XElement.Parse("<e>" + WebInterface.EscapeElementText(text) + "</e>").Value);
+    }
+
     // Every font is set by its role and each role is one of five named sizes, so the Magnification Slider resizes all of it; a size in pixels would
     // not. The Graph tab's frame is its own document and is left out.
     [Fact]
