@@ -450,6 +450,25 @@ public sealed class InstructionsTabTests
         static Instruction Rule(string id, string scope) => new(id, 1, Now, "a1b2", id, false, scope);
     }
 
+    // Whom a turn's instruction was for is read from its words as they stood when it was packed, so one passed to somebody else since still says who it was for.
+    [Theory]
+    [InlineData("You are eve.", 5, "all", "the assistant's name, which nobody wrote as an instruction")]
+    [InlineData("Keep  it short.", 5, "all", "everyone's, its spaces drawn together as packing draws them")]
+    [InlineData("Roast.", 5, "me", "the person's own, never by its id")]
+    [InlineData("Ship it.", 5, "Workers", "one of eve's own, by name")]
+    [InlineData("Moved.", 1, "all", "everyone's when it was packed, the person's since")]
+    [InlineData("Moved.", 5, "me", "the person's by the time it was packed")]
+    [InlineData("Nobody saved this.", 5, "", "words no version has")]
+    public void APackedInstructionSaysWhoItWasFor(string words, int packedOnDay, string expected, string equivalenceClass)
+    {
+        const string person = "0a1b2c3d-0000-4000-8000-000000000001";
+        Instruction[] saved = [Rule("Keep it short.", "all", 0), Rule("Roast.", person, 0), Rule("Ship it.", "Workers", 0), Rule("Moved.", "all", 0), Rule("Moved.", person, 2)];
+
+        Assert.True(InstructionTable.WhoseWhenPacked([words], saved, person, Now.AddDays(packedOnDay)).Single() == expected, equivalenceClass);
+
+        static Instruction Rule(string text, string scope, int day) => new(text, 1, Now.AddDays(day), "a1b2", text, false, scope);
+    }
+
     // The instructions packed for a person are everyone's and their own, and an instruction saved before For existed is everyone's.
     [Fact]
     public void APersonIsPackedEveryonesInstructionsAndTheirOwn()
