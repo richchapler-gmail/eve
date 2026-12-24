@@ -2,10 +2,19 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-23 · Build 1.2026.1223.2034 · The managers for eve's tests and her pages have their rulebooks before they start
+### 2026-12-23 · Build 1.2026.1223.2036 · The managers for eve's tests and her pages have their rulebooks before they start
 
 Queue item q-0e7fb8dc36, the last two groundings of q-97e387f389, following build 1.2026.1223.1821. New .claude/skills/testing-manager/SKILL.md, rules T1 to T16, from Kent Beck's Test Desiderata, three chapters of Software Engineering at Google, Google's coverage practices and Gerard Meszaros's test smells. New .claude/skills/interface-manager/SKILL.md, rules U1 to U18, from Nielsen Norman Group's ten heuristics, WCAG 2.2, GOV.UK's contribution criteria and Sandi Metz on the wrong abstraction. Assumptions: Meszaros is read from his 2009 slides, not his book; WCAG from the quick reference to 2.1 and W3C's page on what 2.2 added, since the 2.2 reference could not be opened from the run. Neither manager is started: each waits on the owner's yes (q-631532fa61, q-c4c874be76). Deploy All publishes nothing from this. Diagram: no box touched. Nothing scratch left behind.
 Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests unchanged.
+### 2026-12-23 · Build 1.2026.1223.2017 · When an update to eve's front door fails halfway, the next one puts all of it back
+
+Queue item q-d00c649f34, on the same branch as build 1.2026.1223.1852 and following 1.2026.1223.1913, whose lines it changes. The gateway keeps a note of the build it last took whole, and a deploy of that build skips the write. The note was written only after a good write and never cleared before one, so a write that failed halfway left it standing, and the last good build, deployed again to undo the bad one, read "as last published" and left the half-written gateway there: three minutes after a failed write on the test copy, a run passed without writing it. The API Management MCP Server row now writes the note as "writing" first (WriteBetweenNotesAsync), and the build's own only once the template has succeeded. After a failed write the next deploy takes about twelve minutes instead of seconds; after a good one nothing changes. Not proven on a live gateway until a write fails.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 13 lines more; tests one case more.
+
+### 2026-12-23 · Build 1.2026.1223.1852 · An update waits for the one before it to finish instead of giving up a minute too soon
+
+Queue item q-fdb98f62fe. A deploy row that meets its own ARM deployment still running from an earlier deploy waits for it, but stopped after sixty looks, about eleven minutes, while a full gateway deployment took eleven to thirteen that day; run 51465700330 gave up 77 seconds before the one ahead ended and marked a good change failed. ArmTemplateDeployment.DeployToAsync now waits for as long as the row's own timeout allows a deployment, fifteen minutes for the gateway, and takes a clock so a test can pass the minutes without waiting them. Rows whose timeout is under eleven minutes behave as before. Left: proof, a deploy that logs "is still running from an earlier deploy" on the gateway row and finishes. Diagram: no box touched describes a wait. Tests: 3,261 cases before, 3,263 after; on Linux 3,237 passed, 26 skipped.
+Substrate: Azure unchanged; Data Explorer unchanged; code two lines more; tests two cases more.
 
 ### 2026-12-23 · Build 1.2026.1223.1913 · Trying one new tool no longer breaks the test copy for every change behind it
 

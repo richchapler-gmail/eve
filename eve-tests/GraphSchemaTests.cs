@@ -1640,6 +1640,25 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             System.Text.Json.Nodes.JsonNode.Parse(DeployApiManagementMcpServer.KeepTypesInUse(template, []).Template)));
     }
 
+    // A gateway write that failed halfway left the last good write's note standing, and the build that wrote it, deployed again, wrote nothing.
+    [Fact]
+    public async Task AGatewayWriteThatFailsIsNotTakenForTheLastGoodOne()
+    {
+        string writing = DeployApiManagementMcpServer.WritingNote, note = "the last good build";
+        Task Note(string written) { note = written; return Task.CompletedTask; }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DeployApiManagementMcpServer.WriteBetweenNotesAsync(Note, "a build that fails",
+            () => throw new InvalidOperationException("the template ended Failed")));
+        Assert.Equal(writing, note);
+
+        await DeployApiManagementMcpServer.WriteBetweenNotesAsync(Note, "the last good build", () =>
+        {
+            Assert.Equal(writing, note);
+            return Task.CompletedTask;
+        });
+        Assert.Equal("the last good build", note);
+    }
+
     // API Management refuses a second API of one display name, so the test copy sharing prod's gateway could not create its APIs while
     // any API's display name was a fixed literal; each must come from its module's parameter, which the parent sets per instance.
     [Fact]
