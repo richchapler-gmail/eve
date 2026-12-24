@@ -19,7 +19,7 @@ public sealed class Tray : ApplicationContext
         _webInterface = webInterface;
         _signIn = signIn;
         _stop = stop;
-        _panel = new TrayPanel(new TrayPanel.Actions(() => OpenWebInterface(), () => OpenWebInterface("/#settings"), RunJobs.RunNow, CopyError, async () => await SignInAsync(), Exit,
+        _panel = new TrayPanel(new TrayPanel.Actions(OpenWebInterface, RunJobs.RunNow, CopyError, async () => await SignInAsync(), Exit,
             () => approvals?.RunAsync(CancellationToken.None) ?? Task.CompletedTask), repository);
         _icon = new NotifyIcon { Icon = LoadIcon(), Text = "eve", Visible = true };
         _icon.MouseClick += (_, _) => { if (_panel.Visible) _panel.Hide(); else if (DateTimeOffset.Now - _panel.Hidden > TimeSpan.FromMilliseconds(400)) _panel.ShowBesideTray(); };
@@ -57,10 +57,10 @@ public sealed class Tray : ApplicationContext
     }
 
     // eve's application is the web interface; this panel is all of her that lives on the device.
-    private void OpenWebInterface(string page = "")
+    private void OpenWebInterface()
     {
         if (!string.IsNullOrWhiteSpace(_webInterface))
-            Process.Start(new ProcessStartInfo(_webInterface.TrimEnd('/') + (page.Length > 0 ? page : "/")) { UseShellExecute = true });
+            Process.Start(new ProcessStartInfo(_webInterface.TrimEnd('/') + "/") { UseShellExecute = true });
     }
 
     private void Exit()

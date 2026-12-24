@@ -5,11 +5,11 @@ using maas.Data;
 
 namespace maas.Service;
 
-// The panel the tray icon opens, laid out as OneDrive's: one row of eve, her build and when it was installed, and the wheel that checks for
-// a newer one; tabs for What's New, Approvals and Errors; and Open, Settings and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
+// The panel the tray icon opens, laid out as OneDrive's: one row of eve, her build and when it was installed; tabs for
+// What's New, Approvals and Errors; and Open, Check for Updates and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class TrayPanel : Form
 {
-    public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit, Func<Task> ReadApprovals);
+    public sealed record Actions(Action Open, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit, Func<Task> ReadApprovals);
 
     private const int Side = 16;
     private const int Tallest = 640;
@@ -63,15 +63,13 @@ public sealed class TrayPanel : Form
         ForeColor = PanelStyle.Foreground;
         Font = PanelStyle.Body;
 
-        // One row no taller than eve's name: the build and when it was installed share the name's height, and the wheel ends it.
-        _check = new PanelButton(string.Empty, CheckForUpdates, PanelStyle.RefreshIcon) { Dock = DockStyle.Right, Width = NameHeight, AccessibleName = "Check for Updates" };
-        var name = new Panel { Dock = DockStyle.Top, Height = NameHeight + 8, Padding = new Padding(Side, 4, Side - 8, 4) };
+        // One row no taller than eve's name: the build and when it was installed share the name's height.
+        var name = new Panel { Dock = DockStyle.Top, Height = NameHeight + 8, Padding = new Padding(Side, 4, Side, 4) };
         var installed = new Panel { Dock = DockStyle.Fill, Padding = new Padding(12, 0, 0, 0) };
         installed.Controls.Add(AtTop(_lastUpdated, NameHeight / 2));
         installed.Controls.Add(AtTop(_build, NameHeight / 2));
         name.Controls.Add(installed);
         name.Controls.Add(new Label { Text = "eve", Font = PanelStyle.Name, ForeColor = PanelStyle.Foreground, Dock = DockStyle.Left, Width = TextRenderer.MeasureText("eve", PanelStyle.Name).Width, TextAlign = ContentAlignment.MiddleLeft });
-        name.Controls.Add(_check);
 
         _copyError = new PanelButton("Copy Error", () => { if (_actions.CopyError()) _copyError!.Text = "Copied"; }, outlined: true) { Dock = DockStyle.Right, Width = 88 };
         _signIn = new PanelButton("Sign In", () => Run(_actions.SignIn), outlined: true) { Dock = DockStyle.Right, Width = 72 };
@@ -97,10 +95,13 @@ public sealed class TrayPanel : Form
         tabs.Controls.Add(_releasesTab);
 
         var footer = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 60, ColumnCount = 3, Margin = Padding.Empty };
-        for (int column = 0; column < 3; column++)
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f / 3));
+        // The middle one is wider, so Check for Updates stands whole.
+        foreach (float share in (float[])[30, 40, 30])
+            footer.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, share));
+        // The one button here that leaves the panel open, since what it finds shows on it.
+        _check = new PanelButton("Check for Updates", CheckForUpdates, PanelStyle.RefreshIcon) { Dock = DockStyle.Fill, Margin = Padding.Empty };
         footer.Controls.Add(Footer("Open", "\uE8A7", _actions.Open), 0, 0);
-        footer.Controls.Add(Footer("Settings", "\uE713", _actions.OpenSettings), 1, 0);
+        footer.Controls.Add(_check, 1, 0);
         footer.Controls.Add(Footer("Quit", "\uE7E8", _actions.Quit), 2, 0);
 
         // Docked last to first, so the open tab fills what the rest leaves and scrolls on its own.
@@ -259,7 +260,7 @@ public sealed class TrayPanel : Form
 
     private void CheckForUpdates()
     {
-        // A look already under way is not asked for twice; the wheel stays pressable, since a disabled button shows no hover.
+        // A look already under way is not asked for twice; the button stays pressable, since a disabled button shows no hover.
         if (_checkPressed is not null)
             return;
         _checkPressed = DateTimeOffset.Now;

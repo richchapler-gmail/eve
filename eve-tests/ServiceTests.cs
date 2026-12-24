@@ -711,6 +711,96 @@ public sealed class ServiceTests
         Assert.Equal(["Hearth stopped by test-person", "Hearth started by test-person"], logged);
     }
 
+    private sealed class HeldAsks : maas.Data.IWaitingAskStore
+    {
+        public readonly Dictionary<string, string> Asks = new();
+        public Task WriteAsync(string id, string ask, CancellationToken cancellationToken) { Asks.Add(id, ask); return Task.CompletedTask; }
+        public Task<IReadOnlyList<(string Id, string Ask)>> ListAsync(CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<(string Id, string Ask)>>(Asks.Select(pair => (pair.Key, pair.Value)).ToList());
+        public Task<string?> TakeAsync(string id, CancellationToken cancellationToken) => Task.FromResult(Asks.Remove(id, out var ask) ? ask : null);
+    }
+
+    private static (maas.Data.OwnerPress Press, HeldAsks Store, List<string> Ran) Press(Func<DateTimeOffset> now)
+    {
+        var store = new HeldAsks();
+        var ran = new List<string>();
+        var work = maas.Data.OwnerPress.Actions.ToDictionary(action => action, action => (Func<System.Text.Json.Nodes.JsonObject, CancellationToken, Task<System.Text.Json.Nodes.JsonNode?>>)((body, _) =>
+        {
+            ran.Add($"{action} {body.ToJsonString()}");
+            return Task.FromResult<System.Text.Json.Nodes.JsonNode?>(new System.Text.Json.Nodes.JsonObject { ["ok"] = true });
+        }));
+        return (new maas.Data.OwnerPress(store, now, work), store, ran);
+    }
+
+    private static System.Text.Json.Nodes.JsonObject Body(string json) => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(json)!;
+
+    // An ask runs nothing until its own person presses yes, then runs once and exactly as it was asked; the same ask twice waits once, and another
+    // person neither sees nor starts it.
+    [Fact]
+    public async Task WhatAChatAsksForRunsOnceAndOnlyByItsOwnPersonsYes()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 18, 0, 0, TimeSpan.Zero);
+        var (press, store, ran) = Press(() => now);
+        const string asked = """{"id":"be-brief","text":"Be brief","userId":"test-person"}""";
+        var answer = await press.AskAsync("set_instruction", Body(asked), CancellationToken.None);
+        await press.AskAsync("set_instruction", Body(asked), CancellationToken.None);
+
+        Assert.True(answer!["waitingForPress"]!.GetValue<bool>());
+        Assert.Empty(ran);
+        string id = Assert.Single(store.Asks).Key;
+        var listed = Assert.Single((await press.ListAsync(Body("""{"userId":"test-person"}"""), CancellationToken.None))!["asks"]!.AsArray())!;
+        Assert.Equal("Change the instruction be-brief to: Be brief", listed["says"]!.GetValue<string>());
+        Assert.Equal("""{"id":"be-brief","text":"Be brief"}""", listed["input"]!.ToJsonString());
+
+        Assert.Empty((await press.ListAsync(Body("""{"userId":"someone-else"}"""), CancellationToken.None))!["asks"]!.AsArray());
+        await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":true,"userId":"someone-else"}"""), CancellationToken.None);
+        Assert.Empty(ran);
+
+        var yes = Body($$"""{"id":"{{id}}","yes":true,"userId":"test-person"}""");
+        Assert.True((await press.AnswerAsync(yes, CancellationToken.None))!["done"]!.GetValue<bool>());
+        Assert.False((await press.AnswerAsync(yes, CancellationToken.None))!["done"]!.GetValue<bool>());
+        Assert.Equal([$"set_instruction {asked}"], ran);
+    }
+
+    // No drops the ask, and a day drops it unanswered, so neither can be started afterwards.
+    [Theory]
+    [InlineData(false, 0, "turned down")]
+    [InlineData(true, 25, "pressed the day after")]
+    public async Task AnAskTurnedDownOrADayOldStartsNothing(bool yes, int hours, string equivalenceClass)
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 18, 0, 0, TimeSpan.Zero);
+        var (press, store, ran) = Press(() => now);
+        await press.AskAsync("purge_data", Body("""{"kind":"graph","userId":"test-person"}"""), CancellationToken.None);
+        string id = store.Asks.Keys.Single();
+        now += TimeSpan.FromHours(hours);
+        var answer = await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":{{(yes ? "true" : "false")}},"userId":"test-person"}"""), CancellationToken.None);
+
+        Assert.True(!answer!["done"]!.GetValue<bool>() && ran.Count == 0 && store.Asks.Count == 0, equivalenceClass);
+    }
+
+    // A chat gone wrong can neither bury the page in asks nor make one too long to read, and an ask for anything else is no ask.
+    [Fact]
+    public async Task WhatWaitsForAPressIsBounded()
+    {
+        var (press, store, _) = Press(() => DateTimeOffset.UnixEpoch);
+        for (int number = 0; number < maas.Data.OwnerPress.MostWaiting; number++)
+            await press.AskAsync("set_instruction", Body($$"""{"text":"{{number}}","userId":"test-person"}"""), CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => press.AskAsync("start_hearth", Body("""{"userId":"test-person"}"""), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => press.AskAsync("set_instruction", Body($$"""{"text":"{{new string('a', maas.Data.OwnerPress.LongestAsk)}}","userId":"test-person"}"""), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => press.AskAsync("set_prices", Body("""{"userId":"test-person"}"""), CancellationToken.None));
+        Assert.Equal(maas.Data.OwnerPress.MostWaiting, store.Asks.Count);
+    }
+
+    // The words the page shows are eve's own, made from what would run.
+    [Theory]
+    [InlineData("start_hearth", "{}", "Let Hearth work for eve again")]
+    [InlineData("purge_data", """{"kind":"graph"}""", "Erase Graph for good: the nouns, links and places taken from past turns, and their vectors")]
+    [InlineData("set_instruction", """{"text":"Be brief","for":"Developer 2"}""", "Add an instruction for Developer 2: Be brief")]
+    [InlineData("set_instruction", """{"id":"be-brief","retired":true,"text":"a kinder telling"}""", "Delete the instruction be-brief")]
+    public void AnAskIsSaidInEvesOwnWords(string action, string input, string says)
+        => Assert.Equal(says, maas.Data.OwnerPress.Says(action, Body(input)));
+
     // A Hearth that is not calling in cannot answer, so the asker is told at once, asking and leaving nothing.
     [Theory]
     [InlineData(null, "never called in", "no call yet, as before its service is installed")]
@@ -948,7 +1038,7 @@ public sealed class ServiceTests
         var check = document.Descendants("validate-jwt").Single();
         Assert.Equal($"{{{{{maas.Deploy.HearthDevice.KeyNamedValueName(context)}}}}}", check.Descendants("key").Single().Attribute("n")!.Value);
         Assert.Equal(maas.Deploy.HearthDevice.RouteUrl(context), check.Descendants("audience").Single().Value);
-        foreach (string claimed in new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Providers.TranscribeClient.ChannelHeader })
+        foreach (string claimed in new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Data.OwnerPress.SignedInFromHeader, maas.Providers.TranscribeClient.ChannelHeader })
             Assert.Equal("delete", document.Descendants("set-header").Single(header => header.Attribute("name")!.Value == claimed).Attribute("exists-action")!.Value);
         Assert.True(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(policy, context));
         Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(maas.Deploy.DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"), context));
@@ -1089,7 +1179,7 @@ public sealed class ServiceTests
     [InlineData("Build 1.2026.1223.1616, checks failed", "Checks failed: 1.2026.1223.1616|eve stays on the build above until a newer one passes|True")] // its checks failed
     [InlineData("Build 1.2026.1223.1616, installing", "Updating: 1.2026.1223.1616|Installs by itself in a few minutes|False")] // being installed
     [InlineData("nothing newer", null)] // current
-    [InlineData("GitHub could not be read", null)] // not known, which the wheel's hover says
+    [InlineData("GitHub could not be read", null)] // not known, which Check for Updates' hover says
     public void WhatsNewOpensWithABuildNotRunningYet(string available, string? expected)
         => Assert.Equal(expected, PanelContent.Newer(available) is { } newer ? $"{newer.Title}|{newer.Detail}|{newer.Failed}" : null);
 
@@ -1101,11 +1191,11 @@ public sealed class ServiceTests
     public void ThePanelSaysWhenThisBuildWasInstalled(string? installedAt, string expected)
         => Assert.Equal(expected, PanelContent.LastUpdated(installedAt is null ? null : DateTimeOffset.Parse(installedAt, System.Globalization.CultureInfo.InvariantCulture), new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero)));
 
-    // The wheel has no words of its own, so its hover says what a press does and what the last look found, or that it is looking.
+    // Check for Updates' hover says what the last look found, or that it is looking.
     [Fact]
-    public void TheWheelsHoverSaysWhatItDoesAndWhatItFound()
+    public void CheckForUpdatesHoverSaysWhatTheLastLookFound()
     {
-        Assert.Equal("Check for Updates | Up to date, checked 8:17 AM", PanelContent.CheckHover(false, ServiceState.NothingNewer, new DateTimeOffset(2026, 12, 24, 8, 17, 0, TimeSpan.Zero)));
+        Assert.Equal("Up to date, checked 8:17 AM", PanelContent.CheckHover(false, ServiceState.NothingNewer, new DateTimeOffset(2026, 12, 24, 8, 17, 0, TimeSpan.Zero)));
         Assert.Equal("Checking", PanelContent.CheckHover(true, ServiceState.NothingNewer, null));
     }
 

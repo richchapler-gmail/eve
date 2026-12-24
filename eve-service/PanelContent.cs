@@ -40,9 +40,9 @@ public static class PanelContent
     // When the build running was installed, unknown where no install wrote one.
     public static string LastUpdated(DateTimeOffset? installedAt, DateTimeOffset now) => $"Last Updated: {(installedAt is { } at ? When(at, now) : "unknown")}";
 
-    // The wheel's hover: what a press does and what the last look found, or that it is looking.
+    // Check for Updates' hover: what the last look found, or that it is looking.
     public static string CheckHover(bool checking, string available, DateTimeOffset? lookedAt)
-        => checking ? "Checking" : $"Check for Updates | {Status(available, lookedAt)}";
+        => checking ? "Checking" : Status(available, lookedAt);
 
     // A tab that lists what waits on someone is named with how many.
     public static string Tab(string name, int count) => $"{name} ({count})";

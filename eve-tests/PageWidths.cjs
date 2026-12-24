@@ -34,7 +34,7 @@ const server = http.createServer((request, response) => {
 
 // Signed in, and the charts, grids and tables borrowed from other sites answered for by something that takes any call.
 const before = `
-    const claims = btoa(JSON.stringify({ name: 'Alex', email: 'alex@example.com' }));
+    const claims = btoa(JSON.stringify({ name: 'Alex', email: 'alex@example.com', signed_in_from: 'page' }));
     localStorage.setItem('maas.token', 'x.' + claims + '.x');
     const anything = new Proxy(function () {}, { get: (target, name) => name === Symbol.toPrimitive ? () => '' : name === Symbol.iterator ? [][Symbol.iterator].bind([]) : name === 'then' ? undefined : anything,
         set: () => true, has: () => true, apply: () => anything, construct: () => anything });

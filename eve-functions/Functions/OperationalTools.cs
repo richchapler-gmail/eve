@@ -330,7 +330,7 @@ public sealed class OperationalTools
         if (body[ChunkRegating.RefusedField] is JsonValue refused && refused.TryGetValue(out bool again) && again)
             return await PutBackRefusedAsync(userId, cancellationToken).ConfigureAwait(false);
         if (body[ChunkRechunking.SayingsField] is JsonArray sayings)
-            return await JudgeSayingsAsync(userId, sayings, cancellationToken).ConfigureAwait(false);
+            return await JudgeSayingsAsync(userId, body, sayings, cancellationToken).ConfigureAwait(false);
         string subject = GraphDrawing.Text(body, ChunkDistilling.SubjectField).Trim();
         var read = (await _query(ChunkRechunking.BronzeQuery(userId, subject), cancellationToken).ConfigureAwait(false))
             .Select(row => new ChunkRechunking.Bronze(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
@@ -357,7 +357,8 @@ public sealed class OperationalTools
 
         DateTime rechunked = _now().UtcDateTime;
         string model = await _modelFor(JobModels.Rechunk, cancellationToken).ConfigureAwait(false);
-        var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, rechunked, model, (instruction, prompt, token) => _rechunk(model, instruction, prompt, token), cancellationToken).ConfigureAwait(false);
+        var (known, unread) = await KnownAsync(userId, chunks, cancellationToken).ConfigureAwait(false);
+        var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, rechunked, model, (instruction, prompt, token) => _rechunk(model, instruction, prompt, token), cancellationToken, known).ConfigureAwait(false);
         if (made is not { } outcome)
             return new JsonObject { ["read"] = chunks.Count, [RechunkFailure] = error, ["message"] = $"Re-Chunk failed on {chunks.Count} Bronze, so nothing was written: {error}" };
         var (written, unfound) = await WithVectorsAsync(await NewSilverAsync(userId, outcome.Rows, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
@@ -393,8 +394,23 @@ public sealed class OperationalTools
                 + (misread.Count > 0 ? $", {misread.Count} of them misread chunks" : string.Empty)
                 + (borneOut.Count > 0 ? $", {borneOut.Count} chunks once called misread borne out" : string.Empty)
                 + (ended.Count > 0 ? $", {ended.Count} earlier Silver ended" : string.Empty)
+                + (written.Count(row => known.Any(held => held.SilverId == row.SilverId)) is > 0 and var joined ? $", {joined} joined Silver that said it already" : string.Empty)
+                + (unread.Length > 0 ? $"; known Silver was not read: {unread}" : string.Empty)
                 + (unfound.Length > 0 ? $"; mends written without a vector: {unfound}" : string.Empty),
         };
+    }
+
+    // The Silver a call's chunks may repeat; a read that fails leaves the call without it, as every call was before, and the answer says why.
+    private async Task<(IReadOnlyList<ChunkRechunking.SilverRow> Known, string Error)> KnownAsync(string userId, IReadOnlyList<ChunkRechunking.Bronze> chunks, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return (await SilverRowsAsync(userId, KnownSilver.Query(userId, chunks), cancellationToken).ConfigureAwait(false), string.Empty);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return ([], ExceptionText.Of(error));
+        }
     }
 
     private static JsonArray QuarantinedRows(ChunkRechunking.Outcome outcome)
@@ -402,14 +418,15 @@ public sealed class OperationalTools
 
     // rechunk_chunks given its turns and chunks: the same instruction, model and gates, and nothing read from the tables or written to them.
     // decision-a-try-has-the-copy-judge-chunks-with-known-answers
-    private async Task<JsonNode?> JudgeSayingsAsync(string userId, JsonArray sayings, CancellationToken cancellationToken)
+    private async Task<JsonNode?> JudgeSayingsAsync(string userId, JsonObject body, JsonArray sayings, CancellationToken cancellationToken)
     {
         DateTime now = _now().UtcDateTime;
         var chunks = ChunkRechunking.Given(sayings, now);
         if (chunks.Count == 0)
             return new JsonObject { ["read"] = 0, ["message"] = "The sayings hold no chunk, so nothing was judged." };
         string model = await _modelFor(JobModels.Rechunk, cancellationToken).ConfigureAwait(false);
-        var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, now, model, (instruction, prompt, token) => _rechunk(model, instruction, prompt, token), cancellationToken).ConfigureAwait(false);
+        var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, now, model, (instruction, prompt, token) => _rechunk(model, instruction, prompt, token), cancellationToken,
+            ChunkRechunking.GivenKnown(userId, body[ChunkRechunking.KnownField] as JsonArray, now)).ConfigureAwait(false);
         if (made is not { } outcome)
             return new JsonObject { ["read"] = chunks.Count, [RechunkFailure] = error, ["message"] = $"Re-Chunk failed on {chunks.Count} given chunks: {error}" };
         return new JsonObject
