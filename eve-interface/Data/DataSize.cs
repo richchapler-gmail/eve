@@ -13,13 +13,17 @@ public static class DataSize
 {
     public const string FunctionName = "get_data_size";
 
-    public const string TablesCommand = ".show tables details | project Name = TableName, TotalRowCount, TotalExtentSize, TotalOriginalSize, HotExtentSize, TotalExtents, CachingPolicy, RetentionPolicy";
-    public const string ViewsCommand = ".show materialized-views details | project Name = MaterializedViewName, TotalRowCount, TotalExtentSize, TotalOriginalSize, HotExtentSize, TotalExtents, CachingPolicy, RetentionPolicy";
+    public const string TablesCommand = ".show tables details | project Name = TableName, TotalRowCount, TotalExtentSize, TotalOriginalSize, HotExtentSize, TotalExtents, CachingPolicy, RetentionPolicy, MaxExtentsCreationTime, DocString";
+    public const string ViewsCommand = ".show materialized-views details | project Name = MaterializedViewName, TotalRowCount, TotalExtentSize, TotalOriginalSize, HotExtentSize, TotalExtents, CachingPolicy, RetentionPolicy, MaxExtentsCreationTime, DocString";
+    // What feeds each table and view, so the list says what the drawing of the tables said with arrows.
+    public const string UpdatePoliciesCommand = ".show table * policy update";
+    public const string ViewSourcesCommand = ".show materialized-views | project Name, SourceTable";
     public const string WritesLastDayCommand = ".show data operations | where Database == current_database() and Timestamp > ago(1d) | summarize Writes = count(), Rows = sum(RowCount), Bytes = sum(ExtentSize) by Table";
     // Whole UTC days, as Cost's are, so the two read side by side.
     public const string WritesByDayCommand = ".show data operations | where Database == current_database() and Timestamp >= startofday(ago(13d)) | summarize Writes = count(), Rows = sum(RowCount), Bytes = sum(ExtentSize) by Day = startofday(Timestamp) | order by Day asc";
 
-    public static JsonObject Answer(IReadOnlyList<KustoRow> tables, IReadOnlyList<KustoRow> views, IReadOnlyList<KustoRow> lastDay, IReadOnlyList<KustoRow> byDay, string? viewsRefusal = null)
+    public static JsonObject Answer(IReadOnlyList<KustoRow> tables, IReadOnlyList<KustoRow> views, IReadOnlyList<KustoRow> lastDay, IReadOnlyList<KustoRow> byDay, string? viewsRefusal = null,
+        IReadOnlyDictionary<string, string>? filledBy = null, string? filledByRefusal = null)
     {
         ArgumentNullException.ThrowIfNull(tables);
         ArgumentNullException.ThrowIfNull(views);
@@ -38,6 +42,9 @@ public static class DataSize
             {
                 ["table"] = name,
                 ["kind"] = kind,
+                ["description"] = row.Text("DocString") ?? string.Empty,
+                ["filledBy"] = filledBy?.GetValueOrDefault(name) ?? string.Empty,
+                ["lastWrite"] = row.Time("MaxExtentsCreationTime")?.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
                 ["rows"] = Whole(row, "TotalRowCount"),
                 ["bytes"] = Whole(row, "TotalExtentSize"),
                 ["originalBytes"] = Whole(row, "TotalOriginalSize"),
@@ -68,8 +75,46 @@ public static class DataSize
                 ["bytes"] = Whole(row, "Bytes")
             }).ToArray()),
             // The views are left out of the totals when they could not be read, and the answer says so rather than reading as none.
-            ["notes"] = viewsRefusal is null ? new JsonArray() : new JsonArray($"The materialized views could not be read, so they are not counted: {viewsRefusal}")
+            ["notes"] = new JsonArray(new[]
+            {
+                viewsRefusal is null ? null : $"The materialized views could not be read, so they are not counted: {viewsRefusal}",
+                filledByRefusal is null ? null : $"What fills each table could not be read: {filledByRefusal}"
+            }.OfType<string>().Select(note => (JsonNode?)note).ToArray())
         };
+    }
+
+    // Each table an update policy or a view fills, by name, and what it is filled from; a table no policy feeds is written by eve's functions
+    // and is left out, since the cluster cannot say which.
+    public static IReadOnlyDictionary<string, string> FilledBy(IReadOnlyList<KustoRow> policies, IReadOnlyList<KustoRow> views)
+    {
+        ArgumentNullException.ThrowIfNull(policies);
+        ArgumentNullException.ThrowIfNull(views);
+        var filled = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var row in policies)
+        {
+            string name = (row.Text("EntityName") ?? string.Empty).Split('.').Last().Trim('[', ']', '\'', '"', ' ');
+            string sources = string.Join(", ", Policies(row.Raw("Policy"))
+                .Where(policy => policy["IsEnabled"] is JsonValue enabled && enabled.TryGetValue(out bool on) && on)
+                .Select(policy => $"{policy["Source"]} by {(policy["Query"]?.ToString() ?? string.Empty).Replace("()", string.Empty, StringComparison.Ordinal)}"));
+            if (name.Length > 0 && sources.Length > 0)
+                filled[name] = sources;
+        }
+        foreach (var view in views)
+            if (view.Text("Name") is { Length: > 0 } name)
+                filled[name] = $"{view.Text("SourceTable")}, as a view";
+        return filled;
+    }
+
+    private static IEnumerable<JsonObject> Policies(string policy)
+    {
+        try
+        {
+            return policy.Length > 0 && JsonNode.Parse(policy) is JsonArray policies ? policies.OfType<JsonObject>() : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
     }
 
     private static long Whole(KustoRow? row, string column) => (long)(row?.Number(column) ?? 0d);

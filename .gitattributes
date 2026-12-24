@@ -79,3 +79,9 @@ prompt-contracts/*.json text eol=crlf
 # always meet there; union keeps both. decision-several-pull-requests-at-once-meet-only-where-they-settle-themselves
 ###############################################################################
 eve-documentation/CHANGELOG.md merge=union
+
+###############################################################################
+# A shell script is read by bash on GitHub's Windows runner too, where a checkout
+# that ended its lines with CRLF would leave it unreadable.
+###############################################################################
+*.sh text eol=lf
