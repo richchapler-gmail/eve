@@ -259,6 +259,15 @@ public sealed class SignedInUserAccessTests
         Assert.Equal(heading, release.Heading);
     }
 
+    // A commit's message beneath its subject says what the change is about, the last line that does, and no line of it is a change of its own.
+    [Fact]
+    public void WhatsNewReadsWhatAChangeIsAbout()
+    {
+        const string log = "@M\tb1\t2026-12-24T09:17:00-06:00\n+  <Identity Version=\"1.2026.1224.917\" />\n@C\tb1\tWorker 4: icons (build 1.2026.1224.917) (#702)\n* A commit\nAbout: Queue\nAbout: Interface\n@C\tc2\tNo word\n";
+
+        Assert.Equal(new[] { new ChangeNote("Icons", "Worker 4", "Interface"), new ChangeNote("No word", "", "") }, BuildNumber.WhatsNew(log)[0].Notes);
+    }
+
     // Nothing is shown when the build had no git, or git said only that it could not answer.
     [Theory]
     [InlineData("")]                            // built without git

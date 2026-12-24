@@ -9,6 +9,7 @@ eve's service on a device, the desktop app's successor: it runs the jobs that ne
 - **ServiceState.cs**: what the tray's hover shows, written by the jobs
 - **Tray.cs**: the notification-area icon: hovered, the build; pressed, the panel, and the actions the panel runs
 - **TrayPanel.cs**: the panel the icon opens, laid out as OneDrive's
+- **SubjectPicture.cs**: a change's icon in What's New, drawn from the set the web interface shows, `eve-interface/Deploy/SubjectIcons.cs`; a change says which in a line of its merge message, `About: Hardware`, and one that says nothing has a plain dot
 - **PanelButton.cs**: the panel's one button, readable under the pointer
 - **PanelStyle.cs**: the panel's colours and type
 - **PanelContent.cs**: what the panel shows, its status, Errors and What's New, apart from the window so it is tested

@@ -115,6 +115,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphAuthorPalette.cs" Link="Graph\GraphAuthorPalette.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphMatchHighlight.cs" Link="Graph\GraphMatchHighlight.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\BuildNumber.cs" Link="App\BuildNumber.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\ChangeNote.cs" Link="App\ChangeNote.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Azure\SignedInPerson.cs" Link="Azure\SignedInPerson.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KustoRowRenderer.cs" Link="Graph\KustoRowRenderer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KustoCommandDiagnosis.cs" Link="Graph\KustoCommandDiagnosis.cs" />
@@ -516,6 +517,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\HearthDevice.cs" Link="Deploy\HearthDevice.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\WebInterface.cs" Link="Deploy\WebInterface.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\SubjectIcons.cs" Link="Deploy\SubjectIcons.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\FontScale.cs" Link="FontScale.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\StorageLayout.cs" Link="StorageLayout.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerEventHubConnection.cs" Link="Deploy\DeployDataExplorerEventHubConnection.cs" />
