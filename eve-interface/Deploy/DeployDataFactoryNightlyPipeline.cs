@@ -136,7 +136,7 @@ public sealed class DeployDataFactoryNightlyPipeline : IDeployStep
                     ["Verified"] = string.Join("; ", verified)
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"The nightly pipeline {pipelineName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

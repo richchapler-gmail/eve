@@ -148,7 +148,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string> { ["Container"] = ContainerName, ["Tables"] = string.Join(", ", ExportedTables) });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error("The export was cancelled.");
             return DeployStepResult.Failed("Cancelled");

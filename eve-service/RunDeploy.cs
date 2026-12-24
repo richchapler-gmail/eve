@@ -16,6 +16,14 @@ public static class RunDeploy
         return new Finished(process.ExitCode, await output, await error);
     }
 
+    // One INFO row of Type service written to eve's Logs.
+    public static async Task SendInfoAsync(string deployExecutable, string tenantId, string subscriptionId, string message, CancellationToken cancellationToken)
+    {
+        var finished = await RunAsync(deployExecutable, tenantId, subscriptionId, ["service-info", message], cancellationToken);
+        if (finished.ExitCode != 0)
+            throw new InvalidOperationException($"eve-deploy service-info exited {finished.ExitCode}: {DeployPersonRows.Reason(finished.Error) ?? DeployPersonRows.Reason(finished.Output)}");
+    }
+
     // It runs in its own folder: in the service's it found the service's appsettings.json, which names no instance, before its source's, and aimed
     // every row at a resource group that does not exist.
     public static ProcessStartInfo StartInfo(string deployExecutable, string tenantId, string? subscriptionId, IEnumerable<string> arguments)

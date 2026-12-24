@@ -132,7 +132,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
                 ["Tag"] = tag
             });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error("The schema script was cancelled.");
             return DeployStepResult.Failed("Cancelled");

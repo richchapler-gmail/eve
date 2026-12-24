@@ -361,7 +361,7 @@ public sealed class DeployEveUsers : IDeployStep
                 ["Members"] = (members.Count + toAdd.Count - extras.Count).ToString(System.Globalization.CultureInfo.InvariantCulture)
             });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

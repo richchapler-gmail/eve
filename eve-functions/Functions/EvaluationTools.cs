@@ -320,28 +320,7 @@ public sealed class EvaluationTools
             return new JsonObject { ["message"] = $"the function app's {FunctionSettings.DataExplorerClusterIdSetting} names no cluster, so the factory cannot be found" };
         string prefix = pipeline.PipelineName[..^"pipeline_trial".Length];
         var token = (await credential.GetTokenAsync(new TokenRequestContext([PrepareEntryPoints.ArmScope]), cancellationToken).ConfigureAwait(false)).Token;
-        // Each request only reads, so one that lost its connection is asked once more, and one lost twice is that pipeline's error rather than the page's.
-        async Task<(JsonNode? Node, string? Error)> Send(HttpMethod method, string uri, JsonObject? body)
-        {
-            try { return await Ask(method, uri, body).ConfigureAwait(false); }
-            catch (Exception exception) when (Lost(exception)) { }
-            try { return await Ask(method, uri, body).ConfigureAwait(false); }
-            catch (Exception exception) when (Lost(exception)) { return (null, FailureChain.Describe(exception)); }
-        }
-        // The caller giving up is not a lost connection; the thirty seconds running out is.
-        bool Lost(Exception exception) => !cancellationToken.IsCancellationRequested && (exception is OperationCanceledException || FailureChain.IsConnectionFailure(exception));
-        async Task<(JsonNode? Node, string? Error)> Ask(HttpMethod method, string uri, JsonObject? body)
-        {
-            using var request = new HttpRequestMessage(method, uri);
-            if (body is not null)
-                request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            deadline.CancelAfter(TimeSpan.FromSeconds(30));
-            using var response = await http.SendAsync(request, deadline.Token).ConfigureAwait(false);
-            string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return response.IsSuccessStatusCode ? (JsonNode.Parse(text), null) : (null, $"{(int)response.StatusCode} {JsonKinds.Truncate(text, 200)}");
-        }
+        Task<(JsonNode? Node, string? Error)> Send(HttpMethod method, string uri, JsonObject? body) => AskFactoryAsync(http, token, method, uri, body, cancellationToken);
         var schedules = new JsonArray();
         foreach (var (suffix, triggerSuffix, purpose) in NightlyRuns.Scheduled)
         {
@@ -367,6 +346,41 @@ public sealed class EvaluationTools
             schedules.Add(item);
         }
         return new JsonObject { ["schedules"] = schedules };
+    }
+
+    // Each request only reads, so one that lost its connection is asked once more, and one lost twice is that pipeline's error rather than the page's.
+    private static async Task<(JsonNode? Node, string? Error)> AskFactoryAsync(HttpClient http, string token, HttpMethod method, string uri, JsonObject? body, CancellationToken cancellationToken)
+    {
+        try { return await Ask(method, uri, body).ConfigureAwait(false); }
+        catch (Exception exception) when (Lost(exception)) { }
+        try { return await Ask(method, uri, body).ConfigureAwait(false); }
+        catch (Exception exception) when (Lost(exception)) { return (null, FailureChain.Describe(exception)); }
+
+        // The caller giving up is not a lost connection; the thirty seconds running out is.
+        bool Lost(Exception exception) => !cancellationToken.IsCancellationRequested && (exception is OperationCanceledException || FailureChain.IsConnectionFailure(exception));
+        async Task<(JsonNode? Node, string? Error)> Ask(HttpMethod method, string uri, JsonObject? body)
+        {
+            using var request = new HttpRequestMessage(method, uri);
+            if (body is not null)
+                request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            deadline.CancelAfter(TimeSpan.FromSeconds(30));
+            using var response = await http.SendAsync(request, deadline.Token).ConfigureAwait(false);
+            string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            return response.IsSuccessStatusCode ? (JsonNode.Parse(text), null) : (null, $"{(int)response.StatusCode} {JsonKinds.Truncate(text, 200)}");
+        }
+    }
+
+    // The quarter hour's jobs that ended well in the last two hours, for triage_errors to look for each one's line in Logs; why, when they cannot be read.
+    public static async Task<(IReadOnlyList<JobRun> Runs, string? Error)> ReadJobRunsAsync(HttpClient http, TokenCredential credential, string? clusterId, DateTimeOffset now, CancellationToken cancellationToken)
+    {
+        if (TrialPipeline(clusterId) is not { } pipeline)
+            return ([], $"the function app's {FunctionSettings.DataExplorerClusterIdSetting} names no cluster, so the factory cannot be found");
+        string prefix = pipeline.PipelineName[..^"pipeline_trial".Length];
+        var token = (await credential.GetTokenAsync(new TokenRequestContext([PrepareEntryPoints.ArmScope]), cancellationToken).ConfigureAwait(false)).Token;
+        var (answer, error) = await AskFactoryAsync(http, token, HttpMethod.Post, NightlyRuns.QueryRunsUri(pipeline.FactoryId, DataFactoryApiVersion), QuietJobs.RunsBody(prefix, now), cancellationToken).ConfigureAwait(false);
+        return (QuietJobs.ReadRuns(answer), error);
     }
 
     // The model catalog the desktop reads from the deploy manifest, embedded in the function app, so both resolve a family to the same model.

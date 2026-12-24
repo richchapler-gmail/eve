@@ -149,7 +149,7 @@ public sealed class DeployRoleAssignment : IDeployStep
                     ["Roles"] = string.Join(", ", reads.Select(read => $"{read.Grant.Role} on {read.ScopeName}: {read.State}"))
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{Name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

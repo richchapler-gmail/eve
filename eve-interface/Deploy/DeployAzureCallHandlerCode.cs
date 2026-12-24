@@ -203,7 +203,7 @@ public sealed class DeployAzureCallHandlerCode : IDeployStep
                     ["Method"] = $"zip deploy, built locally; {FingerprintSettingName} recorded as {fingerprint}"
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Publishing eve-functions to {siteName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

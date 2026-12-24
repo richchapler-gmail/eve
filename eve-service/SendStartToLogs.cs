@@ -13,9 +13,7 @@ public sealed class SendStartToLogs(string deployExecutable, string tenantId, st
         if (_sent)
             return;
         string? updatedFrom = File.Exists(updatedFromFile) ? File.ReadAllText(updatedFromFile) : null;
-        var finished = await RunDeploy.RunAsync(deployExecutable, tenantId, subscriptionId, ["service-info", Message(build, updatedFrom, jobs)], cancellationToken);
-        if (finished.ExitCode != 0)
-            throw new InvalidOperationException($"eve-deploy service-info exited {finished.ExitCode}: {DeployPersonRows.Reason(finished.Error) ?? DeployPersonRows.Reason(finished.Output)}");
+        await RunDeploy.SendInfoAsync(deployExecutable, tenantId, subscriptionId, Message(build, updatedFrom, jobs), cancellationToken);
         // Removed once written, so a later start by hand or at sign-in is not read as another update.
         if (updatedFrom is not null)
             File.Delete(updatedFromFile);

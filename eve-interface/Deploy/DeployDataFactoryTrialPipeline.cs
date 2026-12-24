@@ -149,7 +149,7 @@ public sealed class DeployDataFactoryTrialPipeline : IDeployStep
                     ["Verified"] = string.Join("; ", verified)
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"The trial pipeline {pipelineName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
