@@ -104,6 +104,9 @@ public static class EveTables
     // The name each person's assistant goes by, written from the header's pencil and read by enrich_prompt: see AssistantNames.
     public const string AssistantNames = "AssistantNames";
 
+    // Each person's own dictionary, the words their prompts keep as typed, written through set_dictionary_words: see DictionaryWordsTable.
+    public const string DictionaryWords = "DictionaryWords";
+
     // Every saved version of every evaluation, written only by the Evaluations tab: decision-test-cases-are-versioned-rows-in-data-explorer.
     public const string Evaluations = "Evaluations";
 

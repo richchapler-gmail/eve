@@ -303,6 +303,15 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	SavedBy: string
 )
 
+// Each person's own dictionary, the words correct_prompt leaves as typed: one row per change, never updated, a word's latest row by SavedAt standing,
+// lowercased. decision-a-persons-own-words-are-never-corrected
+.create-merge table DictionaryWords (
+	UserId: string,
+	Word: string,
+	Kept: bool,
+	SavedAt: datetime
+)
+
 // Every saved version of every evaluation, one row per save, never updated: a trial names the version it played.
 // Evaluation is the whole evaluation as EvaluationJson writes it: decision-test-cases-are-versioned-rows-in-data-explorer
 .create-merge table Evaluations (
@@ -968,6 +977,7 @@ Heuristics
 .alter table Rates docstring "What each model costs a million tokens, a row per price from the day it took effect."
 .alter table Instructions docstring "Every saved version of every instruction, a row per save, the newest in force."
 .alter table AssistantNames docstring "The name each person's assistant goes by, a row per save, the newest in force."
+.alter table DictionaryWords docstring "Each person's own dictionary, the words their prompts keep as typed, a row per change, a word's newest row in force."
 .alter table Evaluations docstring "Every saved version of every evaluation, a row per save."
 .alter table Journal docstring "eve's journal, a row per entry, never changed."
 .alter table Decisions docstring "Every decision, a row per change, the newest in force."
