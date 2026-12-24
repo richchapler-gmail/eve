@@ -372,7 +372,7 @@ public sealed class EvaluationTools
         }
     }
 
-    // The quarter hour's jobs that ended well in the last two hours, for triage_errors to look for each one's line in Logs; why, when they cannot be read.
+    // Every run of the quarter hour's jobs in the last two hours, for triage_errors to look for one that never started or left no line in Logs; why, when they cannot be read.
     public static async Task<(IReadOnlyList<JobRun> Runs, string? Error)> ReadJobRunsAsync(HttpClient http, TokenCredential credential, string? clusterId, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (TrialPipeline(clusterId) is not { } pipeline)
