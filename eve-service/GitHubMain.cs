@@ -58,18 +58,31 @@ public static class GitHubMain
         }
     }
 
-    // The check runs GitHub holds for one commit, read once a pass only while the service is behind, so twelve calls an hour at most.
+    // The required checks' runs on one commit, read once a pass only while the service is behind, so twenty-four calls an hour at most. Each is asked
+    // for by name, since main's housekeeping workflows add runs to its newest commit until the ones that matter fall off a page of a hundred.
     public static async Task<string?> CheckRunsAsync(string repository, string commit, CancellationToken cancellationToken)
     {
         try
         {
-            return await GitHub.GetStringAsync($"https://api.github.com/repos/{repository}/commits/{commit}/check-runs?per_page=100", cancellationToken);
+            var answers = new List<string>();
+            foreach (string name in RequiredChecks)
+                answers.Add(await GitHub.GetStringAsync($"https://api.github.com/repos/{repository}/commits/{commit}/check-runs?check_name={name}&per_page=100", cancellationToken));
+            return JoinCheckRuns(answers);
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or System.Text.Json.JsonException)
         {
             return null;
         }
     }
+
+    // GitHub's answers, one a check, as the single answer Verdict reads.
+    public static string JoinCheckRuns(IEnumerable<string> answers)
+        => new System.Text.Json.Nodes.JsonObject
+        {
+            ["check_runs"] = new System.Text.Json.Nodes.JsonArray(answers
+                .SelectMany(answer => System.Text.Json.Nodes.JsonNode.Parse(answer)?["check_runs"] as System.Text.Json.Nodes.JsonArray ?? [])
+                .Select(run => run?.DeepClone()).ToArray())
+        }.ToJsonString();
 
     // The checks a commit of main must pass before any device runs it: its build and test, and its deploy, which is what went live.
     public static readonly string[] RequiredChecks = ["build-and-test", "deploy-eve"];

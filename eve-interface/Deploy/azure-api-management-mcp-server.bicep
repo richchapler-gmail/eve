@@ -505,6 +505,18 @@ module toolAddUser 'azure-api-management-tool-add-user.bicep' = {
   ]
 }
 
+module toolListUsers 'azure-api-management-tool-list-users.bicep' = {
+  name: '${namePrefix}-mcp-tool-list-users'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolAddUser
+  ]
+}
+
 module schemaJournal 'azure-api-management-schema-journal.bicep' = {
   name: '${namePrefix}-mcp-schema-journal'
   params: {
@@ -512,7 +524,7 @@ module schemaJournal 'azure-api-management-schema-journal.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolAddUser
+    toolListUsers
   ]
 }
 

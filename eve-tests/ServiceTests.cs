@@ -886,6 +886,16 @@ public sealed class ServiceTests
     public void MainIsTakenOnlyOnceItsChecksPassed(string? checkRuns, MainVerdict verdict, string equivalenceClass)
         => Assert.True(verdict == GitHubMain.Verdict(checkRuns), equivalenceClass);
 
+    // Each required check is asked for by name, so the two answers must read as one: a check missing from its answer is still waited for.
+    [Theory]
+    [InlineData("""{"check_runs":[{"name":"deploy-eve","id":2,"status":"completed","conclusion":"success"}]}""", MainVerdict.Passed, "both checks answered and passed")]
+    [InlineData("""{"check_runs":[]}""", MainVerdict.Waiting, "the deploy not started")]
+    public void TheRequiredChecksAreReadFromAnAnswerEach(string deploy, MainVerdict verdict, string equivalenceClass)
+    {
+        string build = """{"check_runs":[{"name":"build-and-test","id":1,"status":"completed","conclusion":"success"}]}""";
+        Assert.True(verdict == GitHubMain.Verdict(GitHubMain.JoinCheckRuns([build, deploy])), equivalenceClass);
+    }
+
     // A newer build not yet passed is named in the panel as waiting or failed, never as updating.
     [Theory]
     [InlineData("Build 1.2026.1223.1616, waiting on checks", "Waiting on checks: 1.2026.1223.1616")] // its checks still running

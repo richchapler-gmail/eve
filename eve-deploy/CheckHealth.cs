@@ -34,6 +34,23 @@ public static class CheckHealth
 
         await AskAsync("the MCP server's sign-in discovery", DeployApiManagementMcpServer.ProtectedResourceUrl(context), status => status == 200);
         await AskAsync("the web interface page", WebInterface.Url(context), status => status == 200);
+        // A browser refuses a borrowed file whose bytes are not the ones checked and the page then stands without it, so the try on test finds it first;
+        // one that cannot be reached says nothing about eve and fails nothing. decision-borrowed-code-is-refused-unless-it-is-the-copy-checked
+        foreach (var file in WebInterface.BorrowedFiles)
+        {
+            try
+            {
+                string served = WebInterface.IntegrityOf(await Http.GetByteArrayAsync(file.Url));
+                bool same = served == file.Integrity;
+                if (!same)
+                    failed++;
+                Console.WriteLine(same ? $"Healthy: {file.Url} is the copy checked" : $"::error title=Health::{file.Url} is not the copy checked, served {served}");
+            }
+            catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+            {
+                Console.WriteLine($"::notice title=Health::{file.Url} could not be read: {OneLine(ex.Message)}");
+            }
+        }
         // The functions refuse a caller with no token, which is the answer of a host that is up.
         await AskAsync("the function app", $"https://{context.CallHandlerName}.azurewebsites.net/api/functions", status => status is > 0 and < 500);
 
