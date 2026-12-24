@@ -200,7 +200,7 @@ public static class ChunkRechunking
         => string.Join("\n",
             $"{EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId in ({string.Join(", ", silverIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})",
             $"| summarize arg_max(Rechunked, *) by SilverId | where {NotEnded}",
-            "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Rechunked, Mended = coalesce(array_length(Embedding), 0) > 0");
+            "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Model, Rechunked, Mended = coalesce(array_length(Embedding), 0) > 0");
 
     // The person's current Silver this call read again: it stands on a chunk the call read, and every chunk behind it was found misread, now or before, or
     // stands behind a fact the call made. Without the first part each call that found a misread chunk would end every mend made before it.
@@ -211,7 +211,7 @@ public static class ChunkRechunking
             $"let Answered = set_union(coalesce(Before, dynamic([])), {Keys(answered)});",
             $"{CurrentRows} | where UserId == {KustoText.Quote(userId)}",
             "| where array_length(set_intersect(BronzeKeys, Read)) > 0 and array_length(set_difference(BronzeKeys, Answered)) == 0",
-            "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Rechunked");
+            "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Model, Rechunked");
 
     private static string Keys(IEnumerable<string> keys) => $"dynamic([{string.Join(", ", keys.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))}])";
 
