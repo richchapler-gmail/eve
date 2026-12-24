@@ -4594,7 +4594,7 @@ setInterval(refreshQueueWidgets, AUTO_REFRESH_MILLISECONDS);
 // Active, the first key: what is In Flight, what is next and the Recurring Jobs of the name shown, each a Queue Widget under a large heading in one list
 // box; a part with nothing in it is left out, but for eve's and everyone's, whose empty In Flight and What's Next say something.
 function drawActive(container) {
-  const heading = (words, id) => `<div class="active-part" hidden><div class="active-heading"><span>${words}</span><span class="heading-status" id="${id}Status"></span></div><div id="${id}"></div></div>`;
+  const heading = (words, id) => `<div class="active-part" hidden><div class="active-heading"><span>${words}</span></div><div id="${id}"></div></div>`;
   container.innerHTML = heading("In Flight", "activeInFlight") + heading("What's Next", "activeNext") + heading("Recurring Jobs", "activeJobs");
   const builds = [QUEUE_EVE, QUEUE_EVERYONE].includes(queueWhose), whose = queueWhose;
   const jobs = queueWhose === QUEUE_EVERYONE ? [] : queueAll.filter(item => queueIsWhose(item) && item.recurrence).sort((a, b) => a.title.localeCompare(b.title));
