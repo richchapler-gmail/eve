@@ -24,11 +24,12 @@ case "$2" in
   */deploy-eve.yml/*) file=deploy; if [ -e "$ANSWERS/deploy.next" ]; then jq -r "$4" "$ANSWERS/deploy.json"; mv "$ANSWERS/deploy.next" "$ANSWERS/deploy.json"; exit; fi ;;
   */check-runs*) file=checks.$(basename "$(dirname "$2")") ;;
   */status) file=status.$(basename "$(dirname "$2")") ;;
+  */comments\?*) file=comments.$(basename "$(dirname "$2")") ;;
   */pulls\?*) file=pulls ;;
   */pulls/*) file=pull.$(basename "$2") ;;
 esac
 if [ ! -e "$ANSWERS/$file.json" ]; then
-  case "$file" in checks.*) jq -r "$4" <<< '{"check_runs":[]}'; exit ;; tries) exit ;; status.*) jq -r "$4" <<< '{"statuses":[]}'; exit ;; *) exit 1 ;; esac
+  case "$file" in checks.*) jq -r "$4" <<< '{"check_runs":[]}'; exit ;; tries) exit ;; status.*) jq -r "$4" <<< '{"statuses":[]}'; exit ;; comments.*) exit ;; *) exit 1 ;; esac
 fi
 jq -r "$4" "$ANSWERS/$file.json"
 GH
@@ -57,8 +58,12 @@ commit() {
   in_seed push --quiet origin "$1"
 }
 tip() { git -C "$work/origin" rev-parse "$1"; }
-# pull <number> <branch>: one set to merge itself, in conflict with main as every branch is after a merge.
-pull() {
+# pull <number> <branch>: one set to merge itself and approved by eve as it stands, in conflict with main as every branch is after a merge.
+pull() { pushed "$1" "$2"; said "$1" "Approved by eve: $(tip "$2"), read whole"; }
+# said <number> <words> [who]: the comments on a pull request, the last as given; it is the owner's unless it says whose.
+said() { jq -n --arg words "$2" --arg who "${3:-OWNER}" --slurpfile before <(cat "$work/answers/comments.$1.json" 2>/dev/null || echo '[]') '$before[0] + [{author_association: $who, body: $words}]' > "$work/entry"; cp "$work/entry" "$work/answers/comments.$1.json"; }
+# pushed <number> <branch>: the same without a word from eve, as a worker's push leaves it.
+pushed() {
   jq -n --argjson number "$1" --arg ref "$2" --arg sha "$(tip "$2")" \
     '{number: $number, state: "open", draft: false, auto_merge: {}, base: {ref: "main"}, title: "A change (build 1.2026.1224.1)", mergeable: false, head: {ref: $ref, sha: $sha, repo: {full_name: "owner/repository"}}}' > "$work/answers/pull.$1.json"
   jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"
@@ -281,6 +286,23 @@ both; two_copies; big 7; check "and nothing is tried beside a big one" "is tried
 sign_in() { commit "$2" 1 eve-interface/Deploy/EveOAuth.cs one; pull "$1" "$2"; finished "$2"; try_alone "$1"; }
 both; two_copies; sign_in 7 first-branch; check "nor beside a sign-in change, whose gateway every copy shares, even one whose worker asks" "is tried with nothing beside it" ""; expect "it too is by itself" "$(names | wc -l) $(holds)" "1 #7"
 both; two_copies; try_alone 7; sign_in 12 second-branch; check "and it waits until nothing is on its way" "#12 second-branch: waits until what is on its way is live" ""
+
+# Only what eve approved stands in the line. Her words name the commit she read, and hold while nothing but main and the build number has come in since.
+unsaid() { rm "$work/answers/comments.$1.json"; }
+answers; unsaid 7; check "one eve has not approved is named" "#7 first-branch: finished, and waits for eve's approval" ""; expect "and the next moves up without it" "$(holds)" "#12"
+answers; unsaid 7; unsaid 12; check "with nobody approved nothing is joined" "Nobody in the line is approved" ""
+answers; unsaid 7; check "one named by number moves up without her, to fix main" "#7 first-branch: leveled" first-branch 7
+answers; unsaid 7; said 7 "Approved by eve: $(tip first-branch)" NONE; check "a stranger's comment approves nothing" "#7 first-branch: finished, and waits for eve's approval" ""
+answers; unsaid 7; said 7 "Approved by eve: read whole, no commit named"; check "nor do her words without the commit she read" "#7 first-branch: finished, and waits for eve's approval" ""
+answers; unsaid 7; approved=$(tip first-branch); said 7 "Approved by eve: ${approved:0:8}."; check "its first eight letters are enough" "2 changes joined" ""
+answers; in_seed checkout --quiet first-branch; in_seed merge --quiet -X ours -m level main > /dev/null 2>&1; commit first-branch 9 first.txt one; pushed 7 first-branch
+check "her approval holds when main and a build number come in" "2 changes joined" ""
+answers; commit first-branch 1 first.txt "one more"; pushed 7 first-branch; check "a line written after it takes it off" "#7 first-branch: changed since eve approved" ""
+answers; commit first-branch 1 first.txt "one more"; pull 7 first-branch; check "until she approves that too" "2 changes joined" ""
+answers; commit first-branch 1 other.txt one; pushed 7 first-branch; check "a file added after it does as well" "changed since eve approved" ""
+answers; in_seed checkout --quiet first-branch; sed -i 's/ \/>/ Name="other" \/>/' "$work/seed/$manifest"; in_seed commit --quiet -am manifest; in_seed push --quiet origin first-branch; pushed 7 first-branch; check "and a change to the manifest beyond its build number" "changed since eve approved" ""
+answers; said 7 "Not approved by eve: one thing is missing"; check "one she took back waits" "#7 first-branch: finished, and waits for eve's approval" ""
+answers; said 7 "Approved by eve: 0123456789abcdef0123456789abcdef01234567"; check "a commit that is not the branch's own approves nothing" "changed since eve approved 01234567" ""
 
 # The words that make GitHub start nothing are caught on the branch, before they are main's.
 words() { in_seed checkout --quiet -B words "$start"; for said in "$@"; do in_seed commit --quiet --allow-empty -m "$said"; done; (cd "$work/seed" && bash "$tools/check-skip-marks.sh" "$start" > "$work/entry" 2>&1) && echo clean || grep -c '^[0-9a-f]\{7,\} ' "$work/entry"; }
