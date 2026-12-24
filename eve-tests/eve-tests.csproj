@@ -65,6 +65,7 @@
     <Compile Include="..\eve-service\TakeHearthWork.cs" Link="Service\TakeHearthWork.cs" />
     <Compile Include="..\eve-service\RunDeploy.cs" Link="Service\RunDeploy.cs" />
     <Compile Include="..\eve-service\SignIn.cs" Link="Service\SignIn.cs" />
+    <Compile Include="..\eve-service\ReadApprovals.cs" Link="Service\ReadApprovals.cs" />
     <Compile Include="..\eve-service\UpdateDesktop.cs" Link="Service\UpdateDesktop.cs" />
     <Compile Include="..\eve-service\ServiceStateFile.cs" Link="Service\ServiceStateFile.cs" />
     <Compile Include="..\eve-interface\Service\EveServiceInstall.cs" Link="Service\EveServiceInstall.cs" />

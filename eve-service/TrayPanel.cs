@@ -1,14 +1,15 @@
 using System.Drawing;
 using System.Globalization;
 using System.Windows.Forms;
+using maas.Data;
 
 namespace maas.Service;
 
 // The panel the tray icon opens, laid out as OneDrive's: one row of eve, her build and when it was installed, and the wheel that checks for
-// a newer one; tabs for What's New and Errors; and Open, Settings and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
+// a newer one; tabs for What's New, Approvals and Errors; and Open, Settings and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class TrayPanel : Form
 {
-    public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit);
+    public sealed record Actions(Action Open, Action OpenSettings, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit, Func<Task> ReadApprovals);
 
     private const int Side = 16;
     private const int Tallest = 640;
@@ -25,7 +26,10 @@ public sealed class TrayPanel : Form
     private readonly PanelButton _signIn;
     private readonly Label _next = Line(string.Empty, PanelStyle.Caption, PanelStyle.Muted);
     private readonly PanelButton _releasesTab;
+    private readonly PanelButton _approvalsTab;
     private readonly PanelButton _errorsTab;
+    private readonly Panel _approvals = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, 12, 0, 0) };
+    private readonly FlowLayoutPanel _approvalRows = Rows();
     private readonly Panel _errors = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, 12, 0, 0) };
     private readonly FlowLayoutPanel _errorRows = Rows();
     private readonly FlowLayoutPanel _releases = Rows(12);
@@ -35,6 +39,9 @@ public sealed class TrayPanel : Form
     private IReadOnlyList<PanelRelease> _releasesShown = [];
     private (string Title, string Detail, bool Failed)? _newerShown;
     private IReadOnlyList<PanelError> _errorsShown = [];
+    private IReadOnlyList<Approval> _approvalsShown = [];
+    private PanelTab _open = PanelTab.WhatsNew;
+    private bool _tabPressed;
     private DateTimeOffset _releasesRead = DateTimeOffset.MinValue;
     private DateTimeOffset? _checkPressed;
 
@@ -75,10 +82,17 @@ public sealed class TrayPanel : Form
         _errors.Controls.Add(_errorRows);
         _errors.Controls.Add(act);
 
-        _releasesTab = new PanelButton("What's New", () => ShowTab(errors: false)) { Dock = DockStyle.Left, Width = 92, Font = PanelStyle.Tab, Chosen = true };
-        _errorsTab = new PanelButton("Errors", () => ShowTab(errors: true)) { Dock = DockStyle.Left, Width = 92, Font = PanelStyle.Tab, Chosen = false, Visible = false };
+        var answer = new Panel { Dock = DockStyle.Bottom, Height = 32, Padding = new Padding(Side, 0, Side, 0) };
+        answer.Controls.Add(Line(PanelContent.HowToAnswer, PanelStyle.Caption, PanelStyle.Muted));
+        _approvals.Controls.Add(_approvalRows);
+        _approvals.Controls.Add(answer);
+
+        _releasesTab = Tab("What's New", PanelTab.WhatsNew, 92);
+        _approvalsTab = Tab("Approvals", PanelTab.Approvals, 108);
+        _errorsTab = Tab("Errors", PanelTab.Errors, 92);
         var tabs = new Panel { Dock = DockStyle.Top, Height = TabHeight, Padding = new Padding(Side - 8, 0, Side, 0) };
         tabs.Controls.Add(_errorsTab);
+        tabs.Controls.Add(_approvalsTab);
         tabs.Controls.Add(_releasesTab);
 
         var footer = new TableLayoutPanel { Dock = DockStyle.Bottom, Height = 60, ColumnCount = 3, Margin = Padding.Empty };
@@ -90,6 +104,7 @@ public sealed class TrayPanel : Form
 
         // Docked last to first, so the open tab fills what the rest leaves and scrolls on its own.
         Controls.Add(_releases);
+        Controls.Add(_approvals);
         Controls.Add(_errors);
         Controls.Add(Rule(DockStyle.Top));
         Controls.Add(tabs);
@@ -98,6 +113,7 @@ public sealed class TrayPanel : Form
         Controls.Add(Rule(DockStyle.Bottom));
         Controls.Add(footer);
 
+        PanelStyle.DarkScrollBar(_approvalRows);
         PanelStyle.DarkScrollBar(_errorRows);
         PanelStyle.DarkScrollBar(_releases);
         _refresh.Tick += (_, _) => ShowState();
@@ -106,15 +122,17 @@ public sealed class TrayPanel : Form
         Deactivate += (_, _) => { Hide(); Hidden = DateTimeOffset.Now; };
     }
 
-    // Shown fresh each time, and kept fresh while it is open; What's New is read again when ten minutes old.
+    // Shown fresh each time, and kept fresh while it is open; What's New is read again when ten minutes old, and the questions each time.
     public async void ShowBesideTray()
     {
         _copyError.Text = "Copy Error";
         ShowState();
-        ShowTab(errors: _errorsShown.Count > 0);
+        _tabPressed = false;
+        ShowTab(PanelContent.Opening(_errorsShown.Count, _approvalsShown.Count));
         Fit();
         Show();
         Activate();
+        _ = _actions.ReadApprovals();
         if (_repository is null || DateTimeOffset.Now - _releasesRead < ReleasesKept)
             return;
         var releases = PanelContent.Releases(await GitHubMain.RecentCommitsAsync(_repository, CancellationToken.None));
@@ -141,6 +159,7 @@ public sealed class TrayPanel : Form
         if (PanelContent.Newer(ServiceState.Available) != _newerShown)
             ShowReleases(_releasesShown);
 
+        ShowApprovals(ServiceState.Approvals);
         var jobs = ServiceState.Jobs();
         var errors = PanelContent.Errors(jobs);
         _signIn.Visible = SignIn.IsNeeded(jobs);
@@ -148,29 +167,53 @@ public sealed class TrayPanel : Form
         if (errors.SequenceEqual(_errorsShown))
             return;
         _errorsShown = errors;
-        Fill(_errorRows, errors.Select(error => (error.Name, error.Reason, PanelStyle.Failing)));
+        Fill(_errorRows, errors.Select(error => (error.Name, error.Reason, PanelStyle.Failing)), PanelStyle.Caption);
         _errorsTab.Text = PanelContent.Tab("Errors", errors.Count);
         _errorsTab.ForeColor = PanelStyle.Failing;
         _errorsTab.Visible = errors.Count > 0;
-        if (errors.Count == 0)
-            ShowTab(errors: false);
+        ShowOpening(PanelTab.Errors, errors.Count);
     }
 
-    // One tab at a time. The panel opens on Errors when there is one, and with none there is no Errors tab.
-    public void ShowTab(bool errors)
+    // A question is its words, what yes does and costs beneath; drawn again only when they changed, so nothing flickers.
+    private void ShowApprovals(IReadOnlyList<Approval> approvals)
     {
-        _errorsTab.Chosen = errors;
-        _releasesTab.Chosen = !errors;
-        _errors.Visible = errors;
-        _releases.Visible = !errors;
+        if (approvals.SequenceEqual(_approvalsShown))
+            return;
+        _approvalsShown = approvals;
+        Fill(_approvalRows, approvals.Select(approval => (approval.Question, approval.Words, PanelStyle.Foreground)), PanelStyle.Caption);
+        _approvalsTab.Text = PanelContent.Tab("Approvals", approvals.Count);
+        _approvalsTab.Visible = approvals.Count > 0;
+        ShowOpening(PanelTab.Approvals, approvals.Count);
     }
+
+    // What just arrived opens its tab until the owner has pressed one, and a tab left with nothing in it gives way to the next.
+    private void ShowOpening(PanelTab changed, int count)
+    {
+        if (!_tabPressed || (_open == changed && count == 0))
+            ShowTab(PanelContent.Opening(_errorsShown.Count, _approvalsShown.Count));
+    }
+
+    // One tab at a time; Approvals and Errors are there only when they hold something.
+    public void ShowTab(PanelTab tab)
+    {
+        _open = tab;
+        _releasesTab.Chosen = tab == PanelTab.WhatsNew;
+        _approvalsTab.Chosen = tab == PanelTab.Approvals;
+        _errorsTab.Chosen = tab == PanelTab.Errors;
+        _releases.Visible = tab == PanelTab.WhatsNew;
+        _approvals.Visible = tab == PanelTab.Approvals;
+        _errors.Visible = tab == PanelTab.Errors;
+    }
+
+    private PanelButton Tab(string name, PanelTab tab, int width)
+        => new(name, () => { _tabPressed = true; ShowTab(tab); }) { Dock = DockStyle.Left, Width = width, Font = PanelStyle.Tab, Chosen = tab == PanelTab.WhatsNew, Visible = tab == PanelTab.WhatsNew };
 
     public void ShowReleases(IReadOnlyList<PanelRelease> releases)
     {
         _releasesShown = releases;
         _newerShown = PanelContent.Newer(ServiceState.Available);
         var lines = releases.Select(release => (release.Title, $"{PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now)} | {release.Build}", PanelStyle.Foreground));
-        Fill(_releases, _newerShown is { } newer ? lines.Prepend((newer.Title, newer.Detail, newer.Failed ? PanelStyle.Failing : PanelStyle.Current)) : lines);
+        Fill(_releases, _newerShown is { } newer ? lines.Prepend((newer.Title, newer.Detail, newer.Failed ? PanelStyle.Failing : PanelStyle.Current)) : lines, PanelStyle.FinePrint);
         Fit();
     }
 
@@ -180,7 +223,7 @@ public sealed class TrayPanel : Form
     {
         var area = Screen.PrimaryScreen?.WorkingArea ?? new Rectangle(0, 0, 1280, 720);
         int tallest = Math.Min(Tallest, area.Height - 24);
-        int others = Controls.Cast<Control>().Where(control => control != _releases && control != _errors).Sum(control => control.Height) + _releases.Padding.Vertical;
+        int others = Controls.Cast<Control>().Where(control => control != _releases && control != _approvals && control != _errors).Sum(control => control.Height) + _releases.Padding.Vertical;
         int whole = 0;
         foreach (int height in Heights(_releases))
         {
@@ -216,7 +259,7 @@ public sealed class TrayPanel : Form
     }
 
     // Every list in the panel is drawn here: a line of words and a muted line beneath it, each as tall as its own words.
-    private void Fill(FlowLayoutPanel rows, IEnumerable<(string Title, string Detail, Color Colour)> lines)
+    private void Fill(FlowLayoutPanel rows, IEnumerable<(string Title, string Detail, Color Colour)> lines, Font detailFont)
     {
         rows.SuspendLayout();
         while (rows.Controls.Count > 0)
@@ -225,7 +268,7 @@ public sealed class TrayPanel : Form
         foreach (var (title, detail, colour) in lines)
         {
             rows.Controls.Add(Wrapped(title, PanelStyle.Body, colour, width, new Padding(0, 0, 0, 2)));
-            rows.Controls.Add(Wrapped(detail, PanelStyle.Caption, PanelStyle.Muted, width, new Padding(0, 0, 0, 12)));
+            rows.Controls.Add(Wrapped(detail, detailFont, PanelStyle.Muted, width, new Padding(0, 0, 0, 12)));
         }
         rows.ResumeLayout();
     }

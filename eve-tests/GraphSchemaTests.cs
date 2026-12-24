@@ -442,6 +442,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(item!.Approved == expected && QueueTable.Json(item)["approved"]!.GetValue<bool>() == expected, equivalenceClass);
     }
 
+    // The questions waiting on a person are their own open ones, not yet answered, one that holds up a worker first, and read without the workers' part.
+    [Fact]
+    public void ApprovalsAreAPersonsOpenQuestionsTheOneHoldingUpAWorkerFirst()
+    {
+        QueueItem Question(string id, double priority, string description = "If you say yes: it starts.", string owner = "a-person", string subject = QueueTable.ApprovalsSubject, string status = "Open", bool approved = false)
+            => new(id, DateTimeOffset.UnixEpoch, "eve", owner, subject, "Title " + id, description, priority, status, "", "") { Approved = approved };
+        var latest = new[]
+        {
+            Question("later", 2), Question("first", 3, "If you say yes: it starts.\nHolding up: Worker 2.\n\nFor the workers:\nthe codes"),
+            Question("workers-only", 1, "If you say yes: it starts.\n\nFor the workers:\nHolding up: nobody."),
+            Question("someone-elses", 1, owner: "another-person"), Question("a-to-test", 1, subject: "to-test"), Question("answered", 1, approved: true), Question("ended", 1, status: "Dropped"),
+        };
+
+        var waiting = QueueTable.Approvals(latest, "a-person");
+
+        Assert.Equal(["first", "workers-only", "later"], waiting.Select(item => item.ItemId));
+        Assert.Equal("If you say yes: it starts.\nHolding up: Worker 2.", QueueTable.ApprovalJson(waiting[0])["words"]!.GetValue<string>());
+        Assert.Empty(QueueTable.Approvals(latest, "")); // nobody signed in
+    }
+
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
     // approval is refused as one, since only a comment that starts with it counts.
     [Theory]
@@ -2284,14 +2304,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("sha384-OLBgp1GsljhM2TJ+sbHjaiH9txEUvgdDTAzHv2P24donTt6/529l+9Ua0vFImLlb", WebInterface.IntegrityOf([]));
     }
 
-    // Every font is set by its role and each role is one of five named sizes, so the Magnification Slider resizes all of it; a size in pixels would
+    // Every font is set by its role and each role is one of six named sizes, so the Magnification Slider resizes all of it; a size in pixels would
     // not. The Graph tab's frame is its own document and is left out.
     [Fact]
     public void EveryWebInterfaceFontIsSetByItsRole()
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
-        string[] sizes = ["extra-small", "small", "medium", "large", "extra-large"];
-        string[] roles = ["page-heading", "panel-heading", "body", "label", "caption", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
+        string[] sizes = ["extra-extra-small", "extra-small", "small", "medium", "large", "extra-large"];
+        string[] roles = ["page-heading", "panel-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
 
         var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(named);
@@ -2439,13 +2459,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"">"));
     }
 
-    // The five font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same five and steps,
-    // every desktop role takes one of the five, and a kept step that is not one of the five reads as the middle.
+    // The six font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same six and steps,
+    // every desktop role takes one of the six, and a kept step that is not one of the five reads as the middle.
     [Fact]
-    public void BothAppsTakeTheFiveFontSizesAndZoomStepsFromFontScale()
+    public void BothAppsTakeTheSixFontSizesAndZoomStepsFromFontScale()
     {
         string page = WebInterface.Page("o", "m", "h");
 
+        Assert.Contains("--font-extra-extra-small: calc(9px * var(--magnification));", page, StringComparison.Ordinal);
         Assert.Contains("--font-medium: calc(14px * var(--magnification));", page, StringComparison.Ordinal);
         Assert.Contains("const MAGNIFICATIONS = { \"-2\": 0.8, \"-1\": 0.9, \"0\": 1, \"1\": 1.15, \"2\": 1.3 };", page, StringComparison.Ordinal);
         Assert.All(FontScale.DesktopRoles.Values, size => Assert.Contains(size, FontScale.Sizes.Select(named => named.Name)));

@@ -250,7 +250,7 @@ window.addEventListener("message", event => {
           --magnification: 1; __FONTSIZES__
           /* Each thing on a page takes its role's size and never names one of the five itself, so a role is resized in one place. */
           --font-page-heading: var(--font-extra-large); --font-panel-heading: var(--font-large); --font-body: var(--font-medium); --font-label: var(--font-small);
-          --font-caption: var(--font-extra-small); --font-pill: var(--font-medium); --font-pill-inside-pill: var(--font-extra-small);
+          --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-medium); --font-pill-inside-pill: var(--font-extra-small);
           --font-control: var(--font-medium); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
           /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
           --corner-radius: 6px; --footer: 28px;
@@ -360,7 +360,7 @@ window.addEventListener("message", event => {
   .release:hover { border-color: var(--accent); }
   /* The build at the left and when at the right of one row, both on its bottom. */
   .release .release-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 0 var(--gap-medium); }
-  .release .item-title { margin-top: 0; font-size: var(--font-body); font-weight: 400; } .release .item-date { font-size: var(--font-caption); padding-bottom: 2px; white-space: nowrap; }
+  .release .item-title { margin-top: 0; font-size: var(--font-body); font-weight: 400; } .release .item-date { font-size: var(--font-fine-print); padding-bottom: 2px; white-space: nowrap; }
   .release ul.item-bullets { list-style: none; padding-left: 0; font-size: var(--font-caption); } .release ul.item-bullets li:not(:only-child)::before { content: "- "; }
   .release .copied { font-size: var(--font-label); font-weight: 400; color: #2e7d32; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
@@ -4065,9 +4065,9 @@ function drawQueueTree(container, items, options) {
 // Interface: each Primitive on a tab of its own, drawn by the functions its pages call, every variant side by side and live, so what shows here is
 // what the pages show; Spacing in the toolbar applies to the whole interface from any tab and is kept. The examples are invented and never saved,
 // and the queue tree is drawn without drag, since a drop there writes to the real queue.
-// Every font role and the one of the five sizes it takes, as the page's root sets them, so the Fonts tab shows what each thing on a page is drawn at.
+// Every font role and the one of the six sizes it takes, as the page's root sets them, so the Fonts tab shows what each thing on a page is drawn at.
 const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figure"], ["panel-heading", "Large", "a panel's or widget's heading"],
-  ["body", "Medium", "running text"], ["label", "Small", "a field's name and a quiet line"], ["caption", "Extra Small", "a badge, a tick and a chart's labels"],
+  ["body", "Medium", "running text"], ["label", "Small", "a field's name and a quiet line"], ["caption", "Extra Small", "a badge, a tick and a chart's labels"], ["fine-print", "Extra Extra Small", "the time and build in What's New"],
   ["pill", "Medium", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Medium", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.

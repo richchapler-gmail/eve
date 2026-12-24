@@ -42,6 +42,13 @@ public sealed class QueueItemsFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, QueueAsks.FunctionName, _queue.EnterAsksAsync, context.CancellationToken, adminOnly: true);
 
+    // get_approvals, Private: the panel by the clock reads it as the owner signed in as himself, which no chat or worker can, since each comes through the gateway.
+    [Function(QueueTable.GetApprovalsFunctionName)]
+    public Task<IActionResult> GetApprovalsAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + QueueTable.GetApprovalsFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunPersonAsync(request, _settings, _log, QueueTable.GetApprovalsFunctionName, _queue.GetApprovalsAsync, context.CancellationToken);
+
     // triage_errors, MCP tool: run by Data Factory's errors pipeline every quarter hour as the factory's identity, and by the Logs page's Test box.
     [Function(ErrorTriage.FunctionName)]
     public Task<IActionResult> TriageErrorsAsync(
