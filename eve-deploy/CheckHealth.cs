@@ -81,6 +81,8 @@ public static class CheckHealth
 
         failed += await RunThroughFactoryAsync(credential, context, DeployDataFactoryAskPipeline.PipelineName(context), "was asked a question", TestInstanceUse.JudgeRun);
         failed += await learning;
+        if (test)
+            await SayWhenBronzeLandedAsync(credential, context);
         failed += await judging;
 
         Console.WriteLine(failed == 0 ? $"Health: {context.PermanentPrefix} answers" : $"Health: {failed} not answering");
@@ -164,6 +166,25 @@ public static class CheckHealth
             await Task.Delay(TimeSpan.FromSeconds(5));
         }
         Console.WriteLine($"Learning: nothing said to {context.PermanentPrefix} became a memory in {BronzeWait.TotalSeconds:0}s; Data Explorer counted {OneNumber(answer)?.ToString() ?? "nothing readable: " + OneLine(answer)}");
+    }
+
+    // When the made-up person's newest chunk was said and when it landed, and the same for everyone else's as one, so a wait that saw none can be told from a wrong count.
+    private static async Task SayWhenBronzeLandedAsync(TokenCredential credential, DeployContext context)
+    {
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
+                return;
+            var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+            string answer = await client.QueryAsync($"{maas.Data.EveTables.Chunks} | extend Landed = ingestion_time()"
+                + $" | summarize Held = count(), Said = max(Created), Landed = max(Landed) by Person = iff(UserId == {maas.Data.KustoText.Quote(TestInstanceUse.UserId)}, 'made-up person', 'anyone else')", CancellationToken.None);
+            foreach (var row in maas.Data.KustoTable.Read(answer))
+                Console.WriteLine($"Learning: {row.Text("Person")}: {row.Int("Held")} chunks, newest said {row.Time("Said"):HH:mm:ss}, newest landed {row.Time("Landed"):HH:mm:ss} UTC");
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"Learning: when the chunks landed could not be read: {OneLine(ex.Message)}");
+        }
     }
 
     // A model's answer varies, so sayings judged wrongly are judged once more before the deploy fails. decision-a-try-has-the-copy-judge-chunks-with-known-answers
