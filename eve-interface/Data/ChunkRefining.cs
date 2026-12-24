@@ -1,5 +1,7 @@
 using System;
 using System.Globalization;
+using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 
 namespace maas.Data;
 
@@ -43,6 +45,26 @@ public static class ChunkRefining
             "| summarize arg_max(Written, Created) by TranscriptId, Author, Position",
             "| where Created > Since",
             "| count");
+
+    public const string SkippedPrefix = "Skipped: ";
+
+    public static string Skipped(string clusterState) => $"{SkippedPrefix}Data Explorer was {clusterState}, so the next run reads on from here";
+
+    // A run the nightly stop catches is skipped and says so, since the next quarter hour's reads on from the same mark; any other failure is one.
+    public static async Task<JsonNode?> SkipWhenStoppedAsync(Func<Task<JsonNode?>> refine, Func<Task<string?>> clusterState, Action<string> log)
+    {
+        try
+        {
+            return await refine().ConfigureAwait(false);
+        }
+        catch (Exception failure) when (ErrorTriage.DataExplorerNotAnswering(failure))
+        {
+            if (await clusterState().ConfigureAwait(false) is not { } state || !maas.Diagnostics.DataExplorerStoppedFailure.IsStopState(state))
+                throw;
+            log($"{FunctionName}: {Skipped(state)}");
+            return new JsonObject { ["people"] = new JsonArray(), ["message"] = Skipped(state) };
+        }
+    }
 
     // Whether another call may start once this much of the run has gone.
     public static bool MayStart(TimeSpan elapsed, TimeSpan budget) => elapsed < budget;

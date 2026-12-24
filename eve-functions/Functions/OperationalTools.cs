@@ -21,6 +21,7 @@ public sealed class OperationalTools
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _rechunk;
     // The model distill and rechunk are called on, so the rows they write name the model that made them.
     private readonly string _restateModel;
+    private readonly Func<Task<string?>> _clusterState;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
     // The field a failed Re-Chunk names its reason in, so a scheduled run tells it from nothing left to read.
     private const string RechunkFailure = "failure";
@@ -31,8 +32,9 @@ public sealed class OperationalTools
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
         Func<string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null,
         Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null,
-        string restateModel = ChunkRechunking.Model)
+        string restateModel = ChunkRechunking.Model, Func<Task<string?>>? clusterState = null)
     {
+        _clusterState = clusterState ?? (static () => Task.FromResult<string?>(null));
         _restateModel = restateModel;
         _compare = compare ?? ((_, _, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _rechunk = rechunk ?? ((_, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
@@ -167,7 +169,11 @@ public sealed class OperationalTools
 
     // Private, run by Data Factory's medallion pipeline: for the person named, or everyone with Bronze when the factory names no one, Re-Chunk in turn
     // order until its budget, then Distill the subjects with new Silver, so the medallion runs and catches up without anyone asking.
-    public async Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
+    public Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
+        => ChunkRefining.SkipWhenStoppedAsync(() => RefineAsync(body, cancellationToken), _clusterState,
+            line => AnswerInvoke.FailureLog?.Info(line, LogTypes.Function));
+
+    private async Task<JsonNode?> RefineAsync(JsonObject body, CancellationToken cancellationToken)
     {
         DateTimeOffset started = _now();
         var people = new List<string>();

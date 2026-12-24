@@ -377,6 +377,16 @@ public class DeploySurfaceTests
         Assert.Equal((TestInstanceUse.Outcome.Answered, "Refined: 0 Bronze read"), TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]));
     }
 
+    // A run the nightly stop caught answers Succeeded having learned nothing, so a deploy cannot take it as proof that learning works.
+    [Fact]
+    public void ARunTheStopSkippedProvesNoLearning()
+    {
+        var refined = new System.Text.Json.Nodes.JsonObject { ["people"] = new System.Text.Json.Nodes.JsonArray(), ["message"] = maas.Data.ChunkRefining.Skipped("Stopping") };
+        var run = new maas.Data.DataFactoryActivityRun(maas.Data.DataFactoryPipelinePublication.RefineActivity, "Succeeded", null, maas.Functions.InvokeEnvelope.Succeeded(refined).ToJsonString());
+
+        Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]).Outcome);
+    }
+
     // An app role is held only when an assignment names both the resource and the role; either alone is someone else's.
     [Theory]
     [InlineData("resource-1", "role-1", true)] // the assignment the row makes

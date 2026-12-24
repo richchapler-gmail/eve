@@ -85,18 +85,22 @@ public static class ErrorTriage
     // A stopped cluster fails every caller at once, first as timeouts while it stops and then as a host that does not resolve; all of it is one cause.
     // platform-the-tenant-stops-the-cluster-every-morning
     public const string DataExplorerStoppedTitle = TitlePrefix + "Data Explorer: stopped";
-    public static readonly TimeSpan StopLeadIn = TimeSpan.FromMinutes(10);
+    public static readonly TimeSpan StopReach = TimeSpan.FromMinutes(10);
     private const string DataExplorerTimeout = "Azure Data Explorer did not answer within";
 
-    // Each row's title, a timeout counted with the stop when a host-not-found against the cluster follows it within the lead-in.
+    // Each row's title. Calls run side by side, so a timeout is counted with a stop it was logged just before or just after; ten minutes and no more,
+    // so a cluster that is only slow keeps a cause of its own.
     public static Func<ErrorRow, string> Titles(IReadOnlyList<ErrorRow> rows)
     {
-        var stops = rows.Where(row => maas.Diagnostics.DataExplorerStoppedFailure.MessageMatches(row.Message)).Select(row => row.Timestamp).ToList();
-        return row => maas.Diagnostics.DataExplorerStoppedFailure.MessageMatches(row.Message)
-                      || (row.Message.Contains(DataExplorerTimeout, StringComparison.Ordinal) && stops.Any(stop => stop >= row.Timestamp && stop - row.Timestamp <= StopLeadIn))
+        var stops = rows.Where(MetTheStop).Select(row => row.Timestamp).ToList();
+        return row => MetTheStop(row)
+                      || (row.Message.Contains(DataExplorerTimeout, StringComparison.Ordinal) && stops.Any(stop => (stop - row.Timestamp).Duration() <= StopReach))
             ? DataExplorerStoppedTitle
             : Title(row);
     }
+
+    private static bool MetTheStop(ErrorRow row)
+        => maas.Diagnostics.DataExplorerStoppedFailure.MessageMatches(row.Message) || maas.Diagnostics.DataExplorerStoppedFailure.NamesStop(row.Message);
 
     // When the item last counted a row, from its description, or when it was saved if the description does not say.
     public static DateTimeOffset LastSeenOf(QueueItem item)

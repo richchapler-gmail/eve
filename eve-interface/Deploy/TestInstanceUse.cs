@@ -85,14 +85,14 @@ public static class TestInstanceUse
 
         var refined = JsonNode.Parse(output!)?["output"] as JsonObject;
         var said = (refined?["people"] as JsonArray ?? []).SelectMany(person =>
-            (person?["distilled"] as JsonArray ?? []).Select(subject => subject?["message"]).Prepend(person?["rechunk"]));
+            (person?["distilled"] as JsonArray ?? []).Select(subject => subject?["message"]).Prepend(person?["rechunk"])).Append(refined?["message"]);
         return said.Select(line => line?.ToString() ?? string.Empty).FirstOrDefault(line => FailedToLearn.Any(line.StartsWith)) is { } failure
             ? (Outcome.Failed, $"200, without learning: {OneLine(failure)}")
             : (Outcome.Answered, OneLine(refined?["message"]?.ToString() is { Length: > 0 } summary ? summary : verdict.Detail));
     }
 
-    // How rechunk_chunks and distill_chunks begin the message of a model call that failed or could not be read.
-    private static readonly string[] FailedToLearn = ["Re-Chunk failed", "Re-Chunk read no facts", "Distilling failed"];
+    // How rechunk_chunks and distill_chunks begin the message of a model call that failed or could not be read, and refine_chunks one it skipped.
+    private static readonly string[] FailedToLearn = ["Re-Chunk failed", "Re-Chunk read no facts", "Distilling failed", ChunkRefining.SkippedPrefix];
 
     private static ((Outcome Outcome, string Detail) Verdict, string? Output) JudgeCall(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities, string activityName)
     {
