@@ -1,0 +1,24 @@
+name: draw panel
+on:
+  push:
+    branches: ['scratch-202612241102']
+permissions:
+  contents: read
+jobs:
+  draw:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        version: [before, after]
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - if: matrix.version == 'before'
+        run: git checkout origin/main -- eve-service/TrayPanel.cs
+      - shell: pwsh
+        run: dotnet run --project draw-panel
+      - shell: pwsh
+        run: |
+          foreach ($f in Get-ChildItem *.png) { "PNG $($f.BaseName) " + [Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }
