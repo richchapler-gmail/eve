@@ -2225,11 +2225,41 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // these files did just that, the list of pages naming four loaders not read yet.
     [Fact]
     public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
+        => Assert.Equal(string.Empty, await RunWebInterfaceAsync(string.Empty));
+
+    // The titles are the queue's own: a manager's name opens every ordinary item it made, so reading that as a manager drew a card for each, and a
+    // standing item reworded lost its card.
+    [Fact]
+    public async Task TheManagersPageShowsEachManagerOnceAndNoOrdinaryItem()
+    {
+        const string items = """
+            [
+              { owner: "Error Manager", recurrence: "hourly at :30", status: "Open", title: "eve: an Error Manager, who won't let go until she knows why" },
+              { owner: "Cost Manager", recurrence: "daily at 5:30 AM", status: "Open", title: "Cost Manager: frets every day about every penny" },
+              { owner: "Security Manager", recurrence: "daily at 5:00 AM", status: "Open", title: "Security manager: looks for vulnerabilities" },
+              { owner: "Eve", status: "Open", title: "eve: a Security Manager, who is written down twice" },
+              { owner: "Eve", status: "Open", title: "eve: the Veracity Manager, who knows a fact from a joke" },
+              { owner: "Eve", status: "Waiting", title: "Hardware manager: keeps Hearth healthy" },
+              { owner: "Eve", status: "Open", title: "Error Manager: My logs show what worked, not only what failed" },
+              { owner: "Error Manager", status: "Open", title: "Error Manager: an item it took on itself" },
+              { owner: "Eve", status: "Open", title: "eve: the Worker Manager wakes up when a worker adds something, instead of every half hour" },
+              { owner: "Eve", status: "Waiting", title: "A manager for each priority: security, stability, memory and cost, who reads what we build" },
+              { owner: "Eve", status: "Done", title: "Stability manager: gone" }
+            ]
+            """;
+
+        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Error Manager, at work: Won't let go until she knows why","Hardware Manager, not hired: Keeps Hearth healthy","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
+            await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
+    }
+
+    // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
+    private static async Task<string> RunWebInterfaceAsync(string expression)
     {
         string folder = Directory.CreateTempSubdirectory("eve-web-interface-").FullName;
         try
         {
             var start = new System.Diagnostics.ProcessStartInfo("node") { RedirectStandardOutput = true, UseShellExecute = false };
+            start.Environment["EVE_EXPRESSION"] = expression;
             start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-tests", "WebInterfaceScripts.cjs"));
             foreach (var file in WebInterface.ServedFiles(DeployContexts.Create()).Where(file => file.Address.EndsWith(".js", StringComparison.Ordinal)))
             {
@@ -2241,8 +2271,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             using var process = System.Diagnostics.Process.Start(start)!;
             string thrown = await process.StandardOutput.ReadToEndAsync();
             await process.WaitForExitAsync();
-            Assert.Equal(string.Empty, thrown.Trim());
             Assert.Equal(0, process.ExitCode);
+            return thrown.Trim();
         }
         finally
         {

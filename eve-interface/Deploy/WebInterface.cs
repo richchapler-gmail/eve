@@ -1864,19 +1864,27 @@ function drawScheduledJobs(jobs, nightly, runs) {
   $("activityJobs").innerHTML = pipelines.concat(workers).join("") || `<div class="note">No scheduled jobs recorded</div>`;
 }
 
-// eve's managers, each the queue item named "<Name> manager: what it is for", and the daily scrum they meet in, all read from get_queue_items:
+// eve's managers, each the recurring queue item the manager owns or, until it is hired, the item titled "eve: a <Name> Manager, who ..." or
+// "<Name> manager: what it is for", a small m there, since "<Name> Manager:" opens every ordinary item that manager made; and the daily scrum they meet in, all read from get_queue_items:
 // the scrum as it was written, then a card a manager with its latest line, expanding to its report and its earlier lines.
-const MANAGER_TITLE = /^(?!an? )(\S.*?\bmanager)\b[^:]*:\s*(.+)$/i;
+const MANAGER_TITLES = [/^(?:eve: )?(?:[Aa]n?|[Tt]he) ((?:[A-Z][A-Za-z]* )+)[Mm]anager, (?:who )?(.+)$/, /^((?:[A-Z][A-Za-z]* )+)manager: (.+)$/];
+const MANAGER_NAME = /^(.+) Manager$/;
 const SCRUM_TITLE = /^daily scrum\b/i;
 let managersShown = [], managersScrum = null, managerOpen = "";
 
-// The managers an item list holds: one that is Open and waits on nothing is at work, any other is not hired yet.
+// The managers an item list holds, each once: one that owns its own recurring item is at work, one known by its title alone is not hired yet.
 function managersOf(items) {
-  return items.filter(item => MANAGER_TITLE.test(item.title || "") && ["Open", "Waiting"].includes(item.status)).map(item => {
-    const [, name, purpose] = MANAGER_TITLE.exec(item.title);
-    return { itemId: item.itemId, name: name.replace(/manager$/i, "Manager"), purpose: sentence(purpose), latest: item.progress || item.waitingOn || "", savedAt: item.savedAt,
-      report: item.comment || "", hired: item.status === "Open" && !(item.waitsOn || []).length };
-  }).sort((a, b) => a.name.localeCompare(b.name));
+  const managers = {};
+  items.filter(item => ["Open", "Waiting"].includes(item.status)).forEach(item => {
+    const titled = MANAGER_TITLES.map(title => title.exec(item.title || "")).find(Boolean);
+    const hired = !!item.recurrence && MANAGER_NAME.test(item.owner || "");
+    if (!hired && !titled) return;
+    const name = hired ? item.owner : titled[1] + "Manager";
+    if (managers[name] && !hired) return;
+    managers[name] = { itemId: item.itemId, name: name, purpose: sentence(titled ? titled[2] : (item.title || "").replace(/^[^:]*:\s*/, "")), latest: item.progress || item.waitingOn || "",
+      savedAt: item.savedAt, report: item.comment || "", hired: hired };
+  });
+  return Object.values(managers).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 // Its earlier lines, newest first, each once, without the one its card already shows.
