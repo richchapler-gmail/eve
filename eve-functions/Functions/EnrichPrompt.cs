@@ -581,7 +581,7 @@ public static class EnrichPrompt
     {
         long started = clock.Start(StepParse);
         // The parse reads the prompt with its spelling corrected; the Transcript keeps it as typed.
-        var (corrected, fixes, correctError) = await CorrectPrompt.CorrectAsync(original, kusto, cancellationToken, userId).ConfigureAwait(false);
+        var (corrected, fixes, correctError, own) = await CorrectPrompt.CorrectAsync(original, kusto, cancellationToken, userId).ConfigureAwait(false);
         var nounsRead = ParseNounSharesAsync(kusto, corrected, cancellationToken);
         var placesRead = ParseLocationsAsync(kusto, corrected, cancellationToken);
         var (places, placeError) = await placesRead.ConfigureAwait(false);
@@ -591,7 +591,8 @@ public static class EnrichPrompt
         if (placeError is not null)
             throw new EnrichFailure(StepParse, "parse_locations failed: " + placeError);
 
-        var terms = MergeParsed(nouns, places);
+        // A word of the person's own dictionary is something they talk about, though no lexicon calls it a noun.
+        var terms = MergeParsed([.. nouns, .. own], places);
 
         string query = maas.Data.RecallQueries.ParseNouns(corrected) + "\n\n" + maas.Data.RecallQueries.ParseLocations(corrected);
         var parsed = CorrectPrompt.Detail(corrected, fixes, correctError);
