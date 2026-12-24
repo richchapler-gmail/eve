@@ -431,7 +431,7 @@ public sealed class ServiceTests
     public void ABuildsTimeIsSaidAsAPersonSaysIt(string when, string expected)
         => Assert.Equal(expected, PanelContent.When(DateTimeOffset.Parse(when, System.Globalization.CultureInfo.InvariantCulture), new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero)));
 
-    // What's New lists main's builds from GitHub's commits, newest first as GitHub gives them, each title without its build and pull request tags;
+    // What's New lists main's builds from GitHub's commits, newest first as GitHub gives them, each title without its build and pull request tags, one that names no build among them;
     // a merged pull request's title is its merge commit's second line, and a commit made along the way on its branch is left out.
     [Fact]
     public void WhatsNewListsMainsBuildsByTitle()
@@ -441,12 +441,12 @@ public sealed class ServiceTests
              {"commit":{"message":"Merge main into 202612220248","committer":{"date":"2026-12-22T10:50:00Z"}}},
              {"commit":{"message":"Merge pull request #475 from example-owner/202612220440\n\nSpacing holds (build 1.2026.1222.440)","committer":{"date":"2026-12-22T10:48:00Z"}}},
              {"commit":{"message":"The test's words (build 1.2026.1222.439)","committer":{"date":"2026-12-22T10:46:00Z"}}},
-             {"commit":{"message":"Dark or Light (build 1.2026.1222.438) (#473)","committer":{"date":"2026-12-22T10:42:00Z"}}}]
+             {"commit":{"message":"Dark or Light (#473)","committer":{"date":"2026-12-22T10:42:00Z"}}}]
             """;
 
         var releases = PanelContent.Releases(commits);
 
-        Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|1.2026.1222.438" }, releases.Select(release => $"{release.Note.Title}|{release.Build}"));
+        Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|" }, releases.Select(release => $"{release.Note.Title}|{release.Build}"));
         Assert.Equal(new ChangeNote("The desktop takes its own Zoom", "Worker 4", "Interface"), releases[0].Note);
         Assert.Equal(string.Empty, releases[1].Note.About);
         Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 54, 0, TimeSpan.Zero), releases[0].When);

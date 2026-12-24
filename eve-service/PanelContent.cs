@@ -110,8 +110,8 @@ public static class PanelContent
             else if (!PullRequestTag.IsMatch(first))
                 continue;
             var build = BuildTag.Match(first);
-            if (!build.Success
-                || !DateTimeOffset.TryParse(commit["commit"]?["committer"]?["date"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when))
+            // A title that leaves out its build is still a change that went live, so it is listed without one.
+            if (!DateTimeOffset.TryParse(commit["commit"]?["committer"]?["date"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when))
                 continue;
             string title = PullRequestTag.Replace(BuildTag.Replace(first, string.Empty), string.Empty).Trim();
             releases.Add(new PanelRelease(ChangeNote.Read(title, lines.Select(ChangeNote.AboutOf).LastOrDefault(about => about is not null)), build.Groups["build"].Value, when));
