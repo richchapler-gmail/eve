@@ -2137,6 +2137,25 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             System.Xml.Linq.XDocument.Parse(policy);
     }
 
+    // The REST API answers without the MCP server, so a person blocked at one door alone kept using eve through the other until their token ran out.
+    [Fact]
+    public void ABlockedPersonIsRefusedAtBothDoorsBeforeAnythingElse()
+    {
+        var context = DeployContexts.Create();
+        string rest = DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", UsersGroupId);
+        string server = DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId);
+        string check = EveOAuth.BlockedCheck(context, DeployApiManagementMcpServer.TokenVariable);
+
+        foreach (string door in new[] { rest, server })
+        {
+            var next = System.Xml.Linq.XDocument.Parse(door).Descendants("validate-jwt").Single().ElementsAfterSelf().First();
+            Assert.True(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XElement.Parse(check), next));
+            Assert.Equal("401", (string?)next.Descendants("set-status").Single().Attribute("code"));
+            Assert.True(DeployApiManagementMcpServer.PolicyRefusesTheBlocked(door, context));
+            Assert.False(DeployApiManagementMcpServer.PolicyRefusesTheBlocked(door.Replace(check, string.Empty, StringComparison.Ordinal), context));
+        }
+    }
+
     // A chat reads a tool's output as plain text, so the REST API's outbound unwraps the invoke envelope, and its expression survives the XML intact.
     [Fact]
     public void TheMcpToolsAnswerAChatWithTheirOutputAsPlainText()
@@ -2161,7 +2180,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var forwarded = server.Descendants("set-header").Single(header => (string?)header.Attribute("name") == DeployApiManagementMcpServer.ForwardedTokenHeader);
         Assert.Equal(DeployApiManagementMcpServer.ForwardedHeaderExpression.ReplaceLineEndings("\n"), forwarded.Element("value")!.Value.ReplaceLineEndings("\n"));
-        var restore = rest.Descendants("inbound").Single().Descendants("choose").Single();
+        var restore = rest.Descendants("inbound").Single().Descendants("choose").Single(choose => choose.Descendants("set-body").Any());
         Assert.Contains(DeployApiManagementMcpServer.ArgumentsMarker, (string?)restore.Element("when")!.Attribute("condition"), StringComparison.Ordinal);
         Assert.Contains(DeployApiManagementMcpServer.ForwardedPart(1), restore.Descendants("set-body").Single().Value, StringComparison.Ordinal);
         Assert.Contains(DeployApiManagementMcpServer.ForwardedPart(0), (string?)rest.Descendants("validate-jwt").Single().Attribute("token-value"), StringComparison.Ordinal);
