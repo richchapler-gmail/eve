@@ -281,6 +281,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{"position":2.5}""", true, true, "the owner's drag order and nothing else")]
     [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
     [InlineData("""{"owner":"someone"}""", true, false, "an owner it does not know")]
+    [InlineData("""{"owner":"Cost Manager"}""", true, true, "an item passed to a manager by name")]
+    [InlineData("""{"owner":"worker 1"}""", true, false, "a worker's name mistyped, which would be a queue of its own")]
     [InlineData("""{"comment":"looks right"}""", true, true, "a comment and nothing else")]
     [InlineData("""{"waitsOn":["q-1"]}""", true, false, "an item waiting on itself")]
     [InlineData("""{"waitsOn":["q-2"]}""", true, true, "an item waiting on another")]
@@ -461,14 +463,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(item is null || item.Approved == saved.StartsWith("Approved", StringComparison.Ordinal), equivalenceClass);
     }
 
+    // A save that says nothing of the comment keeps it, the owner's yes at its start included, since the list reads the newest row alone; only a
+    // comment sent empty clears it.
+    [Theory]
+    [InlineData("Approved by the owner: yes", """{"progress":"Merged as #9"}""", "Approved by the owner: yes", "one field changed, the comment left out")]
+    [InlineData("a note", """{"comment":""}""", "", "the comment sent empty and nothing else")]
+    [InlineData("a note", """{"progress":"Merged as #9","comment":"the whole log again"}""", "the whole log again", "a comment sent with the field")]
+    [InlineData("a note", """{"comment":"a note"}""", null, "the comment sent as it already reads")]
+    public void AnItemsCommentIsChangedOnlyByACallThatSendsOne(string standing, string body, string? expected, string equivalenceClass)
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", "Kept", "", 1, "Open", "", "") { Comment = standing };
+
+        var (item, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.True(item?.Comment == expected, equivalenceClass + ": " + item?.Comment);
+    }
+
     // A whole comment written from an older reading is refused rather than laid over a note its writer never saw; readAt is what get_queue_items gave, to the second.
     [Theory]
     [InlineData("2026-12-24T03:37:34Z", "the whole log", false, "nothing was saved since it was read")]
     [InlineData("2026-12-24T03:37:33Z", "the whole log", true, "a row was saved after it was read")]
-    [InlineData("2026-12-24T03:37:33Z", "", false, "no comment is sent, so none can be covered")]
+    [InlineData("2026-12-24T03:37:33Z", null, false, "no comment is sent, so none can be covered")]
+    [InlineData("2026-12-24T03:37:33Z", "", true, "the comment cleared, notes its sender never saw among it")]
     [InlineData("", "the whole log", false, "readAt is left out, as every caller before it did")]
     [InlineData("just now", "the whole log", true, "readAt is not a moment")]
-    public void ACommentWrittenFromAnOlderReadingIsRefused(string readAt, string comment, bool refused, string equivalenceClass)
+    public void ACommentWrittenFromAnOlderReadingIsRefused(string readAt, string? comment, bool refused, string equivalenceClass)
     {
         var latest = new QueueItem("q-1", new DateTimeOffset(2026, 12, 24, 3, 37, 34, 500, TimeSpan.Zero), "eve", "Eve", "web-interface", "Kept", "", 1, "Open", "", "");
 
@@ -867,6 +886,39 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain("where SavedAt <=", now);
     }
 
+    // A worker takes an item by saying it is at work in a note opening with its name, and gives it back by saying it is not, so its own queue is true
+    // without any run learning a new step; a standing job and a person's item never move this way.
+    [Theory]
+    [InlineData("Eve", "Building: the thing", "Worker 3 (Hourly 30), 5:12 AM: claimed.", "", "Worker 3", "a claim")]
+    [InlineData("Worker 1", "Fixing: the thing", "Worker 3 (Hourly 30): taken over.", "", "Worker 3", "a claim gone quiet, taken over")]
+    [InlineData("Worker 3", "Live: the thing", "Worker 3 (Hourly 30): merged.", "", "Eve", "work ended short of done")]
+    [InlineData("Worker 3", "", null, "", "Eve", "a claim released")]
+    [InlineData("Eve", "Building: the thing", "Asked for by Worker 3.", "", "Eve", "a worker named only in passing")]
+    [InlineData("Worker 3", null, "Security Manager: looked at.", "", "Worker 3", "a note that says nothing of where it stands")]
+    [InlineData("Worker 3", "5 AM run: nothing new", "Worker 3: ran.", "hourly at :30", "Worker 3", "a worker's own standing job")]
+    [InlineData("person-1", "Testing: the thing", "Worker 3: ready to try.", "", "person-1", "a person's item")]
+    public void AWorkersProgressMovesTheItemToItsQueueAndBack(string owner, string? progress, string? note, string recurrence, string expected, string equivalenceClass)
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", owner, "web-interface", "Kept", "", 1, "Open", "", recurrence);
+        var body = new System.Text.Json.Nodes.JsonObject();
+        if (progress is not null) body["progress"] = progress;
+        if (note is not null) body["addComment"] = note;
+
+        var (item, refusal) = QueueTable.Change(body, latest with { Progress = "before" }, "someone", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.True(item?.Owner == expected, $"{equivalenceClass}: {item?.Owner} {refusal}");
+    }
+
+    // Eve's list holds what her workers and managers hold, so a run that reads it before building still sees what is taken; one of them by name is theirs alone.
+    [Fact]
+    public void EvesListHoldsHerWorkersAndManagersToo()
+    {
+        Assert.Contains("Owner == 'Eve' or Owner matches regex", QueueTable.LatestQuery("Eve", null, null).Replace('"', '\''), StringComparison.Ordinal);
+        Assert.Contains("Owner in (", QueueTable.LatestQuery("Worker 1", null, null), StringComparison.Ordinal);
+        Assert.All(new[] { "Eve", "Worker 1", "Worker 12", "Cost Manager", "DevOps Manager" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Owner", "Worker 0", "Manager", "person-1", "Worker 1 Manager" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
+    }
+
     // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not built and
     // only waiting on a test, and not a recurring job, most important first, then soonest due.
     [Fact]
@@ -882,7 +934,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Item("a-parent", 0), Item("its-child", 3, parent: "a-parent"),
             Item("blocked", 0, waitsOn: ["first"]), Item("unblocked", 4, waitsOn: ["done"]),
             Item("tested-only", 0, progress: "Merged as #423; waiting on the owner's test"), Item("a-schedule", 0, recurrence: "hourly at :00"),
-            Item("building", 5, progress: "Building #430"),
+            Item("building", 5, owner: "Worker 1", progress: "Building #430"),
         };
 
         Assert.Equal(new[] { "first", "sooner-due", "later-due" }, QueueTable.Next(latest, 3).Select(item => item.ItemId));
@@ -928,7 +980,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
               "Rows":[
                 ["done-today","Eve","Done","2026-12-20T15:00:00Z","2026-12-22T15:00:00Z","2026-12-22T15:00:00Z"],
                 ["done-late-yesterday","Eve","Done","2026-12-21T15:00:00Z","2026-12-22T03:00:00Z","2026-12-22T03:00:00Z"],
-                ["dropped","Eve","Dropped","2026-12-21T15:00:00Z",null,"2026-12-21T16:00:00Z"],
+                ["dropped","Worker 2","Dropped","2026-12-21T15:00:00Z",null,"2026-12-21T16:00:00Z"],
                 ["reopened","Eve","Open","2026-12-20T15:00:00Z","2026-12-21T15:00:00Z","2026-12-21T15:00:00Z"],
                 ["the-owners","person-1","Open","2026-12-22T15:00:00Z",null,null]
               ]}]
@@ -2131,6 +2183,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string policy = WebInterface.PagePolicy(context);
 
         Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(policy), 1, WebInterface.MaxPolicyBytes - 32 * 1024);
+        Assert.Equal("a();\nb(); // kept, beside code\nlink = \"https://x\";", WebInterface.WithoutComments("a();\r\n  // a line of its own goes\r\nb(); // kept, beside code\r\nlink = \"https://x\";"));
         const string text = "a \"b\" 'c' <d> && ]]> &amp;";
         Assert.Equal(text, System.Xml.Linq.XElement.Parse("<e>" + WebInterface.EscapeElementText(text) + "</e>").Value);
     }
@@ -2222,7 +2275,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "#c3c9d1", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
         Assert.DoesNotContain("#111827", page, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("#6b7280", page, StringComparison.OrdinalIgnoreCase);
-        Assert.Equal(8, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
+        Assert.Equal(10, System.Text.RegularExpressions.Regex.Matches(page, @"wireTabs\(""\w+Tabs""").Count);
         Assert.DoesNotContain("dataset.index", page, StringComparison.Ordinal);
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"classList\.toggle\(""current"", button\.dataset\.tab === tab\)"));
     }
@@ -2285,8 +2338,32 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var foot = System.Text.RegularExpressions.Regex.Match(page, "<footer class=\"page-foot\">(.*?)</footer>");
 
         Assert.True(foot.Success);
-        Assert.Contains("Zoom", foot.Groups[1].Value, StringComparison.Ordinal);
-        Assert.Contains("id=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Contains("data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Contains("magnification: { label: \"Zoom\",", page, StringComparison.Ordinal);
+    }
+
+    // The side bar has two levels, a group and its page or a page and its children, so no page in a group may have children: three levels came back
+    // once already.
+    [Fact]
+    public void NoPageInAGroupHasChildrenInTheSideBar()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+        var pages = System.Text.RegularExpressions.Regex.Matches(page, @"\{ group: ""([^""]*)"", name: ""([^""]+)""(?:(?!\{ group: ).)*", System.Text.RegularExpressions.RegexOptions.Singleline)
+            .Where(match => match.Value.Contains("load:", StringComparison.Ordinal)).ToList();
+
+        Assert.Contains(pages, match => match.Groups[2].Value == "Queue" && match.Value.Contains("children:", StringComparison.Ordinal));
+        Assert.All(pages.Where(match => match.Groups[1].Value.Length > 0), match => Assert.False(System.Text.RegularExpressions.Regex.IsMatch(match.Value, @"children: (\[|\(\))"), match.Groups[2].Value));
+    }
+
+    // Every slider is drawn by sliderPrimitive and every search box by searchField, so none is styled by hand on one page: one range and one search
+    // input are written in the whole page, inside those two.
+    [Fact]
+    public void EverySliderAndSearchBoxIsDrawnByItsPrimitive()
+    {
+        string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
+
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<input type=""range"""));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"">"));
     }
 
     // The five font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same five and steps,
@@ -2317,7 +2394,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("{ group: \"Memory\", name: \"Conversations\", id: \"memory\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Memory\", name: \"Documents\", id: \"documents\"", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-documents\"", page, StringComparison.Ordinal);
-        Assert.Contains("children: [[\"folders\", \"Folders\"], [\"rules\", \"Rules\"]]", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"documentsTabs\"><button class=\"current\" data-tab=\"directories\">Directories</button><button data-tab=\"rules\">Rules</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("const STORAGE_LAYOUT = " + StorageLayout.Json() + ";", page, StringComparison.Ordinal);
         Assert.Equal(8, StorageLayout.Folders.Select(folder => folder.Name).Distinct().Count());
         Assert.Equal("Inbox", StorageLayout.Folders[0].Name); // where every file lands before it is sorted
@@ -2368,10 +2445,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
-        Assert.Contains("children: [[\"transcripts\", \"Transcripts\"], [\"graph\", \"Graph\"], [\"cache\", \"Cache\"]] },", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"graph\">Graph</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-panel-heading);", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
-        Assert.Contains("callTool(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
+        Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier })", page, StringComparison.Ordinal);
     }
 
     // Who reads as a name: the signed-in person's sign-in id shows as the name on their token, the id only on hover, and the queue's history uses the same helper.
@@ -2385,16 +2462,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("const queueWho = whoName;", page, StringComparison.Ordinal);
     }
 
-    // The Queue filters and groups by Who rather than an owner pill on each item, a group expands from anywhere on its pill and opens when an item
+    // The Queue is one name's at a time, chosen in the side bar, or everyone's in groups, rather than an owner pill on each item, a group expands from anywhere on its pill and opens when an item
     // is dropped or added into it, a row carries no Last Modified badge, and an item saved as Done or Dropped leaves the details pane.
     [Fact]
     public void TheQueueGroupsByWhoAndOpensAGroupAnItemLandsIn()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("<span data-filter=\"queueWhoFilter\"></span>", page, StringComparison.Ordinal);
-        Assert.Contains("queueWhoFilter: { label: \"Who\", kind: \"choose\" },", page, StringComparison.Ordinal);
-        Assert.Contains("&& (who === QUEUE_BOTH || (who === \"Eve\") === queueIsEve(item)));", page, StringComparison.Ordinal);
+        Assert.Contains("children: () => queueNames()", page, StringComparison.Ordinal);
+        Assert.Contains($"const QUEUE_AGENT = /{QueueTable.AgentPattern}/;", page, StringComparison.Ordinal);
         Assert.DoesNotContain("badge(queueOwnerName(item.owner), \"\", \"Owner\")", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Last Modified: ", page, StringComparison.Ordinal);
         Assert.Contains("const queueClosing = (item, status) => (status === \"Done\" || status === \"Dropped\") && item.status !== status;", page, StringComparison.Ordinal);
@@ -2464,7 +2540,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);
         Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);
-        Assert.Contains("section(\"Search\", \"narrows when Enter is pressed or the box is left\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
+        Assert.Contains("section(\"Search\", \"narrows as you type, its cross clears it\", filterPrimitive({ kind: \"search\" }))", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("queuePill(example(\"primitive-example-chosen\", \"A chosen pill\"), \" chosen\")", page, StringComparison.Ordinal);
@@ -2484,16 +2560,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("${status === \"succeeded\" ? \"\" : ` <span class=\"nightly-result\">", page, StringComparison.Ordinal);
     }
 
-    // The Queue opens on Active, In Flight then What's Next under large headings in one list box, What's Next leaving out what is in flight; and
+    // The Queue opens on Active, In Flight, What's Next and the name's Recurring Jobs under large headings in one list box, What's Next leaving out what is in flight; and
     // every queue row's progress and time are one extra-small line under its title, not pills beside it.
     [Fact]
     public void TheQueueOpensOnActiveAndARowsStatusIsALineUnderItsTitle()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("open: child => { queueState = child || \"active\"; loadQueue(); },", page, StringComparison.Ordinal);
-        Assert.Contains("children: [[\"active\", \"Active\"], [\"todo\", \"To Do\"],", page, StringComparison.Ordinal);
-        Assert.Contains("container.innerHTML = `<div class=\"active-heading\">In Flight</div><div id=\"activeInFlight\"></div><div class=\"active-heading\">What's Next</div><div id=\"activeNext\"></div>`;", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"cassette\" id=\"queueStates\"><button class=\"std small down\" data-state=\"active\">Active</button>", page, StringComparison.Ordinal);
+        Assert.Contains("heading(\"In Flight\", \"activeInFlight\") + heading(\"What's Next\", \"activeNext\") + heading(\"Recurring Jobs\", \"activeJobs\")", page, StringComparison.Ordinal);
         Assert.Contains("const next = (answer.items || []).filter(item => !skipped.includes(item.itemId)).slice(0, count);", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"status-line\">${shown.join(\" | \")}</span>", page, StringComparison.Ordinal);
         Assert.Contains("input.detail-title { font-size: var(--font-body); min-width: 0; }", page, StringComparison.Ordinal);

@@ -49,7 +49,7 @@ public static class QueueTable
     public static QueueItem? Latest(IReadOnlyList<QueueItem> history)
         => history.LastOrDefault() is { } latest ? latest with { Approved = history.Any(row => CarriesApproval(row.Comment)) } : null;
 
-    // The latest row holding the last comment its history has, what an added note goes beneath, since a save with no comment leaves its own row blank.
+    // The latest row holding the last comment its history has, what an added note goes beneath, since a save with no comment once left its own row blank.
     public static QueueItem? LatestWithItsComment(IReadOnlyList<QueueItem> history)
         => Latest(history) is { } latest ? latest with { Comment = history.LastOrDefault(row => row.Comment.Length > 0)?.Comment ?? "" } : null;
 
@@ -58,7 +58,7 @@ public static class QueueTable
     public static string? StaleRefusal(JsonObject body, QueueItem? latest)
     {
         ArgumentNullException.ThrowIfNull(body);
-        if (latest is null || string.IsNullOrWhiteSpace(body["comment"]?.ToString()) || body["readAt"]?.ToString().Trim() is not { Length: > 0 } given)
+        if (latest is null || body["comment"] is null || body["readAt"]?.ToString().Trim() is not { Length: > 0 } given)
             return null;
         if (!DateTimeOffset.TryParse(given, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var read))
             return "Not saved: readAt is the item's savedAt as it was read, such as 2026-12-21T15:00:00Z.";
@@ -67,8 +67,8 @@ public static class QueueTable
             : null;
     }
 
-    // Whose move it is, Eve's or a person's by their sign-in id, so an item is passed back and forth by changing its owner and each empties their
-    // own; Owner, the value before sign-ins were named, stands for the person asking. A new item is Eve's unless named.
+    // Whose move it is, Eve's, one of her workers' or managers' by name, or a person's by their sign-in id, so an item is passed on by changing its
+    // owner and each empties their own; Owner, the value before sign-ins were named, stands for the person asking. A new item is Eve's unless named.
     public const string Eve = "Eve";
     public const string OwnerAlias = "Owner";
     public static readonly string[] Owners = [Eve, OwnerAlias];
@@ -76,6 +76,16 @@ public static class QueueTable
 
     // The owner a call names, as stored: Owner becomes the person asking when one is known.
     public static string OwnerFor(string owner, string person) => owner == OwnerAlias && IsPerson(person) ? person : owner;
+
+    // One of eve's own, by name until each signs in as itself: Worker 1, or a manager such as Cost Manager. Kusto and the page read the same pattern,
+    // so it holds only what all three read alike. decision-everyone-has-a-queue-and-eves-holds-her-workers-and-managers
+    private const string WorkerPattern = "^Worker [1-9][0-9]?$";
+    public const string AgentPattern = "^(Worker [1-9][0-9]?|([A-Z][A-Za-z]* )+Manager)$";
+
+    public static bool IsWorker(string owner) => System.Text.RegularExpressions.Regex.IsMatch(owner, WorkerPattern);
+
+    // Eve's work, whether still hers or handed to a worker or a manager, so a name on an item never hides it from what she builds next.
+    public static bool IsEves(string owner) => owner == Eve || System.Text.RegularExpressions.Regex.IsMatch(owner, AgentPattern);
 
     public static bool IsPerson(string id) => id.Length > 0 && !string.Equals(id, "eve", StringComparison.OrdinalIgnoreCase);
     // A subject is written as resources are, lowercase words joined by hyphens, such as web-interface; two words is a guide, not a rule.
@@ -85,13 +95,15 @@ public static class QueueTable
     // no longer written. decision-the-queue-is-a-table-of-items-each-kept-whole
     private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment, Due, Progress, Position";
 
-    // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest.
+    // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest. Eve's
+    // are her workers' and managers' too, so a run reading her list still sees what another has taken.
     // Given asOf, rows saved after it are left out before each item's latest is taken, so the queue reads as it stood at that moment.
     public static string LatestQuery(string? owner, string? subject, string? status, DateTimeOffset? asOf = null)
     {
         var filters = new List<string>();
         if (!string.IsNullOrWhiteSpace(owner))
-            filters.Add($"Owner in ({string.Join(", ", owner.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(KustoText.Quote))})");
+            filters.Add(owner.Trim() == Eve ? $"(Owner == {KustoText.Quote(Eve)} or Owner matches regex {KustoText.Quote(AgentPattern)})"
+                : $"Owner in ({string.Join(", ", owner.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries).Select(KustoText.Quote))})");
         if (!string.IsNullOrWhiteSpace(subject)) filters.Add($"replace_regex(tolower(trim(@'[\\s_-]+', Subject)), @'[\\s_-]+', '-') == {KustoText.Quote(SubjectFor(subject))}");
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
@@ -104,7 +116,7 @@ public static class QueueTable
     public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count)
     {
         var settled = latest.Where(item => IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet();
-        var open = latest.Where(item => item.Status == "Open" && item.Owner == Eve).ToList();
+        var open = latest.Where(item => item.Status == "Open" && IsEves(item.Owner)).ToList();
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var known = latest.Select(item => item.ItemId).ToHashSet();
         return open.Where(item => !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id))
@@ -171,7 +183,8 @@ public static class QueueTable
             DateOnly Day(DateTimeOffset moment) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(moment, zone).DateTime);
             DateOnly? completed = status == "Done" && row.Time("Completed") is { } done ? Day(done) : null;
             DateOnly? closed = status is "Done" or "Dropped" && row.Time("Closed") is { } shut ? Day(shut) : null;
-            return (Owner: string.IsNullOrEmpty(row.Text("Owner")) ? Eve : row.Text("Owner")!, Opened: Day(row.Time("Opened")!.Value), Completed: completed, Closed: closed);
+            // A worker's or a manager's work is eve's here, so finished work is not split over a dozen lines.
+            return (Owner: row.Text("Owner") is { Length: > 0 } named && !IsEves(named) ? named : Eve, Opened: Day(row.Time("Opened")!.Value), Completed: completed, Closed: closed);
         }).ToList();
         DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
         var owners = items.Select(item => item.Owner).Distinct(StringComparer.Ordinal).OrderBy(owner => owner == Eve ? 0 : 1).ThenBy(owner => owner, StringComparer.Ordinal).ToList();
@@ -233,6 +246,18 @@ public static class QueueTable
             : null;
     }
 
+    // Whose queue a run's Progress moves an item to: the worker its note opens with while work is under way, and back to eve's when a worker's own
+    // work on it stops short of done. Null leaves it: a recurring item is its owner's standing job, and a person's item is only passed on by name.
+    private static string? OwnerByClaim(string? progress, string? note, string owner, string status, string recurrence)
+    {
+        if (progress is null || recurrence.Length > 0 || IsSettled(status) || !(owner == Eve || IsWorker(owner)))
+            return null;
+        if (!IsInFlight(progress))
+            return IsWorker(owner) ? Eve : null;
+        var claims = System.Text.RegularExpressions.Regex.Matches(note ?? "", @"^(Worker [1-9][0-9]?)\b", System.Text.RegularExpressions.RegexOptions.Multiline);
+        return claims.Count > 0 ? claims[^1].Groups[1].Value : null;
+    }
+
     // A change from a call: a field it names replaces the item's latest, a field it leaves out keeps it, and an item with no id is a new one,
     // which must have a title and a subject. A status or owner outside its list is refused, so a typo cannot hide an item.
     public static (QueueItem? Item, string? Refusal) Change(JsonObject body, QueueItem? latest, string savedBy, DateTimeOffset now, Func<string> newId)
@@ -246,14 +271,16 @@ public static class QueueTable
         if (status is not null && !Statuses.Contains(status, StringComparer.Ordinal))
             return (null, $"Not saved: status is one of {string.Join(", ", Statuses)}.");
         string? owner = Field("owner")?.Trim() is { Length: > 0 } ownerNamed ? OwnerFor(ownerNamed, savedBy) : null;
-        if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && owner != savedBy && owner != latest?.Owner)
-            return (null, $"Not saved: owner is Eve, or the person asking, named as Owner or by their sign-in.");
+        if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && !IsEves(owner) && owner != savedBy && owner != latest?.Owner)
+            return (null, "Not saved: owner is Eve, a worker or manager by name, such as Worker 1 or Cost Manager, or the person asking, named as Owner or by their sign-in.");
         if (ClaimRefusal(Field("progress")?.Trim(), latest, now) is { } taken)
             return (null, taken);
-        string comment = Field("comment")?.Trim() ?? "";
+        // Left out, the comment stays as every other field does, or a word of Progress would hide each note, and the owner's yes, from whoever reads next.
+        string? sent = Field("comment")?.Trim();
+        string comment = sent ?? latest?.Comment ?? "";
         if (Field("addComment")?.Trim() is { Length: > 0 } note)
         {
-            if (comment.Length > 0)
+            if (sent is { Length: > 0 })
                 return (null, "Not saved: send comment to replace what is there or addComment to add to it, not both.");
             // An approval counts only where a comment starts with it, so an added one would read as recorded and count for nothing, or start an empty log.
             if (CarriesApproval(note))
@@ -270,24 +297,26 @@ public static class QueueTable
         if (due is { Length: > 0 } && !DateOnly.TryParseExact(due, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
             return (null, "Not saved: due is a day written yyyy-MM-dd, such as 2026-12-18, or empty to clear it.");
 
+        string recurrence = Field("recurrence") ?? latest?.Recurrence ?? "";
+        owner ??= OwnerByClaim(Field("progress")?.Trim(), Field("addComment")?.Trim() ?? comment, latest?.Owner ?? DefaultOwner, status ?? latest?.Status ?? "Open", recurrence);
         var item = new QueueItem(
             latest?.ItemId ?? newId(),
             now,
             savedBy,
-            owner is { Length: > 0 } ? owner : latest?.Owner ?? DefaultOwner,
+            owner ?? latest?.Owner ?? DefaultOwner,
             subject ?? latest!.Subject,
             string.IsNullOrEmpty(title) ? latest!.Title : title,
             Field("description") ?? latest?.Description ?? "",
             priority ?? latest?.Priority ?? 1000,
             status ?? latest?.Status ?? "Open",
             Field("waitingOn") ?? latest?.WaitingOn ?? "",
-            Field("recurrence") ?? latest?.Recurrence ?? "",
+            recurrence,
             Field("parentId")?.Trim() ?? latest?.ParentId ?? "",
             waitsOn ?? latest?.WaitsOnIds ?? []) { Comment = comment, Due = due ?? latest?.Due ?? "", Progress = Field("progress")?.Trim() ?? latest?.Progress ?? "", Position = position ?? latest?.Position,
             Approved = latest?.Approved == true || CarriesApproval(comment) };
         if (item.ParentId == item.ItemId || item.WaitsOnIds.Contains(item.ItemId))
             return (null, "Not saved: an item cannot be its own parent or wait on itself.");
-        if (latest is not null && comment.Length == 0 && Same(item, latest))
+        if (latest is not null && comment == latest.Comment && Same(item, latest))
             return (null, $"Not saved: {latest.Title} already reads that way.");
         return (item, null);
     }
