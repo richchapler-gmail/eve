@@ -26,7 +26,9 @@ public static class Program
 
         AddModelFunctions(builder.Services);
 
-        builder.Build().Run();
+        var host = builder.Build();
+        AnswerInvoke.Stopping = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        host.Run();
     }
 
     // What the fnGenerate, enrich_prompt, Transcribe and Prepare functions share: settings, one identity, one HttpClient and a Kusto client that never retries.
@@ -279,7 +281,8 @@ public static class Program
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
             modelFor: provider.GetRequiredService<JobModelTools>().ForAsync,
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
-            embed: new EmbedTexts(embed.EmbedAsync)));
+            embed: new EmbedTexts(embed.EmbedAsync),
+            readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.

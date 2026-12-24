@@ -90,8 +90,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Eve Remote, Hearth asked how it is, stopped and started, an admin's alone as the queue is.
     public static IReadOnlyList<string> HearthToolNames { get; } = [maas.Data.HearthWork.GetStatusFunctionName, maas.Data.HearthWork.StopFunctionName, maas.Data.HearthWork.StartFunctionName];
 
-    // The photos, added, found and shown by an admin alone, as the web interface's Photos page does.
-    public static IReadOnlyList<string> PhotoToolNames { get; } = [maas.Data.PhotosTable.AddFunctionName, maas.Data.PhotosTable.FindFunctionName, maas.Data.PhotosTable.GetFunctionName];
+    // The photos, added, found, shown and put on the graph by an admin alone, as the web interface's Photos page does.
+    public static IReadOnlyList<string> PhotoToolNames { get; } = [maas.Data.PhotosTable.AddFunctionName, maas.Data.PhotosTable.FindFunctionName, maas.Data.PhotosTable.GetFunctionName, maas.Data.GraphPortraits.SetFunctionName];
 
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;

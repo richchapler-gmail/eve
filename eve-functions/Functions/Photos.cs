@@ -16,11 +16,12 @@ public interface IPhotoStore
 {
     Task WriteAsync(string name, byte[] content, CancellationToken cancellationToken);
     Task<byte[]?> ReadAsync(string name, CancellationToken cancellationToken);
+    Task<IReadOnlyList<(string Name, byte[] Content)>> ReadFolderAsync(string folder, CancellationToken cancellationToken);
     Task DeleteAsync(string name, CancellationToken cancellationToken);
 }
 
 // MCP tool: add_photo, a picture taken in pieces small enough for one call, checked against its fingerprint, its words written inside it and its
-// row sent through the Event Hub; MCP tool: find_photos, photos by the meaning of their words; and MCP tool: get_photo, the picture in pieces.
+// row sent through the Event Hub; MCP tool: find_photos, photos by the meaning of their words; MCP tool: get_photo, the picture in pieces; and MCP tool: set_portrait, a node's picture.
 public sealed class Photos
 {
     // What one answer of get_photo holds, and the most a picture may come in and weigh.
@@ -147,6 +148,32 @@ public sealed class Photos
             ["content"] = Convert.ToBase64String(picture, from, Math.Min(PieceBytes, picture.Length - from))
         };
     }
+
+    // A node's picture put on the graph, or taken off it when no content is given; the photo it was cut from is untouched either way.
+    public async Task<JsonNode?> SetPortraitAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        static JsonObject Answer(bool set, string message) => new() { ["set"] = set, ["message"] = message };
+        if (Person(body) is not { } person)
+            return Answer(false, "Not set: no person was named.");
+        string node = GraphPortraits.Node(Text(body, "node"));
+        byte[] picture;
+        try { picture = Convert.FromBase64String(Text(body, "content") ?? string.Empty); }
+        catch (FormatException) { return Answer(false, "Not set: content is a small JPEG in Base64."); }
+        if (picture.Length == 0 && node.Length is > 0 and <= GraphPortraits.MostNodeCharacters)
+        {
+            await _store.DeleteAsync(GraphPortraits.PathOf(person, node), cancellationToken).ConfigureAwait(false);
+            return Answer(true, $"{node} shows its icon again");
+        }
+        if (GraphPortraits.Refusal(node, picture) is { } refusal)
+            return Answer(false, refusal);
+        await _store.WriteAsync(GraphPortraits.PathOf(person, node), picture, cancellationToken).ConfigureAwait(false);
+        return Answer(true, $"{node} shows this picture on the graph");
+    }
+
+    // The person's portraits, each under its node, for get_graph_drawing to draw.
+    public async Task<IReadOnlyDictionary<string, string>> ReadPortraitsAsync(string person, CancellationToken cancellationToken)
+        => GraphPortraits.Pictures((await _store.ReadFolderAsync(GraphPortraits.FolderOf(person), cancellationToken).ConfigureAwait(false))
+            .Select(file => (GraphPortraits.NodeOf(file.Name), file.Content)));
 
     private static JsonObject Refused(string message) => new() { ["added"] = false, ["message"] = message };
 
