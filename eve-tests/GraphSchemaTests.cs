@@ -874,6 +874,72 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(new[] { ErrorTriage.DataExplorerWait }, waits);
     }
 
+    // Every function leaves a line as it answers, so a scheduled run without one is an error even on a clean Logs page; a run too new to judge,
+    // one a stopped Data Explorer may still hold the line of, and one an update overlapped are each told from it.
+    [Theory]
+    [InlineData("13:15:00", "13:17:00", "13:16:58 refine_chunks answered in 107140 ms", "", null, "its line stands inside the run")]
+    [InlineData("13:15:00", "13:17:00", "13:02:06 refine_chunks answered in 111562 ms", "", "a job ran and wrote nothing", "only the run before left a line")]
+    [InlineData("13:15:00", "13:17:00", "13:16:58 triage_errors answered in 18 ms", "", "a job ran and wrote nothing", "another job's line is not its own")]
+    [InlineData("13:15:00", "13:17:00", "13:18:10 Deploy of eve: 103 of 103 rows done, 0 not", "", "a job ran during an update and wrote nothing", "an update overlapped it")]
+    [InlineData("13:15:00", "13:17:00", "13:18:10 Deploy of evetest: 103 of 103 rows done, 0 not", "", "a job ran and wrote nothing", "the test copy's update is not its own")]
+    [InlineData("13:45:00", "13:47:00", "", "", null, "too new to judge")]
+    [InlineData("13:15:00", "13:17:00", "", "13:50:00", null, "Data Explorer was stopped a moment ago, so its line may still be on its way")]
+    [InlineData("11:15:00", "11:17:00", "", "", null, "older than the two hours read")]
+    public void AJobThatRanAndWroteNothingIsAnError(string start, string end, string line, string stopped, string? cause, string equivalenceClass)
+    {
+        static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}Z", System.Globalization.CultureInfo.InvariantCulture);
+        ErrorRow[] lines = line.Length == 0 ? [] : [new ErrorRow(At(line[..8]), "function", "eve-functions", line[9..])];
+        ErrorRow[] errors = stopped.Length == 0 ? [] : [new ErrorRow(At(stopped), "function", "eve-functions", maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Stopped"))];
+
+        var silent = QuietJobs.Silent([new JobRun("evepipeline_medallion", At(start), At(end))], lines, errors, At("14:00:00"));
+
+        Assert.True(silent.SingleOrDefault()?.Message == cause, equivalenceClass);
+        if (cause is not null)
+            Assert.Equal((At(end), "evepipeline_medallion", $"Error in logs: {cause}"), (silent[0].Timestamp, silent[0].Source, ErrorTriage.Title(silent[0])));
+    }
+
+    // triage_errors files a silent job at once, since Logs may be what is broken, and a factory it cannot read is an error, never a failed triage.
+    [Theory]
+    [InlineData("runs", "Error in logs: a job ran and wrote nothing", "a run with no line")]
+    [InlineData("error", "Error in logs: the runs of the scheduled jobs could not be read, so a silent one would be missed", "the factory refused")]
+    [InlineData("throw", "Error in logs: the runs of the scheduled jobs could not be read, so a silent one would be missed", "the read threw")]
+    public async System.Threading.Tasks.Task ASilentJobIsFiledWithoutPassingThroughLogs(string read, string title, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var written = new System.Collections.Generic.List<LogCapture>();
+        int saved = 0;
+        System.Collections.Generic.IReadOnlyList<JobRun> runs = [new JobRun("evepipeline_errors", now.AddMinutes(-45), now.AddMinutes(-44))];
+        var triage = new TriageErrors(
+            (_, _) => System.Threading.Tasks.Task.FromResult<System.Collections.Generic.IReadOnlyList<KustoRow>>(Array.Empty<KustoRow>()),
+            (_, _) => { saved++; return System.Threading.Tasks.Task.CompletedTask; },
+            (rows, _) => { written.AddRange(rows); return System.Threading.Tasks.Task.CompletedTask; },
+            now: () => now,
+            readRuns: _ => read switch
+            {
+                "runs" => System.Threading.Tasks.Task.FromResult((runs, (string?)null)),
+                "error" => System.Threading.Tasks.Task.FromResult(((System.Collections.Generic.IReadOnlyList<JobRun>)[], (string?)"403 refused")),
+                _ => throw new InvalidOperationException("no token"),
+            });
+
+        var answer = await triage.RunAsync(new System.Text.Json.Nodes.JsonObject(), default);
+
+        Assert.True(answer!["items"]![0]!["title"]!.ToString() == title, equivalenceClass);
+        Assert.Equal((1, 0), (saved, written.Count));
+    }
+
+    // The runs are asked for by the instance's own pipeline names and read with both ends, one still going left out.
+    [Fact]
+    public void TheQuarterHoursRunsAreAskedForByNameAndReadWithBothEnds()
+    {
+        var body = QuietJobs.RunsBody("evetest", DateTimeOffset.UnixEpoch);
+        Assert.Equal("""["evetestpipeline_wake","evetestpipeline_errors","evetestpipeline_medallion"]""", body["filters"]![0]!["values"]!.ToJsonString());
+        Assert.All(QuietJobs.Jobs, job => Assert.Contains(NightlyRuns.Scheduled, scheduled => scheduled.Pipeline == job.Pipeline));
+
+        var run = Assert.Single(QuietJobs.ReadRuns(System.Text.Json.Nodes.JsonNode.Parse(
+            """{"value":[{"pipelineName":"evepipeline_wake","runStart":"2026-12-24T14:15:00.14Z","runEnd":"2026-12-24T14:15:14Z"},{"pipelineName":"evepipeline_wake","runStart":"2026-12-24T14:30:00Z","runEnd":null}]}""")));
+        Assert.Equal(("evepipeline_wake", 14), (run.Pipeline, run.End.Second));
+    }
+
     // The queue as it stood at a moment leaves out every row saved after it before taking each item's latest, so a later change cannot show early.
     [Fact]
     public void TheQueueAsItStoodLeavesOutLaterRowsBeforeTakingEachLatest()
