@@ -103,12 +103,15 @@ public sealed class EnrichEntryPoints
         string? failure = JsonKinds.StringOrNull(shown["failure"]?["message"]) ?? JsonKinds.StringOrNull(shown["recallError"])
             ?? JsonKinds.StringOrNull(shown[ChunksErrorKey]) ?? JsonKinds.StringOrNull(shown["packedPromptError"]);
         bool timed = JsonKinds.TryReadInteger(shown["totalMs"], out long ms);
-        string said = timed ? $"Packed a prompt in {ms} ms" : "Packed a prompt";
+        // The three slowest steps, as StepsShown orders them, so Logs says where a slow answer's time went; left off a failure, whose message is its cause.
+        var slowest = (JsonKinds.StringOrNull(shown["steps"]) ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries).Take(3)
+            .Select(step => step.Split(" (")[0].Replace(": ", " ", StringComparison.Ordinal));
+        string said = timed ? $"{maas.Data.ErrorTriage.PackedPromptRow} in {ms} ms" : maas.Data.ErrorTriage.PackedPromptRow;
         return new JsonObject
         {
             ["type"] = EnrichPrompt.LogTypeEnrich,
             ["level"] = failure is null ? EnrichPrompt.LevelInfo : EnrichPrompt.LevelWarn,
-            ["message"] = failure is null ? said : $"{said}: {failure}",
+            ["message"] = failure is null ? string.Join(", ", slowest.Prepend(said)) : $"{said}: {failure}",
             ["durationMs"] = timed ? ms : 0,
         };
     }
@@ -404,7 +407,7 @@ public sealed class EnrichEntryPoints
         if (error is not null)
             packed["instructionError"] = error;
         if (prompt.Trim().Length == 0)
-            packed["failure"] = new JsonObject { ["step"] = "prompt", ["message"] = "An empty prompt has nothing to pack." };
+            packed["failure"] = new JsonObject { ["step"] = "prompt", ["message"] = maas.Data.ErrorTriage.NothingToPack };
         return packed;
     }
 
