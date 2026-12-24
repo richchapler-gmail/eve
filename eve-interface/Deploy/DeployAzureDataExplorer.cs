@@ -164,7 +164,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
             log.Success(summary);
             return DeployStepResult.Ok(summary, Outputs(context, queryUri));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{ClusterName(context)} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

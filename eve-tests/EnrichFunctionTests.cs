@@ -432,6 +432,53 @@ public sealed class EnrichFunctionTests
         Assert.False(shown.ContainsKey("recallError"));
     }
 
+    // A bare "Yes." names nothing to recall, so the Packed Prompt opens with what eve last asked and what waits on the person; a trial and a scheduled
+    // run ask for no note, and a queue that cannot be read costs its line alone.
+    [Theory]
+    [InlineData(true, false, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Three ideas are waiting. Build all three?\nWaiting on them: Buy the battery\n\n", "a person's prompt")]
+    [InlineData(true, true, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Three ideas are waiting. Build all three?\n\n", "the queue cannot be read")]
+    [InlineData(false, false, "", "a trial or a scheduled run")]
+    public async Task Enrich_prompt_opens_with_where_we_are(bool asked, bool refused, string note, string equivalenceClass)
+    {
+        var kusto = new ScriptedKusto
+        {
+            Asked = [new JsonObject { ["AskedAt"] = "2026-12-24T13:04:00Z", ["Response"] = "Done." }, new JsonObject { ["AskedAt"] = "2026-12-24T13:02:00Z", ["Response"] = "All live.\n\nThree ideas are waiting. **Build all three?**" }],
+            Waiting = [new JsonObject { ["WaitingTitle"] = "Buy the battery", ["Description"] = "" }],
+            WaitingRefused = refused,
+        };
+
+        var shown = await EnrichEntryPoints.EnrichPromptCoreAsync("Yes.", kusto.QueryAsync, CancellationToken.None, kusto.EmbedAsync, userId: User, timeZone: "America/Chicago", whereWeAre: asked);
+
+        string packed = shown["enrichedPrompt"]!.GetValue<string>();
+        Assert.True(note.Length == 0 ? !packed.Contains(maas.Data.WhereWeAre.Opening, StringComparison.Ordinal) : packed.StartsWith(note, StringComparison.Ordinal), equivalenceClass + ": " + packed);
+        Assert.EndsWith("Yes.", packed, StringComparison.Ordinal);
+        Assert.True(refused == EnrichEntryPoints.ChatText(shown).Contains("where we are not read", StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // The question an answer closed with is what a short reply answers, with the sentence it leans on when both fit.
+    [Theory]
+    [InlineData("It works.\n\n* **Next**: The key is made. Can I put it live?", "Next: The key is made. Can I put it live?", "a question and the sentence before it")]
+    [InlineData("Want the red one? It ships Monday.", "Want the red one?", "a question followed by more")]
+    [InlineData("It is done.", null, "no question")]
+    [InlineData("", null, "no answer")]
+    public void The_question_an_answer_closed_with_is_found(string response, string? question, string equivalenceClass)
+        => Assert.True(maas.Data.WhereWeAre.QuestionIn(response) == question, equivalenceClass + ": " + maas.Data.WhereWeAre.QuestionIn(response));
+
+    [Fact] // a question asked early in a long answer is part of what was said, not what is being answered
+    public void A_question_far_above_the_end_of_an_answer_is_not_the_last_thing_asked()
+        => Assert.Null(maas.Data.WhereWeAre.QuestionIn("Why did it stop? " + string.Concat(Enumerable.Repeat("It ran out of room. ", 40))));
+
+    // What waits is each numbered line's first sentence on the person's one list, else their items' titles, cut to what every answer can afford.
+    [Theory]
+    [InlineData("Say yes or no:\n1. A button only you can press. Four things need it.\n\nWith your hands:\n1. Buy the battery.\n\nFor the workers:\n1. Read the items.", "A button only you can press; Buy the battery", "a numbered list, the workers' part left out")]
+    [InlineData("Nothing numbered here.", "The list; The picture", "titles")]
+    public void What_waits_on_the_person_is_read_from_their_first_item(string description, string expected, string equivalenceClass)
+        => Assert.True(maas.Data.WhereWeAre.WaitingIn([("The list", description), ("The picture", "")]) == expected, equivalenceClass + ": " + maas.Data.WhereWeAre.WaitingIn([("The list", description), ("The picture", "")]));
+
+    [Fact] // a list longer than the note may be says how many it left out
+    public void A_long_list_says_how_many_more_wait()
+        => Assert.EndsWith("; and 7 more", maas.Data.WhereWeAre.WaitingIn([("The list", string.Join("\n", Enumerable.Range(1, 9).Select(number => $"{number}. {new string('a', 100)}.")))]), StringComparison.Ordinal);
+
     // A place the prompt names is said on its own line rather than among the nouns, and the turns not picked are not shown at all.
     [Fact]
     public void A_recall_shows_its_places_apart_and_the_turns_it_did_not_pick()
@@ -2172,6 +2219,9 @@ public sealed class EnrichFunctionTests
         public ConcurrentQueue<string> Queries { get; } = new();
         public ConcurrentQueue<string> Embedded { get; } = new();
         public List<(string Text, JsonNode Vector)> Cached { get; init; } = [];
+        public List<JsonObject> Asked { get; init; } = [];
+        public List<JsonObject> Waiting { get; init; } = [];
+        public bool WaitingRefused { get; init; }
 
         // embed_text as Enrich calls it: a word scripted in Words gets its vector, anything else is the prompt and gets Embedding.
         public Task<IReadOnlyList<TextEmbedding>> EmbedAsync(IReadOnlyList<string> texts, CancellationToken cancellationToken)
@@ -2189,7 +2239,11 @@ public sealed class EnrichFunctionTests
         public Task<IReadOnlyList<JsonObject>> QueryAsync(string query, CancellationToken cancellationToken)
         {
             Queries.Enqueue(query);
+            if (WaitingRefused && query.Contains("WaitingTitle", StringComparison.Ordinal))
+                throw new HttpRequestException("Connection refused");
             IReadOnlyList<JsonObject> rows =
+                query.Contains("AskedAt", StringComparison.Ordinal) ? Copy(Asked) :
+                query.Contains("WaitingTitle", StringComparison.Ordinal) ? Copy(Waiting) :
                 query.StartsWith(maas.Data.TextCache.CheckFunction + "(", StringComparison.Ordinal)
                     ? Cached.Select(cached => new JsonObject { ["Text"] = cached.Text, ["Embedding"] = cached.Vector.DeepClone() }).ToList()
                 : query.Contains("parse_nouns(Texts)", StringComparison.Ordinal)
@@ -2336,7 +2390,7 @@ public sealed class CorrectPromptTests
                 : query.StartsWith("let Said", StringComparison.Ordinal) ? [new() { ["Known"] = "blu" }] : [];
             return Task.FromResult(rows);
         }
-        var (corrected, _, error) = await CorrectPrompt.CorrectAsync("the blu dog", Kusto, CancellationToken.None, userId);
+        var (corrected, _, error) = await CorrectPrompt.CorrectAsync("the blu dog", Kusto, CancellationToken.None, userId, new CorrectPrompt.SpellingDictionary());
         Assert.Null(error);
         Assert.Equal(expected, corrected);
     }

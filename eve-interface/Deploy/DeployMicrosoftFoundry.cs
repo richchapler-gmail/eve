@@ -138,7 +138,7 @@ public sealed class DeployMicrosoftFoundry : IDeployStep
                     ["ID"] = account.Id.ToString()
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Microsoft Foundry {accountName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

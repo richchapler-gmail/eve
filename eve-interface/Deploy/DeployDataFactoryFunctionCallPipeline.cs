@@ -160,7 +160,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                     ["Verified"] = string.Join("; ", verified)
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"The {Job} pipeline {pipelineName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

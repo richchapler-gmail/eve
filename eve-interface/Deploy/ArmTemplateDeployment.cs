@@ -10,6 +10,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
+using maas.Diagnostics;
 
 
 namespace maas.Deploy;
@@ -318,7 +319,7 @@ public static class ArmTemplateDeployment
         CancellationToken cancellationToken,
         TimeProvider? clock = null)
     {
-        clock ??= TimeProvider.System;
+        clock ??= DeployArm.Drill.Value?.Clock ?? TimeProvider.System;
         log.Step($"Deploying the ARM template as {deploymentName}");
         var started = clock.GetUtcNow();
         while (true)
@@ -332,6 +333,13 @@ public static class ArmTemplateDeployment
             if (IsDeploymentActive((int)put.StatusCode, refusal) && clock.GetUtcNow() - started <= timeout)
             {
                 log.Detail($"{deploymentName} is still running from an earlier deploy; waiting for it to end");
+                await Task.Delay(PollInterval, clock, cancellationToken);
+                continue;
+            }
+            // A gateway's page in place of ARM's answer says nothing of the write, and writing again is safe: one that did arrive reads as active above.
+            if ((int)put.StatusCode >= 500 && !IsStateReply(refusal) && clock.GetUtcNow() - started <= timeout)
+            {
+                log.Detail($"{deploymentName}: writing it came back {(int)put.StatusCode} with no answer from ARM; writing again");
                 await Task.Delay(PollInterval, clock, cancellationToken);
                 continue;
             }
@@ -354,7 +362,7 @@ public static class ArmTemplateDeployment
                 status = (int)get.StatusCode;
                 reply = await get.Content.ReadAsStringAsync(cancellationToken);
             }
-            catch (HttpRequestException ex) when (clock.GetUtcNow() - started <= timeout)
+            catch (Exception ex) when (FailureChain.IsConnectionFailure(ex) && !cancellationToken.IsCancellationRequested && clock.GetUtcNow() - started <= timeout)
             {
                 log.Detail($"{deploymentName}: reading its state failed ({ex.Message}); reading again");
                 continue;

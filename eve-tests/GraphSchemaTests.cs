@@ -2076,7 +2076,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string[] signIn =
         [
             EveOAuth.MetadataPolicy(context), EveOAuth.RegisterPolicy(context), EveOAuth.AuthorizePolicy(context, clientId),
-            EveOAuth.CallbackPolicy(context, clientId, UsersGroupId), EveOAuth.TokenPolicy(context, UsersGroupId), WebInterface.PagePolicy(context)
+            EveOAuth.CallbackPolicy(context, clientId, UsersGroupId), EveOAuth.TokenPolicy(context, UsersGroupId), .. WebInterface.ServedFiles(context).Select(file => file.Policy)
         ];
         foreach (string policy in new[] { rest, server, metadata }.Concat(signIn))
             System.Xml.Linq.XDocument.Parse(policy);
@@ -2234,24 +2234,97 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal(DeployAzureApiManagement.GatewayUrl(context) + "/eve/", WebInterface.Url(context));
         Assert.Equal([.. ApplicationApiExposure.ClaudeConnectorRedirectUris, WebInterface.Url(context)], EveOAuth.RedirectUris(context));
-        string page = System.Xml.Linq.XDocument.Parse(WebInterface.PagePolicy(context)).Descendants("set-body").Single().Value;
+        string page = string.Concat(WebInterface.ServedFiles(context).Select(file => System.Xml.Linq.XDocument.Parse(file.Policy).Descendants("set-body").Single().Value));
         Assert.Contains($"const MCP = \"{DeployApiManagementMcpServer.Endpoint(context)}\";", page, StringComparison.Ordinal);
         Assert.Contains($"const OAUTH = \"{EveOAuth.Issuer(context)}\";", page, StringComparison.Ordinal);
         Assert.Throws<InvalidOperationException>(() => WebInterface.Page("https://gateway/{{secret}}", "m", "h"));
     }
 
-    // API Management refused the page once it passed 512 KiB, found only on the test copy; this fails first, with 32 KB left for What's New and
-    // the change that comes next, and the page read back is the one written, whatever it holds.
+    // API Management refuses a policy past 512 KiB, which the page met whole twice in a night, so each file it is served as is held to half of that:
+    // the one that fails here is split in two with a data-file line of its own, long before a deploy is refused.
     [Fact]
-    public void TheWebInterfacesPolicyKeepsRoomUnderTheGatewaysLimit()
+    public void EveryFileOfTheWebInterfaceStaysUnderHalfTheGatewaysLimit()
     {
-        var context = DeployContexts.Create();
-        string policy = WebInterface.PagePolicy(context);
+        var files = WebInterface.ServedFiles(DeployContexts.Create());
+        var sizes = files.ToDictionary(file => file.Name, file => System.Text.Encoding.UTF8.GetByteCount(file.Policy));
+        output.WriteLine(string.Join(", ", sizes.Select(size => $"{size.Key} {size.Value / 1024} KB")));
 
-        Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(policy), 1, WebInterface.MaxPolicyBytes - 32 * 1024);
+        Assert.All(sizes, size => Assert.InRange(size.Value, 1, WebInterface.MaxPolicyBytes / 2));
         Assert.Equal("a();\nb(); // kept, beside code\nlink = \"https://x\";", WebInterface.WithoutComments("a();\r\n  // a line of its own goes\r\nb(); // kept, beside code\r\nlink = \"https://x\";"));
         const string text = "a \"b\" 'c' <d> && ]]> &amp;";
         Assert.Equal(text, System.Xml.Linq.XElement.Parse("<e>" + WebInterface.EscapeElementText(text) + "</e>").Value);
+    }
+
+    // The page is served as several files, so what the browser puts together must be the page as written: nothing dropped, the page published after
+    // what it names, and each named by its content, so a script of another build is told from its own.
+    [Fact]
+    public void TheWebInterfacesFilesPutTogetherAreThePage()
+    {
+        const string home = "https://gateway/eve/";
+        string whole = WebInterface.WithoutComments(WebInterface.Page("o", "m", home));
+        var files = WebInterface.InFiles(WebInterface.Page("o", "m", home), home);
+
+        Assert.Equal("page", files[^1].Name);
+        Assert.Equal(files.Count, files.Select(file => file.Address).Distinct().Count());
+        Assert.Equal(files.SkipLast(1).Select(file => $"{home}{file.Address}?content={WebInterface.ContentHash(file.Body)}"),
+            WebInterface.FilesNamedBy(files[^1].Body, home).Select(named => named.Url));
+        string together = files[^1].Body;
+        foreach (var file in files.SkipLast(1))
+        {
+            string url = $"{home}{file.Address}?content={WebInterface.ContentHash(file.Body)}";
+            together = together.Replace($"<link rel=\"stylesheet\" href=\"{url}\">", $"<style data-file=\"{file.Name}\">\n{file.Body}\n</style>", StringComparison.Ordinal)
+                .Replace($"<script src=\"{url}\"></script>", $"<script data-file=\"{file.Name}\">\n{file.Body}\n</script>", StringComparison.Ordinal);
+        }
+        static string Lines(string text) => string.Join('\n', text.Split('\n').Select(line => line.Trim()).Where(line => line.Length > 0));
+        Assert.Equal(Lines(whole), Lines(together));
+    }
+
+    // The scripts run one after another, so a name used while an earlier one loads and defined in a later one leaves the page dead: the first cut of
+    // these files did just that, the list of pages naming four loaders not read yet.
+    [Fact]
+    public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-web-interface-").FullName;
+        try
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("node") { RedirectStandardOutput = true, UseShellExecute = false };
+            start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-tests", "WebInterfaceScripts.cjs"));
+            foreach (var file in WebInterface.ServedFiles(DeployContexts.Create()).Where(file => file.Address.EndsWith(".js", StringComparison.Ordinal)))
+            {
+                string path = Path.Combine(folder, file.Address);
+                await File.WriteAllTextAsync(path, file.Body);
+                start.ArgumentList.Add(path);
+            }
+
+            using var process = System.Diagnostics.Process.Start(start)!;
+            string thrown = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            Assert.Equal(string.Empty, thrown.Trim());
+            Assert.Equal(0, process.ExitCode);
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // A page whose script is missing or another build's still answers 200, so the health check reads every file the page names.
+    [Theory]
+    [InlineData("a();", "a();", 0, "served as published")]
+    [InlineData("a();", "\na();\n", 0, "the same but for the space around it, which a gateway may drop")]
+    [InlineData("a();", "b();", 1, "another build's script")]
+    [InlineData("a();", null, 1, "a script that does not answer")]
+    [InlineData(null, null, 1, "a page that names no file")]
+    public async Task TheHealthCheckReadsEveryFileThePageNames(string? published, string? served, int problems, string equivalenceClass)
+    {
+        const string home = "https://gateway/eve/";
+        string page = WebInterface.InFiles(published is null ? "<p>eve</p>" : $"<p>eve</p>\n<script data-file=\"first-pages\">\n{published}\n</script>", home)[^1].Body;
+
+        var found = await WebInterface.FileProblemsAsync(home,
+            url => url == home ? Task.FromResult(page) : served is null ? Task.FromException<string>(new HttpRequestException("404")) : Task.FromResult(served),
+            TimeSpan.Zero, tries: 2);
+
+        Assert.True(found.Count == problems, $"{equivalenceClass}: {string.Join("; ", found)}");
     }
 
     // Borrowed code runs beside the owner's sign-in, so a file from another site is refused unless it is the copy checked, and the one with no version
@@ -2321,7 +2394,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<button data-tab=\"gap\">Gap</button>", page, StringComparison.Ordinal);
 
         // A margin between stacked elements is a gap too; a nudge under 4px aligns rather than spaces, and a left margin of 10px or more indents.
-        string styles = page[page.IndexOf("<style>", StringComparison.Ordinal)..page.IndexOf("</style>", StringComparison.Ordinal)];
+        string styles = page[page.IndexOf("<style data-file=\"style\">", StringComparison.Ordinal)..page.IndexOf("</style>", StringComparison.Ordinal)];
         var margins = System.Text.RegularExpressions.Regex.Matches(styles, @"margin-(?:top|bottom|right): ?(\d+)px").Select(match => int.Parse(match.Groups[1].Value)).ToList();
         Assert.All(margins, margin => Assert.True(margin < 4, $"margin {margin}px"));
 
@@ -2703,7 +2776,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var step = new DeployApiManagementMcpServer(_ => throw new InvalidOperationException(), build: () => "1.2026.1211.800");
         string publishes = step.Publishes(context)!;
 
-        Assert.Contains("webInterfacePagePolicy=" + WebInterface.PagePolicy(context), publishes, StringComparison.Ordinal);
+        Assert.Contains("webInterface page=" + WebInterface.PagePolicy(context), publishes, StringComparison.Ordinal);
+        Assert.All(WebInterface.ServedFiles(context), file => Assert.Contains(file.Policy, publishes, StringComparison.Ordinal));
         Assert.Contains(">1.2026.1211.800<", WebInterface.Page("o", "m", "h", "1.2026.1211.800"), StringComparison.Ordinal);
         // The Diagram page reads main's eveDiagram.drawio from the repository the deploy names, and has no address when none is named.
         Assert.Contains("const DIAGRAM_URL = \"https://raw.githubusercontent.com/someone/eve/main/eve-documentation/eveDiagram.drawio\";",
@@ -2727,7 +2801,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(one.Published(context, "host", "client", "group"), next.Published(context, "host", "client", "group"));
         Assert.NotEqual(one.Published(context, "host", "client", "group"), one.Published(context, "another-host", "client", "group"));
         // The tools' template is never handed the page, so a page change publishes the page alone and leaves the tools standing.
-        Assert.DoesNotContain("webInterfacePagePolicy", DeployApiManagementMcpServer.TemplateParameters(context, "host", "client", "group").Keys);
+        Assert.DoesNotContain(DeployApiManagementMcpServer.TemplateParameters(context, "host", "client", "group").Values, value => value.Contains("<!DOCTYPE html>", StringComparison.Ordinal) || value.Contains("&lt;!DOCTYPE html", StringComparison.Ordinal));
         // Whether the MCP server exists is added at the write alone, so it never moves the hash and a republish is decided by the tools alone.
         Assert.DoesNotContain(DeployApiManagementMcpServer.McpServerExistsParameter, DeployApiManagementMcpServer.TemplateParameters(context, "host", "client", "group").Keys);
     }

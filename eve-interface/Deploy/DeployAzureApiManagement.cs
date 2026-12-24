@@ -115,7 +115,7 @@ public sealed class DeployAzureApiManagement : IDeployStep
             log.Success(summary);
             return DeployStepResult.Ok(summary, Outputs(context));
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"{ServiceName(context)} was cancelled.");
             return DeployStepResult.Failed("Cancelled");

@@ -211,7 +211,7 @@ public sealed class DeployAzureApplicationRegistration : IDeployStep
                     ["App role"] = maas.Providers.FunctionAppRoutes.InvokeRole
                 });
         }
-        catch (OperationCanceledException)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             log.Error($"Application registration {displayName} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
