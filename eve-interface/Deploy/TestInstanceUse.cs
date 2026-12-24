@@ -31,6 +31,14 @@ public static class TestInstanceUse
 
     public enum Outcome { Answered, NotGranted, Failed }
 
+    // What a try came to, as the page's In Flight reads it back; nothing for a run stopped before its rows settled, which tried nothing.
+    // decision-the-test-copys-last-try-is-a-line-in-logs
+    public static string? TryLine(string prefix, string? rows, bool up, int notAnswering, string? change)
+        => rows is not ("success" or "failure")
+            ? null
+            : $"Try of {prefix}: {(up ? "up" : "not answering")}, {(rows == "success" && notAnswering == 0 ? "passed" : "failed")}, "
+                + (string.IsNullOrWhiteSpace(change) ? "a change with no name yet" : OneLine(change));
+
     // 401 and 403 are the invoke role not yet granted to the deploy identity on test, a person row, so they wait on him rather than fail the deploy;
     // anything else short of a Succeeded envelope is the change not working.
     public static (Outcome Outcome, string Detail) Judge(int status, string body)

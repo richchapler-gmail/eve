@@ -12,6 +12,7 @@ public static class CheckHealth
     public static async Task<int> RunAsync(TokenCredential credential, DeployContext context)
     {
         int failed = 0;
+        bool up = true;
 
         async Task AskAsync(string what, string url, Func<int, bool> healthy)
         {
@@ -27,6 +28,7 @@ public static class CheckHealth
             }
 
             bool ok = healthy(status);
+            up &= ok;
             if (!ok)
                 failed++;
             Console.WriteLine(ok ? $"Healthy: {what}, {status}" : $"::error title=Health::{what} answered {(status == 0 ? "nothing" : status.ToString())}");
@@ -91,6 +93,14 @@ public static class CheckHealth
 
         failed += await RunThroughFactoryAsync(credential, context, DeployDataFactoryAskPipeline.PipelineName(context), "was asked a question", TestInstanceUse.JudgeRun);
         failed += await learning;
+
+        // Kept in Logs for the page's In Flight, which has no other sight of the test copy: decision-the-test-copys-last-try-is-a-line-in-logs
+        if (test && TestInstanceUse.TryLine(context.PermanentPrefix, Environment.GetEnvironmentVariable("EVE_DEPLOY_ROWS"), up, failed,
+                Environment.GetEnvironmentVariable("EVE_DEPLOY_CHANGE")) is { } line)
+        {
+            Console.WriteLine(line);
+            await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, line)]);
+        }
 
         Console.WriteLine(failed == 0 ? $"Health: {context.PermanentPrefix} answers" : $"Health: {failed} not answering");
         return failed == 0 ? 0 : 1;

@@ -25,12 +25,23 @@ runs:
       shell: bash
       run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- names
     - name: deploy every row
+      id: rows
       shell: bash
       run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- all "$RUNNER_TEMP/deploy" | tee "$RUNNER_TEMP/deploy-said.txt"
     - name: check its health
       if: always()
       shell: bash
-      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- health | tee -a "$RUNNER_TEMP/deploy-said.txt"
+      env:
+        EVE_DEPLOY_ROWS: ${{ steps.rows.outcome }}
+        GH_TOKEN: ${{ github.token }}
+      # The test copy's check writes what it tried to Logs, so it is given the pull request's title; one that cannot be read goes unnamed.
+      run: |
+        EVE_DEPLOY_CHANGE=""
+        if [ "${EVE_DEPLOY_INSTANCE:-}" = test ]; then
+          EVE_DEPLOY_CHANGE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0] | select(.) | "#\(.number) \(.title)"') || EVE_DEPLOY_CHANGE=""
+        fi
+        export EVE_DEPLOY_CHANGE
+        dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- health | tee -a "$RUNNER_TEMP/deploy-said.txt"
     - name: write the summary
       if: always()
       shell: bash

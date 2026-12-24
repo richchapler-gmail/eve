@@ -679,7 +679,7 @@ window.addEventListener("message", event => {
   .callout .model { width: 270px; flex: none; font-size: var(--font-body); color: #000; }
   #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #heldModels { margin-top: var(--gap-medium); }
   .callout select { width: 270px; max-width: none; flex: none; }
-  @media (max-width: 700px) { .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
+  @media (max-width: 700px) { .callout select { flex: 0 1 270px; min-width: 0; max-width: 100%; } .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
   .hint-line { font-size: var(--font-label); color: var(--panel-ink); opacity: .65; }
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
@@ -4346,8 +4346,9 @@ async function drawWhatsNext(element, count, skip) {
 // work and is left out; one no item names is whoever its title opens with, or eve's.
 async function drawInFlight(element, whose) {
   element.dataset.inFlight = whose = whose || element.dataset.inFlight || QUEUE_EVERYONE;
-  const [answer, pulls] = await Promise.all([callTool("get_queue_items", { inFlight: true }),
-    callTool("get_logs", { range: "Last 7 Days", types: "test", search: PULL_REQUESTS_OPEN, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }))]);
+  const logged = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }));
+  const [answer, pulls, tries] = await Promise.all([callTool("get_queue_items", { inFlight: true }), logged("test", PULL_REQUESTS_OPEN),
+    whose === QUEUE_EVERYONE ? logged("deploy", TEST_COPY_TRY) : { rows: [] }]);
   const shown = owner => whose === QUEUE_EVERYONE || queueOwnerKey(owner) === whose;
   const working = answer.items || [], items = working.filter(item => shown(item.owner)), named = new Set(working.flatMap(item => (item.progress || "").match(/#\d+/g) || []));
   const alone = openPullRequests(pulls.rows || []).filter(pull => !named.has("#" + pull.number) && shown((/^(.+?)( \([^)]*\))?: /.exec(pull.title) || []).slice(1, 2).find(name => QUEUE_AGENT.test(name)) || "Eve"));
@@ -4356,7 +4357,9 @@ async function drawInFlight(element, whose) {
       + queuePillText(`#${pull.number} ${pull.title}`, [escapeText(pull.check)]) + `</span></div>`));
   // A tab changed while the lists were read takes the mark away, so a late answer never draws over the tab now showing.
   if (!element.dataset.inFlight) return [];
-  element.innerHTML = `<div class="queue-list">${lines.join("") || `<div class="note">Nothing in flight</div>`}</div>`;
+  const tried = testCopyLine(tries.rows || []);
+  element.innerHTML = (tried ? `<div class="widget-line dim">${escapeText(tried)}</div>` : "")
+    + `<div class="queue-list">${lines.join("") || `<div class="note">Nothing in flight</div>`}</div>`;
   element.querySelectorAll(".in-flight-time").forEach(badge => badge.textContent = inFlightTimeText(badge));
   openQueuePills(element);
   return items.map(item => item.itemId);
@@ -4372,6 +4375,17 @@ function openPullRequests(rows) {
     const match = /^#(\d+) ([^:]*): (.*)$/.exec(part);
     return match ? { number: match[1], check: match[2], title: match[3] } : null;
   }).filter(Boolean);
+}
+
+// The test copy in one line, from the newest try the deploy wrote to Logs: "Try of evetest: up, passed, #684 Title"; the build a title ends with is
+// left out. decision-the-test-copys-last-try-is-a-line-in-logs
+const TEST_COPY_TRY = "Try of ";
+function testCopyLine(rows) {
+  for (const row of rows) {
+    const said = /^Try of \S+: (up|not answering), (passed|failed), (.*)$/.exec(row.message || "");
+    if (said) return `Test Copy: ${said[1]} | Last Tried: ${said[3].replace(/ *\(build [^)]*\)/g, "")}, ${said[2]} ${formatWhen(row.to)}`;
+  }
+  return "";
 }
 // How long a line has run, and how long it has left or that it runs past its usual time; the one ticker below keeps it current.
 function inFlightTime(since, usualMinutes) {

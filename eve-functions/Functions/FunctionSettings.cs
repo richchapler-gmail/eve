@@ -40,11 +40,12 @@ public sealed record FunctionSettings(
 
     public string? CallHandlerSource { get; init; }
 
-    // The models chunking and restating run on, as Deploy All resolved deploy-manifest.json's summaryFamilies; TurnSummary's when unset.
+    // The models chunking and restating run on until one is chosen in Settings, as Deploy All resolved deploy-manifest.json's summaryFamilies;
+    // TurnSummary's when unset.
     public string? SummarizeModel { get; init; }
     public string? RestateModel { get; init; }
 
-    // Restate, Re-Chunk, Distill Chunks and the queue manager all run on this, so summaryFamilies' restate moves every one of them.
+    // What Restate runs on, and Re-Chunk, Distill Chunks and the queue manager until each is given its own in Settings.
     public string RestateModelInForce => RestateModel ?? maas.Data.TurnSummary.RestateModel;
 
     public string SummaryModelFor(string? instruction)
