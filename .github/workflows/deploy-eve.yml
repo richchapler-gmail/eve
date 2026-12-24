@@ -123,3 +123,11 @@ jobs:
         run: |
           bash tools/mark-tried-on-test.sh "${{ github.repository }}" "${{ github.sha }}" "${{ job.status }}" "${{ steps.turn.outputs.given-up }}" \
             "${{ steps.turn.outputs.nothing-to-publish }}" "$RUNNER_TEMP/deploy-said.txt" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      # A change level branches started merges only once built and tried, and either can end last: decision-a-leveled-change-merges-only-once-its-own-commit-was-tried
+      - name: mark the commit ready to merge if it was built too
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/mark-ready-to-merge.sh "${{ github.repository }}" "${{ github.sha }}" tried "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
