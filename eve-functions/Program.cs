@@ -51,7 +51,11 @@ public static class Program
 
         services.AddSingleton(settings);
         services.AddSingleton(credential);
-        services.AddSingleton(_ => new NonRetryingKustoClient(http, credential, settings.KustoQueryUri, settings.KustoDatabase));
+        // Prepare is asked for only once a call meets a stopped cluster, since Prepare is itself built over this client.
+        services.AddSingleton(provider => new NonRetryingKustoClient(http, credential, settings.KustoQueryUri, settings.KustoDatabase)
+        {
+            FoundStopped = () => _ = provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync(),
+        });
         services.AddSingleton(_ => new AnthropicKeyCache(CreateKeyVaultSecretReader(settings, credential)));
         services.AddSingleton(_ => SendEvent.WithoutRetries(
             credential,
@@ -256,7 +260,8 @@ public static class Program
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync,
             rechunk: ModelThrough(provider, settings.RestateModelInForce, ChunkRechunking.MaxTokens, ChunkRechunking.Caller),
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
-            restateModel: settings.RestateModelInForce));
+            restateModel: settings.RestateModelInForce,
+            clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.
