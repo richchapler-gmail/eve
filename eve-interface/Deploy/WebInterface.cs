@@ -824,9 +824,11 @@ __BORROWED__
     </section>
     <section id="page-settings" class="page" hidden>
       <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="models">Models</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button><button data-tab="users">Users</button></div>
-      <div class="page-part fill scroll" id="configureUsers" hidden>
-        <div class="lead">Adds a person to eve through add_user: an Entra account at the tenant's default domain, put in Eve Users. The one-time password is shown here once and never kept.</div>
-        <div class="test-box"><div class="test-title">Test: add_user</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><button id="addUserRun" class="std small accent">▶ Add</button></div><div id="addUserResult" class="test-result"></div></div>
+      <div class="page-part fill" id="configureUsers" hidden>
+        <div class="toolbar"><span>Everybody who has used eve, the latest first</span><button class="std small at-right" id="addUserOpen" title="Give someone new a sign-in to eve">Add a Person</button></div>
+        <div class="test-box" id="addUserBox" hidden><div class="test-title">Makes an account for someone new and lets them use eve. The one-time password is shown here once and never kept</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><button id="addUserRun" class="std small accent">▶ Add</button></div><div id="addUserResult" class="test-result"></div></div>
+        <div class="panel fill" id="usersTable"></div>
+        <div class="table-footer"><span class="status" id="usersStatus"></span></div>
       </div>
       <div class="page-part fill scroll" id="configurePurge" hidden>
         <div class="lead">Empties recorded rows through purge_data, one kind at a time. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
@@ -2631,7 +2633,7 @@ async function runPurge() {
   $("purgeStatus").textContent = said.join(" | ");
 }
 
-function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? Promise.resolve() : loadInstructions(); }
+function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? loadUsers() : loadInstructions(); }
 
 const savedStamp = iso => stamp(iso);
 let instructionsShown = [], instructionEditing = null;
@@ -3535,6 +3537,26 @@ async function checkCache() {
   try { $("cacheCheckResult").textContent = (await callTool("get_cache", { check: text })).message; }
   catch (error) { $("cacheCheckResult").textContent = "check_cache failed. " + error.message; }
   finally { $("cacheCheck").disabled = false; }
+}
+
+// Users: everybody who has used eve, through list_users, each said as a person: who, what they last did and since when.
+async function loadUsers() {
+  $("usersStatus").textContent = "Reading list_users";
+  try {
+    const answer = await callTool("list_users", {});
+    const users = (answer.users || []).map(user => ({ ...user, name: (user.name || whoName(user.userId)) + (user.asking ? ", you" : "") }));
+    const channel = name => name ? name[0].toUpperCase() + name.slice(1) : "";
+    const ago = iso => { const since = age(iso); return since === "just now" ? since : since + " ago"; };
+    dataTable($("usersTable"), [
+      { field: "name", headerName: "Name", tooltipField: "userId" },
+      { field: "lastUsed", headerName: "Last Used", filter: false, valueFormatter: cell => cell.value ? ago(cell.value) : "" },
+      { field: "channel", headerName: "Through", valueFormatter: cell => channel(cell.value) },
+      { field: "firstUsed", headerName: "Since", filter: false, valueFormatter: cell => cell.value ? stamp(cell.value) : "" },
+      { field: "transcripts", headerName: "Transcripts", type: "rightAligned", filter: false, valueFormatter: cell => (cell.value || 0).toLocaleString() }
+    ], users, { pagination: false });
+    $("usersStatus").textContent = users.length ? `Users: ${users.length.toLocaleString()}` : "Nobody has used eve yet";
+    markUpdated($("usersStatus"));
+  } catch (error) { $("usersStatus").textContent = "list_users failed: " + error.message; }
 }
 
 // add_user as a chat would call it: the account made and put in Eve Users, its one-time password shown once.
@@ -4772,6 +4794,7 @@ $("cacheOlder").onclick = () => { if (cacheMore) { cachePage++; loadCache(); } }
 $("cacheCheck").onclick = checkCache;
 $("triageRun").onclick = triageErrors;
 $("addUserRun").onclick = addUser;
+$("addUserOpen").onclick = () => { $("addUserBox").hidden = !$("addUserBox").hidden; };
 $("cacheCheckText").onkeydown = event => { if (event.key === "Enter") checkCache(); };
 $("evaluationsRefresh").onclick = loadEvaluations;
 wireTabs("benchmarkTabs", openBenchmarkTab);
