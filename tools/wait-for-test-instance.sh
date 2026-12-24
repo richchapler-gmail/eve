@@ -8,7 +8,8 @@ set -euo pipefail
 
 repository="$1"
 own_run="$2"
-longest_wait_seconds="${WAIT_FOR_TEST_INSTANCE_SECONDS:-6000}"
+# A wait costs nothing, so it is long, but with the deploy after it stays under the three hours below, past which later runs stop counting this one.
+longest_wait_seconds="${WAIT_FOR_TEST_INSTANCE_SECONDS:-9000}"
 # Two questions a look once its files are read and its build and test has finished, and GitHub answers a repository's workflows a thousand an hour, so eight waiting runs stay under it.
 between_looks_seconds="${LOOK_AT_TEST_INSTANCE_SECONDS:-60}"
 
