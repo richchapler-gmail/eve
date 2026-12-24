@@ -2561,15 +2561,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(3, System.Text.RegularExpressions.Regex.Matches(page, @"\}, AUTO_REFRESH_MILLISECONDS\);").Count);
     }
 
-    // Zoom sits at the centre of the page's foot, so the one slider the page has is found in one place on every page.
+    // Dark or Light and Zoom sit at the centre of the page's foot, Dark or Light first, so each is found in one place on every page and drawn once.
     [Fact]
-    public void TheZoomSliderIsInThePageFoot()
+    public void DarkOrLightAndTheZoomSliderAreInThePageFoot()
     {
         string page = WebInterface.Page("o", "m", "h");
         var foot = System.Text.RegularExpressions.Regex.Match(page, "<footer class=\"page-foot\">(.*?)</footer>");
 
         Assert.True(foot.Success);
-        Assert.Contains("data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.StartsWith("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span><span data-slider=\"magnification\"", foot.Groups[1].Value, StringComparison.Ordinal);
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "id=\"colourSteps\""));
         Assert.Contains("magnification: { label: \"Zoom\",", page, StringComparison.Ordinal);
     }
 
@@ -2757,7 +2758,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
-        Assert.Contains("<span class=\"cassette\" id=\"colourSteps\"><button class=\"std small\" data-colours=\"dark\">Dark</button><button class=\"std small\" data-colours=\"light\">Light</button></span>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"cornerSteps\"><button class=\"std small\" data-step=\"-1\">Square</button><button class=\"std small\" data-step=\"0\">Soft</button><button class=\"std small\" data-step=\"1\">Round</button></span>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"outlineSteps\"><button class=\"std small\" data-step=\"-1\">Thin</button>", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
@@ -2767,7 +2767,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(":root { --background: #0f1b2d; --surface: #1a2a42;", page, StringComparison.Ordinal);
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);
         Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }", page, StringComparison.Ordinal);
-        Assert.Contains(".toolbar .cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
+        Assert.Contains(".cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);
         Assert.Contains(".subject-head.chosen, .pill-full.chosen { background: var(--selected);", page, StringComparison.Ordinal);

@@ -17,8 +17,8 @@ public static class ChunkPadding
     public const string Heading = "Said before this, there only to tell what words like it, them, that or yes point to; make nothing from it:";
 
     // The person's exchanges before this transcript, newest first, as many as Bronze Padding says, read inside the query so no second call is made;
-    // the same conversation's alone when the turn names one.
-    public static string BronzeQuery(string userId, string conversationId, string transcriptId, DateTimeOffset said)
+    // the same conversation's alone when the turn names one. Turns sent with this one may not have landed, so they are handed in and joined by their time.
+    public static string BronzeQuery(string userId, string conversationId, string transcriptId, DateTimeOffset said, IReadOnlyList<ChunkRechunking.PriorTurn>? sentWith = null)
     {
         var setting = RecallRankSetting.BronzePadding;
         string at = KustoText.Time(said);
@@ -28,12 +28,17 @@ public static class ChunkPadding
             $"{EveTables.Transcripts}",
             $"| where Timestamp < {at} and Timestamp > {at} - {LookBack}",
             $"| where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and TranscriptId != {KustoText.Quote(transcriptId)}{conversation}",
-            "| summarize arg_min(Timestamp, Prompt, Response) by ExchangeId",
+            "| summarize arg_min(Timestamp, Prompt, Response) by ExchangeId" + (sentWith is { Count: > 0 } ? "\n" + SentWith(sentWith) : string.Empty),
             $"| top {setting.Most.ToString(CultureInfo.InvariantCulture)} by Timestamp desc",
             "| extend Place = row_number()",
             "| where Place <= Count",
             "| project Timestamp, Prompt, Response");
     }
+
+    private static string SentWith(IReadOnlyList<ChunkRechunking.PriorTurn> turns)
+        => "| union (datatable(Timestamp: datetime, Prompt: string, Response: string) ["
+            + string.Join(", ", turns.Select(turn => $"{KustoText.Time(turn.Said)}, {KustoText.Quote(turn.Prompt)}, {KustoText.Quote(turn.Response)}"))
+            + "])\n| summarize take_any(Prompt, Response) by Timestamp";
 
     // The padding block, oldest first, each turn both sides cut short as Re-Chunk cuts them; empty when there is nothing before.
     public static string Block(IEnumerable<ChunkRechunking.PriorTurn> turns)

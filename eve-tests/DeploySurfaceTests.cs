@@ -417,6 +417,20 @@ public class DeploySurfaceTests
         Assert.Equal((TestInstanceUse.UserId, TestInstanceUse.Response), (turn["UserId"]!.GetValue<string>(), turn["Response"]!.GetValue<string>()));
     }
 
+    // The call a try sends is one send_event reads, and only every saying once, in order, with its answer and time passes it.
+    [Fact]
+    public void ATryReadsItsSpokenCallBack()
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T16:00:00.5Z", System.Globalization.CultureInfo.InvariantCulture);
+        var times = TestInstanceUse.CallTimes(now);
+        var read = maas.Functions.SpokenCall.Read(TestInstanceUse.SpokenCall(times).Body, now);
+        var rows = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Timestamp", "Prompt", "Response"], read.Select(saying => new System.Text.Json.Nodes.JsonNode?[] { saying.SaidAt.ToString("O"), saying.Prompt, saying.Response }).ToArray()));
+
+        Assert.Equal(TestInstanceUse.Outcome.Answered, TestInstanceUse.JudgeCallRead(rows, times)!.Value.Outcome);
+        Assert.Null(TestInstanceUse.JudgeCallRead(rows.Take(2).ToList(), times));
+        Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeCallRead([rows[1], rows[0], rows[2]], times)!.Value.Outcome);
+    }
+
     // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.
     [Theory]
     [InlineData("""{"wrong":[{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Answered)] // the misread one alone

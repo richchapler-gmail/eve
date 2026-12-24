@@ -86,7 +86,7 @@ public sealed class TranscribeEntryPoints
     // send_event's work: the turn completed, its ids minted for a gateway turn, and put on the hub as one turn record; nothing is embedded here.
     // The user, when the gateway names one, is the signed-in person the turn is recorded under. A trial's history load passes embedEntities false,
     // since it embeds a question's entities once when every turn has landed.
-    public async Task<JsonObject> SendTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken, string? userName = null)
+    public async Task<JsonObject> SendTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken, string? userName = null, JsonArray? before = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         var clock = Stopwatch.StartNew();
@@ -109,7 +109,7 @@ public sealed class TranscribeEntryPoints
             };
         }
 
-        byte[] bytes = TurnRecordBytes(completed, channel, embedEntities);
+        byte[] bytes = TurnRecordBytes(completed, channel, embedEntities, before: before);
         try
         {
             await _send(bytes, cancellationToken).ConfigureAwait(false);
@@ -136,20 +136,71 @@ public sealed class TranscribeEntryPoints
         };
     }
 
-    // The turn record's bytes: the completed turn whole, so embed_turn builds the same row send_event checked, and the channel it came on.
-    public static byte[] TurnRecordBytes(JsonObject completed, string? channel, bool embedEntities)
-        => System.Text.Encoding.UTF8.GetBytes(new JsonObject
+    // The turn record's bytes: the completed turn whole, so embed_turn builds the same row send_event checked, and the channel it came on; a saying
+    // of a call also carries when it was sent, and it and the turn after a call the sayings before them.
+    public static byte[] TurnRecordBytes(JsonObject completed, string? channel, bool embedEntities, DateTimeOffset? sent = null, JsonArray? before = null)
+    {
+        var record = new JsonObject
         {
             [TranscribeTurn.RecordKindField] = TurnKind,
             ["Channel"] = channel,
             ["EmbedEntities"] = embedEntities,
             ["Turn"] = completed.DeepClone(),
-        }.ToJsonString());
+        };
+        if (sent is { } at)
+            record["Sent"] = at.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        if (before is { Count: > 0 })
+            record["Before"] = before;
+        return System.Text.Encoding.UTF8.GetBytes(record.ToJsonString());
+    }
+
+    // A call's sayings, each put on the hub as a turn of its own at the time it was said, then the message's own turn when it holds words; a
+    // send that fails says how many were kept, so the rest can be sent again and none twice.
+    private async Task<JsonObject> SendCallAsync(JsonObject turn, IReadOnlyList<SpokenCall.Saying> call, string? channel, string? user, CancellationToken cancellationToken, string? userName)
+    {
+        var clock = Stopwatch.StartNew();
+        var sent = DateTimeOffset.UtcNow;
+        for (int index = 0; index < call.Count; index++)
+        {
+            var saying = new JsonObject { ["prompt"] = call[index].Prompt, ["response"] = call[index].Response };
+            foreach (string whose in new[] { "UserId", "UserDisplayName", "Channel" })
+                if (turn[whose] is { } given)
+                    saying[whose] = given.DeepClone();
+            var completed = TranscribeTurn.CompleteTurn(saying, channel, user, call[index].SaidAt, userName);
+            try
+            {
+                await _send(TurnRecordBytes(completed, channel, embedEntities: true, sent.AddMilliseconds(index - call.Count), SpokenCall.Before(call, index)), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception error)
+            {
+                return new JsonObject
+                {
+                    ["ok"] = false,
+                    ["turnId"] = string.Empty,
+                    ["sayings"] = index,
+                    ["failure"] = new JsonObject { ["step"] = "send", ["message"] = $"{index} of {call.Count} sayings were kept, so send only the rest again: {ExceptionText.Of(error)}" },
+                };
+            }
+        }
+
+        bool ownWords = new[] { "Prompt", "prompt", "Response", "response", "Pasted", "pasted" }.Any(side => !string.IsNullOrWhiteSpace(JsonKinds.StringOrNull(turn[side])));
+        var own = new JsonObject { ["ok"] = true, ["turnId"] = string.Empty, ["totalMs"] = clock.ElapsedMilliseconds };
+        if (ownWords)
+        {
+            var alone = (JsonObject)turn.DeepClone();
+            alone.Remove(SpokenCall.Field);
+            own = await SendTurnAsync(alone, channel, user, embedEntities: true, cancellationToken, userName, SpokenCall.Before(call, call.Count)).ConfigureAwait(false);
+            if (own["failure"] is JsonObject failure)
+                failure["message"] = $"all {call.Count} sayings were kept, so send this turn again without them: {JsonKinds.StringOrNull(failure["message"])}";
+        }
+        own["sayings"] = call.Count;
+        return own;
+    }
 
     // embed_turn's work over one batch off the hub: each turn record embedded and recorded, a few at a time; every other record is not its to read.
     public async Task<IReadOnlyList<JsonObject>> EmbedTurnsAsync(IEnumerable<string> records, CancellationToken cancellationToken)
     {
-        var turns = new List<(JsonObject Turn, string? Channel, bool EmbedEntities)>();
+        var turns = new List<(JsonObject Turn, string? Channel, bool EmbedEntities, DateTimeOffset? Sent, JsonArray? Before)>();
         foreach (string record in records ?? [])
         {
             JsonObject? parsed;
@@ -163,7 +214,9 @@ public sealed class TranscribeEntryPoints
             }
             if (parsed is null || JsonKinds.StringOrNull(parsed[TranscribeTurn.RecordKindField]) != TurnKind || parsed["Turn"] is not JsonObject turn)
                 continue;
-            turns.Add((turn, JsonKinds.StringOrNull(parsed["Channel"]), parsed["EmbedEntities"] is not JsonValue flag || !flag.TryGetValue(out bool embed) || embed));
+            turns.Add((turn, JsonKinds.StringOrNull(parsed["Channel"]), parsed["EmbedEntities"] is not JsonValue flag || !flag.TryGetValue(out bool embed) || embed,
+                DateTimeOffset.TryParse(JsonKinds.StringOrNull(parsed["Sent"]), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var sent) ? sent : null,
+                parsed["Before"] as JsonArray));
         }
 
         var results = new JsonObject[turns.Count];
@@ -173,7 +226,7 @@ public sealed class TranscribeEntryPoints
             await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
             try
             {
-                results[index] = await EmbedTurnAsync(new JsonObject { ["turn"] = turn.Turn.DeepClone() }, turn.Channel, null, turn.EmbedEntities, cancellationToken).ConfigureAwait(false);
+                results[index] = await EmbedTurnAsync(new JsonObject { ["turn"] = turn.Turn.DeepClone() }, turn.Channel, null, turn.EmbedEntities, cancellationToken, turn.Sent, turn.Before).ConfigureAwait(false);
             }
             finally
             {
@@ -188,7 +241,8 @@ public sealed class TranscribeEntryPoints
     public Task<JsonObject> EmbedTurnAsync(JsonObject body, string? channel, CancellationToken cancellationToken)
         => EmbedTurnAsync(body, channel, null, embedEntities: true, cancellationToken);
 
-    public async Task<JsonObject> EmbedTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken)
+    public async Task<JsonObject> EmbedTurnAsync(JsonObject body, string? channel, string? user, bool embedEntities, CancellationToken cancellationToken,
+        DateTimeOffset? sent = null, JsonArray? before = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         var clock = Stopwatch.StartNew();
@@ -211,7 +265,7 @@ public sealed class TranscribeEntryPoints
 
         long built = clock.ElapsedMilliseconds;
         // Each speaker's chunks are asked for and embedded while the raw words are, so they cost the turn no time of their own.
-        var summaries = SummarizeAsync(row, cancellationToken);
+        var summaries = SummarizeAsync(row, cancellationToken, sent, before);
         // The Response is read through its chunks, never matched whole, so its own vector is not made: one embedding call and a
         // quarter of the row saved a turn. decision-the-response-is-read-through-its-summary-and-chunks
         var embedding = TranscribeTurn.ResponseNotEmbedded();
@@ -339,7 +393,8 @@ public sealed class TranscribeEntryPoints
 
     // Each speaker's chunks as Chunks rows, each with its own vector, any reason a side made none as an Error column, and how long they took;
     // nothing when no model is reached. A side that fails makes no chunks and says why, so the turn is still recorded.
-    private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken)
+    private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken,
+        DateTimeOffset? sent = null, JsonArray? before = null)
     {
         var columns = new List<(string Column, JsonNode? Value)>();
         var chunks = new List<ChunkRecord>();
@@ -351,6 +406,9 @@ public sealed class TranscribeEntryPoints
         // A chunk is dated when it was said, not when it was summarized, so a chunk's history reads in the order it was told.
         var said = DateTimeOffset.TryParse(JsonKinds.StringOrNull(row["Timestamp"]), System.Globalization.CultureInfo.InvariantCulture,
             System.Globalization.DateTimeStyles.AssumeUniversal, out var stamped) ? stamped : DateTimeOffset.UtcNow;
+        // A saying of a call reaches here after later turns may have been refined, and Re-Chunk reads on from the newest date it has read, so its chunks
+        // are dated when they were sent; the transcript keeps the time it was said.
+        var dated = sent ?? said;
         // Who spoke each side: the person by the name they signed in with, read from their own turns when this one does not carry it, and the
         // answer as the answer, since a model wrote it and its chunks are claims, not someone's words.
         string person = JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"])?.Trim() is { Length: > 0 } named ? named
@@ -360,8 +418,8 @@ public sealed class TranscribeEntryPoints
             ["Prompt"] = person,
             ["Response"] = TurnSummary.AnswerSpeaker,
         };
-        string padding = await BronzePaddingAsync(row, turnId, userId, said, cancellationToken).ConfigureAwait(false);
-        var restated = RestateAsync(row, turnId, userId, person, said, padding, cancellationToken);
+        string padding = await BronzePaddingAsync(row, turnId, userId, said, before, cancellationToken).ConfigureAwait(false);
+        var restated = RestateAsync(row, turnId, userId, person, dated, padding, cancellationToken);
         var sides = await Task.WhenAll(new[] { ("Prompt", "PromptSummary", TranscriptLanes.UserSummaryAuthor), ("Response", "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
         {
             string text = side.Item1 == "Prompt" ? SaidOf(row) : JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
@@ -382,7 +440,7 @@ public sealed class TranscribeEntryPoints
             // No prose summary is kept beside the chunks: recall reads the chunks alone. decision-recall-reads-chunks-alone
             if (TurnSummary.Clean(reply).Length == 0)
                 return (side.Item2, Error: error, Chunks: (IReadOnlyList<ChunkRecord>)[]);
-            var (made, chunkError) = await EmbedChunksAsync(turnId, userId, side.Item3, reply, said, cancellationToken).ConfigureAwait(false);
+            var (made, chunkError) = await EmbedChunksAsync(turnId, userId, side.Item3, reply, dated, cancellationToken).ConfigureAwait(false);
             string errors = string.Join("; ", new[] { error, chunkError }.Where(reason => reason.Length > 0));
             return (side.Item2, Error: errors, Chunks: made);
         })).ConfigureAwait(false);
@@ -401,13 +459,13 @@ public sealed class TranscribeEntryPoints
 
     // Bronze Padding's block: the person's transcripts just before this one, a plain read and never a model call; a benchmark's turn is never
     // padded, so its summaries stay cached, and a read that fails or finds nothing chunks the turn without it rather than waiting.
-    private async Task<string> BronzePaddingAsync(JsonObject row, string turnId, string userId, DateTimeOffset said, CancellationToken cancellationToken)
+    private async Task<string> BronzePaddingAsync(JsonObject row, string turnId, string userId, DateTimeOffset said, JsonArray? before, CancellationToken cancellationToken)
     {
         if (userId.Trim().Length == 0 || SummaryCache.Keeps(ChannelOf(row)))
             return string.Empty;
         try
         {
-            var rows = await QueryRowsAsync(ChunkPadding.BronzeQuery(userId, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, turnId, said), cancellationToken).ConfigureAwait(false);
+            var rows = await QueryRowsAsync(ChunkPadding.BronzeQuery(userId, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, turnId, said, SpokenCall.Turns(before)), cancellationToken).ConfigureAwait(false);
             return ChunkPadding.Block(rows.Select(found => new ChunkRechunking.PriorTurn(JsonKinds.StringOrNull(found["Prompt"]) ?? string.Empty,
                 JsonKinds.StringOrNull(found["Response"]) ?? string.Empty,
                 DateTime.TryParse(JsonKinds.StringOrNull(found["Timestamp"]), System.Globalization.CultureInfo.InvariantCulture,
@@ -565,6 +623,16 @@ public sealed class TranscribeEntryPoints
             return new JsonObject { ["ok"] = false, ["turnId"] = string.Empty, ["failure"] = new JsonObject { ["step"] = "kind", ["message"] = refused } };
         if (ScheduledPrompt(body) is { } prompt)
             return await LogScheduledRunAsync(body, prompt, channel, cancellationToken).ConfigureAwait(false);
+        try
+        {
+            var turn = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
+            if (SpokenCall.Read(turn, DateTimeOffset.UtcNow) is { Count: > 0 } call)
+                return await SendCallAsync(turn, call, channel, user, cancellationToken, userName).ConfigureAwait(false);
+        }
+        catch (TranscribeRecordError error)
+        {
+            return new JsonObject { ["ok"] = false, ["turnId"] = string.Empty, ["failure"] = new JsonObject { ["step"] = "build", ["message"] = error.Message } };
+        }
         return await SendTurnAsync(body, channel, user, embedEntities: true, cancellationToken, userName).ConfigureAwait(false);
     }
 
@@ -610,6 +678,9 @@ public sealed class TranscribeEntryPoints
             return JsonValue.Create($"Not recorded: {JsonKinds.StringOrNull(record["failure"]?["step"])} failed, {JsonKinds.StringOrNull(record["failure"]?["message"])}");
         if (record["logged"] is not null)
             return JsonValue.Create($"Logged the run of {JsonKinds.StringOrNull(record["logged"])}; a scheduled run writes no memory.");
+        // How much of a call was kept is said, so the chat can tell the person.
+        if (JsonKinds.TryReadInteger(record["sayings"], out long sayings))
+            return JsonValue.Create($"Sent {sayings} {(sayings == 1 ? "saying" : "sayings")} of the call, each a turn of its own{(JsonKinds.StringOrNull(record["turnId"]) is { Length: > 0 } own ? $", and turn {own}" : string.Empty)}, in {record["totalMs"]} ms; each is embedded as it lands.");
         return JsonValue.Create($"Sent turn {JsonKinds.StringOrNull(record["turnId"])} in {record["totalMs"]} ms; it is embedded as it lands.");
     }
 
