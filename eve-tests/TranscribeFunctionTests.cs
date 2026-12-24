@@ -211,6 +211,30 @@ public sealed class TranscribeFunctionTests
     public void Only_a_benchmarks_turns_are_kept(string? channel, bool kept)
         => Assert.Equal(kept, maas.Data.SummaryCache.Keeps(channel));
 
+    // A benchmark's history is chunked once and its chunks used again, run after run, so one question asked twice meets the same memories; the cache
+    // stood empty for two weeks because a row keeps its channel in its Payload and was asked for it elsewhere. A person's turn asks every time.
+    [Theory]
+    [InlineData("automated", true, 0, "a history turn chunked before asks no model")]
+    [InlineData("automated", false, 3, "a history turn seen first asks once for each side and the restatement, and keeps each reply")]
+    [InlineData("claude", true, 3, "a person's turn is never read from the cache")]
+    public async Task A_benchmarks_history_turn_is_chunked_once_and_used_again(string channel, bool kept, int asks, string equivalenceClass)
+    {
+        const string reply = "fact: Tester has 25 new postcards";
+        string frames = RoutedKustoScript.Frames(["Reply"], kept ? [[reply]] : []);
+        int asked = 0;
+        Task<(string, string)> Ask(string id, string text, CancellationToken token) { Interlocked.Increment(ref asked); return Task.FromResult((reply, string.Empty)); }
+        var host = Host(kusto: new FunctionHttpScript().Reply(200, frames).Reply(200, frames).Reply(200, frames), summarize: Ask, restate: Ask);
+
+        await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "I added 25 new postcards.", ["response"] = "That is a fine collection.", ["UserDisplayName"] = "Tester" },
+            channel, CancellationToken.None);
+
+        var records = host.Sent.Select(sent => JsonNode.Parse(sent)!).ToArray();
+        int Count(string kind) => records.Count(sent => sent["RecordKind"]?.GetValue<string>() == kind);
+        Assert.True(asks == asked, $"{equivalenceClass}: asked {asked}");
+        Assert.Equal(channel == "automated" && !kept ? 3 : 0, Count(maas.Data.SendEvent.SummaryKind));
+        Assert.Equal(3, Count(maas.Data.SendEvent.ChunkKind));
+    }
+
     // A chat's confidence is kept with the turn, held to 0 to 100; a 0 is "I don't know", so the turn reads as not answered, and none given is unknown.
     [Theory]
     [InlineData(0, 0, false, "I don't know")]

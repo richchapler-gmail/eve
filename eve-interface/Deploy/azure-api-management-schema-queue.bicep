@@ -21,7 +21,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               owner: {
                 type: 'string'
-                description: 'Whose queue: Eve, or Owner for the person asking; both when left out.'
+                description: 'Whose queue: Eve, which holds her workers\' and managers\' too; one of those by name, such as Worker 1 or Cost Manager; or Owner for the person asking. Everyone\'s when left out.'
               }
               subject: {
                 type: 'string'
@@ -82,7 +82,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               owner: {
                 type: 'string'
-                description: 'Whose move it is: Eve, or the person asking, named as Owner or by their sign-in id; Eve for a new item when left out. Change it to pass an item to the other, into their queue to check or do.'
+                description: 'Whose move it is: Eve, one of her workers or managers by name, such as Worker 1 or Cost Manager, or the person asking, named as Owner or by their sign-in id; Eve for a new item when left out. Change it to pass an item into another\'s queue. A worker need not send it: a note opening with its name, saved with a progress that says it is at work, takes the item, and a progress that says it is not gives it back to Eve.'
               }
               subject: {
                 type: 'string'

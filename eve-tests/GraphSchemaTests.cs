@@ -281,6 +281,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{"position":2.5}""", true, true, "the owner's drag order and nothing else")]
     [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
     [InlineData("""{"owner":"someone"}""", true, false, "an owner it does not know")]
+    [InlineData("""{"owner":"Cost Manager"}""", true, true, "an item passed to a manager by name")]
+    [InlineData("""{"owner":"worker 1"}""", true, false, "a worker's name mistyped, which would be a queue of its own")]
     [InlineData("""{"comment":"looks right"}""", true, true, "a comment and nothing else")]
     [InlineData("""{"waitsOn":["q-1"]}""", true, false, "an item waiting on itself")]
     [InlineData("""{"waitsOn":["q-2"]}""", true, true, "an item waiting on another")]
@@ -867,6 +869,39 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain("where SavedAt <=", now);
     }
 
+    // A worker takes an item by saying it is at work in a note opening with its name, and gives it back by saying it is not, so its own queue is true
+    // without any run learning a new step; a standing job and a person's item never move this way.
+    [Theory]
+    [InlineData("Eve", "Building: the thing", "Worker 3 (Hourly 30), 5:12 AM: claimed.", "", "Worker 3", "a claim")]
+    [InlineData("Worker 1", "Fixing: the thing", "Worker 3 (Hourly 30): taken over.", "", "Worker 3", "a claim gone quiet, taken over")]
+    [InlineData("Worker 3", "Live: the thing", "Worker 3 (Hourly 30): merged.", "", "Eve", "work ended short of done")]
+    [InlineData("Worker 3", "", null, "", "Eve", "a claim released")]
+    [InlineData("Eve", "Building: the thing", "Asked for by Worker 3.", "", "Eve", "a worker named only in passing")]
+    [InlineData("Worker 3", null, "Security Manager: looked at.", "", "Worker 3", "a note that says nothing of where it stands")]
+    [InlineData("Worker 3", "5 AM run: nothing new", "Worker 3: ran.", "hourly at :30", "Worker 3", "a worker's own standing job")]
+    [InlineData("person-1", "Testing: the thing", "Worker 3: ready to try.", "", "person-1", "a person's item")]
+    public void AWorkersProgressMovesTheItemToItsQueueAndBack(string owner, string? progress, string? note, string recurrence, string expected, string equivalenceClass)
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", owner, "web-interface", "Kept", "", 1, "Open", "", recurrence);
+        var body = new System.Text.Json.Nodes.JsonObject();
+        if (progress is not null) body["progress"] = progress;
+        if (note is not null) body["addComment"] = note;
+
+        var (item, refusal) = QueueTable.Change(body, latest with { Progress = "before" }, "someone", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.True(item?.Owner == expected, $"{equivalenceClass}: {item?.Owner} {refusal}");
+    }
+
+    // Eve's list holds what her workers and managers hold, so a run that reads it before building still sees what is taken; one of them by name is theirs alone.
+    [Fact]
+    public void EvesListHoldsHerWorkersAndManagersToo()
+    {
+        Assert.Contains("Owner == 'Eve' or Owner matches regex", QueueTable.LatestQuery("Eve", null, null).Replace('"', '\''), StringComparison.Ordinal);
+        Assert.Contains("Owner in (", QueueTable.LatestQuery("Worker 1", null, null), StringComparison.Ordinal);
+        Assert.All(new[] { "Eve", "Worker 1", "Worker 12", "Cost Manager", "DevOps Manager" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Owner", "Worker 0", "Manager", "person-1", "Worker 1 Manager" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
+    }
+
     // What's Next takes only what eve can start now: hers, open, with nothing open beneath it, nothing it waits on still undone, not built and
     // only waiting on a test, and not a recurring job, most important first, then soonest due.
     [Fact]
@@ -882,7 +917,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Item("a-parent", 0), Item("its-child", 3, parent: "a-parent"),
             Item("blocked", 0, waitsOn: ["first"]), Item("unblocked", 4, waitsOn: ["done"]),
             Item("tested-only", 0, progress: "Merged as #423; waiting on the owner's test"), Item("a-schedule", 0, recurrence: "hourly at :00"),
-            Item("building", 5, progress: "Building #430"),
+            Item("building", 5, owner: "Worker 1", progress: "Building #430"),
         };
 
         Assert.Equal(new[] { "first", "sooner-due", "later-due" }, QueueTable.Next(latest, 3).Select(item => item.ItemId));
@@ -928,7 +963,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
               "Rows":[
                 ["done-today","Eve","Done","2026-12-20T15:00:00Z","2026-12-22T15:00:00Z","2026-12-22T15:00:00Z"],
                 ["done-late-yesterday","Eve","Done","2026-12-21T15:00:00Z","2026-12-22T03:00:00Z","2026-12-22T03:00:00Z"],
-                ["dropped","Eve","Dropped","2026-12-21T15:00:00Z",null,"2026-12-21T16:00:00Z"],
+                ["dropped","Worker 2","Dropped","2026-12-21T15:00:00Z",null,"2026-12-21T16:00:00Z"],
                 ["reopened","Eve","Open","2026-12-20T15:00:00Z","2026-12-21T15:00:00Z","2026-12-21T15:00:00Z"],
                 ["the-owners","person-1","Open","2026-12-22T15:00:00Z",null,null]
               ]}]
@@ -2018,10 +2053,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void TriageErrorsIsOfferedUnderItsFunctionsName()
         => Assert.Contains(ErrorTriage.FunctionName, DeployApiManagementMcpServer.QueueToolNames);
 
-    // add_user is offered on MCP under its function's name, so the Users page and a chat make the same call.
+    // list_users and add_user are offered on MCP under their functions' names, so the Users page and a chat make the same call.
     [Fact]
-    public void AddUserIsOfferedUnderItsFunctionsName()
-        => Assert.Contains(AddUser.FunctionName, DeployApiManagementMcpServer.ToolNames);
+    public void TheUserToolsAreOfferedUnderTheirFunctionsNames()
+        => Assert.Equal(new[] { ListUsers.FunctionName, AddUser.FunctionName }, DeployApiManagementMcpServer.ToolNames.Where(name => DeployApiManagementMcpServer.UserToolNames.Contains(name)));
 
     // The three benchmark tools are offered on MCP beside the rest, each under the name of the function behind it.
     [Fact]
@@ -2373,7 +2408,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .Where(match => match.Value.Contains("load:", StringComparison.Ordinal)).ToList();
 
         Assert.Contains(pages, match => match.Groups[2].Value == "Queue" && match.Value.Contains("children:", StringComparison.Ordinal));
-        Assert.All(pages.Where(match => match.Groups[1].Value.Length > 0), match => Assert.False(match.Value.Contains("children: [", StringComparison.Ordinal), match.Groups[2].Value));
+        Assert.All(pages.Where(match => match.Groups[1].Value.Length > 0), match => Assert.False(System.Text.RegularExpressions.Regex.IsMatch(match.Value, @"children: (\[|\(\))"), match.Groups[2].Value));
     }
 
     // Every slider is drawn by sliderPrimitive and every search box by searchField, so none is styled by hand on one page: one range and one search
@@ -2483,16 +2518,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("const queueWho = whoName;", page, StringComparison.Ordinal);
     }
 
-    // The Queue filters and groups by Who rather than an owner pill on each item, a group expands from anywhere on its pill and opens when an item
+    // The Queue is one name's at a time, chosen in the side bar, or everyone's in groups, rather than an owner pill on each item, a group expands from anywhere on its pill and opens when an item
     // is dropped or added into it, a row carries no Last Modified badge, and an item saved as Done or Dropped leaves the details pane.
     [Fact]
     public void TheQueueGroupsByWhoAndOpensAGroupAnItemLandsIn()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("<span data-filter=\"queueWhoFilter\"></span>", page, StringComparison.Ordinal);
-        Assert.Contains("queueWhoFilter: { label: \"Who\", kind: \"choose\" },", page, StringComparison.Ordinal);
-        Assert.Contains("&& (everyOpen || who === QUEUE_BOTH || (who === \"Eve\") === queueIsEve(item)));", page, StringComparison.Ordinal);
+        Assert.Contains("children: () => queueNames()", page, StringComparison.Ordinal);
+        Assert.Contains($"const QUEUE_AGENT = /{QueueTable.AgentPattern}/;", page, StringComparison.Ordinal);
         Assert.DoesNotContain("badge(queueOwnerName(item.owner), \"\", \"Owner\")", page, StringComparison.Ordinal);
         Assert.DoesNotContain("Last Modified: ", page, StringComparison.Ordinal);
         Assert.Contains("const queueClosing = (item, status) => (status === \"Done\" || status === \"Dropped\") && item.status !== status;", page, StringComparison.Ordinal);
@@ -2582,16 +2616,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("${status === \"succeeded\" ? \"\" : ` <span class=\"nightly-result\">", page, StringComparison.Ordinal);
     }
 
-    // The Queue opens on Active, In Flight then What's Next under large headings in one list box, What's Next leaving out what is in flight; and
+    // The Queue opens on Active, In Flight, What's Next and the name's Recurring Jobs under large headings in one list box, What's Next leaving out what is in flight; and
     // every queue row's progress and time are one extra-small line under its title, not pills beside it.
     [Fact]
     public void TheQueueOpensOnActiveAndARowsStatusIsALineUnderItsTitle()
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("open: child => { queueState = child || \"active\"; loadQueue(); },", page, StringComparison.Ordinal);
-        Assert.Contains("children: [[\"active\", \"Active\"], [\"todo\", \"To Do\"],", page, StringComparison.Ordinal);
-        Assert.Contains("container.innerHTML = `<div class=\"active-heading\">In Flight</div><div id=\"activeInFlight\"></div><div class=\"active-heading\">What's Next</div><div id=\"activeNext\"></div>`;", page, StringComparison.Ordinal);
+        Assert.Contains("<span class=\"cassette\" id=\"queueStates\"><button class=\"std small down\" data-state=\"active\">Active</button>", page, StringComparison.Ordinal);
+        Assert.Contains("heading(\"In Flight\", \"activeInFlight\") + heading(\"What's Next\", \"activeNext\") + heading(\"Recurring Jobs\", \"activeJobs\")", page, StringComparison.Ordinal);
         Assert.Contains("const next = (answer.items || []).filter(item => !skipped.includes(item.itemId)).slice(0, count);", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"status-line\">${shown.join(\" | \")}</span>", page, StringComparison.Ordinal);
         Assert.Contains("input.detail-title { font-size: var(--font-body); min-width: 0; }", page, StringComparison.Ordinal);
