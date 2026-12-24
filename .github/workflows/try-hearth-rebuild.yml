@@ -51,7 +51,9 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           Get-Tpm | Format-List TpmPresent, TpmReady, ManufacturerIdTxt
-          Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName' -Name ComputerName -Value 'Hearth'
+          [Environment]::SetEnvironmentVariable('_CLUSTER_NETWORK_NAME_', 'Hearth', 'Machine')
+          $env:_CLUSTER_NETWORK_NAME_ = 'Hearth'
+          Write-Host "named $([Environment]::MachineName)"
           & .\tools\hearth\deploy-hearth.ps1 -Only Service -Repository '${{ github.repository }}'
           Write-Host "exit $LASTEXITCODE"
       - name: see it run
@@ -65,4 +67,15 @@ jobs:
           Get-Content "$env:ProgramData\eve\Service\service-state.json" -ErrorAction SilentlyContinue
           Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'eve' } | Select-Object -First 8 | Format-List TimeCreated, ProviderName, Message
           & .\tools\hearth\deploy-hearth.ps1 -Check -Only Service
+          Write-Host '--- update as itself'
+          Get-Process eve-service -ErrorAction SilentlyContinue | Stop-Process -Force
+          Set-Content "$env:ProgramData\eve\Service\installed-commit.txt" 'none'
+          Start-Sleep -Seconds 2
+          Start-ScheduledTask eve
+          foreach ($i in 1..24) { Start-Sleep -Seconds 10; if ((Get-Content "$env:ProgramData\eve\Service\installed-commit.txt") -ne 'none') { break } }
+          Get-Content "$env:ProgramData\eve\Service\installed-commit.txt"
+          Start-Sleep -Seconds 15
+          Get-Content "$env:ProgramData\eve\Service\service-state.json" -ErrorAction SilentlyContinue
+          Get-ChildItem "$env:ProgramData\eve\Service" | Format-Table Name, LastWriteTime
+          Get-Process eve-service -IncludeUserName -ErrorAction SilentlyContinue | Format-Table Id, SessionId, UserName, StartTime
           exit 0

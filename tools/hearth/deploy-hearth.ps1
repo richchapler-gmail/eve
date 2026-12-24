@@ -327,6 +327,20 @@ function Install-ServiceFolder {
 	return $build
 }
 
+# Windows starts a task for an account with nobody signed in only if it may log on as a batch job, which administrators may and others may not.
+function Grant-BatchLogon([string]$Sid) {
+	$rights = Join-Path $ServiceFolder 'rights.inf'
+	$database = Join-Path $ServiceFolder 'rights.sdb'
+	Invoke-Program 'secedit' @('/export', '/areas', 'USER_RIGHTS', '/cfg', $rights, '/quiet')
+	$held = [regex]::Match([IO.File]::ReadAllText($rights), '(?m)^SeBatchLogonRight = (.*?)\s*$').Groups[1].Value
+	if ($held -notlike "*$Sid*") {
+		$granted = @($held, "*$Sid" | Where-Object { $_ }) -join ','
+		[IO.File]::WriteAllText($rights, "[Unicode]`r`nUnicode=yes`r`n[Version]`r`nsignature=`"`$CHICAGO$`"`r`nRevision=1`r`n[Privilege Rights]`r`nSeBatchLogonRight = $granted`r`n", [Text.Encoding]::Unicode)
+		Invoke-Program 'secedit' @('/configure', '/db', $database, '/cfg', $rights, '/areas', 'USER_RIGHTS', '/quiet')
+	}
+	Remove-Item $rights, (Join-Path $ServiceFolder 'rights.*') -Force -ErrorAction SilentlyContinue
+}
+
 # The task that starts eve-service with Windows, before anyone signs in, and again within five minutes should it ever stop: a start while it
 # runs ends at once. The account's password is made here, given to Task Scheduler alone and kept nowhere, so nobody can sign in as it.
 function Register-ServiceTask {
@@ -339,12 +353,22 @@ function Register-ServiceTask {
 	# It replaces its own program when it updates, so it may change its own folder and nothing else of the machine's.
 	$account = (Get-LocalUser -Name $ServiceAccountName).SID.Value
 	Invoke-Program 'icacls' @($ServiceFolder, '/grant:r', "*${account}:(OI)(CI)M", '/T', '/Q')
+	Grant-BatchLogon $account
 	$action = New-ScheduledTaskAction -Execute $ServiceExecutable -WorkingDirectory (Split-Path $ServiceExecutable)
 	$triggers = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5)))
 	$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable
-	Register-ScheduledTask -TaskName $ServiceTaskName -Action $action -Trigger $triggers -Settings $settings -User "$([Environment]::MachineName)\$ServiceAccountName" -Password $plain -RunLevel Limited -Force | Out-Null
+	Register-ScheduledTask -TaskName $ServiceTaskName -Action $action -Trigger $triggers -Settings $settings -User $ServiceAccountName -Password $plain -RunLevel Limited -Force | Out-Null
 	$plain = $null
+}
+
+# Starts the task and sees the service running, since Task Scheduler answers a start before it has tried it.
+function Start-EveService {
 	Start-ScheduledTask -TaskName $ServiceTaskName
+	$until = (Get-Date).AddSeconds(30)
+	while (-not (Get-Process -Name 'eve-service' -ErrorAction SilentlyContinue)) {
+		if ((Get-Date) -gt $until) { throw ('eve-service did not start, Task Scheduler says 0x{0:X}' -f (Get-ScheduledTaskInfo -TaskName $ServiceTaskName).LastTaskResult) }
+		Start-Sleep -Seconds 1
+	}
 }
 
 # What the service's last pass said of one job, or nothing before its first pass.
@@ -368,11 +392,11 @@ function Invoke-Service {
 		else { $changes += 'eve-service installed' }
 	}
 	if (-not $installed -or -not $task) {
-		if (-not $Check) { Register-ServiceTask }
+		if (-not $Check) { Register-ServiceTask; Start-EveService }
 		$changes += "started with Windows as $ServiceAccountName, no administrator"
 	}
 	elseif (-not (Get-Process -Name 'eve-service' -ErrorAction SilentlyContinue)) {
-		if (-not $Check) { Start-ScheduledTask -TaskName $ServiceTaskName }
+		if (-not $Check) { Start-EveService }
 		$changes += 'started again'
 	}
 	$waitsForName = [Environment]::MachineName -ne $MachineName
