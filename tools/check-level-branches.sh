@@ -17,6 +17,7 @@ cat > "$work/bin/gh" <<'GH'
 #!/usr/bin/env bash
 if [ "$2" = -X ]; then echo "$*" >> "$ANSWERS/changed"; exit 0; fi
 case "$2" in
+  */deploy-eve.yml/runs\?branch=20*|*/deploy-eve.yml/runs\?branch=*-branch*) file=tries ;;
   # A later answer, deploy.next, takes the first one's place once that is given, as GitHub's list fills in.
   */deploy-eve.yml/*) file=deploy; if [ -e "$ANSWERS/deploy.next" ]; then jq -r "$4" "$ANSWERS/deploy.json"; mv "$ANSWERS/deploy.next" "$ANSWERS/deploy.json"; exit; fi ;;
   */check-runs*) file=checks.$(basename "$(dirname "$2")") ;;
@@ -25,7 +26,7 @@ case "$2" in
   */pulls/*) file=pull.$(basename "$2") ;;
 esac
 if [ ! -e "$ANSWERS/$file.json" ]; then
-  case "$file" in checks.*) jq -r "$4" <<< '{"check_runs":[]}'; exit ;; status.*) jq -r "$4" <<< '{"statuses":[]}'; exit ;; *) exit 1 ;; esac
+  case "$file" in checks.*) jq -r "$4" <<< '{"check_runs":[]}'; exit ;; tries) exit ;; status.*) jq -r "$4" <<< '{"statuses":[]}'; exit ;; *) exit 1 ;; esac
 fi
 jq -r "$4" "$ANSWERS/$file.json"
 GH
@@ -73,6 +74,7 @@ answers() {
   deploy completed success "$(tip main)"
 }
 failures=0
+expect() { if [ "$2" = "$3" ]; then echo "passed: $1"; else echo "FAILED: $1: \"$2\", not \"$3\""; failures=$((failures + 1)); fi; }
 # check <what it covers> <words the script must say> <the branches it moves, or nothing> [one pull request's number] [the numbers to join] [failed, when the run is to fail]
 check() {
   local said leveled="" branch
@@ -83,14 +85,18 @@ check() {
   if [[ "$said" == *"$2"* && ("$said" == *"(failed)" && -n "${6:-}" || "$said" != *"(failed)" && -z "${6:-}") && "$leveled" == "$3" ]]; then echo "passed: $1"; else echo "FAILED: $1: leveled \"$leveled\", said: $said"; failures=$((failures + 1)); fi
 }
 
-expect() { if [ "$2" = "$3" ]; then echo "passed: $1"; else echo "FAILED: $1: \"$2\", not \"$3\""; failures=$((failures + 1)); fi; }
+# A finished change needs no try of its own first; a workflow's change is the one that keeps its own branch, since GitHub refuses it on a new one.
+joined() { git -C "$work/origin" for-each-ref --sort=-committerdate --format='%(refname:short)' 'refs/heads/20*-joined' | head -1; }
+holds() { git -C "$work/origin" log --reverse --format=%s main.."$(joined)" | grep -oE '#[0-9]+' | paste -sd' '; }
+workflow() { commit first-branch 1 .github/workflows/a.yml "${1:-one}"; pull 7 first-branch; }
 
-answers; check "the lowest number alone moves up" "#7 first-branch: leveled with main" first-branch
+answers; workflow; check "a change to a workflow moves up on its own branch" "#7 first-branch: leveled with main" first-branch
 git -C "$work/origin" show "first-branch:$manifest" | grep -q 'Version="1.2026.1224.[0-3]"' && { echo "FAILED: the build was not restamped"; failures=$((failures + 1)); }
-[ "$(git -C "$work/origin" show "first-branch:$changelog" | grep -c '^### ')" = 3 ] || { echo "FAILED: a changelog entry was lost"; failures=$((failures + 1)); }
+[ "$(git -C "$work/origin" show "first-branch:$changelog" | grep -c '^### ')" = 4 ] || { echo "FAILED: a changelog entry was lost"; failures=$((failures + 1)); }
 [ "$(grep -o '[a-z-]*.yml/dispatches' "$work/answers/changed" | paste -sd' ')" = "build-and-test.yml/dispatches deploy-eve.yml/dispatches" ] || { echo "FAILED: its build and its try were not both started"; failures=$((failures + 1)); }
-pull 7 first-branch; check "the next waits while one is on its way" "on its way, so the rest wait" ""
-failed_check first-branch build-and-test; check "one that failed once leveled steps out and the next moves up" "#12 second-branch: leveled" second-branch
+rm "$work/answers/changed"; pull 7 first-branch; check "one its worker leveled by hand is tried, since a push starts no try" "already level with main, build and test and test deploy started" ""
+echo '{"statuses":[{"context":"build-and-test","state":"pending"}]}' > "$work/answers/status.$(tip first-branch).json"; check "the next waits while one is on its way" "on its way, so the rest wait" ""
+failed_check first-branch build-and-test; check "one that failed once leveled steps out and the next moves up" "1 change joined" ""; expect "the next is the one that moved" "$(holds)" "#12"
 answers; deploy in_progress "" "$(tip main)"; check "nobody moves up while main deploys" "main is still deploying" ""
 answers; deploy completed failure "$(tip main)"; check "nobody moves up after a failed deploy" "ended failure" ""
 check "one named by number moves up all the same, to fix main" "#12 second-branch: leveled" second-branch 12
@@ -108,22 +114,25 @@ answers; deploy completed failure "$start"; check "a fix that nothing deploys af
 answers; commit main 4 main.txt four 1; deploy in_progress "" "$(tip main)"; mv "$work/answers/deploy.json" "$work/answers/deploy.next"; deploy completed success "$start"
 check "one just merged is given its three minutes, and GitHub's own run is left to it" "main is still deploying" ""; expect "a run only slow to show is not started twice" "$(started)" ""
 answers; live=$(tip main); in_seed checkout --quiet main; echo more > "$work/seed/README.md"; in_seed add -A; in_seed commit --quiet -m notes; in_seed push --quiet origin main
-deploy completed success "$live"; check "a merge of notes alone, which deploys nothing, holds nobody" "#7 first-branch: leveled" first-branch
+deploy completed success "$live"; check "a merge of notes alone, which deploys nothing, holds nobody" "2 changes joined" ""
 answers; rm "$work/answers/deploy.json"; check "a deploy GitHub does not answer about is never read as done" "could not be read" ""
-answers; failed_check first-branch deploy-evetest; check "one that failed its try is stepped over" "failed deploy-evetest" second-branch
-answers; echo '{"statuses":[{"context":"tried-on-test","state":"failure"}]}' > "$work/answers/status.$(tip first-branch).json"; check "one marked failed on the test copy is stepped over" "failed tried-on-test" second-branch
-answers; failed_check first-branch level-branches; check "this workflow's own failure holds no change back" "#7 first-branch: leveled" first-branch
-answers; commit first-branch 1 main.txt other; pull 7 first-branch; check "one in conflict beyond its build number is left for its run" "conflicts beyond the version" second-branch
-answers; in_seed checkout --quiet first-branch; in_seed merge --quiet -X ours -m level main > /dev/null 2>&1; GIT_COMMITTER_DATE="$(date -d '50 minutes ago' -R)" in_seed commit --quiet --amend --no-edit; in_seed push --quiet origin first-branch
-pull 7 first-branch; check "one that never finishes is passed over after 45 minutes" "passed over, not merged after 50 minutes" second-branch
+answers; failed_check first-branch deploy-evetest; check "one that failed its try is stepped over" "failed deploy-evetest" ""; expect "and the one behind it moves up" "$(holds)" "#12"
+answers; echo '{"statuses":[{"context":"tried-on-test","state":"failure"}]}' > "$work/answers/status.$(tip first-branch).json"; check "one marked failed on the test copy is stepped over" "failed tried-on-test" ""; expect "and the next moves up alone" "$(holds)" "#12"
+answers; failed_check first-branch level-branches; check "this workflow's own failure holds no change back" "2 changes joined" ""
+answers; commit first-branch 1 main.txt other; pull 7 first-branch; check "one in conflict with main beyond its build number goes back to its worker" "#7: back to its worker, it conflicts in main.txt" ""
+expect "it is marked, so it is not tried again until its worker pushes" "$(grep -c "statuses/$(tip first-branch) .*context=back-to-its-worker" "$work/answers/changed")" 1; expect "and the one behind it is tried" "$(holds)" "#12"
+answers; workflow; commit first-branch 1 main.txt other; pull 7 first-branch; check "a workflow's change in conflict beyond its build number is left for its run" "conflicts beyond the version" ""
+answers; workflow; in_seed checkout --quiet first-branch; in_seed merge --quiet -X ours -m level main > /dev/null 2>&1; GIT_COMMITTER_DATE="$(date -d '50 minutes ago' -R)" in_seed commit --quiet --amend --no-edit; in_seed push --quiet origin first-branch
+pull 7 first-branch; echo '{"statuses":[{"context":"build-and-test","state":"pending"}]}' > "$work/answers/status.$(tip first-branch).json"; check "one that never finishes is passed over after 45 minutes" "passed over, not merged after 50 minutes" ""
 answers; echo '[]' > "$work/answers/pulls.json"; check "nobody set to merge itself levels nobody" "Nobody is set" ""
 
-# Joining: a change is finished once its build has passed, and a joined branch is judged by its own marks.
+# Joining: a joined branch is judged by its own marks.
 marked() { jq -n --arg names "${*:2}" '{statuses: ($names | split(" ") | map({context: ., state: "success"}))}' > "$work/answers/status.$1.json"; }
 finished() { marked "$(tip "$1")" build-and-test; }
-joined() { git -C "$work/origin" for-each-ref --sort=-committerdate --format='%(refname:short)' 'refs/heads/20*-joined' | head -1; }
 # Two joined branches of one minute share a name, so the one there is set back a minute before the next is made.
 set_back() { local name; name=$(joined); git -C "$work/origin" branch -m "$name" "200001010000-$1-joined" 2>/dev/null; }
+# The newest that is not one set back.
+newest() { git -C "$work/origin" for-each-ref --format='%(refname:short)' 'refs/heads/2026*-joined' 'refs/heads/2027*-joined' | head -1; }
 both() { answers; finished first-branch; finished second-branch; }
 
 both; check "two finished changes that keep apart are joined into one try" "2 changes joined" ""
@@ -148,22 +157,31 @@ both; commit third-branch 4 third.txt three; commit fourth-branch 5 fourth.txt f
 check "four are joined" "4 changes joined" ""
 failed_check "$(joined)" build-and-test; set_back a
 check "a group that failed is split, its first half tried" "so half of them are tried" ""
-expect "the first half is the two at the front" "$(git -C "$work/origin" log --format=%s main.."$(git -C "$work/origin" for-each-ref --format='%(refname:short)' 'refs/heads/2026*-joined' 'refs/heads/2027*-joined' | head -1)" | grep -oE '#[0-9]+' | paste -sd' ')" "#12 #7"
+expect "the first half is the two at the front" "$(git -C "$work/origin" log --format=%s main.."$(newest)" | grep -oE '#[0-9]+' | paste -sd' ')" "#12 #7"
 both; check "two are joined, to fail" "2 changes joined" ""; failed_check "$(joined)" deploy-evetest
-check "a pair that failed is tried one at a time" "#7 first-branch: leveled" first-branch
+sleep 1; set_back d; check "a pair that failed is tried one at a time" "1 change joined" ""
+failed_check "$(newest)" build-and-test; set_back e; check "the one that fails alone goes back to its worker, and the other is tried" "#7: back to its worker, tried alone on main as it is, failed build-and-test" ""; expect "the other is the one tried" "$(git -C "$work/origin" log --format=%s main.."$(newest)" | grep -oE '#[0-9]+')" "#12"
 
 both; check "two are joined, one of them to change" "2 changes joined" ""; set_back b
 commit second-branch 6 second.txt better; pull 12 second-branch; marked "$(tip 200001010000-b-joined)" build-and-test tried-on-test
-check "a group is let go when a change in it was pushed to again" "#12 has changed since it was joined" first-branch
+check "a group is let go when a change in it was pushed to again" "#12 has changed since it was joined" ""
 both; check "two are joined, main to move" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test; set_back c
 commit main 7 more.txt more; deploy completed success "$(tip main)"; check "one tried on a main that has moved is not moved to it, but joined again" "2 changes joined" ""
 
-answers; finished first-branch; check "a change whose build has not passed is not joined" "#7 first-branch: leveled" first-branch
-both; commit second-branch 2 first.txt two; pull 12 second-branch; finished second-branch; check "two that change one file are not joined" "changes a file another one does" first-branch
-both; commit second-branch 2 eve-interface/Deploy/EveOAuth.cs two; pull 12 second-branch; finished second-branch; check "sign-in goes alone" "#12 second-branch: not joined, sign-in" first-branch
-both; commit second-branch 2 eve-interface/Deploy/eve-graph-schema.kql ".create-merge table Turns (Person: string)"; pull 12 second-branch; finished second-branch; check "a table's columns go alone" "not joined, a table's columns" first-branch
-both; commit first-branch 1 tools/hearth/setup.ps1 one; pull 7 first-branch; finished first-branch; check "Hearth at the front goes alone" "#7 first-branch: goes alone, Hearth" first-branch
-both; jq '.body = "⚠️ Big change. It could break."' "$work/answers/pull.12.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.12.json"; check "a big change goes alone" "not joined, a big change" first-branch
+building() { jq -n --arg name "$2" '{check_runs: [{name: $name, status: "in_progress", conclusion: null}]}' > "$work/answers/checks.$(tip "$1").json"; }
+answers; building second-branch built; check "one still building is not joined" "#12 second-branch: not joined, its build has not finished" ""; expect "and holds nobody" "$(holds)" "#7"
+answers; building first-branch built; check "one still building at the front lets the next move up" "#7 first-branch: its build has not finished, so the next moves up" ""; expect "the next is tried" "$(holds)" "#12"
+answers; echo '[]' > "$work/answers/pulls.json"; rm "$work/answers/pull.12.json"; pull 7 first-branch; check "one with nobody to join is tried as a joined branch of one" "1 change joined" ""
+marked "$(tip "$(joined)")" build-and-test tried-on-test; tried=$(tip "$(joined)"); check "and goes live as it was tried" "#7: live with" main; expect "main is that commit" "$(tip main)" "$tried"
+answers; workflow; check "a workflow's change behind the front is not joined" "#7 first-branch: leveled" first-branch
+answers; commit second-branch 2 .github/workflows/a.yml two; pull 12 second-branch; check "one behind another that changes a workflow waits for its own turn" "#12 second-branch: not joined, it changes a workflow" ""
+both; commit second-branch 2 first.txt two; pull 12 second-branch; finished second-branch; check "two that change one file are not joined" "changes a file another one does" ""
+both; commit first-branch 1 eve-functions/README.md one; pull 7 first-branch; commit second-branch 2 eve-documentation/a.drawio two; pull 12 second-branch; check "notes and the diagram keep nobody apart" "2 changes joined" ""
+both; commit second-branch 2 eve-interface/Deploy/EveOAuth.cs two; pull 12 second-branch; finished second-branch; check "sign-in goes alone" "#12 second-branch: not joined, sign-in" ""
+both; commit second-branch 2 eve-interface/Deploy/eve-graph-schema.kql ".create-merge table Turns (Person: string)"; pull 12 second-branch; finished second-branch; check "a table's columns go alone" "not joined, a table's columns" ""
+both; commit first-branch 1 tools/hearth/setup.ps1 one; pull 7 first-branch; finished first-branch; check "Hearth at the front goes alone" "#7 first-branch: goes alone, Hearth" ""; expect "it is tried by itself" "$(holds)" "#7"
+both; jq '.body = "What it does.\nTry alone: it changes how a try is counted."' "$work/answers/pull.7.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.7.json"; check "one whose worker asks is tried alone" "goes alone, its worker asked" ""
+both; jq '.body = "⚠️ Big change. It could break."' "$work/answers/pull.12.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.12.json"; check "a big change goes alone" "not joined, a big change" ""
 # Two that change one file and still merge: joined only when named together.
 both; for branch in first-branch second-branch; do commit $branch 1 $branch.txt x; done
 in_seed checkout --quiet main; seq 1 20 > "$work/seed/shared.txt"; in_seed add -A; in_seed commit --quiet -m shared; in_seed push --quiet origin main; start=$(in_seed rev-parse HEAD); deploy completed success "$(tip main)"
