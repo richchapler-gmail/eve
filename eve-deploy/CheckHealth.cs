@@ -254,18 +254,29 @@ public static class CheckHealth
 
         var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        var began = DateTimeOffset.UtcNow.AddMinutes(-2);
         string answer = string.Empty;
-        while (watch.Elapsed < BronzeWait)
-        {
-            answer = await client.QueryAsync(maas.Data.ChunkRefining.BronzeLeftQuery(TestInstanceUse.UserId), CancellationToken.None);
-            if (OneNumber(answer) is > 0 and var left && OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship), CancellationToken.None)) is > 0)
+        bool landed = await TestInstanceUse.WaitForFactAsync(
+            async () =>
             {
-                Console.WriteLine($"Learning: {left} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
-                return;
-            }
-            await Task.Delay(TimeSpan.FromSeconds(5));
+                answer = await client.QueryAsync(maas.Data.ChunkRefining.BronzeLeftQuery(TestInstanceUse.UserId), CancellationToken.None);
+                return OneNumber(answer) is > 0 && OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship), CancellationToken.None)) is > 0;
+            },
+            async () =>
+            {
+                Console.WriteLine($"Learning: the ship {ship} is in no memory after {watch.Elapsed.TotalSeconds:0}s, so {context.PermanentPrefix} is told once more");
+                await CallAsync(context, TestInstanceUse.Say(ship), token);
+            },
+            () => watch.Elapsed,
+            () => Task.Delay(TimeSpan.FromSeconds(5)));
+        if (landed)
+        {
+            Console.WriteLine($"Learning: {OneNumber(answer)} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
+            return;
         }
-        Console.WriteLine($"Learning: nothing said to {context.PermanentPrefix} became a memory in {BronzeWait.TotalSeconds:0}s; Data Explorer counted {OneNumber(answer)?.ToString() ?? "nothing readable: " + OneLine(answer)}");
+
+        var written = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(began), CancellationToken.None)).Select(row => $"\"{row.Text("Chunk")}\"");
+        Console.WriteLine($"Learning: the ship {ship} became no memory of {context.PermanentPrefix} in {watch.Elapsed.TotalSeconds:0}s; {OneNumber(answer)?.ToString() ?? "an unreadable count of"} Bronze to read, and written since: {OneLine(string.Join(", ", written))}");
     }
 
     // A chat's ask waits and only the page's press starts it, on the real function app and its storage.

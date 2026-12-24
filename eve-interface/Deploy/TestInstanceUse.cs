@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using maas.Data;
 
 namespace maas.Deploy;
@@ -45,6 +46,32 @@ public static class TestInstanceUse
     // Counts the chunks that hold the fact, which stands in Bronze alone until the learning run reads it.
     public static string LandedQuery(string ship)
         => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Chunk contains {KustoText.Quote(ship)} | count";
+
+    // What the copy wrote down in place of the fact, read when it never landed, so a failed try says whether it was reworded, left out or lost.
+    public static string WrittenQuery(DateTimeOffset said)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= datetime({said.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
+
+    // A chunk is a model's wording and now and then leaves the ship's name out, so a fact not landed by TellAgainAfter is told once more before the wait
+    // runs out. A recall that forgets still fails, since then the fact has landed. decision-a-try-asks-for-the-fact-it-told
+    public static readonly TimeSpan FactWait = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan TellAgainAfter = TimeSpan.FromSeconds(75);
+
+    public static async Task<bool> WaitForFactAsync(Func<Task<bool>> landed, Func<Task> tellAgain, Func<TimeSpan> elapsed, Func<Task> pause)
+    {
+        bool toldAgain = false;
+        while (elapsed() < FactWait)
+        {
+            if (await landed())
+                return true;
+            if (!toldAgain && elapsed() >= TellAgainAfter)
+            {
+                toldAgain = true;
+                await tellAgain();
+            }
+            await pause();
+        }
+        return false;
+    }
 
     // Searched for by its own words, since the spoken call's turns stand beside it.
     public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });

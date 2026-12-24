@@ -413,6 +413,23 @@ public class DeploySurfaceTests
         Assert.Equal(minutes, Enumerable.Range(0, minutes).Select(minute => TestInstanceUse.Ship(first.AddMinutes(minute))).Distinct().Count());
     }
 
+    // On December 24, 2026 a sound change failed its try because the copy's chunks never held the ship's name, so the fact is told once more, never oftener.
+    [Theory]
+    [InlineData(30, 0, true)]    // landed as it does on most tries
+    [InlineData(100, 1, true)]   // landed once told again
+    [InlineData(null, 1, false)] // never landed, so the try goes on to fail
+    public async Task AFactThatDoesNotLandIsToldOnceMore(int? landsAt, int toldAgain, bool expected)
+    {
+        int seconds = 0, told = 0;
+        bool landed = await TestInstanceUse.WaitForFactAsync(
+            () => Task.FromResult(seconds >= landsAt),
+            () => { told++; return Task.CompletedTask; },
+            () => TimeSpan.FromSeconds(seconds),
+            () => { seconds += 5; return Task.CompletedTask; });
+
+        Assert.Equal((expected, toldAgain), (landed, told));
+    }
+
     // An answer that said Succeeded and held no turn, or an earlier try's, passed as a turn read back.
     [Theory]
     [InlineData(0, TestInstanceUse.Outcome.Answered)]   // the turn just sent
