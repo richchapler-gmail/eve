@@ -17,7 +17,8 @@ cat > "$work/bin/gh" <<'GH'
 #!/usr/bin/env bash
 if [ "$2" = -X ]; then echo "$*" >> "$ANSWERS/changed"; exit 0; fi
 case "$2" in
-  */deploy-eve.yml/*) file=deploy ;;
+  # A later answer, deploy.next, takes the first one's place once that is given, as GitHub's list fills in.
+  */deploy-eve.yml/*) file=deploy; if [ -e "$ANSWERS/deploy.next" ]; then jq -r "$4" "$ANSWERS/deploy.json"; mv "$ANSWERS/deploy.next" "$ANSWERS/deploy.json"; exit; fi ;;
   */check-runs*) file=checks.$(basename "$(dirname "$2")") ;;
   */status) file=status.$(basename "$(dirname "$2")") ;;
   */pulls\?*) file=pulls ;;
@@ -77,10 +78,12 @@ check() {
   local said leveled="" branch
   rm -rf "$work/clone"; git clone --quiet "$work/origin" "$work/clone"
   git -C "$work/origin" for-each-ref --format='%(refname:short) %(objectname)' refs/heads > "$work/before"
-  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
+  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
   while read -r branch commit; do [ "$(tip "$branch")" = "$commit" ] || leveled="$leveled${leveled:+ }$branch"; done < "$work/before"
   if [[ "$said" == *"$2"* && ("$said" == *"(failed)" && -n "${6:-}" || "$said" != *"(failed)" && -z "${6:-}") && "$leveled" == "$3" ]]; then echo "passed: $1"; else echo "FAILED: $1: leveled \"$leveled\", said: $said"; failures=$((failures + 1)); fi
 }
+
+expect() { if [ "$2" = "$3" ]; then echo "passed: $1"; else echo "FAILED: $1: \"$2\", not \"$3\""; failures=$((failures + 1)); fi; }
 
 answers; check "the lowest number alone moves up" "#7 first-branch: leveled with main" first-branch
 git -C "$work/origin" show "first-branch:$manifest" | grep -q 'Version="1.2026.1224.[0-3]"' && { echo "FAILED: the build was not restamped"; failures=$((failures + 1)); }
@@ -91,7 +94,19 @@ failed_check first-branch build-and-test; check "one that failed once leveled st
 answers; deploy in_progress "" "$(tip main)"; check "nobody moves up while main deploys" "main is still deploying" ""
 answers; deploy completed failure "$(tip main)"; check "nobody moves up after a failed deploy" "ended failure" ""
 check "one named by number moves up all the same, to fix main" "#12 second-branch: leveled" second-branch 12
-answers; deploy completed success "$start"; check "nobody moves up before main's deploy has started" "has not started yet" ""
+
+# A merge GitHub started nothing for: main's newest commit is 90 minutes old unless it says otherwise.
+started() { grep -oE '[a-z-]*.yml/dispatches -f ref=main' "$work/answers/changed" 2>/dev/null | cut -d/ -f1 | paste -sd' '; }
+marked_started() { jq -n --arg at "$(date -u -d "$1 minutes ago" +%FT%TZ)" '{statuses: [{context: "started-by-the-line", state: "success", created_at: $at}]}' > "$work/answers/status.$(tip main).json"; }
+answers; deploy completed success "$start"; check "a change on main that nothing deploys is deployed by the line" "so the line started it" ""
+expect "its build and its deploy are both started, once" "$(started)" "build-and-test.yml deploy-eve.yml"
+expect "its commit is marked as started" "$(grep -c "statuses/$(tip main) .*context=started-by-the-line" "$work/answers/changed")" 1
+answers; deploy completed success "$start"; marked_started 2; check "one already started is not started again" "has not started yet" ""; expect "nothing is started twice" "$(started)" ""
+answers; deploy completed success "$start"; marked_started 11; check "one started ten minutes ago that never showed fails the run" "is not live" "" "" "" failed
+answers; echo '[]' > "$work/answers/pulls.json"; deploy completed success "$start"; check "it is deployed with nobody behind it in the line" "so the line started it" ""
+answers; deploy completed failure "$start"; check "a fix that nothing deploys after a failed deploy is deployed too" "so the line started it" ""
+answers; commit main 4 main.txt four 1; deploy in_progress "" "$(tip main)"; mv "$work/answers/deploy.json" "$work/answers/deploy.next"; deploy completed success "$start"
+check "one just merged is given its three minutes, and GitHub's own run is left to it" "main is still deploying" ""; expect "a run only slow to show is not started twice" "$(started)" ""
 answers; live=$(tip main); in_seed checkout --quiet main; echo more > "$work/seed/README.md"; in_seed add -A; in_seed commit --quiet -m notes; in_seed push --quiet origin main
 deploy completed success "$live"; check "a merge of notes alone, which deploys nothing, holds nobody" "#7 first-branch: leveled" first-branch
 answers; rm "$work/answers/deploy.json"; check "a deploy GitHub does not answer about is never read as done" "could not be read" ""
@@ -107,7 +122,6 @@ answers; echo '[]' > "$work/answers/pulls.json"; check "nobody set to merge itse
 marked() { jq -n --arg names "${*:2}" '{statuses: ($names | split(" ") | map({context: ., state: "success"}))}' > "$work/answers/status.$1.json"; }
 finished() { marked "$(tip "$1")" build-and-test; }
 joined() { git -C "$work/origin" for-each-ref --sort=-committerdate --format='%(refname:short)' 'refs/heads/20*-joined' | head -1; }
-expect() { if [ "$2" = "$3" ]; then echo "passed: $1"; else echo "FAILED: $1: \"$2\", not \"$3\""; failures=$((failures + 1)); fi; }
 # Two joined branches of one minute share a name, so the one there is set back a minute before the next is made.
 set_back() { local name; name=$(joined); git -C "$work/origin" branch -m "$name" "200001010000-$1-joined" 2>/dev/null; }
 both() { answers; finished first-branch; finished second-branch; }
@@ -158,5 +172,10 @@ for change in "21 top 1" "22 end 20"; do
   rm -f "$work/answers/pull.7.json" "$work/answers/pull.12.json"; commit main 8 main.txt "$branch"; pull "$number" "$branch"; finished "$branch"
 done; deploy completed success "$(tip main)"
 check "two that meet in a file are joined when named together" "2 changes joined" "" "" "21 22"
+
+# The words that make GitHub start nothing are caught on the branch, before they are main's.
+words() { in_seed checkout --quiet -B words "$start"; for said in "$@"; do in_seed commit --quiet --allow-empty -m "$said"; done; (cd "$work/seed" && bash "$tools/check-skip-marks.sh" "$start" > "$work/entry" 2>&1) && echo clean || grep -c '^[0-9a-f]\{7,\} ' "$work/entry"; }
+expect "clean words pass" "$(words "one" "skip the CI talk")" clean
+expect "a mark in a title or beneath it is found" "$(words "one [skip ci]" "two" $'three\n\nskip-checks: true' "four [Actions Skip]")" 3
 
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }
