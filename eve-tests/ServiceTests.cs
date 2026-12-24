@@ -453,19 +453,41 @@ public sealed class ServiceTests
     // A machine's locks read through Logs: the gaps lead, since they are what the owner acts on, and an account's name never leaves the machine.
     [Theory]
     [InlineData( // a fresh machine as Hearth was found: one administrator, Remote Desktop open to any address, administrator commands not asked
-        """{"bitLocker":2,"secureBoot":0,"firewallOff":[],"remoteDesktopDenied":0,"remoteDesktopScopes":"Any","administrators":"DEVICE\\someone","userAccountControl":1,"adminPrompt":0,"antivirus":true,"tamperProtected":true,"signatureAgeDays":0}""",
+        """{"bitLocker":2,"secureBoot":0,"firewallOff":"","remoteDesktopDenied":0,"remoteDesktopScopes":"Any","administrators":"DEVICE\\someone","userAccountControl":1,"adminPrompt":0,"antivirus":true,"tamperProtected":true,"signatureAgeDays":0}""",
         "Device locks: disk not encrypted, Secure Boot off, Remote Desktop open to any address, administrator commands not asked, firewall on, Windows Security on, administrators 1")]
     [InlineData( // every lock in place, Remote Desktop kept to the home network
-        """{"bitLocker":1,"secureBoot":1,"firewallOff":[],"remoteDesktopDenied":0,"remoteDesktopScopes":["LocalSubnet"],"administrators":["A\\one","A\\two"],"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"signatureAgeDays":1}""",
+        """{"bitLocker":1,"secureBoot":1,"firewallOff":"","remoteDesktopDenied":0,"remoteDesktopScopes":"LocalSubnet","administrators":"A\\one|A\\two","userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"signatureAgeDays":1}""",
         "Device locks: disk encrypted, Secure Boot on, firewall on, Remote Desktop local only, administrator commands asked, Windows Security on, administrators 2")]
     [InlineData( // nothing could be read: each lock is unknown rather than the reading failing
         "",
-        "Device locks: disk encryption unknown, Secure Boot unknown, firewall unknown, Remote Desktop's reach unknown, administrator prompt unknown, Windows Security unknown, administrators unknown")]
+        "Device locks: disk encryption unknown because Windows gave no answer, Secure Boot unknown because Windows gave no answer, firewall unknown because Windows gave no answer, Remote Desktop's reach unknown because Windows gave no answer, administrator prompt unknown because Windows gave no answer, Windows Security unknown because Windows gave no answer, administrators unknown because Windows gave no answer")]
+    [InlineData( // nobody signed in, as Hearth runs: the shell does not know and what Windows recorded at its start answers
+        """{"bitLocker":0,"bitLockerAtStart":1,"secureBoot":1,"firewallOff":"","remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"administrators":"A\\one","why":{}}""",
+        "Device locks: disk encrypted when Windows started, Secure Boot on, firewall on, Remote Desktop off, administrator commands asked, Windows Security on, administrators 1")]
+    [InlineData( // nobody signed in and the disk open at the start
+        """{"bitLocker":null,"bitLockerAtStart":0,"secureBoot":1,"firewallOff":"","remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"administrators":"A\\one"}""",
+        "Device locks: disk not encrypted when Windows started, Secure Boot on, firewall on, Remote Desktop off, administrator commands asked, Windows Security on, administrators 1")]
+    [InlineData( // Windows refuses two readings: its own first sentence is the reason, without marks or a path that could name a person; a disk being decrypted is not called encrypted by its start
+        """{"bitLocker":4,"bitLockerAtStart":1,"secureBoot":1,"firewallOff":null,"remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"administrators":null,"why":{"firewallOff":"Access is denied. \r\nTry again","administrators":"Cannot find path 'C:\\Users\\someone' (0x5): refused"}}""",
+        "Device locks: disk not encrypted, firewall unknown because Access is denied, Secure Boot on, Remote Desktop off, administrator commands asked, Windows Security on, administrators unknown because Cannot find path 'a path' 0x5 refused")]
     [InlineData( // Remote Desktop refused outright, a firewall profile off and old virus definitions
-        """{"bitLocker":3,"secureBoot":1,"firewallOff":["Public","Private"],"remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":false,"signatureAgeDays":9,"administrators":[]}""",
+        """{"bitLocker":3,"secureBoot":1,"firewallOff":"Public|Private","remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":false,"signatureAgeDays":9,"administrators":""}""",
         "Device locks: firewall off for Public and Private, Windows Security or tamper protection off, virus definitions 9 days old, disk encrypted, Secure Boot on, Remote Desktop off, administrator commands asked, administrators 0")]
     public void ADevicesLocksReadAsOneLogsRow(string reading, string message)
         => Assert.Equal(message, ReadDeviceLocks.Message(ReadDeviceLocks.Parse(reading)));
+
+    // The script runs only on Windows, so GitHub's machine is where a mistake in it shows; its firewall is read either way, never dropped as an empty list.
+    [SkippableFact]
+    public async Task TheDeviceLocksScriptRunsOnWindows()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Windows PowerShell and Windows' locks are only on Windows");
+
+        string message = await ReadDeviceLocks.ReadMessageAsync(CancellationToken.None);
+
+        Assert.StartsWith("Device locks: ", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("firewall unknown", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("administrators unknown", message, StringComparison.Ordinal);
+    }
 
     // An unchanged reading is not news: it is sent when it changes and once a day, so Logs is not filled every five minutes.
     [Theory]
