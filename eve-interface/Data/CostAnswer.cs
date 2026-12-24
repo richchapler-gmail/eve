@@ -14,6 +14,7 @@ public static class CostAnswer
     public const string DaysField = "days";
     public const int DefaultDays = 7;
     public const string RangeField = "range";
+    public const string CallsSinceField = "callsSince";
 
     // One to the longest range the Costs page reads; anything else, a word among them, is the default.
     public static int Days(JsonObject body)
@@ -32,9 +33,17 @@ public static class CostAnswer
             && Enum.IsDefined(range) ? range : CostRange.MonthToDate;
     }
 
+    // The first UTC day whose calls and meters are listed beneath it; none when left out or not a day, since a month's calls are megabytes.
+    public static DateOnly? CallsSince(JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        return body[CallsSinceField] is JsonValue value && value.TryGetValue(out string? text)
+            && DateOnly.TryParseExact(text, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var day) ? day : null;
+    }
+
     // The last days through today, oldest first, then the month so far and where it is headed, then what the web interface's Cost page shows beside them:
     // each vendor over the range with the last day it reported, cost per turn, cost by resource this month, and the month by vendor, part and day.
-    public static JsonObject Answer(CostAnalysis analysis, DateOnly today, int days, IReadOnlyList<string> notes, CostRange range = CostRange.MonthToDate)
+    public static JsonObject Answer(CostAnalysis analysis, DateOnly today, int days, IReadOnlyList<string> notes, CostRange range = CostRange.MonthToDate, DateOnly? callsSince = null)
     {
         ArgumentNullException.ThrowIfNull(analysis);
         var rows = new JsonArray();
@@ -101,7 +110,7 @@ public static class CostAnswer
             },
             ["perTurn"] = new JsonObject { ["amount"] = turns > 0 ? (anthropicReported.Sum + azureReported.Sum) / turns : null, ["turns"] = turns },
             ["paid"] = paid,
-            ["tree"] = new JsonArray(tree.Select(node => (JsonNode?)Node(node)).ToArray()),
+            ["tree"] = new JsonArray(tree.Select(node => (JsonNode?)Node(node, callsSince is DateOnly since ? CostAnalysis.DayText(since) : null)).ToArray()),
             ["notes"] = new JsonArray(notes.Select(note => (JsonNode?)note).ToArray())
         };
     }
@@ -143,7 +152,8 @@ public static class CostAnswer
 
     private static JsonObject Paid(string name, decimal cost) => new() { ["name"] = name, ["cost"] = cost };
 
-    private static JsonObject Node(CostTreeNode node)
+    // A day before callsSince keeps its count of calls or meters in its detail and lists none of them.
+    private static JsonObject Node(CostTreeNode node, string? callsSince)
         => new()
         {
             ["name"] = node.Name,
@@ -151,6 +161,8 @@ public static class CostAnswer
             ["amount"] = node.Amount,
             ["projected"] = node.Projected,
             ["detail"] = node.Detail,
-            ["children"] = new JsonArray(node.Children.Select(child => (JsonNode?)Node(child)).ToArray())
+            ["children"] = new JsonArray(node.Level == CostTreeLevel.Day && (callsSince is null || string.CompareOrdinal(node.Name, callsSince) < 0)
+                ? []
+                : node.Children.Select(child => (JsonNode?)Node(child, callsSince)).ToArray())
         };
 }
