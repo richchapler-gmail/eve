@@ -40,5 +40,5 @@ Read this whole page before judging any test, or the lack of one. Every finding 
 - **On tests changed since the last run**: T1 to T7 on each, T9 against its file, then T15.
 - **On a failure**: T8 and T7; its cause is the Error Manager's.
 - **On a fault the tests slept through**: T14, then T11 or T12 to say why.
-- **On what to delete**: Name the test, the rule, and what still covers the thing; the workers delete, and nothing the owner asked for by name goes without his word.
+- **On what to delete**: Name the test, the rule, and what still covers the thing; the developers delete, and nothing the owner asked for by name goes without his word.
 - **On what is missing**: At most one a run, the one whose fault the owner would feel most, worded as the question asked and the answer expected.

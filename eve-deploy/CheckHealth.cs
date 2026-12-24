@@ -110,6 +110,13 @@ public static class CheckHealth
                     attempt => WaitForBronzeAsync(credential, context, token, sayAgain: attempt > 1));
                 judging = JudgeSayingsAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
+                if (context.DefaultDomain is not null && !context.AddUserTried)
+                {
+                    var (status, body) = await CallAsync(context, TestInstanceUse.AddPretendPerson(), token);
+                    string added = TestInstanceUse.PretendPersonLine(status, body);
+                    Console.WriteLine($"::notice title=Pretend Person::{added}");
+                    await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, added)]);
+                }
             }
         }
 

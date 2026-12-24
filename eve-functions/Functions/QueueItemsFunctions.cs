@@ -42,7 +42,7 @@ public sealed class QueueItemsFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, QueueAsks.FunctionName, _queue.EnterAsksAsync, context.CancellationToken, adminOnly: true);
 
-    // get_approvals, Private: the panel by the clock reads it as the owner signed in as himself, which no chat or worker can, since each comes through the gateway.
+    // get_approvals, Private: the panel by the clock reads it as the owner signed in as himself, which no chat or developer can, since each comes through the gateway.
     [Function(QueueTable.GetApprovalsFunctionName)]
     public Task<IActionResult> GetApprovalsAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + QueueTable.GetApprovalsFunctionName + "/invoke")] HttpRequest request,

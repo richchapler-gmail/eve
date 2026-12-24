@@ -51,6 +51,32 @@ public static class NameAskingUser
         return scoped;
     }
 
+    // Why a call held to its own person names someone else, or null when it does not. For a function that erases: ScopeBody alone would go on
+    // with the caller's own rows in place of the ones named. A field is known in any case, so a misspelled one is not passed over.
+    public static string? NamesAnother(JsonObject body, AskingUser asking)
+    {
+        System.ArgumentNullException.ThrowIfNull(body);
+        System.ArgumentNullException.ThrowIfNull(asking);
+        if (asking.MayNameAnyone)
+            return null;
+
+        var named = body.Where(field =>
+                string.Equals(field.Key, UserIdField, System.StringComparison.OrdinalIgnoreCase)
+                    ? !IsBlank(field.Value) && !(field.Value is JsonValue id && id.TryGetValue<string>(out var user) && user.Trim() == asking.UserId)
+                    : OtherUsersFields.Contains(field.Key, System.StringComparer.OrdinalIgnoreCase) && !IsBlank(field.Value))
+            .Select(field => field.Key).ToArray();
+        return named.Length == 0
+            ? null
+            : $"Nothing was erased. This may erase only the asking person's own rows, and the call named someone else's by {string.Join(", ", named)}.";
+    }
+
+    // Null, false and empty text are how a client writes a field it leaves out; anything else names someone.
+    private static bool IsBlank(JsonNode? value)
+        => value is null
+           || (value is JsonValue scalar
+               && ((scalar.TryGetValue<string>(out var text) && string.IsNullOrWhiteSpace(text))
+                   || (scalar.TryGetValue<bool>(out var flag) && !flag)));
+
     private static bool Named(JsonNode? value)
         => value is JsonValue scalar
            && ((scalar.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text))

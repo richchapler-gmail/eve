@@ -427,7 +427,8 @@ public sealed class InstructionsTabTests
     [InlineData("""{}""", "a1b2", "c3d4", "a1b2", "left out, what it was for before")]
     [InlineData("""{}""", "", "c3d4", "all", "a new one with none named is everyone's")]
     [InlineData("""{"for":"me"}""", "", "", "all", "me with nobody signed in is everyone's")]
-    [InlineData("""{"for":"workers"}""", "all", "a1b2", "Workers", "the workers together")]
+    [InlineData("""{"for":"workers"}""", "all", "a1b2", "Developers", "the developers together, by the name they had before")]
+    [InlineData("""{"for":"testers"}""", "all", "a1b2", "Testers", "the testers together")]
     [InlineData("""{"for":"cost manager"}""", "", "a1b2", "Cost Manager", "one of eve's own by name")]
     [InlineData("""{"for":"DevOps Manager"}""", "", "a1b2", "DevOps Manager", "one spelled its own way keeps it")]
     [InlineData("""{"for":"0A1B2C3D-0000-4000-8000-000000000001"}""", "", "a1b2", "0a1b2c3d-0000-4000-8000-000000000001", "another person, by id")]
@@ -435,14 +436,15 @@ public sealed class InstructionsTabTests
     public void AnInstructionIsForEveryoneOrTheSignedInPerson(string body, string before, string userId, string? expected, string equivalenceClass)
         => Assert.True(ConfigureAnswer.For(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), userId, before) == expected, equivalenceClass);
 
-    // One of eve's own reads its own instructions and, a worker, the workers'; everyone's say how an answer to a person reads, so they are left out.
+    // One of eve's own reads its own instructions and those its kind shares; everyone's say how an answer to a person reads, so they are left out.
     [Theory]
-    [InlineData("Worker 2", "shared,second", "a worker, the shared ones and its own")]
+    [InlineData("Developer 2", "shared,second", "a developer, the shared ones and its own")]
+    [InlineData("Tester 2", "tried", "a tester, the testers' shared ones and never the developers'")]
     [InlineData("Cost Manager", "cost", "a manager, its own alone")]
-    [InlineData("Workers", "shared", "the shared ones alone")]
+    [InlineData("Developers", "shared", "the shared ones alone")]
     public void OneOfEvesOwnReadsItsOwnInstructions(string name, string expected, string equivalenceClass)
     {
-        Instruction[] saved = [Rule("roast", "all"), Rule("shared", "Workers"), Rule("second", "Worker 2"), Rule("first", "Worker 1"), Rule("cost", "Cost Manager")];
+        Instruction[] saved = [Rule("roast", "all"), Rule("shared", "Developers"), Rule("tried", "Testers"), Rule("second", "Developer 2"), Rule("first", "Developer 1"), Rule("cost", "Cost Manager")];
         Assert.True(string.Join(",", InstructionTable.For(saved, name).Select(instruction => instruction.Id)) == expected, equivalenceClass);
 
         static Instruction Rule(string id, string scope) => new(id, 1, Now, "a1b2", id, false, scope);

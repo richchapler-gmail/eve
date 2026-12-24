@@ -26,7 +26,9 @@ public static class Program
 
         AddModelFunctions(builder.Services);
 
-        builder.Build().Run();
+        var host = builder.Build();
+        AnswerInvoke.Stopping = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        host.Run();
     }
 
     // What the fnGenerate, enrich_prompt, Transcribe and Prepare functions share: settings, one identity, one HttpClient and a Kusto client that never retries.
