@@ -33,9 +33,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v5
-      - name: check for half-finished merges and the line's scripts
+        with:
+          # Every commit since main, whose words are read.
+          fetch-depth: 0
+      - name: check for half-finished merges, marks that stop a deploy and the line's scripts
         run: |
           bash tools/check-merge-markers.sh
+          bash tools/check-skip-marks.sh
           bash tools/check-wait-for-test-instance.sh
           bash tools/check-level-branches.sh
 

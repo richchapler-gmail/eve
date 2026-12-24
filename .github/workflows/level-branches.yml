@@ -11,7 +11,8 @@ on:
     branches: [main]
   # Not pull_request_target, which GitHub blocks by default in a public repository: platform-pull-request-target-is-blocked-in-a-public-repository
   pull_request:
-    types: [auto_merge_enabled]
+    # closed too, since a merge whose words tell GitHub to skip it starts no push run, and this is what then puts it live.
+    types: [auto_merge_enabled, closed]
   # GitHub starts no pull_request run while the pull request is in conflict, the very case leveling is for, so the line is also looked at whenever a build
   # and test or a deploy finishes: platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
   workflow_run:
@@ -35,7 +36,8 @@ permissions:
   contents: write
   # A change with a failed check steps out of the line.
   checks: read
-  statuses: read
+  # It marks a commit of main whose deploy it started, and a joined one main refused.
+  statuses: write
   pull-requests: write
   # A push by this workflow's own token starts no workflow, so it starts the branch's build and test and its test deploy itself.
   actions: write
@@ -50,6 +52,8 @@ jobs:
   level-branches:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      error: ${{ steps.line.outputs.error }}
     env:
       GH_TOKEN: ${{ github.token }}
       REPOSITORY: ${{ github.repository }}
@@ -62,7 +66,49 @@ jobs:
           # Always main's script, never the pull request's own, whose event only says the line may have moved.
           ref: main
       - name: level the change at the front of the line, or join it with others
+        id: line
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          bash tools/level-branches.sh "$REPOSITORY" "$ONE_PULL" "$JOIN"
+          set -o pipefail
+          status=0
+          bash tools/level-branches.sh "$REPOSITORY" "$ONE_PULL" "$JOIN" 2>&1 | tee "$RUNNER_TEMP/line.txt" || status=$?
+          if [ "$status" -ne 0 ]; then
+            reason=$(grep '^::error::' "$RUNNER_TEMP/line.txt" | tail -1 | sed 's/^::error:://') || reason=$(tail -1 "$RUNNER_TEMP/line.txt")
+            echo "error=$reason" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+
+  # A stopped line holds back every finished change and nobody reads its log, so it is an ERROR in Logs, which the errors pipeline puts on the queue.
+  # A job of its own, so the one that pushes holds no sign-in to Azure; a pull request's own event has no sign-in either.
+  say-it-stopped:
+    needs: level-branches
+    if: failure() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: write why to Logs
+        env:
+          REASON: ${{ needs.level-branches.outputs.error }}
+        run: |
+          dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- line-failure "Finished changes stopped going live: ${REASON:-the run gave no reason}"
