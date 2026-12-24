@@ -99,6 +99,7 @@ public static class CheckHealth
         bool test = string.Equals(Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE"), "test", StringComparison.OrdinalIgnoreCase);
         var learning = Task.FromResult(0);
         var judging = Task.FromResult(0);
+        var spoken = Task.FromResult(0);
         if (test)
         {
             var (useFailed, token) = await UseAsync(credential, context);
@@ -110,12 +111,14 @@ public static class CheckHealth
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
                 failed += await WorkerAsync(context, token);
+                spoken = ReadCallBackAsync(credential, context, token);
             }
         }
 
         failed += await RunThroughFactoryAsync(credential, context, DeployDataFactoryAskPipeline.PipelineName(context), "was asked a question", TestInstanceUse.JudgeRun);
         failed += await learning;
         failed += await judging;
+        failed += await spoken;
         failed += await line;
 
         // Kept in Logs for the page's In Flight, which has no other sight of the test copy: decision-the-test-copys-last-try-is-a-line-in-logs
@@ -262,6 +265,41 @@ public static class CheckHealth
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Worker::")}{context.PermanentPrefix}, asked as a worker: {detail}");
         return answered ? 0 : 1;
+    }
+
+    // A made-up spoken call sent as a chat sends one, then read back from Transcripts. decision-a-spoken-call-is-recorded-saying-by-saying
+    private static async Task<int> ReadCallBackAsync(TokenCredential credential, DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var times = TestInstanceUse.CallTimes(DateTimeOffset.UtcNow);
+        var (status, body) = await CallAsync(context, TestInstanceUse.SpokenCall(times), token);
+        string said = OneLine(body);
+        try
+        {
+            var client = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database
+                ? new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog())
+                : throw new InvalidOperationException("no database was found");
+            while (status == 200 && watch.Elapsed < BronzeWait)
+            {
+                var rows = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.CallQuery(times), CancellationToken.None));
+                if (TestInstanceUse.JudgeCallRead(rows, times) is { } verdict)
+                {
+                    var before = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.CallPaddingQuery(times), CancellationToken.None));
+                    bool shown = before.Count > 0 && before[0].Text("Response") == TestInstanceUse.CallSayings[^2].Response;
+                    bool ok = shown && verdict.Outcome == TestInstanceUse.Outcome.Answered;
+                    string found = $"{context.PermanentPrefix}, {verdict.Detail}, {(shown ? "the saying before shown to the next" : "the saying before not shown to the next")}, {watch.Elapsed.TotalSeconds:0}s";
+                    Console.WriteLine(ok ? $"Healthy: {found}" : $"::error title=Health::{found}");
+                    return ok ? 0 : 1;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(5));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            said = OneLine(ex.Message);
+        }
+        Console.WriteLine($"::error title=Health::a spoken call sent to {context.PermanentPrefix} did not read back in {watch.Elapsed.TotalSeconds:0}s; it answered {status}: {said}");
+        return 1;
     }
 
     // A model's answer varies, so sayings judged wrongly are judged once more before the deploy fails. decision-a-try-has-the-copy-judge-chunks-with-known-answers

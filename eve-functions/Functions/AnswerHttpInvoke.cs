@@ -35,12 +35,13 @@ public static class AnswerHttpInvoke
         string functionName,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
         CancellationToken cancellationToken,
-        bool adminOnly)
+        bool adminOnly,
+        bool ownRowsOnly = false)
         => RunCheckedAsync(request, log, functionName, (principal, forwardedUser, forwardedChannel, bodyText) => Agent(request) is { } agent
             ? AnswerInvoke.RunAgentAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, agent, functionName, bodyText, work, cancellationToken)
             : adminOnly
-            ? AnswerInvoke.RunAdminAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, request.Headers[TranscribeClient.AdminHeader].ToString(), bodyText, work, cancellationToken)
-            : AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken), cancellationToken);
+            ? AnswerInvoke.RunAdminAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, request.Headers[TranscribeClient.AdminHeader].ToString(), bodyText, work, cancellationToken, ownRowsOnly)
+            : AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken, ownRowsOnly), cancellationToken);
 
     // The same, for one of the few actions only a press on eve's web page starts; a chat's call becomes an ask, or is refused where none is given.
     public static Task<IActionResult> RunPageAsync(
@@ -50,15 +51,17 @@ public static class AnswerHttpInvoke
         string functionName,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? ask,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool ownRowsOnly = false)
         => RunCheckedAsync(request, log, functionName, (principal, forwardedUser, forwardedChannel, bodyText) => Agent(request) is { } agent
             ? AnswerInvoke.RunAgentAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, agent, functionName, bodyText, work, cancellationToken)
             : AnswerInvoke.RunPageAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel,
-            request.Headers[TranscribeClient.AdminHeader].ToString(), request.Headers[OwnerPress.SignedInFromHeader].ToString(), bodyText, work, ask, cancellationToken), cancellationToken);
+            request.Headers[TranscribeClient.AdminHeader].ToString(), request.Headers[OwnerPress.SignedInFromHeader].ToString(), bodyText, work, ask, cancellationToken, ownRowsOnly), cancellationToken);
 
-    // One of OwnerPress' actions: run from the page, asked for from a chat.
+    // One of OwnerPress' actions: run from the page, asked for from a chat. An erase that names anyone else is refused before it is kept or run.
     public static Task<IActionResult> RunPressedAsync(HttpRequest request, FunctionSettings settings, ILogger log, OwnerPress press, string action, CancellationToken cancellationToken)
-        => RunPageAsync(request, settings, log, action, press.WorkOf(action), (body, token) => press.AskAsync(action, body, token), cancellationToken);
+        => RunPageAsync(request, settings, log, action, press.WorkOf(action), (body, token) => press.AskAsync(action, body, token), cancellationToken,
+            ownRowsOnly: action == maas.Purge.PurgeRecordedData.ToolName);
 
     // The same, for a function only a person signed in as themselves may run.
     public static Task<IActionResult> RunPersonAsync(

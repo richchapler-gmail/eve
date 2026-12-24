@@ -44,7 +44,7 @@ check "one that failed its try is held" pending built tried-red
 check "one whose try gave up its turn is held" pending built unsaid
 check "one whose build failed is refused, tried or not" failure tried failed
 check "one whose build passes on a rerun and is then tried may merge" success failed built tried
-check "a pushed commit, whose own check is its gate, is given none" none tried
+check "a pushed commit, whose try was started by hand, is given none" none tried
 touch "$work/marks.silent"; check "one GitHub does not answer about is held, never read as tried" pending built tried
 
 [ "$failures" -eq 0 ] || { echo "$failures failed"; exit 1; }

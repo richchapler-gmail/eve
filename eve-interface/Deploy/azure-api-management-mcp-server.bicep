@@ -1081,6 +1081,18 @@ module toolGetPhoto 'azure-api-management-tool-get-photo.bicep' = {
   ]
 }
 
+module toolSetPortrait 'azure-api-management-tool-set-portrait.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-portrait'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolGetPhoto
+  ]
+}
+
 module schemaDataSize 'azure-api-management-schema-data-size.bicep' = {
   name: '${namePrefix}-mcp-schema-data-size'
   params: {
@@ -1088,7 +1100,7 @@ module schemaDataSize 'azure-api-management-schema-data-size.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolGetPhoto
+    toolSetPortrait
   ]
 }
 
@@ -1273,6 +1285,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolAddPhoto
     toolFindPhotos
     toolGetPhoto
+    toolSetPortrait
     toolGetDataSize
     toolGetFunctions
     toolStopHearth

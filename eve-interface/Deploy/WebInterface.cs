@@ -400,6 +400,9 @@ window.addEventListener("message", event => {
   #page-photos .test-row { flex-wrap: wrap; } #page-photos .test-row input { flex: 1 1 130px; } #page-photos input { box-sizing: border-box; min-width: 0; max-width: 100%; }
   .photo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--gap-medium); align-content: start; }
   .photo-cards .dim { color: var(--panel-quiet); }
+  .photo-frame { position: relative; }
+  .portrait-circle { position: absolute; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); pointer-events: none; }
+  .portrait-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); margin-top: var(--gap-small); }
   .photo-cards img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--corner-radius); margin-bottom: var(--gap-small); }
   .test-row { display: flex; gap: var(--gap-medium); }
   #page-hearth .box-head { flex-wrap: wrap; }
@@ -505,6 +508,9 @@ window.addEventListener("message", event => {
   .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
   .graph-frequent { display: flex; flex-direction: column; flex: 1; min-height: 160px; }
   .graph-frequent .panel-title { color: rgba(255, 255, 255, .6); }
+  .graph-kinds { display: flex; flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); font-size: var(--font-label); }
+  .graph-kinds span { display: inline-flex; align-items: center; gap: var(--gap-small); }
+  .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
   .graph-selection .row-label { font-size: var(--font-label); color: rgba(255, 255, 255, .6); }
@@ -910,10 +916,9 @@ __BORROWED__
         <div class="table-footer"><span class="status" id="usersStatus"></span></div>
       </div>
       <div class="page-part fill scroll" id="configurePurge" hidden>
-        <div class="lead">Empties recorded rows through purge_data, one kind at a time. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
+        <div class="lead">Empties your own recorded rows, one kind at a time, and nobody else's. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Purge</span><button class="std accent" id="purgeRun"><span class="mdl">&#xE74D;</span>Purge</button></div>
           <div class="white-box"><div id="purgeKinds"></div>
-            <label class="dropdown"><span>Whose</span><select id="purgeWhose" class="filter-control"><option value="me">Mine</option><option value="others">Everyone's but mine</option><option value="trials">Every trial user's</option><option value="everyone">Everyone's</option></select></label>
             <div class="body-line" id="purgeStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePacking">
@@ -994,6 +999,7 @@ __BORROWED__
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
+            <div class="graph-kinds" id="graphKinds"></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
             <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="chart" id="graphFrequent"></div></div>
@@ -1758,9 +1764,13 @@ const ACTIVITY_PAGES = 4;
 const SCHEDULED_JOBS = "scheduled-jobs";
 // What Happened reads as plain words: a run's report is written in Markdown for a chat, so its marks are taken out.
 const plainWords = text => (text || "").replace(/\*\*|__|`/g, "").replace(/^\s*[*#-]+\s+/gm, "").replace(/\s*\n\s*/g, " ").trim();
+// Every worker is one job on this page however many there are, told by what a worker's run is called and never by a list of them, so one added joins
+// by itself; which of them ran stands on that run's own row in Logs. decision-activity-shows-every-worker-as-one
+const WORKERS = "Workers", WORKER_NAME = /^(hourly\b.*|worker \d+)$/i;
+const taskName = name => WORKER_NAME.test((name || "").trim()) ? WORKERS : name;
 const activityRun = (when, task, report) => ({
   When: when,
-  Task: task,
+  Task: taskName(task),
   Outcome: /^\W*nothing (to do|changed)/i.test(plainWords((report || "").replace(/^[^\n]*·[^\n]*\n/, ""))) ? "Idle" : "Worked",
   Response: plainWords(report)
 });
@@ -1777,28 +1787,34 @@ function activityHours(runs, now) {
   return { labels: hours.map(formatHour), series: tasks.map(task => ({ name: task, values: hours.map(hour => count(task, hour)) })) };
 }
 
-// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15", "every 4 hours at 3:30 AM" or "daily at 2:30 AM".
+// The next time a recurrence comes round, read in Central as the jobs are written: "hourly at :15", "every 4 hours at 3:30 AM" or
+// "daily at 10:40 AM and 10:40 PM", the soonest of its times.
 const CENTRAL = "America/Chicago";
 function nextRun(recurrence, now) {
   now = now || new Date();
   const parts = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: CENTRAL, hour: "numeric", minute: "numeric", hourCycle: "h23" }).formatToParts(now).map(part => [part.type, part.value]));
   const minuteNow = Number(parts.hour) * 60 + Number(parts.minute);
-  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), timed = /(?:daily|every (\d{1,2}) hours) at (\d{1,2}):(\d\d) ?(AM|PM)/i.exec(recurrence || "");
+  const hourly = /hourly at :(\d\d)/i.exec(recurrence || ""), timed = /(?:daily|every (\d{1,2}) hours) at \d/i.exec(recurrence || "");
   let wait;
   if (hourly) wait = (Number(hourly[1]) - Number(parts.minute) + 60) % 60 || 60;
   else if (timed) {
-    const at = (Number(timed[2]) % 12 + (timed[4].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(timed[3]), every = Number(timed[1] || 24) * 60;
-    wait = (at - minuteNow + 1440) % every || every;
+    const every = Number(timed[1] || 24) * 60;
+    wait = Math.min(...[...recurrence.matchAll(/(\d{1,2}):(\d\d) ?(AM|PM)/gi)].map(clock =>
+      ((Number(clock[1]) % 12 + (clock[3].toUpperCase() === "PM" ? 12 : 0)) * 60 + Number(clock[2]) - minuteNow + 1440) % every || every));
   }
   else return null;
   return new Date(Math.floor(now.getTime() / 60000) * 60000 + wait * 60000);
 }
 
-// The scheduled jobs the queue records, soonest next run first.
+// The scheduled jobs the queue records, soonest next run first, each name once, so the workers are one job due when the next of them is.
 async function scheduledJobs() {
   const items = (await callTool("get_queue_items", { subject: SCHEDULED_JOBS })).items || [];
+  return jobsOf(items);
+}
+function jobsOf(items, now) {
   return items.filter(item => item.recurrence && item.status !== "Done" && item.status !== "Dropped")
-    .map(item => ({ item: item, next: nextRun(item.recurrence) })).sort((a, b) => (a.next || Infinity) - (b.next || Infinity));
+    .map(item => ({ item: item, name: jobName(item), next: nextRun(item.recurrence, now) })).sort((a, b) => (a.next || Infinity) - (b.next || Infinity))
+    .filter((job, index, jobs) => jobs.findIndex(other => other.name === job.name) === index);
 }
 
 async function loadActivity() {
@@ -1854,17 +1870,18 @@ function scheduleCard(schedule, when) {
     + `<div>${escapeText(sentence(schedule.purpose || ""))}</div>${trouble}<div class="nightly-quiet">${escapeText(quiet.join(" | "))}</div></div>`;
 }
 
-// A job's name is its item's title before the colon, "Cost Manager" of "Cost Manager: frets every day", as its runs record it; its words are what follows
-// the colon, or else the first paragraph written for the person, since the whole item is a press away on the Queue.
-const jobName = title => (title || "").split(":")[0].trim().replace(/ manager$/i, " Manager").replace(/^daily scrum$/i, "Daily Scrum");
-const jobWords = item => sentence((item.title || "").split(":").slice(1).join(":").trim()) || plainWords(ownersPart(item.description).owner.split(/\n\s*\n/)[0]);
+// A job's name is the manager that owns its item, else the item's title before the colon, as its runs record it; its words are what follows the colon,
+// for the workers what every worker does, or else the first paragraph written for the person, since the whole item is a press away on the Queue.
+const jobName = item => MANAGER_NAME.test(item.owner || "") ? item.owner
+  : taskName((item.title || "").split(":")[0].trim().replace(/ manager$/i, " Manager").replace(/^daily scrum$/i, "Daily Scrum"));
+const jobWords = item => jobName(item) === WORKERS ? "Build what is next on the queue, try it and put it live" : sentence((item.title || "").split(":").slice(1).join(":").trim()) || plainWords(ownersPart(item.description).owner.split(/\n\s*\n/)[0]);
 
 function drawScheduledJobs(jobs, nightly, runs) {
   const when = iso => iso ? formatWhen(iso) : "";
-  const lastOf = title => runs.filter(run => (run.Task || "").toLowerCase() === jobName(title).toLowerCase()).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
-  const workers = jobs.map(({ item, next }) => {
-    const last = lastOf(item.title);
-    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(jobName(item.title))}</div>`
+  const lastOf = name => runs.filter(run => (run.Task || "").toLowerCase() === name.toLowerCase()).sort((a, b) => String(b.When).localeCompare(String(a.When)))[0];
+  const workers = jobs.map(({ item, name, next }) => {
+    const last = lastOf(name);
+    return `<div class="card nightly-card"><div class="nightly-name">${escapeText(name)}</div>`
       + (jobWords(item) ? `<div>${escapeText(jobWords(item))}</div>` : "")
       + `<div class="nightly-quiet">${escapeText((last ? `Last ran ${when(last.When)}, ${last.Outcome} | ` : "") + `Next: ${next ? formatWhen(next) : "not scheduled"}`)}</div></div>`;
   });
@@ -2255,17 +2272,80 @@ async function loadPhotos() {
     if (photos.length && !photosHeld) keepPhotosHeld();
     $("photoCards").innerHTML = photos.map(photo => {
       const facts = [photo.people.concat(photo.pets).join(", "), photo.place, photo.taken && (photo.takenSureness === "About" ? "about " : "") + photo.taken].filter(Boolean).join(" · ");
-      return `<div class="panel"><img alt="${escapeText(photo.name)}" hidden><div>${escapeText(photo.name)}</div><div class="dim">${escapeText(facts)}</div><div>${escapeText(photo.description)}</div></div>`;
+      return `<div class="panel"><div class="photo-frame"><img alt="${escapeText(photo.name)}" hidden></div><div>${escapeText(photo.name)}</div><div class="dim">${escapeText(facts)}</div><div>${escapeText(photo.description)}</div><div class="portrait-row"><button class="std small" data-portrait hidden>Put on the graph</button></div></div>`;
     }).join("");
     $("photosStatus").textContent = photos.length ? `Photos: ${photos.length}` : search ? "No photo found" : "No photos yet";
     markUpdated($("photosStatus"));
     const images = [...$("photoCards").querySelectorAll("img")];
     for (let index = 0; index < photos.length; index++) {
       if (!images[index].isConnected) return;
-      try { images[index].src = await photoPicture(photos[index]); images[index].hidden = false; }
+      try {
+        images[index].src = await photoPicture(photos[index]); images[index].hidden = false;
+        const button = images[index].closest(".panel").querySelector("[data-portrait]");
+        button.hidden = false; button.onclick = () => choosePortrait(images[index], photos[index]);
+      }
       catch (error) { $("photosStatus").textContent = "get_photo failed: " + error.message; }
     }
   } catch (error) { $("photosStatus").textContent = "find_photos failed: " + error.message; }
+}
+
+// A face put on the graph: the person presses it on the photo, sizes the circle and says which node it is; eve never picks a face or names one.
+// What is sent is the square around the circle, small, so the photo itself never reaches the graph.
+const PORTRAIT_PIXELS = 160;
+
+function choosePortrait(image, photo) {
+  const frame = image.parentElement, row = image.closest(".panel").querySelector(".portrait-row");
+  const words = [...new Set(photo.people.concat(photo.pets).flatMap(name => name.toLowerCase().match(/\p{L}{2,}/gu) || []))];
+  row.innerHTML = `<span class="portrait-hint">Press the face</span>${sliderPrimitive({ label: "Circle", least: 8, most: 100, step: 1, value: 35, width: 120, title: "How much of the photo the circle takes" })}
+    <select title="Which node on the graph it is"><option value="user">You</option>${words.map(word => `<option value="${escapeText(word)}">${escapeText(word)}</option>`).join("")}</select>
+    <button class="std small" data-save>Save</button><button class="std small" data-off title="Take the picture off that node">Show its icon</button><button class="std small" data-cancel>Cancel</button>`;
+  const circle = document.createElement("div"), size = row.querySelector("input"), hint = row.querySelector(".portrait-hint");
+  circle.className = "portrait-circle";
+  frame.appendChild(circle);
+  let centre = { x: .5, y: .5 };
+  // Where the picture itself is drawn, since it is fitted inside its box with room left at the sides.
+  const drawn = () => {
+    const scale = Math.min(image.clientWidth / image.naturalWidth, image.clientHeight / image.naturalHeight), width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+    return { left: image.offsetLeft + (image.clientWidth - width) / 2, top: image.offsetTop + (image.clientHeight - height) / 2, width: width, height: height };
+  };
+  const draw = () => {
+    const box = drawn(), across = Math.min(box.width, box.height) * size.value / 100;
+    centre.x = Math.min(1 - across / 2 / box.width, Math.max(across / 2 / box.width, centre.x));
+    centre.y = Math.min(1 - across / 2 / box.height, Math.max(across / 2 / box.height, centre.y));
+    Object.assign(circle.style, { width: across + "px", height: across + "px", left: box.left + centre.x * box.width - across / 2 + "px", top: box.top + centre.y * box.height - across / 2 + "px" });
+  };
+  const watch = new ResizeObserver(draw);
+  watch.observe(image);
+  frame.onclick = event => {
+    const box = drawn(), at = frame.getBoundingClientRect();
+    centre = { x: (event.clientX - at.left - box.left) / box.width, y: (event.clientY - at.top - box.top) / box.height };
+    draw();
+  };
+  size.oninput = draw;
+  const done = message => {
+    watch.disconnect(); circle.remove(); frame.onclick = null;
+    row.innerHTML = `<button class="std small" data-portrait>Put on the graph</button><span class="dim">${escapeText(message)}</span>`;
+    row.querySelector("[data-portrait]").onclick = () => choosePortrait(image, photo);
+  };
+  row.querySelector("[data-cancel]").onclick = () => done("");
+  const save = async (button, content) => {
+    button.disabled = true;
+    try {
+      const answer = await callTool("set_portrait", Object.assign({ node: row.querySelector("select").value }, content));
+      if (!answer.set) { hint.textContent = answer.message; button.disabled = false; return; }
+      // The graph is read again when next opened, so the change is on it.
+      graphRead = false;
+      done(answer.message);
+    } catch (error) { hint.textContent = "set_portrait failed: " + error.message; button.disabled = false; }
+  };
+  row.querySelector("[data-off]").onclick = event => save(event.target, {});
+  row.querySelector("[data-save]").onclick = event => {
+    const across = Math.min(image.naturalWidth, image.naturalHeight) * size.value / 100, canvas = document.createElement("canvas");
+    canvas.width = canvas.height = PORTRAIT_PIXELS;
+    canvas.getContext("2d").drawImage(image, centre.x * image.naturalWidth - across / 2, centre.y * image.naturalHeight - across / 2, across, across, 0, 0, PORTRAIT_PIXELS, PORTRAIT_PIXELS);
+    save(event.target, { content: canvas.toDataURL("image/jpeg", .85).split(",")[1] });
+  };
+  draw();
 }
 
 // The picture sent in pieces with its fingerprint; a gateway that refuses a piece is tried with smaller ones, so no limit is written down here.
@@ -2809,15 +2889,14 @@ function openConfigureTab(tab) {
   loadConfigure();
 }
 
-// Purge: the kinds ticked, emptied for whom Whose names, one purge_data call each; for one person Transcripts goes last, since their other rows are
-// found through them, and for everyone first. Costs are everyone's, so they are offered only for everyone. The first press arms it, the second runs it.
-const PURGE_KINDS = [["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"], ["graph", "Graph", "the nouns, links and locations taken from past transcripts"],
-  ["logs", "Logs", "the record of what went wrong"], ["costs", "Costs", "what each transcript cost, everyone's only"]];
+// Purge: the kinds ticked, emptied for the person signed in alone, one purge_data call each, Transcripts last since the other rows are found
+// through them. Costs are everyone's, so they are not offered here. The first press arms it, the second runs it.
+const PURGE_KINDS = [["graph", "Graph", "the nouns, links and locations taken from your past transcripts"], ["logs", "Logs", "the record of what went wrong in them"],
+  ["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"]];
 let purgeArmed = false;
 
 function drawPurge() {
-  const everyone = $("purgeWhose").value === "everyone";
-  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => `<label class="check"><input type="checkbox" data-purge="${kind}"${kind === "costs" && !everyone ? " disabled" : ""}>${name}<span class="dim"> · ${about}</span></label>`).join("<br>");
+  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => `<label class="check"><input type="checkbox" data-purge="${kind}">${name}<span class="dim"> · ${about}</span></label>`).join("<br>");
   $("purgeKinds").querySelectorAll("input").forEach(box => box.onchange = disarmPurge);
   disarmPurge();
 }
@@ -2827,17 +2906,13 @@ function disarmPurge() { purgeArmed = false; $("purgeRun").innerHTML = `<span cl
 async function runPurge() {
   const kinds = [...$("purgeKinds").querySelectorAll("input:checked")].map(box => box.dataset.purge);
   if (!kinds.length) { $("purgeStatus").textContent = "Tick what to empty"; return; }
-  const whose = $("purgeWhose").value;
-  if (!purgeArmed) { purgeArmed = true; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Press again to purge`; $("purgeStatus").textContent = `Purge ${kinds.join(", ")} for ${$("purgeWhose").selectedOptions[0].text}: this cannot be undone`; return; }
+  if (!purgeArmed) { purgeArmed = true; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Press again to purge`; $("purgeStatus").textContent = `Purge your own ${kinds.join(", ")}: this cannot be undone`; return; }
   disarmPurge();
-  const scope = whose === "everyone" ? { everyone: true } : whose === "trials" ? { userIdStartsWith: "tr-" } : whose === "others" ? { exceptUserId: (await callTool("get_queue_items", {})).you || "" } : {};
-  if (whose === "others" && !scope.exceptUserId) { $("purgeStatus").textContent = "Purge: your id could not be read, nothing emptied"; return; }
-  const order = whose === "everyone" ? PURGE_KINDS.map(([kind]) => kind) : ["graph", "logs", "costs", "transcripts"];
   const said = [];
-  for (const kind of order.filter(kind => kinds.includes(kind))) {
+  for (const kind of kinds) {
     $("purgeStatus").textContent = `Purging ${kind}`;
     try {
-      const answer = await callTool("purge_data", Object.assign({ kind: kind }, scope));
+      const answer = await callTool("purge_data", { kind: kind });
       said.push(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}`);
     } catch (error) { said.push(`${kind}: ${error.message}`); }
   }
@@ -3577,9 +3652,16 @@ async function loadGraph() {
     if (answer.overlay) { graphOverlay(answer.overlay.title, answer.overlay.detail); return; }
     graphOverlay("Drawing", "Drawing the nodes and edges.");
     sendGraph(answer);
+    drawGraphKinds(answer.snapshot);
     drawMostFrequent(answer.snapshot);
   } catch (error) { graphOverlay("Could not read the graph", "get_graph_drawing failed: " + error.message); }
   finally { $("graphGo").disabled = false; }
+}
+
+// What each icon on the graph means, the kinds this graph holds and no others.
+function drawGraphKinds(snapshot) {
+  $("graphKinds").innerHTML = ((snapshot && snapshot.kinds) || []).map(kind =>
+    `<span title="${escapeText(kind.words)}"><img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(kind.svg)}">${escapeText(kind.name)}</span>`).join("");
 }
 
 // The nodes the most turns made, most first, as many as the panel's height holds; "user" is left out since it is in every turn. A bar pressed
@@ -5063,7 +5145,6 @@ wireTabs("benchmarkTabs", openBenchmarkTab);
 wireTabs("evaluationTabs", openEvaluationTab);
 $("evaluationsNew").onclick = () => newEvaluation();
 $("purgeRun").onclick = runPurge;
-$("purgeWhose").onchange = drawPurge;
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
 $("sourcesRefresh").onclick = loadSources;
 document.querySelectorAll("[data-sources]").forEach(button => button.onclick = () => { location.hash = "#sources/" + button.dataset.sources; });

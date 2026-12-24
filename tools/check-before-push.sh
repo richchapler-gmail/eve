@@ -1,11 +1,14 @@
 #!/usr/bin/env bash
 # What a cloud worker runs before every push: the Linux twin of test.ps1, since a worker has no Windows and GitHub's build should never be the first compile.
-# eve-interface's window and eve-service need Windows and are not built here, so GitHub's build and test stays the last word.
+# eve-interface's window needs Windows and is not built here, and eve-service is compiled but its panel is not drawn, so GitHub's build and test stays
+# the last word.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
 # First, since it takes no time and a mark left in a file fails everything after it in some other name.
 bash tools/check-merge-markers.sh
+git fetch --quiet origin main
+bash tools/check-skip-marks.sh
 
 if ! command -v dotnet >/dev/null 2>&1; then
     # SDK 10 by apt, since the compiler GitHub uses accepts calls SDK 8 refuses; tzdata so the time zone list is the real one.
@@ -19,6 +22,8 @@ bash tools/check-level-branches.sh
 bash tools/check-mark-ready-to-merge.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
 dotnet build eve-functions/eve-functions.csproj -nologo -v q
+# Compiles on Linux against the Windows reference pack from the package site.
+dotnet build eve-service/eve-service.csproj -nologo -v q -p:EnableWindowsTargeting=true
 
 # eve-interface has no implicit usings while every project built above has them, so a file missing a using compiles here and fails GitHub's build;
 # a throwaway twin of eve-deploy compiles the linked files as eve-interface does.

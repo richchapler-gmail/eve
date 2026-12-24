@@ -93,8 +93,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // What a chat asked for that only a press on the web page starts, listed for an admin and answered from the page alone.
     public static IReadOnlyList<string> OwnerPressToolNames { get; } = [maas.Data.OwnerPress.ListFunctionName, maas.Data.OwnerPress.AnswerFunctionName];
 
-    // The photos, added, found and shown by an admin alone, as the web interface's Photos page does.
-    public static IReadOnlyList<string> PhotoToolNames { get; } = [maas.Data.PhotosTable.AddFunctionName, maas.Data.PhotosTable.FindFunctionName, maas.Data.PhotosTable.GetFunctionName];
+    // The photos, added, found, shown and put on the graph by an admin alone, as the web interface's Photos page does.
+    public static IReadOnlyList<string> PhotoToolNames { get; } = [maas.Data.PhotosTable.AddFunctionName, maas.Data.PhotosTable.FindFunctionName, maas.Data.PhotosTable.GetFunctionName, maas.Data.GraphPortraits.SetFunctionName];
 
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;

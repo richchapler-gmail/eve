@@ -1189,6 +1189,46 @@ public sealed class GenerateFunctionTests
     public void The_body_is_scoped_to_who_is_asking(string body, string? user, bool mayNameAnyone, string expected, string equivalenceClass)
         => Assert.True(NameAskingUser.ScopeBody(JsonNode.Parse(body)!.AsObject(), new AskingUser(user, mayNameAnyone)).ToJsonString() == expected, equivalenceClass);
 
+    // An erase that names someone else is refused before the work, never run on the caller's own rows, and one that names no one or the caller runs.
+    [Theory]
+    [InlineData("""{"kind":"graph","everyone":true}""", false, "everyone's")]
+    [InlineData("""{"kind":"graph","userIdStartsWith":"tr-"}""", false, "every trial user's")]
+    [InlineData("""{"kind":"graph","exceptUserId":"4c2b6e1a"}""", false, "everyone's but the caller's")]
+    [InlineData("""{"kind":"graph","userId":"ash"}""", false, "one other person's")]
+    [InlineData("""{"kind":"graph","Everyone":"true"}""", false, "a field written in another case and as text")]
+    [InlineData("""{"kind":"graph"}""", true, "no one named, so the caller's own")]
+    [InlineData("""{"kind":"graph","userId":"4c2b6e1a"}""", true, "the caller named")]
+    [InlineData("""{"kind":"graph","userId":"","everyone":false}""", true, "fields a client fills in to leave out")]
+    public async Task An_erase_that_names_someone_else_erases_nothing(string body, bool runs, string equivalenceClass)
+    {
+        JsonObject? received = null;
+
+        var answer = await AnswerInvoke.RunAdminAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "true", body,
+            (scoped, _) => { received = scoped; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None, ownRowsOnly: true);
+
+        Assert.True((answer.StatusCode, received?["userId"]?.ToString()) == (runs ? (200, "4c2b6e1a") : (403, null)), equivalenceClass);
+        if (!runs)
+            Assert.StartsWith("Nothing was erased.", answer.Envelope["errors"]![0]!["message"]!.ToString(), StringComparison.Ordinal);
+    }
+
+    // The same holds where an erase waits for a press: one naming someone else is neither run from the page nor kept as an ask from a chat.
+    [Theory]
+    [InlineData("page", "a press on the page")]
+    [InlineData("chat", "an ask from a chat")]
+    public async Task An_erase_that_names_someone_else_is_neither_run_nor_kept(string from, string equivalenceClass)
+    {
+        string did = "";
+        var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "true", from, """{"kind":"graph","everyone":true}""",
+            (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None, ownRowsOnly: true);
+
+        Assert.True(did == "" && answer.StatusCode == 403, equivalenceClass);
+    }
+
+    // Eve's own identity still names whose rows go, since it answers for no one person.
+    [Fact]
+    public void Eves_own_identity_may_still_name_whose_rows_go()
+        => Assert.Null(NameAskingUser.NamesAnother(new JsonObject { ["everyone"] = true }, new AskingUser(null, MayNameAnyone: true)));
+
     // A call through the gateway reaches the function as the person it names and no one else.
     [Fact]
     public async Task A_gateway_call_reaches_the_work_as_its_person_alone()

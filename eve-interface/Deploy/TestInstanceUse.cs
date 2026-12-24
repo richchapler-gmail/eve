@@ -71,6 +71,55 @@ public static class TestInstanceUse
         catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { return null; }
     }
 
+    // A made-up call of three sayings, none with words of the message's own, ending a minute before now. Its channel is the automated one, so its
+    // chunks are paid for once ever. decision-a-spoken-call-is-recorded-saying-by-saying
+    public static readonly IReadOnlyList<(string Prompt, string Response)> CallSayings =
+    [
+        ("Is the harbor lamp lit?", "It is. Shall I leave it lit tonight?"),
+        ("Yes.", "Then it stays lit. Shall I ring the bell at noon?"),
+        ("No, let it rest.", "The bell rests.")
+    ];
+
+    // Told apart from an earlier try's by its times, in whole seconds as a chat writes them.
+    public static IReadOnlyList<DateTimeOffset> CallTimes(DateTimeOffset now)
+    {
+        var last = new DateTimeOffset(now.UtcTicks - now.UtcTicks % TimeSpan.TicksPerSecond, TimeSpan.Zero).AddMinutes(-1);
+        return CallSayings.Select((_, index) => last.AddSeconds(20 * (index - CallSayings.Count + 1))).ToList();
+    }
+
+    public static Call SpokenCall(IReadOnlyList<DateTimeOffset> times)
+        => new("send_event", new JsonObject
+        {
+            ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["prompt"] = string.Empty, ["response"] = string.Empty, ["confidence"] = 100,
+            ["call"] = new JsonArray(CallSayings.Select((saying, index) => (JsonNode?)new JsonObject
+            {
+                ["prompt"] = saying.Prompt, ["response"] = saying.Response, ["saidAt"] = times[index].ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture)
+            }).ToArray()).ToJsonString()
+        });
+
+    public static string CallQuery(IReadOnlyList<DateTimeOffset> times)
+        => string.Join("\n",
+            $"{EveTables.Transcripts} | where {TranscriptUser.Is(KustoText.Quote(UserId))} and Timestamp between ({KustoText.Time(times[0])} .. {KustoText.Time(times[^1])})",
+            $"| where tostring(Payload.Channel) == {KustoText.Quote(CostChannels.Automated)}",
+            "| order by Timestamp asc | project Timestamp, Prompt, Response");
+
+    // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.
+    public static string CallPaddingQuery(IReadOnlyList<DateTimeOffset> times)
+        => ChunkPadding.BronzeQuery(UserId, "no such conversation", "none", times[^1],
+            [new ChunkRechunking.PriorTurn(CallSayings[^2].Prompt, CallSayings[^2].Response, times[^2].UtcDateTime)]);
+
+    // Null while sayings are still to land; otherwise whether each reads back once, in order, with its own answer and time.
+    public static (Outcome Outcome, string Detail)? JudgeCallRead(IReadOnlyList<KustoRow> rows, IReadOnlyList<DateTimeOffset> times)
+    {
+        if (rows.Count < CallSayings.Count)
+            return null;
+        bool same = rows.Count == CallSayings.Count && rows.Select((row, index) => row.Time("Timestamp") == times[index]
+            && row.Text("Prompt") == CallSayings[index].Prompt && row.Text("Response") == CallSayings[index].Response).All(right => right);
+        return same
+            ? (Outcome.Answered, $"a call of {CallSayings.Count} sayings kept in order, each with its answer and time")
+            : (Outcome.Failed, "a call read back as " + OneLine(string.Join(" / ", rows.Select(row => $"{row.Text("Timestamp")} {row.Text("Prompt")} {row.Text("Response")}"))));
+    }
+
     // Four turns of an invented person with what a chunker made of them: three chunks true to their turns, of the sorts once set aside by mistake, a quiz question,
     // an option and a plain fact, and one that took "them" for the dogs. decision-a-try-has-the-copy-judge-chunks-with-known-answers
     public const string MisreadSaying = "The person wants to get rid of their two dogs.";
