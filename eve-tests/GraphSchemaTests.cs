@@ -807,9 +807,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void TheTranscriptsPolicyCallsNothingOut()
         => Assert.DoesNotContain("invoke ", DataExplorerTables.TranscriptsFunctionBody(), StringComparison.Ordinal);
 
-    // Each row is its own Deploy row: named for its table or function, typed plainly, and declared by its own commands rather than the manifest.
-    // Heuristics and HeuristicEntries seed each other, so the row the script creates first runs every joint command and the other only creates its
-    // table after it; both running them side by side was throttled on every Deploy All, 106 step seconds on 2026-11-09.
+    // Each row is its own Deploy row, named for its table or function. Heuristics and HeuristicEntries seed each other, so the first created runs
+    // every joint command and the other waits for it, since both side by side are throttled.
     [Fact]
     public void TwoTablesThatSeedEachOtherAreSeededByOneRow()
     {
@@ -1122,9 +1121,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(TranscriptPlaceholders.PackedPromptMissing(false), turn["packed"]!["text"]!.GetValue<string>());
     }
 
-    // get_transcript_turn gives each packed memory its own why, the score line of its place, so the page shows it on the pill; a side's chunks read
-    // Chunked with their tier as a medallion badge, Bronze then the Silver and Gold made from them, the old prose summary never shown, and nothing
-    // packed says its why does not apply.
+    // Each packed memory carries its own why, shown on its pill, and a side's chunks read Bronze, then the Silver and Gold made from them;
+    // the old prose summary is never shown.
     [Fact]
     public void ATranscriptTurnCarriesEachPackedMemorysWhyAndItsChunksTier()
     {
@@ -1898,9 +1896,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Throws<InvalidOperationException>(() => WebInterface.Page("https://gateway/{{secret}}", "m", "h"));
     }
 
-    // Every font on the web interface is set by its role, and each role is one of the five named sizes, so a role resizes in one place and the
-    // Magnification Slider resizes all of it; a size in pixels, or one of the five named by a page's own rule, would not. The Graph tab's frame is
-    // its own document and is left out.
+    // Every font is set by its role and each role is one of five named sizes, so the Magnification Slider resizes all of it; a size in pixels would
+    // not. The Graph tab's frame is its own document and is left out.
     [Fact]
     public void EveryWebInterfaceFontIsSetByItsRole()
     {
@@ -2144,9 +2141,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("align-items: center", Rule(".std"), StringComparison.Ordinal);
     }
 
-    // The Interface page draws each Primitive on its own tab with the functions the pages call, the Filter's by filterPrimitive, and its queue
-    // tree never drags, since a drop writes to the real queue; Dark or Light sits beside Spacing and turns Background, Surface and Foreground
-    // together; Corners and Outline sit beside them as settings of three steps; a pressed key and a pressed queue item both draw Selected.
+    // The Interface page draws each Primitive with the functions the pages call, so what it shows is what they draw, and its queue tree never drags,
+    // since a drop writes to the real queue.
     [Fact]
     public void TheInterfacePageDrawsThePillWithThePagesOwnFunctions()
     {
