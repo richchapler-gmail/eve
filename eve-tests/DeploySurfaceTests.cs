@@ -399,7 +399,7 @@ public class DeploySurfaceTests
         int touched = 0;
         var tools = new maas.Functions.OperationalTools((_, _) => { touched++; return Task.FromResult<IReadOnlyList<maas.Data.KustoRow>>([]); },
             sendRecords: (_, _) => { touched++; return Task.CompletedTask; },
-            rechunk: (_, asked, _) => { prompt = asked; return Task.FromResult((reply, reply.Length > 0 ? string.Empty : "404")); });
+            rechunk: (_, _, asked, _) => { prompt = asked; return Task.FromResult((reply, reply.Length > 0 ? string.Empty : "404")); });
 
         var answer = await tools.RechunkChunksAsync(TestInstanceUse.Sayings().Body, CancellationToken.None);
 
