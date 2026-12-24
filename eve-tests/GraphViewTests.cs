@@ -622,7 +622,7 @@ public sealed class GraphViewTests
         Assert.Equal("""["button","buttons"]""", drawing!["snapshot"]!["nodes"]![0]!["saidAs"]!.ToJsonString());
         Assert.Equal("""["button"]""", drawing["filter"]!["matchedIds"]!.ToJsonString());
         Assert.Equal("""{"button":"picture"}""", drawing["snapshot"]!["portraits"]!.ToJsonString());
-        Assert.Contains(asked, query => query.Contains("| extend NodeId = coalesce(tostring(dynamic({\"buttons\":\"button\"})[NodeId]), NodeId)\n| summarize Turns", StringComparison.Ordinal));
+        Assert.Contains(asked, query => query.ReplaceLineEndings("\n").Contains("| extend NodeId = coalesce(tostring(dynamic({\"buttons\":\"button\"})[NodeId]), NodeId)\n| summarize Turns", StringComparison.Ordinal));
         Assert.Equal("""{"label":"Said As","text":"button, buttons"}""", pressed!["rows"]![0]!.ToJsonString());
         Assert.Contains(asked, query => query.Contains("| where NodeId in (\"button\", \"buttons\")", StringComparison.Ordinal));
     }
