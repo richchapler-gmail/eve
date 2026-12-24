@@ -216,6 +216,7 @@ window.addEventListener("message", event => {
             .Replace("__HOME__", home, StringComparison.Ordinal)
             .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
+            .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
             .Replace("__DIAGRAMPAGE__", FramePageJson(DiagramPage), StringComparison.Ordinal)
             .Replace("__BORROWED__", string.Join("\n", new[] { GridstackStyle, Chart, Gridstack, Grid }.Select(file => file.Tag())), StringComparison.Ordinal)
