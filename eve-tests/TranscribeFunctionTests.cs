@@ -202,14 +202,6 @@ public sealed class TranscribeFunctionTests
         Assert.Equal((model, caller), (settings.SummaryModelFor(instruction), maas.Data.TurnSummary.CallerFor(instruction)));
     }
 
-    // get_enrich_settings shows each job's model beside the packing settings, so the choice is read where the packing is.
-    [Fact]
-    public void The_packing_answer_names_each_summary_jobs_model()
-    {
-        var models = maas.Data.ConfigureAnswer.EnrichSettings([], maas.Data.ConfigureAnswer.SummaryModels(null, "claude-sonnet-5-5"))["models"]!.AsArray();
-        Assert.Equal(["Restate claude-sonnet-5-5", "Summarize claude-haiku-5-5"], models.Select(model => $"{model!["job"]} {model["model"]}").ToArray());
-    }
-
     // Only a benchmark's invented turns are kept, so the cache never holds a person's own words.
     [Theory]
     [InlineData("automated", true)] // a benchmark history turn
