@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1732 · What I remember says which words were mine and which were yours
+
+Queue item q-843c0d2618, found by the Governance Manager on December 24: of 195 current Silver rows read, 141 named the person for words that were eve's alone or both sides'. ChunkTiers gave Silver and the quarantine the id of whose memory a row is as who said it, where Bronze and Gold already read the author. Now `KeysWho` reads the speaker from the authors in the Bronze keys a row stands on, one expression for Silver, the quarantine and Gold: eve when every key is hers, both when some are or a key is a whole turn's, else the person. Nothing stored changes, so every old row reads right at once, and recall is untouched. Gold's own expansion of its keys is gone, with the same answer.
+Found: the query was read whole by Microsoft's own KQL parser against stand-in tables and is sound but for a column the stand-in left out; it has not run on Data Explorer, which no developer's session reaches. Proof is a page of Silver read back once live. Tests: 1 case added.
+
+Substrate: Azure unchanged; Data Explorer unchanged; code 3 lines more; C# tests 1 case more.
+
 ### 2026-12-24 · Build 1.2026.1224.1700 · Somebody whose whole job is to find what eve got wrong
 
 Queue item q-9baa941ec4. `.claude/skills/devils-advocate/SKILL.md` is the grounding of eve's Devil's Advocate, who judges eve alone and answers to the owner: fourteen rules, each with its source, made as the other managers' are. At most three faults a day, each with the words, what she did and the one change that would stop it, and a daily count of questions she asked that were already answered. So that it can own its item, be said at the scrum and stand on the Managers page, `AgentNames.ManagerPattern` is now the one pattern for who judges and fixes nothing, a manager or one called an Advocate, an Optimizer or an Expert, read alike by .NET, Data Explorer and the page, which had it written four times. It has a picture of its own, a small devil with a pitchfork.

@@ -648,7 +648,6 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["Rex pulls on the leash.", "Short training sessions suit Rex."], rows.Select(row => row.Chunk));
         Assert.Equal(["eve", "both", "person"], new[] { TranscriptLanes.EveSummaryAuthor, TranscriptLanes.TurnSummaryAuthor, TranscriptLanes.UserSummaryAuthor }.Select(ChunkDistilling.Speaker));
         Assert.Contains("2. [eve, plan] The owner should use short training sessions.", ChunkDistilling.Prompt("Rex", statements));
-        Assert.Contains($"tostring(Authors[0]) == '{TranscriptLanes.EveSummaryAuthor}', 'eve'", ChunkTiers.CountQuery);
     }
 
     // The medallion's proof: Gold is made from Silver only, so a Gold row carries the Bronze keys of the Silver it cites, one Silver fact said in two
@@ -1231,6 +1230,20 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         }
     }
 
+    // Silver once named the person for every row, eve's words among them, since it gave whose memory a row is as who said it; every tier made from
+    // Bronze now reads the author in its own keys. The answers themselves need Data Explorer, so this holds the one expression and where it stands.
+    [Fact]
+    public void EveryTierMadeFromBronzeSaysWhoseWordsItsKeysHold()
+    {
+        string[] rows = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone).Split('\n').Where(line => line.Contains($"Tier = '{ChunkTiers.Silver}',") || line.Contains($"Tier = '{ChunkTiers.Gold}',")).ToArray();
+        string who = ChunkTiers.KeysWho("BronzeKeys");
+
+        Assert.Equal(3, rows.Length);
+        Assert.All(rows, row => Assert.Contains($"Who = {(row.Contains("SourceKeys = ChunkKeys") ? ChunkTiers.KeysWho("ChunkKeys") : who)}, ", row));
+        Assert.Contains($"countof(tostring(BronzeKeys), '|{TranscriptLanes.EveSummaryAuthor}|') == array_length(BronzeKeys), 'eve'", who);
+        Assert.EndsWith($"'|{TranscriptLanes.TurnSummaryAuthor}|', 'both', UserId)", who);
+    }
+
     // Re-Chunk alone says whether a fact lasts, so a Silver row says it and the other tiers leave it blank rather than guess.
     [Fact]
     public void OnlyASilverRowSaysWhetherItsFactLasts()
@@ -1248,7 +1261,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         string page = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Silver);
 
-        Assert.Contains($"({ChunkTiers.CurrentQuarantine} | project Tier = '{ChunkTiers.Silver}', Who = UserId, Kind = '{ChunkTiers.Quarantined}'", page);
+        Assert.Contains($"({ChunkTiers.CurrentQuarantine} | project Tier = '{ChunkTiers.Silver}', Who = {ChunkTiers.KeysWho("BronzeKeys")}, Kind = '{ChunkTiers.Quarantined}'", page);
         Assert.Contains("summarize Rechunked = max(Rechunked) by UserId, Subject) on UserId, Subject, Rechunked", ChunkTiers.CurrentQuarantine);
         // A misread chunk read again and borne out was listed as wrong for good, since the row that says so names no subject to be newest by.
         Assert.Contains($"leftanti ({ChunkRechunking.BorneOutRows} | project UserId, Key, ChunkText)", ChunkTiers.CurrentQuarantine);
