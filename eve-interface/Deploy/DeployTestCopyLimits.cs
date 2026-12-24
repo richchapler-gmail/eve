@@ -18,13 +18,12 @@ public sealed class DeployTestCopyLimits : IDeployStep
     public const string StepId = "data-explorer-test-copy-limits";
     public const string WorkloadGroup = "Test Copies";
 
-    private const long Megabyte = 1024 * 1024;
-
-    // The node has 16 GB and two cores: a copy's request may hold an eighth of the one and half of the other.
-    public const long MemoryPerRequest = 2048 * Megabyte;
-    public const long MemoryPerOperator = 1024 * Megabyte;
+    // Of a node with 16 GB and two cores. Over three days a copy's heaviest request held 163 MB and took under two seconds, a whole schema script
+    // 22 seconds, and both copies together never had more than six under way.
+    public const long MemoryPerRequest = 1024L * 1024 * 1024;
     public const int ThreadsPercentage = 50;
-    public const int RequestsAtOnce = 8;
+    public const string LongestRequest = "00:02:00";
+    public const int RequestsAtOnce = 10;
 
     private readonly Func<string, TokenCredential> _credentialFactory;
 
@@ -45,7 +44,7 @@ public sealed class DeployTestCopyLimits : IDeployStep
 
     private static string DatabaseOf(DeployContext copy) => DeployAzureDataExplorer.DatabaseName(copy.ForGitHubDeploy());
 
-    // No limit here may be relaxed by the request itself; one left out is the default group's, the longest a request may run among them.
+    // No limit here may be relaxed by the request itself; one left out is the default group's.
     public static string WorkloadGroupCommand { get; } = $".create-or-alter workload_group ['{WorkloadGroup}'] ```{Limits()}```";
 
     private static string Limits()
@@ -56,8 +55,8 @@ public sealed class DeployTestCopyLimits : IDeployStep
             ["RequestLimitsPolicy"] = new Dictionary<string, object>
             {
                 ["MaxMemoryPerQueryPerNode"] = Fixed(MemoryPerRequest),
-                ["MaxMemoryPerIterator"] = Fixed(MemoryPerOperator),
-                ["MaxFanoutThreadsPercentage"] = Fixed(ThreadsPercentage)
+                ["MaxFanoutThreadsPercentage"] = Fixed(ThreadsPercentage),
+                ["MaxExecutionTime"] = Fixed(LongestRequest)
             },
             ["RequestRateLimitPolicies"] = new[]
             {
@@ -118,8 +117,7 @@ public sealed class DeployTestCopyLimits : IDeployStep
     {
         if (group is null || !group.Contains(WorkloadGroup, StringComparison.Ordinal))
             return DeployStepPresence.Missing(WorkloadGroup);
-        var absent = new[] { MemoryPerRequest, MemoryPerOperator, ThreadsPercentage, RequestsAtOnce }
-            .Select(value => value.ToString(System.Globalization.CultureInfo.InvariantCulture))
+        var absent = new[] { $"{MemoryPerRequest}", $"{ThreadsPercentage}", LongestRequest, $"{RequestsAtOnce}" }
             .Where(value => !Holds(group, value)).ToList();
         if (absent.Count > 0)
             return DeployStepPresence.Differs($"{WorkloadGroup} does not hold {string.Join(", ", absent)}");
@@ -141,11 +139,6 @@ public sealed class DeployTestCopyLimits : IDeployStep
             foreach (string line in ReadUsage(await kusto.TryShowAsync(UsageCommand(Databases(context)), cancellationToken)))
                 log.Detail(line);
 
-            // MEASURE
-            log.Detail("MEASURE " + await kusto.TryShowAsync($".show commands-and-queries | where StartedOn > ago(3d) and Database in~ ({Quoted(Databases(context))}) | summarize N = count(), MB99 = percentile(MemoryPeak, 99)/1048576, MB = max(MemoryPeak)/1048576, Cpu99 = percentile(TotalCpu, 99), Cpu = max(TotalCpu), Longest = max(Duration), Failed = countif(State != 'Completed') by Database, CommandType | top 40 by MB desc", cancellationToken));
-            log.Detail("MEASURE live " + await kusto.TryShowAsync(".show commands-and-queries | where StartedOn > ago(3d) and Database =~ 'evededb' | summarize N = count(), MB99 = percentile(MemoryPeak, 99)/1048576, MB = max(MemoryPeak)/1048576, Cpu99 = percentile(TotalCpu, 99), Cpu = max(TotalCpu), Longest = max(Duration), Failed = countif(State != 'Completed') by Database, CommandType | top 12 by MB desc", cancellationToken));
-            log.Detail("MEASURE at once " + await kusto.TryShowAsync($".show commands-and-queries | where StartedOn > ago(3d) and Database in~ ({Quoted(Databases(context))}) | project S = StartedOn, E = StartedOn + Duration | mv-expand At = pack_array(S, E) to typeof(datetime) | extend D = iff(At == S, 1, -1) | order by At asc, D asc | extend C = row_cumsum(D) | summarize arg_max(C, At) by bin(At, 6h)", cancellationToken));
-            log.Detail("MEASURE capacity " + await kusto.TryShowAsync(".show workload_group ['default']", cancellationToken));
             if (context.SharesParents)
             {
                 string mine = DeployAzureDataExplorer.DatabaseName(context);
