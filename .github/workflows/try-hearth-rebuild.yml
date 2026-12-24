@@ -44,3 +44,25 @@ jobs:
           $left = @($said | Where-Object { $_ -notmatch '^\w+ unchanged' -and $_ -ne 'Machine would change: name Hearth after a restart' })
           if ($said.Count -ne 5 -or $left.Count -gt 0) { Write-Host "::error::Hearth's rebuild leaves something to change: $($left -join ' / ')"; exit 1 }
           exit 0
+      # The service from main as Hearth gets it, under the name Hearth, which Windows reads from here until the restart this machine never gets.
+      - name: put eve's service on it
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          Get-Tpm | Format-List TpmPresent, TpmReady, ManufacturerIdTxt
+          Set-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\ComputerName\ActiveComputerName' -Name ComputerName -Value 'Hearth'
+          & .\tools\hearth\deploy-hearth.ps1 -Only Service -Repository '${{ github.repository }}'
+          Write-Host "exit $LASTEXITCODE"
+      - name: see it run
+        if: always()
+        shell: powershell
+        run: |
+          Start-Sleep -Seconds 20
+          Get-ScheduledTask -TaskName eve | Get-ScheduledTaskInfo | Format-List
+          Get-Process eve-service -IncludeUserName -ErrorAction SilentlyContinue | Format-Table Id, SessionId, UserName
+          Get-ChildItem "$env:ProgramData\eve\Service" | Format-Table Name, LastWriteTime
+          Get-Content "$env:ProgramData\eve\Service\service-state.json" -ErrorAction SilentlyContinue
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'eve' } | Select-Object -First 8 | Format-List TimeCreated, ProviderName, Message
+          & .\tools\hearth\deploy-hearth.ps1 -Check -Only Service
+          exit 0
