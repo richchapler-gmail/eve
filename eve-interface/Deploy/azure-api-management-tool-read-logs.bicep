@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${readLogsName}'
   properties: {
     displayName: 'read_logs'
-    description: 'What eve wrote to her Logs: deploys, updates, test runs, turns and every error, newest first. Call it only when the person asks about eve\'s logs, a failure or what eve did; never to answer an ordinary question.'
+    description: 'What eve wrote to her Logs: deploys, updates, test runs, turns and every error, newest first. Only an admin may call it. Call it only when the person asks about eve\'s logs, a failure or what eve did; never to answer an ordinary question.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, readLogsName)
   }
   dependsOn: [

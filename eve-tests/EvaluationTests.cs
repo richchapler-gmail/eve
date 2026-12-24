@@ -1286,9 +1286,8 @@ public sealed class TrialTests
 
     private static string Iso(DateTimeOffset value) => value.UtcDateTime.ToString("o", System.Globalization.CultureInfo.InvariantCulture);
 
-    // A v2 response with one primary result of one row, as Data Explorer sends it.
-    // A run's line carries its Benchmark Score once any answer is judged, so a run that played to the end and missed every question does not read
-    // as a success; the score is read per run from Judgments by the run id its trials carry.
+    // A run's line carries its Benchmark Score once any answer is judged, so a run that played to the end and missed every question does not read as
+    // a success.
     [Fact]
     public void ARunsLineCarriesItsBenchmarkScore()
     {
@@ -1534,9 +1533,8 @@ public sealed class TrialTests
         Assert.Contains("format='parquet'", MemoryAgentBenchStaging.IngestCommand(LongMemEvalPublication.Flavor("mab-cr"), "https://blob"), StringComparison.Ordinal);
     }
 
-    // PerLTQA's character is the user: the profile and relationships told first, then each event and dialogue in date order, the character's lines
-    // as the user's and another's as the other side's, named; a question's evidence marks the session that tells its memory; a character with
-    // no memory is left out.
+    // PerLTQA's character is the user: the profile and relationships told first, then each event and dialogue in date order; a question's evidence
+    // marks the session that tells its memory, and a character with no memory is left out.
     [Fact]
     public void PerLTQAIsToldAsTheCharactersOwnHistory()
     {
