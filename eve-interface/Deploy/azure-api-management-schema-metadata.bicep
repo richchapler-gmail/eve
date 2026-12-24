@@ -39,6 +39,29 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          GetDictionaryWordsRequest: {
+            type: 'object'
+            properties: {}
+          }
+          SetDictionaryWordsRequest: {
+            type: 'object'
+            required: [
+              'words'
+            ]
+            properties: {
+              words: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The words to add, or to take out when kept is false, each one word.'
+              }
+              kept: {
+                type: 'boolean'
+                description: 'True to add the words, false to take them out; true when left out.'
+              }
+            }
+          }
           GetWordsRequest: {
             type: 'object'
             properties: {

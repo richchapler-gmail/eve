@@ -50,6 +50,9 @@ public sealed record GraphSnapshotNode(
     long Occurrences = 0)
 {
     public GraphRowAuthorship Provenance => Authorship ?? GraphRowAuthorship.Unknown;
+
+    // The words it was said by where they are more than its own, a plural beside its singular.
+    public IReadOnlyList<string> SaidAs { get; init; } = [];
 }
 
 public sealed record GraphSnapshotEdge(
@@ -187,7 +190,10 @@ public static class GraphSnapshotJson
 
             // Each kind the graph holds with its words and its icon, once, however many nodes are of it.
             kinds = snapshot.Kinds is not { } read ? [] : GraphKinds.All.Where(kind => snapshot.Nodes.Any(node => GraphKinds.Of(node.Id, read) == kind.Name))
-                .Select(kind => new { name = kind.Name, words = kind.Words, svg = kind.Svg }).ToArray(),
+                .Select(kind => new { name = kind.Name, words = kind.Words, badge = kind.Badge, svg = kind.Svg }).ToArray(),
+
+            // Where every one of them came from, the heading they stand under in the side bar.
+            source = snapshot.Kinds is null ? null : new { name = GraphKinds.Source.Name, words = GraphKinds.Source.Words, svg = GraphKinds.Source.Svg },
 
             portraits = snapshot.Portraits ?? new Dictionary<string, string>(),
 
@@ -205,6 +211,7 @@ public static class GraphSnapshotJson
             {
                 id = node.Id,
                 label = string.IsNullOrWhiteSpace(node.Label) ? node.Id : node.Label,
+                saidAs = node.SaidAs,
                 type = node.NodeType,
                 kind = snapshot.Kinds is null ? string.Empty : GraphKinds.Of(node.Id, snapshot.Kinds),
                 occurrenceCount = node.OccurrenceCount,
