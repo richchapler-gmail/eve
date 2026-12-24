@@ -29,7 +29,7 @@ jq -r "$4" "$file"
 GH
 chmod +x "$work/bin/gh"
 
-run() { printf '{"id":%s,"created_at":"2026-12-23T%sZ","status":"%s","conclusion":%s,"event":"%s","head_branch":"%s","head_sha":"c%s"}' "$1" "$2" "$3" "$4" "${6:-push}" "$5" "$1"; }
+run() { printf '{"id":%s,"created_at":"2026-12-23T%sZ","status":"%s","conclusion":%s,"event":"workflow_dispatch","actor":{"login":"%s"},"head_branch":"%s","head_sha":"c%s"}' "$1" "$2" "$3" "$4" "${6:-somebody}" "$5" "$1"; }
 own=$(run 20 20:00:00 in_progress null mine)
 ahead=$(run 10 19:50:00 in_progress null theirs)
 behind=$(run 30 20:10:00 in_progress null later)
@@ -61,33 +61,39 @@ answers; runs "$own" "$ahead" > "$work/answers/runs.1.json"; check "a run ahead 
 answers; runs "$own" "$ahead" > "$work/answers/runs.json"; check "a run ahead that never ends fails the step, named" "still behind theirs" no
 answers; rm "$work/answers/runs.json"; check "a line GitHub does not answer is never read as free" "still behind unread" no
 answers; runs "$own" "$(run 25 20:05:00 queued null mine)" > "$work/answers/runs.json"; check "a newer run on the branch replaces this one" "replaced by run 25" yes
-answers; runs "$own" "$(run 25 20:05:00 queued null mine workflow_dispatch)" > "$work/answers/runs.json"; check "a run level branches started replaces this one" "replaced by run 25" yes
+answers; runs "$own" "$(run 25 20:05:00 queued null mine 'github-actions[bot]')" > "$work/answers/runs.json"; check "a run level branches started replaces this one" "replaced by run 25" yes
 answers; echo '[{"number":7,"closed_at":"2026-12-23T20:05:00Z","merged_at":"2026-12-23T20:05:00Z"}]' > "$work/answers/pulls.json"; check "a merged pull request gives up the turn" "#7 merged" yes
 answers; runs "$(run 21 20:00:00 completed '"failure"' mine)" > "$work/answers/build.json"; check "a failed build gives up the turn" "its build and test failed" yes
 answers; runs "$(run 21 20:00:00 completed '"failure"' mine)" > "$work/answers/build.json"; runs "$own" "$ahead" > "$work/answers/runs.json"; check "a failed build gives up while still in line" "its build and test failed" yes
-answers; runs "$(run 21 20:00:00 completed '"failure"' mine workflow_dispatch)" > "$work/answers/build.json"; check "a failed build level branches started gives up the turn" "its build and test failed" yes
+answers; runs "$(run 21 20:00:00 completed '"failure"' mine 'github-actions[bot]')" > "$work/answers/build.json"; check "a failed build level branches started gives up the turn" "its build and test failed" yes
 answers; runs "$(run 21 20:00:00 in_progress null mine)" > "$work/answers/build.1.json"; check "a build still running at the front is waited for" "free" no
 answers; runs "$(run 21 20:00:00 in_progress null mine)" > "$work/answers/build.json"; check "a build that never ends is named, not deployed over" "still behind its own build and test" no
 answers; rm "$work/answers/build.json"; check "a build GitHub does not answer about is never read as passed" "still behind its own build and test" no
 answers; runs "$(run 21 20:00:00 completed '"cancelled"' mine)" > "$work/answers/build.json"; check "a cancelled build is no verdict and the turn is taken" "free" no
 answers; echo '{"workflow_runs":[]}' > "$work/answers/build.json"; check "a commit with no build of its own takes the turn" "free" no
 
-# A branch about to go live, started by level branches, goes ahead of pushed runs still waiting, never of a deploy already started.
-leveled=$(run 40 20:20:00 in_progress null leveled workflow_dispatch)
+# A branch about to go live, started by level branches, goes ahead of runs started by hand and still waiting, never of a deploy already started.
+leveled=$(run 40 20:20:00 in_progress null leveled 'github-actions[bot]')
 building() { runs "$(run 21 20:00:00 in_progress null any)"; }
 waits_step() { echo "{\"jobs\":[{\"steps\":[{\"name\":\"wait for the test instance\",\"status\":\"$1\"}]}]}"; }
-answers; runs "$own" "$leveled" > "$work/answers/runs.json"; check "a pushed run lets one about to go live past, though it came later" "still behind leveled" no
-answers; runs "$own" "$leveled" > "$work/answers/runs.json"; building > "$work/answers/build.c40.json"; check "a pushed run goes while the one about to go live is still building" "free" no
-answers; run 20 20:00:00 in_progress null mine workflow_dispatch > "$work/answers/own.json"; runs "$ahead" "$behind" > "$work/answers/runs.json"
-waits_step in_progress > "$work/answers/jobs.10.json"; waits_step in_progress > "$work/answers/jobs.30.json"; check "one about to go live goes ahead of pushed runs still waiting" "free" no
-waits_step completed > "$work/answers/jobs.30.json"; check "one about to go live waits for a deploy already started, though it was pushed later" "still behind later" no
+answers; runs "$own" "$leveled" > "$work/answers/runs.json"; check "a run started by hand lets one about to go live past, though it came later" "still behind leveled" no
+answers; runs "$own" "$leveled" > "$work/answers/runs.json"; building > "$work/answers/build.c40.json"; check "a run started by hand goes while the one about to go live is still building" "free" no
+answers; run 20 20:00:00 in_progress null mine 'github-actions[bot]' > "$work/answers/own.json"; runs "$ahead" "$behind" > "$work/answers/runs.json"
+waits_step in_progress > "$work/answers/jobs.10.json"; waits_step in_progress > "$work/answers/jobs.30.json"; check "one about to go live goes ahead of runs started by hand and still waiting" "free" no
+waits_step completed > "$work/answers/jobs.30.json"; check "one about to go live waits for a deploy already started, though it was started later" "still behind later" no
 rm "$work/answers/jobs.30.json"; check "a run GitHub does not answer about is read as deploying" "still behind later" no
-waits_step in_progress > "$work/answers/jobs.30.1.json"; waits_step completed > "$work/answers/jobs.30.json"; rm "$work/answers/"*.looks; check "a pushed run that had just taken its turn is caught by the second look" "still behind later" no
-answers; run 20 20:00:00 in_progress null mine workflow_dispatch > "$work/answers/own.json"; runs "$(run 10 19:50:00 in_progress null theirs workflow_dispatch)" > "$work/answers/runs.json"
+waits_step in_progress > "$work/answers/jobs.30.1.json"; waits_step completed > "$work/answers/jobs.30.json"; rm "$work/answers/"*.looks; check "a run that had just taken its turn is caught by the second look" "still behind later" no
+answers; run 20 20:00:00 in_progress null mine 'github-actions[bot]' > "$work/answers/own.json"; runs "$(run 10 19:50:00 in_progress null theirs 'github-actions[bot]')" > "$work/answers/runs.json"
 check "two about to go live go in the order they came" "still behind theirs" no
+answers; runs "$own" > "$work/answers/runs.json"; run 20 20:00:00 in_progress null 202612232000-joined 'github-actions[bot]' > "$work/answers/own.json"; check "a joined branch made from main as it is takes the turn" "free" no
+echo '{"behind_by": 1, "files": [{"filename": "eve-interface/StorageLayout.cs", "changes": 2}]}' > "$work/answers/files.json"; check "one main has moved past, which can no longer go live, gives it up" "main has moved past it" yes
+answers; echo '{"behind_by": 1, "files": [{"filename": "eve-interface/StorageLayout.cs", "changes": 2}]}' > "$work/answers/files.json"; check "a worker's own branch behind main is tried all the same" "free" no
 
 manifest=eve-interface/Package.appxmanifest
 answers; files eve-tests/A.cs README.md .claude/skills/a/SKILL.md tools/check-before-push.sh tools/level-branches.sh tools/mark-tried-on-test.sh .github/workflows/level-branches.yml tools/hearth/deploy-hearth.ps1 "$manifest" > "$work/answers/files.json"; check "tests, notes, checks and Hearth's rebuild alone give up the turn" "changes nothing Deploy All publishes" yes
+answers; files eve-service/TrayPanel.cs eve-tests/ServiceTests.cs "$manifest" > "$work/answers/files.json"; check "the program on the owner's machines alone gives up the turn" "changes nothing Deploy All publishes" yes
+answers; files eve-service/TrayPanel.cs eve-interface/Data/HearthWork.cs "$manifest" > "$work/answers/files.json"; check "with a file it shares with the rest it is tried" "free" no
+answers; files eve-service/TrayPanel.cs eve-deploy/GetApprovals.cs "$manifest" > "$work/answers/files.json"; check "with eve-deploy it is tried" "free" no
 answers; files README.md .github/workflows/deploy-eve.yml > "$work/answers/files.json"; check "a change to the deploy workflow is tried" "free" no
 answers; files README.md tools/publish-package.ps1 > "$work/answers/files.json"; check "a script Deploy All runs is tried" "free" no
 answers; files README.md "$manifest 6" > "$work/answers/files.json"; check "a manifest changed beyond its build number is tried" "free" no

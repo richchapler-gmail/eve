@@ -13,12 +13,14 @@ namespace maas.Functions;
 public sealed class HearthWorkFunctions
 {
     private readonly HearthWork _work;
+    private readonly OwnerPress _press;
     private readonly FunctionSettings _settings;
     private readonly ILogger<HearthWorkFunctions> _log;
 
-    public HearthWorkFunctions(HearthWork work, FunctionSettings settings, ILogger<HearthWorkFunctions> log)
+    public HearthWorkFunctions(HearthWork work, OwnerPress press, FunctionSettings settings, ILogger<HearthWorkFunctions> log)
     {
         _work = work;
+        _press = press;
         _settings = settings;
         _log = log;
     }
@@ -37,12 +39,12 @@ public sealed class HearthWorkFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.StopFunctionName, _work.StopAsync, context.CancellationToken, adminOnly: true);
 
-    // start_hearth, MCP tool: a stopped Hearth let work again.
+    // start_hearth, MCP tool: a stopped Hearth let work again, by a press on the web page; a chat only asks.
     [Function(HearthWork.StartFunctionName)]
     public Task<IActionResult> StartAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.StartFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.StartFunctionName, _work.StartAsync, context.CancellationToken, adminOnly: true);
+        => AnswerHttpInvoke.RunPressedAsync(request, _settings, _log, _press, HearthWork.StartFunctionName, context.CancellationToken);
 
     // take_hearth_work, private, run by Hearth's service: the oldest request still wanted.
     [Function(HearthWork.TakeFunctionName)]
