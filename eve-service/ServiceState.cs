@@ -12,6 +12,15 @@ public static class ServiceState
 
     public static string Available { get; private set; } = "not looked yet";
 
+    // The questions waiting on the owner as last read; none until the panel first asks.
+    public static IReadOnlyList<maas.Data.Approval> Approvals { get; private set; } = [];
+
+    public static void SetApprovals(IReadOnlyList<maas.Data.Approval> approvals)
+    {
+        lock (Gate)
+            Approvals = approvals;
+    }
+
     // When the service last looked at main, so the panel's Check for Updates knows its look is done.
     public static DateTimeOffset? Checked { get; private set; }
 

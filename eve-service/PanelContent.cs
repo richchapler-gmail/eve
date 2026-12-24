@@ -10,6 +10,9 @@ public sealed record PanelError(string Name, string Reason);
 // One build on main as the panel's What's New lists it.
 public sealed record PanelRelease(string Title, string Build, DateTimeOffset When);
 
+// The panel's tabs, in the order they stand.
+public enum PanelTab { WhatsNew, Approvals, Errors }
+
 // What the tray's panel shows, kept apart from the window that draws it so each line is checked without a screen.
 public static class PanelContent
 {
@@ -43,6 +46,12 @@ public static class PanelContent
 
     // A tab that lists what waits on someone is named with how many.
     public static string Tab(string name, int count) => $"{name} ({count})";
+
+    // Which tab the panel opens on: what is broken, then what waits on him, then the news.
+    public static PanelTab Opening(int errors, int approvals) => errors > 0 ? PanelTab.Errors : approvals > 0 ? PanelTab.Approvals : PanelTab.WhatsNew;
+
+    // Answered in a chat until the tab has a Yes and a No of its own, which wait on the Security Manager's reading.
+    public const string HowToAnswer = "Say yes or no to eve in any chat";
 
     // A newer build not running yet, first in What's New with what happens next; null when there is none.
     public static (string Title, string Detail, bool Failed)? Newer(string available)
