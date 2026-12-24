@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.149 · The nightly check tries again when the database is busy, instead of being marked failed
+
+Queue item q-f14b8168a0. The nightly run of 07:47Z read Failed though costs and Validate eve both succeeded: the command that saves the run onto its queue item was refused with 429 and sent once. DataFactoryPipelinePublication.RetryFor retried commands naming Logs alone; it now retries those naming QueueItems too, three times, 30 seconds apart. A 429 is refused before it runs, platform-kusto-throttles-a-command-before-it-runs.
+
+Substrate: Azure unchanged; Data Explorer unchanged; code one line more; tests one case more.
+
 ### 2026-12-24 · Build 1.2026.1224.12 · eve puts back what she wrongly threw away while tidying your memory
 
 Queue item q-6592d24486, following builds 1.2026.1223.1824 and 1.2026.1223.2210, which fixed two gates that had refused plain facts. The facts refused before those fixes are behind the read-through mark, so no Re-Chunk makes them again. rechunk_chunks takes refused: with it true, ChunkRegating reads the person asking's quarantined facts that Silver does not hold, with the Bronze behind each, has today's ChunkRechunking.Gate judge them, and appends those that pass to Silver through the Event Hub; no model is called and what is still refused stays as it is. Run on demand after a gate changes, rather than every quarter hour with nothing new to read. The quarantine keeps no kind and no lasting, so a fact put back takes its Bronze chunk's kind and is not called lasting. The Chunks page stops showing a fact as quarantined once Silver holds it. Assumption: the queries were read by Microsoft's KQL analyzer against eve's declared tables with no error, and have not run against Data Explorer. Diagram: no box describes the quarantine. Tests: 3,318 cases before, 3,322 after; on Linux 3,296 passed, 26 skipped.
