@@ -1200,6 +1200,10 @@ public sealed class DeployNamingAndCascadeTests
 
         Assert.Equal(7, maas.DeployFromGitHub.CheckNames.For(prod).Count);
         Assert.Equal(new[] { "Key Vault", "Storage Account", "Function App", "Foundry" }, maas.DeployFromGitHub.CheckNames.For(test).Select(name => name.Resource));
+
+        // A further copy uses the first copy's storage account, which answers too, so test02's first try stopped at its name.
+        var further = (DeployContexts.Prod() with { TestCopies = ["test02"] }).AsTestCopy("test02")!.ForGitHubDeploy();
+        Assert.Equal(new[] { "Key Vault", "Function App", "Foundry" }, maas.DeployFromGitHub.CheckNames.For(further).Select(name => name.Resource));
     }
 
     // In Flight splits GitHub's row of open pull requests on its bars and on each part's first colon, so the row is written oldest first, a title's
