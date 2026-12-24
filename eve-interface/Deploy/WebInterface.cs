@@ -391,6 +391,9 @@ window.addEventListener("message", event => {
   #page-photos .test-row { flex-wrap: wrap; } #page-photos .test-row input { flex: 1 1 130px; } #page-photos input { box-sizing: border-box; min-width: 0; max-width: 100%; }
   .photo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--gap-medium); align-content: start; }
   .photo-cards .dim { color: var(--panel-quiet); }
+  .photo-frame { position: relative; }
+  .portrait-circle { position: absolute; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); pointer-events: none; }
+  .portrait-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); margin-top: var(--gap-small); }
   .photo-cards img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--corner-radius); margin-bottom: var(--gap-small); }
   .test-row { display: flex; gap: var(--gap-medium); }
   #page-hearth .box-head { flex-wrap: wrap; }
@@ -504,6 +507,9 @@ window.addEventListener("message", event => {
   .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
   .graph-frequent { display: flex; flex-direction: column; flex: 1; min-height: 160px; }
   .graph-frequent .panel-title { color: rgba(255, 255, 255, .6); }
+  .graph-kinds { display: flex; flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); font-size: var(--font-label); }
+  .graph-kinds span { display: inline-flex; align-items: center; gap: var(--gap-small); }
+  .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
   .graph-selection .row-label { font-size: var(--font-label); color: rgba(255, 255, 255, .6); }
@@ -900,10 +906,9 @@ __BORROWED__
         <div class="table-footer"><span class="status" id="usersStatus"></span></div>
       </div>
       <div class="page-part fill scroll" id="configurePurge" hidden>
-        <div class="lead">Empties recorded rows through purge_data, one kind at a time. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
+        <div class="lead">Empties your own recorded rows, one kind at a time, and nobody else's. The tables, functions and what a deploy seeds all stay. This cannot be undone.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Purge</span><button class="std accent" id="purgeRun"><span class="mdl">&#xE74D;</span>Purge</button></div>
           <div class="white-box"><div id="purgeKinds"></div>
-            <label class="dropdown"><span>Whose</span><select id="purgeWhose" class="filter-control"><option value="me">Mine</option><option value="others">Everyone's but mine</option><option value="trials">Every trial user's</option><option value="everyone">Everyone's</option></select></label>
             <div class="body-line" id="purgeStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configurePacking">
@@ -983,6 +988,7 @@ __BORROWED__
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
+            <div class="graph-kinds" id="graphKinds"></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
             <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="chart" id="graphFrequent"></div></div>
@@ -1818,7 +1824,7 @@ async function loadActivity() {
       before = answer.oldest;
     }
     const runs = activityRuns(logs), hours = activityHours(runs, new Date());
-    const [jobs, nightly] = await Promise.all([scheduledJobs().catch(() => []), callTool("get_nightly", {}).catch(() => ({ message: "The nightly jobs could not be read, press Refresh" }))]);
+    const [jobs, tries, nightly] = await Promise.all([scheduledJobs().catch(() => []), loggedThisWeek("deploy", TEST_COPY_TRY), callTool("get_nightly", {}).catch(() => ({ message: "The nightly jobs could not be read, press Refresh" }))]);
     drawScheduledJobs(jobs, nightly, runs);
     stackedBarChart($("activityChart"), hours.labels, hours.series, value => String(value));
     dataTable($("activityTable"), [
@@ -1828,7 +1834,9 @@ async function loadActivity() {
       { field: "Response", headerName: "What Happened", flex: 1, tooltipField: "Response" }
     ], runs);
     const worked = runs.filter(run => run.Outcome === "Worked").length;
-    return runs.length ? `Runs: ${runs.length} | Worked: ${worked} | Idle: ${runs.length - worked}` : "No scheduled runs recorded";
+    const copy = testCopyLine(tries.rows || []);
+    $("activityStatus").title = copy ? copy.whole : "";
+    return [runs.length ? `Runs: ${runs.length} | Worked: ${worked} | Idle: ${runs.length - worked}` : "No scheduled runs recorded", copy && copy.short].filter(Boolean).join(" | ");
   });
 }
 
@@ -2186,16 +2194,79 @@ async function loadPhotos() {
     if (photos.length && !photosHeld) keepPhotosHeld();
     $("photoCards").innerHTML = photos.map(photo => {
       const facts = [photo.people.concat(photo.pets).join(", "), photo.place, photo.taken && (photo.takenSureness === "About" ? "about " : "") + photo.taken].filter(Boolean).join(" · ");
-      return `<div class="panel"><img alt="${escapeText(photo.name)}" hidden><div>${escapeText(photo.name)}</div><div class="dim">${escapeText(facts)}</div><div>${escapeText(photo.description)}</div></div>`;
+      return `<div class="panel"><div class="photo-frame"><img alt="${escapeText(photo.name)}" hidden></div><div>${escapeText(photo.name)}</div><div class="dim">${escapeText(facts)}</div><div>${escapeText(photo.description)}</div><div class="portrait-row"><button class="std small" data-portrait hidden>Put on the graph</button></div></div>`;
     }).join("");
     return photos.length ? `Photos: ${photos.length}` : search ? "No photo found" : "No photos yet";
   });
   const images = [...$("photoCards").querySelectorAll("img")];
   for (let index = 0; index < photos.length; index++) {
     if (!images[index].isConnected) return;
-    try { images[index].src = await photoPicture(photos[index]); images[index].hidden = false; }
+    try {
+      images[index].src = await photoPicture(photos[index]); images[index].hidden = false;
+      const button = images[index].closest(".panel").querySelector("[data-portrait]");
+      button.hidden = false; button.onclick = () => choosePortrait(images[index], photos[index]);
+    }
     catch (error) { sayFailed($("photosStatus"), notRead($("photosStatus"), photos[index].name), error); }
   }
+}
+
+// A face put on the graph: the person presses it on the photo, sizes the circle and says which node it is; eve never picks a face or names one.
+// What is sent is the square around the circle, small, so the photo itself never reaches the graph.
+const PORTRAIT_PIXELS = 160;
+
+function choosePortrait(image, photo) {
+  const frame = image.parentElement, row = image.closest(".panel").querySelector(".portrait-row");
+  const words = [...new Set(photo.people.concat(photo.pets).flatMap(name => name.toLowerCase().match(/\p{L}{2,}/gu) || []))];
+  row.innerHTML = `<span class="portrait-hint">Press the face</span>${sliderPrimitive({ label: "Circle", least: 8, most: 100, step: 1, value: 35, width: 120, title: "How much of the photo the circle takes" })}
+    <select title="Which node on the graph it is"><option value="user">You</option>${words.map(word => `<option value="${escapeText(word)}">${escapeText(word)}</option>`).join("")}</select>
+    <button class="std small" data-save>Save</button><button class="std small" data-off title="Take the picture off that node">Show its icon</button><button class="std small" data-cancel>Cancel</button>`;
+  const circle = document.createElement("div"), size = row.querySelector("input"), hint = row.querySelector(".portrait-hint");
+  circle.className = "portrait-circle";
+  frame.appendChild(circle);
+  let centre = { x: .5, y: .5 };
+  // Where the picture itself is drawn, since it is fitted inside its box with room left at the sides.
+  const drawn = () => {
+    const scale = Math.min(image.clientWidth / image.naturalWidth, image.clientHeight / image.naturalHeight), width = image.naturalWidth * scale, height = image.naturalHeight * scale;
+    return { left: image.offsetLeft + (image.clientWidth - width) / 2, top: image.offsetTop + (image.clientHeight - height) / 2, width: width, height: height };
+  };
+  const draw = () => {
+    const box = drawn(), across = Math.min(box.width, box.height) * size.value / 100;
+    centre.x = Math.min(1 - across / 2 / box.width, Math.max(across / 2 / box.width, centre.x));
+    centre.y = Math.min(1 - across / 2 / box.height, Math.max(across / 2 / box.height, centre.y));
+    Object.assign(circle.style, { width: across + "px", height: across + "px", left: box.left + centre.x * box.width - across / 2 + "px", top: box.top + centre.y * box.height - across / 2 + "px" });
+  };
+  const watch = new ResizeObserver(draw);
+  watch.observe(image);
+  frame.onclick = event => {
+    const box = drawn(), at = frame.getBoundingClientRect();
+    centre = { x: (event.clientX - at.left - box.left) / box.width, y: (event.clientY - at.top - box.top) / box.height };
+    draw();
+  };
+  size.oninput = draw;
+  const done = message => {
+    watch.disconnect(); circle.remove(); frame.onclick = null;
+    row.innerHTML = `<button class="std small" data-portrait>Put on the graph</button><span class="dim">${escapeText(message)}</span>`;
+    row.querySelector("[data-portrait]").onclick = () => choosePortrait(image, photo);
+  };
+  row.querySelector("[data-cancel]").onclick = () => done("");
+  const save = async (button, content) => {
+    button.disabled = true;
+    try {
+      const answer = await callTool("set_portrait", Object.assign({ node: row.querySelector("select").value }, content));
+      if (!answer.set) { hint.textContent = answer.message; button.disabled = false; return; }
+      // The graph is read again when next opened, so the change is on it.
+      graphRead = false;
+      done(answer.message);
+    } catch (error) { sayFailed(hint, "The picture was not saved, press it again", error); button.disabled = false; }
+  };
+  row.querySelector("[data-off]").onclick = event => save(event.target, {});
+  row.querySelector("[data-save]").onclick = event => {
+    const across = Math.min(image.naturalWidth, image.naturalHeight) * size.value / 100, canvas = document.createElement("canvas");
+    canvas.width = canvas.height = PORTRAIT_PIXELS;
+    canvas.getContext("2d").drawImage(image, centre.x * image.naturalWidth - across / 2, centre.y * image.naturalHeight - across / 2, across, across, 0, 0, PORTRAIT_PIXELS, PORTRAIT_PIXELS);
+    save(event.target, { content: canvas.toDataURL("image/jpeg", .85).split(",")[1] });
+  };
+  draw();
 }
 
 // The picture sent in pieces with its fingerprint; a gateway that refuses a piece is tried with smaller ones, so no limit is written down here.
@@ -2732,15 +2803,14 @@ function openConfigureTab(tab) {
   loadConfigure();
 }
 
-// Purge: the kinds ticked, emptied for whom Whose names, one purge_data call each; for one person Transcripts goes last, since their other rows are
-// found through them, and for everyone first. Costs are everyone's, so they are offered only for everyone. The first press arms it, the second runs it.
-const PURGE_KINDS = [["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"], ["graph", "Graph", "the nouns, links and locations taken from past transcripts"],
-  ["logs", "Logs", "the record of what went wrong"], ["costs", "Costs", "what each transcript cost, everyone's only"]];
+// Purge: the kinds ticked, emptied for the person signed in alone, one purge_data call each, Transcripts last since the other rows are found
+// through them. Costs are everyone's, so they are not offered here. The first press arms it, the second runs it.
+const PURGE_KINDS = [["graph", "Graph", "the nouns, links and locations taken from your past transcripts"], ["logs", "Logs", "the record of what went wrong in them"],
+  ["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"]];
 let purgeArmed = false;
 
 function drawPurge() {
-  const everyone = $("purgeWhose").value === "everyone";
-  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => `<label class="check"><input type="checkbox" data-purge="${kind}"${kind === "costs" && !everyone ? " disabled" : ""}>${name}<span class="dim"> · ${about}</span></label>`).join("<br>");
+  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => `<label class="check"><input type="checkbox" data-purge="${kind}">${name}<span class="dim"> · ${about}</span></label>`).join("<br>");
   $("purgeKinds").querySelectorAll("input").forEach(box => box.onchange = disarmPurge);
   disarmPurge();
 }
@@ -2750,21 +2820,17 @@ function disarmPurge() { purgeArmed = false; $("purgeRun").innerHTML = `<span cl
 async function runPurge() {
   const kinds = [...$("purgeKinds").querySelectorAll("input:checked")].map(box => box.dataset.purge);
   if (!kinds.length) { $("purgeStatus").textContent = "Tick what to empty"; return; }
-  const whose = $("purgeWhose").value;
-  if (!purgeArmed) { purgeArmed = true; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Press again to purge`; $("purgeStatus").textContent = `Purge ${kinds.join(", ")} for ${$("purgeWhose").selectedOptions[0].text}: this cannot be undone`; return; }
+  if (!purgeArmed) { purgeArmed = true; $("purgeRun").innerHTML = `<span class="mdl">&#xE74D;</span>Press again to purge`; $("purgeStatus").textContent = `Purge your own ${kinds.join(", ")}: this cannot be undone`; return; }
   disarmPurge();
-  const scope = whose === "everyone" ? { everyone: true } : whose === "trials" ? { userIdStartsWith: "tr-" } : whose === "others" ? { exceptUserId: (await callTool("get_queue_items", {})).you || "" } : {};
-  if (whose === "others" && !scope.exceptUserId) { $("purgeStatus").textContent = "Purge: your id could not be read, nothing emptied"; return; }
-  const order = whose === "everyone" ? PURGE_KINDS.map(([kind]) => kind) : ["graph", "logs", "costs", "transcripts"];
   const said = [];
-  for (const kind of order.filter(kind => kinds.includes(kind))) {
+  for (const kind of kinds) {
     $("purgeStatus").textContent = `Purging ${kind}`;
     try {
-      const answer = await callTool("purge_data", Object.assign({ kind: kind }, scope));
-      said.push(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}`);
-    } catch (error) { said.push(`${kind}: ${error.message}`); }
+      const answer = await callTool("purge_data", { kind: kind });
+      said.push(escapeText(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}`));
+    } catch (error) { said.push(failedWords(`${kind}: may not be emptied, press Purge again`, error)); }
   }
-  $("purgeStatus").textContent = said.join(" | ");
+  $("purgeStatus").innerHTML = said.join(" | ");
 }
 
 function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? loadUsers() : loadInstructions(); }
@@ -3492,9 +3558,16 @@ async function loadGraph() {
     if (answer.overlay) { graphOverlay(answer.overlay.title, answer.overlay.detail); return; }
     graphOverlay("Drawing", "Drawing the nodes and edges.");
     sendGraph(answer);
+    drawGraphKinds(answer.snapshot);
     drawMostFrequent(answer.snapshot);
   } catch (error) { graphOverlay("The graph could not be read", "Press Go to read it again.", error); }
   finally { $("graphGo").disabled = false; }
+}
+
+// What each icon on the graph means, the kinds this graph holds and no others.
+function drawGraphKinds(snapshot) {
+  $("graphKinds").innerHTML = ((snapshot && snapshot.kinds) || []).map(kind =>
+    `<span title="${escapeText(kind.words)}"><img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(kind.svg)}">${escapeText(kind.name)}</span>`).join("");
 }
 
 // The nodes the most turns made, most first, as many as the panel's height holds; "user" is left out since it is in every turn. A bar pressed
@@ -4200,10 +4273,10 @@ function openInterfaceTab(tab) {
       + section("Queue Pill, Failed", "it could not be done", examplePill({ state: "failed" }))
       + section("Queue Pill, Chosen", "the one pressed", examplePill({}, " chosen"))
       + section("Queue Pill, Draggable", "the grab hand and the hover outline", examplePill({}, "", ` draggable="true"`))
-      + `<div class="panel widget"><div class="panel-title"><span>Queue Widget</span><span class="heading-status" id="primitivesWidgetStatus"></span></div><div id="primitivesWidget"></div></div>`
+      + `<div class="panel widget"><div class="panel-title"><span>Queue Widget</span></div><div id="primitivesWidget"></div></div>`
       + `<div class="panel"><div class="panel-title">Expand and collapse: a group's pill pressed expands it, pressed again collapses it</div><div id="primitivesTree"></div></div>`;
     drawQueueTree($("primitivesTree"), items, { drag: false, open: () => { } });
-    drawQueueWidget($("primitivesWidget"), { press: () => { }, read: async () => [1, 2].map(each => ({ id: "primitive-example-row-" + each, icon: "Queue", title: `Row ${each} of a list of work, which reads itself again while it shows`, parts: ["Worker 4", "8:32 AM"] })), status: () => ({ short: "One short status" }) });
+    drawQueueWidget($("primitivesWidget"), { press: () => { }, read: async () => [1, 2].map(each => ({ id: "primitive-example-row-" + each, icon: "Queue", title: `Row ${each} of a list of work, which reads itself again while it shows`, parts: ["Worker 4", "8:32 AM"] })) });
     $("interfaceView").querySelectorAll(".in-flight-time").forEach(showInFlightTime);
     return;
   }
@@ -4483,7 +4556,7 @@ function showQueueFiltered() {
 
 // The Queue Widget, eve's one list of work: What's New, In Flight, What's Next, the Dashboard's Queue and Active's lists are each a use of it. It is given
 // read, which answers its rows, each a Queue Pill's; and where it needs them, draw, for a list that is a tree; press, what a pressed row does; empty, its
-// words with no rows; status, one short status for its heading; and drawn, told how many rows it shows. It reads itself again while it shows.
+// words with no rows; and drawn, told how many rows it shows. It reads itself again while it shows.
 async function drawQueueWidget(element, widget, refreshing) {
   element.queueWidget = widget;
   element.dataset.queueWidget = "";
@@ -4504,8 +4577,6 @@ async function drawQueueWidget(element, widget, refreshing) {
     if (!widget.draw) element.querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => (widget.press || openQueueRow)(pill.dataset.open, pill));
     element.querySelectorAll(".in-flight-time").forEach(showInFlightTime);
   }
-  const status = $(element.id + "Status"), said = widget.status && widget.status();
-  if (status && widget.status) { status.textContent = said ? said.short : ""; status.title = said ? said.whole || "" : ""; }
   if (widget.drawn) widget.drawn(rows.length);
 }
 // An item pressed opens in the details pane, or on the Queue when pressed on another page.
@@ -4543,19 +4614,18 @@ const whatsNextWidget = whose => ({ read: async () => {
   return (answer.items || []).map(item => queueItemRow(item, { owner: eves }));
 } });
 
+const loggedThisWeek = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }));
+
 // In Flight, on the Dashboard and on Active: the work under way, each item as get_queue_items gives it and each open pull request, with how long it has run
 // and has left. Who does it, a scheduled job or an agent, is on Activity and never here. A pull request an item under way already names is the same work
 // and is left out; one no item names is whoever its title opens with, or eve's.
 function inFlightWidget(whose) {
   whose = whose || QUEUE_EVERYONE;
   const everyone = whose === QUEUE_EVERYONE, shown = owner => everyone || queueOwnerKey(owner) === whose;
-  let tried = null;
-  return { empty: "Nothing in flight", status: () => tried, read: async () => {
-    const logged = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }));
-    const [answer, pulls, tries] = await Promise.all([callTool("get_queue_items", { inFlight: true }), logged("test", PULL_REQUESTS_OPEN), everyone ? logged("deploy", TEST_COPY_TRY) : { rows: [] }]);
+  return { empty: "Nothing in flight", read: async () => {
+    const [answer, pulls] = await Promise.all([callTool("get_queue_items", { inFlight: true }), loggedThisWeek("test", PULL_REQUESTS_OPEN)]);
     const working = answer.items || [], named = new Set(working.flatMap(item => (item.progress || "").match(/#\d+/g) || []));
     queueYou = answer.you || queueYou;
-    tried = testCopyLine(tries.rows || []);
     return working.filter(item => shown(item.owner)).map(item => queueItemRow(item, { inFlight: true, owner: everyone }))
       .concat(openPullRequests(pulls.rows || []).filter(pull => !named.has("#" + pull.number) && shown(QUEUE_AGENT.test(pull.maker) ? pull.maker : "Eve"))
         .map(pull => ({ title: pull.title, parts: [pull.maker, pull.check, "#" + pull.number], state: /failed/.test(pull.check) ? "failed" : "" })));
@@ -4577,7 +4647,7 @@ function openPullRequests(rows) {
   }).filter(Boolean);
 }
 
-// The test copy as In Flight's one short status and the whole of it on hover, from the newest try the deploy wrote to Logs: "Try of evetest: up, passed, #684 Title"; the build a title ends with is
+// The test copy on Activity's status line, the whole of it on hover, from the newest try the deploy wrote to Logs: "Try of evetest: up, passed, #684 Title"; the build a title ends with is
 // left out. decision-the-test-copys-last-try-is-a-line-in-logs
 const TEST_COPY_TRY = "Try of ";
 function testCopyLine(rows) {
@@ -5007,7 +5077,6 @@ wireTabs("benchmarkTabs", openBenchmarkTab);
 wireTabs("evaluationTabs", openEvaluationTab);
 $("evaluationsNew").onclick = () => newEvaluation();
 $("purgeRun").onclick = runPurge;
-$("purgeWhose").onchange = drawPurge;
 $("benchmarksRefresh").onclick = () => { benchmarkList = []; loadBenchmarks(); };
 $("sourcesRefresh").onclick = loadSources;
 document.querySelectorAll("[data-sources]").forEach(button => button.onclick = () => { location.hash = "#sources/" + button.dataset.sources; });

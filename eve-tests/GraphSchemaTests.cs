@@ -2615,7 +2615,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // Every Refresh is drawn by refreshButton, the last of its bar's left-hand buttons, and a failure is said by failedWords alone, its error on hover,
-    // so no page shows a tool's name and "failed" again. Purge's own line still says each kind's error.
+    // so no page shows a tool's name and "failed" again.
     [Fact]
     public void EveryRefreshIsOneButtonAndEveryFailureIsSaidInPlainWords()
     {

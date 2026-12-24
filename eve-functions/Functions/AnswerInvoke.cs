@@ -35,6 +35,7 @@ public static class AnswerInvoke
         => RunNodeAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, bodyText, async (body, token) => await work(body, token).ConfigureAwait(false), cancellationToken);
 
     // The same, for a function whose answer is not always an object, as enrich_prompt's few lines of text to an MCP client.
+    // ownRowsOnly refuses a gateway call that names anyone else, rather than going on with the caller's own rows as ScopeBody does.
     public static async Task<InvokeAnswer> RunNodeAsync(
         string? principalHeader,
         string? requiredRole,
@@ -42,7 +43,8 @@ public static class AnswerInvoke
         string? forwardedChannel,
         string? bodyText,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool ownRowsOnly = false)
     {
         ArgumentNullException.ThrowIfNull(work);
 
@@ -56,7 +58,10 @@ public static class AnswerInvoke
 
         try
         {
-            var body = NameAskingUser.ScopeBody(ReadBody(bodyText), asking);
+            var sent = ReadBody(bodyText);
+            if (ownRowsOnly && NameAskingUser.NamesAnother(sent, asking) is { } refusal)
+                return new InvokeAnswer(403, InvokeEnvelope.Refused(refusal), null);
+            var body = NameAskingUser.ScopeBody(sent, asking);
             var output = await work(body, cancellationToken).ConfigureAwait(false);
             return new InvokeAnswer(200, InvokeEnvelope.Succeeded(output), null);
         }
@@ -75,11 +80,12 @@ public static class AnswerInvoke
         string? forwardedAdmin,
         string? bodyText,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        bool ownRowsOnly = false)
     {
         var admin = CheckAdmin.Run(CheckCaller.Run(principalHeader, requiredRole), forwardedUser, forwardedChannel, forwardedAdmin);
         return admin.Allowed
-            ? RunNodeAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken)
+            ? RunNodeAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken, ownRowsOnly)
             : Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(admin.Reason), null));
     }
 

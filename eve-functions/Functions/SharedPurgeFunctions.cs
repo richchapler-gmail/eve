@@ -9,7 +9,7 @@ using maas.Providers;
 namespace maas.Functions;
 
 // The shared purge functions' HTTP entry points, one per kind of record, called by the desktop as the signed-in person, and purge_data, the
-// MCP tool over all four.
+// MCP tool over all four, which erases the asking person's own rows and refuses a call that names anyone else's.
 public sealed class SharedPurgeFunctions
 {
     private readonly SharedPurgeEntryPoints _entryPoints;
@@ -28,7 +28,7 @@ public sealed class SharedPurgeFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Purge.PurgeRecordedData.ToolName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Purge.PurgeRecordedData.ToolName,
-            async (body, token) => await _entryPoints.PurgeDataAsync(body, token).ConfigureAwait(false), context.CancellationToken, adminOnly: true);
+            async (body, token) => await _entryPoints.PurgeDataAsync(body, token).ConfigureAwait(false), context.CancellationToken, adminOnly: true, ownRowsOnly: true);
 
     [Function(SharedPurgeEntryPoints.PurgeTranscriptsFunctionName)]
     [Description("Private: empties what was said, for one person or for everyone.")]
