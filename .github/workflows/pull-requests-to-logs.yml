@@ -1,0 +1,59 @@
+# The pull requests open and each one's build and test, written to Logs whenever a build and test or a deploy finishes, so In Flight shows them
+# though the function app holds no GitHub credential: decision-github-writes-its-open-pull-requests-to-logs
+name: pull requests to logs
+
+# workflow_run runs main's copy of this file as main, so it signs in through main's federated credential whichever branch's run finished.
+on:
+  workflow_run:
+    workflows: ['build and test', 'deploy eve']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: read
+  actions: read
+  id-token: write
+
+# Only the newest list matters, so a newer run replaces one still writing.
+concurrency:
+  group: pull-requests-to-logs
+  cancel-in-progress: true
+
+jobs:
+  pull-requests-to-logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+      # Each open pull request with its head commit's latest build and test: passed, failed, running, or not run when that push built nothing.
+      - name: list the open pull requests
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          echo '[]' > "$RUNNER_TEMP/open.json"
+          gh api "repos/$REPOSITORY/pulls?state=open&per_page=100" --jq '.[] | {number, title, sha: .head.sha}' | jq -c . | while read -r pull; do
+            sha=$(jq -r .sha <<< "$pull")
+            check=$(gh api "repos/$REPOSITORY/actions/workflows/build-and-test.yml/runs?head_sha=$sha&per_page=1" \
+              --jq '.workflow_runs[0] | if . == null then "not run" elif .status != "completed" then "running" else ({"success": "passed", "failure": "failed"}[.conclusion] // .conclusion) end')
+            jq --argjson pull "$pull" --arg check "build and test $check" '. + [{number: $pull.number, title: $pull.title, check: $check}]' "$RUNNER_TEMP/open.json" > "$RUNNER_TEMP/next.json"
+            mv "$RUNNER_TEMP/next.json" "$RUNNER_TEMP/open.json"
+          done
+          cat "$RUNNER_TEMP/open.json"
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: write the list to Logs
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- pull-requests "$RUNNER_TEMP/open.json"

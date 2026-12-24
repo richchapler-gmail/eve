@@ -1,0 +1,149 @@
+# Deploy All without the desktop: eve-deploy runs the manifest's rows against eve on every merge to main and on demand, and against the test
+# instance, evetest, for a branch level branches starts it on, since finished changes are tried together and a push alone takes no turn; the
+# nightly run is started by Data Factory's pipeline_deploy, since every scheduled job is the factory's.
+# decision-github-deploys-a-second-instance-beside-the-desktops
+name: deploy eve
+
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - 'eve-documentation/**'
+      - '**/*.md'
+  workflow_dispatch:
+    inputs:
+      prefix:
+        description: The instance's prefix, which is also its resource group's name; empty takes the variable EVE_DEPLOY_PREFIX, then appsettings.json's gitHubDeploy
+        default: ''
+      only:
+        description: Row ids to deploy alone, by commas; empty deploys every row
+        default: ''
+
+# id-token lets the job sign in to Azure through the federated credential, so no password is stored here.
+permissions:
+  id-token: write
+  contents: read
+  # A branch's run reads the other branches' runs to take its turn on evetest, and its own pull request to give that turn up once merged or closed.
+  actions: read
+  pull-requests: read
+
+# None cancelled midway, since a row stopped halfway through a create leaves Azure to finish it unwatched. Prod runs one at a time; each branch
+# queues only behind itself, since GitHub keeps one pending run a group and cancels the rest, which left other branches' test deploys cancelled.
+concurrency:
+  group: ${{ github.ref == 'refs/heads/main' && 'deploy-eve' || format('deploy-evetest-{0}', github.ref_name) }}
+  cancel-in-progress: false
+
+jobs:
+  deploy-eve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    env:
+      # Secrets rather than variables, though none is a password, because this repository is public and a variable shows in the run's log.
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      HAS_IDENTITY: ${{ secrets.AZURE_CLIENT_ID != '' }}
+      EVE_DEPLOY_PREFIX: ${{ inputs.prefix || vars.EVE_DEPLOY_PREFIX }}
+      EVE_DEPLOY_ONLY: ${{ inputs.only }}
+      TZ: America/Chicago
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      # Nothing is deployed, and the run passes, until the owner has made the identity and set its three secrets.
+      - name: say whether the identity is set
+        run: echo "Identity set, $HAS_IDENTITY"
+      - uses: actions/checkout@v5
+        if: env.HAS_IDENTITY == 'true'
+        with:
+          # What's New reads the last releases from git's history, as the desktop's build does.
+          fetch-depth: 200
+      - uses: actions/setup-dotnet@v5
+        if: env.HAS_IDENTITY == 'true'
+        with:
+          dotnet-version: 8.0.x
+      # The very steps a branch was tried with, so what passed on the test copy goes live the same way.
+      - uses: ./.github/actions/deploy-instance
+        if: env.HAS_IDENTITY == 'true'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+  # A branch deploys to evetest through the test environment, which the deploy identity trusts beside main; until eve-service's person
+  # rows have made and tagged evetestrg, it deploys nothing and gives one notice. decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
+  # Started by level branches, or by Run workflow on a branch whose worker wants it tried before it is finished.
+  deploy-evetest:
+    if: github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: test
+    timeout-minutes: 180
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+      pull-requests: read
+      # Whether the commit was tried is said as the commit status tried-on-test, since this job is green too when it gives up its turn.
+      statuses: write
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      EVE_DEPLOY_INSTANCE: test
+      TZ: America/Chicago
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+        if: env.AZURE_CLIENT_ID != ''
+        with:
+          fetch-depth: 200
+      # evetest is one instance, so branches take turns on it, one about to go live first; a wait on a public repository's runner costs nothing.
+      # decision-branches-take-turns-on-the-test-instance
+      - name: wait for the test instance
+        id: turn
+        if: env.AZURE_CLIENT_ID != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash tools/wait-for-test-instance.sh "${{ github.repository }}" "${{ github.run_id }}"
+      - uses: actions/setup-dotnet@v5
+        if: env.AZURE_CLIENT_ID != '' && steps.turn.outputs.given-up != 'true'
+        with:
+          dotnet-version: 8.0.x
+      - uses: ./.github/actions/deploy-instance
+        if: env.AZURE_CLIENT_ID != '' && steps.turn.outputs.given-up != 'true'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      # decision-a-commit-is-marked-tried-only-when-it-was-tried
+      - name: mark the commit tried on the test copy
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/mark-tried-on-test.sh "${{ github.repository }}" "${{ github.sha }}" "${{ job.status }}" "${{ steps.turn.outputs.given-up }}" \
+            "${{ steps.turn.outputs.nothing-to-publish }}" "$RUNNER_TEMP/deploy-said.txt" "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      # A change level branches started merges only once built and tried, and either can end last: decision-a-leveled-change-merges-only-once-its-own-commit-was-tried
+      - name: mark the commit ready to merge if it was built too
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/mark-ready-to-merge.sh "${{ github.repository }}" "${{ github.sha }}" tried "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+
+  # A try that ends moves the line by itself: GitHub started nothing when a joined try passed on December 24, 2026, and two finished changes waited on it.
+  # A job of its own, so the one that runs a branch's code cannot start workflows.
+  start-the-line:
+    needs: deploy-evetest
+    if: always() && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: look at the line
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/level-branches.yml/dispatches" -f ref=main

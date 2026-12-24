@@ -1,0 +1,122 @@
+# Every push built and tested on Windows as test.ps1 does, so a change that does not compile is found before the owner's Update.
+# decision-every-push-is-built-and-tested-on-github
+name: build and test
+
+# On push, not on pull request, since a pull request's checks are its head commit's and running on both billed every push twice at the Windows runner's
+# double rate; a push of only the build's notes is not built, and level branches starts it by hand, since its own push starts nothing.
+on:
+  push:
+    paths-ignore:
+      - 'eve-documentation/**'
+      - '**/*.md'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  # A branch reads main's runs to find its last green build.
+  actions: read
+  # On main the run signs in as eve's GitHub identity to write its verdict to Logs.
+  id-token: write
+  # A run level branches started posts its verdict as a commit status, the one form of it main's required check reads.
+  statuses: write
+
+concurrency:
+  group: build-and-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # That no merge is half finished, and the scripts that decide whose turn it is to be tried and to go live, on the Linux they run on; seconds, beside the build.
+  check-scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # Every commit since main, whose words are read.
+          fetch-depth: 0
+      - name: check for half-finished merges, marks that stop a deploy and the line's scripts
+        run: |
+          bash tools/check-merge-markers.sh
+          bash tools/check-skip-marks.sh
+          bash tools/check-wait-for-test-instance.sh
+          bash tools/check-level-branches.sh
+          bash tools/check-mark-ready-to-merge.sh
+
+  # Named built on a push to a branch, since main's rule asks for build-and-test: a pushed commit is not tried, so it cannot go live, set to merge itself
+  # or not. mark-ready-to-merge.sh gives that name to a commit both built and tried.
+  build-and-test:
+    name: ${{ github.event_name == 'push' && github.ref != 'refs/heads/main' && 'built' || 'build-and-test' }}
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      # On a branch, the newest main commit whose build and test passed and that the branch contains; test.ps1 builds only the projects changed since it.
+      # main itself builds everything, since its verdict is the one written to Logs.
+      - name: find main's last green build
+        if: github.ref != 'refs/heads/main'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $shas = gh api "repos/${{ github.repository }}/actions/workflows/build-and-test.yml/runs?branch=main&status=success&per_page=20" --jq '.workflow_runs[].head_sha'
+          foreach ($sha in $shas) {
+            git merge-base --is-ancestor $sha HEAD 2>$null
+            if ($LASTEXITCODE -eq 0) { "EVE_BUILD_SINCE=$sha" >> $env:GITHUB_ENV; Write-Host "since $sha"; break }
+          }
+          exit 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      # Packages are kept between runs, since a fresh runner restored every project's from nothing; a changed project or props file makes a new key.
+      # A stalled restore held a run 13 minutes, so it gives up and the build restores from NuGet instead of waiting.
+      - uses: actions/cache@v4
+        timeout-minutes: 4
+        continue-on-error: true
+        env:
+          SEGMENT_DOWNLOAD_TIMEOUT_MINS: 2
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '*.props') }}
+          restore-keys: nuget-${{ runner.os }}-
+      - name: test.ps1
+        shell: pwsh
+        run: ./test.ps1 --logger "trx;LogFileName=eve-tests.trx" --results-directory TestResults
+      # On main, the verdict, each failure and the governance audits go to Logs as Type test, read on the web's Logs page. A run a newer push cancelled
+      # writes nothing, since its missing results are no verdict.
+      - uses: azure/login@v2
+        if: (success() || failure()) && github.ref == 'refs/heads/main'
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: write the run to Logs
+        if: (success() || failure()) && github.ref == 'refs/heads/main'
+        shell: pwsh
+        env:
+          AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+          EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- test-report TestResults
+      # A workflow_dispatch run's check has no pull request, and main's ruleset held such a branch as "expected" though it passed, so the verdict is a
+      # status: platform-a-dispatched-check-does-not-satisfy-a-required-check. It turns green only once this commit was tried on the test copy too:
+      # decision-a-leveled-change-merges-only-once-its-own-commit-was-tried
+      - name: mark the commit built, and ready to merge if it was tried
+        if: github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main' && !cancelled()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          bash tools/mark-ready-to-merge.sh "${{ github.repository }}" "${{ github.sha }}" "${{ job.status == 'success' && 'built' || 'failed' }}" \
+            "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      - name: keep the results
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: eve-tests
+          path: TestResults/*.trx
+          if-no-files-found: ignore

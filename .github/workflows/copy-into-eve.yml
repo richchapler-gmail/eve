@@ -1,0 +1,53 @@
+# The desktop's instance's Data Explorer tables copied into the instance GitHub deploys, on demand only, since a copy is run at a cutover and not on every merge.
+# decision-an-instance-is-filled-by-one-copy-from-the-one-it-replaces
+name: copy into eve
+
+on:
+  workflow_dispatch:
+    inputs:
+      from:
+        description: The prefix of the instance to copy from
+        default: maas
+      since:
+        description: Only rows the source took in after this time, UTC, as at a cutover; empty for every row
+        default: ''
+      to:
+        description: The prefix of the instance to copy into; empty for the one GitHub deploys
+        default: ''
+
+permissions:
+  id-token: write
+  contents: read
+
+# Never beside a deploy, which may be making the tables this copy fills.
+concurrency:
+  group: deploy-eve
+  cancel-in-progress: false
+
+jobs:
+  copy-into-eve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      EVE_DEPLOY_PREFIX: ${{ inputs.to || vars.EVE_DEPLOY_PREFIX }}
+      COPY_FROM: ${{ inputs.from }}
+      COPY_SINCE: ${{ inputs.since }}
+      TZ: America/Chicago
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - name: build eve-deploy
+        run: dotnet build eve-deploy/eve-deploy.csproj -c Release -nologo -v quiet
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: copy every table
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- copy-data "$COPY_FROM" $COPY_SINCE

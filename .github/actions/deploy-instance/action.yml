@@ -1,0 +1,55 @@
+# Deploy All for one instance, the steps eve's job and the test copy's both run once the repository is checked out and .NET is set up; which
+# instance comes from the job's own environment. decision-a-test-instance-shares-prods-billed-parents
+name: deploy an instance
+description: Builds eve-deploy, signs in as the workflow's identity, checks the names, deploys every row, checks health and keeps the run.
+inputs:
+  client-id:
+    required: true
+  tenant-id:
+    required: true
+  subscription-id:
+    required: true
+# What the rows and the health check said is kept in deploy-said.txt, which mark-tried-on-test.sh reads.
+runs:
+  using: composite
+  steps:
+    - name: build eve-deploy
+      shell: bash
+      run: dotnet build eve-deploy/eve-deploy.csproj -c Release -nologo -v quiet
+    - uses: azure/login@v2
+      with:
+        client-id: ${{ inputs.client-id }}
+        tenant-id: ${{ inputs.tenant-id }}
+        subscription-id: ${{ inputs.subscription-id }}
+    - name: check the names
+      shell: bash
+      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- names
+    - name: deploy every row
+      id: rows
+      shell: bash
+      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- all "$RUNNER_TEMP/deploy" | tee "$RUNNER_TEMP/deploy-said.txt"
+    - name: check its health
+      if: always()
+      shell: bash
+      env:
+        EVE_DEPLOY_ROWS: ${{ steps.rows.outcome }}
+        GH_TOKEN: ${{ github.token }}
+      # The test copy's check writes what it tried to Logs, so it is given the pull request's title; one that cannot be read goes unnamed.
+      run: |
+        EVE_DEPLOY_CHANGE=""
+        if [ "${EVE_DEPLOY_INSTANCE:-}" = test ]; then
+          EVE_DEPLOY_CHANGE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0] | select(.) | "#\(.number) \(.title)"') || EVE_DEPLOY_CHANGE=""
+        fi
+        export EVE_DEPLOY_CHANGE
+        dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- health | tee -a "$RUNNER_TEMP/deploy-said.txt"
+    - name: write the summary
+      if: always()
+      shell: bash
+      run: cat "$RUNNER_TEMP/deploy/eve-deploy-run.md" >> "$GITHUB_STEP_SUMMARY" || true
+    - name: keep the run's rows
+      if: always()
+      uses: actions/upload-artifact@v6
+      with:
+        name: eve-deploy-run
+        path: ${{ runner.temp }}/deploy/
+        if-no-files-found: ignore

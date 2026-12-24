@@ -1,0 +1,25 @@
+# Scratch: does a concurrency group with queue max keep every waiting run, and hold the door by a name from the job before it. Deploys nothing.
+name: lock proof
+on:
+  push:
+    branches: ['scratch-*-lock-*']
+permissions:
+  contents: read
+jobs:
+  turn:
+    runs-on: ubuntu-latest
+    outputs:
+      copy: ${{ steps.t.outputs.copy }}
+    steps:
+      - id: t
+        run: echo "copy=test" >> "$GITHUB_OUTPUT"
+  hold:
+    needs: turn
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    concurrency:
+      group: lock-proof-${{ needs.turn.outputs.copy }}
+      cancel-in-progress: false
+      queue: max
+    steps:
+      - run: date -u; sleep 45; date -u
