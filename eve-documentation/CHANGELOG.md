@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.427 · The Cost page shows all of Azure's bill again, not the test copy's alone
+
+The owner did not believe December 22 and 23 cost a dollar or two, and was right. Since #600 the nightly pipeline captures the test copy's resource group with an append of its own, a moment after eve's, and CostQuery took the one latest capture of each day, so on every day the test copy had a cost only the test copy was counted: December 22 read $0.13 of Azure where the capture a day earlier had $15.19. Nothing was lost, since AzureCosts is only ever added to. The Azure read now takes the latest capture of each day for each resource group; Anthropic's, one append a night, is unchanged. The totals, projection, services and spend by vendor all read the same rows and mend with it.
+
+Substrate: Azure unchanged; Data Explorer unchanged; code about 8 lines more; tests unchanged in number, one case rewritten.
+
 ### 2026-12-24 · Build 1.2026.1224.412 · True memories I had called wrong come back, and everything I studied before is checked again
 
 Queue item q-54c7d3d32c, following 1.2026.1224.325 (#657). Measured on the live instance before building: in the Re-Chunk runs of 09:30Z, 09:45Z and 10:00Z on December 24, 25 chunks were called misread, far past the few in a hundred the decision allows, and each was out of recall. Read against their own turns, 21 of the 25 came with nothing said to be meant instead, and all 21 were true: quiz questions, the options offered with them, a score, the person's own words. One more was mended to its own words. The chunks truly misread came with what was meant. So a chunk is misread only when the reply gives another meaning, ChunkRechunking.Misreading.Of; anything else a reply calls wrong is kept and read as any chunk. The instruction no longer asks for an empty fact, and says a question, an option, a statement put to someone to judge or a score is not wrong when its turn holds it.
