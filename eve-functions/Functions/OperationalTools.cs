@@ -183,10 +183,12 @@ public sealed class OperationalTools
         {
             var asking = new JsonObject { [NameAskingUser.UserIdField] = userId };
             int personCalls = 0, personRead = 0;
+            JsonNode? lastRechunk = null;
             while (ChunkRefining.MayStart(_now() - started, ChunkRefining.RechunkBudget))
             {
                 DateTimeOffset? mark = await ReadThroughAsync(userId, cancellationToken).ConfigureAwait(false);
                 var rechunked = await RechunkChunksAsync(asking.DeepClone().AsObject(), cancellationToken).ConfigureAwait(false) as JsonObject;
+                lastRechunk = rechunked?["message"];
                 personCalls++;
                 personRead += JsonKinds.TryReadInteger(rechunked?["read"], out long chunks) ? (int)chunks : 0;
                 silver += rechunked?["silver"] is JsonArray written ? written.Count : 0;
@@ -225,7 +227,7 @@ public sealed class OperationalTools
             calls += personCalls;
             read += personRead;
             left += personLeft;
-            results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["distilled"] = distilled, ["bronzeLeft"] = personLeft });
+            results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["rechunk"] = lastRechunk?.DeepClone(), ["distilled"] = distilled, ["bronzeLeft"] = personLeft });
         }
 
         return new JsonObject
