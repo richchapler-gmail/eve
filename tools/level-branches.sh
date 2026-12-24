@@ -15,6 +15,8 @@ on_its_way_seconds=2700
 # How long GitHub has to start the deploy of a merge before the line does, and how long the line's own start has to show before it is an error.
 merge_unpublished_seconds=180
 start_must_show_seconds=600
+# How long main's own build and deploy are watched: each takes about four minutes, and one that failed is run again once.
+see_through_seconds=1500
 # The commit status on main that says so.
 started_by_the_line=started-by-the-line
 
@@ -44,6 +46,34 @@ start_main() {
   gh api -X POST "repos/$repository/statuses/$1" -f state=success -f context="$started_by_the_line" -f description="main's build and deploy, started by level branches" --silent
 }
 
+# Stays with a build and a deploy of main this started until both have ended, runs a failed one again once, and then looks at the line afresh. GitHub wakes
+# nothing when a run its own token started ends, so rerun failed on main, this workflow and pull requests to logs would all sleep through it:
+# platform-github-wakes-no-workflow-for-a-run-its-own-token-started
+see_main_through() {
+  local commit="$1" began workflow id status conclusion attempt going
+  began=$(date +%s)
+  while :; do
+    sleep "${LOOK_AT_MAIN_SECONDS:-20}"
+    going=""
+    for workflow in deploy-eve build-and-test; do
+      read -r id status conclusion attempt <<< "$(gh api "repos/$repository/actions/workflows/$workflow.yml/runs?branch=main&head_sha=$commit&per_page=1" \
+        --jq '.workflow_runs[0] | select(. != null) | "\(.id) \(.status) \(.conclusion // "none") \(.run_attempt)"' || true)"
+      if [ "$status" != completed ]; then going="$going $workflow"; continue; fi
+      [ "$conclusion" = failure ] && [ "$attempt" = 1 ] || continue
+      # Never once main has moved past it, since that would put older code back live.
+      git fetch --quiet origin
+      if [ "$(git rev-parse origin/main)" != "$commit" ]; then echo "main's $workflow failed, and main has moved past it: left alone"; continue; fi
+      gh api -X POST "repos/$repository/actions/runs/$id/rerun-failed-jobs" --silent
+      echo "::warning::main's $workflow failed on its first attempt: its failed jobs are running again"; going="$going $workflow"
+    done
+    [ -z "$going" ] && break
+    if [ $(( $(date +%s) - began )) -ge "$see_through_seconds" ]; then echo "::warning::main:$going still going after $(( see_through_seconds / 60 )) minutes, no longer watched"; break; fi
+  done
+  # Started, not called, so what is looked at next is read with main's own newest scripts.
+  gh api -X POST "repos/$repository/actions/workflows/level-branches.yml/dispatches" -f ref=main
+  gh api -X POST "repos/$repository/actions/workflows/pull-requests-to-logs.yml/dispatches" -f ref=main
+}
+
 # Puts main's newest change live when GitHub started no deploy for it, as a mark in a commit's words makes it do:
 # decision-a-merge-nothing-deploys-is-started-by-the-line
 start_main_if_nobody_did() {
@@ -66,6 +96,7 @@ start_main_if_nobody_did() {
   if [ "$(git rev-parse origin/main)" != "$tip" ]; then echo "main moved while its deploy was looked for"; return; fi
   start_main "$tip"
   echo "::warning::main's newest change ${tip:0:8} had no deploy $(( ($(date +%s) - merged) / 60 )) minutes after it was made, so the line started it"
+  see_main_through "$tip"
 }
 
 # The commit's failed checks, by name; this script's own workflow says nothing about the change.

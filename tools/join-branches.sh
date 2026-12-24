@@ -65,6 +65,8 @@ goes_alone() {
   if grep -qi '^try alone' <<< "$words"; then echo "its worker asked"; return; fi
   files=$(git diff --name-only "origin/main...$commit") || { echo "its files could not be read"; return; }
   if grep -qE '^\.github/|^tools/(join|level|mark|wait)-|[Hh]earth' <<< "$files"; then echo "Hearth or the line itself"; return; fi
+  # It is built onto Hearth and the laptop, and the test copy cannot try it, so it neither waits for the others' try nor hides behind it.
+  if ! grep -vxF "$manifest" <<< "$files" | grep -qvE '^(eve-service|eve-tests|eve-documentation)/|\.md$' && grep -q '^eve-service/' <<< "$files"; then echo "only the program on the owner's machines"; return; fi
   if grep -E '^eve-interface/Deploy/' <<< "$files" | grep -v '/azure-api-management-schema-' \
     | grep -qE 'deploy-manifest\.json|OAuth|Access|Role|Identity|ApiManagement|api-management|EveUsers|Registration'; then echo "sign-in or permissions"; return; fi
   columns=$(git diff "origin/main...$commit" -- 'eve-interface/Deploy/*.kql' 'eve-interface/Deploy/*Schema*.cs' eve-interface/Deploy/DataExplorerTables.cs \
@@ -136,6 +138,7 @@ land_joined() {
     gh api -X PATCH "repos/$repository/pulls/$number" -f state=closed --silent
     echo "#$number: live with $joined_branch"
   done <<< "$(members_of "$joined_commit" "$joined_base")"
+  see_main_through "$joined_commit"
 }
 
 # Cuts a group already known to fail, or never finished, to its first half, until no such group is inside it; the array group holds "number branch commit".
