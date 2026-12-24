@@ -54,11 +54,13 @@ public static class ChunkRechunking
         + "or a score is not wrong when its turn holds it, whether or not it is true. A chunk is not wrong for being short, vague or worded differently, nor "
         + "for words you cannot see, since a long turn is cut off at '...'; when unsure, it is not wrong. "
         + "Where chunks say the same fact, write it once and list them all; where they disagree, write each as its own fact. Never join chunks of "
-        + "different speakers. A chunk about how eve herself is built or works that only uses a person, animal or thing as its example is about eve, "
+        + "different speakers. Facts already known may be listed first, for finding repeats alone: they are no evidence of what a chunk means. When a chunk says the "
+        + "same thing about the same thing as a known fact, in whatever words, write its fact as always and give that known fact's number under known; when it adds to a "
+        + "known fact, disagrees with it, or differs in a number, a name, a date or which one thing it is about, leave known out. A chunk about how eve herself is built or works that only uses a person, animal or thing as its example is about eve, "
         + "never about the example. Give each fact its subject, the one person, animal, place or thing it is about, by its plainest name, in the same words its sentence uses for it, and say whether "
         + "it is lasting or true only when it was said. Reply with JSON alone: "
         + "{\"points\":[{\"chunk\":3,\"words\":\"...\",\"means\":\"...\"}],\"wrong\":[{\"chunk\":3,\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\"}],"
-        + "\"facts\":[{\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"lasting\":true,\"chunks\":[1,2]}]}";
+        + "\"facts\":[{\"subject\":\"...\",\"fact\":\"...\",\"kind\":\"fact|opinion|plan\",\"lasting\":true,\"chunks\":[1,2],\"known\":4}]}";
 
     public sealed record PriorTurn(string Prompt, string Response, DateTime Said, string ExchangeId = "");
 
@@ -76,7 +78,11 @@ public static class ChunkRechunking
         public string Key => $"{TranscriptId}|{Author}|{Position.ToString(CultureInfo.InvariantCulture)}";
     }
 
-    public sealed record Refinement(string Subject, string Fact, string Kind, bool Lasting, IReadOnlyList<int> Chunks);
+    public sealed record Refinement(string Subject, string Fact, string Kind, bool Lasting, IReadOnlyList<int> Chunks)
+    {
+        // The number of the known fact the reply says this one repeats, or 0.
+        public int Known { get; init; }
+    }
 
     // A chunk a reply calls wrong, by its number, with what it says was meant.
     public sealed record Misreading(int Chunk, string Subject, string Meant, string Kind)
@@ -120,11 +126,18 @@ public static class ChunkRechunking
     // Written when a chunk once found misread is read again and is not: a chunk's newest reading is the one recall and Silver go by.
     public const string BorneOut = "is what its turn said, read again";
 
-    // The person's misread chunks by their newest reading, each Bronze key with the chunk's words.
+    // The person's misread chunks by their newest reading, each Bronze key with the chunk's words, and the chunks that are a model talking to itself, which no reading bears out.
     public static string MisreadRows(string userId)
-        => $"{EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and Reason in ({KustoText.Quote(Misread)}, {KustoText.Quote(BorneOut)})"
-            + " | mv-expand Key = BronzeKeys to typeof(string) | project Key, ChunkText = Chunk, Reason, Rechunked"
-            + $" | summarize arg_max(Rechunked, Reason) by Key, ChunkText | where Reason == {KustoText.Quote(Misread)}";
+        => $"union ({EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} | {NewestReadings} | where Reason == {KustoText.Quote(Misread)}),"
+            + $" ({EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and {Chunks.TalksToItself("Chunk")} | distinct Key = strcat(TranscriptId, '|', Author, '|', tostring(Position)), ChunkText = trim(@'\\s+', Chunk))";
+
+    // Everyone's chunks whose newest reading bears them out.
+    public static string BorneOutRows => $"{EveTables.SilverQuarantine} | {NewestReadings} | where Reason == {KustoText.Quote(BorneOut)}";
+
+    private static string NewestReadings
+        => $"where Reason in ({KustoText.Quote(Misread)}, {KustoText.Quote(BorneOut)})"
+            + " | mv-expand Key = BronzeKeys to typeof(string) | project UserId, Key, ChunkText = Chunk, Reason, Rechunked"
+            + " | summarize arg_max(Rechunked, Reason) by UserId, Key, ChunkText";
 
     // Words a model writes when the detail was lost, so a fact holding one says nothing: "Blu was born on a certain date" reached Gold.
     public static readonly IReadOnlyList<string> PlaceholderWords =
@@ -158,7 +171,7 @@ public static class ChunkRechunking
     public static string BronzeQuery(string userId, string subject = "")
         => subject.Trim().Length == 0 ? string.Join("\n",
             $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
-            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
+            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and not({Chunks.TalksToItself("Chunk")}) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
             "  | where Created > Since;",
             "let Turns = Latest | summarize Held = count() by Created | order by Created asc | extend Through = row_cumsum(Held)",
@@ -167,7 +180,7 @@ public static class ChunkRechunking
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created")
         : string.Join("\n",
-            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
+            $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and not({Chunks.TalksToItself("Chunk")}) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
             $"  | where Chunk has {KustoText.Quote(subject.Trim())};",
             // top sorts by one column only, so two are ordered and then taken.
@@ -253,6 +266,13 @@ public static class ChunkRechunking
             turns.Select(turn => new PriorTurn(ChunkDistilling.Text(turn.Saying["prompt"]), ChunkDistilling.Text(turn.Saying["response"]), turn.Said, turn.Id)).ToList());
     }
 
+    // Facts handed to the same call as already known, each {author, subject, fact}, so what it joins to them can be judged too.
+    public const string KnownField = "known";
+
+    public static IReadOnlyList<SilverRow> GivenKnown(string userId, System.Text.Json.Nodes.JsonArray? known, DateTime now)
+        => (known ?? []).OfType<System.Text.Json.Nodes.JsonObject>().Select((item, index) => Row(userId, Subject(ChunkDistilling.Text(item["subject"])), ChunkDistilling.Text(item["fact"]), ChunkKinds.Fact, true,
+            [($"known-{index + 1}|{ChunkDistilling.Text(item["author"])}|1", $"known-{index + 1}", now.AddDays(-1))], now.AddDays(-1), Model)).ToList();
+
     // The mark the next call starts after: the newest Bronze this call read, written as a Silver row of no subject that no reader counts.
     public static SilverRow ReadThrough(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked, string model = Model)
         => new(userId, ReadThroughId, string.Empty, string.Empty, string.Empty, false, 0, [], [], chunks.Max(chunk => chunk.Created), null, false, model, rechunked);
@@ -265,9 +285,9 @@ public static class ChunkRechunking
         => $"{EveTables.SilverChunks} | where isnotempty(SilverId) and SilverId !startswith '{ReadThroughPrefix}' | summarize arg_max(Rechunked, *) by SilverId | where {NotEnded}";
 
     // Each turn's words are written once, ahead of the chunks made from it; written under every chunk, they were most of what a call sent.
-    public static string Prompt(IReadOnlyList<Bronze> chunks)
+    public static string Prompt(IReadOnlyList<Bronze> chunks, IReadOnlyList<SilverRow>? known = null)
     {
-        var text = new StringBuilder();
+        var text = new StringBuilder(KnownSilver.Block(known ?? []));
         for (int index = 0; index < chunks.Count; index++)
         {
             var chunk = chunks[index];
@@ -297,7 +317,8 @@ public static class ChunkRechunking
             string fact = ChunkDistilling.Text(item["fact"]);
             bool lasting = item["lasting"] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out bool flag) && flag;
             if (fact.Length > 0)
-                refinements.Add(new Refinement(ChunkDistilling.Text(item["subject"]), fact, ChunkDistilling.Text(item["kind"]), lasting, ChunkDistilling.Numbers(item["chunks"])));
+                refinements.Add(new Refinement(ChunkDistilling.Text(item["subject"]), fact, ChunkDistilling.Text(item["kind"]), lasting, ChunkDistilling.Numbers(item["chunks"]))
+                    { Known = item["known"] is System.Text.Json.Nodes.JsonValue known && known.TryGetValue(out int number) ? number : 0 });
         }
         return refinements;
     }
@@ -315,18 +336,18 @@ public static class ChunkRechunking
     // One call's chunks asked in parts of MostChunksPerCall, a part cut off asked again in halves, so a turn of any length is read through and never
     // stops the turns behind it; each part numbers its own chunks and is gated on them, and one part's failure fails the call, which writes nothing.
     public static async Task<(Outcome? Outcome, string Error)> AskInPartsAsync(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked, string model,
-        Func<string, string, CancellationToken, Task<(string Text, string Error)>> ask, CancellationToken cancellationToken)
+        Func<string, string, CancellationToken, Task<(string Text, string Error)>> ask, CancellationToken cancellationToken, IReadOnlyList<SilverRow>? known = null)
     {
         if (chunks.Count > MostChunksPerCall)
-            return Together(await Task.WhenAll(chunks.Chunk(MostChunksPerCall).Select(part => AskInPartsAsync(userId, part, rechunked, model, ask, cancellationToken))).ConfigureAwait(false));
-        var (text, error) = await ask(Instruction, Prompt(chunks), cancellationToken).ConfigureAwait(false);
+            return Together(await Task.WhenAll(chunks.Chunk(MostChunksPerCall).Select(part => AskInPartsAsync(userId, part, rechunked, model, ask, cancellationToken, known))).ConfigureAwait(false));
+        var (text, error) = await ask(Instruction, Prompt(chunks, known), cancellationToken).ConfigureAwait(false);
         if (error.Length > 0)
             return (null, error);
         if (IsWhole(text))
-            return (Gate(userId, chunks, Parse(text), rechunked, model, ParseWrong(text)), string.Empty);
+            return (Gate(userId, chunks, Parse(text), rechunked, model, ParseWrong(text), known), string.Empty);
         if (chunks.Count == 1)
             return (null, $"the reply to one chunk, {chunks[0].Key}, was cut off at {text.Length.ToString(CultureInfo.InvariantCulture)} characters");
-        return Together(await Task.WhenAll(chunks.Chunk((chunks.Count + 1) / 2).Select(part => AskInPartsAsync(userId, part, rechunked, model, ask, cancellationToken))).ConfigureAwait(false));
+        return Together(await Task.WhenAll(chunks.Chunk((chunks.Count + 1) / 2).Select(part => AskInPartsAsync(userId, part, rechunked, model, ask, cancellationToken, known))).ConfigureAwait(false));
     }
 
     // The parts as one outcome, a fact two parts made one row listing the chunks behind both, or the first part's error.
@@ -344,9 +365,10 @@ public static class ChunkRechunking
 
     // The gates between Bronze and Silver: a fact enters Silver only with a subject it names, one sentence, its detail, one speaker, no talk of eve's build and a Bronze chunk behind it;
     // one that fails is quarantined with its reason rather than lost, and facts that say the same thing become one row listing every chunk. A misread
-    // chunk is quarantined itself, stands behind what was meant alone, and leaves any other fact that cites it.
+    // chunk is quarantined itself, stands behind what was meant alone, and leaves any other fact that cites it. A fact that repeats a known one takes its words,
+    // so its row is a new version of that one. decision-a-fact-said-again-joins-the-silver-that-says-it
     public static Outcome Gate(string userId, IReadOnlyList<Bronze> chunks, IReadOnlyList<Refinement> refinements, DateTime rechunked, string model = Model,
-        IReadOnlyList<Misreading>? misreadings = null)
+        IReadOnlyList<Misreading>? misreadings = null, IReadOnlyList<SilverRow>? known = null)
     {
         var made = new List<SilverRow>();
         var wrong = (misreadings ?? []).Where(misreading => misreading.Chunk <= chunks.Count && misreading.Of(chunks[misreading.Chunk - 1].Chunk)).ToList();
@@ -361,15 +383,9 @@ public static class ChunkRechunking
             var behind = OneSpeaker(refinement.Chunks.Where(number => number <= chunks.Count).Select(number => chunks[number - 1]).ToList());
             string subject = Subject(refinement.Subject);
             string fact = refinement.Fact.Trim();
-            string? reason = subject.Length == 0 ? NoSubject
-                : behind.Count == 0 ? NoBronze
-                : behind.Select(chunk => ChunkDistilling.Speaker(chunk.Author)).Distinct().Count() > 1 ? MixedSpeakers
-                : !NamesSubject(fact, subject) ? SubjectUnnamed
-                : Stems(fact).All(Stems(subject).Contains) ? NothingSaid
-                : Sentences(fact) > 1 ? MoreThanOneFact
-                : PlaceholderIn(fact).Length > 0 ? Placeholder
-                : BuildTermIn(fact, subject).Length > 0 ? AboutEve
-                : null;
+            if (KnownSilver.Repeated(known ?? [], refinement.Known, fact, behind) is { } held && Refusal(held.Subject, held.Chunk, behind) is null)
+                (subject, fact) = (held.Subject, held.Chunk);
+            string? reason = Refusal(subject, fact, behind);
             if (reason is not null)
             {
                 quarantine.Add(new Quarantined(userId, subject, fact, behind.Select(chunk => chunk.Key).ToList(),
@@ -383,6 +399,18 @@ public static class ChunkRechunking
         var passed = chunks.Where((_, index) => !cited.Contains(index + 1)).Select(chunk => chunk.Key).ToList();
         return new Outcome(Merged(made), quarantine, passed);
     }
+
+    // The first gate a fact fails, or null when it passes them all.
+    private static string? Refusal(string subject, string fact, IReadOnlyList<Bronze> behind)
+        => subject.Length == 0 ? NoSubject
+            : behind.Count == 0 ? NoBronze
+            : behind.Select(chunk => ChunkDistilling.Speaker(chunk.Author)).Distinct().Count() > 1 ? MixedSpeakers
+            : !NamesSubject(fact, subject) ? SubjectUnnamed
+            : Stems(fact).All(Stems(subject).Contains) ? NothingSaid
+            : Sentences(fact) > 1 ? MoreThanOneFact
+            : PlaceholderIn(fact).Length > 0 ? Placeholder
+            : BuildTermIn(fact, subject).Length > 0 ? AboutEve
+            : null;
 
     // A turn's summary retells what both sides said, so Haiku cites it beside the chunk it retells: it is left out where one side's own chunk stands behind
     // the fact, and the fact is joined across speakers only when the person's words and eve's both do.
@@ -469,7 +497,7 @@ public static class ChunkRechunking
     }
 
     // A sentence's words alone, so two that differ in case, spacing or a last stop are one.
-    private static string Said(string sentence) => Words(sentence).TrimEnd('.', '!', '?').Trim();
+    public static string Said(string sentence) => Words(sentence).TrimEnd('.', '!', '?').Trim();
 
     private static string Words(string text) => string.Join(' ', text.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 

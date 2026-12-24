@@ -434,6 +434,7 @@ public class DeploySurfaceTests
     // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.
     [Theory]
     [InlineData("""{"wrong":[{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Answered)] // the misread one alone
+    [InlineData("""{"wrong":[{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[{"subject":"boat","fact":"eve offered blue, green or white as a colour for the boat.","kind":"fact","chunks":[2],"known":2}]}""", TestInstanceUse.Outcome.Failed)] // joined to an offer it does not repeat
     [InlineData("""{"wrong":[],"facts":[]}""", TestInstanceUse.Outcome.Failed)]                                                                                                      // the misread one missed
     [InlineData("""{"wrong":[{"chunk":1,"subject":"lamp","fact":"A lighthouse lamp is lit at night.","kind":"fact"},{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Failed)] // a true quiz question set aside
     [InlineData("", TestInstanceUse.Outcome.Failed)]                                                                                                                                  // the model call refused
