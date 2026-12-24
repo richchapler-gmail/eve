@@ -143,7 +143,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public const string ProtectedResourcePath = ".well-known/oauth-protected-resource";
     public static string ProtectedResourceOperationName(DeployContext context) => $"{context.PermanentPrefix}-mcp-protected-resource";
     private const string TemplateResource = "eve.Deploy.azure-api-management-mcp-server.json";
-    private const string PageTemplateResource = "eve.Deploy.azure-api-management-operation-web-interface-page.json";
+    private const string FileTemplateResource = "eve.Deploy.azure-api-management-operation-web-interface-file.json";
 
     // What the gateway last took from the whole template, kept on the gateway so a run from anywhere can read it.
     // decision-the-gateway-is-republished-only-when-what-it-serves-changed
@@ -227,7 +227,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // What the step publishes, its template and every policy it hands the template, so a change to the web interface's page or the sign-in redeploys
     // it, as a change to this file alone did before; the host and ids are placeholders, being Azure's, not the source's.
     public string? Publishes(DeployContext context)
-        => PublishesTools(context) + "\nwebInterfacePagePolicy=" + WebInterface.PagePolicy(context);
+        => PublishesTools(context) + string.Concat(WebInterface.ServedFiles(context).Select(file => $"\nwebInterface {file.Name}=" + file.Policy));
 
     private static string PublishesTools(DeployContext context)
         => ArmTemplateDeployment.ReadEmbedded(TemplateResource) + "\n"
@@ -650,15 +650,23 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         }
     }
 
-    // The web interface's page alone, in seconds, after the tools when they changed and on its own when they did not, so a page change never takes them away.
+    // The web interface's files alone, the page last, in seconds each, after the tools when they changed and on its own when they did not, so a page change never takes them away.
     private async Task PublishPageAsync(System.Net.Http.HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
-        var page = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(PageTemplateResource), new Dictionary<string, string>
+        string template = ArmTemplateDeployment.ReadEmbedded(FileTemplateResource);
+        foreach (var file in WebInterface.ServedFiles(context, _build() ?? "", _whatsNew()))
         {
-            ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
-            ["namePrefix"] = context.PermanentPrefix,
-            ["webInterfacePagePolicy"] = WebInterface.PagePolicy(context, _build() ?? "", _whatsNew())
-        });
-        await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-web-interface-page", page, TimeSpan.FromMinutes(5), log, cancellationToken);
+            string policy = file.Policy;
+            log.Detail($"the web interface's {file.Name} takes {System.Text.Encoding.UTF8.GetByteCount(policy) / 1024} KB of the {WebInterface.MaxPolicyBytes / 1024} KB a policy may hold");
+            var body = ArmTemplateDeployment.Body(template, new Dictionary<string, string>
+            {
+                ["serviceName"] = DeployAzureApiManagement.ServiceName(context),
+                ["namePrefix"] = context.PermanentPrefix,
+                ["fileName"] = file.Name,
+                ["address"] = file.Address,
+                ["policy"] = policy
+            });
+            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-web-interface-{file.Name}", body, TimeSpan.FromMinutes(5), log, cancellationToken);
+        }
     }
 }
