@@ -9,7 +9,8 @@ Deploy Hearth: what makes an empty Windows 11 Pro box into Hearth, eve's home ma
   - **Lean**: the 32 apps taken off on December 23, widgets and the weather among them, for every account, new ones included
   - **Locks**: Remote Desktop on with sign-in first and the home network only, every firewall on, Windows asking before administrator commands; disk encryption and Secure Boot are read and said, never changed here
   - **Account**: eve's own local account, an administrator, its password random, never shown, and kept on Hearth sealed to the machine where only SYSTEM and administrators can read it
-  - **Reach**: Claude, Git and the .NET 8 SDK from winget, and whether eve-service is installed
+  - **Reach**: Claude, Git and the .NET 8 SDK from winget
+  - **Service**: eve's way in. It builds eve-service from main's newest commit that passed its checks and went live, into `C:\ProgramData\eve\Service`, and starts it with Windows, before anyone signs in, again within five minutes if it ever stops. It then prints the one line that tells eve this machine is Hearth. The service runs as `eve-service`, an account of its own that is not an administrator, since it is the part that talks to the internet: it may change its own folder, so it can update itself, and nothing else of the machine's. Its password is made by the row, given to Task Scheduler alone and kept nowhere. Its settings hold where the code and eve's door are, and no Azure sign-in. It needs `-Repository owner/name`, which is this repository's address on GitHub after `github.com/`
 - **draw-lamp.ps1**: eve's wallpaper, drawn rather than downloaded
 
 Nothing reads the locks daily on Hearth yet; `deploy-hearth.ps1 -Check -Only Locks`, run there, says how they stand.
@@ -21,8 +22,19 @@ Nothing reads the locks daily on Hearth yet; `deploy-hearth.ps1 -Check -Only Loc
 1. On any Windows computer, make a Windows 11 USB stick with Microsoft's Media Creation Tool, then copy to the stick's top folder both `autounattend.xml` and this whole folder, `hearth`, from the clone or from the repository's Code, Download ZIP on GitHub.
 2. In the new box's startup menu, turn on Secure Boot and coming back on after a power cut, then start it from the stick. Setup erases its first disk and installs Windows without a question. Secure Boot comes first because, once the disk is encrypted, changing it makes Hearth stop at start and ask for the recovery key.
 3. At Windows' first screens, join the Wi-Fi and sign in with the owner's Microsoft account.
-4. Open Windows PowerShell as administrator, and run `Set-ExecutionPolicy -Scope Process Bypass; & D:\hearth\deploy-hearth.ps1`, with the stick's own letter in place of D. Nothing has to be cloned.
+4. Open Windows PowerShell as administrator, and run `Set-ExecutionPolicy -Scope Process Bypass; & D:\hearth\deploy-hearth.ps1 -Repository owner/name`, with the stick's own letter in place of D and this repository's address after `github.com/` in place of owner/name. Nothing has to be cloned. If a program of Reach's could not be installed, run the line again.
 5. Turn on BitLocker from Settings, saving the recovery key to the Microsoft account; sign in to Claude.
-6. Restart once so the name takes, then run step 4's line again with `-Check` at its end. Every row says unchanged; what may still follow one is `Disk not encrypted` until encryption finishes, and `eve-service not installed` until Eve Remote is here. Any other line is something to fix.
+6. Copy the one long line the row Service printed, put it between the quotes after `trustedDeviceCertificate` in `appsettings.local.json` on the laptop eve is deployed from, and run Deploy All there. Run step 4's line again to see it once more. It is the public half of a key that cannot leave Hearth's security chip, so it is safe to copy; until it is there, eve answers nothing that calls itself Hearth.
+7. Restart once, then run step 4's line again with `-Check` at its end. Every row says unchanged; what may still follow one is `Disk not encrypted` until encryption finishes. Any other line is something to fix.
 
-Not yet here: Eve Remote's service, and signing Hearth in as eve rather than the owner, which come with Eve Remote, and bringing back eve's memory and the owner's files, which come with the backup.
+## eve's way in alone, on a Hearth that already runs
+
+In Windows PowerShell opened as administrator, with this repository's address in place of owner/name:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass -Force; $r = 'owner/name'; Invoke-WebRequest "https://raw.githubusercontent.com/$r/main/tools/hearth/deploy-hearth.ps1" -OutFile "$env:TEMP\deploy-hearth.ps1" -UseBasicParsing; & "$env:TEMP\deploy-hearth.ps1" -Only Reach,Service -Repository $r
+```
+
+Then step 6. To take it off again, delete the task `eve`, the account `eve-service` and the folder `C:\ProgramData\eve\Service`.
+
+Not yet here: signing Hearth in as eve rather than the owner, which comes with Eve Remote, and bringing back eve's memory and the owner's files, which come with the backup.
