@@ -4,6 +4,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# First, since it takes no time and a mark left in a file fails everything after it in some other name.
+bash tools/check-merge-markers.sh
+
 if ! command -v dotnet >/dev/null 2>&1; then
     # SDK 10 by apt, since the compiler GitHub uses accepts calls SDK 8 refuses; tzdata so the time zone list is the real one.
     apt-get update -qq

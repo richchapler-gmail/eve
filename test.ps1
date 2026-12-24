@@ -43,6 +43,17 @@ if ($env:EVE_BUILD_SINCE) {
 	Write-Host "changed since $($env:EVE_BUILD_SINCE): building $(($projects | ForEach-Object { $_.Name }) -join ', ')" -ForegroundColor Cyan
 }
 
+# A half-finished merge is named in a second, before a build stumbles on its marks and blames something else. tools/check-merge-markers.sh is the
+# same look for a cloud worker; Windows may have no bash.
+$marked = @(git -C $root grep -nE '^(<<<<<<<|>>>>>>>) ')
+if ($LASTEXITCODE -gt 1) {
+	Write-Host 'merge markers not checked: git grep failed' -ForegroundColor Yellow
+} elseif ($marked.Count -gt 0) {
+	$marked | ForEach-Object { Write-Host $_ -ForegroundColor Red }
+	Write-Host 'A merge is half finished: settle the lines named above and remove the marks. Nothing is built until they are gone.' -ForegroundColor Red
+	exit 1
+}
+
 # A type eve-deploy needs from a file eve-linked-source.props does not link is found in a second, before any build, and by workers with no .NET.
 # decision-a-missed-link-is-caught-without-dotnet
 # Windows' Store alias answers to python without being Python, so a candidate counts only once it runs.
