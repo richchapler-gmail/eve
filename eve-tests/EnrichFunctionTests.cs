@@ -1183,6 +1183,14 @@ public sealed class EnrichFunctionTests
     [InlineData("Okay. The arm showed up today. Thanks.", "Okay. The arm showed up today. Thanks.", "fragments join their neighbour")]
     [InlineData("I see Dr. George at two today. Remind me about the lease.", "I see Dr. George at two today.|Remind me about the lease.", "an abbreviation ends nothing")]
     [InlineData("Version 5.5 costs too much\nmove the workers to Haiku", "Version 5.5 costs too much|move the workers to Haiku", "a line break ends, a number's point does not")]
+    [InlineData("which photos of the dogs do I have for Christmas, what did we decide about Hearth, and how much did eve cost me this month?", "which photos of the dogs do I have for Christmas,|what did we decide about Hearth,|and how much did eve cost me this month?", "questions run together by commas")]
+    [InlineData("so what did we pay for the roof and who is painting the garage?", "so what did we pay for the roof|and who is painting the garage?", "questions run together by a joining word")]
+    [InlineData("How old is Rex, who is the older one?", "How old is Rex, who is the older one?", "a comma that tells more of a name asks nothing")]
+    [InlineData("What did we decide about Hearth, and how much did it cost?", "What did we decide about Hearth, and how much did it cost?", "a question leaning on the one before stays with it")]
+    [InlineData("Do you have questions for me or are you ready to start?", "Do you have questions for me or are you ready to start?", "an either or is one question")]
+    [InlineData("What do you know about Rex, Bella and the garden shed?", "What do you know about Rex, Bella and the garden shed?", "a list is one question")]
+    [InlineData("When I get home tonight, what should I cook for dinner?", "When I get home tonight, what should I cook for dinner?", "a clause before a question asks nothing")]
+    [InlineData("What do you know about the house and where we lived before?", "What do you know about the house and where we lived before?", "a clause after a question asks nothing")]
     [InlineData("", "", "nothing said")]
     public void A_prompt_is_cut_into_its_chunks(string prompt, string expected, string equivalenceClass)
         => Assert.True(string.Join("|", maas.Data.ChunkPrompt.Split(prompt)) == expected, equivalenceClass + ": " + string.Join("|", maas.Data.ChunkPrompt.Split(prompt)));
