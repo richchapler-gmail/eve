@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
@@ -80,21 +81,14 @@ public sealed class DeployAzureEventHub : IDeployStep
                 return DeployStepPresence.Differs($"{NamespaceName(context)}: {verdict.Describe()}").Showing([.. evidence]);
 
             // The hub and the consumer group, compared with what the template declares for them.
-            foreach (var (type, path) in new[]
+            foreach (var (template, _, resourceId, type, parameters) in Deployments(context).Where(deployment => deployment.Template != NamespaceTemplate))
             {
-                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{RecordsHub(context)}"),
-                ("Microsoft.EventHub/namespaces/eventhubs/consumergroups", $"/eventhubs/{RecordsHub(context)}/consumergroups/{ConsumerGroupName}"),
-                ("Microsoft.EventHub/namespaces/eventhubs/consumergroups", $"/eventhubs/{RecordsHub(context)}/consumergroups/{EmbedTurnConsumerGroupName}"),
-                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{LexiconJobsHub(context)}"),
-                ("Microsoft.EventHub/namespaces/eventhubs", $"/eventhubs/{BenchmarkJobsHub(context)}")
-            })
-            {
-                using var child = await http.GetAsync($"{DeployArm.BaseUri}{NamespaceResourceId(context)}{path}?api-version={ApiVersion}", cancellationToken);
+                string path = resourceId[NamespaceResourceId(context).Length..];
+                using var child = await http.GetAsync($"{DeployArm.BaseUri}{resourceId}?api-version={ApiVersion}", cancellationToken);
                 evidence.Add($"GET {path} -> {(int)child.StatusCode}");
                 if (child.StatusCode == HttpStatusCode.NotFound)
                     return DeployStepPresence.Missing($"{NamespaceName(context)}{path}").Showing([.. evidence]);
-                string template = ArmTemplateDeployment.ReadEmbedded(type.EndsWith("/consumergroups", StringComparison.Ordinal) ? ConsumerGroupTemplate : HubTemplate);
-                var differences = TemplateDifferences(template, type, await child.Content.ReadAsStringAsync(cancellationToken));
+                var differences = ArmTemplateDeployment.Differences(ArmTemplateDeployment.ReadEmbedded(template), type, await child.Content.ReadAsStringAsync(cancellationToken), parameters);
                 evidence.AddRange(differences.Count == 0 ? [$"{path} matches the template"] : differences);
                 if (differences.Count > 0)
                     return DeployStepPresence.Differs($"{path}: {string.Join("; ", differences)}").Showing([.. evidence]);
@@ -103,38 +97,21 @@ public sealed class DeployAzureEventHub : IDeployStep
             return DeployStepPresence.Exists($"{FullyQualifiedNamespace(context)}/{RecordsHub(context)}, consumer groups {ConsumerGroupName} and {EmbedTurnConsumerGroupName}, {LexiconJobsHub(context)} and {BenchmarkJobsHub(context)}").Showing([.. evidence]);
         });
 
-    // Each property the template declares for a resource type that the live resource does not carry, named with both values.
-    public static IReadOnlyList<string> TemplateDifferences(string template, string type, string liveBody)
-    {
-        using var templateDocument = JsonDocument.Parse(template);
-        var declared = templateDocument.RootElement.GetProperty("resources").EnumerateArray()
-            .First(resource => resource.GetProperty("type").GetString() == type)
-            .GetProperty("properties");
-
-        using var liveDocument = JsonDocument.Parse(liveBody);
-        var live = liveDocument.RootElement.TryGetProperty("properties", out var properties) ? properties : default;
-
-        return declared.EnumerateObject()
-            .Select(property => (property.Name, Expected: property.Value.ToString(),
-                Observed: live.ValueKind == JsonValueKind.Object && live.TryGetProperty(property.Name, out var found) ? found.ToString() : null))
-            .Where(pair => !string.Equals(pair.Expected, pair.Observed, StringComparison.OrdinalIgnoreCase))
-            .Select(pair => $"{pair.Name} is {pair.Observed ?? "absent"}, expected {pair.Expected}")
-            .ToArray();
-    }
-
     // Each resource its own template and deployment, in the order each needs the one before: the namespace, its three hubs, then the
     // records hub's two consumer groups. decision-infrastructure-is-bicep-one-file-per-resource
-    public static IReadOnlyList<(string Template, string DeploymentName, Dictionary<string, string> Parameters)> Deployments(DeployContext context)
+    public static IReadOnlyList<(string Template, string DeploymentName, string ResourceId, string Type, Dictionary<string, JsonNode?> Parameters)> Deployments(DeployContext context)
     {
         string ns = NamespaceName(context);
-        var deployments = new List<(string, string, Dictionary<string, string>)>
+        string id = NamespaceResourceId(context);
+        var deployments = new List<(string, string, string, string, Dictionary<string, JsonNode?>)>
         {
-            (NamespaceTemplate, ns, new() { ["namespaceName"] = ns, ["location"] = context.Location })
+            (NamespaceTemplate, ns, id, "Microsoft.EventHub/namespaces", new() { ["namespaceName"] = ns, ["location"] = context.Location })
         };
         foreach (string hub in new[] { RecordsHub(context), LexiconJobsHub(context), BenchmarkJobsHub(context) })
-            deployments.Add((HubTemplate, $"{ns}-{hub}", new() { ["namespaceName"] = ns, ["eventHubName"] = hub }));
+            deployments.Add((HubTemplate, $"{ns}-{hub}", $"{id}/eventhubs/{hub}", "Microsoft.EventHub/namespaces/eventhubs", new() { ["namespaceName"] = ns, ["eventHubName"] = hub }));
         foreach (string group in new[] { ConsumerGroupName, EmbedTurnConsumerGroupName })
-            deployments.Add((ConsumerGroupTemplate, $"{ns}-{RecordsHub(context)}-{group}", new() { ["namespaceName"] = ns, ["eventHubName"] = RecordsHub(context), ["consumerGroupName"] = group }));
+            deployments.Add((ConsumerGroupTemplate, $"{ns}-{RecordsHub(context)}-{group}", $"{EventHubResourceId(context)}/consumergroups/{group}",
+                "Microsoft.EventHub/namespaces/eventhubs/consumergroups", new() { ["namespaceName"] = ns, ["eventHubName"] = RecordsHub(context), ["consumerGroupName"] = group }));
         return deployments;
     }
 
@@ -147,11 +124,15 @@ public sealed class DeployAzureEventHub : IDeployStep
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
-            // A shared namespace is prod's; a test instance writes only its own hubs and consumer groups under it.
-            foreach (var (template, deploymentName, parameters) in Deployments(context).Where(deployment => !context.SharesParents || deployment.Template != NamespaceTemplate))
+            // A shared namespace is prod's; a test instance writes only its own hubs and consumer groups under it. The namespace is always written,
+            // since what it declares outside its properties, its size, is not compared.
+            foreach (var (template, deploymentName, resourceId, type, parameters) in Deployments(context))
             {
-                var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(template), parameters);
-                await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, deploymentName, body, TimeSpan.FromMinutes(15), log, cancellationToken);
+                string json = ArmTemplateDeployment.ReadEmbedded(template);
+                if (template != NamespaceTemplate)
+                    await ArmTemplateDeployment.DeployIfDifferentAsync(http, context, deploymentName, resourceId, type, json, parameters, TimeSpan.FromMinutes(15), log, cancellationToken, underParents: true);
+                else if (!context.SharesParents)
+                    await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, deploymentName, ArmTemplateDeployment.Body(json, parameters), TimeSpan.FromMinutes(15), log, cancellationToken);
             }
 
             string summary = $"{FullyQualifiedNamespace(context)}/{RecordsHub(context)} is ready";

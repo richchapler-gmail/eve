@@ -105,7 +105,7 @@ public sealed class DeployAzureDataExplorer : IDeployStep
             if (databaseResponse.StatusCode == HttpStatusCode.NotFound)
                 return DeployStepPresence.Missing($"{ClusterName(context)} has no database {database}").Showing([.. evidence]);
             string databaseBody = await databaseResponse.Content.ReadAsStringAsync(cancellationToken);
-            var databaseDifferences = DatabaseDifferences(template, databaseBody);
+            var databaseDifferences = ArmTemplateDeployment.Differences(template, DatabaseType, databaseBody);
             evidence.AddRange(databaseDifferences.Count == 0 ? ["database retention and cache match the template"] : databaseDifferences);
             if (databaseDifferences.Count > 0)
                 return DeployStepPresence.Differs($"{database}: {string.Join("; ", databaseDifferences)}").Showing([.. evidence]);
@@ -126,25 +126,6 @@ public sealed class DeployAzureDataExplorer : IDeployStep
         if (observed.TryGetValue("location", out var location) && location is not null)
             observed["location"] = location.Replace(" ", string.Empty).ToLowerInvariant();
         return observed;
-    }
-
-    // Each database property the template sets that the live database does not carry, named with both values.
-    public static IReadOnlyList<string> DatabaseDifferences(string template, string databaseBody)
-    {
-        using var templateDocument = JsonDocument.Parse(template);
-        var declared = templateDocument.RootElement.GetProperty("resources").EnumerateArray()
-            .First(resource => resource.GetProperty("type").GetString() == "Microsoft.Kusto/clusters/databases")
-            .GetProperty("properties");
-
-        using var liveDocument = JsonDocument.Parse(databaseBody);
-        var live = liveDocument.RootElement.TryGetProperty("properties", out var properties) ? properties : default;
-
-        return declared.EnumerateObject()
-            .Select(property => (property.Name, Expected: property.Value.ToString(),
-                Observed: live.ValueKind == JsonValueKind.Object && live.TryGetProperty(property.Name, out var found) ? found.ToString() : null))
-            .Where(pair => !string.Equals(pair.Expected, pair.Observed, StringComparison.OrdinalIgnoreCase))
-            .Select(pair => $"{pair.Name} is {pair.Observed ?? "absent"}, expected {pair.Expected}")
-            .ToArray();
     }
 
     // While a cluster is stopped, stopping or starting, Azure withdraws its host name, so a read of the database cannot answer and is not sent.
@@ -254,8 +235,8 @@ public sealed class DeployAzureDataExplorer : IDeployStep
     private static async Task DeployDatabaseAsync(DeployContext context, TokenCredential credential, IDeployStepLog log, CancellationToken cancellationToken)
     {
         using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
-        var body = DatabaseDeploymentBody(ReadDatabaseTemplate(), ClusterName(context), context.Location, DatabaseName(context));
-        await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{ClusterName(context)}-{DatabaseName(context)}", body, TimeSpan.FromMinutes(10), log, cancellationToken);
+        await ArmTemplateDeployment.DeployIfDifferentAsync(http, context, $"{ClusterName(context)}-{DatabaseName(context)}", $"{ClusterResourceId(context)}/databases/{DatabaseName(context)}",
+            DatabaseType, ReadDatabaseTemplate(), DatabaseParameters(context), TimeSpan.FromMinutes(10), log, cancellationToken, underParents: true);
     }
 
     // Auto-stop, or anything else, may have parked the cluster, and an ARM deployment does not wake it, so Deploy does.
@@ -325,8 +306,10 @@ public sealed class DeployAzureDataExplorer : IDeployStep
     public static JsonObject DeploymentBody(string template, string clusterName, string location)
         => ArmTemplateDeployment.Body(template, new Dictionary<string, string> { ["clusterName"] = clusterName, ["location"] = location });
 
-    public static JsonObject DatabaseDeploymentBody(string template, string clusterName, string location, string databaseName)
-        => ArmTemplateDeployment.Body(template, new Dictionary<string, string> { ["clusterName"] = clusterName, ["databaseName"] = databaseName, ["location"] = location });
+    private const string DatabaseType = "Microsoft.Kusto/clusters/databases";
+
+    public static Dictionary<string, JsonNode?> DatabaseParameters(DeployContext context)
+        => new() { ["clusterName"] = ClusterName(context), ["databaseName"] = DatabaseName(context), ["location"] = context.Location };
 
     public static (string State, string QueryUri, string Error) ReadDeployment(string body)
     {
