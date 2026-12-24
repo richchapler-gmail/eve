@@ -2338,6 +2338,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
     }
 
+    // However many workers there are they are one job on Activity, one series and one card, by what a worker's run is called; every other job keeps its own.
+    [Fact]
+    public async Task ActivityShowsEveryWorkerAsOneJob()
+    {
+        const string runs = """
+            activityRuns([
+              { type: "scheduled", to: "2026-12-24T14:50:00Z", activity: "Hourly 00", message: "a" },
+              { type: "scheduled", to: "2026-12-24T14:40:00Z", activity: "Hourly 45", message: "b" },
+              { type: "scheduled", to: "2026-12-24T14:30:00Z", activity: "Worker 10", message: "c" },
+              { type: "scheduled", to: "2026-12-24T14:20:00Z", activity: "Error Manager", message: "d" },
+              { type: "scheduled", to: "2026-12-24T14:10:00Z", activity: "Worker Manager", message: "e" }
+            ])
+            """;
+        Assert.Equal("""["Error Manager 1","Worker Manager 1","Workers 3"]""",
+            await RunWebInterfaceAsync($"activityHours({runs}, new Date(\"2026-12-24T15:00:00Z\")).series.map(line => `${{line.name}} ${{line.values[23]}}`)"));
+
+        // 9:20 AM Central: a job is named for the manager that owns it, and one that runs twice a day is due at the sooner of its times.
+        const string items = """
+            [
+              { owner: "Worker 1", recurrence: "hourly at :00", status: "Open", title: "Hourly 00" },
+              { owner: "Worker 3", recurrence: "hourly at :30", status: "Open", title: "Hourly 30" },
+              { owner: "Interface Manager", recurrence: "daily at 10:40 AM and 10:40 PM", status: "Open", title: "eve: an Interface Manager, who keeps my pages simple" },
+              { owner: "Governance Manager", recurrence: "daily at 4:50 AM and 4:50 PM", status: "Open", title: "eve: a Governance Manager, who checks" },
+              { owner: "Eve", recurrence: "every 4 hours at 12:30 AM", status: "Open", title: "Nightly" },
+              { owner: "Eve", recurrence: "daily at 6:00 AM", status: "Done", title: "Daily scrum: over" }
+            ]
+            """;
+        Assert.Equal("""["Workers 15:30","Interface Manager 16:40","Nightly 18:30","Governance Manager 22:50"]""",
+            await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
+    }
+
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
     private static async Task<string> RunWebInterfaceAsync(string expression)
     {
@@ -2691,16 +2722,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // The person reads what an item means for them and never how it is built: the words after "For the workers:" are a collapsed box in the pane, left out
-    // of the hover, and Activity's card is a job's name and purpose, matched to its runs by that name.
+    // of the hover.
     [Fact]
-    public void TheWorkersPartOfAnItemIsCollapsedAndActivityNamesAJobByItsTitle()
+    public void TheWorkersPartOfAnItemIsCollapsed()
     {
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("(text || \"\").split(/^[ \\t]*\\**For the workers:\\**/im)", page, StringComparison.Ordinal);
         Assert.Contains("$(\"queueDescriptionView\").innerHTML = descriptionHtml($(\"queueDescription\").value)", page, StringComparison.Ordinal);
         Assert.Contains("title=\"${escapeText(ownersPart(item.description).owner)}\"", page, StringComparison.Ordinal);
-        Assert.Contains("(run.Task || \"\").toLowerCase() === jobName(title).toLowerCase()", page, StringComparison.Ordinal);
     }
 
     // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.
