@@ -2,10 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-24 · Build 1.2026.1224.1618 · A rulebook for every question I ask my own memory
+### 2026-12-24 · Build 1.2026.1224.1625 · A rulebook for every question I ask my own memory
 
 Queue item q-d62d3fe7a0, the first piece of three and the start of the second, asked for by the owner after one bad query stopped recall for about half an hour. .claude/skills/query-optimizer/SKILL.md is the Query Optimizer's grounding, made as the other managers' are: seventeen rules, K1 to K17, each with the Microsoft page it rests on and what it means for eve, the first being the day's lesson, never carry a whole set on every row. The pages were read that day; what they do not say, such as a memory limit in numbers, is not claimed. tools/check-queries.py finds each query in the C# and the schema script by the member that builds it, 279 of them, takes a fingerprint of its words without comments or spacing, and holds it against tools/queries-passed.tsv, where every query live today stands as not read. check-before-push.sh and GitHub's check name each query that is new or changed; they say so and do not fail yet, since only the Query Optimizer may pass one and its runs have not begun. tools/check-query-reader.py tries the reader on made-up sources, five cases. Next are validate_query, the failing check and the reading of every query.
 Substrate: Azure unchanged; Data Explorer unchanged; code unchanged, two scripts and one list more under tools; tests unchanged, five script cases more; one skill more.
+### 2026-12-24 · Build 1.2026.1224.1611 · Finished changes go live together again
+
+Queue item q-8b3ac8f558. At 4:03 PM Central the line to go live stopped joining finished changes for a day, and sent one that had passed back to its worker. Read in run 51674972542: the joined commit was marked passed at 22:03:56Z, the line pushed it to main at 22:03:57Z, and GitHub's rule on main still read the check as pending. tools/join-branches.sh took any refusal as final. Now push_to_main asks again, up to six times, 15 seconds apart, while the refusal says the check is pending or expected; anything else, or a sixth refusal, is a refusal as before. The mark a refusal leaves is named main-refused in place of moved-to-main, which says what it means and leaves the one wrong mark of today uncounted. Played by check-level-branches.sh against a rule that lags twice and one that never answers; the first joined group to go live after it is the proof. The suite has no case more.
+
+Substrate: Azure unchanged; Data Explorer unchanged; code about 12 lines more; tests four checks of the line more.
 
 ### 2026-12-24 · Build 1.2026.1224.1513 · My memory stays quick however much I learn
 
