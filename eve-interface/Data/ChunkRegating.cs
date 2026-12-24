@@ -16,7 +16,7 @@ public static class ChunkRegating
     // The person's refused facts Silver does not hold, a misread chunk being no refused fact, a row for each Bronze chunk behind one that is still there, in its latest write.
     public static string RefusedQuery(string userId)
         => string.Join("\n",
-            $"let Facts = {EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and isnotempty(Subject) and isnotempty(Chunk) and Reason != {KustoText.Quote(ChunkRechunking.Misread)}",
+            $"let Facts = {EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and isnotempty(Subject) and isnotempty(Chunk) and Reason !in ({KustoText.Quote(ChunkRechunking.Misread)}, {KustoText.Quote(ChunkRechunking.BorneOut)})",
             "  | summarize arg_max(Rechunked, BronzeKeys) by Subject, Chunk",
             $"  | join kind=leftanti ({ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(userId)} | project Subject, Chunk) on Subject, Chunk",
             "  | mv-expand BronzeKey = BronzeKeys to typeof(string)",

@@ -77,7 +77,15 @@ public static class ChunkRechunking
 
     // A Silver fact's versions share its SilverId; the newest Rechunked is current, and ValidTo ends a version a later fact replaced.
     public sealed record SilverRow(string UserId, string SilverId, string Subject, string Chunk, string Kind, bool Lasting, long Count,
-        IReadOnlyList<string> BronzeKeys, IReadOnlyList<string> TranscriptIds, DateTime ValidFrom, DateTime? ValidTo, bool IsCurrent, string Model, DateTime Rechunked);
+        IReadOnlyList<string> BronzeKeys, IReadOnlyList<string> TranscriptIds, DateTime ValidFrom, DateTime? ValidTo, bool IsCurrent, string Model, DateTime Rechunked)
+    {
+        // What a misread chunk truly meant. Recall finds other Silver through its Bronze and leaves a misread chunk out, so a mend carries a vector of its own.
+        // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
+        [System.Text.Json.Serialization.JsonIgnore]
+        public bool Mended { get; init; }
+
+        public IReadOnlyList<double>? Embedding { get; init; }
+    }
 
     public sealed record Quarantined(string UserId, string Subject, string Chunk, IReadOnlyList<string> BronzeKeys, IReadOnlyList<string> TranscriptIds, string Reason, DateTime Rechunked);
 
@@ -97,6 +105,15 @@ public static class ChunkRechunking
     // Not a gate's refusal but a Bronze chunk found wrong: its quarantine row holds the chunk's own words and key, and recall leaves that chunk out.
     // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
     public const string Misread = "is not what its turn said";
+
+    // Written when a chunk once found misread is read again and is not: a chunk's newest reading is the one recall and Silver go by.
+    public const string BorneOut = "is what its turn said, read again";
+
+    // The person's misread chunks by their newest reading, each Bronze key with the chunk's words.
+    public static string MisreadRows(string userId)
+        => $"{EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and Reason in ({KustoText.Quote(Misread)}, {KustoText.Quote(BorneOut)})"
+            + " | mv-expand Key = BronzeKeys to typeof(string) | project Key, ChunkText = Chunk, Reason, Rechunked"
+            + $" | summarize arg_max(Rechunked, Reason) by Key, ChunkText | where Reason == {KustoText.Quote(Misread)}";
 
     // Words a model writes when the detail was lost, so a fact holding one says nothing: "Blu was born on a certain date" reached Gold.
     public static readonly IReadOnlyList<string> PlaceholderWords =
@@ -172,19 +189,27 @@ public static class ChunkRechunking
         => string.Join("\n",
             $"{EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId in ({string.Join(", ", silverIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})",
             $"| summarize arg_max(Rechunked, *) by SilverId | where {NotEnded}",
-            "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Rechunked");
+            "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Rechunked, Mended = coalesce(array_length(Embedding), 0) > 0");
 
-    // The person's current Silver standing on nothing but misread Bronze, these chunks and any found before, since a fact's chunks are often read in
-    // different calls.
-    public static string StandingOnQuery(string userId, IReadOnlyList<string> bronzeKeys)
+    // The person's current Silver this call read again: it stands on a chunk the call read, and every chunk behind it was found misread, now or before, or
+    // stands behind a fact the call made. Without the first part each call that found a misread chunk would end every mend made before it.
+    public static string StandingOnQuery(string userId, IReadOnlyList<string> read, IReadOnlyList<string> answered)
         => string.Join("\n",
-            $"let Before = toscalar({EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and Reason == {KustoText.Quote(Misread)} | mv-expand Key = BronzeKeys to typeof(string) | summarize make_set(Key));",
-            $"let Misread = set_union(coalesce(Before, dynamic([])), dynamic([{string.Join(", ", bronzeKeys.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))}]));",
+            $"let Read = {Keys(read)};",
+            $"let Before = toscalar({MisreadRows(userId)} | summarize make_set(Key));",
+            $"let Answered = set_union(coalesce(Before, dynamic([])), {Keys(answered)});",
             $"{CurrentRows} | where UserId == {KustoText.Quote(userId)}",
-            "| where array_length(BronzeKeys) > 0 and array_length(set_difference(BronzeKeys, Misread)) == 0",
+            "| where array_length(set_intersect(BronzeKeys, Read)) > 0 and array_length(set_difference(BronzeKeys, Answered)) == 0",
             "| project SilverId, Subject, Chunk, Kind, Lasting, BronzeKeys, TranscriptIds, ValidFrom, Rechunked");
 
-    // Silver standing on misread chunks alone is ended by a newer version of its row, kept as history, unless this call made the fact again.
+    private static string Keys(IEnumerable<string> keys) => $"dynamic([{string.Join(", ", keys.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))}])";
+
+    // The chunks found misread before that this call read again and did not find so, each to be written as borne out.
+    public static IReadOnlyList<Quarantined> BorneOutOf(string userId, IReadOnlyList<Bronze> chunks, IReadOnlyCollection<string> misreadBefore, IReadOnlyCollection<string> misreadNow, DateTime rechunked)
+        => chunks.Where(chunk => misreadBefore.Contains(chunk.Key) && !misreadNow.Contains(chunk.Key))
+            .Select(chunk => new Quarantined(userId, string.Empty, chunk.Chunk.Trim(), [chunk.Key], [chunk.TranscriptId], BorneOut, rechunked)).ToList();
+
+    // Silver this call read again is ended by a newer version of its row, kept as history, unless the call made the fact again.
     public static IReadOnlyList<SilverRow> Ended(IReadOnlyList<SilverRow> standing, IReadOnlyList<SilverRow> made, DateTime rechunked)
         => standing.Where(held => !made.Any(row => row.SilverId == held.SilverId))
             .Select(held => held with { Count = held.BronzeKeys.Count, ValidTo = rechunked, IsCurrent = false, Rechunked = rechunked }).ToList();
@@ -305,10 +330,10 @@ public static class ChunkRechunking
         var quarantine = wrong.Select(misreading => (Chunk: chunks[misreading.Chunk - 1], About: Subject(misreading.Subject)))
             .Select(found => new Quarantined(userId, found.About, found.Chunk.Chunk.Trim(), [found.Chunk.Key], [found.Chunk.TranscriptId], Misread, rechunked)).ToList();
         var meant = wrong.Where(misreading => misreading.Meant.Length > 0)
-            .Select(misreading => new Refinement(misreading.Subject, misreading.Meant, misreading.Kind, false, [misreading.Chunk]));
+            .Select(misreading => new Refinement(misreading.Subject, misreading.Meant, misreading.Kind, false, [misreading.Chunk])).ToList();
         var others = refinements.Where(refinement => refinement.Chunks.Count == 0 || !refinement.Chunks.All(misread.Contains))
             .Select(refinement => refinement with { Chunks = refinement.Chunks.Where(number => !misread.Contains(number)).ToList() });
-        foreach (var refinement in meant.Concat(others))
+        foreach (var (refinement, mended) in meant.Select(refinement => (refinement, true)).Concat(others.Select(refinement => (refinement, false))))
         {
             var behind = OneSpeaker(refinement.Chunks.Where(number => number <= chunks.Count).Select(number => chunks[number - 1]).ToList());
             string subject = Subject(refinement.Subject);
@@ -329,7 +354,7 @@ public static class ChunkRechunking
                 continue;
             }
             string kind = refinement.Kind.Length > 0 ? refinement.Kind : behind[^1].Kind;
-            made.Add(Row(userId, subject, fact, kind, refinement.Lasting, behind.Select(chunk => (chunk.Key, chunk.TranscriptId, chunk.Created)), rechunked, model));
+            made.Add(Row(userId, subject, fact, kind, refinement.Lasting, behind.Select(chunk => (chunk.Key, chunk.TranscriptId, chunk.Created)), rechunked, model) with { Mended = mended });
         }
         var cited = refinements.SelectMany(refinement => refinement.Chunks).Where(number => number <= chunks.Count).Concat(misread).ToHashSet();
         var passed = chunks.Where((_, index) => !cited.Contains(index + 1)).Select(chunk => chunk.Key).ToList();
@@ -345,7 +370,7 @@ public static class ChunkRechunking
     }
 
     // A late turn that says a fact Silver already holds reopens it: the new version lists every Bronze chunk behind both and keeps the earliest
-    // ValidFrom; a fact whose chunks are all already behind its current version writes nothing.
+    // ValidFrom; a fact whose chunks are all already behind its current version writes nothing, unless it is a mend held without its vector.
     public static IReadOnlyList<SilverRow> Revise(IReadOnlyList<SilverRow> current, IReadOnlyList<SilverRow> made)
     {
         var byId = current.GroupBy(row => row.SilverId, StringComparer.Ordinal).ToDictionary(same => same.Key, same => same.MaxBy(row => row.Rechunked)!, StringComparer.Ordinal);
@@ -354,7 +379,7 @@ public static class ChunkRechunking
         {
             if (!byId.TryGetValue(row.SilverId, out var held))
                 written.Add(row);
-            else if (row.BronzeKeys.Except(held.BronzeKeys, StringComparer.Ordinal).Any())
+            else if (row.BronzeKeys.Except(held.BronzeKeys, StringComparer.Ordinal).Any() || (row.Mended && !held.Mended))
                 written.Add(Joined(row, [held]));
         }
         return written;
@@ -416,6 +441,7 @@ public static class ChunkRechunking
             TranscriptIds = all.SelectMany(row => row.TranscriptIds).Distinct(StringComparer.Ordinal).ToList(),
             ValidFrom = all.Min(row => row.ValidFrom),
             Lasting = all.Any(row => row.Lasting),
+            Mended = all.Any(row => row.Mended),
         };
     }
 

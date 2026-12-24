@@ -261,7 +261,8 @@ public static class Program
             rechunk: ModelThrough(provider, settings.RestateModelInForce, ChunkRechunking.MaxTokens, ChunkRechunking.Caller),
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
             restateModel: settings.RestateModelInForce,
-            clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync));
+            clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
+            embed: new EmbedTexts(embed.EmbedAsync)));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.
