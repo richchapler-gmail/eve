@@ -14,6 +14,7 @@ public sealed class PollHearthWork(
     Func<string, string?> token,
     Func<CancellationToken, Task<JsonObject>> status,
     HttpClient http,
+    HearthStop stop,
     ILogger<PollHearthWork> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -24,6 +25,7 @@ public sealed class PollHearthWork(
             try
             {
                 var (answered, body) = await CallAsync(HearthWork.TakeFunctionName, new JsonObject(), stoppingToken);
+                stop.Hear(answered, body);
                 JsonObject? work = answered == HttpStatusCode.OK ? TakeHearthWork.ReadWork(body) : null;
                 if (work is not null)
                 {
@@ -36,7 +38,7 @@ public sealed class PollHearthWork(
                     logger.LogWarning("Hearth work: the door answered {Status}", (int)answered);
                 wait = TakeHearthWork.NextWait(answered, work is not null);
             }
-            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or InvalidOperationException && !stoppingToken.IsCancellationRequested)
+            catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or InvalidOperationException or IOException or UnauthorizedAccessException && !stoppingToken.IsCancellationRequested)
             {
                 logger.LogWarning("Hearth work: {Detail}", exception.Message);
                 wait = TakeHearthWork.FailedWait;
