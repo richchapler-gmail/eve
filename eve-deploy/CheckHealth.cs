@@ -100,10 +100,13 @@ public static class CheckHealth
         var learning = Task.FromResult(0);
         var judging = Task.FromResult(0);
         var spoken = Task.FromResult(0);
+        var said = DateTimeOffset.UtcNow;
+        string? token = null;
+        int sayFailed = 0;
         if (test)
         {
-            var (useFailed, token) = await UseAsync(credential, context);
-            failed += useFailed;
+            (sayFailed, token) = await SayAsync(credential, context);
+            failed += sayFailed;
             if (token is not null)
             {
                 learning = RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning,
@@ -123,6 +126,14 @@ public static class CheckHealth
 
         failed += await RunThroughFactoryAsync(credential, context, DeployDataFactoryAskPipeline.PipelineName(context), "was asked a question", TestInstanceUse.JudgeRun);
         failed += await learning;
+        // After it has learned, when what it was told has surely landed. decision-a-try-asks-for-the-fact-it-told
+        if (token is not null)
+        {
+            int forgot = await AskBackAsync(context, TestInstanceUse.Remember(), TestInstanceUse.JudgeRemembered, token);
+            int unread = await AskBackAsync(context, TestInstanceUse.ReadBack(), (status, body) => TestInstanceUse.JudgeReadBack(status, body, said), token);
+            failed += forgot + unread;
+            Console.WriteLine($"Use: test answered {3 - sayFailed - forgot - unread} of 3");
+        }
         failed += await judging;
         failed += await spoken;
         failed += await line;
@@ -228,7 +239,7 @@ public static class CheckHealth
     private static async Task WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, bool sayAgain)
     {
         if (sayAgain)
-            await CallAsync(context, TestInstanceUse.Calls()[0], token);
+            await CallAsync(context, TestInstanceUse.Say(), token);
         if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
             return;
 
@@ -343,9 +354,9 @@ public static class CheckHealth
     private static long? OneNumber(string answer)
         => long.TryParse(System.Text.RegularExpressions.Regex.Match(answer, @"""Rows"":\s*\[\s*\[\s*(\d+)\s*\]\s*\]").Groups[1].Value, out long number) ? number : null;
 
-    // Test is used and not only deployed: the calls a chat makes, as the deploy identity, each timed. The token comes back
+    // Test is used and not only deployed: told one thing as a chat would tell it, as the deploy identity. The token comes back
     // only where test let the deploy identity in, since without it nothing more can be asked. decision-a-test-deploy-uses-test-not-only-deploys-it
-    private static async Task<(int Failed, string? Token)> UseAsync(TokenCredential credential, DeployContext context)
+    private static async Task<(int Failed, string? Token)> SayAsync(TokenCredential credential, DeployContext context)
     {
         if (string.IsNullOrWhiteSpace(context.ApplicationClientId))
         {
@@ -364,31 +375,47 @@ public static class CheckHealth
             return (1, null);
         }
 
-        int failed = 0;
+        var call = TestInstanceUse.Say();
         var watch = System.Diagnostics.Stopwatch.StartNew();
-
-        foreach (var call in TestInstanceUse.Calls())
+        var (status, body) = await CallAsync(context, call, token);
+        var (outcome, detail) = TestInstanceUse.Judge(status, body);
+        if (outcome == TestInstanceUse.Outcome.NotGranted)
         {
-            var started = watch.Elapsed;
-            var (status, body) = await CallAsync(context, call, token);
-            var (outcome, detail) = TestInstanceUse.Judge(status, body);
-            string elapsed = $"{(watch.Elapsed - started).TotalSeconds:0.0}s";
-
-            if (outcome == TestInstanceUse.Outcome.NotGranted)
-            {
-                Console.WriteLine($"::notice title=Use::{call.Function} not yet granted: {detail}; the owner's device grants it with its person rows");
-                return (failed, null);
-            }
-
-            if (outcome == TestInstanceUse.Outcome.Failed)
-                failed++;
-            Console.WriteLine(outcome == TestInstanceUse.Outcome.Answered
-                ? $"Healthy: {call.Function} on test, {detail}, {elapsed}"
-                : $"::error title=Use::{call.Function} on test answered {detail}, {elapsed}");
+            Console.WriteLine($"::notice title=Use::{call.Function} not yet granted: {detail}; the owner's device grants it with its person rows");
+            return (0, null);
         }
 
-        Console.WriteLine($"Use: test answered {TestInstanceUse.Calls().Count - failed} of {TestInstanceUse.Calls().Count}, elapsed {watch.Elapsed.TotalSeconds:0}s");
-        return (failed, token);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine(answered
+            ? $"Healthy: {call.Function} on test, {detail}, {watch.Elapsed.TotalSeconds:0.0}s"
+            : $"::error title=Use::{call.Function} on test answered {detail}, {watch.Elapsed.TotalSeconds:0.0}s");
+        return (answered ? 0 : 1, token);
+    }
+
+    // Asked twice before it fails, since a cluster still waking answers the second.
+    private static async Task<int> AskBackAsync(DeployContext context, TestInstanceUse.Call call, Func<int, string, (TestInstanceUse.Outcome Outcome, string Detail)> judge, string token)
+    {
+        const int tries = 2;
+        for (int attempt = 1; ; attempt++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var (status, body) = await CallAsync(context, call, token);
+            var (outcome, detail) = judge(status, body);
+            string found = $"{call.Function} on test, {detail}, {watch.Elapsed.TotalSeconds:0.0}s";
+            if (outcome == TestInstanceUse.Outcome.Answered)
+            {
+                Console.WriteLine($"Healthy: {found}");
+                return 0;
+            }
+
+            if (attempt == tries)
+            {
+                Console.WriteLine($"::error title=Use::{found}");
+                return 1;
+            }
+            Console.WriteLine($"{found}; asking once more");
+            await Task.Delay(TimeSpan.FromSeconds(30));
+        }
     }
 
     // enrich_prompt calls a model, so it gets longer than a page's answer.

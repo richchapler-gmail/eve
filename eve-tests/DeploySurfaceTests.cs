@@ -388,6 +388,41 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRun("Succeeded", string.Empty, activities).Outcome);
     }
 
+    // Asked for the one fact it was told, the copy must bring it back: every other check passed with recall broken.
+    [Theory]
+    [InlineData("The harbor lamp is green.", TestInstanceUse.Outcome.Answered)] // remembered
+    [InlineData("", TestInstanceUse.Outcome.Failed)]                            // nothing remembered, though an instruction names the colour
+    [InlineData("The bell rests.", TestInstanceUse.Outcome.Failed)]             // another memory only
+    public void ATryFailsWhenTheFactItToldIsNotRemembered(string remembered, TestInstanceUse.Outcome expected)
+    {
+        string memory = remembered.Length == 0 ? string.Empty
+            : $"\n\n{maas.Data.PackedMemories.Header}\n{maas.Data.PackedMemories.HeadingOf(1, maas.Data.ChunkKinds.Fact)} {maas.Data.PackedMemories.Chunk("2026-12-24 18:24", remembered)}";
+        var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = $"Write links in green.{memory}\n\n{TestInstanceUse.Question}" };
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(maas.Functions.EnrichEntryPoints.ChatText(shown)).ToJsonString();
+
+        Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope).Outcome);
+    }
+
+    // An answer that said Succeeded and held no turn, or an earlier try's, passed as a turn read back.
+    [Theory]
+    [InlineData(0, TestInstanceUse.Outcome.Answered)]   // the turn just sent
+    [InlineData(-10, TestInstanceUse.Outcome.Failed)]   // an earlier try's, the same words
+    [InlineData(null, TestInstanceUse.Outcome.Failed)]  // no turn at all
+    public void ATryFailsWhenTheTurnItSentDoesNotReadBack(int? minutes, TestInstanceUse.Outcome expected)
+    {
+        var said = new DateTimeOffset(2026, 12, 24, 20, 0, 0, TimeSpan.Zero);
+        var turn = minutes is { } after
+            ? new System.Text.Json.Nodes.JsonObject
+            {
+                ["timestamp"] = said.AddMinutes(after).UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                ["prompt"] = new System.Text.Json.Nodes.JsonObject { ["text"] = TestInstanceUse.Prompt },
+            }
+            : null;
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["turn"] = turn }).ToJsonString();
+
+        Assert.Equal(expected, TestInstanceUse.JudgeReadBack(200, envelope, said).Outcome);
+    }
+
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
     [Theory]
     [InlineData("success", true, 0, "#684 My web page | five boxes", "Try of evetest: up, passed, #684 My web page | five boxes")] // every row and every question
@@ -465,7 +500,7 @@ public class DeploySurfaceTests
     [Fact]
     public void WhatATrySaysIsTheMadeUpPersons()
     {
-        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Calls()[0].Body, null, null, DateTimeOffset.UnixEpoch);
+        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say().Body, null, null, DateTimeOffset.UnixEpoch);
 
         Assert.Equal((TestInstanceUse.UserId, TestInstanceUse.Response), (turn["UserId"]!.GetValue<string>(), turn["Response"]!.GetValue<string>()));
     }

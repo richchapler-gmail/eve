@@ -6,7 +6,7 @@ using maas.Data;
 
 namespace maas.Deploy;
 
-// What a test deploy asks of the test instance after it deploys, as a chat would: a turn recorded, a prompt enriched, the turn read back.
+// What a test deploy asks of the test instance after it deploys, as a chat would: a turn recorded, its fact remembered, the turn read back.
 // A change that deploys and does not answer fails here, before main. decision-a-test-deploy-uses-test-not-only-deploys-it
 public static class TestInstanceUse
 {
@@ -20,14 +20,47 @@ public static class TestInstanceUse
 
     public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
 
-    // In the order a chat makes them. send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
-    public static IReadOnlyList<Call> Calls()
-        =>
-        [
-            new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 }),
-            new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt }),
-            new("get_transcript_turn", new JsonObject { ["userId"] = UserId })
-        ];
+    // Asked once the copy has learned, so a change that forgets fails here and not in front of the owner. decision-a-try-asks-for-the-fact-it-told
+    public const string Question = "What colour is the harbor lamp?";
+
+    public const string Remembered = "green";
+
+    // send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
+    public static Call Say() => new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 });
+
+    public static Call Remember() => new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Question });
+
+    // Searched for by its own words, since the spoken call's turns stand beside it.
+    public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });
+
+    // Read in the memories alone, since an instruction may name a colour too.
+    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+
+        var memories = PackedMemories.Read(OutputOf(body)?.ToString());
+        return memories.Any(memory => memory.Lines.Any(line => line.Contains(Remembered, StringComparison.OrdinalIgnoreCase)))
+            ? (Outcome.Answered, $"remembered the lamp is {Remembered}, {memories.Count} memories")
+            : (Outcome.Failed, $"200, without remembering what it was told: \"{Response}\" is in none of the {memories.Count} memories brought back for \"{Question}\"");
+    }
+
+    // A turn of an earlier try says the same words, so it is told apart by its time, two minutes allowed for clocks that differ.
+    public static (Outcome Outcome, string Detail) JudgeReadBack(int status, string body, DateTimeOffset said)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+
+        var turn = (OutputOf(body) as JsonObject)?["turn"] as JsonObject;
+        if ((turn?["prompt"] as JsonObject)?["text"]?.ToString() != Prompt)
+            return (Outcome.Failed, "200, without the turn just sent");
+        return DateTimeOffset.TryParse(turn!["timestamp"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
+            && at >= said.AddMinutes(-2)
+            ? (Outcome.Answered, "the turn just sent read back")
+            : (Outcome.Failed, $"200, with an earlier turn, of {turn["timestamp"]}, and not the one just sent");
+    }
 
     // The four things only a press on the web page starts, tried with the gateway's own headers: a chat asks to start Hearth, is not believed when it
     // answers its own ask, and the page's press starts it. decision-four-actions-start-only-from-a-press-on-the-web-page
