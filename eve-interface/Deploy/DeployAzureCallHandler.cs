@@ -589,6 +589,12 @@ public sealed class DeployAzureCallHandler : IDeployStep
         if (context.TestDeployDeclaredResourceGroupName?.Trim() is { Length: > 0 } testGroup)
             settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.TestResourceGroup, Value = testGroup });
 
+        // Where add_user makes an account and the group it puts it in, so the app needs no permission to read the directory for either.
+        if (context.DefaultDomain is { Length: > 0 } domain)
+            settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.DefaultDomain, Value = domain });
+        if (context.EveUsersGroupId is { Length: > 0 } eveUsersGroupId)
+            settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.EveUsersGroupId, Value = eveUsersGroupId });
+
         if (functions.DataExplorer is { } dataExplorer)
         {
             settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.KustoQueryUri, Value = dataExplorer.QueryUri });

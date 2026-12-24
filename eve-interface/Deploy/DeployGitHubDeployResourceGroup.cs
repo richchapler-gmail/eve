@@ -23,6 +23,7 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
     // The tags GitHub's run reads instead of asking the directory.
     public const string ApplicationClientIdTag = "maas-application-registration-client-id";
     public const string EveUsersGroupIdTag = "maas-eve-users-group-id";
+    public const string DefaultDomainTag = "maas-default-domain";
     public const string PublisherNameTag = "maas-publisher-name";
     public const string PublisherEmailTag = "maas-publisher-email";
 
@@ -46,7 +47,7 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
     private async Task<IReadOnlyDictionary<string, string?>> WantedTagsAsync(TokenCredential credential, DeployContext context, CancellationToken cancellationToken)
     {
         var instance = context.ForGitHubDeploy();
-        return new Dictionary<string, string?>
+        var wanted = new Dictionary<string, string?>
         {
             [ApplicationClientIdTag] = await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, instance.ApplicationRegistrationName, cancellationToken),
             [EveUsersGroupIdTag] = await DeployEveUsers.ResolveGroupIdAsync(credential, instance, cancellationToken),
@@ -54,6 +55,11 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
             [PublisherEmailTag] = context.PublisherEmail,
             [AdministratorTag] = _signedInObjectId()
         };
+
+        // Only add_user reads the domain, so a tenant that will not say it leaves the tag out rather than stopping the instance's deploy.
+        if (await DeployEveUsers.ResolveDefaultDomainAsync(credential, cancellationToken) is { } domain)
+            wanted[DefaultDomainTag] = domain;
+        return wanted;
     }
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
