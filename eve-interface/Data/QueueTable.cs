@@ -49,7 +49,7 @@ public static class QueueTable
     public static QueueItem? Latest(IReadOnlyList<QueueItem> history)
         => history.LastOrDefault() is { } latest ? latest with { Approved = history.Any(row => CarriesApproval(row.Comment)) } : null;
 
-    // The latest row holding the last comment its history has, what an added note goes beneath, since a save with no comment leaves its own row blank.
+    // The latest row holding the last comment its history has, what an added note goes beneath, since a save with no comment once left its own row blank.
     public static QueueItem? LatestWithItsComment(IReadOnlyList<QueueItem> history)
         => Latest(history) is { } latest ? latest with { Comment = history.LastOrDefault(row => row.Comment.Length > 0)?.Comment ?? "" } : null;
 
@@ -58,7 +58,7 @@ public static class QueueTable
     public static string? StaleRefusal(JsonObject body, QueueItem? latest)
     {
         ArgumentNullException.ThrowIfNull(body);
-        if (latest is null || string.IsNullOrWhiteSpace(body["comment"]?.ToString()) || body["readAt"]?.ToString().Trim() is not { Length: > 0 } given)
+        if (latest is null || body["comment"] is null || body["readAt"]?.ToString().Trim() is not { Length: > 0 } given)
             return null;
         if (!DateTimeOffset.TryParse(given, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var read))
             return "Not saved: readAt is the item's savedAt as it was read, such as 2026-12-21T15:00:00Z.";
@@ -250,10 +250,12 @@ public static class QueueTable
             return (null, $"Not saved: owner is Eve, or the person asking, named as Owner or by their sign-in.");
         if (ClaimRefusal(Field("progress")?.Trim(), latest, now) is { } taken)
             return (null, taken);
-        string comment = Field("comment")?.Trim() ?? "";
+        // Left out, the comment stays as every other field does, or a word of Progress would hide each note, and the owner's yes, from whoever reads next.
+        string? sent = Field("comment")?.Trim();
+        string comment = sent ?? latest?.Comment ?? "";
         if (Field("addComment")?.Trim() is { Length: > 0 } note)
         {
-            if (comment.Length > 0)
+            if (sent is { Length: > 0 })
                 return (null, "Not saved: send comment to replace what is there or addComment to add to it, not both.");
             // An approval counts only where a comment starts with it, so an added one would read as recorded and count for nothing, or start an empty log.
             if (CarriesApproval(note))
@@ -287,7 +289,7 @@ public static class QueueTable
             Approved = latest?.Approved == true || CarriesApproval(comment) };
         if (item.ParentId == item.ItemId || item.WaitsOnIds.Contains(item.ItemId))
             return (null, "Not saved: an item cannot be its own parent or wait on itself.");
-        if (latest is not null && comment.Length == 0 && Same(item, latest))
+        if (latest is not null && comment == latest.Comment && Same(item, latest))
             return (null, $"Not saved: {latest.Title} already reads that way.");
         return (item, null);
     }
