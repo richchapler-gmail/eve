@@ -278,6 +278,7 @@ public sealed class TranscribeFunctionTests
     [Theory]
     [InlineData("Asked: dogs. Answered: three.", "Asked: dogs. Answered: three.", "a clean restatement")]
     [InlineData("Wait, no name was given. Asked: dogs. Answered: three.", "Asked: dogs. Answered: three.", "thinking written before it")]
+    [InlineData("Asked: cats. Answered: NONE. Hmm, the format requires a single line. Asked: dogs. Answered: three.", "Asked: dogs. Answered: three.", "taken back and written again")]
     [InlineData("NONE", "", "nothing worth keeping")]
     public void A_restatement_keeps_only_what_starts_at_asked(string reply, string expected, string equivalenceClass)
         => Assert.True(maas.Data.TurnSummary.Restatement(reply) == expected, equivalenceClass);
@@ -633,9 +634,9 @@ public sealed class TranscribeFunctionTests
         Assert.Contains(host.Kusto.Sent, asked => asked.Body.Contains("datatable(Timestamp: datetime", StringComparison.Ordinal) && asked.Body.Contains("lamp", StringComparison.Ordinal));
     }
 
-    // A scheduled run's report is one Logs row of type scheduled naming its job, and no turn, since workers write no memory.
+    // A scheduled run's report is one Logs row of type scheduled naming its job, and no turn, since developers write no memory.
     [Theory]
-    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", "Hourly 15", "a worker's report, as each run sends it")]
+    [InlineData("(scheduled task: Hourly 15) run of 4:17 PM", "Hourly 15", "a developer's report, as each run sends it")]
     [InlineData("  (Scheduled Task: Nightly) run", "Nightly", "leading space and other case still a run's")]
     public async Task A_scheduled_run_is_logged_and_never_transcribed(string prompt, string job, string equivalenceClass)
     {

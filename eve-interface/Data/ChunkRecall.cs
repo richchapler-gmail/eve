@@ -141,8 +141,8 @@ public static class ChunkRecall
             $"let Gold = {ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
             $"| extend Spoken = {SpokenKey("Subject")}",
             $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
-            // A subject's Gold all scores the same by name, so its positions rank it by the Bronze behind each fact, the best-known first, and a tie reads them in that order.
-            "| order by Count desc, LastSaid desc",
+            // A subject's Gold all scores the same by name, so its positions rank it by the turns that said each fact, the most said first, and a tie reads them in that order.
+            "| order by array_length(TranscriptIds) desc, LastSaid desc",
             $"| serialize Position = toint({GoldPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
             $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = ChunkKeys;",
@@ -160,7 +160,7 @@ public static class ChunkRecall
             "| extend Terms = array_concat(coalesce(NamedTerms, dynamic([])), coalesce(SaidTerms, dynamic([])))",
             $"| where array_length(Terms) > 0 or PromptSimilarity >= {near}",
             "| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0",
-            "| order by array_length(BronzeKeys) desc, ValidFrom desc",
+            "| order by array_length(TranscriptIds) desc, ValidFrom desc",
             $"| serialize Position = toint({SilverPositions} + row_number())",
             $"| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity, Terms, Evidence = BronzeKeys{(chunked ? $", PromptSimilarities = pack_array({Columns()})" : string.Empty)};",
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",

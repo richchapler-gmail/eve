@@ -109,6 +109,7 @@ public static class CheckHealth
                 learning = RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning,
                     attempt => WaitForBronzeAsync(credential, context, token, sayAgain: attempt > 1));
                 judging = JudgeSayingsAsync(context, token);
+                failed += await PressAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
@@ -247,6 +248,20 @@ public static class CheckHealth
         Console.WriteLine($"Learning: nothing said to {context.PermanentPrefix} became a memory in {BronzeWait.TotalSeconds:0}s; Data Explorer counted {OneNumber(answer)?.ToString() ?? "nothing readable: " + OneLine(answer)}");
     }
 
+    // A chat's ask waits and only the page's press starts it, on the real function app and its storage.
+    private static async Task<int> PressAsync(DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var asked = await CallAsync(context, TestInstanceUse.AskFromAChat(), token);
+        string? waiting = TestInstanceUse.WaitingStart((await CallAsync(context, TestInstanceUse.ListAsks(), token)).Body);
+        var chatAnswered = await CallAsync(context, TestInstanceUse.AnswerAsk(waiting ?? "none", maas.Data.OwnerPress.FromChat), token);
+        var pressed = await CallAsync(context, TestInstanceUse.AnswerAsk(waiting ?? "none", maas.Data.OwnerPress.FromPage), token);
+        var (outcome, detail) = TestInstanceUse.JudgePress(asked, waiting, chatAnswered.Status, pressed);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Press::")}{context.PermanentPrefix}, asked to start Hearth: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
     // A made-up spoken call sent as a chat sends one, then read back from Transcripts. decision-a-spoken-call-is-recorded-saying-by-saying
     private static async Task<int> ReadCallBackAsync(TokenCredential credential, DeployContext context, string token)
     {
@@ -265,6 +280,7 @@ public static class CheckHealth
                 if (TestInstanceUse.JudgeCallRead(rows, times) is { } verdict)
                 {
                     var before = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.CallPaddingQuery(times), CancellationToken.None));
+                    await client.QueryAsync(TestInstanceUse.KnownSilverQuery(DateTimeOffset.UtcNow), CancellationToken.None);
                     bool shown = before.Count > 0 && before[0].Text("Response") == TestInstanceUse.CallSayings[^2].Response;
                     bool ok = shown && verdict.Outcome == TestInstanceUse.Outcome.Answered;
                     string found = $"{context.PermanentPrefix}, {verdict.Detail}, {(shown ? "the saying before shown to the next" : "the saying before not shown to the next")}, {watch.Elapsed.TotalSeconds:0}s";
@@ -313,6 +329,8 @@ public static class CheckHealth
         {
             string host = maas.Providers.FunctionAppRoutes.HostFor(context.CallHandlerName);
             using var request = maas.Providers.FunctionAppRoutes.InvokeRequest(maas.Providers.FunctionAppRoutes.FunctionUri(host, call.Function), call.Body.ToJsonString(), token);
+            foreach (var (name, value) in call.Headers ?? new Dictionary<string, string>())
+                request.Headers.TryAddWithoutValidation(name, value);
             using var response = await UseHttp.SendAsync(request);
             return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
         }
