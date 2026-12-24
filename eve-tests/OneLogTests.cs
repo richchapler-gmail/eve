@@ -299,7 +299,7 @@ public sealed class NoInfoRowsTests
         foreach (string type in new[]
         {
             LogTypes.Windows, LogTypes.Telephone, LogTypes.Process,
-            LogTypes.Learn, LogTypes.Complete, LogTypes.Probe, LogTypes.Extract, LogTypes.LearnSuperseded, LogTypes.Function,
+            LogTypes.Learn, LogTypes.Complete, LogTypes.Probe, LogTypes.Extract, LogTypes.LearnSuperseded,
         })
         {
             Assert.False(
@@ -311,6 +311,22 @@ public sealed class NoInfoRowsTests
         // never the thing that keeps an error out.
         Assert.True(LogLevels.IsWritten(LogLevels.Error, LogTypes.Deploy));
         Assert.True(LogLevels.IsWritten(LogLevels.Warn, LogTypes.Windows));
+    }
+
+    // The function app has no screen, so a line it says at INFO of a Type not narrated is said to nobody: every Type it says one at reaches the sink.
+    [Fact]
+    public async Task EveryTypeTheFunctionAppNarratesReachesTheSink()
+    {
+        string[] narrated = [LogTypes.Function, LogTypes.Import, LogTypes.Prepare, LogTypes.Trial];
+        var log = new AppLog();
+        var sink = new Collecting();
+
+        foreach (string type in narrated)
+            log.Info(type, type);
+        log.StreamTo(sink);
+        await log.DrainAsync();
+
+        Assert.Equal(narrated, sink.Received.Select(entry => entry.Type));
     }
 
     // THE READ SIDE. Writing the rows is half of it; the Logs tab has to ask for them, above the take,
