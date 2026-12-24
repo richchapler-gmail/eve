@@ -1431,10 +1431,25 @@ function addCostWidgets() {
     { id: "costTotals", title: "Totals", body: "", position: { x: 0, y: 0, w: 12, h: 2 }, fixed: true },
     { id: "chart", title: "Last 5 Days, As Billed", body: "chart", position: { x: 0, y: 2, w: 8, h: 2 } },
     { id: "paid", title: "Cost by Resource", body: "chart", position: { x: 8, y: 2, w: 4, h: 2 } },
-    { id: "costTable", title: "Spend by Vendor", body: "fill scroll", position: { x: 0, y: 4, w: 12, h: 2 } }
+    { id: "costTable", title: "Spend by Vendor", body: "fill scroll", position: { x: 0, y: 4, w: 12, h: 2 } },
+    { id: "costCopies", title: "Azure Each Day, Live and Test Copy", body: "page-part fill", position: { x: 0, y: 6, w: 12, h: 2 } }
   ]);
   $("costTotals").innerHTML = `<div class="cards" id="cards"></div><div id="perTurn" class="note"></div>`;
   $("costTable").innerHTML = `<table class="tree"><thead><tr><th>Vendor, Then What For, Then When</th><th class="number">Last 2d</th><th class="number">Last 7d</th><th class="number">Last 30d</th><th class="number">MTD</th><th class="number">Projected</th><th>Detail</th></tr></thead><tbody id="tree"></tbody></table><ul id="notes"></ul>`;
+  $("costCopies").innerHTML = `<div class="fill"><div id="copyRows"></div></div><div class="note" id="copiesNote"></div>`;
+}
+
+// What Azure billed each copy over the range shown, such as "Test Copy $1.18", said in the totals so the test copy is seen without scrolling.
+const copyTotals = cost => (cost.copies || []).map(copy => `${copy.copy} ${dollars(copy.amounts.reduce((sum, amount) => sum + (amount || 0), 0))}`);
+
+// What Azure billed the live eve and the test copy each day, the newest first, and what each came to; a day not billed yet is blank, never zero.
+function drawCopies(cost) {
+  const copies = cost.copies || [], days = cost.days || [];
+  dataTable($("copyRows"), [{ field: "date", headerName: "Day", filter: false, valueFormatter: cell => shortDate(cell.value) }].concat(copies.map(copy => (
+    { field: copy.copy, headerName: copy.copy, type: "rightAligned", filter: false, valueFormatter: cell => cell.value === null ? "" : dollars(cell.value) }))),
+    days.map((day, index) => copies.reduce((row, copy) => Object.assign(row, { [copy.copy]: copy.amounts[index] }), { date: day.date })).reverse(), { pagination: false });
+  $("costCopiesStatus").textContent = copyTotals(cost).join(" | ");
+  $("copiesNote").textContent = copies.length ? cost.copiesNote : "";
 }
 
 async function loadCost() {
@@ -1448,11 +1463,12 @@ async function loadCost() {
     $("cards").innerHTML = card("Month-to-Date (MTD)", cost.monthToDate) + card("Projected Month", cost.projectedMonth)
       + (cost.vendors ? vendorCard("Anthropic", "Anthropic's cost report", cost.vendors.anthropic) + vendorCard("Azure", "Azure Cost Management", cost.vendors.azure) : "");
     const left = cost.month ? ` | Days Left: ${cost.month.remainingDays} of ${cost.month.daysInMonth}` : "";
-    $("perTurn").textContent = `Per Transcript: ${cost.perTurn && cost.perTurn.amount !== null ? dollars(cost.perTurn.amount) : "no transcripts yet"}${left}`;
+    $("perTurn").textContent = `Per Transcript: ${cost.perTurn && cost.perTurn.amount !== null ? dollars(cost.perTurn.amount) : "no transcripts yet"}${left}${copyTotals(cost).length ? ` | Azure: ${copyTotals(cost).join(", ")}` : ""}`;
     drawChart($("chart"), cost);
     pieChart($("paid"), (cost.paid || []).map(part => ({ name: part.name, value: part.cost })), dollars);
     lastTree = cost.tree || [];
     drawTree();
+    drawCopies(cost);
     $("notes").innerHTML = (cost.notes || []).map(note => `<li>${escapeText(note)}</li>`).join("");
     $("status").textContent = ""; markUpdated($("status"));
   } catch (error) {

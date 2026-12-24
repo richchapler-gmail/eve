@@ -206,6 +206,7 @@ public static class FunctionAppSettingNames
     public const string RestateModel = "MAAS_RESTATE_MODEL";
     public const string SummarizeModel = "MAAS_SUMMARIZE_MODEL";
     public const string FoundryEmbeddingsUri = "MAAS_FOUNDRY_EMBEDDINGS_URI";
+    public const string TestResourceGroup = "MAAS_TEST_RESOURCE_GROUP";
 }
 
 // The rule that keeps the caller role behind Easy Auth: the role is read from a claims header only Easy Auth vouches for.

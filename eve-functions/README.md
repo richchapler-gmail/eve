@@ -38,6 +38,7 @@ Never publish by hand: the fingerprint would still name the old source, so the n
 - `EVENT_HUB_NAMESPACE` and `EVENT_HUB_NAME`: the records Event Hub, where send_event puts each turn, embed_turn each Transcripts row and embed_entity_vectors each entity vector
 - `EmbedTurnRecords__fullyQualifiedNamespace`: the same namespace, which embed_turn's Event Hubs trigger connects to as the app's identity, holding Azure Event Hubs Data Receiver
 - `MAAS_FOUNDRY_EMBEDDINGS_URI`: the text-embedding-3-large route on evef that embed_text calls as the app's identity, for every vector Eve makes: Enrich's, embed_turn's and embed_entity_vectors'
+- `MAAS_TEST_RESOURCE_GROUP`: the resource group of the test copy, so get_cost gives its Azure bill apart from the live eve's; absent where there is no test copy.
 - `AzureWebJobsStorage__accountName` and `AzureWebJobsStorage__credential`: the storage account the Functions host indexes functions from, named rather than connection-stringed because shared key access is disabled on it. Without these no function is ever indexed: the package deploys, the app runs, and nothing answers
 
 `local.settings.json` holds these for local runs and is gitignored.
