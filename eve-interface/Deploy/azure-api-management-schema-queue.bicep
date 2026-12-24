@@ -70,7 +70,15 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               comment: {
                 type: 'string'
-                description: 'Something said with this change, kept on its row in the item\'s history: a comment, or why it is approved.'
+                description: 'Something said with this change, kept on its row in the item\'s history: why it is approved, or the whole comment written again. It replaces the comment there; to add a note, use addComment.'
+              }
+              addComment: {
+                type: 'string'
+                description: 'A note added beneath the item\'s comment as it stands at the moment of saving, so nothing another run wrote is lost and nothing already there need be sent; never an approval, which is sent as comment.'
+              }
+              readAt: {
+                type: 'string'
+                description: 'The savedAt of the item as it was read, sent with comment: if the item was saved again since, nothing is saved and the answer gives the item as it now stands.'
               }
               owner: {
                 type: 'string'
