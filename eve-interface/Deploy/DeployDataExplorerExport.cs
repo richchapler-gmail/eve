@@ -173,7 +173,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
             return DeployStepResult.Failed(problem);
         }
 
-        const string summary = "a test instance exports nothing | Backup check rehearsed: three rows missing, one row missing and none missing all told apart";
+        const string summary = "a test instance exports nothing | Backup check rehearsed: four rows missing, one row missing and none missing all told apart, and the missing row written once";
         log.Success(summary);
         return DeployStepResult.Ok(summary, new Dictionary<string, string>());
     }
@@ -280,7 +280,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
         => ($"Restore drill: {table} {restored} of {live} rows read back", restored == 0 && live > 0);
 
     // What each deploy proves about the backup, written where the deploy writes, since nothing else reads the hourly runs: each export's last run,
-    // then every kept table compared with its copy, then one restored from its Parquet into a table of its own and dropped. A failure is logged as an error so triage takes it.
+    // then every kept table compared with its copy and given what is missing from before its export began, then one restored from its Parquet into a table of its own and dropped. A failure is logged as an error so triage takes it.
     private static async Task<string> CheckBackupAsync(DataExplorerClient kusto, IDeployStepLog log, CancellationToken cancellationToken)
     {
         var parts = new List<string>();
@@ -360,6 +360,9 @@ public sealed class DeployDataExplorerExport : IDeployStep
         return string.Join(" | ", parts);
     }
 
+    // The hourly export takes only rows that came after it was made, so the ones before it are written once by hand, as Microsoft's page on it says.
+    public static string AddToCopyCommand(string table) => $".export to table {ExternalTableName(table)}";
+
     private static async Task<string> CompareCopiesAsync(DataExplorerClient kusto, IReadOnlyList<ExportRun> runs, IDeployStepLog log, CancellationToken cancellationToken)
     {
         var gaps = new List<(string Table, BackupComparison.Gap? Gap)>();
@@ -369,9 +372,9 @@ public sealed class DeployDataExplorerExport : IDeployStep
             try
             {
                 string? cursor = runs.FirstOrDefault(run => run.Name == ExternalTableName(table))?.StartCursor;
-                gaps.Add((table, await BackupComparison.CompareAsync(kusto, table, $"external_table('{ExternalTableName(table)}')", cursor, BackupComparison.SettledAfter, cancellationToken)));
+                gaps.Add((table, await BackupComparison.FillAsync(kusto, table, $"external_table('{ExternalTableName(table)}')", AddToCopyCommand(table), cursor, BackupComparison.SettledAfter, cancellationToken)));
             }
-            catch (Exception exception) when (exception is not OperationCanceledException)
+            catch (Exception exception) when (!cancellationToken.IsCancellationRequested)
             {
                 gaps.Add((table, null));
                 unread.Add($"{table}: {exception.Message}");

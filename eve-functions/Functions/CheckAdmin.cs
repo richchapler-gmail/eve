@@ -23,4 +23,10 @@ public static class CheckAdmin
             ? caller with { Reason = $"{forwardedUser} is one of eve's admins." }
             : CallerCheckResult.Refused($"{(string.IsNullOrWhiteSpace(forwardedUser) ? "This caller" : forwardedUser)} is not one of eve's admins, and only an admin may call this. The owner lists admins in the gateway's admins named value.");
     }
+
+    // Whether the call came through the gateway from anywhere but eve's own web page: a chat, a developer, or a token from before the claim. Eve's own
+    // identity, which names no one, never does. decision-four-actions-start-only-from-a-press-on-the-web-page
+    public static bool ComesFromAChat(string? forwardedUser, string? forwardedChannel, string? signedInFrom)
+        => (!string.IsNullOrWhiteSpace(forwardedUser) || !string.IsNullOrWhiteSpace(forwardedChannel))
+            && !string.Equals(signedInFrom?.Trim(), maas.Data.OwnerPress.FromPage, System.StringComparison.Ordinal);
 }

@@ -34,7 +34,7 @@ const server = http.createServer((request, response) => {
 
 // Signed in, and the charts, grids and tables borrowed from other sites answered for by something that takes any call.
 const before = `
-    const claims = btoa(JSON.stringify({ name: 'Alex', email: 'alex@example.com' }));
+    const claims = btoa(JSON.stringify({ name: 'Alex', email: 'alex@example.com', signed_in_from: 'page' }));
     localStorage.setItem('maas.token', 'x.' + claims + '.x');
     const anything = new Proxy(function () {}, { get: (target, name) => name === Symbol.toPrimitive ? () => '' : name === Symbol.iterator ? [][Symbol.iterator].bind([]) : name === 'then' ? undefined : anything,
         set: () => true, has: () => true, apply: () => anything, construct: () => anything });
@@ -49,7 +49,7 @@ const unreachable = `[...document.querySelectorAll('header button, .page:not([hi
     return true;
 }).map(control => control.id || control.textContent.trim() || control.tagName)`;
 
-server.listen(0, '127.0.0.1', () => withBrowser(async ({ send }) => {
+server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     const evaluate = async expression => {
         const answer = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
         if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception?.description || answer.exceptionDetails.text);
@@ -58,7 +58,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send }) => {
     const until = async expression => {
         for (const deadline = Date.now() + 20000; Date.now() < deadline; await new Promise(resolve => setTimeout(resolve, 50)))
             if (await evaluate(expression)) return;
-        throw new Error('Never came true: ' + expression);
+        throw new Error(`Never came true: ${expression}. Links in the side bar: ${await evaluate("document.querySelectorAll('#nav a').length")}. The page threw: ${errors.join('; ') || 'nothing'}`);
     };
     const size = width => send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
     const shows = selector => evaluate(`(element => !!element && element.getClientRects().length > 0)(document.querySelector(${JSON.stringify(selector)}))`);
