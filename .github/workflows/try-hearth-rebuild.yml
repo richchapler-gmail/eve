@@ -67,15 +67,28 @@ jobs:
           Get-Content "$env:ProgramData\eve\Service\service-state.json" -ErrorAction SilentlyContinue
           Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-10) } -ErrorAction SilentlyContinue | Where-Object { $_.Message -match 'eve' } | Select-Object -First 8 | Format-List TimeCreated, ProviderName, Message
           & .\tools\hearth\deploy-hearth.ps1 -Check -Only Service
-          Write-Host '--- update as itself'
-          Get-Process eve-service -ErrorAction SilentlyContinue | Stop-Process -Force
-          Set-Content "$env:ProgramData\eve\Service\installed-commit.txt" 'none'
-          Start-Sleep -Seconds 2
-          Start-ScheduledTask eve
-          foreach ($i in 1..24) { Start-Sleep -Seconds 10; if ((Get-Content "$env:ProgramData\eve\Service\installed-commit.txt") -ne 'none') { break } }
-          Get-Content "$env:ProgramData\eve\Service\installed-commit.txt"
-          Start-Sleep -Seconds 15
-          Get-Content "$env:ProgramData\eve\Service\service-state.json" -ErrorAction SilentlyContinue
-          Get-ChildItem "$env:ProgramData\eve\Service" | Format-Table Name, LastWriteTime
-          Get-Process eve-service -IncludeUserName -ErrorAction SilentlyContinue | Format-Table Id, SessionId, UserName, StartTime
+          $f = "$env:ProgramData\eve\Service"
+          @"
+          whoami /groups | Select-String 'Administrators','BATCH'
+          Get-Command git, dotnet | ForEach-Object Source
+          git ls-remote https://github.com/${{ github.repository }}.git refs/heads/main
+          try { (Invoke-WebRequest -UseBasicParsing https://api.github.com/repos/${{ github.repository }}/commits/main/check-runs?per_page=1).StatusCode } catch { `$_.Exception.Message }
+          git clone --quiet https://github.com/${{ github.repository }}.git $f\source
+          dotnet publish $f\source\eve-service\eve-service.csproj -c Release -o $f\staging\service --disable-build-servers -nologo -v quiet
+          "service exit `$LASTEXITCODE"
+          dotnet publish $f\source\eve-deploy\eve-deploy.csproj -c Release -o $f\staging\deploy --disable-build-servers -nologo -v quiet
+          "deploy exit `$LASTEXITCODE"
+          Get-Process eve-service | Stop-Process -Force; Start-Sleep 3
+          Move-Item $f\service $f\service.old; Move-Item $f\staging\service $f\service; Remove-Item $f\service.old -Recurse -Force
+          Get-ChildItem $f | ForEach-Object Name
+          Get-Content $env:ProgramData\eve\Hearth\eve-account.secret
+          Set-Content $env:ProgramFiles\x.txt x
+          Set-Content $env:ProgramData\eve\Hearth\x.txt x
+          Get-Acl $env:ProgramData\eve, $env:ProgramData\eve\Hearth, $f, $f\service | Format-List Path, Owner, AccessToString
+          "@ | Set-Content C:\probe.ps1
+          Register-ScheduledTask probe -Force -Action (New-ScheduledTaskAction -Execute powershell -Argument '-NoProfile -ExecutionPolicy Bypass -Command "C:\probe.ps1 *> C:\Users\eve-service\probe.txt"') -Principal (New-ScheduledTaskPrincipal -UserId eve-service -LogonType S4U) | Out-Null
+          Start-ScheduledTask probe
+          Start-Sleep 5
+          foreach ($i in 1..40) { if ((Get-ScheduledTask probe).State -ne 'Running') { break }; Start-Sleep 5 }
+          Get-Content C:\Users\eve-service\probe.txt
           exit 0
