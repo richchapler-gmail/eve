@@ -194,6 +194,9 @@ both; commit second-branch 2 eve-interface/Deploy/EveOAuth.cs two; pull 12 secon
 both; commit second-branch 2 eve-interface/Deploy/eve-graph-schema.kql ".create-merge table Turns (Person: string)"; pull 12 second-branch; finished second-branch; check "a table's columns go alone" "not joined, a table's columns" ""
 both; commit first-branch 1 tools/hearth/setup.ps1 one; pull 7 first-branch; finished first-branch; check "Hearth at the front goes alone" "#7 first-branch: goes alone, Hearth" ""; expect "it is tried by itself" "$(holds)" "#7"
 both; jq '.body = "What it does.\nTry alone: it changes how a try is counted."' "$work/answers/pull.7.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.7.json"; check "one whose worker asks is tried alone" "goes alone, its worker asked" ""
+both; commit first-branch 1 eve-service/Tray.cs one; pull 7 first-branch; commit second-branch 2 eve-service/Tray.cs two; pull 12 second-branch; in_seed checkout --quiet first-branch; in_seed rm --quiet first.txt; GIT_COMMITTER_DATE="$(date -d '90 minutes ago' -R)" in_seed commit --quiet --amend -m service; in_seed push --quiet --force origin first-branch; pull 7 first-branch
+check "the program on the owner's machines alone goes alone" "#7 first-branch: goes alone, only the program on the owner's machines" ""
+both; commit first-branch 1 eve-service/Tray.cs one; pull 7 first-branch; check "with other files it is joined" "2 changes joined" ""
 both; jq '.body = "⚠️ Big change. It could break."' "$work/answers/pull.12.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.12.json"; check "a big change goes alone" "not joined, a big change" ""
 # Two that change one file and still merge: joined only when named together.
 both; for branch in first-branch second-branch; do commit $branch 1 $branch.txt x; done
