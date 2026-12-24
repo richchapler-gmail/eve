@@ -7,6 +7,9 @@ public static class ServiceState
     private static readonly Dictionary<string, JobResult> Results = new(StringComparer.Ordinal);
 
     public static string Installed { get; private set; } = "unknown";
+    // When the build running was put in place, which the panel shows as Last Updated.
+    public static DateTimeOffset? InstalledAt { get; private set; }
+
     public static string Available { get; private set; } = "not looked yet";
 
     // When the service last looked at main, so the panel's Check for Updates knows its look is done.
@@ -17,6 +20,12 @@ public static class ServiceState
     // A newer main whose build and test or deploy has not passed is named but not taken.
     public const string WaitingForChecks = ", waiting on checks";
     public const string FailedChecks = ", checks failed";
+
+    public static void SetInstalledAt(DateTimeOffset at)
+    {
+        lock (Gate)
+            InstalledAt = at;
+    }
 
     public static void SetBuilds(string installed, string available)
     {

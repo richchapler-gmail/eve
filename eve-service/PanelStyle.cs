@@ -22,6 +22,9 @@ public static class PanelStyle
     public static readonly Font Caption = new("Segoe UI", 11, GraphicsUnit.Pixel);
     public static readonly Font Icons = new("Segoe MDL2 Assets", 16, GraphicsUnit.Pixel);
 
+    // The turning arrows the desktop's Check for Updates shows.
+    public const string RefreshIcon = "\uE895";
+
     [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
     private static extern int SetWindowTheme(IntPtr window, string application, string? idList);
 

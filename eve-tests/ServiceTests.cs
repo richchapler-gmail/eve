@@ -981,6 +981,32 @@ public sealed class ServiceTests
     public void ThePanelSaysANewerBuildWaitsOnItsChecks(string available, string expected)
         => Assert.Equal(expected, PanelContent.Status(available));
 
+    // That newer build stands first in What's New with what happens next, and nothing does while eve is current.
+    [Theory]
+    [InlineData("Build 1.2026.1223.1616, waiting on checks", "Waiting on checks: 1.2026.1223.1616|Installs by itself once they pass|False")] // its checks still running
+    [InlineData("Build 1.2026.1223.1616, checks failed", "Checks failed: 1.2026.1223.1616|eve stays on the build above until a newer one passes|True")] // its checks failed
+    [InlineData("Build 1.2026.1223.1616, installing", "Updating: 1.2026.1223.1616|Installs by itself in a few minutes|False")] // being installed
+    [InlineData("nothing newer", null)] // current
+    [InlineData("GitHub could not be read", null)] // not known, which the wheel's hover says
+    public void WhatsNewOpensWithABuildNotRunningYet(string available, string? expected)
+        => Assert.Equal(expected, PanelContent.Newer(available) is { } newer ? $"{newer.Title}|{newer.Detail}|{newer.Failed}" : null);
+
+    // The row beside eve's name: when this build was installed, as a person says it, and unknown where no install wrote its time.
+    [Theory]
+    [InlineData("2026-12-24T08:17:00Z", "Last Updated: 8:17 AM")] // today
+    [InlineData("2026-12-23T20:05:00Z", "Last Updated: Yesterday, 8:05 PM")] // another day
+    [InlineData(null, "Last Updated: unknown")] // run from a build folder, never installed
+    public void ThePanelSaysWhenThisBuildWasInstalled(string? installedAt, string expected)
+        => Assert.Equal(expected, PanelContent.LastUpdated(installedAt is null ? null : DateTimeOffset.Parse(installedAt, System.Globalization.CultureInfo.InvariantCulture), new DateTimeOffset(2026, 12, 24, 12, 0, 0, TimeSpan.Zero)));
+
+    // The wheel has no words of its own, so its hover says what a press does and what the last look found, or that it is looking.
+    [Fact]
+    public void TheWheelsHoverSaysWhatItDoesAndWhatItFound()
+    {
+        Assert.Equal("Check for Updates | Up to date, checked 8:17 AM", PanelContent.CheckHover(false, ServiceState.NothingNewer, new DateTimeOffset(2026, 12, 24, 8, 17, 0, TimeSpan.Zero)));
+        Assert.Equal("Checking", PanelContent.CheckHover(true, ServiceState.NothingNewer, null));
+    }
+
     // Hearth writes nothing to Logs, so a failed job reaches eve in the status answer.
     [Fact]
     public void HearthsStatusNamesEveryJobThatFailed()
