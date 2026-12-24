@@ -41,9 +41,9 @@ public static class MemoryOriginReader
         "EvaluationStepNumber = toint(Payload.Test.StepNumber), Attempt = toint(Payload.Test.Attempt)";
 
     // The origin of every turn that put this noun in Nodes.
-    public static string ForNodeQuery(string nodeId, string nodesTable = EveTables.Nodes, string transcriptsTable = EveTables.Transcripts)
+    public static string ForNodeQuery(string nodeId, IReadOnlyDictionary<string, string>? joined = null, string nodesTable = EveTables.Nodes, string transcriptsTable = EveTables.Transcripts)
         => $@"let turnIds = {nodesTable}
-| where NodeId == {KustoText.Quote(nodeId)}
+| where NodeId in ({GraphUserScope.Words(nodeId, joined)})
 | distinct TurnId = TranscriptId;
 {transcriptsTable}
 | where Role == ""Exchange"" and TranscriptId in (turnIds)
@@ -51,9 +51,9 @@ public static class MemoryOriginReader
 | order by TurnId asc";
 
     // The origin of every turn that walked this edge in Edges.
-    public static string ForEdgeQuery(string sourceId, string targetId, string edgesTable = EveTables.Edges, string transcriptsTable = EveTables.Transcripts)
+    public static string ForEdgeQuery(string sourceId, string targetId, IReadOnlyDictionary<string, string>? joined = null, string edgesTable = EveTables.Edges, string transcriptsTable = EveTables.Transcripts)
         => $@"let turnIds = {edgesTable}
-| where SourceId == {KustoText.Quote(sourceId)} and TargetId == {KustoText.Quote(targetId)}
+| where SourceId in ({GraphUserScope.Words(sourceId, joined)}) and TargetId in ({GraphUserScope.Words(targetId, joined)})
 | distinct TurnId = TranscriptId;
 {transcriptsTable}
 | where Role == ""Exchange"" and TranscriptId in (turnIds)
