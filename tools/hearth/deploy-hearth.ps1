@@ -9,6 +9,12 @@ param(
 	# Run only these rows, by name, such as Machine,Look.
 	[string[]]$Only = @(),
 
+	# Where eve's code is, as owner/name on GitHub; Service installs from its main and follows it. Never written here, since it names a person.
+	[string]$Repository = '',
+
+	# eve's web address, beside which is the one door Hearth calls out to.
+	[string]$WebInterface = 'https://eveapim.azure-api.net/eve/',
+
 	# eve-deploy.exe, when eve-service is installed, so the run's outcome reaches eve's Logs as an INFO row of Type service.
 	[string]$DeployExecutable = ''
 )
@@ -25,6 +31,14 @@ $AccentAbgr = [Convert]::ToUInt32('FF3CA3E8', 16)
 # eve's own administrator account on Hearth, so the owner's Microsoft account need not stay signed in on it.
 $AccountName = 'eve'
 $AccountSecret = Join-Path $EveFolder 'eve-account.secret'
+# eve-service talks to the internet, so it runs as an account of its own that is not an administrator: a hole in it is not the whole machine.
+# `decision-hearth-s-service-runs-as-an-account-of-its-own-that-is-no-administrator`
+$ServiceAccountName = 'eve-service'
+$ServiceFolder = Join-Path $env:ProgramData 'eve\Service'
+$ServiceBuildFolder = Join-Path $env:ProgramData 'eve\ServiceBuild'
+$ServiceExecutable = Join-Path $ServiceFolder 'service\eve-service.exe'
+$ServiceTaskName = 'eve'
+$CertificatePath = Join-Path $ServiceFolder 'device-certificate.cer'
 
 # The 32 apps removed by hand on 2026-12-23; Claude, Edge and WebView2, Terminal, Notepad, Photos, Paint, Snipping Tool, Calculator, the Store
 # and OneDrive stay, since Claude needs Edge's engine and the Store updates what stays.
@@ -260,12 +274,171 @@ function Invoke-Reach {
 	}
 	$outcome = Format-Row 'Reach' $changes
 	if ($missing.Count -gt 0) { $outcome += ' | Not installed: ' + ($missing -join ', ') + ', run again' }
-	# eve-service's scheduled task is named eve. Nothing here installs it on Hearth yet: that is Eve Remote's piece.
-	if (-not (Get-ScheduledTask -TaskName 'eve' -ErrorAction SilentlyContinue)) { $outcome += ' | eve-service not installed: eve cannot reach this machine yet' }
 	Write-Outcome $outcome
 }
 
-$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Account = ${function:Invoke-Account}; Reach = ${function:Invoke-Reach} }
+# A program run to its end, quiet unless it fails; one that does ends the row with the last it said rather than going on without what it makes.
+function Invoke-Program([string]$Program, [string[]]$Arguments) {
+	$said = @(& $Program @Arguments)
+	if ($LASTEXITCODE -ne 0) { throw "$Program $($Arguments[0]) exited $LASTEXITCODE, $($said | Select-Object -Last 1)" }
+}
+
+# main's newest commit whose newest build and test and newest deploy both succeeded, as eve-service's own updates ask (GitHubMain.Verdict).
+function Get-PassedCommit {
+	$headers = @{ 'User-Agent' = 'deploy-hearth' }
+	# GitHub's own runner shares its address with many others and must sign its reads; Hearth's own are few enough not to.
+	if ($env:GITHUB_TOKEN) { $headers['Authorization'] = "Bearer $env:GITHUB_TOKEN" }
+	$api = "https://api.github.com/repos/$Repository"
+	foreach ($commit in @(Invoke-RestMethod -Uri "$api/commits?sha=main&per_page=10" -Headers $headers | ForEach-Object { $_ })) {
+		$runs = @((Invoke-RestMethod -Uri "$api/commits/$($commit.sha)/check-runs?per_page=100" -Headers $headers).check_runs)
+		$passed = @('build-and-test', 'deploy-eve' | Where-Object {
+			$name = $_
+			$newest = $runs | Where-Object { $_.name -eq $name } | Sort-Object id -Descending | Select-Object -First 1
+			$newest -and $newest.conclusion -eq 'success'
+		})
+		if ($passed.Count -eq 2) { return $commit.sha }
+	}
+	throw 'none of the ten newest commits on main has passed its checks, run again later'
+}
+
+# A folder emptied and made again for SYSTEM and administrators alone. By cmd, whose rmdir removes a link rather than what it points to, since the
+# service's account can write in its own folder and this runs as administrator.
+function New-LockedFolder([string]$Path) {
+	if (Test-Path $Path) { Invoke-Program 'cmd' @('/c', "rmdir /s /q `"$Path`"") }
+	New-Item -ItemType Directory -Path $Path | Out-Null
+	Invoke-Program 'icacls' @($Path, '/inheritance:r', '/grant:r', '*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F', '/Q')
+}
+
+# eve-service built from main where only administrators can write, then put in a folder of its own; returns the build.
+function Install-ServiceFolder {
+	# What Reach just installed is on the machine's path, not yet on this window's.
+	$env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+	foreach ($program in 'git', 'dotnet') { if (-not (Get-Command $program -ErrorAction SilentlyContinue)) { throw "$program missing, run the row Reach first" } }
+	$commit = Get-PassedCommit
+	New-LockedFolder $ServiceBuildFolder
+	$source = Join-Path $ServiceBuildFolder 'source'
+	$built = Join-Path $ServiceBuildFolder 'service'
+	Invoke-Program 'git' @('clone', '--quiet', "https://github.com/$Repository.git", $source)
+	Invoke-Program 'git' @('-C', $source, 'checkout', '--quiet', '--detach', $commit)
+	Invoke-Program 'dotnet' @('publish', (Join-Path $source 'eve-service\eve-service.csproj'), '-c', 'Release', '-o', $built, '--disable-build-servers', '-nologo', '-v', 'quiet')
+	# Only where eve's code and door are: no tenant, subscription or eve-deploy, since Hearth holds no Azure sign-in.
+	$settings = @{ Eve = @{ Repository = $Repository; WebInterface = $WebInterface } } | ConvertTo-Json
+	[IO.File]::WriteAllText((Join-Path $built 'appsettings.json'), $settings)
+	$manifest = [IO.File]::ReadAllText((Join-Path $source 'eve-interface\Package.appxmanifest'))
+	$build = [regex]::Match($manifest, '<Identity[^>]*\sVersion="([0-9.]+)"').Groups[1].Value
+	Get-Process -Name 'eve-service' -ErrorAction SilentlyContinue | Stop-Process -Force
+	New-LockedFolder $ServiceFolder
+	# Nothing in it is secret, and a check run without administrator rights reads it.
+	Invoke-Program 'icacls' @($ServiceFolder, '/grant', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
+	Copy-Item $built (Split-Path $ServiceExecutable) -Recurse
+	[IO.File]::WriteAllText((Join-Path $ServiceFolder 'installed-commit.txt'), $commit)
+	[IO.File]::WriteAllText((Join-Path $ServiceFolder 'installed-build.txt'), $build)
+	Invoke-Program 'cmd' @('/c', "rmdir /s /q `"$ServiceBuildFolder`"")
+	return $build
+}
+
+# Windows starts a task for an account with nobody signed in only if it may log on as a batch job, which administrators may and others may not.
+function Grant-BatchLogon([string]$Sid) {
+	New-LockedFolder $ServiceBuildFolder
+	$rights = Join-Path $ServiceBuildFolder 'rights.inf'
+	$database = Join-Path $ServiceBuildFolder 'rights.sdb'
+	Invoke-Program 'secedit' @('/export', '/areas', 'USER_RIGHTS', '/cfg', $rights, '/quiet')
+	$held = [regex]::Match([IO.File]::ReadAllText($rights), '(?m)^SeBatchLogonRight = (.*?)\s*$').Groups[1].Value
+	if ($held -notlike "*$Sid*") {
+		$granted = @($held, "*$Sid" | Where-Object { $_ }) -join ','
+		[IO.File]::WriteAllText($rights, "[Unicode]`r`nUnicode=yes`r`n[Version]`r`nsignature=`"`$CHICAGO$`"`r`nRevision=1`r`n[Privilege Rights]`r`nSeBatchLogonRight = $granted`r`n", [Text.Encoding]::Unicode)
+		Invoke-Program 'secedit' @('/configure', '/db', $database, '/cfg', $rights, '/areas', 'USER_RIGHTS', '/quiet')
+	}
+	Invoke-Program 'cmd' @('/c', "rmdir /s /q `"$ServiceBuildFolder`"")
+}
+
+# The task that starts eve-service with Windows, before anyone signs in, and again within five minutes should it ever stop: a start while it
+# runs ends at once. The account's password is made here, given to Task Scheduler alone and kept nowhere, so nobody can sign in as it.
+function Register-ServiceTask {
+	$bytes = New-Object byte[] 24
+	[Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($bytes)
+	$plain = [Convert]::ToBase64String($bytes) + 'aA1!'
+	$password = ConvertTo-SecureString $plain -AsPlainText -Force
+	if (Get-LocalUser -Name $ServiceAccountName -ErrorAction SilentlyContinue) { Set-LocalUser -Name $ServiceAccountName -Password $password }
+	else { New-LocalUser -Name $ServiceAccountName -FullName $ServiceAccountName -Description "Runs eve's service, no administrator" -Password $password -PasswordNeverExpires -AccountNeverExpires -UserMayNotChangePassword | Out-Null }
+	# It replaces its own program when it updates, so it may change its own folder and nothing else of the machine's.
+	$account = (Get-LocalUser -Name $ServiceAccountName).SID.Value
+	Invoke-Program 'icacls' @($ServiceFolder, '/grant:r', "*${account}:(OI)(CI)M", '/T', '/Q')
+	Grant-BatchLogon $account
+	$action = New-ScheduledTaskAction -Execute $ServiceExecutable -WorkingDirectory (Split-Path $ServiceExecutable)
+	$triggers = @((New-ScheduledTaskTrigger -AtStartup), (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Minutes 5)))
+	$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -StartWhenAvailable
+	Register-ScheduledTask -TaskName $ServiceTaskName -Action $action -Trigger $triggers -Settings $settings -User $ServiceAccountName -Password $plain -RunLevel Limited -Force | Out-Null
+	$plain = $null
+}
+
+# Starts the task and sees the service running, since Task Scheduler answers a start before it has tried it.
+function Start-EveService {
+	Start-ScheduledTask -TaskName $ServiceTaskName
+	$until = (Get-Date).AddSeconds(30)
+	while (-not (Get-Process -Name 'eve-service' -ErrorAction SilentlyContinue)) {
+		if ((Get-Date) -gt $until) { throw ('eve-service did not start, Task Scheduler says 0x{0:X}' -f (Get-ScheduledTaskInfo -TaskName $ServiceTaskName).LastTaskResult) }
+		Start-Sleep -Seconds 1
+	}
+}
+
+# What the service's last pass said of one job, or nothing before its first pass.
+function Get-ServiceFailure([string]$Job) {
+	$path = Join-Path $ServiceFolder 'service-state.json'
+	if (-not (Test-Path $path)) { return $null }
+	try { $failed = @((Get-Content $path -Raw | ConvertFrom-Json).jobs | Where-Object { $_.name -eq $Job -and -not $_.succeeded }) } catch { return $null }
+	if ($failed.Count -gt 0) { return $failed[0].detail }
+	return $null
+}
+
+function Invoke-Service {
+	$changes = @()
+	$installed = Test-Path $ServiceExecutable
+	$task = Get-ScheduledTask -TaskName $ServiceTaskName -ErrorAction SilentlyContinue
+	if (-not $installed) {
+		if (-not $Check) {
+			if ($Repository -notmatch '^[\w.-]+/[\w.-]+$') { throw "say where eve's code is with -Repository owner/name" }
+			$changes += "build $(Install-ServiceFolder) installed"
+		}
+		else { $changes += 'eve-service installed' }
+	}
+	if (-not $installed -or -not $task) {
+		if (-not $Check) { Register-ServiceTask; Start-EveService }
+		$changes += "started with Windows as $ServiceAccountName, no administrator"
+	}
+	elseif (-not (Get-Process -Name 'eve-service' -ErrorAction SilentlyContinue)) {
+		if (-not $Check) { Start-EveService }
+		$changes += 'started again'
+	}
+	$waitsForName = [Environment]::MachineName -ne $MachineName
+	# The key is made on the service's first pass; a start, a TPM key and a pass take well under two minutes.
+	$until = (Get-Date).AddMinutes(2)
+	while (-not $Check -and -not $waitsForName -and -not (Test-Path $CertificatePath) -and -not (Get-ServiceFailure 'Make Device Key') -and (Get-Date) -lt $until) { Start-Sleep -Seconds 2 }
+	$outcome = Format-Row 'Service' $changes
+	if (Test-Path $CertificatePath) {
+		Write-Outcome $outcome
+		Write-Host ''
+		Write-Host "Hearth's key is made. The line below is its public half, safe to copy: on the laptop, put it between the quotes after trustedDeviceCertificate in appsettings.local.json, then run Deploy All there."
+		Write-Host ''
+		Write-Host ([Convert]::ToBase64String([IO.File]::ReadAllBytes($CertificatePath)))
+		return
+	}
+	if ($waitsForName) { $outcome += " | No key yet: this machine is not named $MachineName until it restarts, then run this again" }
+	elseif ($Check) { $outcome += ' | No key yet' }
+	else {
+		$reason = Get-ServiceFailure 'Make Device Key'
+		if (-not $reason) { $reason = 'eve-service has not said why, run this again in a few minutes' }
+		$chip = $null
+		try { $chip = Get-Tpm } catch { }
+		if (-not $chip -or -not $chip.TpmPresent) { $reason = "Windows sees no security chip, turn on the TPM in the startup menu, $reason" }
+		elseif (-not $chip.TpmReady) { $reason = "the security chip is not ready, $reason" }
+		Write-Outcome $outcome
+		throw "no key made: $reason"
+	}
+	Write-Outcome $outcome
+}
+
+$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Account = ${function:Invoke-Account}; Reach = ${function:Invoke-Reach}; Service = ${function:Invoke-Service} }
 
 $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $elevated -and -not $Check) { throw 'Deploy Hearth changes the machine, so it runs from Windows PowerShell opened as administrator, or with -Check' }
