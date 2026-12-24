@@ -71,23 +71,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             properties: {
               kind: {
                 type: 'string'
-                description: 'What to empty: transcripts, graph, logs or costs; rejected, the nodes and edges the graph\'s capture rule would not take now, for everyone; or scheduled, the reports scheduled runs recorded as turns, each kept as a Logs row first, with what was made from them alone, for everyone.'
-              }
-              userId: {
-                type: 'string'
-                description: 'Empty only this person\'s rows; left out with nothing else named, the asking person\'s own.'
-              }
-              exceptUserId: {
-                type: 'string'
-                description: 'Empty everyone\'s rows but this person\'s.'
-              }
-              userIdStartsWith: {
-                type: 'string'
-                description: 'Empty the rows of every person whose id begins with this, such as tr- for every trial user.'
-              }
-              everyone: {
-                type: 'boolean'
-                description: 'True to empty everyone\'s rows.'
+                description: 'What to empty: transcripts, graph, logs or costs, the asking person\'s own rows alone; rejected, the nodes and edges the graph\'s capture rule would not take now, for everyone; or scheduled, the reports scheduled runs recorded as turns, each kept as a Logs row first, with what was made from them alone, for everyone.'
               }
             }
           }
