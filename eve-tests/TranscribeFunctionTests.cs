@@ -436,9 +436,8 @@ public sealed class TranscribeFunctionTests
                 (summaries[0]["Author"]!.GetValue<string>(), summaries[0]["Position"]!.GetValue<int>(), summaries[0]["Kind"]!.GetValue<string>(), summaries[0]["Chunk"]!.GetValue<string>()));
     }
 
-    // Bronze Padding: the live chunker and the restatement read the transcript before ahead of the words, under a line saying it is never
-    // chunked, so "Get rid of them." can say what them is; the read takes the count from the setting in the same query, and keeps to the
-    // turn's own conversation when it names one.
+    // Bronze Padding: the chunker reads the transcript before, of the same conversation, under a line saying it is never chunked, so
+    // "Get rid of them." can say what them is.
     [Fact]
     public async Task Embed_turn_reads_the_transcript_before_ahead_of_the_words()
     {
