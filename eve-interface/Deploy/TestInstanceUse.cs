@@ -18,7 +18,7 @@ public static class TestInstanceUse
     // One plain fact said on every deploy, so refine_chunks has Bronze to rechunk and, said twice, a subject to distill.
     public const string Response = "The harbor lamp is green.";
 
-    public sealed record Call(string Function, JsonObject Body);
+    public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
 
     // In the order a chat makes them. send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
     public static IReadOnlyList<Call> Calls()
@@ -28,6 +28,38 @@ public static class TestInstanceUse
             new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt }),
             new("get_transcript_turn", new JsonObject { ["userId"] = UserId })
         ];
+
+    // The four things only a press on the web page starts, tried with the gateway's own headers: a chat asks to start Hearth, is not believed when it
+    // answers its own ask, and the page's press starts it. decision-four-actions-start-only-from-a-press-on-the-web-page
+    public static Call AskFromAChat() => new(HearthWork.StartFunctionName, [], SignedInFrom(OwnerPress.FromChat));
+
+    public static Call ListAsks() => new(OwnerPress.ListFunctionName, [], SignedInFrom(OwnerPress.FromPage));
+
+    public static Call AnswerAsk(string id, string from) => new(OwnerPress.AnswerFunctionName, new JsonObject { [OwnerPress.IdField] = id, [OwnerPress.YesField] = true }, SignedInFrom(from));
+
+    private static Dictionary<string, string> SignedInFrom(string from) => new()
+    {
+        [maas.Providers.TranscribeClient.UserHeader] = UserId, [maas.Providers.TranscribeClient.ChannelHeader] = "claude",
+        [maas.Providers.TranscribeClient.AdminHeader] = "true", [OwnerPress.SignedInFromHeader] = from,
+    };
+
+    // The id of the ask to start Hearth among what waits, or null.
+    public static string? WaitingStart(string body)
+        => ((OutputOf(body) as JsonObject)?["asks"] as JsonArray)?.FirstOrDefault(ask => ask?["action"]?.ToString() == HearthWork.StartFunctionName)?[OwnerPress.IdField]?.ToString();
+
+    // What the four calls came to, read together, since each means something only beside the others.
+    public static (Outcome Outcome, string Detail) JudgePress((int Status, string Body) asked, string? waiting, int chatAnswered, (int Status, string Body) pressed)
+        => (OutputOf(asked.Body) as JsonObject)?[OwnerPress.WaitingField]?.ToString() != "true" ? (Outcome.Failed, $"{asked.Status}, a chat's start was not kept waiting: {OneLine(asked.Body)}")
+            : waiting is null ? (Outcome.Failed, "the ask is not among what waits")
+            : chatAnswered != 403 ? (Outcome.Failed, $"{chatAnswered}, a chat could answer its own ask")
+            : (OutputOf(pressed.Body) as JsonObject)?["done"]?.ToString() != "true" ? (Outcome.Failed, $"{pressed.Status}, the page's press started nothing: {OneLine(pressed.Body)}")
+            : (Outcome.Answered, "a chat only asked, could not answer itself, and the page's press started it");
+
+    private static JsonNode? OutputOf(string body)
+    {
+        try { return JsonNode.Parse(body)?["output"]; }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { return null; }
+    }
 
     // Four turns of an invented person with what a chunker made of them: three chunks true to their turns, of the sorts once set aside by mistake, a quiz question,
     // an option and a plain fact, and one that took "them" for the dogs. decision-a-try-has-the-copy-judge-chunks-with-known-answers

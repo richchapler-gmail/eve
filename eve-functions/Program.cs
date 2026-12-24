@@ -252,6 +252,17 @@ public static class Program
             () => DateTimeOffset.UtcNow,
             Task.Delay,
             message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
+        // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
+        services.AddSingleton(provider => new OwnerPress(
+            new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), credential),
+            () => DateTimeOffset.UtcNow,
+            new Dictionary<string, Func<System.Text.Json.Nodes.JsonObject, CancellationToken, Task<System.Text.Json.Nodes.JsonNode?>>>
+            {
+                [HearthWork.StartFunctionName] = provider.GetRequiredService<HearthWork>().StartAsync,
+                [ConfigureAnswer.SetInstructionFunctionName] = provider.GetRequiredService<ConfigureTools>().SetInstructionAsync,
+                [maas.Purge.PurgeRecordedData.ToolName] = async (body, token) => await provider.GetRequiredService<SharedPurgeEntryPoints>().PurgeDataAsync(body, token).ConfigureAwait(false),
+            },
+            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
         // The photos' pictures wait in the same account, in a private container of their own; their rows go through the records hub as every record does.
         services.AddSingleton(provider => new Photos(
             DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),

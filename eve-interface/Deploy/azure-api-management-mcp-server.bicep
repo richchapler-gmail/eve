@@ -1152,6 +1152,41 @@ module toolStartHearth 'azure-api-management-tool-start-hearth.bicep' = {
   ]
 }
 
+module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
+  name: '${namePrefix}-mcp-schema-owner-press'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolStartHearth
+  ]
+}
+
+module toolGetWaitingAsks 'azure-api-management-tool-get-waiting-asks.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-waiting-asks'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOwnerPress
+  ]
+}
+
+module toolAnswerWaitingAsk 'azure-api-management-tool-answer-waiting-ask.bicep' = {
+  name: '${namePrefix}-mcp-tool-answer-waiting-ask'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolGetWaitingAsks
+  ]
+}
+
 module toolGetModels 'azure-api-management-tool-get-models.bicep' = {
   name: '${namePrefix}-mcp-tool-get-models'
   params: {
@@ -1161,7 +1196,7 @@ module toolGetModels 'azure-api-management-tool-get-models.bicep' = {
   }
   dependsOn: [
     schemaConfigure
-    toolStartHearth
+    toolAnswerWaitingAsk
   ]
 }
 
@@ -1242,6 +1277,8 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolGetFunctions
     toolStopHearth
     toolStartHearth
+    toolGetWaitingAsks
+    toolAnswerWaitingAsk
     toolGetModels
     toolSetModel
   ]

@@ -83,6 +83,27 @@ public static class AnswerInvoke
             : Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(admin.Reason), null));
     }
 
+    // The same, for an action only a press on eve's web page starts: a chat's call is kept as an ask by ask, or refused where there is none.
+    public static Task<InvokeAnswer> RunPageAsync(
+        string? principalHeader,
+        string? requiredRole,
+        string? forwardedUser,
+        string? forwardedChannel,
+        string? forwardedAdmin,
+        string? signedInFrom,
+        string? bodyText,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>>? ask,
+        CancellationToken cancellationToken)
+    {
+        bool chat = CheckAdmin.ComesFromAChat(forwardedUser, forwardedChannel, signedInFrom);
+        if (chat && ask is null && CheckCaller.Run(principalHeader, requiredRole).Allowed)
+            return Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(OnlyFromThePageReason), null));
+        return RunAdminAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, forwardedAdmin, bodyText, chat && ask is not null ? ask : work, cancellationToken);
+    }
+
+    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a worker; what waits is at the top of the page.";
+
     // The same, for a function only a person signed in as themselves may run, about themselves alone: every chat and worker comes through the
     // gateway, whose identity names nobody here. The id is the token's, and one written in the body is taken away.
     public static async Task<InvokeAnswer> RunPersonAsync(
@@ -189,9 +210,9 @@ public static class InvokeStreamLines
 // The Logs line for a function that refused its caller or failed: "evaluate-run-step failed: InvalidOperationException: …".
 public static class FunctionFailureLine
 {
-    // Left out: reading Logs, which would write to them on every read; Hearth asking for work, which is a timer's; and enrich_prompt, which writes its own time.
+    // Left out: reading Logs, which would write to them on every read; Hearth asking for work, which is a timer's; the web page asking what waits at every look; and enrich_prompt, which writes its own time.
     private static readonly string[] NotNarrated =
-        [maas.Data.LogQuery.ReadLogsFunctionName, maas.Data.LogsPage.FunctionName, maas.Data.HearthWork.TakeFunctionName, maas.Providers.EnrichClient.FunctionName];
+        [maas.Data.LogQuery.ReadLogsFunctionName, maas.Data.LogsPage.FunctionName, maas.Data.HearthWork.TakeFunctionName, maas.Data.OwnerPress.ListFunctionName, maas.Providers.EnrichClient.FunctionName];
 
     // A call that answered, with how long it took, so Logs shows how often a function works and not only its failures.
     public static string? Answered(string functionName, TimeSpan elapsed)
