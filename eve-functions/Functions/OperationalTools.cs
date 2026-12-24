@@ -61,15 +61,29 @@ public sealed class OperationalTools
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no transcripts are read." };
         int page = OperationalAnswer.Page(body);
+        var instructions = InstructionsEverAsync(cancellationToken);
         string raw = await _text(TranscriptPageQuery.Build(EveTables.Transcripts, page, 1, OperationalAnswer.Search(body), null, [userId]), cancellationToken).ConfigureAwait(false);
         var exchanges = TranscriptStore.ParseExchanges(raw);
         var shown = exchanges.Take(1).ToArray();
         return new JsonObject
         {
-            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown)),
+            ["turn"] = shown.Length == 0 ? null : TranscriptTurnView.Of(shown[0], _now(), TranscriptExchange.UsualSummarizing(shown), await instructions.ConfigureAwait(false)),
             ["page"] = page,
             ["more"] = exchanges.Count > 1
         };
+    }
+
+    // Whom an instruction was for is worth a pill and never a turn, so a read that fails leaves the pills off.
+    private async Task<IReadOnlyList<Instruction>?> InstructionsEverAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return InstructionTable.Read(await _query(InstructionTable.EveryVersionQuery, cancellationToken).ConfigureAwait(false));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            return null;
+        }
     }
 
     // The person asking's graph, as the desktop drew the person it acted as.
