@@ -44,3 +44,26 @@ jobs:
           $left = @($said | Where-Object { $_ -notmatch '^\w+ unchanged' -and $_ -ne 'Machine would change: name Hearth after a restart' })
           if ($said.Count -ne 5 -or $left.Count -gt 0) { Write-Host "::error::Hearth's rebuild leaves something to change: $($left -join ' / ')"; exit 1 }
           exit 0
+      # The service from main as Hearth gets it, the script alone, as the README's one line fetches it. This machine has no security chip, so the
+      # one thing not proven here is the key; Windows takes the name Hearth from this variable until the restart this machine never gets.
+      - name: put eve's service on it
+        shell: powershell
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          _CLUSTER_NETWORK_NAME_: Hearth
+        run: |
+          [Environment]::SetEnvironmentVariable('_CLUSTER_NETWORK_NAME_', 'Hearth', 'Machine')
+          Copy-Item .\tools\hearth\deploy-hearth.ps1 "$env:TEMP\deploy-hearth.ps1"
+          $said = @(& "$env:TEMP\deploy-hearth.ps1" -Only Service -Repository '${{ github.repository }}' 6>&1 | ForEach-Object { "$_" })
+          $said | ForEach-Object { Write-Host $_ }
+          $wrong = @()
+          if (-not ($said -match '^Service: build [0-9.]+ installed, started with Windows as eve-service, no administrator$')) { $wrong += 'it was not installed' }
+          if (-not (Get-Tpm).TpmPresent -and -not ($said -match '^Service failed: no key made: Windows sees no security chip')) { $wrong += 'a missing security chip was not said' }
+          $running = @(Get-Process eve-service -IncludeUserName)
+          if ($running.Count -ne 1 -or $running[0].UserName -notlike '*\eve-service' -or $running[0].SessionId -ne 0) { $wrong += 'it does not run as its own account with nobody signed in' }
+          if (@(Get-LocalGroupMember -SID 'S-1-5-32-544' | Where-Object { $_.Name -like '*\eve-service' }).Count -gt 0) { $wrong += 'its account is an administrator' }
+          $again = @(& "$env:TEMP\deploy-hearth.ps1" -Check -Only Service 6>&1 | ForEach-Object { "$_" })
+          $again | ForEach-Object { Write-Host $_ }
+          if (-not ($again -match '^Service unchanged')) { $wrong += 'a second look finds something to change' }
+          if ($wrong.Count -gt 0) { Write-Host "::error::eve's service on Hearth: $($wrong -join ', ')"; exit 1 }
+          exit 0
