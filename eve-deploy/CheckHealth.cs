@@ -62,8 +62,55 @@ public static class CheckHealth
         if (string.Equals(Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE"), "test", StringComparison.OrdinalIgnoreCase))
             failed += await UseAsync(credential, context);
 
+        failed += await AskThroughFactoryAsync(credential, context);
+
         Console.WriteLine(failed == 0 ? $"Health: {context.PermanentPrefix} answers" : $"Health: {failed} not answering");
         return failed == 0 ? 0 : 1;
+    }
+
+    // Every instance is asked one question by its own factory, prod above all, since the deploy identity may not call prod.
+    // decision-the-factory-asks-the-live-eve-after-each-deploy
+    private static async Task<int> AskThroughFactoryAsync(TokenCredential credential, DeployContext context)
+    {
+        const int tries = 2;
+        for (int attempt = 1; ; attempt++)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            var (outcome, detail) = (TestInstanceUse.Outcome.Failed, string.Empty);
+            try
+            {
+                using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), CancellationToken.None);
+                string factoryId = DeployDataFactoryPipelines.FactoryId(context);
+                var (runId, status, message) = await DeployDataFactoryPipelines.RunAndWaitAsync(
+                    http, factoryId, DeployDataFactoryAskPipeline.PipelineName(context), [], CancellationToken.None);
+                var activities = status == "Succeeded"
+                    ? await DeployDataFactoryPipelines.ReadActivityRunsAsync(http, factoryId, runId, DateTimeOffset.UtcNow, CancellationToken.None)
+                    : [];
+                (outcome, detail) = TestInstanceUse.JudgeRun(status, message, activities);
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                detail = OneLine(ex.Message);
+            }
+
+            string elapsed = $"{watch.Elapsed.TotalSeconds:0}s";
+            if (outcome == TestInstanceUse.Outcome.Answered)
+            {
+                Console.WriteLine($"Healthy: {context.PermanentPrefix} was asked a question and answered, {detail}, {elapsed}");
+                return 0;
+            }
+
+            // A cluster still waking fails the first ask and answers the second.
+            if (attempt < tries)
+            {
+                Console.WriteLine($"Asked {context.PermanentPrefix} a question: {detail}, {elapsed}; asking once more");
+                await Task.Delay(TimeSpan.FromSeconds(30));
+                continue;
+            }
+
+            Console.WriteLine($"::error title=Health::{context.PermanentPrefix} was asked a question and answered {detail}, {elapsed}");
+            return 1;
+        }
     }
 
     // Test is used and not only deployed: the calls a chat makes, as the deploy identity, each timed. decision-a-test-deploy-uses-test-not-only-deploys-it

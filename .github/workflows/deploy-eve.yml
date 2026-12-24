@@ -91,11 +91,19 @@ jobs:
 
   # A dated branch deploys to evetest through the test environment, which the deploy identity trusts beside main; until eve-service's person
   # rows have made and tagged evetestrg, it deploys nothing and gives one notice. decision-a-test-instance-not-made-yet-is-a-notice-not-a-failure
+  # Pushed by a worker or started by level branches, whose own push starts nothing, so a leveled branch is tried like any other.
   deploy-evetest:
-    if: github.event_name == 'push' && github.ref != 'refs/heads/main'
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: test
     timeout-minutes: 180
+    permissions:
+      id-token: write
+      contents: read
+      actions: read
+      pull-requests: read
+      # A run level branches started posts its verdict as a commit status, the one form of it a required check reads.
+      statuses: write
     env:
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -127,3 +135,13 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      # platform-a-dispatched-check-does-not-satisfy-a-required-check
+      - name: post the verdict to the pull request's gate
+        if: github.event_name == 'workflow_dispatch' && !cancelled()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          STATE: ${{ job.status == 'success' && 'success' || 'failure' }}
+        run: |
+          gh api -X POST "repos/${{ github.repository }}/statuses/${{ github.sha }}" -f state="$STATE" -f context=deploy-evetest \
+            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" -f description="tried on the test copy, started by level branches" --silent

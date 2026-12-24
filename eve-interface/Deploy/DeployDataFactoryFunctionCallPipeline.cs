@@ -14,7 +14,7 @@ using maas.Diagnostics;
 namespace maas.Deploy;
 
 // A Data Factory job that is one call to a function in the function app as the factory's identity; the wake runs on its own schedule trigger
-// and the redo is run by the nightly pipeline, and they differ only in the function called, its body and what runs it.
+// the redo is run by the nightly pipeline and the ask by each deploy, and they differ only in the function called, its body and what runs it.
 public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
 {
     private readonly Func<string, TokenCredential> _credentialFactory;
@@ -35,6 +35,9 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
     // True for a job the nightly pipeline runs, which has no trigger of its own and retires the one it had.
     protected virtual bool RunByNightly => false;
 
+    // What starts a job that has no trigger of its own, as the row says it; null for a job on its own schedule.
+    protected virtual string? StartedBy => RunByNightly ? "the nightly pipeline runs it" : null;
+
     // True while the job is paused: its pipeline is still written, but no run proves it, since a run is the work the pause stops.
     protected virtual bool Paused => false;
 
@@ -49,6 +52,8 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
 
     public string? PriorStateRead => RunByNightly
         ? "the pipeline as the factory holds it, whether its retired trigger is still there, and whether a past run of it succeeded"
+        : StartedBy is not null
+        ? "the pipeline as the factory holds it, and whether a past run of it succeeded"
         : $"the {Job} trigger's state and start time, the pipeline as the factory holds it, and whether a past run of it succeeded";
 
     public abstract string? DeployResultKey { get; }
@@ -85,6 +90,9 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
             if (published is null)
                 return DeployStepPresence.Missing(PipelineNameOf(context))
                     .Showing($"GET {context.DataFactoryName}/pipelines/{PipelineNameOf(context)} -> 404");
+
+            if (StartedBy is not null && !RunByNightly)
+                return DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, null, context);
 
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerNameOf(context), cancellationToken);
             return RunByNightly
@@ -124,6 +132,8 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
             if (RunByNightly)
                 await DeployDataFactoryPipelines.WriteNightlyJobAsync(
                     http, factoryId, pipelineName, triggerName, content, $"{context.DataFactoryName}-pipeline-{Job}", context, log, cancellationToken);
+            else if (StartedBy is not null)
+                await DeployDataFactoryPipelines.WritePipelineAsync(http, pipelineName, content, $"{context.DataFactoryName}-pipeline-{Job}", context, log, cancellationToken);
             else
                 trigger = await DeployDataFactoryPipelines.WriteWithTriggerAsync(
                     http, factoryId, pipelineName, triggerName, TriggerDescription, content, before => Recurrence(before, DateTimeOffset.UtcNow),
@@ -134,7 +144,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
             else
                 await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);
 
-            var verified = await DeployDataFactoryPipelines.VerifyAsync(http, Id, factoryId, pipelineName, RunByNightly ? null : triggerName, content, context, log, cancellationToken);
+            var verified = await DeployDataFactoryPipelines.VerifyAsync(http, Id, factoryId, pipelineName, StartedBy is null ? triggerName : null, content, context, log, cancellationToken);
 
             log.Success($"{char.ToUpperInvariant(Job[0])}{Job[1..]} pipeline ready: {pipelineName}");
 
@@ -146,7 +156,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                     ["Factory"] = context.DataFactoryName,
                     ["Activities"] = string.Join(", ", DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name)),
                     ["Calls"] = calls,
-                    ["Trigger"] = RunByNightly ? "none of its own: the nightly pipeline runs it" : $"{triggerName}: {trigger?.Describe() ?? "unread"}",
+                    ["Trigger"] = StartedBy is { } starter ? $"none of its own: {starter}" : $"{triggerName}: {trigger?.Describe() ?? "unread"}",
                     ["Verified"] = string.Join("; ", verified)
                 });
         }

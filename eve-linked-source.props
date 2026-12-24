@@ -657,6 +657,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryErrorsPipeline.cs" Link="Deploy\DeployDataFactoryErrorsPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryFunctionCallPipeline.cs" Link="Deploy\DeployDataFactoryFunctionCallPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryRedoPipeline.cs" Link="Deploy\DeployDataFactoryRedoPipeline.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryAskPipeline.cs" Link="Deploy\DeployDataFactoryAskPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryDeployPipeline.cs" Link="Deploy\DeployDataFactoryDeployPipeline.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataFactoryNightlyPipeline.cs" Link="Deploy\DeployDataFactoryNightlyPipeline.cs" />
 
