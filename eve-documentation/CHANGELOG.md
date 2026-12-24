@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1544 · A Silver memory says whether it was a passing remark
+
+A follow-up to the entry of build 1.2026.1224.1346, on its branch, before it went live; it holds the shorter memory search of build 1.2026.1224.1526 too. get_chunks gives each Silver row Lasting, yes or no, as Re-Chunk marked it, which nothing could read until now. It is the first step of q-f50f70bdbb: "The document is still two pages" stands at the top of Most Said, and whether counting lasting rows alone would mend that is read from this and not guessed. What recall brings back is unchanged by it. The hand check on the test copy, asked with a word it was never told, brought the right memory back.
+Substrate: Azure unchanged; Data Explorer unchanged; code no lines more, two changed; tests one case more.
+
 ### 2026-12-24 · Build 1.2026.1224.1346 · A word no memory holds no longer hides the memories that hold the rest
 
 Queue items q-0565375fc5 and the first step of q-a9fe79dcdd, one subject: which memories a message brings back. In "all of the goodness for devops, security, cost must be maximized", "goodness" is in no memory, so it was weighed as the rarest word of all and no memory naming security or cost could clear the bar. A word no memory holds now weighs as the held ones do on average: decision-a-word-no-memory-holds-weighs-as-an-ordinary-one. A rare word some memory does hold leads as before.
