@@ -14,7 +14,12 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
         schemas: {
           GetInstructionsRequest: {
             type: 'object'
-            properties: {}
+            properties: {
+              for: {
+                type: 'string'
+                description: 'Only the instructions of one of eve\'s own, by name, such as Worker 1, which gives the workers\' shared ones too, or Cost Manager; or of a person, by user id. Every instruction when left out.'
+              }
+            }
           }
           SetInstructionRequest: {
             type: 'object'
@@ -33,11 +38,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               for: {
                 type: 'string'
-                enum: [
-                  'me'
-                  'all'
-                ]
-                description: 'Whom it is for: me, only the person signed in; all, everyone. Left out, what it was for before, else everyone.'
+                description: 'Whom it is for: all, everyone; me, only the person signed in; Workers, eve\'s workers together; one of eve\'s own by name, such as Worker 1 or Cost Manager; or a person, by user id. Left out, what it was for before, else everyone.'
               }
             }
           }
