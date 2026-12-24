@@ -2,10 +2,15 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-24 · Build 1.2026.1224.1551 · I say when my memory search is slow, before it stops, and one error stays one item
+### 2026-12-24 · Build 1.2026.1224.1624 · I say when my memory search is slow, before it stops, and one error stays one item
 
 Queue items q-48c5f76268 and q-8ceda0dbca, found by the Error Manager on December 24. The search of memory slowed all day and was then stopped by Data Explorer, and triage_errors read only failures. It now also reads how long query chunks took in the last two hours: five or more searches over 700 ms, their middle over 2,000 ms, are one cause, "slow, and slower may stop it", counted once in each two hours. Run over that day's 200 timed prompts by script, it would have spoken from about 6 AM Central, nine hours before the stop, and not in the night's quick hours; the item said eleven, by the hour alone rather than two together. Second, an errors item was found again by its title, so a clearer name made the same error a second item. The cause is now a line of its own in the description, "Cause: ...", matched first, with the title for items made before it; the count is replaced where it stands and a developer's words around it are kept. An item retitled before this is live has no such line until one is written on it. 2,000 ms is to be set again once the mended search's own level is known. Not here: what each answer used of the cluster's memory. Diagram check: no box draws triage_errors' reads. Deploy All: publishes the function app's code. Back out: revert; the Cause lines left are plain text. Tests: nine cases more, 3,744 passed, 28 skipped.
 Substrate: Azure unchanged; Data Explorer unchanged, one small read more each quarter hour; code about 56 lines more; tests nine cases more.
+### 2026-12-24 · Build 1.2026.1224.1611 · Finished changes go live together again
+
+Queue item q-8b3ac8f558. At 4:03 PM Central the line to go live stopped joining finished changes for a day, and sent one that had passed back to its worker. Read in run 51674972542: the joined commit was marked passed at 22:03:56Z, the line pushed it to main at 22:03:57Z, and GitHub's rule on main still read the check as pending. tools/join-branches.sh took any refusal as final. Now push_to_main asks again, up to six times, 15 seconds apart, while the refusal says the check is pending or expected; anything else, or a sixth refusal, is a refusal as before. The mark a refusal leaves is named main-refused in place of moved-to-main, which says what it means and leaves the one wrong mark of today uncounted. Played by check-level-branches.sh against a rule that lags twice and one that never answers; the first joined group to go live after it is the proof. The suite has no case more.
+
+Substrate: Azure unchanged; Data Explorer unchanged; code about 12 lines more; tests four checks of the line more.
 
 ### 2026-12-24 · Build 1.2026.1224.1513 · My memory stays quick however much I learn
 
