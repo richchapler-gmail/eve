@@ -24,7 +24,7 @@ public static class DeviceJobs
                 jobs.Add(PollHearthWork);
         }
         else if (namesOwnersAzure && followsRepository)
-            jobs.AddRange([SendStart, DeployPersonRows, UpdateDesktop, ReadDeviceLocks, MakeDeviceKey]);
+            jobs.AddRange([SendStart, DeployPersonRows, UpdateDesktop, ReadDeviceLocks]);
         if (followsRepository)
             jobs.Add(Update);
         return jobs;

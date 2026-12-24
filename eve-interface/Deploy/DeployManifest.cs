@@ -320,7 +320,10 @@ public static class DeployManifest
                 // grant on another plane has to name it to escape the role-assignment sweep.
                 Mechanism = grant.TryGetProperty("mechanism", out var mechanism) && mechanism.ValueKind == JsonValueKind.String
                     ? ReadMechanism(mechanism.GetString())
-                    : GrantMechanisms.Arm
+                    : GrantMechanisms.Arm,
+                WhenShared = grant.TryGetProperty("whenShared", out var shared)
+                    ? new PermanentSharedGrant(Text(shared, "role"), shared.GetProperty("scopes").EnumerateArray().Select(scope => Resolve(scope.GetString()!, context)).ToArray())
+                    : null
             })
             .ToArray();
     }
