@@ -10,8 +10,12 @@ on:
   # Not pull_request_target, which GitHub blocks by default in a public repository: platform-pull-request-target-is-blocked-in-a-public-repository
   pull_request:
     types: [auto_merge_enabled]
-  # GitHub starts no pull_request run while the pull request is in conflict, the very case leveling is for, so armed ones are also swept each quarter hour:
-  # platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
+  # GitHub starts no pull_request run while the pull request is in conflict, the very case leveling is for, so armed ones are also swept whenever a build
+  # and test or a deploy finishes: platform-a-pull-request-in-conflict-starts-no-pull-request-workflow
+  workflow_run:
+    workflows: ['build and test', 'deploy eve']
+    types: [completed]
+  # For a quiet hour alone, since GitHub starts few of a schedule's runs: platform-github-starts-few-of-a-quarter-hour-schedules-runs
   schedule:
     - cron: '7,22,37,52 * * * *'
   workflow_dispatch:
@@ -27,9 +31,10 @@ permissions:
   # A push by this workflow's own token starts no workflow, so it starts the branch's build and test itself.
   actions: write
 
-# A newer main levels against itself, so an older run still leveling is left to finish rather than cancelled halfway through a push.
+# A newer main levels against itself, so an older run still leveling is left to finish rather than cancelled halfway through a push. A run for one pull
+# request has a group of its own, since GitHub keeps one waiting run a group and a sweep would cancel it.
 concurrency:
-  group: level-branches
+  group: level-branches-${{ github.event.pull_request.number || inputs.pull || 'armed' }}
   cancel-in-progress: false
 
 jobs:
