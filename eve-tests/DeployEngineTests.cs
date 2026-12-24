@@ -1200,6 +1200,10 @@ public sealed class DeployNamingAndCascadeTests
 
         Assert.Equal(7, maas.DeployFromGitHub.CheckNames.For(prod).Count);
         Assert.Equal(new[] { "Key Vault", "Storage Account", "Function App", "Foundry" }, maas.DeployFromGitHub.CheckNames.For(test).Select(name => name.Resource));
+
+        // A further copy uses the first copy's storage account, which answers too, so test02's first try stopped at its name.
+        var further = (DeployContexts.Prod() with { TestCopies = ["test02"] }).AsTestCopy("test02")!.ForGitHubDeploy();
+        Assert.Equal(new[] { "Key Vault", "Function App", "Foundry" }, maas.DeployFromGitHub.CheckNames.For(further).Select(name => name.Resource));
     }
 
     // In Flight splits GitHub's row of open pull requests on its bars and on each part's first colon, so the row is written oldest first, a title's
@@ -1423,6 +1427,31 @@ public sealed class DeployNamingAndCascadeTests
 
         Assert.Contains("evetest-web-interface-page/policy: ValidationError", logged, StringComparison.Ordinal);
         Assert.Contains("larger than the 512 KB allowed", logged, StringComparison.Ordinal);
+    }
+
+    // Logs keep the first 200 characters of the first line alone, so a query of two lines once hid what Data Explorer said of it.
+    [Theory]
+    [InlineData("""
+        {
+            "error": {
+                "code": "General_BadRequest",
+                "message": "Request is invalid and cannot be executed.",
+                "@type": "Kusto.Data.Exceptions.KustoBadRequestException",
+                "@message": "Request is invalid and cannot be processed: Semantic error: SEM0100:\n'where' operator: Failed to resolve table 'Copy'"
+            }
+        }
+        """, "Semantic error: SEM0100: 'where' operator: Failed to resolve table 'Copy' (Data Explorer answered 400, a query)")] // its own answer: the reason, not the message that gives none
+    [InlineData("""{"error":{"code":"Unauthorized","message":"Principal is not authorized."}}""", "Principal is not authorized (Data Explorer answered 400, a query)")] // no reason of its own: the message is all there is
+    [InlineData("<html>\n502 Bad Gateway</html>", "<html> 502 Bad Gateway</html> (Data Explorer answered 400, a query)")] // not Data Explorer's: a gateway's words
+    [InlineData("", "No reason given (Data Explorer answered 400, a query)")] // nothing said
+    public void ARefusedQuerySaysWhyBeforeItSaysWhatWasAsked(string body, string said)
+    {
+        string query = "let Copied = BackupRehearsalCopy | extend RowHash = hash(Id);\n" + new string('x', 300);
+
+        string refusal = KustoRequest.Refusal(400, "a query", query, body);
+
+        Assert.StartsWith(said, maas.Diagnostics.FailureChain.Describe(new InvalidOperationException(refusal)), StringComparison.Ordinal);
+        Assert.EndsWith($"csl={query} response={body}", refusal, StringComparison.Ordinal);
     }
 
     // With no operations to read, ARM's own error is all there is, so it is kept whole.

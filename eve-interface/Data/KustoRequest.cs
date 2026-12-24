@@ -45,6 +45,38 @@ public static class KustoRequest
             cancellationToken: cancellationToken);
     }
 
+    // What a refused query or command says, Data Explorer's own reason first and on one line, since Logs keep the first 200 characters of the first
+    // line alone and the KQL fills them; the KQL and the whole answer follow for whoever reads all of it.
+    public static string Refusal(int status, string asked, string? csl, string body)
+        => $"{Reason(body)} (Data Explorer answered {status}, {asked}).{(csl is null ? string.Empty : $" csl={csl}")} response={body}";
+
+    // error.@message is the reason; error.message says only "Request is invalid and cannot be executed".
+    private static string Reason(string body)
+    {
+        string reason = body;
+        try
+        {
+            using var document = JsonDocument.Parse(body);
+            if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
+                foreach (string name in (string[])["@message", "message"])
+                    if (error.TryGetProperty(name, out var said) && said.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(said.GetString()))
+                    {
+                        reason = said.GetString()!;
+                        break;
+                    }
+        }
+        catch (JsonException)
+        {
+            // A gateway's or a proxy's answer is not JSON, so its own words are the reason.
+        }
+
+        const string preamble = "Request is invalid and cannot be processed: ";
+        reason = string.Join(' ', reason.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (reason.StartsWith(preamble, StringComparison.Ordinal))
+            reason = reason[preamble.Length..];
+        return reason.Length == 0 ? "No reason given" : reason.TrimEnd('.');
+    }
+
     private static HttpRequestMessage Create(Uri endpoint, string requestJson, string token)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
