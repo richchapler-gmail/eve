@@ -433,9 +433,8 @@ public sealed class PolicyExemptionTests
         });
     }
 
-    // The scope is forced, not chosen: an exemption at the vault's own scope cannot exist before the
-    // vault does. The resource group is the narrowest scope that can, and the ARM id has to say so.
-    // What the vault reopens once its exemption holds is exactly its network guards, so the exemption cannot become a way to write any other setting.
+    // An exemption at the vault's own scope cannot exist before the vault does, so the resource group is the narrowest scope that can. What the vault
+    // reopens is exactly its network guards, so the exemption cannot become a way to write any other setting.
     [Fact]
     public void A_held_exemption_reopens_only_the_vaults_network_guards()
     {
