@@ -150,8 +150,18 @@ public static class Program
                 sendMany: sender.SendAsync,
                 // No restate model: a turn's memory is its atomic chunks alone, one call per side, since the one-line restatement was compound.
                 // decision-a-turns-memory-is-its-atomic-chunks
-                summarize: SummarizeThrough(provider, TurnSummary.Instruction));
+                summarize: SummarizeThrough(provider, TurnSummary.Instruction),
+                modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
         });
+        // The model each of eve's jobs is chosen to run on, the deployed one while none is chosen.
+        services.AddSingleton(provider => new JobModelTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+            EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction) : settings.RestateModelInForce,
+            warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
+        // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
+        static Task<string> SummaryModelAsync(IServiceProvider provider, string instruction, CancellationToken token)
+            => TurnSummary.IsRestate(instruction)
+                ? Task.FromResult(provider.GetRequiredService<FunctionSettings>().SummaryModelFor(instruction))
+                : provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.Chunk, token);
 
         // A speaker's words cut into chunks on the job's model with its own Costs row, at the lowest effort: it files wishes, plans and jokes as
         // such where thinking off called nearly all of them fact. decision-every-summary-job-runs-on-haiku
@@ -161,7 +171,7 @@ public static class Program
                 try
                 {
                     var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
-                        Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: provider.GetRequiredService<FunctionSettings>().SummaryModelFor(instruction),
+                        Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: await SummaryModelAsync(provider, instruction, token).ConfigureAwait(false),
                         MaxTokens: TurnSummary.MaxTokens, Instruction: instruction, Caller: TurnSummary.CallerFor(instruction), Channel: CostChannels.Automated, TurnId: turnId,
                         Thinking: ModelThinking.Low), token).ConfigureAwait(false);
                     if (!JsonKinds.IsTruthy(output["ok"]))
@@ -226,7 +236,8 @@ public static class Program
 
         // The queue's and the journal's tools read and append their tables through the same Kusto client, a write the cluster refuses thrown, not swallowed.
         services.AddSingleton(provider => new QueueItems(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
-            ask: ModelWithUsageThrough(provider, settings.RestateModelInForce, QueueAsks.MaxTokens, QueueAsks.Caller), askModel: settings.RestateModelInForce));
+            ask: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, QueueAsks.MaxTokens, QueueAsks.Caller)(instruction, prompt, token),
+            askModel: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.QueueAsks, token)));
         services.AddSingleton(provider => new TriageErrors(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             (rows, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.LogKind, rows, token)));
         // add_user calls Microsoft Graph as the app's own identity; WEBSITE_SITE_NAME, set by Azure, names the instance's Eve Users.
@@ -250,8 +261,7 @@ public static class Program
         services.AddSingleton(provider => new Decisions(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ExcludedWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
-        services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
-            models: ConfigureAnswer.SummaryModels(settings.SummarizeModel, settings.RestateModel)));
+        services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         Func<string, CancellationToken, Task<string>> TextQuery(NonRetryingKustoClient kusto) => async (csl, token) =>
         {
@@ -262,11 +272,11 @@ public static class Program
         };
         services.AddSingleton(provider => new OperationalTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), TextQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
-            distill: ModelThrough(provider, settings.RestateModelInForce, ChunkDistilling.MaxTokens, ChunkDistilling.Caller),
+            distill: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkDistilling.MaxTokens, ChunkDistilling.Caller)(instruction, prompt, token),
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync,
-            rechunk: ModelThrough(provider, settings.RestateModelInForce, ChunkRechunking.MaxTokens, ChunkRechunking.Caller),
+            rechunk: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkRechunking.MaxTokens, ChunkRechunking.Caller)(instruction, prompt, token),
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
-            restateModel: settings.RestateModelInForce,
+            modelFor: provider.GetRequiredService<JobModelTools>().ForAsync,
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
             embed: new EmbedTexts(embed.EmbedAsync)));
     }
