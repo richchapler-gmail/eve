@@ -139,10 +139,12 @@ public sealed class TrayPanel : Form
         Fit();
         Show();
         Activate();
-        _ = _actions.ReadApprovals();
-        if (_repository is null || DateTimeOffset.Now - _releasesRead < ReleasesKept)
+        // Begun off this thread, which alone draws: starting eve-deploy just after an update holds whoever starts it for seconds, and the panel stood
+        // half drawn meanwhile. incident-the-panel-stood-half-drawn-while-its-thread-started-a-program
+        _ = Task.Run(_actions.ReadApprovals);
+        if (_repository is not { } repository || DateTimeOffset.Now - _releasesRead < ReleasesKept)
             return;
-        var releases = PanelContent.Releases(await GitHubMain.RecentCommitsAsync(_repository, CancellationToken.None));
+        var releases = PanelContent.Releases(await Task.Run(() => GitHubMain.RecentCommitsAsync(repository, CancellationToken.None)));
         if (releases.Count == 0)
             return;
         _releasesRead = DateTimeOffset.Now;

@@ -742,6 +742,30 @@ public sealed class ServiceTests
         Assert.Empty(store.Requests);
     }
 
+    // The page that asked is closed while Hearth works: the request goes with it, and Hearth's late answer is kept for nobody.
+    [Fact]
+    public async Task AStatusWhoseAskerLeftLeavesNothingBehind()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        store.Clock = () => now;
+        using var page = new CancellationTokenSource();
+        string? taken = null;
+        maas.Data.HearthWork? hearth = null;
+        hearth = new maas.Data.HearthWork(store, () => now, async (_, token) =>
+        {
+            taken = (await hearth!.TakeAsync(new System.Text.Json.Nodes.JsonObject(), token))!["work"]!["id"]!.GetValue<string>();
+            page.Cancel();
+            token.ThrowIfCancellationRequested();
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hearth.GetStatusAsync(new System.Text.Json.Nodes.JsonObject(), page.Token));
+        await hearth.CompleteAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = taken, ["answer"] = "late" }, CancellationToken.None);
+
+        Assert.Empty(store.Requests);
+        Assert.Empty(store.Answers);
+    }
+
     // Hearth is handed the oldest request still wanted; one older than a request's life is cleared rather than run.
     [Fact]
     public async Task HearthIsHandedTheOldestRequestStillWanted()
