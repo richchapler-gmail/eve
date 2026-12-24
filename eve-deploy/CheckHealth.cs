@@ -102,15 +102,22 @@ public static class CheckHealth
         var spoken = Task.FromResult(0);
         var said = DateTimeOffset.UtcNow;
         string? token = null;
+        string ship = TestInstanceUse.Ship(said);
         int sayFailed = 0;
+        int? forgot = null;
         if (test)
         {
-            (sayFailed, token) = await SayAsync(credential, context);
+            (sayFailed, token) = await SayAsync(credential, context, ship);
             failed += sayFailed;
             if (token is not null)
             {
                 learning = RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning,
-                    attempt => WaitForBronzeAsync(credential, context, token, sayAgain: attempt > 1));
+                    async attempt =>
+                    {
+                        await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
+                        // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
+                        forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship), token);
+                    });
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
@@ -126,13 +133,15 @@ public static class CheckHealth
 
         failed += await RunThroughFactoryAsync(credential, context, DeployDataFactoryAskPipeline.PipelineName(context), "was asked a question", TestInstanceUse.JudgeRun);
         failed += await learning;
-        // After it has learned, when what it was told has surely landed. decision-a-try-asks-for-the-fact-it-told
         if (token is not null)
         {
-            int forgot = await AskBackAsync(context, TestInstanceUse.Remember(), TestInstanceUse.JudgeRemembered, token);
+            // Read back last, when the turn has surely landed.
             int unread = await AskBackAsync(context, TestInstanceUse.ReadBack(), (status, body) => TestInstanceUse.JudgeReadBack(status, body, said), token);
-            failed += forgot + unread;
-            Console.WriteLine($"Use: test answered {3 - sayFailed - forgot - unread} of 3");
+            int unasked = forgot ?? 1;
+            if (forgot is null)
+                Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked for what it was told");
+            failed += unasked + unread;
+            Console.WriteLine($"Use: test answered {3 - sayFailed - unasked - unread} of 3");
         }
         failed += await judging;
         failed += await spoken;
@@ -236,10 +245,10 @@ public static class CheckHealth
     // A turn's chunks are made after send_event answers and reach the table through the Event Hub, so a run started at once reads nothing.
     private static readonly TimeSpan BronzeWait = TimeSpan.FromMinutes(3);
 
-    private static async Task WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, bool sayAgain)
+    private static async Task WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, string ship, bool sayAgain)
     {
         if (sayAgain)
-            await CallAsync(context, TestInstanceUse.Say(), token);
+            await CallAsync(context, TestInstanceUse.Say(ship), token);
         if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
             return;
 
@@ -249,7 +258,7 @@ public static class CheckHealth
         while (watch.Elapsed < BronzeWait)
         {
             answer = await client.QueryAsync(maas.Data.ChunkRefining.BronzeLeftQuery(TestInstanceUse.UserId), CancellationToken.None);
-            if (OneNumber(answer) is > 0 and var left)
+            if (OneNumber(answer) is > 0 and var left && OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship), CancellationToken.None)) is > 0)
             {
                 Console.WriteLine($"Learning: {left} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
                 return;
@@ -356,7 +365,7 @@ public static class CheckHealth
 
     // Test is used and not only deployed: told one thing as a chat would tell it, as the deploy identity. The token comes back
     // only where test let the deploy identity in, since without it nothing more can be asked. decision-a-test-deploy-uses-test-not-only-deploys-it
-    private static async Task<(int Failed, string? Token)> SayAsync(TokenCredential credential, DeployContext context)
+    private static async Task<(int Failed, string? Token)> SayAsync(TokenCredential credential, DeployContext context, string ship)
     {
         if (string.IsNullOrWhiteSpace(context.ApplicationClientId))
         {
@@ -375,7 +384,7 @@ public static class CheckHealth
             return (1, null);
         }
 
-        var call = TestInstanceUse.Say();
+        var call = TestInstanceUse.Say(ship);
         var watch = System.Diagnostics.Stopwatch.StartNew();
         var (status, body) = await CallAsync(context, call, token);
         var (outcome, detail) = TestInstanceUse.Judge(status, body);
