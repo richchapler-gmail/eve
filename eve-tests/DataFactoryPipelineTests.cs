@@ -898,8 +898,73 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("Timestamp > Newest | top 1 by Timestamp asc", ChunkRechunking.TurnsQuery("u1", ["t2"], 2, 1));
         Assert.Equal((ChunkRechunking.ReadThroughId, "", day.AddDays(9), false), (mark.SilverId, mark.Subject, mark.ValidFrom, mark.IsCurrent));
         Assert.Contains($"SilverId != '{ChunkRechunking.ReadThroughId}'", ChunkRechunking.CurrentRows);
-        Assert.Contains($"top {ChunkRechunking.MostTurnsPerCall} by Created asc", ChunkRechunking.BronzeQuery("u1"));
+        string bronze = ChunkRechunking.BronzeQuery("u1");
+        Assert.Contains($"| where Through <= {ChunkRechunking.MostChunksPerCall} or Through == Held | take {ChunkRechunking.MostTurnsPerCall} | project Created;", bronze);
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(bronze));
     }
+
+    // Six turns of 120 chunks cut the reply off at MaxTokens, nothing was written, and every run after read the same turns again and stopped there: a
+    // turn's chunks are asked in parts, a part cut off again in halves, and only an error or one chunk's own cut-off reply fails the call.
+    [Theory]
+    [InlineData(30, 40, 1, true)]     // fits one call
+    [InlineData(100, 40, 3, true)]    // one long turn, asked in parts of forty
+    [InlineData(40, 20, 3, true)]     // forty that ran too long, asked again in halves
+    [InlineData(2, 0, 2, false)]      // a chunk whose own reply is cut off
+    public async Task ALongTurnIsAskedInPartsUntilEachReplyIsWhole(int count, int mostAnswered, int answers, bool made)
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = Enumerable.Range(0, count).Select(index => new ChunkRechunking.Bronze("t1", TranscriptLanes.UserSummaryAuthor, index, "fact", "Rex loves snow.", day, [])).ToList();
+        int asked = 0;
+        Task<(string, string)> Ask(string instruction, string prompt, CancellationToken token)
+        {
+            int given = prompt.Split("[person, fact").Length - 1;
+            Interlocked.Increment(ref asked);
+            string facts = string.Join(",", Enumerable.Range(1, given).Select(number => $"{{\"subject\":\"Rex\",\"fact\":\"Rex loves snow.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[{number}]}}"));
+            return Task.FromResult((given <= mostAnswered ? "{\"facts\":[" + facts + "]}" : "{\"facts\":[" + facts + ",{\"subj", string.Empty));
+        }
+
+        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, ChunkRechunking.Model, Ask, CancellationToken.None);
+
+        Assert.Equal(made, outcome is not null);
+        Assert.Equal(made, error.Length == 0);
+        if (made)
+        {
+            Assert.Equal(answers, asked);
+            Assert.Equal(count, Assert.Single(outcome!.Rows).Count);  // one fact, every part's chunks behind it
+        }
+    }
+
+    // One part that fails fails the whole call, so the read-through mark never passes chunks no reply covered.
+    [Fact]
+    public async Task APartThatFailsFailsTheWholeCall()
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var chunks = Enumerable.Range(0, 80).Select(index => new ChunkRechunking.Bronze("t1", TranscriptLanes.UserSummaryAuthor, index, "fact", $"Chunk {index}.", day, [])).ToList();
+
+        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, ChunkRechunking.Model,
+            (_, prompt, _) => Task.FromResult(prompt.Contains("Chunk 79.", StringComparison.Ordinal) ? (string.Empty, "overloaded") : ("{\"facts\":[]}", string.Empty)), CancellationToken.None);
+
+        Assert.Null(outcome);
+        Assert.Equal("overloaded", error);
+    }
+
+    // A reply cut off just after a fact's own closing brace looks finished to the eye, and read as an answer its chunks would pass as worth nothing.
+    [Theory]
+    [InlineData("{\"facts\":[]}", true)]                              // nothing worth keeping, said in full
+    [InlineData("```json\n{\"facts\":[]}\n```", true)]                // wrapped in a code fence
+    [InlineData("{\"facts\":[{\"subject\":\"Rex\",\"chunks\":[1]}", false)] // cut off after a whole fact
+    [InlineData("", false)]                                            // no reply
+    public void AReplyIsWholeOnlyWhenItsJsonCloses(string reply, bool whole)
+        => Assert.Equal(whole, ChunkRechunking.IsWhole(reply));
+
+    // Plain facts were refused as two sentences for the full stop in "Mr.": an abbreviation's or an initial's stop ends no sentence.
+    [Theory]
+    [InlineData("Mr. Lee got the keys in December 2016.", 1)]           // a title
+    [InlineData("Mr. J. Lee lives near Mt. Vernon.", 1)]                 // an initial and a place
+    [InlineData("Rex is a beagle. Rex was born in March.", 2)]          // two facts
+    [InlineData("Rex stays; Fido goes.", 2)]                            // two facts joined by a semicolon
+    public void AnAbbreviationEndsNoSentence(string fact, int sentences)
+        => Assert.Equal(sentences, ChunkRechunking.Sentences(fact));
 
     // The Transcripts page's tier pills start at Transcripts, so get_chunks counts the turns beside the tiers, each turn once by its ExchangeId.
     [Fact]
