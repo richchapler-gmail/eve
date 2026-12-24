@@ -104,7 +104,7 @@ public static class Program
         services.AddSingleton(provider => new GetDataSize(provider.GetRequiredService<DataExplorerCalls>().Command));
         services.AddSingleton(provider => new GetFunctions(provider.GetRequiredService<DataExplorerCalls>().Command));
         DownloadStorage Store(string container) => new(
-            FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), container, credential, http);
+            FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(container, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential, http);
         Func<string, CancellationToken, Task> Jobs(string hub)
         {
             var producer = new Lazy<global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient>(() => new global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient(
@@ -248,14 +248,14 @@ public static class Program
             Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"), settings.DefaultDomain, settings.EveUsersGroupId));
         // Eve Remote's requests and answers wait in the app's own storage account, as the downloads do, in a container of their own.
         services.AddSingleton(provider => new HearthWork(
-            new HearthWorkStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), credential),
+            new HearthWorkStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(HearthWork.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
             () => DateTimeOffset.UtcNow,
             Task.Delay,
             message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
         // The photos' pictures wait in the same account, in a private container of their own; their rows go through the records hub as every record does.
         services.AddSingleton(provider => new Photos(
             DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
-            new PhotoStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), credential),
+            new PhotoStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(PhotosTable.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
             new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync));
         services.AddSingleton(provider => new Journal(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));

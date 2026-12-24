@@ -293,6 +293,34 @@ public sealed class DataExplorerGrantTests
         Assert.All(DeployAccess.GrantsFrom("role-assignment-call-handler-event-hub", prod), grant => Assert.Equal((DeployAzureEventHub.NamespaceResourceId(prod), null), (grant.Scope, grant.InPlaceOf)));
     }
 
+    // A further test copy is one more name in testCopies: its app, vault and database are its own, and it uses the first copy's storage account and
+    // network by containers that carry its name, so no two copies ever read each other's code. decision-test-copies-share-one-storage-account
+    [Fact]
+    public void AFurtherTestCopyIsItsOwnButForTheFirstCopysStorage()
+    {
+        var prod = DeployContexts.Prod() with { GitHubDeployPrefix = "eve", TestCopies = ["test02"] };
+        var first = prod.AsTestDeploy().ForGitHubDeploy();
+        var second = prod.AsTestCopy("test02")!.ForGitHubDeploy();
+
+        Assert.Equal(("evetest02", "evetest02rg", "eveapim", "evetestst"), (second.PermanentPrefix, second.PermanentResourceGroupName, DeployAzureApiManagement.ServiceName(second), second.CallHandlerStorageName));
+        Assert.NotEqual(first.KeyVaultName, second.KeyVaultName);
+        Assert.Equal(DeployManifest.ArmIdFor("azure-call-handler-storage", first), DeployManifest.ArmIdFor("azure-call-handler-storage", second));
+        Assert.Equal(DeployManifest.ArmIdFor("azure-call-handler-network", first), DeployManifest.ArmIdFor("azure-call-handler-network", second));
+        Assert.NotEqual(DeployManifest.ArmIdFor("azure-call-handler", first), DeployManifest.ArmIdFor("azure-call-handler", second));
+        Assert.Equal(("app-package", "evetest02-app-package"), (first.ContainerName("app-package"), second.ContainerName("app-package")));
+        Assert.All(DeployAccess.GrantsFrom("role-assignment-call-handler-storage", second), grant => Assert.Equal(DeployManifest.ArmIdFor("azure-call-handler-storage", first), grant.Scope));
+        Assert.Null(prod.AsTestCopy("test03"));
+    }
+
+    // Only a name of the shape test02 makes a copy, so no other word in the settings becomes a prefix in Azure.
+    [Theory]
+    [InlineData("""{"testCopies":["test02","test03"]}""", "test02,test03", "two copies")]
+    [InlineData("""{"testCopies":["test02","test02"]}""", "test02", "one named twice")]
+    [InlineData("""{"testCopies":["eve",""," Test04"]}""", "", "prod's own prefix, a blank and a name in capitals")]
+    [InlineData("{}", "", "no list")]
+    public void TheTestCopiesAreReadFromOneListOfNames(string declared, string expected, string equivalenceClass)
+        => Assert.True(expected == string.Join(",", DeployContextBuilder.TestCopyNames(System.Text.Json.Nodes.JsonNode.Parse(declared)!.AsObject())), equivalenceClass);
+
     // The grant on the whole parent goes only once every narrower one was already held, so the app never waits minutes on a role just made.
     [Theory]
     [InlineData(AccessGrantState.Held, AccessGrantState.Held, 1)] // both held before this run, so the one they replace goes, once

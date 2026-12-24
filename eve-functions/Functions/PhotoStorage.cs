@@ -13,8 +13,8 @@ public sealed class PhotoStorage : IPhotoStore
 {
     private readonly BlobContainerClient _container;
 
-    public PhotoStorage(string accountName, TokenCredential credential)
-        => _container = new BlobServiceClient(new Uri($"https://{accountName}.blob.core.windows.net"), credential).GetBlobContainerClient(PhotosTable.ContainerName);
+    public PhotoStorage(string accountName, string containerName, TokenCredential credential)
+        => _container = new BlobServiceClient(new Uri($"https://{accountName}.blob.core.windows.net"), credential).GetBlobContainerClient(containerName);
 
     public async Task WriteAsync(string name, byte[] content, CancellationToken cancellationToken)
     {

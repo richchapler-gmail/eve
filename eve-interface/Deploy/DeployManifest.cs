@@ -416,6 +416,10 @@ public static class DeployManifest
         if (element.ValueKind != JsonValueKind.Object)
             throw new InvalidOperationException($"Resource '{id}' is referenced but not declared in {FileName}.");
 
+        // What a further test copy uses of the first one's is named and found there.
+        if (context.SharesStorage && UnderStorageHome.Contains(id))
+            return ArmIdOf(id, context.StorageHome());
+
         string name = Resolve(Text(element, "name"), context);
         string type = Text(element, "type");
 
@@ -423,6 +427,9 @@ public static class DeployManifest
         string group = IsUnderParents(type) ? context.ParentResourceGroupName : context.PermanentResourceGroupName;
         return $"/subscriptions/{context.SubscriptionId}/resourceGroups/{group}/providers/{type}/{name}";
     }
+
+    private static readonly HashSet<string> UnderStorageHome = new(StringComparer.Ordinal)
+        { "azure-call-handler-storage", "azure-call-handler-network", "azure-call-handler-private-endpoint", "azure-call-handler-private-dns-zone" };
 
     // The three hourly-billed parents a test instance shares, and everything under them. decision-a-test-instance-shares-prods-billed-parents
     public static bool IsUnderParents(string type)

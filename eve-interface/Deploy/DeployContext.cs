@@ -59,6 +59,23 @@ public sealed record DeployContext(
     public string? TestDeploySharedParentsPrefix { get; init; }
     public string? TestDeploySharedParentsResourceGroupName { get; init; }
 
+    // The further test copies, each a name such as test02 in appsettings.json's testCopies: its prefix, group and database are its own, and it uses the
+    // first copy's storage account, network and endpoint, which are billed by the account. decision-test-copies-share-one-storage-account
+    public IReadOnlyList<string> TestCopies { get; init; } = [];
+
+    // This context as that further copy, or null for a name nobody declared, so a mistyped one never deploys over another.
+    public DeployContext? AsTestCopy(string name)
+        => !TestCopies.Contains(name, StringComparer.Ordinal) || string.IsNullOrWhiteSpace(TestDeployDeclaredResourceGroupName) ? null : AsTestDeploy() with
+        {
+            GitHubDeployPrefix = TestCopyPrefix(name),
+            GitHubDeployDeclaredResourceGroupName = $"{TestCopyPrefix(name)}rg",
+            SharedStoragePrefix = TestDeployPrefix,
+            SharedStorageResourceGroupName = TestDeployDeclaredResourceGroupName
+        };
+
+    // eve before the copy's name, as evetest is, since a key vault's name is every customer's.
+    private string TestCopyPrefix(string name) => $"{GitHubDeployPrefix}{name}";
+
     // This context with the test instance in the GitHub deploy's place, so a GitHub Deploy row's work run against it makes the test instance's
     // piece; its parents are the instance it shares, prod's unless testDeploy names another.
     public DeployContext AsTestDeploy()
@@ -88,6 +105,21 @@ public sealed record DeployContext(
 
     // A test instance starts no trigger, so it runs no job and costs nothing until a person asks it something.
     public bool RunsSchedules => !SharesParents;
+
+    // The test copy whose storage account and network this one uses, and its group; null when they are its own.
+    public string? SharedStoragePrefix { get; init; }
+    public string? SharedStorageResourceGroupName { get; init; }
+
+    public bool SharesStorage => !string.IsNullOrWhiteSpace(SharedStoragePrefix);
+
+    // The instance the storage account and the network belong to, this one unless it shares another's.
+    public DeployContext StorageHome()
+        => SharesStorage ? this with { PermanentPrefix = SharedStoragePrefix!.Trim(), DeclaredResourceGroupName = SharedStorageResourceGroupName, SharedStoragePrefix = null, SharedStorageResourceGroupName = null } : this;
+
+    // A container in the storage account: its plain name where the account is this instance's own, led by the prefix where it is shared, or one
+    // copy would run another's code. decision-test-copies-share-one-storage-account
+    public string ContainerPrefix => SharesStorage ? PermanentPrefix : string.Empty;
+    public string ContainerName(string name) => maas.Data.StorageContainers.Named(name, ContainerPrefix);
 
     // The prefix and group the three parents are named from and found in: the sharing instance's when this one shares, otherwise its own.
     public string ParentPrefix => SharesParents ? SharedParentsPrefix!.Trim() : PermanentPrefix;

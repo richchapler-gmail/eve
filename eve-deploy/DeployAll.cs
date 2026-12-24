@@ -294,8 +294,10 @@ public static class DeployAll
         var naming = DeployNaming.ReadFromAppSettings(out _);
         var desktop = DeployContextBuilder.Compose(tenant, subscription, GenerateTimestamp.Generate(), naming, signedInUser: null,
             storageAccountName: null, new ConfigureSettingsStore(_ => null, (_, _) => { }));
-        if (string.Equals(Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE"), "test", StringComparison.OrdinalIgnoreCase))
-            desktop = desktop.AsTestDeploy();
+        // test is the first copy and a name in testCopies, such as test02, a further one; any other word deploys nothing, or it would deploy over prod.
+        if (Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE")?.Trim().ToLowerInvariant() is { Length: > 0 } instance)
+            desktop = instance == "test" ? desktop.AsTestDeploy()
+                : desktop.AsTestCopy(instance) ?? throw new InvalidOperationException($"EVE_DEPLOY_INSTANCE is {instance}, which is neither test nor a name in {DeclaredSettings.FileName}'s testCopies.");
 
         string prefix = Environment.GetEnvironmentVariable("EVE_DEPLOY_PREFIX") is { Length: > 0 } named ? named.Trim() : desktop.GitHubDeployPrefix;
         string? storage = Environment.GetEnvironmentVariable("EVE_DEPLOY_STORAGE") is { Length: > 0 } stored ? stored.Trim() : desktop.GitHubDeployStorageAccountName;

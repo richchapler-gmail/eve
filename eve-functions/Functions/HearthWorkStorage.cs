@@ -21,8 +21,8 @@ public sealed class HearthWorkStorage : IHearthWorkStore
 
     private readonly BlobContainerClient _container;
 
-    public HearthWorkStorage(string accountName, TokenCredential credential)
-        => _container = new BlobServiceClient(new Uri($"https://{accountName}.blob.core.windows.net"), credential).GetBlobContainerClient(HearthWork.ContainerName);
+    public HearthWorkStorage(string accountName, string containerName, TokenCredential credential)
+        => _container = new BlobServiceClient(new Uri($"https://{accountName}.blob.core.windows.net"), credential).GetBlobContainerClient(containerName);
 
     public async Task WriteRequestAsync(string id, string request, CancellationToken cancellationToken)
     {
