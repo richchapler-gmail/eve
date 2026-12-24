@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -25,6 +26,7 @@ public sealed class TrialFunctions
     public const string StartTrialFunctionName = FunctionAppRoutes.EvaluateItem + "-" + FunctionAppRoutes.StartTrialFunction;
 
     [Function(StartTrialFunctionName)]
+    [Description("Private, run by Data Factory: readies a trial and says when it may start.")]
     public Task<IActionResult> StartTrialAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.EvaluateItem + "/functions/" + FunctionAppRoutes.StartTrialFunction + "/invoke")] HttpRequest request,
         FunctionContext context)
@@ -36,6 +38,7 @@ public sealed class TrialFunctions
 
     // One step of the trial, or, when its steps have run out, its finish and the hand-on to the next trial, so the pipeline only loops.
     [Function(RunStepFunctionName)]
+    [Description("Private, run by Data Factory: one step of a trial, or its finish once its steps run out.")]
     public Task<IActionResult> RunStepAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.EvaluateItem + "/functions/" + FunctionAppRoutes.RunStepFunction + "/invoke")] HttpRequest request,
         FunctionContext context)

@@ -151,6 +151,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Superset(GraphSchemaScript.CreatedTableNames().ToHashSet(), DataExplorerTables.Tables().Select(table => table.Name).ToHashSet());
     }
 
+    // The Tables list on Documentation says what each table holds in the table's own words, so a table made without any would be listed blank.
+    [Fact]
+    public void EveryTableSaysWhatItHolds()
+    {
+        var script = DataExplorerSchemaScript.Commands("foundry").Select(entry => entry.Command).ToArray();
+        Assert.All(DataExplorerTables.Tables(), table => Assert.Contains(script, command => command.StartsWith($".alter table {table.Name} docstring \"", StringComparison.Ordinal)));
+    }
+
     // What a row needs is read from its own commands, and a table named only inside a docstring is not a need.
     [Theory]
     [InlineData("HeuristicScores", "Learnings", true, "a seed that reads another table")]
