@@ -494,6 +494,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployInstanceStep.cs" Link="Deploy\DeployInstanceStep.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentTemplate.cs" Link="Deploy\RoleAssignmentTemplate.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployAnthropicKeys.cs" Link="Deploy\DeployGitHubDeployAnthropicKeys.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployHearthKey.cs" Link="Deploy\DeployHearthKey.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureCallHandler.cs" Link="Deploy\DeployAzureCallHandler.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureCallHandlerStorage.cs" Link="Deploy\DeployAzureCallHandlerStorage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployCallHandlerNetwork.cs" Link="Deploy\DeployCallHandlerNetwork.cs" />
