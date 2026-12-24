@@ -919,7 +919,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // chunk is quarantined under its own words and key, stands behind what was meant alone, and never behind a fact that repeats it.
     [Theory]
     [InlineData("""{"chunk":1,"subject":"old toys","fact":"Alex wants the old toys thrown out."}""", "Alex wants the old toys thrown out.;Alex asked how the cats are.", 1)] // what was meant is known
-    [InlineData("""{"chunk":1,"subject":"","fact":""}""", "Alex asked how the cats are.", 1)]                      // the turns do not show what was meant
+    [InlineData("""{"chunk":1,"subject":"","fact":""}""", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)] // called wrong with nothing meant, as true questions were
+    [InlineData("""{"chunk":1,"subject":"cats","fact":"alex wants the cats  thrown out"}""", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)] // mended to its own words
     [InlineData("""{"chunk":9,"subject":"cats","fact":"Alex likes cats."}""", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)] // a number past the list
     [InlineData("", "Alex wants the cats thrown out.;Alex asked how the cats are.", 0)]                                 // nothing wrong
     public void AMisreadChunkIsMendedInSilverAndQuarantined(string wrong, string silver, int misread)
@@ -971,14 +972,15 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // A subject's call reads chunks a second time: the mend is written with its vector, an earlier wording of what it made again is ended, and a chunk
     // once called misread that is not this time is written as borne out, so recall reads it again.
     [Theory]
-    [InlineData(true, "[0.1,0.2]", "")]                       // the mend is embedded
-    [InlineData(false, null, "Foundry answered 429")]         // it is not, so it is written without a vector and the answer says why
-    public async Task AChunkReadAgainIsGoneByItsNewestReading(bool embeds, string? vector, string refusal)
+    [InlineData(true, "[0.1,0.2]", "", "toys")]                       // the mend is embedded
+    [InlineData(false, null, "Foundry answered 429", "toys")]         // it is not, so it is written without a vector and the answer says why
+    [InlineData(true, "[0.1,0.2]", "", "")]                           // read again in turn order, under a new read-through mark, which is written too
+    public async Task AChunkReadAgainIsGoneByItsNewestReading(bool embeds, string? vector, string refusal, string subject)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         const string turn = "\"TranscriptId\":\"t1\",\"Author\":\"UserSummary\",\"Kind\":\"fact\",\"Created\":\"2026-12-01T00:00:00Z\"";
         Task<IReadOnlyList<KustoRow>> Query(string csl, CancellationToken token) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
-            csl.StartsWith("let Latest", StringComparison.Ordinal) ? Rows($"{{{turn},\"Position\":0,\"Chunk\":\"Alex wants the cats thrown out.\"}}", $"{{{turn},\"Position\":1,\"Chunk\":\"Alex likes toys.\"}}")
+            csl.StartsWith("let Latest", StringComparison.Ordinal) || csl.StartsWith("let Since", StringComparison.Ordinal) ? Rows($"{{{turn},\"Position\":0,\"Chunk\":\"Alex wants the cats thrown out.\"}}", $"{{{turn},\"Position\":1,\"Chunk\":\"Alex likes toys.\"}}")
             : csl.StartsWith("let Read", StringComparison.Ordinal) ? Rows("{\"SilverId\":\"old\",\"Subject\":\"alex\",\"Chunk\":\"Alex is fond of toys.\",\"BronzeKeys\":[\"t1|UserSummary|1\"],\"TranscriptIds\":[\"t1\"]}")
             : csl.StartsWith(EveTables.SilverQuarantine, StringComparison.Ordinal) ? Rows("{\"Key\":\"t1|UserSummary|1\"}", "{\"Key\":\"t9|UserSummary|1\"}")
             : Rows()));
@@ -988,14 +990,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             rechunk: (_, _, _) => Task.FromResult((reply, string.Empty)),
             embed: (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding(embeds ? [0.1000001, 0.2] : null, refusal)).ToList()));
 
-        var answer = await tools.RechunkChunksAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [ChunkDistilling.SubjectField] = "toys" }, CancellationToken.None);
+        var answer = await tools.RechunkChunksAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [ChunkDistilling.SubjectField] = subject }, CancellationToken.None);
 
         System.Text.Json.Nodes.JsonObject Sent(string chunk) => Assert.Single(sent, record => record["Chunk"]!.GetValue<string>() == chunk);
         Assert.Equal(vector, Sent("Alex wants the old toys thrown out.")["Embedding"]?.ToJsonString());
         Assert.Equal(ChunkRechunking.Misread, Sent("Alex wants the cats thrown out.")["Reason"]!.GetValue<string>());
         Assert.False(Sent("Alex is fond of toys.")["IsCurrent"]!.GetValue<bool>());
         Assert.Equal([ChunkRechunking.BorneOut], sent.Where(record => record["BronzeKeys"]?.ToJsonString() == "[\"t1|UserSummary|1\"]" && record["Reason"] is not null).Select(record => record["Reason"]!.GetValue<string>()));
-        Assert.Equal(5, sent.Count);
+        Assert.Equal(subject.Length > 0 ? 5 : 6, sent.Count);
         Assert.EndsWith("1 of them misread chunks, 1 chunks once called misread borne out, 1 earlier Silver ended" + (embeds ? string.Empty : $"; mends written without a vector: {refusal}"), answer!["message"]!.GetValue<string>());
     }
 
@@ -1047,7 +1049,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.DoesNotContain("Timestamp > Newest", ChunkRechunking.TurnsQuery("u1", ["t2"]));
         Assert.Contains("Timestamp > Newest | top 1 by Timestamp asc", ChunkRechunking.TurnsQuery("u1", ["t2"], 2, 1));
         Assert.Equal((ChunkRechunking.ReadThroughId, "", day.AddDays(9), false), (mark.SilverId, mark.Subject, mark.ValidFrom, mark.IsCurrent));
-        Assert.Contains($"SilverId != '{ChunkRechunking.ReadThroughId}'", ChunkRechunking.CurrentRows);
+        // An earlier reading's mark is no fact either.
+        Assert.StartsWith(ChunkRechunking.ReadThroughPrefix, ChunkRechunking.ReadThroughId, StringComparison.Ordinal);
+        Assert.Contains($"SilverId !startswith '{ChunkRechunking.ReadThroughPrefix}'", ChunkRechunking.CurrentRows);
         string bronze = ChunkRechunking.BronzeQuery("u1");
         Assert.Contains($"| where Through <= {ChunkRechunking.MostChunksPerCall} or Through == Held | take {ChunkRechunking.MostTurnsPerCall} | project Created;", bronze);
         Assert.Empty(KustoReservedWords.ReservedNamesBound(bronze));
