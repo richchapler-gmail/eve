@@ -450,6 +450,25 @@ public sealed class InstructionsTabTests
         static Instruction Rule(string id, string scope) => new(id, 1, Now, "a1b2", id, false, scope);
     }
 
+    // Whom a turn's instruction was for is read from its words as they stood when it was packed, so one passed to somebody else since still says who it was for.
+    [Theory]
+    [InlineData("You are eve.", 5, "all", "the assistant's name, which nobody wrote as an instruction")]
+    [InlineData("Keep  it short.", 5, "all", "everyone's, its spaces drawn together as packing draws them")]
+    [InlineData("Roast.", 5, "me", "the person's own, never by its id")]
+    [InlineData("Ship it.", 5, "Workers", "one of eve's own, by name")]
+    [InlineData("Moved.", 1, "all", "everyone's when it was packed, the person's since")]
+    [InlineData("Moved.", 5, "me", "the person's by the time it was packed")]
+    [InlineData("Nobody saved this.", 5, "", "words no version has")]
+    public void APackedInstructionSaysWhoItWasFor(string words, int packedOnDay, string expected, string equivalenceClass)
+    {
+        const string person = "0a1b2c3d-0000-4000-8000-000000000001";
+        Instruction[] saved = [Rule("Keep it short.", "all", 0), Rule("Roast.", person, 0), Rule("Ship it.", "Workers", 0), Rule("Moved.", "all", 0), Rule("Moved.", person, 2)];
+
+        Assert.True(InstructionTable.WhoseWhenPacked([words], saved, person, Now.AddDays(packedOnDay)).Single() == expected, equivalenceClass);
+
+        static Instruction Rule(string text, string scope, int day) => new(text, 1, Now.AddDays(day), "a1b2", text, false, scope);
+    }
+
     // The instructions packed for a person are everyone's and their own, and an instruction saved before For existed is everyone's.
     [Fact]
     public void APersonIsPackedEveryonesInstructionsAndTheirOwn()
@@ -573,6 +592,25 @@ public sealed class InstructionsTabTests
         Assert.True(saved == (bool)answer["saved"]!, equivalenceClass);
         Assert.True(commands.Count == (saved ? 1 : 0), equivalenceClass);
         Assert.True(!saved || commands[0].Contains("\"modelRechunk\", \"Sonnet\"", System.StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // set_dictionary_words writes the asking person's own words lowercased and once each, takes one out by a later row, and writes nothing for a phrase, for no
+    // word, or for nobody, since a dictionary is one person's.
+    [Theory]
+    [InlineData("""{"userId":"person-1","words":["Rchapter","rchapter "]}""", "\"rchapter\", true", "Added: rchapter", "a word however it is typed")]
+    [InlineData("""{"userId":"person-1","words":["zorb"],"kept":false}""", "\"zorb\", false", "Removed: zorb", "a word taken out")]
+    [InlineData("""{"userId":"person-1","words":["two words"]}""", null, "Not saved: \"two words\" is not one word of at most 60 characters.", "a phrase")]
+    [InlineData("""{"userId":"person-1","words":[]}""", null, "No word was given.", "no word")]
+    [InlineData("""{"words":["zorb"]}""", null, "A dictionary is a person's own, and nobody is signed in.", "nobody signed in")]
+    public async System.Threading.Tasks.Task A_dictionary_is_changed_by_its_own_person(string body, string? row, string message, string equivalenceClass)
+    {
+        var commands = new List<string>();
+        var tools = new maas.Functions.DictionaryWords((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([]),
+            (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, () => Now);
+        var answer = (await tools.SetAsync(System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject(), default))!;
+
+        Assert.True(message == (string?)answer["message"], $"{equivalenceClass}: {answer["message"]}");
+        Assert.True(row is null ? commands.Count == 0 : commands.Single().Split("\"person-1\", " + row).Length == 2, equivalenceClass);
     }
 
     // set_assistant_name saves the asking person's own name, a blank one being eve again, and refuses one too long without writing anything.

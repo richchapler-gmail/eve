@@ -218,6 +218,7 @@ window.addEventListener("message", event => {
             .Replace("__HOME__", home, StringComparison.Ordinal)
             .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
+            .Replace("__EVEICON__", maas.Data.EveIcon.Picture, StringComparison.Ordinal)
             .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__GRAPHPAGE__", GraphPageJson(), StringComparison.Ordinal)
             .Replace("__DIAGRAMPAGE__", FramePageJson(DiagramPage), StringComparison.Ordinal)
@@ -243,7 +244,7 @@ window.addEventListener("message", event => {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>eve</title>
-<link rel="icon" type="image/png" href="data:image/png;base64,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">
+<link rel="icon" type="image/png" href="__EVEICON__">
 <style data-file="style">
   /* The web interface's standard look: every page builds from these classes, and every chart draws through stackedBarChart or pieChart,
      so a new page or chart takes this look without styling of its own. */
@@ -256,8 +257,12 @@ window.addEventListener("message", event => {
           --magnification: 1; __FONTSIZES__
           /* Each thing on a page takes its role's size and never names one of the five itself, so a role is resized in one place. */
           --font-page-heading: var(--font-extra-large); --font-panel-heading: var(--font-large); --font-body: var(--font-medium); --font-label: var(--font-small);
-          --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-medium); --font-pill-inside-pill: var(--font-extra-small);
-          --font-control: var(--font-medium); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
+          --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
+          --font-control: var(--font-small); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
+          /* The three tiers of memory are the metals they are named for, in Dark and Light alike, and Transcripts a pale blue that is none of them. */
+          --bronze: #cd7f32; --silver: #c0c0c0; --gold: #d4af37; --transcripts: #dbe8f7; --metal-ink: #0f1720;
+          /* A pill inside a pill is near white with near black words and a black hairline, so it stands out from any parent in either theme. */
+          --sub-pill: #f6f8fa; --sub-pill-line: .5px solid #000; --lift: rgba(255, 255, 255, .12);
           /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
           --corner-radius: 6px; --footer: 28px;
           /* A badge inside a pill sits this far from the pill's top, bottom and right edge alike, on every pill. */
@@ -272,7 +277,7 @@ window.addEventListener("message", event => {
   :root[data-colours="light"] { --ink-strong: #000; --ink: #1b2738; --ink-quiet: #5b6b80; --ink-soft: #3a5878; --raised: #dde5ef; --line: #c8d3e0;
           --nav-line: rgba(0, 0, 0, .2); --nav-line-open: rgba(0, 0, 0, .4); --grip: #5b6b80; --nav-line-edit: rgba(0, 0, 0, .35);
           --surface: #fff; --field: #fff; --tint: #f1f3f6; --chosen: #e7ecf3; --surface-ink: #1b2738; --surface-quiet: #5b6b80; --response-ink: #0e6b3f; --mark-good: #1e6b2e; --mark-late: #8a5a00; --mark-bad: #b42318; color-scheme: light; --link: #0f4c93; --code-ink: #8a4b00;
-          --control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }
+          --control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; --lift: rgba(0, 0, 0, .08); }
   html, body { height: 100%; }
   /* hidden always hides, whatever display a class gives, so one tab's boxes never show on another. */
   [hidden] { display: none !important; }
@@ -290,6 +295,7 @@ window.addEventListener("message", event => {
   footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: var(--gap-large); border-top: 1px solid var(--line); }
   footer.page-foot label.slider > span:first-child { color: var(--ink-quiet); } footer.page-foot .slider-box { height: 22px; box-sizing: border-box; }
   .popover.menu { width: auto; padding: var(--gap-medium) var(--gap-large); }
+  .popover.menu .dim { color: var(--panel-quiet); font-size: var(--font-control); } .corrected-word { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   .popover.menu button.link { color: var(--panel-ink); font-size: var(--font-control); }
   /* The side bar: a navigation group holds navigation items, each a page; what is beneath an item is a tab on its page. */
   .shell { display: grid; grid-template-columns: max-content 1fr; gap: var(--gap-large); height: 100%; }
@@ -328,8 +334,13 @@ window.addEventListener("message", event => {
   .slider-box { display: inline-flex; align-items: center; gap: var(--gap-medium); background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
   .slider-box input[type=range] { margin: 0; padding: 0; height: 14px; background: none; border: 0; accent-color: var(--button); cursor: pointer; }
   .slider-value { min-width: 2.6em; white-space: nowrap; } label.slider.wide, label.slider.wide .slider-box { display: flex; flex: 1; } label.slider.wide input[type=range] { flex: 1; min-width: 0; }
+  /* The Checkbox Primitive, drawn by checkboxPrimitive alone: one box, one gap and one label size wherever something is checked. */
+  label.checkbox { display: inline-flex; align-items: center; gap: var(--gap-small); font-size: var(--font-body); cursor: pointer; }
+  label.checkbox input { flex: none; width: 14px; height: 14px; margin: 0; accent-color: var(--button); cursor: pointer; }
   /* The search box of the Filter Primitive, on a bar and in a heading's popover alike: a cross at its right clears it once it holds something. */
   .search-field { position: relative; display: inline-flex; align-items: center; } .search-field input.filter-control { padding-right: 22px; }
+  /* Search takes the room the Queue's bar has left. */
+  label.filter:has(#queueSearch) { flex: 1 1 260px; } label.filter:has(#queueSearch) .search-field { flex: 1; } #queueSearch { width: 100%; box-sizing: border-box; }
   .search-field .search-clear { position: absolute; right: 2px; background: none; border: 0; color: var(--control-ink); padding: 0 var(--gap-small); font-size: var(--font-body); line-height: 1; } .search-field input:placeholder-shown + .search-clear { display: none; }
   /* A toolbar wraps onto a second line rather than run past its box: the Queue page's filters ran off a window 1343 pixels wide. */
   .toolbar { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
@@ -387,7 +398,6 @@ window.addEventListener("message", event => {
   .toolbar .at-right { margin-left: auto; width: 320px; }
   .table-footer { display: flex; align-items: center; gap: var(--gap-small); justify-content: flex-end; font-size: var(--font-body); color: var(--panel-quiet); }
   .table-footer .status { margin-right: auto; }
-  .table-footer .switch { display: inline-flex; align-items: center; gap: var(--gap-small); font-size: var(--font-label); }
   .summary-line { display: flex; align-items: center; gap: var(--gap-medium); font-size: var(--font-body); color: var(--panel-ink); }
   .summary-line span { flex: 1; }
   .test-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
@@ -407,7 +417,7 @@ window.addEventListener("message", event => {
      is a variant class beside it, tpill, location-pill, exclusion-pill, subject-head, badge or kindbox, setting colour and behaviour only. A pill
      inside a pill is the same class nested, a size smaller. Width is its one parameter: pill-fit as wide as its words, or pill-full filling its row. */
   .pill { display: inline-flex; align-items: center; gap: var(--gap-small); box-sizing: border-box; max-width: 100%; padding: 3px var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); background: var(--tint); color: var(--panel-ink); font-size: var(--font-pill); font-weight: 400; line-height: 1.3; }
-  .pill .pill { gap: var(--gap-small); padding: 0 var(--gap-small); background: var(--field); color: var(--panel-quiet); font-size: var(--font-pill-inside-pill); line-height: 1.45; cursor: inherit; }
+  .pill .pill, .pill.sub-pill { flex: none; gap: var(--gap-small); padding: 0 var(--gap-small); border: var(--sub-pill-line); background: var(--sub-pill); color: var(--metal-ink); font-size: var(--font-pill-inside-pill); line-height: 1.45; cursor: inherit; }
   .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
   /* The Queue Pill: its subject's icon at the left of two lines, the title, two lines at most, and one quiet line, never two, whole on hover. */
   .queue-pill { gap: var(--gap-medium); text-align: left; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
@@ -419,22 +429,24 @@ window.addEventListener("message", event => {
   .mark, .late { font-weight: 700; } .mark.approved { color: var(--mark-good); } .mark.failed { color: var(--mark-bad); } .late { color: var(--mark-late); }
   .in-flight-time.late::before { content: "\25B2  "; }
   .active-heading { display: flex; gap: var(--gap-medium); font-size: var(--font-page-heading); color: var(--panel-ink); margin: var(--gap-medium) 0 var(--gap-small); }
-  .pill[draggable="true"] { cursor: grab; user-select: none; } .pill[data-open]:hover, .pill[draggable="true"]:hover { border-color: var(--accent); }
+  .pill[draggable="true"] { cursor: grab; user-select: none; }
+  /* A pill that can be pressed brightens under the pointer over whatever colour it has, and its outline stays, so nothing moves or fades. */
+  .pill:is([data-open], [data-toggle], [data-who], [data-why], [draggable="true"]):hover, .tier-pills > .pill:hover { background-image: linear-gradient(var(--lift), var(--lift)); }
   .tier-pills { display: flex; flex-wrap: wrap; gap: var(--gap-medium); flex: 0 0 auto; margin-bottom: var(--gap-medium); }
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
-  :where(.tier-pills) .pill { font-size: var(--font-panel-heading); color: #000; cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .tier-pills > .pill { cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--foreground); outline-offset: 1px; }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
-  .tier-Transcripts { background: #fdf3d0; } .tier-Bronze { background: #f1d8c2; } .tier-Silver { background: #e2e5ea; } .tier-Gold { background: #f6e7a8; }
+  .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
   .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
   .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.375; font-weight: 400; color: #fff; }
   .turn .sections { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: var(--gap-medium); row-gap: var(--gap-small); }
   .turn .label { font-size: var(--font-label); line-height: 1.15; color: #d6e2ee; margin-top: 2px; }
   .turn .label.sub { margin-left: var(--gap-small); }
-  :where(.turn, .turn-why) .pill { font-size: var(--font-label); }
+  :where(.turn, .turn-why) .pill { font-size: var(--font-caption); }
   .turn-why { display: flex; flex-direction: column; gap: var(--gap-medium); font-size: var(--font-label); }
   .tpill[data-why] { cursor: pointer; }
   .turn .value { background: var(--field); border-radius: var(--corner-radius); padding: 2px var(--gap-large) 2px var(--gap-small); display: flex; gap: var(--gap-medium); align-items: flex-start; min-width: 0; cursor: pointer; }
-  .turn .value .text { flex: 1; min-width: 0; font-size: var(--font-label); line-height: 1.15; color: var(--panel-ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+  .turn .value .text { flex: 1; min-width: 0; font-size: var(--font-caption); line-height: 1.15; color: var(--panel-ink); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
   .turn .value .text.one { max-height: 38px; overflow-y: auto; }
   .turn .value .text.response { color: var(--response-ink); }
   .turn .value .text.packed { color: var(--panel-quiet); }
@@ -446,10 +458,6 @@ window.addEventListener("message", event => {
   .tpill.half { max-width: 50%; }
   .tpill .words { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
   .tpill.kind { background: var(--field); padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) 10px; }
-  .pill .kindbox { background: var(--tint); color: var(--panel-quiet); }
-  /* A tier's badge keeps its tier's own colour, not the tint every other badge takes. */
-  .pill .pill.tier-Bronze { background: #f1d8c2; } .pill .pill.tier-Silver { background: #e2e5ea; } .pill .pill.tier-Gold { background: #f6e7a8; }
-  .pill .pill:is(.tier-Bronze, .tier-Silver, .tier-Gold) { color: #1b2738; }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
@@ -509,11 +517,13 @@ window.addEventListener("message", event => {
   .graph-search-line { font-size: var(--font-label); }
   .graph-search button { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); font-size: var(--font-control); }
   .graph-side-content { display: flex; flex-direction: column; gap: var(--gap-small); flex: 1; min-height: 0; }
-  .graph-frequent { display: flex; flex-direction: column; flex: 1; min-height: 160px; }
-  .graph-frequent .panel-title { color: rgba(255, 255, 255, .6); }
-  .graph-kinds { display: flex; flex-wrap: wrap; gap: var(--gap-small) var(--gap-medium); font-size: var(--font-label); }
-  .graph-kinds span { display: inline-flex; align-items: center; gap: var(--gap-small); }
-  .graph-kinds img { width: 1.6em; height: 1.6em; }
+  .graph-side-content .panel-title { color: rgba(255, 255, 255, .6); }
+  /* Ten bars to start and the rest by scrolling, so the kinds above it have room for their counts. */
+  .graph-frequent { flex: none; margin-top: var(--gap-medium); } .graph-frequent .bars { max-height: calc(180px * var(--magnification)); overflow-y: auto; }
+  .graph-kinds { flex: none; display: flex; flex-direction: column; gap: var(--gap-small); }
+  .graph-kinds label.checkbox { font-size: var(--font-label); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .graph-kinds label.checkbox + label.checkbox { margin-left: var(--gap-large); } .graph-kinds label.off { opacity: .5; }
+  .graph-kinds .count { margin-left: auto; font-variant-numeric: tabular-nums; } .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
   .graph-selection .row-label { font-size: var(--font-label); color: rgba(255, 255, 255, .6); }
@@ -525,8 +535,7 @@ window.addEventListener("message", event => {
   .hf-pop { position: fixed; z-index: 70; background: var(--field); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); box-shadow: 0 4px 14px rgba(0, 0, 0, .15); }
   .hf-pop input.filter-control, .hf-pop select.filter-control { width: 260px; max-width: none; }
   .hf-pop .hf-list { max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
-  .hf-pop .hf-list label { display: flex; gap: var(--gap-small); align-items: center; } .hf-pop .hf-list input { width: auto; }
-  .node-menu .hf-option { font-size: var(--font-control); padding: 3px var(--gap-medium); cursor: pointer; border-radius: var(--corner-radius); } .node-menu .hf-option:hover { background: var(--chosen); }
+  .press-menu .hf-option { font-size: var(--font-control); padding: 3px var(--gap-medium); cursor: pointer; border-radius: var(--corner-radius); } .press-menu .hf-option:hover { background: var(--chosen); }
   .data-table .dim { color: var(--panel-quiet); }
   .data-table .link-cell { color: var(--button); cursor: pointer; }
   .data-table .mono { font-family: Consolas, monospace; }
@@ -581,7 +590,7 @@ window.addEventListener("message", event => {
   .words-pager span { flex: 1; text-align: center; }
   .words-pane { overflow-y: auto; display: flex; flex-direction: column; gap: var(--gap-large); font-size: var(--font-body); }
   .words-pane .pane-title { font-weight: 400; margin-bottom: var(--gap-small); }
-  .words-pane label { display: flex; gap: var(--gap-small); align-items: center; margin: 2px 0; }
+  .words-pane label.checkbox { display: flex; margin: 2px 0; }
   .data-table .word-cell { font-weight: 400; color: var(--link); }
   .data-table .unused { opacity: .6; }
   .quiet-line { color: var(--panel-quiet); }
@@ -591,7 +600,7 @@ window.addEventListener("message", event => {
   .location-pill.leaf { cursor: default; }
   .location-pill.chosen { background: var(--selected); color: #fff; }
   .exclusion-add { display: grid; grid-template-columns: 220px 1fr auto; gap: var(--gap-medium); }
-  .exclusion-add input { font-size: var(--font-panel-heading); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); }
+  .exclusion-add input { font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); }
   .exclusion-heading { font-size: var(--font-panel-heading); font-weight: 400; color: var(--link); }
   .exclusion-heading-row { display: flex; align-items: center; gap: var(--gap-medium); } .exclusion-heading-row .exclusion-heading { flex: 1; }
   .exclusion-area { border-radius: var(--corner-radius); padding: var(--gap-medium); min-height: 48px; display: flex; flex-wrap: wrap; gap: var(--gap-small); align-content: flex-start; box-sizing: border-box; }
@@ -599,6 +608,7 @@ window.addEventListener("message", event => {
   .exclusion-area.proposed { background: #f3f7fb; border: var(--outline); }
   .exclusion-area.over { outline: 2px solid var(--accent); outline-offset: 2px; }
   .exclusion-pill { cursor: grab; user-select: none; }
+  .dictionary-pill { cursor: pointer; background: var(--field); color: var(--control-ink); border: var(--outline); }
   .excluded .exclusion-pill { background: #b42318; border: 1px solid #912018; color: #fff; }
   .proposed .exclusion-pill { background: #fff; border: var(--outline); color: #0f4c93; }
   .exclusion-area .empty { font-size: var(--font-body); color: var(--panel-quiet); }
@@ -618,7 +628,7 @@ window.addEventListener("message", event => {
   /* Benchmarks as the desktop drew them: a blue box per benchmark of darker set cards, each with its badge off its corner; Questions' blue cards in
      three columns, a contested one edged white; Question Sets' table beside its mix and the chosen set's questions. */
   .toolbar .bar-rule { width: 1px; align-self: stretch; background: var(--control-line); margin: 0 var(--gap-small); }
-  .toolbar .check { display: inline-flex; gap: var(--gap-small); align-items: center; font-size: var(--font-body); } .toolbar .check.at-right { margin-left: auto; }
+  .toolbar .checkbox.at-right { margin-left: auto; width: auto; }
   .bench-group { background: #1f4466; border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium) var(--gap-medium); margin-bottom: var(--gap-small); color: #fff; }
   .bench-group > .head { display: flex; gap: var(--gap-medium); align-items: baseline; cursor: pointer; font-size: var(--font-panel-heading); font-weight: 400; }
   .bench-group > .head .reference { font-size: var(--font-body); font-weight: 400; color: #d6e2ee; }
@@ -698,18 +708,20 @@ window.addEventListener("message", event => {
   /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
   .subject-head { display: flex; gap: var(--gap-medium); cursor: pointer; }
   .subject-head .chevron { margin-left: auto; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: var(--panel-quiet); padding: 2px var(--gap-small); }
-  .subject-head .subject-title:hover, .subject-head .pill-title:hover { text-decoration: underline; } .subject-head.top .subject-title, .subject-head.top .pill-title { font-size: var(--font-panel-heading); } .subject-head.chosen, .pill-full.chosen { background: var(--selected); border-color: var(--selected); }
-  .detail-pair { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap-medium); } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
+  .subject-head .subject-title:hover, .subject-head .pill-title:hover { text-decoration: underline; } .subject-head.top .subject-title, .subject-head.top .pill-title { font-size: var(--font-body); } .subject-head.chosen, .pill-full.chosen { background: var(--selected); box-shadow: 0 0 0 1px var(--foreground); }
+  .detail-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: var(--gap-medium); } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
   .subject-body { display: flex; flex-direction: column; gap: var(--gap-small); padding: var(--gap-small) 0 0 10px; }
-  .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; }
+  .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; } .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr) 6px var(--detail-width); }
   .splitter { cursor: col-resize; width: 6px; background: transparent; border-left: 1px solid var(--panel-line); margin-left: var(--gap-small); }
   .splitter[hidden] { display: none; } .splitter:hover { background: #dbe3ee; }
-  .queue-detail { display: flex; flex-direction: column; gap: var(--gap-medium); font-size: var(--font-body); }
+  /* The details are a step smaller than a page, said here once for all they hold; nothing in them shrinks to a sliver, since the panel scrolls. */
+  .queue-detail { --font-page-heading: var(--font-medium); --font-panel-heading: var(--font-small); --font-body: var(--font-small); display: flex; flex-direction: column; gap: var(--gap-medium); font-size: var(--font-body); overflow-wrap: anywhere; }
+  .queue-detail > * { flex: none; min-width: 0; max-width: 100%; box-sizing: border-box; } .queue-detail :is(input:not([type="range"]), select, textarea) { background: var(--field); color: var(--control-ink); }
   .queue-detail[hidden] { display: none; }
   .detail-head { display: flex; align-items: flex-start; gap: var(--gap-medium); } .detail-title { flex: 1; font-size: var(--font-panel-heading); font-weight: 400; } input.detail-title { font-size: var(--font-body); min-width: 0; }
-  .detail-field { display: flex; flex-direction: column; gap: var(--gap-small); } .detail-field span { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
-  .detail-field input, .detail-field select, .detail-field textarea { font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
-  .detail-buttons { display: flex; gap: var(--gap-medium); align-items: center; }
+  .detail-field { display: flex; flex-direction: column; gap: var(--gap-small); min-width: 0; } .detail-field span { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
+  .detail-field input, .detail-field select, .detail-field textarea { width: 100%; min-width: 0; box-sizing: border-box; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
+  .detail-buttons { display: flex; flex-wrap: wrap; gap: var(--gap-medium); align-items: center; }
   .detail-section { font-weight: 400; margin-top: var(--gap-small); border-top: 1px solid var(--panel-line); padding-top: var(--gap-small); }
   .history-row { margin: 2px 0; } .history-row .when { color: var(--panel-quiet); }
   .history-timeline { display: flex; flex-direction: column; gap: var(--gap-small); }
@@ -728,7 +740,7 @@ window.addEventListener("message", event => {
   /* An open group's last gap, a line only while a row is dragged and marked where it would land, as the line between two rows is. */
   .queue-drop-line { display: none; height: 3px; } #queueRows:has(.dragging) .queue-drop-line { display: block; }
   .queue-drop-line.drop-line-over { background: var(--drop-mark); }
-  .comment-box { font: inherit; font-size: var(--font-body); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
+  .comment-box { font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
   .std.complete { background: #1b7f4b; border-color: #1b7f4b; color: #fff; }
   /* The side bar is always arrangeable: each item's faint grip drags it, a page's children sit indented under it and move with it. */
   /* Eve's mark sits white at the foot of the side bar, as wide as it, so every page carries her signature. */
@@ -849,11 +861,33 @@ window.addEventListener("message", event => {
   #diagramView { min-width: 0; min-height: 0; width: 100%; border: none; background: var(--surface); }
   /* Every box, panel, widget, card, button and field is outlined by the one --outline, as every pill is, so they read alike on every page. */
   .panel, .card, .toolbar, .widget-picker, .grid-stack-item-content, .set-detail, .test-box, .white-box, button.std, .toolbar button, .toolbar select, .toolbar input, .detail-field input, .detail-field select, .detail-field textarea, .comment-box { border: var(--outline); }
+  /* On a phone the page takes the whole width, and Menu puts the side bar in its place until a page is picked.
+     decision-a-small-screen-shows-one-thing-at-a-time */
+  #menuButton { display: none; font-size: var(--font-control); color: var(--ink-strong); padding: var(--gap-small) 0; }
+  @media (max-width: 700px) {
+    #menuButton { display: block; }
+    main { padding: var(--gap-medium) var(--gap-small); }
+    .shell { grid-template-columns: minmax(0, 1fr); }
+    .shell > #nav, .shell.menu-open > .page { display: none; }
+    .shell.menu-open > #nav { display: flex; }
+    #nav .grip { display: none; }
+    .tabs, .cassette { overflow-x: auto; max-width: 100%; }
+    .tabs button, .cassette button { flex: none; }
+    .toolbar label.filter, .search-field, .toolbar .at-right, .toolbar input, .test-row input, .filter-control { max-width: 100%; min-width: 0; box-sizing: border-box; }
+    .test-row { flex-wrap: wrap; }
+    /* What stands side by side on a desk stands one over the other. */
+    .panels, .exclusion-add, .question-cards { grid-template-columns: minmax(0, 1fr); }
+    .words-body, .graph-page { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 3fr) minmax(0, 2fr); }
+    .graph-page.collapsed { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .graph-side-name { writing-mode: horizontal-tb; }
+    /* The Queue's list, and in its place the item pressed, until it is closed. */
+    .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+    .queue-split > .splitter, .queue-split:has(.detail-head) > .panel:first-child, .queue-split > .queue-detail:not(:has(.detail-head)) { display: none; }
+  }
 </style>
 __BORROWED__
 </head>
 <body>
-<header><div class="left"><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
+<header><div class="left"><button class="link" id="menuButton" aria-expanded="false" aria-controls="nav">Menu</button><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="std small" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
 <div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><button class="std small" id="whyClose">Close</button></div><div id="whyList"></div></div>
@@ -876,14 +910,14 @@ __BORROWED__
       <div class="toolbar">
         <button id="queueAdd" class="std small"><span class="mdl">&#xE710;</span>Add</button>
         <span data-refresh="queueRefresh" data-what="your queue"></span>
-        <span data-filter="queueSearch"></span><span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span><span data-slider="queueAsOf"></span>
+        <span data-filter="queueSearch"></span><span data-filter="queueSort"></span><span data-filter="queueTimeFilter"></span><span data-filter="queueApprovedFilter"></span>
         <span class="status" id="queueStatus"></span>
       </div>
       <div class="queue-split fill" id="queueSplit"><div class="panel fill scroll"><div id="queueRows" class="queue-list"></div></div><div class="splitter" id="queueSplitter" title="Drag to make the details wider or narrower" hidden></div><div class="panel fill scroll queue-detail" id="queueDetail" hidden></div></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-metadata" class="page" hidden>
-      <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="names">Names</button><button data-tab="exclusions">Exclusions</button></div>
+      <div class="tabs" id="metadataTabs"><button class="current" data-tab="words">Words</button><button data-tab="locations">Locations</button><button data-tab="names">Names</button><button data-tab="exclusions">Exclusions</button><button data-tab="dictionary">Dictionary</button></div>
       <div class="page-part fill" id="metadataWords">
         <div class="toolbar"><span data-filter="lexiconChoice"></span>
           <button class="std small" data-lexicon-step="download_lexicon" title="Download the lexicon from its published source and convert it"><span class="mdl">&#xE896;</span> Download</button><button class="std small" data-lexicon-step="stage_lexicon" title="Load the downloaded rows into Data Explorer beside its table"><span class="mdl">&#xE8F4;</span> Stage</button><button class="std small" data-lexicon-step="import_lexicon" title="Replace the lexicon's words with the staged rows"><span class="mdl">&#xE8B5;</span> Import</button><span class="status" id="lexiconStatus"></span>
@@ -912,6 +946,11 @@ __BORROWED__
         <div class="exclusion-area excluded" id="exclusionsExcluded"></div>
         <div class="exclusion-heading-row"><span class="exclusion-heading">Proposed from the build's own lexicons</span><button class="std" id="exclusionsEvery" title="Put every proposed word on the list, each with its reason"><span class="mdl">&#xE711;</span>Exclude every proposed</button></div>
         <div class="exclusion-area proposed" id="exclusionsProposed"></div>
+      </div>
+      <div class="page-part fill scroll" id="metadataDictionary" hidden>
+        <div class="lead">Words of your own, left as you type them. A word here is never corrected; press one to take it out.</div>
+        <div class="toolbar"><input id="dictionaryWord" placeholder="A word" aria-label="A word to add"><button class="std small accent" id="dictionaryAdd"><span class="mdl">&#xE710;</span>Add</button><span class="status" id="dictionaryStatus"></span></div>
+        <div class="exclusion-area" id="dictionaryWords"></div>
       </div>
       <div class="updated" data-updated></div>
     </section>
@@ -956,7 +995,7 @@ __BORROWED__
       </div>
       <div class="page-part fill" id="benchmarkQuestions" hidden>
         <div class="toolbar"><span data-refresh="questionsRefresh" data-what="the questions"></span><span data-filter="questionsFlavor"></span>
-          <label class="check at-right" title="Show the questions in play"><input type="checkbox" id="questionsUncontested" checked>Uncontested</label><label class="check" title="Show the contested questions"><input type="checkbox" id="questionsContested" checked>Contested</label>
+          <span data-checkbox="questionsUncontested"></span><span data-checkbox="questionsContested"></span>
           <span data-filter="questionsSearch"></span></div>
         <div class="fill scroll"><div class="question-cards" id="questionCards"></div></div>
         <div class="table-footer"><span class="status" id="questionsStatus"></span><button id="questionsPrevious" class="std small">‹ Previous</button><button id="questionsNext" class="std small">Next ›</button></div>
@@ -992,12 +1031,12 @@ __BORROWED__
       <div class="tier-pills" id="tierPills"></div>
       <div class="page-part fill" id="opTranscripts">
         <div class="toolbar">
-          <button id="turnCopy" class="std small"><span class="glyph">⧉</span>Copy</button>
+          <button id="turnCopy" class="std small"><span class="glyph">⧉</span><span class="says">Copy</span></button>
           <span data-refresh="turnRefresh" data-what="the transcripts"></span>
           <span data-filter="turnSearch"></span>
         </div>
         <div class="fill scroll" id="turnView"></div>
-        <div class="table-footer"><span class="status" id="turnStatus"></span><label class="switch"><input type="checkbox" id="turnAuto" checked>Auto Refresh</label><button id="turnNewer" class="std small">‹ Newer</button><button id="turnOlder" class="std small">Older ›</button></div>
+        <div class="table-footer"><span class="status" id="turnStatus"></span><span data-checkbox="turnAuto"></span><button id="turnNewer" class="std small">‹ Newer</button><button id="turnOlder" class="std small">Older ›</button></div>
       </div>
       <div class="page-part fill graph-page" id="opGraph" hidden>
         <div class="graph-stage"><iframe id="graphFrame" title="Graph" sandbox="allow-scripts"></iframe><div class="graph-status" id="graphStatus">Not read yet.</div>
@@ -1006,13 +1045,17 @@ __BORROWED__
           <div class="graph-side-content" id="graphSideContent">
             <div class="graph-search"><input id="graphSearch" placeholder="Search"><label class="graph-hops">Hops<input id="graphHops" type="number" min="1" step="1" value="1" title="Hops: how far from the matched nodes to draw. 1 is direct connections, 2 is the neighbourhood. The walk reaches the &quot;user&quot; node but does not cross it, because it touches most of the graph."></label>
               <div class="graph-search-line" id="graphSearchLine" hidden></div><button id="graphGo">Go</button></div>
-            <div class="graph-kinds" id="graphKinds"></div>
             <div class="graph-selection" id="graphSelection"></div>
             <div class="graph-rule"></div>
-            <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="chart" id="graphFrequent"></div></div>
+            <div class="graph-kinds" id="graphKinds"></div>
+            <div class="graph-frequent"><div class="panel-title">Most Frequent</div><div class="bars"><div class="chart" id="graphFrequent"></div></div></div>
           </div></div>
       </div>
       <div class="page-part fill" id="opChunks" hidden>
+        <div class="toolbar">
+          <button id="chunksCopy" class="std small" disabled title="Copy the memories chosen; Ctrl or Shift chooses several"><span class="glyph">⧉</span><span class="says">Copy</span></button>
+          <span data-refresh="chunksRefresh" data-what="these memories"></span>
+        </div>
         <div class="chunk-table fill" id="chunksTableFrame"><div class="panel fill" id="chunksTable"></div></div>
         <div class="table-footer"><span class="status" id="chunksStatus"></span><button id="chunksNewer" class="std small">‹ Newer</button><button id="chunksOlder" class="std small">Older ›</button></div>
       </div>
@@ -1105,7 +1148,7 @@ __BORROWED__
       <div class="panel fill" id="deployTable" data-view-only="deploy" hidden></div>
       <div class="table-footer" data-view-only="deploy" hidden><span class="status" id="deployStatus"></span></div>
       <div class="panel fill" id="logsTable" data-view-not="deploy"></div>
-      <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><label class="switch"><input type="checkbox" id="logsAuto" checked>Auto Refresh</label><button id="logsNewer" class="std small">‹ Newer</button><button id="logsOlder" class="std small">Older ›</button></div>
+      <div class="table-footer" data-view-not="deploy"><span class="status" id="logsStatus"></span><span data-checkbox="logsAuto"></span><button id="logsNewer" class="std small">‹ Newer</button><button id="logsOlder" class="std small">Older ›</button></div>
       <div class="log-detail" data-view-not="deploy"><div class="log-detail-head"><span id="logDetailHeading">Press a row to read it whole here.</span><button class="std small" id="logDetailCopy" disabled title="Copy everything shown here"><span class="mdl">&#xE8C8;</span></button><button class="std small" id="logDetailClose" disabled title="Clear the detail"><span class="mdl">&#xE711;</span></button></div>
         <div class="log-detail-facts" id="logDetailFacts"></div><div class="log-detail-text" id="logDetailText"></div></div>
       <div class="test-box" data-view-only="errors" hidden><div class="test-title">Test: triage_errors</div><div class="test-row"><button id="triageRun" class="std small accent">▶ Run</button></div><div id="triageResult" class="test-result"></div></div>
@@ -1134,6 +1177,7 @@ __BORROWED__
     </section>
   </div>
 </main>
+<div id="correctedMenu" class="popover menu" hidden></div>
 <footer class="page-foot"><span class="cassette" id="colourSteps"><button class="std small" data-colours="dark">Dark</button><button class="std small" data-colours="light">Light</button></span><span data-slider="magnification"></span></footer>
 <script data-file="contents">
 // What the page holds beside its own code: the Graph tab's and the Diagrams page's frames, each a whole page, and What's New, the releases of the
@@ -1363,7 +1407,7 @@ const barLabels = {
       // A bar a category along the value axis: each wide enough part says its value inside, and the bar's total sits past its end.
       const ends = new Array(chart.data.labels.length).fill(null), sums = new Array(chart.data.labels.length).fill(0);
       ctx.save();
-      ctx.font = `${CHART_FONT.size}px ${CHART_FONT.family}`;
+      ctx.font = `${options.font.size}px ${options.font.family}`;
       chart.data.datasets.forEach((dataset, datasetIndex) => chart.getDatasetMeta(datasetIndex).data.forEach((element, index) => {
         const value = dataset.data[index];
         if (!value) return;
@@ -1412,9 +1456,9 @@ function chartIn(element, config) {
 function stackedBarChart(element, categories, series, format, settings) {
   const horizontal = !!(settings && settings.horizontal);
   // On a dark panel the chart's words take the panel's own ink; a bar pressed hands its category's index to onPick.
-  const ink = (settings && settings.ink) || roleColour("panel-quiet"), onPick = settings && settings.onPick;
-  const valueAxis = { stacked: true, grid: { color: settings && settings.ink ? "rgba(255, 255, 255, .12)" : roleColour("panel-line") }, border: { display: false }, ticks: { font: CHART_FONT, color: ink, callback: value => format(value), maxTicksLimit: 5 } };
-  const categoryAxis = { stacked: true, grid: { display: false }, ticks: { font: CHART_FONT, color: ink, autoSkip: !onPick } };
+  const ink = (settings && settings.ink) || roleColour("panel-quiet"), onPick = settings && settings.onPick, font = (settings && settings.font) || CHART_FONT;
+  const valueAxis = { display: !(settings && settings.valueAxis === false), stacked: true, grid: { color: settings && settings.ink ? "rgba(255, 255, 255, .12)" : roleColour("panel-line") }, border: { display: false }, ticks: { font: font, color: ink, callback: value => format(value), maxTicksLimit: 5 } };
+  const categoryAxis = { stacked: true, grid: { display: false }, ticks: { font: font, color: ink, autoSkip: !onPick } };
   chartIn(element, {
     type: "bar",
     data: {
@@ -1430,9 +1474,9 @@ function stackedBarChart(element, categories, series, format, settings) {
       onHover: onPick ? (event, elements) => { event.native.target.style.cursor = elements.length ? "pointer" : "default"; } : undefined,
       scales: horizontal ? { x: valueAxis, y: categoryAxis } : { x: categoryAxis, y: valueAxis },
       plugins: {
-        legend: { display: !(settings && settings.legend === false), position: "bottom", labels: { font: CHART_FONT, color: ink, boxWidth: 7, boxHeight: 7, padding: 10 } },
+        legend: { display: !(settings && settings.legend === false), position: "bottom", labels: { font: font, color: ink, boxWidth: 7, boxHeight: 7, padding: 10 } },
         tooltip: { callbacks: { label: context => `${context.dataset.label}: ${format(context.raw)}` } },
-        barLabels: { format: format, horizontal: horizontal, ink: settings && settings.ink }
+        barLabels: { format: format, horizontal: horizontal, font: font, ink: settings && settings.ink }
       }
     },
     plugins: [barLabels]
@@ -1767,7 +1811,8 @@ async function copyCost() {
 }
 
 // The side bar's groups, in the order the work happens; a group shows only once one of its pages is on the web.
-const GROUPS = ["Memory", "Hardware", "Evaluate", "Manage"];
+// A nameless one holds the pages that stand in no group, so Memory comes first and Queue after it.
+const GROUPS = ["Memory", "", "Hardware", "Evaluate", "Manage"];
 // Eve's mark, a robotic hand writing with a pencil, in white, kept in the page so it needs no request of its own.
 const EVE_MARK = "data:image/webp;base64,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";
 // Every job eve runs on a schedule, on one page: each developer, tester and nightly task as a recurring queue item of subject scheduled-jobs, its next run
@@ -2329,9 +2374,11 @@ const PORTRAIT_PIXELS = 160;
 
 function choosePortrait(image, photo) {
   const frame = image.parentElement, row = image.closest(".panel").querySelector(".portrait-row");
-  const words = [...new Set(photo.people.concat(photo.pets).flatMap(name => name.toLowerCase().match(/\p{L}{2,}/gu) || []))];
+  // The person is on the graph by their own first name, so You is that word and is not offered twice.
+  const you = String(tokenClaims().name || "").trim().toLowerCase().split(/\s+/)[0];
+  const words = [...new Set(photo.people.concat(photo.pets).flatMap(name => name.toLowerCase().match(/\p{L}{2,}/gu) || []))].filter(word => word !== you);
   row.innerHTML = `<span class="portrait-hint">Press the face</span>${sliderPrimitive({ label: "Circle", least: 8, most: 100, step: 1, value: 35, width: 120, title: "How much of the photo the circle takes" })}
-    <select title="Which node on the graph it is"><option value="user">You</option>${words.map(word => `<option value="${escapeText(word)}">${escapeText(word)}</option>`).join("")}</select>
+    <select title="Which node on the graph it is">${you ? `<option value="${escapeText(you)}">You</option>` : ""}${words.map(word => `<option value="${escapeText(word)}">${escapeText(word)}</option>`).join("")}</select>
     <button class="std small" data-save>Save</button><button class="std small" data-off title="Take the picture off that node">Show its icon</button><button class="std small" data-cancel>Cancel</button>`;
   const circle = document.createElement("div"), size = row.querySelector("input"), hint = row.querySelector(".portrait-hint");
   circle.className = "portrait-circle";
@@ -2592,7 +2639,48 @@ const whatsNewWidget = {
 // every table of rows on the web draws through it.
 const TABLE_THEME = typeof agGrid === "undefined" ? undefined : agGrid.themeQuartz.withParams({ backgroundColor: "var(--surface)", foregroundColor: "var(--panel-ink)", headerBackgroundColor: "var(--tint)", borderColor: "var(--panel-line)", fontFamily: CHART_FONT.family, fontSize: "var(--font-table)", headerFontSize: "var(--font-table)", rowHeight: "calc(32px * var(--spacing))", headerHeight: "calc(34px * var(--spacing))", spacing: "calc(4px * var(--spacing))" });
 
+// A menu where something was pressed, each choice its words and what it does; a press anywhere else closes it.
+function openPressMenu(x, y, choices) {
+  document.querySelectorAll(".press-menu").forEach(menu => menu.remove());
+  const menu = document.createElement("div");
+  menu.className = "hf-pop press-menu";
+  menu.innerHTML = choices.map(([words]) => `<div class="hf-option">${escapeText(words)}</div>`).join("");
+  document.body.appendChild(menu);
+  menu.style.left = Math.max(0, Math.min(x, innerWidth - menu.offsetWidth)) + "px"; menu.style.top = Math.max(0, Math.min(y, innerHeight - menu.offsetHeight)) + "px";
+  const close = () => { menu.remove(); document.removeEventListener("click", close); };
+  setTimeout(() => document.addEventListener("click", close), 0);
+  menu.querySelectorAll(".hf-option").forEach((option, index) => option.onclick = event => { event.stopPropagation(); close(); choices[index][1](); });
+}
+
+// A Copy button says Copied for a moment, or what stopped it, then Copy again.
+async function copyWith(button, text) {
+  const says = button.querySelector(".says");
+  try { await navigator.clipboard.writeText(text); says.textContent = "Copied"; } catch (error) { says.textContent = "Not copied"; }
+  clearTimeout(button.saying);
+  button.saying = setTimeout(() => { says.textContent = "Copy"; }, 1500);
+}
+
+// Any table can offer Copy: copy.text writes one row and copy.button is its button. A press chooses a row, Ctrl or Shift several, and a right press,
+// or a press held on a phone, offers Copy where it was made.
+function copyOptions(copy) {
+  const chosen = table => table.getSelectedNodes().sort((one, other) => one.rowIndex - other.rowIndex).map(node => node.data);
+  const copyChosen = table => copyWith(copy.button, chosen(table).map(copy.text).join("\n\n"));
+  return {
+    rowSelection: { mode: "multiRow", checkboxes: false, headerCheckbox: false, enableClickSelection: true },
+    enableCellTextSelection: true, preventDefaultOnContextMenu: true,
+    onGridReady: ready => { copy.button.onclick = () => copyChosen(ready.api); },
+    onSelectionChanged: change => { copy.button.disabled = !change.api.getSelectedNodes().length; },
+    onCellContextMenu: pressed => {
+      if (!pressed.node.isSelected()) pressed.node.setSelected(true, true);
+      const at = (pressed.event.touches && pressed.event.touches[0]) || pressed.event;
+      openPressMenu(at.clientX, at.clientY, [["Copy", () => copyChosen(pressed.api)]]);
+    }
+  };
+}
+
 function dataTable(element, columns, rows, options) {
+  const { copy, ...given } = options || {};
+  if (copy) copy.button.disabled = true;
   if (element.table) { element.table.setGridOption("rowData", rows); return element.table; }
   element.classList.add("data-table");
   element.table = agGrid.createGrid(element, {
@@ -2604,7 +2692,8 @@ function dataTable(element, columns, rows, options) {
     pagination: true,
     paginationAutoPageSize: true,
     animateRows: false,
-    ...(options || {})
+    ...(copy ? copyOptions(copy) : {}),
+    ...given
   });
   return element.table;
 }
@@ -2657,7 +2746,7 @@ let metadataTab = "words";
 
 function openMetadataTab(tab) {
   metadataTab = tab;
-  showTab("metadataTabs", tab, { words: "metadataWords", exclusions: "metadataExclusions", locations: "metadataLocations", names: "metadataNames" });
+  showTab("metadataTabs", tab, { words: "metadataWords", exclusions: "metadataExclusions", locations: "metadataLocations", names: "metadataNames", dictionary: "metadataDictionary" });
   loadMetadata();
 }
 
@@ -2665,6 +2754,7 @@ function loadMetadata() {
   if (metadataTab === "words") return loadWords();
   if (metadataTab === "locations") return loadLocations();
   if (metadataTab === "names") return loadNames();
+  if (metadataTab === "dictionary") return loadDictionary();
   return loadExclusions();
 }
 
@@ -2676,7 +2766,7 @@ const LEXICONS = ["Treebank", "WordNet", "Wiktionary", "Brown"];
 
 function drawWordsPane() {
   const list = (title, items, chosen) => `<div><div class="pane-title">${title}</div>${items.map(([value, label]) =>
-    `<label><input type="checkbox" data-pane="${title}" value="${escapeText(value)}"${chosen.has(value) ? " checked" : ""}>${escapeText(label)}</label>`).join("")}</div>`;
+    checkboxPrimitive({ label: label, value: value, checked: chosen.has(value), data: { pane: title } })).join("")}</div>`;
   $("wordsPane").innerHTML = list("Type", WORD_TYPES, wordsTypes) + list("Lexicon", LEXICONS.map(name => [name, name]), wordsLexicons);
   $("wordsPane").querySelectorAll("input").forEach(box => box.onchange = () => {
     const chosen = box.dataset.pane === "Type" ? wordsTypes : wordsLexicons;
@@ -2812,7 +2902,7 @@ async function loadNames() {
           button.textContent = "Block";
           button.onclick = async () => {
             $("namesStatus").textContent = `Blocking ${cell.value}`;
-            try { await excludeAndPurge(cell.value, "Blocked as not a name on the web"); loadNames(); }
+            try { await excludeAndPurge([cell.value], "Blocked as not a name on the web"); loadNames(); }
             catch (error) { sayFailed($("namesStatus"), `${cell.value} was not blocked, press Block again`, error); }
           };
           return button;
@@ -2822,9 +2912,9 @@ async function loadNames() {
   });
 }
 
-// A word put on the stop list and every node and edge it made purged, as the graph's Delete and the Names tab's Block both do.
-async function excludeAndPurge(word, because) {
-  await callTool("set_excluded_words", { words: [word], because });
+// Words put on the stop list and every node and edge it made purged, as the graph's Delete and the Names tab's Block both do.
+async function excludeAndPurge(words, because) {
+  await callTool("set_excluded_words", { words, because });
   await callTool("purge_data", { kind: "rejected" });
 }
 
@@ -2886,6 +2976,27 @@ function drawExclusions(answer) {
   exclusionPills($("exclusionsProposed"), exclusionsShown.proposed, false);
 }
 
+// The person's own dictionary, the words the spelling pass leaves alone, each a pill that a press takes out.
+function drawDictionary(answer) {
+  $("dictionaryWords").innerHTML = (answer.words || []).map(word => `<button class="pill pill-fit dictionary-pill" data-word="${escapeText(word.word)}" title="Added ${escapeText(stamp(word.at))}. Press to take it out">${escapeText(word.word)}</button>`).join("")
+    || `<span class="empty">No words yet</span>`;
+  $("dictionaryWords").querySelectorAll(".dictionary-pill").forEach(pill => pill.onclick = () => setDictionary(pill.dataset.word, false));
+}
+
+async function loadDictionary() {
+  await readPage($("dictionaryStatus"), "your dictionary", async () => drawDictionary(await callTool("get_dictionary_words", {})));
+}
+
+async function setDictionary(word, kept) {
+  if (!word) { $("dictionaryStatus").textContent = "Type a word to add"; return; }
+  $("dictionaryStatus").textContent = "Saving";
+  try {
+    const answer = await callTool("set_dictionary_words", { words: [word], kept: kept });
+    if (answer.saved !== false) drawDictionary(answer);
+    $("dictionaryStatus").textContent = answer.message;
+  } catch (error) { $("dictionaryStatus").textContent = "Your dictionary could not be saved, try again"; $("dictionaryStatus").title = error.message; }
+}
+
 async function loadExclusions() {
   await readPage($("metadataStatus"), "the excluded words", async () => drawExclusions(await callTool("get_excluded_words", {})));
 }
@@ -2923,7 +3034,7 @@ const PURGE_KINDS = [["graph", "Graph", "the nouns, links and locations taken fr
 let purgeArmed = false;
 
 function drawPurge() {
-  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => `<label class="check"><input type="checkbox" data-purge="${kind}">${name}<span class="dim"> · ${about}</span></label>`).join("<br>");
+  $("purgeKinds").innerHTML = PURGE_KINDS.map(([kind, name, about]) => checkboxPrimitive({ label: name, data: { purge: kind }, after: `<span class="dim">· ${about}</span>` })).join("<br>");
   $("purgeKinds").querySelectorAll("input").forEach(box => box.onchange = disarmPurge);
   disarmPurge();
 }
@@ -3116,7 +3227,7 @@ function drawBenchmarkSets() {
     const open = !benchmarkOpen.has("closed:" + group);
     return `<div class="bench-group"><div class="head" data-group="${escapeText(group)}"><span>${open ? "▾" : "▸"} ${escapeText(group)}</span><span class="reference">${sets.length} ${sets.length === 1 ? "set" : "sets"}</span></div>`
       + (open ? sets.map(set => `<div class="set-card${set.id === benchmarkSelected ? " selected" : ""}" data-set="${escapeText(set.id)}" title="${escapeText(set.description)}">`
-        + `<input type="checkbox" data-check="${escapeText(set.id)}"${benchmarkChecked.has(set.id) ? " checked" : ""}>`
+        + checkboxPrimitive({ checked: benchmarkChecked.has(set.id), title: `Choose ${set.title}`, data: { check: set.id } })
         + `<div><div><span class="name">${escapeText(set.title)}</span><span class="line">${count(set.loaded)} of ${count(set.published)} questions loaded${set.staged ? `, ${count(set.staged)} staged` : ""}</span></div>`
         + `<div class="facts">${set.revision ? "Revision " + escapeText(set.revision) : "Not imported"}</div></div><span class="badge-hang">${setBadge(set)}</span></div>`).join("") : "")
       + `</div>`;
@@ -3485,6 +3596,8 @@ const turnWhen = iso => formatWhen(iso);
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
 const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
 const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
+// Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.
+const instructionPill = (text, whose) => whose ? kindPill(text, whose === "me" ? queueMe() : whose, "", false, true, "instruction") : textPill(text, true, "instruction");
 const kindPill = (words, kind, tip, bold, half, role, tier) => `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span><span class="pill kindbox">${escapeText(kind)}</span>${tierBadge(tier)}</span>`;
 // A packed memory's pill carries its own why: resting on it shows the why as its tooltip, and pressing it opens the same why until Close is pressed.
 const whyTip = why => why ? `${why.name}: ${why.numbers}${why.equation && why.equation.formula ? "\n" + why.equation.formula + " = " + why.equation.score : ""}` : "";
@@ -3508,11 +3621,33 @@ function turnSection(label, sub, inner) {
   return `<div class="label${sub ? " sub" : ""}">${escapeText(label)}</div><div class="value">${inner}</div>`;
 }
 
-// The prompt the parse read, each word the spelling pass changed in bold and what it was typed as on its hover; otherwise why there is none.
+// The prompt the parse read, each word the spelling pass changed in bold and pressed for its small menu, where what was typed joins the person's own
+// dictionary; otherwise why there is none.
 function turnCorrected(corrected) {
   if (corrected.state) return `<div class="text one missing">${escapeText(corrected.state)}</div>`;
-  return `<div class="text one" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<b>${escapeText(part.text)}</b>` : escapeText(part.text)).join("")}</div>`;
+  return `<div class="text one" title="${escapeText(corrected.fixes.join("\n"))}">${corrected.parts.map(part => part.changed ? `<button class="corrected-word" data-typed="${escapeText(typedAs(corrected.fixes, part.text))}">${escapeText(part.text)}</button>` : escapeText(part.text)).join("")}</div>`;
 }
+
+// What a corrected word was typed as, from the changes as they are kept, "taht → that".
+const typedAs = (fixes, word) => (fixes.map(fix => fix.split(" \u2192 ")).find(([, to]) => to === word) || [""])[0];
+
+// A corrected word pressed offers what was typed for the dictionary, beside the word; said there, since the row keeps what this turn's parse read.
+document.addEventListener("click", event => {
+  const word = event.target.closest && event.target.closest(".corrected-word");
+  if (!word || !word.dataset.typed) return;
+  event.stopPropagation();
+  const typed = word.dataset.typed, menu = $("correctedMenu"), at = word.getBoundingClientRect();
+  menu.innerHTML = `<div class="dim">Typed as ${escapeText(typed)}</div>` + (/\s/.test(typed) ? "" : `<button class="link" id="addToDictionary">Add to Dictionary</button>`);
+  menu.hidden = false;
+  menu.style.right = "auto";
+  menu.style.top = Math.min(at.bottom + 4, window.innerHeight - menu.offsetHeight - 8) + "px";
+  menu.style.left = Math.max(8, Math.min(at.left, window.innerWidth - menu.offsetWidth - 8)) + "px";
+  if ($("addToDictionary")) $("addToDictionary").onclick = async () => {
+    menu.innerHTML = `<div class="dim">Saving</div>`;
+    try { const answer = await callTool("set_dictionary_words", { words: [typed] }); menu.innerHTML = `<div class="dim">${escapeText(answer.saved === false ? answer.message : `${typed} stays as you type it from now on`)}</div>`; }
+    catch (error) { menu.innerHTML = `<div class="dim" title="${escapeText(error.message)}">Could not be saved, press the word to try again</div>`; }
+  };
+}, true);
 
 // A side reads its text, then Corrected on the Prompt, then Parsed, then Chunked, its Bronze then the Silver and Gold made from them, each with its tier badge; the Prompt adds Packed past Chunked.
 function turnSide(side, label, response, packed) {
@@ -3597,7 +3732,7 @@ function drawTurn(turn, host) {
   // A memory shown under its Prompt Chunk is not shown again above it.
   const under = new Set((packed.promptChunks || []).flatMap(chunk => chunk.memories.map(memory => packedIndex(memory, packed.memories))));
   const packedInner = `<div class="stack" title="${escapeText(packed.why)}">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
-    + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map(text => textPill(text, true, "instruction")).join("")}</div>` : ""}`
+    + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map((text, index) => instructionPill(text, (packed.instructionsFor || [])[index])).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
     + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
@@ -3636,7 +3771,7 @@ function graphOverlay(title, detail, error) {
 function sendGraph(answer) {
   if (!graphReady) { graphWaiting = answer; return; }
   $("graphFrame").contentWindow.postMessage(answer.snapshot, "*");
-  $("graphFrame").contentWindow.postMessage(answer.filter, "*");
+  $("graphFrame").contentWindow.postMessage(Object.assign({ hiddenKinds: [...graphHiddenKinds] }, answer.filter), "*");
 }
 
 window.addEventListener("message", event => {
@@ -3670,51 +3805,106 @@ async function loadGraph() {
     $("graphSearchLine").textContent = answer.searchLine;
     if (answer.overlay) { graphOverlay(answer.overlay.title, answer.overlay.detail); return; }
     graphOverlay("Drawing", "Drawing the nodes and edges.");
+    graphAnswer = answer;
     sendGraph(answer);
-    drawGraphKinds(answer.snapshot);
-    drawMostFrequent(answer.snapshot);
+    showGraphKinds();
   } catch (error) { graphOverlay("The graph could not be read", "Press Go to read it again.", error); }
   finally { $("graphGo").disabled = false; }
 }
 
-// What each icon on the graph means, the kinds this graph holds and no others.
-function drawGraphKinds(snapshot) {
-  $("graphKinds").innerHTML = ((snapshot && snapshot.kinds) || []).map(kind =>
-    `<span title="${escapeText(kind.words)}"><img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(kind.svg)}">${escapeText(kind.name)}</span>`).join("");
+// The kinds of node beside the graph, each a switch with how many of what is drawn are of it, and above them where they all came from, which
+// shows or hides the lot. What is hidden stays hidden through a search, since the two narrow the same graph.
+const graphHiddenKinds = new Set();
+let graphAnswer = null;
+
+// Each kind's count among the nodes the search reached, shown or not, so a kind switched off still says what it holds.
+function graphKindCounts(answer) {
+  const reached = answer.filter && answer.filter.nodeIds ? new Set(answer.filter.nodeIds) : null, counts = {};
+  answer.snapshot.nodes.forEach(node => { if (!reached || reached.has(node.id)) counts[node.kind] = (counts[node.kind] || 0) + 1; });
+  return counts;
 }
 
-// The nodes the most turns made, most first, as many as the panel's height holds; "user" is left out since it is in every turn. A bar pressed
-// searches for its node, as typing it into Search and pressing Go would.
-function drawMostFrequent(snapshot) {
-  const element = $("graphFrequent"), rows = Math.max(5, Math.floor((element.clientHeight || 220) / 22));
-  const nodes = ((snapshot && snapshot.nodes) || []).filter(node => String(node.id).toLowerCase() !== "user")
-    .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, rows);
-  if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; return; }
-  stackedBarChart(element, nodes.map(node => node.label), [{ name: "Transcripts", values: nodes.map(node => node.count || 0) }], value => Number(value).toLocaleString("en-US"),
-    { horizontal: true, legend: false, ink: "#d6e2ee", onPick: index => { $("graphSearch").value = nodes[index].label; loadGraph(); } });
+// The line over the graph, "212 of 1,770 nodes" where something keeps some of them off it.
+function graphStatusWords(answer, hidden) {
+  const shown = Object.entries(graphKindCounts(answer)).reduce((sum, [kind, count]) => sum + (hidden.has(kind) ? 0 : count), 0), every = answer.snapshot.nodes.length;
+  return shown < every ? answer.status.replace(/^[\d,]+ nodes?/, `${shown.toLocaleString("en-US")} of ${every.toLocaleString("en-US")} nodes`) : answer.status;
 }
+
+// One kind alone, or every kind again where it already was alone.
+function graphKindAlone(names, hidden, name) {
+  const others = names.filter(each => each !== name), alone = !hidden.has(name) && others.every(each => hidden.has(each));
+  return new Set(alone ? [] : others);
+}
+
+function drawGraphKinds() {
+  const snapshot = graphAnswer.snapshot, kinds = snapshot.kinds || [], names = kinds.map(kind => kind.name), counts = graphKindCounts(graphAnswer), box = $("graphKinds");
+  const icon = kind => `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(kind.svg)}">`;
+  const count = number => `<span class="count">${number.toLocaleString("en-US")}</span>`;
+  const off = names.filter(name => graphHiddenKinds.has(name)).length;
+  box.hidden = !kinds.length;
+  box.innerHTML = !kinds.length ? "" : `<div class="panel-title">Nodes</div>` + checkboxPrimitive({ label: snapshot.source.name, checked: !off ? true : off < names.length ? "partial" : false, before: icon(snapshot.source),
+      after: count(names.reduce((sum, name) => sum + (counts[name] || 0), 0)), title: "Show every kind, or none", data: { every: "" } })
+    + kinds.map(kind => checkboxPrimitive({ label: kind.name, checked: !graphHiddenKinds.has(kind.name), before: icon(kind), className: graphHiddenKinds.has(kind.name) ? "off" : "",
+      after: `<span class="pill sub-pill">${escapeText(kind.badge)}</span>` + count(counts[kind.name] || 0), title: `Show or hide ${kind.words}. Press it with Ctrl, or hold it, to show it alone`, data: { kind: kind.name } })).join("");
+  settleCheckboxes(box);
+  const show = hidden => { graphHiddenKinds.clear(); hidden.forEach(name => graphHiddenKinds.add(name)); showGraphKinds(); };
+  box.querySelector("[data-every]").onchange = event => show(event.target.checked ? [] : names);
+  box.querySelectorAll("[data-kind]").forEach(control => {
+    const name = control.dataset.kind, label = control.closest("label"), alone = () => show(graphKindAlone(names, graphHiddenKinds, name));
+    control.onchange = () => show(names.filter(each => each === name ? !control.checked : graphHiddenKinds.has(each)));
+    label.onclick = event => { if (event.ctrlKey || event.metaKey) { event.preventDefault(); alone(); } };
+    onHold(label, alone);
+  });
+}
+
+// What the switches say, drawn on what was already read: the nodes left stay where they are.
+function showGraphKinds() {
+  $("graphStatus").textContent = graphStatusWords(graphAnswer, graphHiddenKinds);
+  if (graphReady) $("graphFrame").contentWindow.postMessage({ kind: "kinds", hidden: [...graphHiddenKinds] }, "*");
+  drawGraphKinds();
+  drawMostFrequent();
+}
+
+// A finger held on something for half a second, for what a mouse does with Ctrl; the press that ends it does nothing more.
+const HOLD_MILLISECONDS = 500;
+function onHold(element, act) {
+  let timer = null;
+  const stop = () => clearTimeout(timer);
+  element.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch") return;
+    stop();
+    timer = setTimeout(() => { document.addEventListener("click", ended => { ended.preventDefault(); ended.stopPropagation(); }, { capture: true, once: true }); act(); }, HOLD_MILLISECONDS);
+  });
+  ["pointerup", "pointercancel", "pointerleave"].forEach(kind => element.addEventListener(kind, stop));
+  element.addEventListener("contextmenu", event => event.preventDefault());
+}
+
+// The nodes the most turns made, most first, of the kinds shown. A bar pressed searches for its node, as typing it into Search and pressing Go would.
+const MOST_FREQUENT = 50;
+function drawMostFrequent() {
+  const element = $("graphFrequent");
+  const nodes = graphAnswer.snapshot.nodes.filter(node => !graphHiddenKinds.has(node.kind))
+    .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, MOST_FREQUENT);
+  if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; element.style.height = "0"; return; }
+  element.style.height = `calc(${nodes.length * 18}px * var(--magnification))`;
+  stackedBarChart(element, nodes.map(node => node.label), [{ name: "Transcripts", values: nodes.map(node => node.count || 0) }], value => Number(value).toLocaleString("en-US"),
+    { horizontal: true, legend: false, valueAxis: false, font: { family: CHART_FONT.family, size: fontPixels("fine-print") }, ink: "#d6e2ee", onPick: index => { $("graphSearch").value = nodes[index].label; loadGraph(); } });
+}
+
+// Every word a node was said by, so Delete takes a plural out with its singular rather than leaving it a node of its own.
+const wordsOf = (nodes, id) => { const said = (nodes.find(node => node.id === id) || {}).saidAs || []; return said.length ? said : [id]; };
 
 // A node right-clicked offers Delete: the word is excluded, so no turn captures it again, then purge_data rejected takes it and its edges out.
 function openNodeMenu(message) {
-  document.querySelectorAll(".node-menu").forEach(menu => menu.remove());
-  const frame = $("graphFrame").getBoundingClientRect();
-  const menu = document.createElement("div");
-  menu.className = "hf-pop node-menu";
-  menu.style.left = (frame.left + message.x) + "px";
-  menu.style.top = (frame.top + message.y) + "px";
-  menu.innerHTML = `<div class="hf-option" data-delete>Delete ${escapeText(message.id)}</div>`;
-  document.body.appendChild(menu);
-  const close = () => { menu.remove(); document.removeEventListener("click", close); };
-  setTimeout(() => document.addEventListener("click", close), 0);
-  menu.querySelector("[data-delete]").onclick = async event => {
-    event.stopPropagation(); close();
-    $("graphStatus").textContent = `Deleting ${message.id}`;
+  const frame = $("graphFrame").getBoundingClientRect(), words = wordsOf(graphAnswer.snapshot.nodes, message.id), said = words.join(", ");
+  openPressMenu(frame.left + message.x, frame.top + message.y, [[`Delete ${said}`, async () => {
+    $("graphStatus").textContent = `Deleting ${said}`;
     try {
-      await excludeAndPurge(message.id, "Deleted from the graph on the web");
+      await excludeAndPurge(words, "Deleted from the graph on the web");
       readGraphSelection({});
       loadGraph();
-    } catch (error) { sayFailed($("graphStatus"), `${message.id} was not deleted, try again`, error); }
-  };
+    } catch (error) { sayFailed($("graphStatus"), `${said} was not deleted, try again`, error); }
+  }]]);
 }
 
 async function readGraphSelection(pressed) {
@@ -3753,7 +3943,7 @@ function openHeaderFilter(anchor, spec, redraw) {
   if (spec.multi) {
     // Several at once, a check box a value; none checked, or all, is every row.
     const chosen = new Set(spec.chosen());
-    pop.innerHTML = `<div class="hf-list">${spec.multi().map(choice => `<label><input type="checkbox" value="${escapeText(choice)}"${chosen.has(choice) ? " checked" : ""}>${escapeText(choice)}</label>`).join("")}</div>`;
+    pop.innerHTML = `<div class="hf-list">${spec.multi().map(choice => checkboxPrimitive({ label: choice, value: choice, checked: chosen.has(choice) })).join("")}</div>`;
     pop.querySelectorAll("input").forEach(box => box.onchange = () => { if (box.checked) chosen.add(box.value); else chosen.delete(box.value); spec.apply([...chosen]); redraw(); });
     document.body.appendChild(pop);
   } else {
@@ -3778,7 +3968,7 @@ const CHUNK_STAGES = ["Transcripts", "Bronze", "Silver", "Gold"];
 const quarantinedChunk = row => row.Reason ? `${row.Chunk || ""} | Kept out: ${row.Reason}` : row.Chunk || "";
 let chunkCounts = {};
 
-// One row of ordinary pills in extra-large text, each tier with its count; pressing one shows its turns or chunks below.
+// One row of ordinary pills, each tier with its count; pressing one shows its turns or chunks below.
 function drawTierPills() {
   const holder = $("tierPills");
   holder.innerHTML = "";
@@ -3801,17 +3991,25 @@ const sourcesHeader = () => headerFilter({ title: "Sources", choices: ["Newest",
 
 const searchHeader = () => headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } });
 
+// A memory as it is pasted into a chat: what it is, its words whole, why it was kept out, what is behind it, and the keys that find that very row.
+const MOST_KEYS_COPIED = 5;
+function chunkCopied(row) {
+  const some = (name, keys) => (keys || []).length ? `${name}: ${keys.slice(0, MOST_KEYS_COPIED).join(", ")}${keys.length > MOST_KEYS_COPIED ? ` and ${keys.length - MOST_KEYS_COPIED} more` : ""}` : "";
+  return [[row.Tier, row.Kind, whoName(row.Who)].filter(Boolean).join(" | "), row.Chunk, row.Reason ? `Kept out: ${row.Reason}` : "",
+    [chunkSources(row), turnRange(row.FirstTurn, row.LastTurn)].filter(Boolean).join(" | "), some("Keys", row.SourceKeys), some("Transcript ids", row.SourceTurnIds)].filter(Boolean).join("\n");
+}
+
 async function loadChunkTier() {
   const answer = await callNewest("get_chunks", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) });
   if (answer.message) return answer;
   chunkCounts = answer.tiers || {};
   dataTable($("chunksTable"), [
     { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a transcript's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
-    { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; Quarantined is a fact Re-Chunk kept out of Silver" },
-    { field: "Chunk", flex: 1, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
+    { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; quarantined is a fact Re-Chunk kept out of Silver" },
+    { field: "Chunk", flex: 1, minWidth: 260, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
     { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Silver, Bronze chunks and transcripts behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data), headerComponent: sourcesHeader() },
     { field: "TurnRange", headerName: "Transcript Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last transcript behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
-  ], answer.rows || [], { pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
+  ], answer.rows || [], { copy: { text: chunkCopied, button: $("chunksCopy") }, pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
   return answer;
 }
 
@@ -4167,6 +4365,9 @@ const queueNames = () => [[QUEUE_ME, queueMe()], [QUEUE_EVE, "Eve"], [QUEUE_EVER
 // #queue/developer-1/done opens one name's queue with one key down, and a link kept as #queue/worker-1 opens the same.
 function openQueue(whose, state) {
   queueWhose = (whose || QUEUE_ME).replace(/^worker-/, "developer-");
+  // An item of the queue left goes from the details with it, so what is read there is always in the list beside it.
+  const reading = queueAll.concat(queueDone).find(item => item.itemId === queueOpen);
+  if (reading && !queueIsWhose(reading)) queueOpen = null;
   queueState = QUEUE_STATES.includes(state) ? state : "active";
   showQueueState();
   loadQueue();
@@ -4268,7 +4469,10 @@ const SUBJECT_WORDS = [["Cost", "cost|budget|spend"], ["Hardware", "hearth|hardw
 const subjectWord = subject => (SUBJECT_WORDS.find(([, names]) => names.test(subject || "")) || [""])[0];
 
 // A run closes its Progress with its pull request and its own name, ". #708, Developer 1", which the quiet line gives once in places of their own.
+// A pipeline's own line, "Last run 2026-12-24 07:47 UTC: Succeeded, run" and its id, reads as when it ran here, in the reader's time.
 function progressParts(progress) {
+  const run = /^Last run (\d{4}-\d\d-\d\d) (\d\d:\d\d) UTC: (\w+), run \S+$/.exec(progress || "");
+  if (run) return { stands: `${run[3] === "Succeeded" ? "Ran" : "Failed"} ${formatWhen(run[1] + "T" + run[2] + ":00Z").replace(/:\d\d (?=[AP]M)/, " ")}`, pull: "" };
   const closing = /[.;,]\s*(#\d+)?(,?\s*(?:Developer|Tester|Worker|Hearth|Interface|Stability|Memory) \d+)?\.?$/.exec(progress || "");
   return { stands: (closing ? progress.slice(0, closing.index) : progress || "").trim(), pull: (closing && closing[1]) || "" };
 }
@@ -4356,7 +4560,7 @@ function drawQueueTree(container, items, options) {
 // Every font role and the one of the six sizes it takes, as the page's root sets them, so the Fonts tab shows what each thing on a page is drawn at.
 const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figure"], ["panel-heading", "Large", "a panel's or widget's heading"],
   ["body", "Medium", "running text"], ["label", "Small", "a field's name and a quiet line"], ["caption", "Extra Small", "a badge, a tick and a chart's labels"], ["fine-print", "Extra Extra Small", "a Queue Pill's quiet line"],
-  ["pill", "Medium", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Medium", "a button or a field"],
+  ["pill", "Small", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Small", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
 const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "font", "colour"];
@@ -4385,12 +4589,14 @@ function openInterfaceTab(tab) {
       example("primitive-example-child-two", "A child that waits", { parentId: group.itemId, status: "Waiting", waitingOn: "An example reason" })];
     $("interfaceView").innerHTML = section("Width fit", "as wide as its words, pressed to copy them", textPill("A pill as wide as its words") + textPill("Another"))
       + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", "An example kind", false) + kindPill("A bold word", "location", "", true))
+      + ["on the page's own", "on pale green", "on pale blue", "on cream"].map((name, index) => section("Nested, " + name, "a pill inside a pill is light on every parent, a tier in its metal",
+        ["fact", "noun", "all"].map(kind => kindPill("A parent", kind, "", false, false, ["", "chunk", "instruction", "prompt"][index])).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "fact", "", false, false, ["", "chunk", "instruction", "prompt"][index], tier)).join(""))).join("")
       + section("Queue Pill", "a piece of work wherever one shows: what it is about, what it is, and one quiet line of who, where it stands, when and its number", examplePill({}))
       + section("Queue Pill, Approved", "the owner said yes to it", examplePill({ state: "approved" }))
       + section("Queue Pill, In Flight", "its time runs, and turns when it is past its usual", examplePill({ parts: ["Developer 4", "Building", { since: new Date(Date.now() - 600000).toISOString(), usualMinutes: 30 }] }) + examplePill({ parts: ["Developer 4", "Testing", { since: new Date(Date.now() - 6000000).toISOString(), usualMinutes: 30 }] }))
       + section("Queue Pill, Failed", "it could not be done", examplePill({ state: "failed" }))
       + section("Queue Pill, Chosen", "the one pressed", examplePill({}, " chosen"))
-      + section("Queue Pill, Draggable", "the grab hand and the hover outline", examplePill({}, "", ` draggable="true"`))
+      + section("Queue Pill, Draggable", "the grab hand, brighter under the pointer", examplePill({}, "", ` draggable="true"`))
       + `<div class="panel widget"><div class="panel-title"><span>Queue Widget</span></div><div id="primitivesWidget"></div></div>`
       + `<div class="panel"><div class="panel-title">Expand and collapse: a group's pill pressed expands it, pressed again collapses it</div><div id="primitivesTree"></div></div>`;
     drawQueueTree($("primitivesTree"), items, { drag: false, open: () => { } });
@@ -4408,10 +4614,13 @@ function openInterfaceTab(tab) {
     shown.innerHTML = section("Choose", "one of a list, what it is set to read in its control", filterPrimitive({ label: "Example", kind: "choose", choices: ["all", "one", "another"] }))
       + section("Search", "narrows as you type, its cross clears it", filterPrimitive({ kind: "search" }))
       + section("Slider", "its name, its track and what it is set to, in a dropdown's own box", sliderPrimitive({ id: "primitivesSlider", label: "Example", least: 0, most: 10, step: 1, value: 5, shown: "5" }))
+      + section("Checkbox", "yes or no, and partial where a box stands for several or means either", checkboxPrimitive({ id: "primitivesCheckbox", label: "Two", checked: true }) + checkboxPrimitive({ id: "primitivesThree", label: "Three", three: true, checked: "partial" }))
       + `<div class="panel"><div class="panel-title">Heading: a table's column narrowed from its heading, pressed to open a list or a search</div><div id="primitivesHeader"></div></div>`
       + `<div class="panel"><div class="panel-title">What it is set to</div><div class="note" id="primitivesFilterSet">Nothing chosen yet</div></div>`;
     const said = () => $("primitivesFilterSet").textContent = [...shown.querySelectorAll(".filter-control")].map(control => `${control.closest("label").firstChild.textContent}: ${control.value || "all"}`).join(" | ");
     shown.querySelectorAll(".filter-control").forEach(control => control.onchange = said);
+    settleCheckboxes(shown);
+    ["primitivesCheckbox", "primitivesThree"].forEach(id => $(id).onchange = () => { $("primitivesFilterSet").textContent = `Checkbox: ${checkboxState($(id))}`; });
     $("primitivesSlider").oninput = () => showSliderValue($("primitivesSlider"), $("primitivesSlider").value);
     let headerValue = "";
     const Header = headerFilter({ title: "Example", choices: ["all", "one", "another"], value: () => headerValue, apply: value => { headerValue = value === "all" ? "" : value; $("primitivesFilterSet").textContent = `Heading: ${headerValue || "all"}`; } });
@@ -4499,7 +4708,7 @@ async function dropQueueNode(movedId, targetId, zone) {
 
 function showQueueDetail() {
   $("queueDetail").hidden = $("queueSplitter").hidden = false;
-  $("queueSplit").style.gridTemplateColumns = `minmax(0, 1fr) 6px ${queueStored("maas.queue.detailWidth", 420)}px`;
+  $("queueSplit").style.setProperty("--detail-width", queueStored("maas.queue.detailWidth", 420) + "px");
 }
 
 function showQueueEmpty() {
@@ -4533,9 +4742,9 @@ async function openQueueDetail(itemId) {
     + `<div class="dim" id="queueDetailStatus"></div>`
     + `<div class="detail-section">Comments</div>`
     + `<textarea id="queueComment" class="comment-box" rows="3" placeholder="A new comment, or why it is complete or dropped"></textarea>`
-    + `<div class="detail-buttons"><button class="std" id="queueCommentSave"><span class="mdl">&#xE8BD;</span>Comment</button>`
-    + `<button class="std complete" id="queueSave" title="Save every field as it stands, with the comment if there is one"><span class="mdl">&#xE74E;</span>Save</button>`
-    + (item.status === "Dropped" ? "" : `<button class="std" id="queueDelete" title="Drop it from every list but Done, its history kept; choosing its Status again brings it back"><span class="mdl">&#xE74D;</span>Delete</button>`) + `</div>`
+    + `<div class="detail-buttons"><button class="std small" id="queueCommentSave"><span class="mdl">&#xE8BD;</span>Comment</button>`
+    + `<button class="std small complete" id="queueSave" title="Save every field as it stands, with the comment if there is one"><span class="mdl">&#xE74E;</span>Save</button>`
+    + (item.status === "Dropped" ? "" : `<button class="std small" id="queueDelete" title="Drop it from every list but Done, its history kept; choosing its Status again brings it back"><span class="mdl">&#xE74D;</span>Delete</button>`) + `</div>`
     + `<div id="queueComments" class="dim">Reading its comments</div>`
     + `<div class="detail-section">History</div>`
     + `<div class="history-timeline" id="queueTimelineBox" hidden>${sliderPrimitive({ id: "queueTimeline", label: "Timeline", least: 0, most: 0, step: 1, value: 0, wide: true, title: "Move to see the item as it stood at each change" })}<div id="queueTimelineAt" class="timeline-at"></div></div>`
@@ -4662,12 +4871,12 @@ function showQueueFiltered() {
   // Active is short lists, so a search there reads every open item of the name shown.
   const everyOpen = queueState === "active";
   const pool = queueState === "done" ? queueDone : everyOpen ? queueAll : queueAll.filter(item => item.status === ({ pending: "Waiting", blockers: "Blocked" }[queueState] || "Open"));
-  const approved = $("queueApprovedFilter").value;
+  const approved = checkboxState($("queueApprovedFilter"));
   // Time narrows to what changed in the last day, week or month, by when each item was last saved.
   const days = Number($("queueTimeFilter").value || 0);
   const since = days ? Date.now() - days * 86400000 : 0;
   const found = pool.filter(item => (!search || queueHolds(item, search)) && (!since || new Date(item.savedAt).getTime() >= since)
-    && (!approved || (approved === "yes") === !!item.approved) && queueIsWhose(item));
+    && (approved === "partial" || (approved === "yes") === !!item.approved) && queueIsWhose(item));
   queueItems = search ? withQueueParents(found) : found;
   drawQueue();
 }
@@ -4789,28 +4998,14 @@ function inFlightTimeText(badge) {
   if (usual === null) return `Elapsed ${clock(minutes)}`;
   return minutes > usual ? `Elapsed ${clock(minutes)}, usually ${clock(usual)}` : `Elapsed ${clock(minutes)}, left about ${clock(usual - minutes)}`;
 }
-// The As Of slider replays the whole queue: its right end is now, each step back an hour, and released, the list reads as it stood then.
-function queueAsOf() {
-  const slider = $("queueAsOf"), back = Number(slider.max) - Number(slider.value);
-  if (!back) return null;
-  const moment = new Date(Date.now() - back * 3600000);
-  moment.setMinutes(0, 0, 0);
-  return moment;
-}
-function showQueueAsOf() {
-  const moment = queueAsOf();
-  showSliderValue($("queueAsOf"), moment ? formatWhen(moment) : "Now");
-}
-
 async function loadQueue() {
   if (!queueOpen && !$("queueNew")) showQueueEmpty();
   await readPage($("queueStatus"), "your queue", async () => {
-    const moment = queueAsOf();
-    const answer = await callTool("get_queue_items", moment ? { asOf: moment.toISOString() } : {});
+    const answer = await callTool("get_queue_items", {});
     queueYou = answer.you || "";
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
     queueDone = (answer.items || []).filter(item => item.status === "Done" || item.status === "Dropped").sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-    if (!moment) keepQueueAgents(queueAll);
+    keepQueueAgents(queueAll);
     showQueueFiltered();
     if (queueOpen && !queueAll.concat(queueDone).some(item => item.itemId === queueOpen)) queueOpen = null;
     if (queueOpenAfterLoad) { const id = queueOpenAfterLoad; queueOpenAfterLoad = null; openQueueDetail(id); }
@@ -4841,7 +5036,7 @@ function addQueueItem(prefill) {
     + `<div class="detail-pair">` + field("Due", `<input id="queueDue" type="date">`)
     + field("Owner", `<select id="queueOwner">${queueOwnerChoices(queueNewOwner())}</select>`) + `</div>`
     + field("Description", `<textarea id="queueDescription" rows="5"></textarea>`)
-    + `<div class="detail-buttons"><button class="std accent" id="queueSave"><span class="mdl">&#xE710;</span>Add</button><span class="dim" id="queueDetailStatus"></span></div>`;
+    + `<div class="detail-buttons"><button class="std small accent" id="queueSave"><span class="mdl">&#xE710;</span>Add</button><span class="dim" id="queueDetailStatus"></span></div>`;
   $("queueTitle").focus();
   followTitleWithSubject(prefill ? prefill.title : "");
   $("queueDetailClose").onclick = showQueueEmpty;
@@ -4872,7 +5067,7 @@ function navArrangement() {
   try { saved = JSON.parse(localStorage.getItem("maas.nav") || "null"); } catch (error) { saved = null; }
   // A page with nothing true to show yet, such as Hearth before it has called in, is left out until it has, or its own address opens it.
   const visible = PAGES.filter(page => !page.shown || page.shown() || navPlace().id === page.id);
-  const arrangement = saved && Array.isArray(saved.sections) ? saved : { sections: [{ name: "", items: visible.filter(page => page.group === "").map(page => page.id) }]
+  const arrangement = saved && Array.isArray(saved.sections) ? saved : { sections: [{ name: "", items: [] }]
     .concat(GROUPS.map(group => ({ name: group, items: visible.filter(page => page.group === group).map(page => page.id) })).filter(section => section.items.length)), names: {} };
   // Prepare and Test, groups before 1.2026.1215, are one group now, Evaluate, wherever a browser kept them.
   const merged = arrangement.sections.filter(section => ["Prepare", "Test"].includes(section.name));
@@ -4891,6 +5086,13 @@ function navArrangement() {
   if (saved && !arrangement.sections.some(section => section.name === "Memory")) {
     arrangement.sections.forEach(section => section.items = section.items.filter(id => !["memory", "documents", "storage"].includes(id)));
     arrangement.sections.splice(arrangement.sections[0] && arrangement.sections[0].name === "" ? 1 : 0, 0, { name: "Memory", items: ["memory", "documents"] });
+    saveNavArrangement(arrangement);
+  }
+  // Memory leads the side bar; a browser that kept Queue above it has Memory moved up once, everything else where it was put.
+  let memoryLed = true;
+  try { memoryLed = localStorage.getItem("maas.nav.memoryFirst") === "1"; localStorage.setItem("maas.nav.memoryFirst", "1"); } catch (error) { memoryLed = true; }
+  if (saved && !memoryLed) {
+    arrangement.sections = [{ name: "", items: [] }, arrangement.sections.find(section => section.name === "Memory"), ...arrangement.sections.filter(section => section.name !== "Memory")];
     saveNavArrangement(arrangement);
   }
   const placed = new Set(arrangement.sections.flatMap(section => section.items));
@@ -5023,12 +5225,19 @@ function drawNav(current) {
   $("navReset").onclick = () => { try { localStorage.removeItem("maas.nav"); } catch (error) { /* nothing kept */ } drawNav(current); };
 }
 
+// On a small screen the side bar stands in the page's place while Menu is pressed; on a wide one it always shows and this changes nothing.
+function showMenu(open) {
+  $("signedIn").classList.toggle("menu-open", open);
+  $("menuButton").setAttribute("aria-expanded", String(open));
+}
+
 function openPage() {
   // The Queue's side bar held Active to Done before it held names, so a saved link to one still lands on it.
   const old = /^#queue\/(inflight|next|active|todo|pending|blockers|done)$/.exec(location.hash);
   if (old) history.replaceState(null, "", ["inflight", "next", "active"].includes(old[1]) ? `#queue/${QUEUE_EVERYONE}/active` : `#queue/${QUEUE_ME}/${old[1]}`);
   // Storage's folders and rules live on Documents now, so a saved link to Storage opens them there.
   if (location.hash.startsWith("#storage")) history.replaceState(null, "", location.hash.replace("#storage", "#documents"));
+  showMenu(false);
   const place = navPlace();
   const current = PAGES.find(page => page.id === place.id) || PAGES[0];
   PAGES.forEach(page => $("page-" + page.id).hidden = page !== current);
@@ -5040,7 +5249,7 @@ function openPage() {
 function show() {
   const signedIn = !!token();
   $("signedOut").hidden = signedIn;
-  $("signedIn").hidden = !signedIn;
+  $("signedIn").hidden = $("menuButton").hidden = !signedIn;
   $("person").textContent = signedIn ? personName() : "Sign In";
   $("buildLink").hidden = !"__BUILD__".length;
   if (signedIn) { openPage(); askForPhotos(); askForHearth(); loadWaitingAsks(); }
@@ -5048,12 +5257,13 @@ function show() {
 }
 
 
-// The Filter Primitive: every filter on the web, a name beside its control, choose one of a list or search; each narrows as it changes and
+// The Filter Primitive: every filter on the web, a name beside its control, choose one of a list, search or check; each narrows as it changes and
 // shows what it is set to. A choice is a value or [value, words]; the page's slots are filled from FILTERS before anything is wired.
 function filterPrimitive(spec) {
   const id = spec.id ? ` id="${escapeText(spec.id)}"` : "";
   const title = spec.title ? ` title="${escapeText(spec.title)}"` : "";
   const place = spec.atRight ? " at-right" : "";
+  if (spec.kind === "check") return checkboxPrimitive(spec);
   if (spec.kind === "search")
     return `<label class="filter${place}"${title}><span>${escapeText(spec.label || "Search")}</span>${searchField(spec)}</label>`;
   const options = (spec.choices || []).map(choice => { const [value, words] = Array.isArray(choice) ? choice : [choice, choice];
@@ -5090,12 +5300,36 @@ function sliderPrimitive(spec) {
     + `<input type="range"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${spec.key ? ` data-key="${escapeText(spec.key)}"` : ""} min="${spec.least}" max="${spec.most}" step="${spec.step}" value="${spec.value}" style="width: ${spec.wide ? "100%" : (spec.width || 160) + "px"}">`
     + `${spec.shown === undefined ? "" : `<span class="slider-value">${escapeText(spec.shown)}</span>`}</span></label>`;
 }
+// The Checkbox Primitive: every checkbox on the web, yes, no or partial. A box is pressed between yes and no, and one of three goes partial, yes,
+// no and round again; spec.titles says each state in words. before and after are markup beside its label, and data its own data- names.
+const CHECKBOX_NEXT = { partial: "yes", yes: "no", no: "partial" };
+function checkboxPrimitive(spec) {
+  const state = spec.checked === "partial" ? "partial" : spec.checked ? "yes" : "no";
+  const title = spec.titles ? spec.titles[state] : spec.title;
+  const own = Object.entries(spec.data || {}).map(([name, value]) => ` data-${name}="${escapeText(value)}"`).join("");
+  return `<label class="${["checkbox", spec.className, spec.atRight ? "at-right" : ""].filter(Boolean).join(" ")}"${title ? ` title="${escapeText(title)}"` : ""}>`
+    + `<input type="checkbox"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${spec.value === undefined ? "" : ` value="${escapeText(spec.value)}"`}${own} data-state="${state}"${spec.three ? " data-three" : ""}`
+    + `${spec.titles ? ` data-titles="${escapeText(JSON.stringify(spec.titles))}"` : ""}${state === "yes" ? " checked" : ""}${spec.disabled ? " disabled" : ""}>`
+    + `${spec.before || ""}${spec.label ? `<span>${escapeText(spec.label)}</span>` : ""}${spec.after || ""}</label>`;
+}
+const checkboxState = box => box.indeterminate ? "partial" : box.checked ? "yes" : "no";
+function setCheckbox(box, state) {
+  box.checked = state === "yes"; box.indeterminate = state === "partial"; box.dataset.state = state;
+  if (box.dataset.titles) box.closest("label").title = JSON.parse(box.dataset.titles)[state];
+}
+// Markup cannot say partial, so whoever writes a box that may be calls this once it is on the page.
+function settleCheckboxes(within) { within.querySelectorAll("label.checkbox input[data-state=partial]").forEach(box => setCheckbox(box, "partial")); }
+// Ahead of the page's own handlers, so each reads the state the press came to.
+document.addEventListener("change", event => {
+  const box = event.target;
+  if (box.matches && box.matches("label.checkbox input")) setCheckbox(box, box.dataset.three === undefined ? checkboxState(box) : CHECKBOX_NEXT[box.dataset.state]);
+}, true);
+
 function showSliderValue(slider, words) { slider.parentNode.querySelector(".slider-value").textContent = words; }
 // The Refresh Primitive: every button that reads a page again, one arrow, one word and one size, the last of its bar's left-hand buttons.
 const refreshButton = (id, what) => `<button id="${escapeText(id)}" class="std small refresh" title="Read ${escapeText(what)} again"><span class="mdl">&#xE72C;</span>Refresh</button>`;
 document.querySelectorAll("[data-refresh]").forEach(slot => { slot.outerHTML = refreshButton(slot.dataset.refresh, slot.dataset.what); });
 const SLIDERS = {
-  queueAsOf: { label: "As Of", least: 0, most: 720, step: 1, value: 720, shown: "Now", title: "Move to see the whole queue as it stood then, hour by hour over the last thirty days" },
   magnification: { label: "Zoom", least: -2, most: 2, step: 1, value: 0, width: 96, shown: "100%" }
 };
 document.querySelectorAll("[data-slider]").forEach(slot => { slot.outerHTML = sliderPrimitive(Object.assign({ id: slot.dataset.slider }, SLIDERS[slot.dataset.slider])); });
@@ -5104,7 +5338,7 @@ const FILTERS = {
   queueSort: { label: "Sort", kind: "choose", choices: [["", "Position"], ["priority", "Priority"], ["due", "Due Date"], ["changed", "Last Changed"]] },
   queueTimeFilter: { label: "Time", kind: "choose", choices: [["", "all"], ["1", "today"], ["7", "last 7 days"], ["30", "last 30 days"]] },
   queueSearch: { kind: "search", title: "Every item holding what you typed, in its title, its description, its comment, where it stands, its subject or its id" },
-  queueApprovedFilter: { label: "Approved", kind: "choose", choices: [["", "all"], ["yes", "approved"], ["no", "not approved"]] },
+  queueApprovedFilter: { label: "Approved", kind: "check", three: true, checked: "partial", titles: { yes: "Only what is approved", no: "Only what is not approved", partial: "Approved or not" } },
   lexiconChoice: { label: "Lexicon", kind: "choose" },
   wordsSearch: { kind: "search", atRight: true, title: "Every word holding what you typed, in the lexicons chosen" },
   questionsFlavor: { label: "Flavor", kind: "choose" },
@@ -5114,9 +5348,20 @@ const FILTERS = {
   photosSearch: { kind: "search", atRight: true, title: "Who, where or what is going on, in plain words" },
   range: { label: "Range", kind: "choose", value: "MonthToDate", choices: [["MonthToDate", "Month-to-Date (MTD)"], ["Last30Days", "Last 30 Days"], ["Last7Days", "Last 7 Days"], ["Last2Days", "Last 2 Days"]] }
 };
+const CHECKBOXES = {
+  questionsUncontested: { label: "Uncontested", checked: true, atRight: true, title: "Show the questions in play" },
+  questionsContested: { label: "Contested", checked: true, title: "Show the contested questions" },
+  turnAuto: { label: "Auto Refresh", checked: true },
+  logsAuto: { label: "Auto Refresh", checked: true }
+};
+document.querySelectorAll("[data-checkbox]").forEach(slot => { slot.outerHTML = checkboxPrimitive(Object.assign({ id: slot.dataset.checkbox }, CHECKBOXES[slot.dataset.checkbox])); });
 document.querySelectorAll("[data-filter]").forEach(slot => { slot.outerHTML = filterPrimitive(Object.assign({ id: slot.dataset.filter }, FILTERS[slot.dataset.filter])); });
+settleCheckboxes(document);
 
 window.addEventListener("hashchange", () => { if (token()) openPage(); });
+$("menuButton").onclick = () => showMenu(!$("signedIn").classList.contains("menu-open"));
+// The page already open, pressed again, changes no address, so the press itself closes the menu; one that only expands or collapses a box leaves it.
+$("nav").addEventListener("click", event => { if (event.target.closest("a") && !event.defaultPrevented) showMenu(false); });
 
 $("person").onclick = () => { if (token()) $("personMenu").hidden = !$("personMenu").hidden; else signIn(); };
 $("signOut").onclick = signOut;
@@ -5146,7 +5391,7 @@ document.querySelectorAll("#logsViews button").forEach(button => button.onclick 
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 // Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
 // the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.
-const POPOVERS = [["personMenu", "person"], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
+const POPOVERS = [["personMenu", "person"], ["correctedMenu", null], ["chunkSourcesPopover", null], ["whyPopover", null], ["whatsNewPopover", "buildLink"], ["widgetPicker", "dashboardAdd"]];
 const closePopovers = keep => POPOVERS.forEach(([id, opener]) => { if (!keep || !keep(id, opener)) $(id).hidden = true; });
 document.addEventListener("pointerdown", event => closePopovers((id, opener) => $(id).contains(event.target) || (opener && $(opener).contains(event.target))));
 document.addEventListener("keydown", event => { if (event.key === "Escape") closePopovers(); });
@@ -5175,7 +5420,8 @@ $("turnNewer").onclick = () => { if (turnPage > 0) { turnPage--; loadTurn(); } }
 $("turnOlder").onclick = () => { if (turnMore) { turnPage++; loadTurn(); } };
 $("turnSearch").onchange = () => { turnPage = 0; loadTurn(); };
 $("turnAuto").onchange = () => { if ($("turnAuto").checked) loadTurn(); };
-$("turnCopy").onclick = () => { if (turnShown) navigator.clipboard.writeText(`${turnWhen(turnShown.timestamp)}\t${turnShown.prompt.text}\t${turnShown.response.text}`); };
+$("chunksRefresh").onclick = loadChunks;
+$("turnCopy").onclick = () => { if (turnShown) copyWith($("turnCopy"), `${turnWhen(turnShown.timestamp)}\t${turnShown.prompt.text}\t${turnShown.response.text}`); };
 $("graphGo").onclick = loadGraph;
 $("graphSearch").onkeydown = event => { if (event.key === "Enter") loadGraph(); };
 $("graphCollapse").onclick = $("graphSideName").onclick = () => {
@@ -5224,6 +5470,8 @@ $("wordsPrevious").onclick = () => { if (wordsPage > 0) { wordsPage--; loadWords
 $("wordsNext").onclick = () => { if (wordsPage + 1 < wordsPages) { wordsPage++; loadWords(); } };
 $("wordsSearch").onchange = () => { wordsPage = 0; loadWords(); };
 $("exclusionsAdd").onclick = () => { const word = $("exclusionsWord").value.trim(), reason = $("exclusionsReason").value.trim(); $("exclusionsWord").value = ""; $("exclusionsReason").value = ""; setExclusions(word ? [word] : [], true, reason); };
+$("dictionaryAdd").onclick = () => { const word = $("dictionaryWord").value.trim(); $("dictionaryWord").value = ""; setDictionary(word, true); };
+$("dictionaryWord").onkeydown = event => { if (event.key === "Enter") $("dictionaryAdd").click(); };
 $("exclusionsEvery").onclick = async () => {
   const proposed = exclusionsShown.proposed;
   for (const reason of [...new Set(proposed.map(word => word.because || ""))]) await setExclusions(proposed.filter(word => (word.because || "") === reason).map(word => word.word), true, reason);
@@ -5239,8 +5487,6 @@ $("queueSort").onchange = showQueueFiltered;
 $("queueSplitter").onmousedown = dragQueueSplitter;
 $("queueAdd").onclick = () => addQueueItem();
 $("queueRefresh").onclick = () => loadQueue();
-$("queueAsOf").oninput = showQueueAsOf;
-$("queueAsOf").onchange = () => { showQueueAsOf(); loadQueue(); };
 $("copy").onclick = copyCost;
 
 (async () => {

@@ -85,3 +85,12 @@ eve-documentation/CHANGELOG.md merge=union
 # that ended its lines with CRLF would leave it unreadable.
 ###############################################################################
 *.sh text eol=lf
+
+###############################################################################
+# A query or page written in code holds its file's line ends, and what goes live is
+# built on Linux, so GitHub's Windows build must test the same LF text.
+###############################################################################
+*.cs text eol=lf
+*.kql text eol=lf
+*.js text eol=lf
+*.html text eol=lf
