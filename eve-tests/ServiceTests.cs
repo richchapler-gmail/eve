@@ -805,6 +805,47 @@ public sealed class ServiceTests
     public void HearthAsksAgainSoonestWhenWorkMayWait(int answered, bool hadWork, double seconds, string equivalenceClass)
         => Assert.True(TakeHearthWork.NextWait((System.Net.HttpStatusCode)answered, hadWork) == TimeSpan.FromSeconds(seconds), equivalenceClass);
 
+    // What Hearth hears about a stop, and nothing else, decides whether Update may run: an answer it cannot read must never lift one.
+    [Theory]
+    [InlineData(200, "{\"output\":{\"work\":null,\"stopped\":true}}", HearthStop.Stopped, HearthStop.Stopped, "stopped holds it")]
+    [InlineData(200, "{\"output\":{\"work\":null}}", null, null, "work asked for and no stop named lets it run, and lifts a stop")]
+    [InlineData(200, "<html>signed out</html>", HearthStop.NotHeardYet, HearthStop.Stopped, "an answer that is not eve's changes nothing")]
+    [InlineData(500, "{\"output\":{\"work\":null}}", HearthStop.NotHeardYet, HearthStop.Stopped, "a failure changes nothing, whatever its body says")]
+    [InlineData(401, "", null, HearthStop.Stopped, "a refusal is heard, and lifts no stop")]
+    public void OnlyEvesOwnWordStopsOrFreesHearthsUpdates(int answered, string body, string? heldBefore, string? heldAfterAStop, string equivalenceClass)
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-tests-hearth-stop").FullName;
+        try
+        {
+            var running = new HearthStop(folder);
+            Assert.Equal(HearthStop.NotHeardYet, running.Held());
+            running.Hear((System.Net.HttpStatusCode)answered, body);
+            Assert.True(heldBefore == running.Held(), equivalenceClass);
+
+            running.Hear(System.Net.HttpStatusCode.OK, "{\"output\":{\"work\":null,\"stopped\":true}}");
+            // A restarted service has only the file to go by.
+            var restarted = new HearthStop(folder);
+            Assert.Equal(HearthStop.Stopped, restarted.Held());
+            restarted.Hear((System.Net.HttpStatusCode)answered, body);
+            Assert.True(heldAfterAStop == restarted.Held(), equivalenceClass);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    // While held, Update returns before it asks GitHub anything, so nothing newer is fetched or built; the repository named here does not exist.
+    [Fact]
+    public async Task AStoppedHearthDoesNotLookForANewerBuild()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-tests-hearth-update").FullName;
+        try
+        {
+            await new UpdateSelf("nobody/nothing", folder, () => HearthStop.Stopped).RunAsync(CancellationToken.None);
+            Assert.Equal(HearthStop.Stopped, ServiceState.Available);
+            Assert.Empty(Directory.GetFileSystemEntries(folder));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
     // Hearth reads the request take_hearth_work returns through the invoke envelope, and answers a job it knows and refuses one it does not.
     [Fact]
     public async Task HearthAnswersTheStatusJobAndRefusesOneItDoesNotKnow()

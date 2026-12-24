@@ -58,6 +58,7 @@
     <Compile Include="..\eve-service\ReadDeviceLocks.cs" Link="Service\ReadDeviceLocks.cs" />
     <Compile Include="..\eve-service\DeviceKey.cs" Link="Service\DeviceKey.cs" />
     <Compile Include="..\eve-service\MakeDeviceKey.cs" Link="Service\MakeDeviceKey.cs" />
+    <Compile Include="..\eve-service\HearthStop.cs" Link="Service\HearthStop.cs" />
     <Compile Include="..\eve-service\TakeHearthWork.cs" Link="Service\TakeHearthWork.cs" />
     <Compile Include="..\eve-service\RunDeploy.cs" Link="Service\RunDeploy.cs" />
     <Compile Include="..\eve-service\SignIn.cs" Link="Service\SignIn.cs" />
