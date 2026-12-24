@@ -11,6 +11,8 @@ public static class CheckHealth
 
     public static async Task<int> RunAsync(TokenCredential credential, DeployContext context)
     {
+        if (Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE")?.Trim().StartsWith("test", StringComparison.OrdinalIgnoreCase) == true)
+            return await MeasureAsync(credential, context);
         int failed = 0;
         bool up = true;
 
@@ -241,6 +243,72 @@ public static class CheckHealth
 
     // refine_chunks answers within App Service's 230 seconds, and the factory takes a little on either side of it.
     private static readonly TimeSpan FactoryRunWindow = TimeSpan.FromMinutes(5);
+
+    // Scratch, never merged: how often a plain fact is written down with nothing before it, with another ship's fact before it, and with its own.
+    private static async Task<int> MeasureAsync(TokenCredential credential, DeployContext context)
+    {
+        await DeployAll.ResumeAsync(credential, context, new HealthLog());
+        string token = (await credential.GetTokenAsync(new TokenRequestContext([maas.Providers.FunctionAppRoutes.Scope(context.ApplicationClientId!)]), CancellationToken.None)).Token;
+        var database = (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None))!.Value;
+        var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+        string run = DateTimeOffset.UtcNow.ToString("HHmmss");
+        string user = $"{maas.Data.TrialRequests.TrialIdPrefix}measure-{run}";
+        string when = Environment.GetEnvironmentVariable("EVE_MEASURE") ?? "after";
+        const int alone = 30, other = 20, them = 10;
+        string ShipOf(int index) => TestInstanceUse.Ship(DateTimeOffset.UnixEpoch.AddMinutes(1000 + index * 7));
+
+        async Task TellAsync(string turn, int conversation, string prompt, string response)
+        {
+            var body = new System.Text.Json.Nodes.JsonObject { ["UserId"] = user, ["TurnId"] = $"{run}-{turn}", ["ConversationId"] = $"measure-{run}-{conversation}",
+                ["prompt"] = prompt, ["response"] = response, ["confidence"] = 100 };
+            var (status, said) = await CallAsync(context, new TestInstanceUse.Call("send_event", body), token);
+            if (status != 200)
+                Console.WriteLine($"Measure {when}: {turn} not taken, {status} {OneLine(said)}");
+        }
+        Task ShipAsync(string turn, int conversation, int ship)
+            => TellAsync(turn, conversation, TestInstanceUse.Prompt, $"{TestInstanceUse.Response} The lamp aboard the ship {ShipOf(ship)} is {TestInstanceUse.ShipLamp}.");
+
+        async Task<long> CountAsync(string query) => OneNumber(await client.QueryAsync(query, CancellationToken.None)) ?? 0;
+        async Task LandAsync(int turns)
+        {
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            string landed = $"{maas.Data.EveTables.Transcripts} | where UserId == {maas.Data.KustoText.Quote(user)} | distinct TranscriptId | count";
+            while (await CountAsync(landed) < turns && watch.Elapsed < TimeSpan.FromMinutes(4))
+                await Task.Delay(TimeSpan.FromSeconds(5));
+            Console.WriteLine($"Measure {when}: {await CountAsync(landed)} of {turns} turns landed after {watch.Elapsed.TotalSeconds:0}s");
+        }
+
+        for (int index = 0; index < alone; index++)
+            await ShipAsync($"alone-{index}", index, index);
+        for (int index = 0; index < them; index++)
+            await TellAsync($"seed-{index}", 100 + index, "What about the old summaries?", "The old summaries are still kept beside the chunks, 40 of them.");
+        await LandAsync(alone + them);
+        for (int index = 0; index < other; index++)
+            await ShipAsync($"other-{index}", index, index + 500);
+        for (int index = 0; index < them; index++)
+            await TellAsync($"them-{index}", 100 + index, "Get rid of them.", "Done.");
+        await LandAsync(alone + other + them * 2);
+        await Task.Delay(TimeSpan.FromSeconds(60));
+
+        var chunks = maas.Data.KustoTable.Read(await client.QueryAsync(
+            $"{maas.Data.EveTables.Chunks} | where UserId == {maas.Data.KustoText.Quote(user)} | distinct TranscriptId, Author, Position, Chunk | order by TranscriptId asc, Author asc, Position asc", CancellationToken.None))
+            .GroupBy(row => row.Text("TranscriptId") ?? string.Empty).ToDictionary(turn => turn.Key, turn => turn.Select(row => (Author: row.Text("Author") ?? string.Empty, Chunk: row.Text("Chunk") ?? string.Empty)).ToList());
+        List<(string Author, string Chunk)> Of(string turn) => chunks.TryGetValue($"{run}-{turn}", out var made) ? made : [];
+        bool Holds(string turn, string author, string words) => Of(turn).Any(row => row.Author == author && row.Chunk.Contains(words, StringComparison.OrdinalIgnoreCase));
+        const string mine = maas.Data.TranscriptLanes.UserSummaryAuthor, answer = maas.Data.TranscriptLanes.EveSummaryAuthor;
+        void Say(string turn) => Console.WriteLine($"Measure {when}: {turn}: {string.Join(" | ", Of(turn).Select(row => $"{row.Author}: {row.Chunk}"))}");
+
+        Console.WriteLine($"Measure {when}: nothing said before: {Enumerable.Range(0, alone).Count(index => Holds($"alone-{index}", answer, ShipOf(index)))} of {alone} ships whole in one chunk");
+        Console.WriteLine($"Measure {when}: another ship before: {Enumerable.Range(0, other).Count(index => Holds($"other-{index}", answer, ShipOf(index + 500)))} of {other} ships whole in one chunk");
+        Console.WriteLine($"Measure {when}: another ship before: {Enumerable.Range(0, other).Count(index => Holds($"other-{index}", mine, "lamp"))} of {other} turns file the turn before as the person's words, "
+            + $"{Enumerable.Range(0, other).Count(index => Holds($"other-{index}", answer, ShipOf(index)))} as the answer's");
+        Console.WriteLine($"Measure {when}: get rid of them: {Enumerable.Range(0, them).Count(index => Holds($"them-{index}", mine, "summar"))} of {them} name the summaries, "
+            + $"{Enumerable.Range(0, them).Count(index => Holds($"them-{index}", mine, "kept"))} file the turn before as the person's words");
+        foreach (string turn in Enumerable.Range(0, them).Select(index => $"them-{index}").Concat(Enumerable.Range(0, 5).Select(index => $"other-{index}"))
+            .Concat(Enumerable.Range(0, alone).Where(index => !Holds($"alone-{index}", answer, ShipOf(index))).Select(index => $"alone-{index}")))
+            Say(turn);
+        return 0;
+    }
 
     // A turn's chunks are made after send_event answers and reach the table through the Event Hub, so a run started at once reads nothing.
     private static readonly TimeSpan BronzeWait = TimeSpan.FromMinutes(3);

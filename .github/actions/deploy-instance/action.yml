@@ -24,6 +24,11 @@ runs:
     - name: check the names
       shell: bash
       run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- names
+    - name: measure the copy as it stands
+      shell: bash
+      env:
+        EVE_MEASURE: before
+      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- health
     - name: deploy every row
       id: rows
       shell: bash
