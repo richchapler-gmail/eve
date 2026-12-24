@@ -2023,6 +2023,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Throws<InvalidOperationException>(() => WebInterface.Page("https://gateway/{{secret}}", "m", "h"));
     }
 
+    // The page lives in one gateway policy, and one over the gateway's cap turns every deploy red with the page left as it was; this fails some 24 KB
+    // before that, with What's New as long as it gets, so there is room to move part of the page out.
+    [Fact]
+    public void ThePageFitsItsGatewayPolicyWithRoomToSpare()
+    {
+        var release = new maas.WhatsNewRelease("1.2026.1224.2359", DateTimeOffset.UnixEpoch, Enumerable.Repeat("• " + new string('x', 120), maas.BuildNumber.WhatsNewCount).ToArray());
+        var releases = Enumerable.Repeat(release, maas.BuildNumber.WhatsNewReleases).ToArray();
+
+        int bytes = System.Text.Encoding.UTF8.GetByteCount(WebInterface.PagePolicy(DeployContexts.Create(), release.Build, releases));
+
+        Assert.True(bytes < WebInterface.MostPolicyBytes - 24 * 1024, $"The page's policy is {bytes:N0} bytes of the {WebInterface.MostPolicyBytes:N0} the gateway takes.");
+    }
+
+    // The characters XML text must have escaped come back as they were, quotes among them, though quotes are left alone.
+    [Fact]
+    public void ThePageComesThroughItsPolicyWhole()
+    {
+        const string text = "<b title=\"it's\">a && b => c]]></b>";
+        Assert.Equal(text, System.Xml.Linq.XElement.Parse("<set-body>" + WebInterface.EscapeText(text) + "</set-body>").Value);
+        Assert.Contains("title=\"it's\"", WebInterface.EscapeText(text), StringComparison.Ordinal);
+    }
+
     // Every font is set by its role and each role is one of five named sizes, so the Magnification Slider resizes all of it; a size in pixels would
     // not. The Graph tab's frame is its own document and is left out.
     [Fact]

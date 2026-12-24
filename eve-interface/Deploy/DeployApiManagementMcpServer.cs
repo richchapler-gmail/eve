@@ -642,7 +642,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         }
         catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"{McpServerName(context)} failed: {FailureChain.Describe(ex)}");
+            // Whole, since the short form ends at the long name of what failed and cuts off why.
+            log.Error($"{McpServerName(context)} failed: {FailureChain.DescribeComplete(ex)}");
             return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }

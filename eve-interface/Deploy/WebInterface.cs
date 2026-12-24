@@ -1,7 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security;
 
 namespace maas.Deploy;
 
@@ -26,9 +25,16 @@ public static class WebInterface
         => "<policies><inbound><base /><return-response><set-status code=\"200\" reason=\"OK\" />"
             + "<set-header name=\"Content-Type\" exists-action=\"override\"><value>text/html; charset=utf-8</value></set-header>"
             + "<set-header name=\"Cache-Control\" exists-action=\"override\"><value>no-store</value></set-header>"
-            + "<set-body>" + SecurityElement.Escape(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build, whatsNew,
+            + "<set-body>" + EscapeText(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build, whatsNew,
                 Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty, DeployApiManagementMcpServer.ToolNamePrefix(context))) + "</set-body>"
             + "</return-response></inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
+
+    // What a policy may hold, 512 KiB, found by a page of 526 KB refused where 521 KB was taken: platform-a-gateway-policy-holds-512-kib
+    public const int MostPolicyBytes = 512 * 1024;
+
+    // Only what XML text must have escaped, since SecurityElement.Escape writes each quote as six characters and the page has some 9,500.
+    public static string EscapeText(string text)
+        => text.Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal);
 
     // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
     public static string WhatsNewJson(IReadOnlyList<WhatsNewRelease>? releases)
