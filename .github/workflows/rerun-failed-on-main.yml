@@ -1,5 +1,6 @@
 # A run on main whose first attempt failed has its failed jobs rerun once, as soon as it finishes, so a passing blip does not wait on a worker:
 # decision-the-errors-pipeline-reruns-a-scheduled-run-once
+# A branch's test deploy that gave up its turn to a failed build is run again once that build passes.
 name: rerun failed on main
 
 # workflow_run starts on an event, not a clock, and on a public repository's standard runner costs nothing, where the factory billed every quarter hour.
@@ -11,6 +12,7 @@ on:
 permissions:
   actions: write
   contents: read
+  statuses: read
 
 jobs:
   rerun-failed-on-main:
@@ -34,3 +36,24 @@ jobs:
           fi
           gh api -X POST "repos/$REPOSITORY/actions/runs/$RUN_ID/rerun-failed-jobs"
           echo "$RUN_NAME $RUN_ID failed on its first attempt: its failed jobs are running again"
+
+  # A branch whose build and test failed gives up its turn on the test copy, so when a rerun of that build passes, its test deploy is run again.
+  try-again-on-test:
+    if: >-
+      github.event.workflow_run.name == 'build and test' && github.event.workflow_run.head_branch != 'main'
+      && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.run_attempt > 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: rerun the test deploy that gave up its turn
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          marked=$(gh api "repos/$REPOSITORY/commits/$RUN_SHA/status" --jq '[.statuses[] | select(.context == "tried-on-test")] | length')
+          run=$(gh api "repos/$REPOSITORY/actions/workflows/deploy-eve.yml/runs?head_sha=$RUN_SHA&per_page=1" \
+            --jq '.workflow_runs[0] | select(. != null and .status == "completed" and .conclusion == "success") | .id')
+          if [ "$marked" != 0 ] || [ -z "$run" ]; then echo "$RUN_SHA: nothing to run again"; exit 0; fi
+          gh api -X POST "repos/$REPOSITORY/actions/runs/$run/rerun"
+          echo "$RUN_SHA: its build passed on a rerun, so its test deploy $run is running again"
