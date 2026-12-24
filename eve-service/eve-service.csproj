@@ -26,6 +26,8 @@
     <Compile Include="..\eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
     <Compile Include="..\eve-interface\FontScale.cs" Link="FontScale.cs" />
     <Compile Include="..\eve-interface\Data\AgentNames.cs" Link="Data\AgentNames.cs" />
+    <Compile Include="..\eve-interface\Data\EveIcon.cs" Link="Data\EveIcon.cs" />
+    <Compile Include="..\eve-interface\Data\ShortTitle.cs" Link="Data\ShortTitle.cs" />
     <Compile Include="..\eve-interface\ChangeNote.cs" Link="ChangeNote.cs" />
     <Compile Include="..\eve-interface\Deploy\SubjectIcons.cs" Link="Deploy\SubjectIcons.cs" />
   </ItemGroup>

@@ -225,7 +225,7 @@ public sealed class TrayPanel : Form
     {
         _releasesShown = releases;
         _newerShown = PanelContent.Newer(ServiceState.Available);
-        var entries = releases.Select(release => new Entry(release.Note.Title, release.Note.Detail(PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now), release.Build), PanelStyle.Foreground, release.Note.About));
+        var entries = releases.Select(release => new Entry(release.Note.Title, release.Note.Detail(PanelContent.When(release.When.ToLocalTime(), DateTimeOffset.Now), release.Build), PanelStyle.Foreground, release.Note.About) { Category = release.Note.About, Sentence = release.Note.Sentence });
         Fill(_releases, _newerShown is { } newer ? entries.Prepend(new Entry(newer.Title, newer.Detail, newer.Failed ? PanelStyle.Failing : PanelStyle.Current, "Deploy")) : entries, PanelStyle.FinePrint);
         Fit();
     }
@@ -268,7 +268,12 @@ public sealed class TrayPanel : Form
     }
 
     // One entry of a list: its words, the muted line beneath them, and in What's New what it is about, null where a list has no icons.
-    private sealed record Entry(string Title, string Detail, Color Colour, string? About = null);
+    private sealed record Entry(string Title, string Detail, Color Colour, string? About = null)
+    {
+        // The bold word that leads a change's title, and what the change does for the person, one line whole on hover; empty where there is none.
+        public string Category { get; init; } = string.Empty;
+        public string Sentence { get; init; } = string.Empty;
+    }
 
     // Every list in the panel is drawn here: a line of words and a muted line beneath it, each as tall as its own words, an icon at their left.
     private void Fill(FlowLayoutPanel rows, IEnumerable<Entry> entries, Font detailFont)
@@ -277,8 +282,8 @@ public sealed class TrayPanel : Form
         while (rows.Controls.Count > 0)
         {
             // Let go of by name, since a hover holds each control it was given after the control is gone.
-            foreach (var icon in rows.Controls[0].Controls.OfType<PictureBox>())
-                _hover.SetToolTip(icon, null);
+            foreach (Control part in rows.Controls[0].Controls)
+                _hover.SetToolTip(part, null);
             rows.Controls[0].Dispose();
         }
         int width = Width - 2 * Side - SystemInformation.VerticalScrollBarWidth;
@@ -289,15 +294,32 @@ public sealed class TrayPanel : Form
 
     private Panel Drawn(Entry entry, Font detailFont, int width)
     {
-        int left = entry.About is null ? 0 : SubjectPicture.Side + 12;
-        var title = Wrapped(entry.Title, PanelStyle.Body, entry.Colour, left, 0, width - left);
-        var detail = Wrapped(entry.Detail, detailFont, PanelStyle.Muted, left, title.Height + 1, width - left);
-        var drawn = new Panel { Width = width, Height = Math.Max(detail.Bottom, left == 0 ? 0 : SubjectPicture.Side), Margin = new Padding(0, 0, 0, Gap) };
+        int left = entry.About is null ? 0 : SubjectPicture.Side + 8;
+        var drawn = new Panel { Width = width, Margin = new Padding(0, 0, 0, Gap) };
+        int titleLeft = left;
+        if (entry.Category.Length > 0)
+        {
+            var category = Wrapped(entry.Category + ":", PanelStyle.Category, entry.Colour, left, 0, width - left);
+            drawn.Controls.Add(category);
+            titleLeft = category.Right;
+        }
+        var title = Wrapped(entry.Title, PanelStyle.Body, entry.Colour, titleLeft, 0, width - titleLeft);
         drawn.Controls.Add(title);
+        int below = title.Bottom + 1;
+        if (entry.Sentence.Length > 0)
+        {
+            var sentence = new Label { Text = entry.Sentence, Font = PanelStyle.Caption, ForeColor = PanelStyle.Muted, AutoEllipsis = true, Location = new Point(left, below), Size = new Size(width - left, PanelStyle.Caption.Height + 1), UseMnemonic = false, Padding = Padding.Empty, Margin = Padding.Empty };
+            _hover.SetToolTip(sentence, entry.Sentence);
+            drawn.Controls.Add(sentence);
+            below = sentence.Bottom;
+        }
+        var detail = Wrapped(entry.Detail, detailFont, PanelStyle.Muted, left, below, width - left);
         drawn.Controls.Add(detail);
+        drawn.Height = detail.Bottom;
         if (entry.About is not { } about)
             return drawn;
-        var icon = new PictureBox { Image = SubjectPicture.Of(about), Size = new Size(SubjectPicture.Side, SubjectPicture.Side), Location = new Point(0, (drawn.Height - SubjectPicture.Side) / 2), AccessibleName = about };
+        // Its middle on the middle of the title's first line, however many lines stand beneath.
+        var icon = new PictureBox { Image = SubjectPicture.Of(about), Size = new Size(SubjectPicture.Side, SubjectPicture.Side), Location = new Point(0, Math.Max(0, (PanelStyle.Body.Height - SubjectPicture.Side) / 2)), AccessibleName = about };
         if (about.Length > 0)
             _hover.SetToolTip(icon, about);
         drawn.Controls.Add(icon);

@@ -308,6 +308,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
     }
 
+    // set_queue_item holds eve's own titles to a category and a few words, and leaves alone the owner's list, a title that has not changed, and the items
+    // her machinery finds again by title.
+    [Theory]
+    [InlineData("Eve", "web-interface", "", "A long old sentence", null, false, "eve's, worded as before")]
+    [InlineData("Eve", "web-interface", "", "Interface: Plain Small Icons", null, true, "eve's, a category and a few words")]
+    [InlineData("Developer 3", "web-interface", "", "A long old sentence", null, false, "a developer's, held to it as eve's are")]
+    [InlineData("Eve", "web-interface", "", "A long old sentence", "A long old sentence", true, "a title already there, sent again")]
+    [InlineData("owner-id", "errands", "", "Buy the dog food", null, true, "the owner's own, worded as he likes")]
+    [InlineData("Eve", "errors", "", "Error in deploy: it failed", null, true, "a failure's, found again by its title")]
+    [InlineData("Eve", "check-ins", "hourly", "Hourly 30", null, true, "a job's, found again by its title")]
+    public void SetQueueItemHoldsEvesTitlesToACategoryAndAFewWords(string owner, string subject, string recurrence, string title, string? before, bool taken, string equivalenceClass)
+    {
+        QueueItem Titled(string words) => new("q-1", DateTimeOffset.UnixEpoch, "owner-id", owner, subject, words, "", 1, "Open", "", recurrence);
+
+        Assert.True(taken == (QueueTable.TitleRefusal(Titled(title), before is null ? null : Titled(before)) is null), equivalenceClass);
+    }
+
     // Two runs that both read an item as free cannot both claim it: the second is told which work has it, and every other change still goes through.
     [Theory]
     [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231735", false, "a claim over another branch's, seconds later")]
@@ -2958,7 +2975,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("$(\"queueDescriptionView\").innerHTML = descriptionHtml($(\"queueDescription\").value)", page, StringComparison.Ordinal);
-        Assert.Contains("hover: ownersPart(item.description).owner", page, StringComparison.Ordinal);
+        Assert.Contains("forThem = ownersPart(item.description).owner", page, StringComparison.Ordinal);
     }
 
     // An open group on the Queue page ends in an unlabelled drop line that takes a row as its last child, and a standard button's icon sits centred on its words.

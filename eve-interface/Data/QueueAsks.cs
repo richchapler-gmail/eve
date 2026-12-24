@@ -17,12 +17,13 @@ public static class QueueAsks
     public const string Model = TurnSummary.RestateModel;
     public const int MaxTokens = 2000;
 
-    public const string Instruction =
+    public static readonly string Instruction =
         "You are eve's queue manager. You are given the queue's open items, each as its id, subject and title, and then one turn the person said "
         + "to eve. Find every ask, correction or decision in the turn about what eve should do, build, change or stop: leave out questions answered "
         + "on the spot, greetings, thanks and remarks. For each, quote the person's own words exactly as they appear in the turn, never paraphrased, "
-        + "and give the id of the open item it belongs to, or an empty id when none fits; for a new one, also a short title and a subject of "
-        + "lowercase words joined by hyphens. Reply with JSON alone: "
+        + "and give the id of the open item it belongs to, or an empty id when none fits; for a new one, also a title and a subject of "
+        + "lowercase words joined by hyphens. A title is one of these categories, a colon and at most four words, such as Interface: Plain Small "
+        + $"Icons: {string.Join(", ", maas.Deploy.SubjectIcons.Words)}. Reply with JSON alone: "
         + "{\"asks\":[{\"itemId\":\"q-...\",\"words\":\"...\",\"title\":\"...\",\"subject\":\"...\"}]}, and {\"asks\":[]} when the turn holds none.";
 
     public sealed record Turn(string ExchangeId, string Prompt, DateTime Said);

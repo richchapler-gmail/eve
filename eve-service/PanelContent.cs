@@ -105,7 +105,8 @@ public static class PanelContent
         {
             string[] lines = (commit["commit"]?["message"]?.ToString() ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             string first = lines.FirstOrDefault() ?? string.Empty;
-            if (first.StartsWith(MergedPullRequest, StringComparison.Ordinal))
+            int titleAt = first.StartsWith(MergedPullRequest, StringComparison.Ordinal) ? 1 : 0;
+            if (titleAt == 1)
                 first = lines.ElementAtOrDefault(1) ?? string.Empty;
             else if (!PullRequestTag.IsMatch(first))
                 continue;
@@ -114,7 +115,7 @@ public static class PanelContent
             if (!DateTimeOffset.TryParse(commit["commit"]?["committer"]?["date"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when))
                 continue;
             string title = PullRequestTag.Replace(BuildTag.Replace(first, string.Empty), string.Empty).Trim();
-            releases.Add(new PanelRelease(ChangeNote.Read(title, lines.Select(ChangeNote.AboutOf).LastOrDefault(about => about is not null)), build.Groups["build"].Value, when));
+            releases.Add(new PanelRelease(ChangeNote.Read(title, lines.Skip(titleAt + 1).ToArray()), build.Groups["build"].Value, when));
             if (releases.Count == MostReleases)
                 break;
         }

@@ -17,8 +17,13 @@ if ! command -v dotnet >/dev/null 2>&1; then
 fi
 
 python3 tools/check-linked-source.py
-# Said rather than failed, since a commit can still be made: without the line the change is a plain dot in What's New.
+# Said rather than failed, since a commit can still be made: without the lines What's New names nobody, and a title that
+# names no category draws eve's own e.
 git log --format=%B origin/main..HEAD | grep -qE '^About: [A-Za-z]+$' || echo "about: no commit here says what the change is about; add a line such as 'About: Interface' to one, its words in eve-interface/Deploy/SubjectIcons.cs"
+git log --format=%B origin/main..HEAD | grep -qE '^By: [A-Za-z0-9 ]+$' || echo "by: no commit here says who made the change; add a line such as 'By: Developer 1' to one"
+# The branch's pull request, once there is one GitHub will tell of; before that its title is checked by whoever writes it.
+title=$(gh api "repos/{owner}/{repo}/pulls?state=open&head={owner}:$(git branch --show-current)" --jq '.[0].title // ""' 2>/dev/null || true)
+[ -z "$title" ] || bash tools/check-short-title.sh "$title"
 bash tools/check-wait-for-test-instance.sh
 bash tools/check-level-branches.sh
 bash tools/check-mark-ready-to-merge.sh

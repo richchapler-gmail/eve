@@ -456,14 +456,34 @@ public sealed class ServiceTests
     [Theory]
     [InlineData("Developer 4: the panel has icons", "The panel has icons", "Developer 4")] // a developer
     [InlineData("Worker 4: the panel has icons", "The panel has icons", "Developer 4")] // the same, merged before the word changed
-    [InlineData("Hearth 02: only your press opens it", "Only your press opens it", "Hearth 02")] // a team
+    [InlineData("Hearth 02: only your press opens it", "Only your press opens it", "Hearth 02", "Hardware")] // a team, whose subject it takes
     [InlineData("eve: the panel has icons", "The panel has icons", "eve")] // the main conversation
-    [InlineData("Error Manager: my logs say why", "My logs say why", "Error Manager")] // a manager
+    [InlineData("Error Manager: my logs say why", "My logs say why", "Error Manager", "Error")] // a manager, the same
     [InlineData("add_user: one permission", "add_user: one permission", "")] // a colon after something else, its first letter kept
-    public void AChangesMakerLeavesItsTitle(string merged, string title, string maker)
-        => Assert.Equal(new ChangeNote(title, maker, string.Empty), ChangeNote.Read(merged, null));
+    public void AChangesMakerLeavesItsTitle(string merged, string title, string maker, string about = "")
+        => Assert.Equal(new ChangeNote(title, maker, about), ChangeNote.Read(merged, []));
 
-    // What a change is about is said by a line of its own with a word that has an icon; anything else is a plain dot, never a guess.
+    // A change's title names its category and its message says the rest: what it does for the person, and who made it. A title that names none takes no
+    // sentence, since what stands beneath an older one is its commits.
+    [Theory]
+    [InlineData("Security: Your Press Only", "**Only** you can say yes.|By: Worker 3|Joined-change: 7 abc", "Security", "Your Press Only", "Developer 3", "Only you can say yes.")] // as it is written now
+    [InlineData("interface: Smaller Pills", "", "Interface", "Smaller Pills", "", "")] // nothing beneath, and the word in any case
+    [InlineData("Security: Your Press Only", "* The first commit|About: Queue", "Security", "Your Press Only", "", "")] // commits beneath, and the title's own word wins
+    [InlineData("Hearth 02: only your press opens it", "Some words.|About: Security", "Security", "Only your press opens it", "Hearth 02", "")] // as it was written before
+    public void AChangeOpensWithItsCategoryAndSaysWhatItDoes(string title, string beneath, string about, string words, string maker, string sentence)
+        => Assert.Equal(new ChangeNote(words, maker, about) { Sentence = sentence }, ChangeNote.Read(title, beneath.Split('|')));
+
+    // A title set_queue_item takes: a category on the list, then one to four words.
+    [Theory]
+    [InlineData("Security: Your Press Only", true)] // as asked for
+    [InlineData("Gardening: Water The Roses", false)] // a category not on the list
+    [InlineData("Security:", false)] // a category and nothing else
+    [InlineData("Security: a button only you can press", false)] // more than four words
+    [InlineData("A button only you can press", false)] // no category
+    public void ATitleIsACategoryAndAFewWords(string title, bool taken)
+        => Assert.Equal(taken, maas.Data.ShortTitle.Refusal(title) is null);
+
+    // What a change is about is said by a line of its own with a word that has an icon; anything else is nothing, never a guess.
     [Theory]
     [InlineData("About: Hardware", "Hardware")] // said
     [InlineData("  about: github", null)] // the line's name is written as it is named
@@ -474,7 +494,7 @@ public sealed class ServiceTests
     public void AChangeSaysWhatItIsAbout(string line, string? about)
         => Assert.Equal(about, ChangeNote.AboutOf(line));
 
-    // Every icon, the dot for none among them, is SVG that reads as XML, since both the page and the panel draw the same text.
+    // Every icon, eve's e for none among them, is SVG that reads as XML, since both the page and the panel draw the same text.
     [Fact]
     public void EverySubjectsIconIsWellFormed()
         => Assert.All(maas.Deploy.SubjectIcons.Words.Append(string.Empty), word => Assert.Equal("svg", System.Xml.Linq.XElement.Parse(maas.Deploy.SubjectIcons.Svg(word, "#ffffff")).Name.LocalName));

@@ -4,10 +4,10 @@ using Svg;
 
 namespace maas.Service;
 
-// A subject's icon as a picture the panel can hold, each drawn once from the set the web interface shows.
+// A category's icon as a picture the panel can hold, about as tall as a line of its words, each drawn once from the set the web interface shows.
 public static class SubjectPicture
 {
-    public const int Side = 28;
+    public const int Side = 16;
 
     private static readonly Dictionary<string, Bitmap> Drawn = [];
 

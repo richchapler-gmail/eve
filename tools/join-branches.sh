@@ -192,7 +192,7 @@ choose_group() {
 
 # Builds the joined branch from the array group and starts its build and its try. joined_count is how many went in; with none nothing is pushed.
 join_group() {
-  local build name line number branch commit title about conflicts words
+  local build name line number branch commit title sentence about conflicts words
   build=$(build_now); name="$(TZ=America/Chicago date +%Y%m%d%H%M)-joined"; joined_count=0
   git checkout --quiet --detach origin/main
   for line in "${group[@]}"; do
@@ -211,10 +211,13 @@ join_group() {
     space_changelog; git add "$changelog"
     if git diff --cached --quiet; then send_back "$number" "$commit" "main already holds it"; continue; fi
     title=$(gh api "repos/$repository/pulls/$number" --jq .title | sed -E "s/ *\(build 1\.[0-9.]+\)//")
-    # What the change says it is about goes with it, since the panel by the clock draws its icon from the merged message.
-    about=$(git log --format=%B "origin/main..$commit" | sed -n 's/^[[:space:]]*\(About: [A-Za-z]*\)[[:space:]]*$/\1/p' | head -1 || true)
+    # What the change does for the person, its description's first line, goes beneath the title, and with it what it is about and who made it, since
+    # What's New is read from the merged message alone. A mark that would keep main from deploying never goes with it.
+    sentence=$(gh api "repos/$repository/pulls/$number" --jq '(.body // "") | ltrimstr("\ufeff")' | tr -d '\r' | grep -vEi '^[[:space:]]*($|⚠️|go first|try alone)|\[(skip|no) ci\]|\[ci skip\]' | head -1 || true)
+    [ -z "$sentence" ] || sentence="$sentence"$'\n\n'
+    about=$(git log --format=%B "origin/main..$commit" | sed -nE 's/^[[:space:]]*((About|By): [A-Za-z0-9 ]*[A-Za-z0-9])[[:space:]]*$/\1/p' | awk -F: '!seen[$1]++' || true)
     [ -z "$about" ] || about="$about"$'\n\n'
-    printf '%s (build %s) (#%s)\n\n%sJoined-change: %s %s\n' "$title" "$build" "$number" "$about" "$number" "$commit" > "$scratch"
+    printf '%s (build %s) (#%s)\n\n%s%sJoined-change: %s %s\n' "$title" "$build" "$number" "$sentence" "$about" "$number" "$commit" > "$scratch"
     git commit --quiet -F "$scratch"
     joined_count=$((joined_count + 1))
   done

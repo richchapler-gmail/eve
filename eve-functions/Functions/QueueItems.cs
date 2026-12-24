@@ -155,7 +155,8 @@ public sealed class QueueItems
         if (body["items"] is JsonArray many)
         {
             var (added, manyRefusal) = QueueTable.AddMany(many, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10]);
-            if (added is null)
+            manyRefusal ??= added!.Select(each => QueueTable.TitleRefusal(each, null)).FirstOrDefault(why => why is not null);
+            if (added is null || manyRefusal is not null)
                 return new JsonObject { ["saved"] = false, ["message"] = manyRefusal };
             await _command(QueueTable.AppendCommand(added), cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["saved"] = true, ["added"] = added.Count, ["itemIds"] = new JsonArray(added.Select(item => (JsonNode?)item.ItemId).ToArray()) };
@@ -173,7 +174,7 @@ public sealed class QueueItems
         }
 
         var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10]);
-        if (item is null)
+        if (item is null || (refusal = QueueTable.TitleRefusal(item, latest)) is not null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
         // Read only when an item ends, and written in the one append, so an item is never Done with what waited on it left behind.
         var freed = QueueTable.IsSettled(item.Status) && latest is not null && !QueueTable.IsSettled(latest.Status)

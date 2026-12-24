@@ -44,14 +44,14 @@ commit() {
   { echo "# Changelog"; echo; echo "### $1"; echo; tail -n +3 "$work/seed/$changelog"; } > "$work/entry"; cp "$work/entry" "$work/seed/$changelog"
   mkdir -p "$(dirname "$work/seed/$3")"; echo "$4" > "$work/seed/$3"
   in_seed add -A
-  GIT_COMMITTER_DATE="$(date -d "${5:-90} minutes ago" -R)" in_seed commit --quiet -m "$1" -m "About: Queue"
+  GIT_COMMITTER_DATE="$(date -d "${5:-90} minutes ago" -R)" in_seed commit --quiet -m "$1" -m "About: Queue"$'\n'"By: Developer 1"
   in_seed push --quiet origin "$1"
 }
 tip() { git -C "$work/origin" rev-parse "$1"; }
 # pull <number> <branch>: one set to merge itself, in conflict with main as every branch is after a merge.
 pull() {
   jq -n --argjson number "$1" --arg ref "$2" --arg sha "$(tip "$2")" \
-    '{number: $number, state: "open", draft: false, auto_merge: {}, base: {ref: "main"}, title: "A change (build 1.2026.1224.1)", mergeable: false, head: {ref: $ref, sha: $sha, repo: {full_name: "owner/repository"}}}' > "$work/answers/pull.$1.json"
+    '{number: $number, state: "open", draft: false, auto_merge: {}, base: {ref: "main"}, title: "A change (build 1.2026.1224.1)", body: "\r\nWhat it does for you.\r\n\r\nThe rest", mergeable: false, head: {ref: $ref, sha: $sha, repo: {full_name: "owner/repository"}}}' > "$work/answers/pull.$1.json"
   jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"
 }
 deploy() { jq -n --arg status "$1" --arg conclusion "$2" --arg sha "$3" '{workflow_runs: [{status: $status, conclusion: $conclusion, head_sha: $sha}]}' > "$work/answers/deploy.json"; }
@@ -149,6 +149,8 @@ expect "a joined branch is a commit a change, in order, each with its number" "$
 expect "only its last commit moves the build number, so it is one build" "$(git -C "$work/origin" log --format=%s main.."$(joined)" -- $manifest | grep -oE '#[0-9]+')" "#12"
 expect "it keeps every change's changelog entry" "$(git -C "$work/origin" show "$(joined):$changelog" | grep -c '^### ')" 4
 expect "each says what it is about, for its icon in What's New" "$(git -C "$work/origin" log --format=%b main.."$(joined)" | grep -c '^About: Queue$')" 2
+expect "and who made it" "$(git -C "$work/origin" log --format=%b main.."$(joined)" | grep -c '^By: Developer 1$')" 2
+expect "and its description's first line leads its message" "$(git -C "$work/origin" log --format=%b main.."$(joined)" | grep -c '^What it does for you.$')" 2
 expect "its build and its try are both started" "$(grep -o '[a-z-]*.yml/dispatches -f ref=20[0-9]*-joined' "$work/answers/changed" | cut -d/ -f1 | paste -sd' ')" "build-and-test.yml deploy-eve.yml"
 check "nobody moves while a joined branch is on its way" "on its way, so the rest wait" ""
 tried=$(tip "$(joined)"); marked "$tried" build-and-test; check "one built and not yet tried is not moved to main" "on its way" ""
