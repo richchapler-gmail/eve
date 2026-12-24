@@ -20,9 +20,8 @@ public class DeploySurfaceTests
     public void ASeedQueryIsWhatTheSeedWouldAdd(string command, string? expected) =>
         Assert.Equal(expected, DataExplorerClient.SeedQuery(command));
 
-    // ---- a key setting is converged, not merely reported -------------------------------------------
-    // Only convergeable settings: identity.type and virtualNetworkSubnetId are declared converge:false because changing them revokes grants or restarts the app.
-    // The site patch writes httpsOnly alone; every other convergeable setting is Easy Auth's, written by its own PUT and read back.
+    // Only convergeable settings: identity.type and virtualNetworkSubnetId are not, because changing them revokes grants or restarts the app. The site
+    // patch writes httpsOnly alone; every other is Easy Auth's, written by its own PUT and read back.
     [Fact]
     public void TheCallHandlerWritesOnlyTheSettingsItIsAllowedTo()
     {

@@ -26,10 +26,7 @@ public sealed class ConfigureTabTests
     private static DeployNaming NothingDeclared()
         => new(null, null, null, null, null);
 
-    // ---- THE SPEAKER'S TIME ZONE --------------------------------------------------------------------
-    //
-    // "tonight" is a wall clock, not an instant, so the Analyze function needs the speaker's zone. It is a
-    // setting sent with each turn, because Analyze cannot read the speaker's zone off its own clock.
+    // "tonight" is a wall clock, not an instant, and Analyze cannot read the speaker's zone off its own clock, so the zone is sent with each turn.
 
     // NEVER GUESS. A caller with no zone says so in words rather than reading UTC and analyzing
     // "tonight" against a clock the speaker is not living on.
