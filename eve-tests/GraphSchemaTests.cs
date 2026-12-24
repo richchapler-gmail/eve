@@ -1615,6 +1615,50 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(DeployApiManagementMcpServer.ToolNames.Order(StringComparer.Ordinal), offered.Order(StringComparer.Ordinal));
     }
 
+    // Another branch's tool left on the test copy names a type this build's schema lacks, and the gateway refused the schema and so the whole deploy.
+    [Fact]
+    public void ATypeAnOperationOnTheGatewayNamesStaysInItsSchema()
+    {
+        string template = ArmTemplateDeployment.ReadEmbedded("eve.Deploy.azure-api-management-mcp-server.json");
+        var (types, next) = DeployApiManagementMcpServer.RequestTypes("""
+            {"value":[
+              {"name":"another_branch","properties":{"request":{"representations":[{"contentType":"application/json","schemaId":"hearthRequest","typeName":"AnotherBranchRequest"}]}}},
+              {"name":"get_hearth_status","properties":{"request":{"representations":[{"contentType":"application/json","schemaId":"hearthRequest","typeName":"GetHearthStatusRequest"}]}}},
+              {"name":"no_schema","properties":{"request":{"representations":[{"contentType":"application/json"}]}}},
+              {"name":"no_request","properties":{}}],
+             "nextLink":"https://management.azure.com/next"}
+            """);
+        Assert.Equal("https://management.azure.com/next", next);
+        Assert.Equal([("hearthRequest", "AnotherBranchRequest"), ("hearthRequest", "GetHearthStatusRequest")], types);
+
+        var (kept, added) = DeployApiManagementMcpServer.KeepTypesInUse(template, types);
+        Assert.Equal(["hearthRequest AnotherBranchRequest"], added);
+        // Kept once, so a second pass over its own result finds nothing to add.
+        Assert.Empty(DeployApiManagementMcpServer.KeepTypesInUse(kept, types).Kept);
+        // Nothing foreign on the gateway leaves the template as it was compiled.
+        Assert.True(System.Text.Json.Nodes.JsonNode.DeepEquals(System.Text.Json.Nodes.JsonNode.Parse(template),
+            System.Text.Json.Nodes.JsonNode.Parse(DeployApiManagementMcpServer.KeepTypesInUse(template, []).Template)));
+    }
+
+    // A gateway write that failed halfway left the last good write's note standing, and the build that wrote it, deployed again, wrote nothing.
+    [Fact]
+    public async Task AGatewayWriteThatFailsIsNotTakenForTheLastGoodOne()
+    {
+        string writing = DeployApiManagementMcpServer.WritingNote, note = "the last good build";
+        Task Note(string written) { note = written; return Task.CompletedTask; }
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DeployApiManagementMcpServer.WriteBetweenNotesAsync(Note, "a build that fails",
+            () => throw new InvalidOperationException("the template ended Failed")));
+        Assert.Equal(writing, note);
+
+        await DeployApiManagementMcpServer.WriteBetweenNotesAsync(Note, "the last good build", () =>
+        {
+            Assert.Equal(writing, note);
+            return Task.CompletedTask;
+        });
+        Assert.Equal("the last good build", note);
+    }
+
     // API Management refuses a second API of one display name, so the test copy sharing prod's gateway could not create its APIs while
     // any API's display name was a fixed literal; each must come from its module's parameter, which the parent sets per instance.
     [Fact]

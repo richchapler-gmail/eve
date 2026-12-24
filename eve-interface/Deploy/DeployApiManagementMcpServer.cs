@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
@@ -141,6 +142,17 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // What the gateway last took from the whole template, kept on the gateway so a run from anywhere can read it.
     // decision-the-gateway-is-republished-only-when-what-it-serves-changed
     public static string PublishedName(DeployContext context) => $"{context.PermanentPrefix}-mcp-published";
+
+    // The note while a write is under way; it equals no template's hash, so a write that fails or is cut off is never taken for the last good one.
+    public const string WritingNote = "writing";
+
+    // One write of the gateway between its two notes; whatever ends it early leaves the first, so the next deploy writes the whole gateway.
+    public static async Task WriteBetweenNotesAsync(Func<string, Task> writeNote, string published, Func<Task> write)
+    {
+        await writeNote(WritingNote);
+        await write();
+        await writeNote(published);
+    }
 
     // The template, every policy it is given and the Azure values it was given, the web interface's page not among them; equal means the tools
     // would not change. decision-the-gateway-is-republished-only-when-what-it-serves-changed
@@ -461,6 +473,68 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         }
     }
 
+    // The request types a page of the gateway's operations names, each with the schema that holds it, and the next page's address.
+    public static (IReadOnlyList<(string Schema, string Type)> Types, string? NextPage) RequestTypes(string operationsPage)
+    {
+        var page = JsonNode.Parse(operationsPage);
+        var types = new List<(string Schema, string Type)>();
+        foreach (var operation in page?["value"] as JsonArray ?? [])
+            foreach (var representation in operation?["properties"]?["request"]?["representations"] as JsonArray ?? [])
+                if (representation?["schemaId"]?.GetValue<string>() is { Length: > 0 } schema && representation["typeName"]?.GetValue<string>() is { Length: > 0 } type)
+                    types.Add((schema, type));
+        return (types, page?["nextLink"]?.GetValue<string>() is { Length: > 0 } next ? next : null);
+    }
+
+    // The template with each type an operation on the gateway names and the template lacks added empty to its schema, since the gateway refuses the
+    // whole schema otherwise; another branch's tool on the test copy is one. platform-a-gateway-schema-cannot-drop-a-type-an-operation-names
+    public static (string Template, IReadOnlyList<string> Kept) KeepTypesInUse(string template, IEnumerable<(string Schema, string Type)> inUse)
+    {
+        var root = JsonNode.Parse(template)!;
+        var bySchema = inUse.Distinct().ToLookup(used => used.Schema, used => used.Type, StringComparer.Ordinal);
+        var kept = new List<string>();
+        foreach (var module in root["resources"]!.AsArray())
+        {
+            var nested = module?["properties"]?["template"];
+            foreach (var resource in nested?["resources"] as JsonArray ?? [])
+            {
+                if (resource?["type"]?.GetValue<string>() != "Microsoft.ApiManagement/service/apis/schemas")
+                    continue;
+                // Each schema's file names it by a variable, the last part of the resource's name.
+                string variable = resource["name"]!.GetValue<string>().Split("variables('")[^1].Split('\'')[0];
+                string schema = nested!["variables"]?[variable]?.GetValue<string>()
+                    ?? throw new InvalidOperationException($"The schema {resource["name"]} is not named by a variable, so the types in use on it cannot be kept.");
+                var held = resource["properties"]!["document"]!["components"]!["schemas"]!.AsObject();
+                foreach (string type in bySchema[schema].Where(type => !held.ContainsKey(type)).Order(StringComparer.Ordinal))
+                {
+                    held[type] = new JsonObject { ["type"] = "object", ["properties"] = new JsonObject() };
+                    kept.Add($"{schema} {type}");
+                }
+            }
+        }
+        return (root.ToJsonString(), kept);
+    }
+
+    private static async Task<IReadOnlyList<(string Schema, string Type)>> ReadTypesInUseAsync(HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        var inUse = new List<(string Schema, string Type)>();
+        string? uri = ApisUri(context, $"{RestApiName(context)}/operations", "2024-05-01");
+        while (uri is not null)
+        {
+            using var response = await http.GetAsync(uri, cancellationToken);
+            // No API yet, so nothing on it is in use.
+            if (response.StatusCode == HttpStatusCode.NotFound)
+                break;
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                throw new InvalidOperationException($"Reading the operations of {RestApiName(context)} failed with {(int)response.StatusCode}: {DeployArm.Trim(body)}");
+            var (types, next) = RequestTypes(body);
+            inUse.AddRange(types);
+            uri = next;
+        }
+        log.Detail($"{RestApiName(context)} has {inUse.Count} operations naming a request type");
+        return inUse;
+    }
+
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
@@ -496,20 +570,25 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 return DeployStepResult.Ok(unchanged, new Dictionary<string, string> { ["Name"] = McpServerName(context), ["Endpoint"] = Endpoint(context), ["Published"] = published });
             }
 
-            await RetireToolsAsync(http, context, log, cancellationToken);
+            await WriteBetweenNotesAsync(note => WriteNamedValueAsync(http, context, PublishedName(context), note, cancellationToken), published, async () =>
+            {
+                await RetireToolsAsync(http, context, log, cancellationToken);
 
-            log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
-            // A write to the MCP server itself takes every tool away until the template writes each again, one after another, for about ten
-            // minutes, so a server that exists is left alone and only what changed under it is written.
-            bool serverExists;
-            using (var server = await http.GetAsync(ApisUri(context, McpServerName(context), McpApiVersion), cancellationToken))
-                serverExists = server.StatusCode == HttpStatusCode.OK;
-            log.Detail(serverExists ? $"{McpServerName(context)} exists, so it is not written again and its tools stay standing" : $"{McpServerName(context)} does not exist yet, so it is created");
-            var parameters = TemplateParameters(context, host, clientId, usersGroupId);
-            parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), parameters);
-            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
-            await WriteNamedValueAsync(http, context, PublishedName(context), published, cancellationToken);
+                log.Detail($"{RestApiName(context)} calls https://{host}/api/functions as the gateway's identity for {audience}; {McpServerName(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)} signed in to {clientId}");
+                // A write to the MCP server itself takes every tool away until the template writes each again, one after another, for about ten
+                // minutes, so a server that exists is left alone and only what changed under it is written.
+                bool serverExists;
+                using (var server = await http.GetAsync(ApisUri(context, McpServerName(context), McpApiVersion), cancellationToken))
+                    serverExists = server.StatusCode == HttpStatusCode.OK;
+                log.Detail(serverExists ? $"{McpServerName(context)} exists, so it is not written again and its tools stay standing" : $"{McpServerName(context)} does not exist yet, so it is created");
+                var parameters = TemplateParameters(context, host, clientId, usersGroupId);
+                parameters[McpServerExistsParameter] = serverExists ? "true" : "false";
+                var (template, kept) = KeepTypesInUse(ArmTemplateDeployment.ReadEmbedded(TemplateResource), await ReadTypesInUseAsync(http, context, log, cancellationToken));
+                if (kept.Count > 0)
+                    log.Detail($"Kept for operations this build does not write: {string.Join(", ", kept)}");
+                var body = ArmTemplateDeployment.Body(template, parameters);
+                await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-mcp-server", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            });
             await PublishPageAsync(http, context, log, cancellationToken);
 
             string summary = $"{Endpoint(context)} offers {string.Join(" and ", ToolNames)} to a member of {DeployEveUsers.Name(context)}, signed in by {EveOAuth.Issuer(context)} through Entra for {EveOAuth.AccessTokenDays} days; Claude's connector needs no Client ID";
