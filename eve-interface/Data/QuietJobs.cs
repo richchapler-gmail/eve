@@ -112,6 +112,8 @@ public static class QuietJobs
     private static List<JobRun> Ticks(IEnumerable<JobRun> runs)
         => runs.Where(run => run.Scheduled && run.Pipeline.EndsWith(Clock, StringComparison.Ordinal)).OrderBy(run => run.Start).ToList();
 
+    public static bool HasTicked(IReadOnlyList<JobRun> runs) => Ticks(runs).Count > 0;
+
     // Whether the clock stands still now; one that ticks again says its own gap, from the errors job it starts.
     public static bool ClockStands(IReadOnlyList<JobRun> runs, DateTimeOffset now)
         => Ticks(runs) is [.., var last] && now - last.Start > MostBetweenTicks;

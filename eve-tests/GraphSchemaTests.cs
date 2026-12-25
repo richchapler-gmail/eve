@@ -991,6 +991,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Null(error);
         Assert.True(string.Join(", ", stops.Select(row => $"{row.Timestamp:HH:mm}")) == lastTick, $"{equivalenceClass}: {string.Join(", ", stops)}");
         Assert.True(QuietJobs.ClockStands(runs, now) == stands, equivalenceClass);
+        Assert.True(QuietJobs.HasTicked(runs) == (recent + earlier).Length > 0, equivalenceClass);
         Assert.All(stops, row => Assert.Equal("Error in logs: the one clock that starts every small job stopped", ErrorTriage.Title(row)));
         Assert.Empty(QuietJobs.Unstarted(runs, now));
     }
