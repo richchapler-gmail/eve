@@ -114,12 +114,13 @@ public static class CheckHealth
                 learning = RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning,
                     async attempt =>
                     {
-                        await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
+                        bool writtenDown = await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
                         // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
-                        forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship), token);
+                        forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
                     });
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
+                failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
@@ -138,12 +139,16 @@ public static class CheckHealth
         {
             // Read back last, when the turn has surely landed.
             int unread = await AskBackAsync(context, TestInstanceUse.ReadBack(), (status, body) => TestInstanceUse.JudgeReadBack(status, body, said), token);
+            failed += await AskBackAsync(context, TestInstanceUse.LookUp(), TestInstanceUse.JudgeLookUp, token);
             int unasked = forgot ?? 1;
             if (forgot is null)
                 Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked for what it was told");
             failed += unasked + unread;
             Console.WriteLine($"Use: test answered {3 - sayFailed - unasked - unread} of 3");
         }
+        // A copy has nobody's real prompts to read.
+        if (!test)
+            failed += await ReadLivePromptsAsync(credential, context);
         failed += await judging;
         failed += await spoken;
         failed += await line;
@@ -240,33 +245,88 @@ public static class CheckHealth
         return 1;
     }
 
+    // The prompts people sent while this went live and before it. decision-a-deploy-reads-whether-real-prompts-kept-their-memory
+    private static async Task<int> ReadLivePromptsAsync(TokenCredential credential, DeployContext context)
+    {
+        var since = DateTimeOffset.UtcNow - LivePrompts.Window;
+        try
+        {
+            since = LivePrompts.Since(await ReadMainDeploysAsync(), long.TryParse(Environment.GetEnvironmentVariable("GITHUB_RUN_ID"), out long run) ? run : 0, DateTimeOffset.UtcNow);
+            var database = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) ?? throw new InvalidOperationException("no Data Explorer database");
+            var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+            var (passed, warned, detail) = LivePrompts.Judge(maas.Data.KustoTable.Read(await client.QueryAsync(LivePrompts.Query(since), CancellationToken.None)), since);
+            Console.WriteLine($"{(!passed ? "::error title=Memory::" : warned ? "::warning title=Memory::" : "Healthy: ")}{context.PermanentPrefix}, {detail}");
+            return passed ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"::error title=Memory::whether {context.PermanentPrefix}'s own prompts kept their memory could not be read: {OneLine(ex.Message)}");
+            return 1;
+        }
+    }
+
+    // Main's last deploys, this one among them; none where GitHub does not give them, so a fault is then looked for the whole half hour back.
+    private static async Task<IReadOnlyList<LivePrompts.MainDeploy>> ReadMainDeploysAsync()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") is not { Length: > 0 } repository || Environment.GetEnvironmentVariable("GH_TOKEN") is not { Length: > 0 } token)
+            return [];
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repository}/actions/workflows/{DeployDataFactoryDeployPipeline.WorkflowFile}/runs?branch=main&per_page=20");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            request.Headers.UserAgent.ParseAdd("eve-deploy");
+            using var response = await Http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return LivePrompts.ReadDeploys(await response.Content.ReadAsStringAsync());
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Console.WriteLine($"::notice title=Memory::main's last deploys could not be read: {OneLine(ex.Message)}");
+            return [];
+        }
+    }
+
     // refine_chunks answers within App Service's 230 seconds, and the factory takes a little on either side of it.
     private static readonly TimeSpan FactoryRunWindow = TimeSpan.FromMinutes(5);
 
     // A turn's chunks are made after send_event answers and reach the table through the Event Hub, so a run started at once reads nothing.
     private static readonly TimeSpan BronzeWait = TimeSpan.FromMinutes(3);
 
-    private static async Task WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, string ship, bool sayAgain)
+    // Whether the fact was written down as a chunk, which one that cannot be looked for is taken to be.
+    private static async Task<bool> WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, string ship, bool sayAgain)
     {
         if (sayAgain)
             await CallAsync(context, TestInstanceUse.Say(ship), token);
         if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
-            return;
+            return true;
 
         var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
         var watch = System.Diagnostics.Stopwatch.StartNew();
+        bool toldAgain = false;
+        var began = DateTimeOffset.UtcNow.AddMinutes(-2);
         string answer = string.Empty;
-        while (watch.Elapsed < BronzeWait)
-        {
-            answer = await client.QueryAsync(maas.Data.ChunkRefining.BronzeLeftQuery(TestInstanceUse.UserId), CancellationToken.None);
-            if (OneNumber(answer) is > 0 and var left && OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship), CancellationToken.None)) is > 0)
+        bool landed = await TestInstanceUse.WaitForFactAsync(
+            async () =>
             {
-                Console.WriteLine($"Learning: {left} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
-                return;
-            }
-            await Task.Delay(TimeSpan.FromSeconds(5));
-        }
-        Console.WriteLine($"Learning: nothing said to {context.PermanentPrefix} became a memory in {BronzeWait.TotalSeconds:0}s; Data Explorer counted {OneNumber(answer)?.ToString() ?? "nothing readable: " + OneLine(answer)}");
+                answer = await client.QueryAsync(maas.Data.ChunkRefining.BronzeLeftQuery(TestInstanceUse.UserId), CancellationToken.None);
+                return OneNumber(answer) is > 0 && OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship), CancellationToken.None)) is > 0;
+            },
+            async () =>
+            {
+                toldAgain = true;
+                await CallAsync(context, TestInstanceUse.Say(ship), token);
+            },
+            () => watch.Elapsed,
+            () => Task.Delay(TimeSpan.FromSeconds(5)));
+        Console.WriteLine($"Learning: {OneNumber(answer)?.ToString() ?? "an unreadable count of"} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
+        if (!toldAgain)
+            return landed;
+
+        var written = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(began), CancellationToken.None)).Select(row => row.Text("Chunk") ?? string.Empty);
+        string line = TestInstanceUse.ToldAgainLine(context.PermanentPrefix, ship, landed, written);
+        Console.WriteLine(line);
+        await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, line)]);
+        return landed;
     }
 
     // A chat's ask waits and only the page's press starts it, on the real function app and its storage.
@@ -280,6 +340,17 @@ public static class CheckHealth
         var (outcome, detail) = TestInstanceUse.JudgePress(asked, waiting, chatAnswered.Status, pressed);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Press::")}{context.PermanentPrefix}, asked to start Hearth: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
+    // What a developer's own sign-in reaches, asked of the real function app before any such account exists.
+    private static async Task<int> DeveloperAsync(DeployContext context, string token)
+    {
+        var queue = await CallAsync(context, TestInstanceUse.ReadAsADeveloper(maas.Data.QueueTable.GetFunctionName), token);
+        var talks = await CallAsync(context, TestInstanceUse.ReadAsADeveloper(maas.Data.OperationalAnswer.GetTranscriptsFunctionName), token);
+        var (outcome, detail) = TestInstanceUse.JudgeDeveloper(queue, talks.Status);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Developer::")}{context.PermanentPrefix}, asked as a developer: {detail}");
         return answered ? 0 : 1;
     }
 

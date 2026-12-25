@@ -42,7 +42,7 @@ public sealed class ReadLogs
         ArgumentNullException.ThrowIfNull(body);
         int minutes = Clamp(body["minutes"], DefaultMinutes, MaxMinutes);
         int limit = Clamp(body["limit"], DefaultLimit, MaxLimit);
-        return LogQuery.Build(EveTables.Logs, Named(body["type"]), before: null, limit, Named(body["level"]), since: now.AddMinutes(-minutes), search: Named(body["search"]));
+        return LogQuery.Build(EveTables.Logs, Named(body["type"]), before: null, limit, Named(body["level"]), since: now.AddMinutes(-minutes), search: Named(body["search"]), onlyTypes: AgentAccess.LogTypesFor(body));
     }
 
     public async Task<JsonNode?> ReadAsync(JsonObject body, CancellationToken cancellationToken)
@@ -56,7 +56,7 @@ public sealed class ReadLogs
     public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
-        return LogsPage.Answer(await _queryRows(LogsPage.Query(body, _now()), cancellationToken).ConfigureAwait(false));
+        return LogsPage.Answer(await _queryRows(LogsPage.Query(body, _now(), AgentAccess.LogTypesFor(body)), cancellationToken).ConfigureAwait(false));
     }
 
     // One line a row, newest first: when, Type, Level, From and the message, with its detail beneath when asked; a search keeps the rows holding it.

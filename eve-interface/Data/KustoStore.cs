@@ -40,7 +40,7 @@ public sealed class KustoStore
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Data Explorer query failed: {(int)response.StatusCode} {response.ReasonPhrase}. {body}");
+            throw new InvalidOperationException(KustoRequest.Refusal((int)response.StatusCode, "a query", null, body));
 
         return body;
     }
@@ -68,7 +68,7 @@ public sealed class KustoStore
         }
 
         throw new InvalidOperationException(
-            $"Data Explorer command failed: {(int)response.StatusCode} {response.ReasonPhrase}.{hint}{diagnosed} requestId={clientRequestId} csl={command} response={body}");
+            KustoRequest.Refusal((int)response.StatusCode, $"a command, requestId={clientRequestId}.{hint}{diagnosed}", command, body));
     }
 
     // A management command that reads, returning Data Explorer's v1 answer whole.
@@ -79,7 +79,7 @@ public sealed class KustoStore
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (!response.IsSuccessStatusCode)
-            throw new InvalidOperationException($"Data Explorer command failed: {(int)response.StatusCode} {response.ReasonPhrase}. {body}");
+            throw new InvalidOperationException(KustoRequest.Refusal((int)response.StatusCode, "a command", null, body));
 
         return body;
     }

@@ -12,6 +12,7 @@ using Azure.Core;
 using Xunit;
 using maas.Data;
 using maas.Deploy;
+using maas.Functions;
 
 namespace maas.Tests;
 
@@ -196,6 +197,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                     retried.Add(activity.GetProperty("name").GetString()!);
                     Assert.Equal(DataFactoryPipelinePublication.CostReadRetryIntervalSeconds, activity.GetProperty("policy").GetProperty("retryIntervalInSeconds").GetInt32());
                 }
+                // An append is the answer already read, so it is sent again when Data Explorer, which takes one at a time, turns it away.
+                if (activity.GetProperty("name").GetString()!.StartsWith("Append ", StringComparison.Ordinal))
+                    Assert.Equal(DataFactoryPipelinePublication.LogWriteRetryCount, activity.GetProperty("policy").GetProperty("retry").GetInt32());
                 if (activity.TryGetProperty("typeProperties", out var properties))
                     foreach (string branch in new[] { "ifTrueActivities", "ifFalseActivities" })
                         if (properties.TryGetProperty(branch, out var inner))
@@ -211,16 +215,18 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // run before the grant is made still captures prod; the test copy itself, which shares parents, reads nothing more.
     [Theory]
     [InlineData(null, false)]          // no test copy declared: one Azure read
-    [InlineData("evetestrg", true)]    // a test copy beside prod: its group read too
+    [InlineData("evetestrg", true)]    // a test copy beside prod: its group read too, and each further copy's
     [InlineData("everg", false)]       // the test group named as prod's own: not read twice
-    public void TheCostsPipelineReadsTheTestCopysGroupBesideItsOwn(string? testGroup, bool reads)
+    public void TheCostsPipelineReadsEachTestCopysGroupBesideItsOwn(string? testGroup, bool reads)
     {
-        var context = DeployContexts.Create() with { DeclaredResourceGroupName = "everg", TestDeployDeclaredResourceGroupName = testGroup };
+        var context = DeployContexts.Create() with { DeclaredResourceGroupName = "everg", GitHubDeployPrefix = "eve", TestDeployDeclaredResourceGroupName = testGroup, TestCopies = reads ? ["test02"] : [] };
         string content = DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(context));
         var names = DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name).ToArray();
 
-        Assert.Equal(reads, names.Contains(DataFactoryPipelinePublication.ReadTestAzureCostsActivity));
+        Assert.Equal(reads, names.Contains("Read Azure costs of the test copy"));
+        Assert.Equal(reads, names.Contains("Read Azure costs of test02"));
         Assert.Equal(reads, content.Contains("/resourceGroups/evetestrg/providers/Microsoft.CostManagement/query", StringComparison.Ordinal));
+        Assert.Equal(reads, content.Contains("/resourceGroups/evetest02rg/providers/Microsoft.CostManagement/query", StringComparison.Ordinal));
 
         // The manifest's declaration follows the same context, or prod's deploy reports the pipeline it just wrote as not verifying.
         var verdict = PermanentResourceCheck.Evaluate(
@@ -232,14 +238,17 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             return;
 
         using var document = JsonDocument.Parse(content);
-        var skip = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
-            .Single(activity => activity.GetProperty("name").GetString() == DataFactoryPipelinePublication.SkipTestAzureCostsActivity);
-        var edge = skip.GetProperty("dependsOn")[0];
-        Assert.Equal(DataFactoryPipelinePublication.CheckTestAzureCostsActivity, edge.GetProperty("activity").GetString());
-        Assert.Equal(DataFactoryPipelinePublication.SkippedCondition, edge.GetProperty("dependencyConditions")[0].GetString());
+        foreach (string copy in new[] { "test copy", "test02" })
+        {
+            var skip = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+                .Single(activity => activity.GetProperty("name").GetString() == $"Skip {copy} costs it cannot read");
+            var edge = skip.GetProperty("dependsOn")[0];
+            Assert.Equal($"Check {copy} costs fit one page", edge.GetProperty("activity").GetString());
+            Assert.Equal(DataFactoryPipelinePublication.SkippedCondition, edge.GetProperty("dependencyConditions")[0].GetString());
+        }
 
         var testCopy = context.AsTestDeploy().ForGitHubDeploy();
-        Assert.Null(DeployDataFactoryCostsPipeline.TestCostQueryUrl(testCopy));
+        Assert.Empty(DeployDataFactoryCostsPipeline.TestCopies(testCopy));
     }
 
     // The costs trigger is started after every write, so it is stopped for the write only when the factory would refuse to update it running.
@@ -1505,11 +1514,9 @@ internal static class DataFactoryPipelineDefinitions
                 DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(context, host, clientId)),
                 Trigger(DeployDataFactoryWakePipeline.PipelineName(context), DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
             new(DeployDataFactoryErrorsPipeline.StepId, DeployDataFactoryErrorsPipeline.PipelineName(context),
-                DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(context, host, clientId)),
-                Trigger(DeployDataFactoryErrorsPipeline.PipelineName(context), DeployDataFactoryErrorsPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
+                DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(context, host, clientId)), null),
             new(DeployDataFactoryMedallionPipeline.StepId, DeployDataFactoryMedallionPipeline.PipelineName(context),
-                DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, host, clientId)),
-                Trigger(DeployDataFactoryMedallionPipeline.PipelineName(context), DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
+                DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, host, clientId)), null),
             new(DeployDataFactoryRedoPipeline.StepId, DeployDataFactoryRedoPipeline.PipelineName(context),
                 DataFactoryPipelinePublication.BuildRedoContent(DeployDataFactoryRedoPipeline.Settings(context, host, clientId)), null),
             new(DeployDataFactoryAskPipeline.StepId, DeployDataFactoryAskPipeline.PipelineName(context),
@@ -1625,6 +1632,16 @@ public sealed class ProvingRunGuardTests
 
         Assert.Equal(fails, verdict.Failure is not null);
         Assert.True(fails || verdict.Lines.Count > 0, "a run that passes says what it proved");
+    }
+
+    // Logs keep the start of a line, so a check that failed only for what is inside it never stands before the activity that says why.
+    [Fact]
+    public void AFailedCaptureOpensWithTheActivityThatSaysWhy()
+    {
+        DataFactoryActivityRun[] runs = [new("Append Azure costs", "Succeeded", null), new("Check Anthropic costs fit one page", "Failed", "Activity failed because an inner activity failed"),
+            new("Append Anthropic costs", "Failed", "aborted due to throttling")];
+
+        Assert.StartsWith("Append Anthropic costs: aborted due to throttling", CostCaptureProof.Judge("run-1", "Failed", "", runs, false).Failure, StringComparison.Ordinal);
     }
 
     // The factory's activity runs are read by name, status and error message, and an unreadable answer proves no branch.
@@ -1778,17 +1795,26 @@ public sealed class ProvingRunGuardTests
             .ToArray();
     }
 
-    // The wake is one call to prepare_conversation as the factory's identity, every fifteen minutes, so a cluster that stopped itself starts again
-    // without a page or a chat having to ask.
+    // The one five-minute clock: a call to run_waiting_jobs as the factory's identity, and beside it, depending on nothing, the quarter hour's two pipelines
+    // started and not waited for, so a function app that does not answer still has the errors job start and one long job holds up no other.
     [Fact]
-    public void TheWakeCallsPrepareAsTheFactoryEveryFifteenMinutes()
+    public void TheClockRunsWhatWaitsEveryFiveMinutesAndStartsTheQuarterHoursJobsBesideIt()
     {
         string content = DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
-        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
-        Assert.Equal((DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
-        Assert.Contains("https://evefunc.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke", content, StringComparison.Ordinal);
+        Assert.Equal(
+            new[] { DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.QuarterHourActivity, DataFactoryPipelinePublication.StartErrorsActivity, DataFactoryPipelinePublication.StartMedallionActivity },
+            DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
+        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/run_waiting_jobs/invoke", content, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(content);
+        var activities = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray().ToArray();
+        Assert.All(activities, activity => Assert.Equal(0, activity.GetProperty("dependsOn").GetArrayLength()));
+        var started = activities[1].GetProperty("typeProperties").GetProperty("ifTrueActivities").EnumerateArray().Select(activity => activity.GetProperty("typeProperties")).ToArray();
+        Assert.Equal(new[] { DeployDataFactoryErrorsPipeline.PipelineName(DeployContexts.Create()), DeployDataFactoryMedallionPipeline.PipelineName(DeployContexts.Create()) },
+            started.Select(job => job.GetProperty("pipeline").GetProperty("referenceName").GetString()));
+        Assert.All(started, job => Assert.False(job.GetProperty("waitOnCompletion").GetBoolean()));
         var parameters = DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        Assert.Equal(("Minute", 5), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        Assert.Equal(RunWaitingJobs.FunctionName, DeployDataFactoryWakePipeline.RunWaitingJobsName);
     }
 
     // The errors job calls triage_errors as the factory's identity every fifteen minutes; only when that call fails is the function app restarted
@@ -1818,8 +1844,6 @@ public sealed class ProvingRunGuardTests
         Assert.Contains($"https://management.azure.com{factory}/pipelines/@{{item().pipelineName}}/createRun?api-version=2018-06-01&referencePipelineRunId=@{{item().runId}}&isRecovery=true", values);
         Assert.Contains(DataFactoryPipelinePublication.FirstScheduledRunCondition, values);
         Assert.Contains(DataFactoryPipelinePublication.FailedRerunCondition, values);
-        var parameters = DeployDataFactoryErrorsPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
         Assert.Equal(15, DataFactoryPipelinePublication.ErrorsWindowMinutes);
     }
 
@@ -1837,17 +1861,35 @@ public sealed class ProvingRunGuardTests
         Assert.DoesNotContain(values, value => value.Contains("vault.azure.net", StringComparison.Ordinal) || value.Contains("api.github.com", StringComparison.Ordinal));
     }
 
-    // The medallion is one call to refine_chunks as the factory's identity every quarter hour, so memory is refined without anyone asking.
+    // The medallion is one MCP tool call: the session opened, refine_chunks called in it through Eve Jobs as the factory's identity, and a failure made of an
+    // error, which MCP answers with a 200; no function's own route is called.
     [Fact]
-    public void TheMedallionCallsRefineChunksAsTheFactoryEveryQuarterHour()
+    public void TheMedallionCallsRefineChunksAsAnMcpTool()
     {
-        string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
-        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
-        Assert.Equal((DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
-        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/refine_chunks/invoke", content, StringComparison.Ordinal);
-        var parameters = DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        var context = DeployContexts.Create();
+        string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, "evefunc.azurewebsites.net", "client-id"));
+        Assert.Equal(
+            new[] { DataFactoryPipelinePublication.OpenMcpActivity, DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.RefusedMcpActivity, DataFactoryPipelinePublication.CheckMcpActivity, DataFactoryPipelinePublication.FailMcpActivity },
+            DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
+        Assert.DoesNotContain("evefunc.azurewebsites.net", content, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(content);
+        var call = document.RootElement.GetProperty("properties").GetProperty("activities")[1].GetProperty("typeProperties");
+        Assert.Equal((JobServer.Endpoint(context), "tools/call", "refine_chunks"),
+            (call.GetProperty("url").GetString(), call.GetProperty("body").GetProperty("method").GetString(), call.GetProperty("body").GetProperty("params").GetProperty("name").GetString()));
+        Assert.Equal("application/json, text/event-stream", call.GetProperty("headers").GetProperty("Accept").GetString());
+        Assert.False(call.GetProperty("headers").TryGetProperty("Mcp-Session-Id", out _));
     }
+
+    // A tool's answer is read as the gateway sends it, JSON or an event, and an error is no answer, or a job that failed would read as done.
+    [Theory]
+    [InlineData("""{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"status\":\"Succeeded\"}"}]},"ADFWebActivityResponseHeaders":{}}""", """{"status":"Succeeded"}""")] // as JSON
+    [InlineData("""{"Response":"event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"isError\":false}}\n\n"}""", "done")] // as a server-sent event
+    [InlineData("""{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":[{"type":"text","text":"500"}]}}""", null)] // the tool failed
+    [InlineData("""{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"unknown tool"}}""", null)] // MCP refused
+    [InlineData("""{"status":"Succeeded","output":{}}""", null)] // not MCP at all
+    [InlineData(null, null)] // nothing read
+    public void AnMcpAnswerIsReadHoweverTheGatewaySentIt(string? output, string? text)
+        => Assert.Equal(text, McpAnswer.Text(output));
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.
     [Fact]

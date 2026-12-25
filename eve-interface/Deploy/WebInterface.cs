@@ -230,6 +230,7 @@ window.addEventListener("message", event => {
             .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal)
             .Replace("__STORAGELAYOUT__", StorageLayout.Json(), StringComparison.Ordinal)
             .Replace("__QUEUEAGENT__", maas.Data.QueueTable.AgentPattern, StringComparison.Ordinal)
+            .Replace("__MANAGERNAME__", maas.Data.AgentNames.ManagerPattern, StringComparison.Ordinal)
             .Replace("__FORTHEM__", maas.Data.AgentNames.ForThemPattern, StringComparison.Ordinal)
             .Replace("__CHANGEMAKER__", ChangeNote.MakerPattern, StringComparison.Ordinal);
         if (page.Contains("{{", StringComparison.Ordinal) || page.Contains("@(", StringComparison.Ordinal) || page.Contains("@{", StringComparison.Ordinal))
@@ -257,7 +258,7 @@ window.addEventListener("message", event => {
           --magnification: 1; __FONTSIZES__
           /* Each thing on a page takes its role's size and never names one of the five itself, so a role is resized in one place. */
           --font-page-heading: var(--font-extra-large); --font-panel-heading: var(--font-large); --font-body: var(--font-medium); --font-label: var(--font-small);
-          --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
+          --font-navigation-heading: var(--font-medium); --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
           --font-control: var(--font-small); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
           /* The three tiers of memory are the metals they are named for, in Dark and Light alike, and Transcripts a pale blue that is none of them. */
           --bronze: #cd7f32; --silver: #c0c0c0; --gold: #d4af37; --transcripts: #dbe8f7; --metal-ink: #0f1720;
@@ -307,10 +308,10 @@ window.addEventListener("message", event => {
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: var(--gap-medium); }
   header .brand button.build { align-self: flex-start; padding: 0; font-size: var(--font-caption); line-height: 1.2; color: var(--ink-quiet); }
-  /* A navigation group is larger than the items it holds, so a child never reads bigger than its parent. */
-  #nav .group { font-size: var(--font-panel-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; margin: var(--gap-medium) 0 var(--gap-small); }
+  /* A navigation group is the size of the items it holds and in capitals, so a child never reads bigger than its parent. */
+  #nav .group { font-size: var(--font-navigation-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; margin: var(--gap-medium) 0 var(--gap-small); }
   /* A page with no group, the Dashboard, sits at a group's level and in its type, so the side bar reads as one list of levels. */
-  #nav a.top { font-size: var(--font-panel-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; padding: var(--gap-small) 0; margin: var(--gap-small) 0; border-radius: 0; }
+  #nav a.top { font-size: var(--font-navigation-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; padding: var(--gap-small) 0; margin: var(--gap-small) 0; border-radius: 0; }
   #nav a.top:hover { background: transparent; color: var(--ink); }
   #nav a.top.current { background: transparent; color: var(--ink); font-weight: 400; }
   #nav a { display: block; color: var(--ink); text-decoration: none; padding: var(--gap-small) var(--gap-medium); border-radius: var(--corner-radius); font-size: var(--font-body); }
@@ -368,9 +369,12 @@ window.addEventListener("message", event => {
   /* A grid taller than its page scrolls inside its own box, so a widget never runs past the page's foot or under Add Widget. */
   .grid-stack.fill { overflow-y: auto; overflow-x: hidden; }
   /* A widget's heading is the largest text in it and bold, a step above what it holds, set here once for every widget. */
-  .widget .panel-title { display: flex; justify-content: space-between; font-size: var(--font-panel-heading); font-weight: 700; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: var(--gap-small); margin-bottom: var(--gap-medium); }
-  /* A widget's heading holds one short status, quiet beside its name. */
-  .heading-status { font-size: var(--font-label); font-weight: 400; color: var(--panel-quiet); margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
+  .widget .panel-title { display: flex; flex-wrap: wrap; justify-content: space-between; font-size: var(--font-panel-heading); font-weight: 700; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: var(--gap-small); margin-bottom: var(--gap-medium); }
+  /* A widget's status sits whole under its name in the smallest print, wrapping, so it never runs into the name or is cut. */
+  .widget .heading-status { order: 1; flex: 0 0 100%; font-size: var(--font-caption); font-weight: 400; color: var(--panel-quiet); }
+  .widget .heading-status:empty { display: none; }
+  /* The Queue page's headings hold one short status, quiet beside the name. */
+  .active-heading .heading-status { font-size: var(--font-label); font-weight: 400; color: var(--panel-quiet); margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
   /* A chart's legend: small and quiet below it, centred, since what it names is already in the chart's colours. */
   .chart { flex: 1; min-height: 0; position: relative; }
@@ -762,7 +766,7 @@ window.addEventListener("message", event => {
      its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
   #nav .nav-box { position: relative; border: 1px solid var(--nav-line); border-radius: var(--corner-radius); margin: var(--gap-small) 0; padding: 2px var(--gap-small) var(--gap-small); }
   #nav .nav-box.open { border-color: var(--nav-line-open); }
-  #nav .nav-box > .grip, #nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 9px; font-size: var(--font-caption); color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
+  #nav .nav-box > .grip, #nav .nav-box > .group > .grip { position: absolute; left: 2px; top: 6px; font-size: var(--font-caption); color: #a9bdd3; opacity: 0; cursor: move; user-select: none; }
   #nav .nav-box:hover > .grip, #nav .nav-box:hover > .group > .grip { opacity: .8; }
   /* A grip stands one gap from its word at every level, so a group's name starts past its grip as a child's does. */
   #nav .nav-box .group, #nav .nav-box > a.top { display: flex; align-items: center; justify-content: space-between; gap: var(--gap-large); margin: 0; padding: var(--gap-small) var(--gap-small) var(--gap-small) 18px; cursor: pointer; }
@@ -871,6 +875,8 @@ window.addEventListener("message", event => {
     .shell > #nav, .shell.menu-open > .page { display: none; }
     .shell.menu-open > #nav { display: flex; }
     #nav .grip { display: none; }
+    /* A heading keeps a finger's height whatever its words' size. */
+    #nav .group, #nav a.top { min-height: 40px; box-sizing: border-box; display: flex; align-items: center; }
     .tabs, .cassette { overflow-x: auto; max-width: 100%; }
     .tabs button, .cassette button { flex: none; }
     .toolbar label.filter, .search-field, .toolbar .at-right, .toolbar input, .test-row input, .filter-control { max-width: 100%; min-width: 0; box-sizing: border-box; }
@@ -1357,7 +1363,7 @@ async function callNewest(name, args) {
 // A chart draws on a canvas, which follows no style, so it reads each role's colour from the page when it is drawn.
 function roleColour(role) { return getComputedStyle(document.documentElement).getPropertyValue("--" + role).trim(); }
 const SERIES_COLORS = ["#EB6834", "#2A78D6", "#1BAF7A", "#EDA100", "#A66BD3", "#E87BA4", "#5BC0DE", "#9AA4AF"];
-const NAMED_SERIES = { Anthropic: 0, Azure: 1, Worked: 2, Idle: 7, Other: 7 };
+const NAMED_SERIES = { Anthropic: 0, Azure: 1, Worked: 2, Idle: 7, Other: 7, Added: 7, Closed: 2, Total: 1, Ideal: 1 };
 const seriesColor = (name, index) => SERIES_COLORS[NAMED_SERIES[name] !== undefined ? NAMED_SERIES[name] : index % SERIES_COLORS.length];
 // The Zoom slider: five positions, two steps either side of the default in the middle, setting the Magnification every font is a multiple of
 // and kept in this browser alone.
@@ -1483,24 +1489,56 @@ function stackedBarChart(element, categories, series, format, settings) {
   });
 }
 
+// Writes each bar's value on it where bars stand side by side: inside a tall one, above a short one,
+// and on none when any is too narrow, so a lone number is never read as the day's.
+const besideLabels = {
+  id: "besideLabels",
+  afterDatasetsDraw(chart, args, options) {
+    const { ctx } = chart;
+    ctx.save();
+    ctx.font = `${CHART_FONT.size}px ${CHART_FONT.family}`;
+    ctx.textAlign = "center";
+    const bars = chart.getSortedVisibleDatasetMetas().filter(meta => meta.type === "bar").flatMap(meta => meta.data.map((bar, index) => ({ bar, value: chart.data.datasets[meta.index].data[index].y })))
+      .filter(each => each.value).map(each => ({ bar: each.bar, words: options.format(each.value) }));
+    if (bars.every(({ bar, words }) => ctx.measureText(words).width <= bar.width)) bars.forEach(({ bar, words }) => {
+      const inside = bar.height >= CHART_FONT.size + 10;
+      ctx.fillStyle = inside ? "#111" : roleColour("panel-ink");
+      ctx.fillText(words, bar.x, inside ? bar.base - 6 : bar.y - 3);
+    });
+    ctx.restore();
+  }
+};
+
 // The web interface's line chart, drawn by Chart.js: each series a stepped line over dates, since a price holds until the next one replaces it,
-// or straight or dashed where its series says so; every chart of a value over time draws through it, a tick a day with settings.daily.
+// or straight, dashed, as bars side by side, or on a second axis at the right where its series says so; every chart of a value over time draws
+// through it, a tick a day from settings.from to settings.to when given.
 function lineChart(element, series, format, settings) {
+  const quiet = roleColour("panel-quiet"), days = settings && settings.from ? { min: settings.from - DAY_MILLISECONDS / 2, max: settings.to + DAY_MILLISECONDS / 2 } : null;
+  const right = series.find(line => line.right), rightInk = right && seriesColor(right.name, series.indexOf(right));
+  const valueAxis = { beginAtZero: true, grid: { color: roleColour("panel-line") }, border: { display: false }, ticks: { font: CHART_FONT, color: quiet, callback: value => format(value), maxTicksLimit: 5, precision: settings && settings.whole ? 0 : undefined } };
+  const eachDay = axis => { axis.ticks = []; for (let day = settings.from; day <= settings.to; day += DAY_MILLISECONDS) axis.ticks.push({ value: day }); };
   chartIn(element, {
     type: "line",
-    data: { datasets: series.map((line, index) => ({ label: line.name, data: line.points, stepped: !line.straight, borderDash: line.dashed ? [6, 4] : [], borderColor: seriesColor(line.name, index),
-      backgroundColor: seriesColor(line.name, index), pointRadius: line.dashed ? 0 : 3, borderWidth: 2 })) },
+    data: { datasets: series.map((line, index) => {
+      const drawn = { label: line.name, data: line.points, backgroundColor: seriesColor(line.name, index) + (line.dashed ? "A6" : "") };
+      return line.bars ? { ...drawn, type: "bar", borderRadius: 3, maxBarThickness: 40, order: 1 }
+        : { ...drawn, borderColor: drawn.backgroundColor, yAxisID: line.right ? "right" : "y", stepped: !line.straight, borderDash: line.dashed ? [6, 4] : [], pointRadius: line.dashed ? 0 : 3, borderWidth: line.dashed ? 1 : 2 };
+    }) },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
       scales: {
-        x: { type: "linear", bounds: settings && settings.daily ? "data" : "ticks", grid: { display: false }, ticks: { font: CHART_FONT, color: roleColour("panel-quiet"), maxTicksLimit: 6, stepSize: settings && settings.daily ? DAY_MILLISECONDS : undefined, callback: value => shortDate(new Date(value).toISOString()) } },
-        y: { beginAtZero: true, grid: { color: roleColour("panel-line") }, border: { display: false }, ticks: { font: CHART_FONT, color: roleColour("panel-quiet"), callback: value => format(value), maxTicksLimit: 5 } }
+        x: { type: "linear", ...days, grid: { display: false }, afterBuildTicks: days ? eachDay : undefined, ticks: { font: CHART_FONT, color: quiet, maxTicksLimit: days ? 10 : 6, maxRotation: 0, callback: value => shortDate(new Date(value).toISOString()) } },
+        y: valueAxis,
+        // The second axis wears its line's color and name, so the line is never read against the bars.
+        ...(right ? { right: { ...valueAxis, position: "right", grid: { display: false }, title: { display: true, text: right.name, font: CHART_FONT, color: rightInk }, ticks: { ...valueAxis.ticks, color: rightInk } } } : {})
       },
       plugins: {
-        legend: { position: "bottom", labels: { font: CHART_FONT, color: roleColour("panel-quiet"), boxWidth: 7, boxHeight: 7, padding: 10 } },
-        tooltip: { callbacks: { label: context => `${context.dataset.label}: ${format(context.raw.y)}` } }
+        legend: { position: "bottom", labels: { font: CHART_FONT, color: quiet, boxWidth: 7, boxHeight: 7, padding: 10 } },
+        tooltip: { callbacks: { title: items => items.length ? shortDate(new Date(items[0].raw.x).toISOString()) : "", label: context => `${context.dataset.label}: ${format(context.raw.y)}` } },
+        besideLabels: { format: format }
       }
-    }
+    },
+    plugins: [besideLabels]
   });
 }
 
@@ -1584,21 +1622,25 @@ function drawJobChart(element, answer) {
     jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars);
 }
 
-// Burndown, as Scrum draws it: the items remaining at each day's end this week, Monday to Sunday, eve's and the person's together, against the
-// ideal line from what remained when the week began down to none at its end.
+// Burndown this week, Monday to Sunday, eve's items and the person's together: what each day added beside what it closed, and on the right axis the
+// total left at each day's end against the ideal line from what remained when the week began down to none at its end.
 const BURNDOWN_DAYS = 8;
 function drawBurndown(element, answer) {
   const rows = answer.days || [], total = (picked, field) => picked.reduce((sum, row) => sum + (row[field] || 0), 0);
   const at = date => Date.parse(date + "T00:00:00Z"), today = at(rows[rows.length - 1].date);
   const start = today - ((new Date(today).getUTCDay() + 6) % 7 + 1) * DAY_MILLISECONDS, end = start + 7 * DAY_MILLISECONDS;
-  const week = rows.filter(row => at(row.date) >= start), dates = [...new Set(week.map(row => row.date))];
-  const remaining = dates.map(date => ({ x: at(date), y: total(week.filter(row => row.date === date), "open") }));
+  const week = rows.filter(row => at(row.date) >= start), worked = week.filter(row => at(row.date) > start);
+  const byDay = (picked, field) => [...new Set(picked.map(row => row.date))].map(date => ({ x: at(date), y: total(picked.filter(row => row.date === date), field) }));
+  const left = byDay(week, "open");
   lineChart(element, [
-    { name: "Remaining", points: remaining, straight: true },
-    { name: "Ideal", points: [{ x: start, y: remaining[0].y }, { x: end, y: 0 }], straight: true, dashed: true }
-  ], count => Math.round(count).toLocaleString(), { daily: true });
-  const status = $("dashboardBurndownStatus"), worked = week.filter(row => at(row.date) > start);
-  if (status) status.textContent = `Remaining: ${remaining[remaining.length - 1].y} | Started: ${remaining[0].y} | Opened: ${total(worked, "opened")} | Completed: ${total(worked, "completed")}`;
+    { name: "Added", points: byDay(worked, "opened"), bars: true },
+    { name: "Closed", points: byDay(worked, "closed"), bars: true },
+    { name: "Total", points: left, straight: true, right: true },
+    { name: "Ideal", points: [{ x: start, y: left[0].y }, { x: end, y: 0 }], straight: true, dashed: true, right: true }
+  ], count => Math.round(count).toLocaleString(), { from: start, to: end, whole: true });
+  const status = $("dashboardBurndownStatus");
+  if (status) status.textContent = [["Remaining", left[left.length - 1].y], ["Started", left[0].y], ["Added", total(worked, "opened")], ["Closed", total(worked, "closed")]]
+    .map(([name, count]) => `${name}: ${count.toLocaleString()}`).join(" | ");
 }
 
 // The last five days' bill by service, the biggest at the bottom of each bar and the small ones together as Other.
@@ -1908,7 +1950,7 @@ async function loadActivity() {
 
 // Each job is a blue panel named for when it runs and what it is, then why it matters; a run that worked is one quiet line after it,
 // and a failure stands out in red with the step that failed and its error, each step's result after its name.
-const PIPELINE_NAMES = { evepipeline_wake: "Data Explorer: Wake", evepipeline_errors: "Errors: Onto the Queue", evepipeline_medallion: "Memory: Silver and Gold" };
+const PIPELINE_NAMES = { evepipeline_wake: "Every Five Minutes: What Waits", evepipeline_errors: "Errors: Onto the Queue", evepipeline_medallion: "Memory: Silver and Gold" };
 const sentence = text => text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 function pipelineName(schedule) {
   if (schedule.pipeline === "evepipeline_nightly") return schedule.next ? `Every Night: ${formatClock(schedule.next, CENTRAL)} Central` : "Every Night";
@@ -1956,8 +1998,8 @@ function drawScheduledJobs(jobs, nightly, runs) {
 // eve's managers, each the recurring queue item the manager owns or, until it is hired, the item titled "eve: a <Name> Manager, who ..." or
 // "<Name> manager: what it is for", a small m there, since "<Name> Manager:" opens every ordinary item that manager made; and the daily scrum they meet in, all read from get_queue_items:
 // a row a manager with the one sentence it said there, expanding to what it does next, what it needs, its report and its earlier lines.
-const MANAGER_TITLES = [/^(?:eve: )?(?:[Aa]n?|[Tt]he) ((?:[A-Z][A-Za-z]* )+)[Mm]anager, (?:who )?(.+)$/, /^((?:[A-Z][A-Za-z]* )+)manager: (.+)$/];
-const MANAGER_NAME = /^(.+) Manager$/;
+const MANAGER_TITLES = [/^(?:eve: )?(?:[Aa]n?|[Tt]he) ((?:[A-Z][A-Za-z']* )+(?:[Mm]anager|Advocate|Optimizer|Expert)), (?:who )?(.+)$/, /^((?:[A-Z][A-Za-z]* )+manager): (.+)$/];
+const MANAGER_NAME = /^__MANAGERNAME__$/;
 const SCRUM_TITLE = /^daily scrum\b/i;
 let managersShown = [], managersScrum = null, managerOpen = "";
 
@@ -1968,7 +2010,7 @@ function managersOf(items) {
     const titled = MANAGER_TITLES.map(title => title.exec(item.title || "")).find(Boolean);
     const hired = !!item.recurrence && MANAGER_NAME.test(item.owner || "");
     if (!hired && !titled) return;
-    const name = hired ? item.owner : titled[1] + "Manager";
+    const name = hired ? item.owner : titled[1].replace(/ manager$/, " Manager");
     if (managers[name] && !hired) return;
     managers[name] = { itemId: item.itemId, name: name, purpose: sentence(titled ? titled[2] : (item.title || "").replace(/^[^:]*:\s*/, "")), latest: item.progress || item.waitingOn || "",
       savedAt: item.savedAt, report: item.comment || "", hired: hired };
@@ -1990,7 +2032,7 @@ function scrumOf(comment, today) {
   const text = (comment || "").split(/^(?=Daily scrum, )/im).find(part => /^Daily scrum, /i.test(part)) || "", date = /^Daily scrum, ([A-Z][a-z]+ \d{1,2}, \d{4})/i.exec(text), said = {};
   const of = name => said[name.toLowerCase()] = said[name.toLowerCase()] || {};
   text.split("\n").forEach(line => {
-    const says = /^\W*(eve|[A-Z][A-Za-z ]* Manager) says(, needs you)?: (.+)$/i.exec(line), answers = /^\W*([A-Z][A-Za-z ]* Manager)\W+Did: .*?\bNext: (.*?)\s*\bNeeds: (.*)$/i.exec(line);
+    const says = /^\W*(eve|__MANAGERNAME__) says(, needs you)?: (.+)$/i.exec(line), answers = /^\W*(__MANAGERNAME__)\W+Did: .*?\bNext: (.*?)\s*\bNeeds: (.*)$/i.exec(line);
     if (says) Object.assign(of(says[1]), { sentence: says[3].trim(), needsYou: !!says[2] });
     if (answers) Object.assign(of(answers[1]), { next: answers[2], needs: answers[3] });
   });
@@ -2009,7 +2051,7 @@ function managerSays(manager, scrum, today) {
 function managerRow(manager, scrum, today) {
   const expanded = manager.itemId === managerOpen, says = managerSays(manager, scrum, today);
   return `<div class="manager-row" data-manager="${escapeText(manager.itemId)}" title="Press to ${expanded ? "collapse" : "read its report"}">`
-    + (manager.name === EVE_ROW ? `<div class="manager-icon eve"><img src="${EVE_MARK}" alt=""></div>` : `<div class="manager-icon">${subjectIcon(manager.name.replace(MANAGER_NAME, "$1"))}</div>`)
+    + (manager.name === EVE_ROW ? `<div class="manager-icon eve"><img src="${EVE_MARK}" alt=""></div>` : `<div class="manager-icon">${subjectIcon(manager.name.replace(/ Manager$/, ""))}</div>`)
     + `<div class="manager-name${manager.name === EVE_ROW ? " eve" : ""}">${escapeText(manager.name)}</div><div class="manager-bubble${says.silent ? " silent" : ""}">${escapeText(says.text)}${says.needsYou ? `<span class="manager-needs">Needs You</span>` : ""}</div></div>`
     + (expanded ? `<div class="panel manager-report" id="managerReport"></div>` : "");
 }
@@ -3030,7 +3072,7 @@ function openConfigureTab(tab) {
 // Purge: the kinds ticked, emptied for the person signed in alone, one purge_data call each, Transcripts last since the other rows are found
 // through them. Costs are everyone's, so they are not offered here. The first press arms it, the second runs it.
 const PURGE_KINDS = [["graph", "Graph", "the nouns, links and locations taken from your past transcripts"], ["logs", "Logs", "the record of what went wrong in them"],
-  ["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"]];
+  ["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on. The hourly backup keeps its copy"]];
 let purgeArmed = false;
 
 function drawPurge() {
@@ -3051,7 +3093,7 @@ async function runPurge() {
     $("purgeStatus").textContent = `Purging ${kind}`;
     try {
       const answer = await callTool("purge_data", { kind: kind });
-      said.push(escapeText(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}`));
+      said.push(escapeText(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}${answer.keptInBackup ? `. ${answer.keptInBackup}` : ""}`));
     } catch (error) { said.push(failedWords(`${kind}: may not be emptied, press Purge again`, error)); }
   }
   $("purgeStatus").innerHTML = said.join(" | ");
@@ -4253,7 +4295,7 @@ const DASHBOARD_WIDGETS = [
     draw: async () => drawQueueWidget($("dashboardNext"), whatsNextWidget()) },
   { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawQueueWidget($("dashboardInFlight"), inFlightWidget()) },
-  { id: "dashboardBurndown", title: "Burndown", about: "Items remaining at each day's end this week, eve's and yours, against the ideal line to none by Sunday, from the Queue", body: "chart", position: { w: 8, h: 6 },
+  { id: "dashboardBurndown", title: "Burndown", about: "What each day this week added and closed, eve's items and yours, and the total left against the ideal line to none by Sunday, from the Queue", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawBurndown($("dashboardBurndown"), await callTool("get_queue_items", { burndown: BURNDOWN_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
   { id: "dashboardQueue", title: "Queue", about: "Your open items, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => drawQueueWidget($("dashboardQueue"), {
@@ -4347,7 +4389,7 @@ const queueWho = whoName;
 const QUEUE_ME = "me", QUEUE_EVE = "eve", QUEUE_EVERYONE = "everyone", QUEUE_STATES = ["active", "todo", "pending", "blockers", "done"];
 let queueState = "active", queueWhose = QUEUE_ME;
 // An owner as an address holds it: me, eve, or a developer's, tester's or manager's name in lowercase with hyphens, developer-1.
-const queueOwnerKey = owner => owner === "Eve" ? QUEUE_EVE : QUEUE_AGENT.test(owner || "") ? owner.toLowerCase().replaceAll(" ", "-") : QUEUE_ME;
+const queueOwnerKey = owner => owner === "Eve" ? QUEUE_EVE : QUEUE_AGENT.test(owner || "") ? owner.toLowerCase().replaceAll("'", "").replaceAll(" ", "-") : QUEUE_ME;
 const QUEUE_AGENT = /__QUEUEAGENT__/;
 const queueIsWhose = item => queueWhose === QUEUE_EVERYONE || queueOwnerKey(item.owner) === queueWhose;
 // Every manager, developer and tester holding an open item, managers first, kept in this browser so the side bar names them before the queue is read.

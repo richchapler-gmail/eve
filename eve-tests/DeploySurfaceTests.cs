@@ -403,6 +403,25 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
     }
 
+    // A look up that could not read one place must fail the try, though it answered 200.
+    [Theory]
+    [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched
+    [InlineData("the queue, refused", TestInstanceUse.Outcome.Failed)] // one place refused
+    public void ATryFailsWhenALookUpCouldNotSearchEverywhere(string? failure, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeLookUp(200, maas.Functions.InvokeEnvelope.Succeeded(
+            maas.Data.EarlierAnswers.Text([], failure is null ? [] : [failure], _ => "")).ToJsonString()).Outcome);
+
+    // A fact never written down is no fault of recall, and the reader is sent to the right place.
+    [Fact]
+    public void ATrySaysWhenTheFactWasNeverWrittenDown()
+    {
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = TestInstanceUse.Question("Brave Otter of Lisbon") }).ToJsonString();
+        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon", writtenDown: false);
+
+        Assert.Equal(TestInstanceUse.Outcome.Failed, outcome);
+        Assert.Contains("never written down", detail, StringComparison.Ordinal);
+    }
+
     // Two tries that named one ship could answer for each other, which is how the harbor lamp passed with recall broken.
     [Fact]
     public void TriesOfFiveDaysNeverNameOneShip()
@@ -411,6 +430,23 @@ public class DeploySurfaceTests
         const int minutes = 5 * 24 * 60;
 
         Assert.Equal(minutes, Enumerable.Range(0, minutes).Select(minute => TestInstanceUse.Ship(first.AddMinutes(minute))).Distinct().Count());
+    }
+
+    // On December 24, 2026 a sound change failed its try because the copy's chunks never held the ship's name, so the fact is told once more, never oftener.
+    [Theory]
+    [InlineData(30, 0, true)]    // landed as it does on most tries
+    [InlineData(100, 1, true)]   // landed once told again
+    [InlineData(null, 1, false)] // never landed, so the try goes on to fail
+    public async Task AFactThatDoesNotLandIsToldOnceMore(int? landsAt, int toldAgain, bool expected)
+    {
+        int seconds = 0, told = 0;
+        bool landed = await TestInstanceUse.WaitForFactAsync(
+            () => Task.FromResult(seconds >= landsAt),
+            () => { told++; return Task.CompletedTask; },
+            () => TimeSpan.FromSeconds(seconds),
+            () => { seconds += 5; return Task.CompletedTask; });
+
+        Assert.Equal((expected, toldAgain), (landed, told));
     }
 
     // An answer that said Succeeded and held no turn, or an earlier try's, passed as a turn read back.
@@ -442,6 +478,47 @@ public class DeploySurfaceTests
     [InlineData("cancelled", true, 0, "#684 Page", null)]                                                                          // stopped, so nothing was tried
     public void WhatTheTestCopyLastTriedIsOneLine(string rows, bool up, int notAnswering, string change, string? expected)
         => Assert.Equal(expected, TestInstanceUse.TryLine("evetest", rows, up, notAnswering, change));
+
+    // Main's deploy passed twice while real prompts were answered without memory, so what they came to is read: two fail it, one is said, none passes.
+    [Theory]
+    [InlineData(new[] { "INFO", "INFO" }, true, false, "all 2 prompts")]    // all kept it
+    [InlineData(new string[0], true, false, "no prompt was packed")]        // nobody asked, said so and not called healthy memory
+    [InlineData(new[] { "INFO", "WARN" }, true, true, "1 of 2 prompts")]    // one, a warning
+    [InlineData(new[] { "WARN", "INFO", "warn" }, false, true, "2 of 3")]   // two, whatever the case of the level
+    public void ADeployFailsWhenRealPromptsLostTheirMemory(string[] levels, bool passed, bool warned, string said)
+    {
+        string rows = string.Join(",", levels.Select((level, at) => $$"""["2026-12-24T21:0{{9 - at}}:00Z","{{level}}","Packed a prompt in 2661 ms: Runaway query"]"""));
+        var packed = maas.Data.KustoTable.Read($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Timestamp"},{"ColumnName":"Level"},{"ColumnName":"Message"}],"Rows":[{{rows}}]}]}""");
+        Assert.Equal(levels.Length, packed.Count);
+
+        var judged = LivePrompts.Judge(packed, DateTimeOffset.Parse("2026-12-24T20:57:00Z", System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal((passed, warned), (judged.Passed, judged.Warned));
+        Assert.Contains(said, judged.Detail, StringComparison.Ordinal);
+        if (warned)
+            Assert.Contains("the last at 21:0", judged.Detail, StringComparison.Ordinal);
+    }
+
+    // Each deploy, newest first and this one at the top, is its commit, how it ended and the minutes ago it began and ended.
+    [Theory]
+    [InlineData("b - 4 0|a success 20 16", 30)]                          // an ordinary one: the whole half hour
+    [InlineData("b - 4 0|a failure 20 16", 4)]                           // the cure: from when it began
+    [InlineData("a - 4 0|a failure 10 6|z success 40 36", 30)]           // the same commit run again mends nothing
+    [InlineData("c - 4 0|b success 14 10|a failure 25 21", 10)]          // the one after the cure: from when the cure was live
+    [InlineData("c - 4 0|b failure 14 10|a success 60 56", 4)]           // the cure of a second failure
+    [InlineData("c - 4 0|b cancelled 14 10|a failure 25 21", 4)]         // one stopped on the way is passed over
+    [InlineData("c - 4 0|b success 60 56|a failure 90 86", 30)]          // a cure long ago
+    [InlineData("", 30)]                                                 // the list could not be read
+    public void ACureIsNotFailedForTheFaultItMends(string deploys, int minutes)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        string When(string ago) => now.AddMinutes(-int.Parse(ago, System.Globalization.CultureInfo.InvariantCulture)).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        var runs = deploys.Split('|', StringSplitOptions.RemoveEmptyEntries).Select((deploy, at) => (Parts: deploy.Split(' '), Id: 100 - at));
+        string json = $$"""{"workflow_runs":[{{string.Join(",", runs.Select(run =>
+            $$"""{"id":{{run.Id}},"head_sha":"{{run.Parts[0]}}","conclusion":{{(run.Parts[1] == "-" ? "null" : $"\"{run.Parts[1]}\"")}},"run_started_at":"{{When(run.Parts[2])}}","updated_at":"{{When(run.Parts[3])}}"}"""))}}]}""";
+
+        Assert.Equal(now.AddMinutes(-minutes), LivePrompts.Since(LivePrompts.ReadDeploys(json), 100, now));
+    }
 
     // A run that ended badly, one still going and one whose answer is missing are each no answer.
     [Theory]

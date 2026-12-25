@@ -1097,6 +1097,20 @@ public sealed class EnrichFunctionTests
         Assert.Equal("Failed to resolve column", result["failure"]!["detail"]!.GetValue<string>());
     }
 
+    // The search of the memories stopped halfway is named for that search, not for the words' step every read's failure is made under.
+    [Fact]
+    public async Task A_stopped_memory_search_names_itself_and_the_limit_it_passed()
+    {
+        var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
+            query.Contains("union Bronze, Silver, Gold", StringComparison.Ordinal)
+                ? throw new EnrichFailure(EnrichPrompt.StepQuery, "Data Explorer did not finish the query.", "Runaway query (E_RUNAWAY_QUERY)")
+                : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
+
+        var enrich = result["steps"]!.AsArray().OfType<JsonObject>().Single(step => step["name"]!.GetValue<string>() == EnrichPrompt.StepEnrich);
+        Assert.Equal("query chunks: Data Explorer did not finish the query. Runaway query (E_RUNAWAY_QUERY)", enrich["chunksError"]!.GetValue<string>());
+    }
+
     // An embed failure outranks an fnPack failure even when both happen, because the embedding is read first.
     [Fact]
     public async Task An_embed_failure_is_reported_before_an_fnpack_failure()
@@ -1852,6 +1866,53 @@ public sealed class EnrichFunctionTests
         Assert.StartsWith("No one was named", nobody!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal("No exchange of yours holds those words.", maas.Data.Citations.Text([]));
     }
+
+    private static IReadOnlyList<maas.Data.KustoRow> AnswerRows(string columns, string rows)
+        => maas.Data.KustoTable.Read("""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[COLUMNS],"Rows":[ROWS]}]"""
+            .Replace("COLUMNS", string.Join(",", columns.Split(',').Select(name => $$"""{"ColumnName":"{{name}}"}""")), StringComparison.Ordinal).Replace("ROWS", rows, StringComparison.Ordinal));
+
+    // A question eve is about to ask is answered from what was already said and approved, nearest first, and what is far from it is left out;
+    // a place that could not be read is named, since silence there would read as nothing said.
+    [Theory]
+    [InlineData(false)] // every place read
+    [InlineData(true)]  // Decisions refused the read
+    public async Task A_question_is_looked_up_before_it_is_asked(bool decisionsFail)
+    {
+        var asked = new List<string>();
+        var find = new FindAnswer((query, _) =>
+        {
+            lock (asked) asked.Add(query);
+            if (query.StartsWith("Decisions", StringComparison.Ordinal))
+                return decisionsFail ? throw new InvalidOperationException("cluster busy")
+                    : Task.FromResult(AnswerRows("Source,Said,Heading,Line", """["decision-ships-at-dawn","2026-12-20T10:00:00Z","Ships leave at dawn","No approval is needed."]"""));
+            return Task.FromResult(query.StartsWith("QueueItems", StringComparison.Ordinal)
+                ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said the lamp may go green."],["queue q-2","2026-12-23T10:00:00Z","The harbor bell","The owner likes far things."]""")
+                : AnswerRows("Said,Chunk,Prompt,Similarity", """["2026-12-24T10:00:00Z","Alex approved the green lamp.","yes, \"green\" is fine",0.9]"""));
+        }, (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => new TextEmbedding(text.Contains("far", StringComparison.Ordinal) ? [0, 1] : text.Contains("dawn", StringComparison.Ordinal) ? [0.5, 0.5] : [1, 0], "")).ToArray()));
+
+        string text = (await find.FindAsync(new JsonObject { ["userId"] = "alex", ["question"] = "Do you approve turning the harbor lamp \"green\"?", ["timeZone"] = "America/Chicago" }, CancellationToken.None))!.GetValue<string>();
+
+        Assert.Contains("1. queue q-1, 2026-12-23 04:00, 1.00: The harbor lamp: The owner said the lamp may go green.", text, StringComparison.Ordinal);
+        Assert.Contains("2. they said, 2026-12-24 04:00, 0.90: Alex approved the green lamp. Their words: \"yes, \"green\" is fine\"", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("q-2", text, StringComparison.Ordinal);
+        Assert.Equal(!decisionsFail, text.Contains("3. decision-ships-at-dawn", StringComparison.Ordinal));
+        Assert.Equal(decisionsFail, text.Contains(maas.Data.EarlierAnswers.NotSearched + "Decisions, ", StringComparison.Ordinal));
+        Assert.Contains(asked, query => query.Contains("UserId == \"alex\"", StringComparison.Ordinal));
+    }
+
+    // Words every question holds would bring back whatever is longest, and "approve" must find "approved" and "approval".
+    [Theory]
+    [InlineData("Do you approve deleting the harbor lamps?", "approv,delet,harbor,lamp")] // other forms share a stem
+    [InlineData("Shall that go before this?", "")]                                          // nothing but common words
+    public void A_question_is_searched_by_its_own_words(string question, string expected)
+        => Assert.Equal(expected, string.Join(",", maas.Data.EarlierAnswers.Words(question)));
+
+    // Only when every place was read and none answered may the question be asked.
+    [Theory]
+    [InlineData(null, true)]              // searched everywhere, nothing near
+    [InlineData("the queue, 503", false)] // one place unread
+    public void Nothing_near_is_said_only_when_everything_was_searched(string? failure, bool mayAsk)
+        => Assert.Equal(mayAsk, maas.Data.EarlierAnswers.Text([], failure is null ? [] : [failure], _ => "").Contains(maas.Data.EarlierAnswers.NothingNear, StringComparison.Ordinal));
 
     // A chat is handed the Packed Prompt alone, the scores and times kept with the turn; what failed follows it, so the model can say recall did not run.
     [Fact]
