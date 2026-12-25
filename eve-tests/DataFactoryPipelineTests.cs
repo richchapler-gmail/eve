@@ -1992,12 +1992,13 @@ public sealed class ProvingRunGuardTests
     {
         string content = DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
         Assert.Equal(
-            new[] { DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.QuarterHourActivity, DataFactoryPipelinePublication.StartErrorsActivity, DataFactoryPipelinePublication.StartMedallionActivity },
+            new[] { DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.QuarterHourActivity, DataFactoryPipelinePublication.StartErrorsActivity, DataFactoryPipelinePublication.StartMedallionActivity,
+                DataFactoryPipelinePublication.JustApprovedActivity, DataFactoryPipelinePublication.ReadGitHubTokenActivity, DataFactoryPipelinePublication.PutApprovedLiveActivity },
             DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/run_waiting_jobs/invoke", content, StringComparison.Ordinal);
         using var document = JsonDocument.Parse(content);
         var activities = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray().ToArray();
-        Assert.All(activities, activity => Assert.Equal(0, activity.GetProperty("dependsOn").GetArrayLength()));
+        Assert.All(activities.Take(2), activity => Assert.Equal(0, activity.GetProperty("dependsOn").GetArrayLength()));
         var started = activities[1].GetProperty("typeProperties").GetProperty("ifTrueActivities").EnumerateArray().Select(activity => activity.GetProperty("typeProperties")).ToArray();
         Assert.Equal(new[] { DeployDataFactoryErrorsPipeline.PipelineName(DeployContexts.Create()), DeployDataFactoryMedallionPipeline.PipelineName(DeployContexts.Create()) },
             started.Select(job => job.GetProperty("pipeline").GetProperty("referenceName").GetString()));
@@ -2018,16 +2019,15 @@ public sealed class ProvingRunGuardTests
         var context = copy ? DeployContexts.Create() with { SharedParentsPrefix = "eve" } : DeployContexts.Create();
         using var document = JsonDocument.Parse(DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(context, "evefunc.azurewebsites.net", "client-id", repository)));
         var looked = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
-            .Where(activity => activity.GetProperty("name").GetString() == DataFactoryPipelinePublication.JustApprovedActivity).ToArray();
+            .Single(activity => activity.GetProperty("name").GetString() == DataFactoryPipelinePublication.JustApprovedActivity);
 
-        Assert.Equal(starts ? 1 : 0, looked.Length);
-        if (!starts)
-            return;
-        Assert.Equal(DataFactoryPipelinePublication.WakeActivity, looked[0].GetProperty("dependsOn")[0].GetProperty("activity").GetString());
-        var inside = looked[0].GetProperty("typeProperties").GetProperty("ifTrueActivities");
+        Assert.Equal(starts ? DataFactoryPipelinePublication.JustApprovedCondition : DataFactoryPipelinePublication.NeverCondition,
+            looked.GetProperty("typeProperties").GetProperty("expression").GetProperty("value").GetString());
+        Assert.Equal(DataFactoryPipelinePublication.WakeActivity, looked.GetProperty("dependsOn")[0].GetProperty("activity").GetString());
+        var inside = looked.GetProperty("typeProperties").GetProperty("ifTrueActivities");
         Assert.True(inside[0].GetProperty("policy").GetProperty("secureOutput").GetBoolean());
         Assert.True(inside[1].GetProperty("policy").GetProperty("secureInput").GetBoolean());
-        Assert.Equal("https://api.github.com/repos/owner/repository/actions/workflows/put-approved-live.yml/dispatches", inside[1].GetProperty("typeProperties").GetProperty("url").GetString());
+        Assert.Equal($"https://api.github.com/repos/{repository}/actions/workflows/put-approved-live.yml/dispatches", inside[1].GetProperty("typeProperties").GetProperty("url").GetString());
     }
 
     // Data Factory's clock can fire a second early, which once started a quarter hour's jobs twice and could as well have skipped them.

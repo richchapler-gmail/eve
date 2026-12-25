@@ -68,7 +68,8 @@ public sealed class DeployDataFactoryWakePipeline : DeployDataFactoryFunctionCal
             DeployDataFactoryMedallionPipeline.PipelineName(context),
             // Named by GitHub's deploy and never in a tracked file; without it the clock still wakes, and a reading says it was given none.
             repository,
-            repository.Length == 0 || context.SharesParents ? string.Empty : DeployDataFactoryDeployPipeline.DispatchUrl(repository, PutApprovedLiveWorkflow),
+            repository.Length > 0 && !context.SharesParents,
+            DeployDataFactoryDeployPipeline.DispatchUrl(repository, PutApprovedLiveWorkflow),
             DeployDataFactoryDeployPipeline.TokenSecretUrl(context),
             DeployDataFactoryCostsPipeline.KeyVaultResource,
             DeployDataFactoryDeployPipeline.Branch);

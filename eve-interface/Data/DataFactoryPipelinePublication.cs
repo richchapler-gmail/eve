@@ -425,10 +425,10 @@ public static class DataFactoryPipelinePublication
                     WriteExecutePipeline(inner, StartMedallionActivity, wake.MedallionPipeline, [], wait: false);
                 },
                 _ => { });
-            if (wake.DispatchUrl.Length > 0)
-                WriteIfCondition(writer, JustApprovedActivity, WakeActivity, JustApprovedCondition,
-                    inner => WriteGitHubStart(inner, PutApprovedLiveActivity, wake.TokenSecretUrl, wake.KeyVaultResource, wake.DispatchUrl, wake.Branch, wake.HttpRequestTimeout, wake.References.ActivityTimeout),
-                    _ => { });
+            // Drawn on every instance, since one declaration covers them all, and never true where nothing may be put live.
+            WriteIfCondition(writer, JustApprovedActivity, WakeActivity, wake.PutsApprovedLive ? JustApprovedCondition : NeverCondition,
+                inner => WriteGitHubStart(inner, PutApprovedLiveActivity, wake.TokenSecretUrl, wake.KeyVaultResource, wake.DispatchUrl, wake.Branch, wake.HttpRequestTimeout, wake.References.ActivityTimeout),
+                _ => { });
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
@@ -437,6 +437,8 @@ public static class DataFactoryPipelinePublication
 
     public const string JustApprovedActivity = "Was a change just approved";
     public const string PutApprovedLiveActivity = "Put what is approved live";
+
+    public const string NeverCondition = "@bool('false')";
 
     // What run_waiting_jobs counted, and none when it did not get that far; the workflow reads the presses again for itself.
     public const string ApprovedField = "approved";
@@ -1441,7 +1443,8 @@ public sealed record DataFactoryWakeSettings(
     string ErrorsPipeline,
     string MedallionPipeline,
     string Repository = "",
-    // Empty on a test copy, which puts nothing live.
+    // False on a test copy, whose queue is a copy too, and where the deploy was given no repository.
+    bool PutsApprovedLive = false,
     string DispatchUrl = "",
     string TokenSecretUrl = "",
     string KeyVaultResource = "",
