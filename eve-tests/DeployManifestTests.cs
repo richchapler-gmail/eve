@@ -331,7 +331,7 @@ public sealed class DataExplorerGrantTests
         var ids = declared.Concat(added).Select(step => step.Id).ToHashSet();
         var titles = declared.Concat(added).Select(step => step.Title).ToHashSet();
         Assert.All(added, step => Assert.True(ids.Contains(step.Parent!) && step.AlsoRequires.All(titles.Contains), $"{step.Id} waits on a row nobody declares"));
-        Assert.DoesNotContain(added, step => step.Id.Contains("data-factory-resource-group", StringComparison.Ordinal));
+        Assert.DoesNotContain(added, step => step.Id.Contains("add-user-permission", StringComparison.Ordinal));
         Assert.Equal(declared.Select(step => step.Id), DeployManifest.StepsWithCopies([]).Select(row => row.Step.Id));
     }
 
