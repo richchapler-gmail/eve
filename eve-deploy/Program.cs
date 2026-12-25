@@ -41,6 +41,11 @@ static async Task<int> RunAsync(string[] args)
     // proposed-changes reads the changes the worker wrote out of Logs, a file each; apply-change puts one into the checkout named, with no sign-in at all.
     if (args is ["proposed-changes", string proposedFolder])
         return await ProposedChanges.ReadAsync(proposedFolder);
+    // approved-changes writes what the owner approved by his own press, a line each, for the workflow put approved live; line-info writes what became of them.
+    if (args is ["approved-changes", string approvedPath])
+        return await ApprovedChangesList.WriteAsync(approvedPath);
+    if (args is ["line-info", string lineInformation])
+        return await SendServiceRow.RunAsync(lineInformation, "INFO", LogTypes.Deploy);
     if (args is ["apply-change", string changePath, string checkout])
         return ProposedChanges.Apply(changePath, checkout);
     // service-failure writes one eve-service job's failure to Logs as Type service, run by the service on the device it failed on.
@@ -93,6 +98,8 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy service-info \"eve-service started: <detail>\"");
     Console.Error.WriteLine("eve-deploy pull-requests <list as json>");
     Console.Error.WriteLine("eve-deploy proposed-changes <folder>");
+    Console.Error.WriteLine("eve-deploy approved-changes <file>");
+    Console.Error.WriteLine("eve-deploy line-info \"<what happened>\"");
     Console.Error.WriteLine("eve-deploy apply-change <change as json> <checkout>");
     Console.Error.WriteLine("eve-deploy update-desktop");
     Console.Error.WriteLine("eve-deploy approvals");

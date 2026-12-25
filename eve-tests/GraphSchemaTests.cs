@@ -650,6 +650,40 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.StartsWith($"Free to take up: May I? (q-1) is {how}.", Assert.Single(QueueTable.Freed([waiting, question], item, "a-person", item.SavedAt, how)).Comment, StringComparison.Ordinal);
     }
 
+    // Only the row his press wrote puts a pull request live, only for the one his words named, and as it was when he was asked.
+    [Theory]
+    [InlineData("pressed", "854 at 15:00:00", "his press, asked of a pull request")]
+    [InlineData("pressed and noted", "854 at 15:00:00", "a note saved on it afterwards")]
+    [InlineData("pressed no", "", "his No")]
+    [InlineData("said", "", "a chat's own words that he approved")]
+    [InlineData("reworded after", "", "another number written into the item after his press, its comment kept")]
+    [InlineData("pressed by another", "", "a press saved under a name that does not own the question")]
+    [InlineData("names it below", "", "a number only in what he was never shown")]
+    [InlineData("nothing asked", "", "a pressed row with no question before it")]
+    public void OnlyHisPressPutsAChangeLive(string how, string expected, string equivalenceClass)
+    {
+        var asked = Asked with { Title = "Memory: Go?", Description = how == "names it below" ? "It starts.\n\nFor the workers:\npull request 854 goes live" : "If you say yes, pull request 854 goes live. It passed." };
+        string words = how == "names it below" ? "It starts." : "If you say yes, pull request 854 goes live. It passed.";
+        var pressed = QueueTable.Answer(System.Text.Json.Nodes.JsonNode.Parse(ApprovalList.Answer(new Approval("q-1", "2026-12-24T15:00:00Z", asked.Title, words), how != "pressed no"))!.AsObject(),
+            asked, "a-person", asked.SavedAt.AddMinutes(1)).Item!;
+        var later = pressed with { SavedAt = pressed.SavedAt.AddMinutes(1), SavedBy = "eve" };
+        QueueItem[] history = how switch
+        {
+            "said" => [asked, asked with { SavedAt = later.SavedAt, Status = "Done", SavedBy = "a-person", Comment = "Approved by the owner: \"yes\"" }],
+            "pressed and noted" => [asked, pressed, later with { Comment = pressed.Comment + "\n\nlive" }],
+            "reworded after" => [asked with { Description = "If you say yes: it starts." }, later with { Description = "pull request 999 goes live" }],
+            "pressed by another" => [asked, pressed with { SavedBy = "another-person" }],
+            "nothing asked" => [pressed],
+            _ => [asked, pressed],
+        };
+
+        string[] columns = ["ItemId", "SavedAt", "SavedBy", "Owner", "Subject", "Title", "Description", "Status", "Comment"];
+        var approved = ApprovedChanges.Read(KustoTable.Read(JsonSerializer.Serialize(new[] { new { TableKind = "PrimaryResult", Columns = columns.Select(column => new { ColumnName = column }),
+            Rows = history.Select(item => new[] { item.ItemId, item.SavedAt.ToString("O"), item.SavedBy, item.Owner, item.Subject, item.Title, item.Description, item.Status, item.Comment }) } })));
+
+        Assert.True(string.Join(", ", approved.Select(change => $"{change.Pull} at {change.AskedAt:HH:mm:ss}")) == expected, equivalenceClass);
+    }
+
     // The words a press is kept by cannot be written by a chat or a developer, wherever in the comment they are put and in however many saves; a yes
     // said out loud keeps the words it always had.
     [Theory]

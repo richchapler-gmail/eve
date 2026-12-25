@@ -11,10 +11,7 @@ public static class ProposedChanges
 {
     public static async Task<int> ReadAsync(string folder)
     {
-        var credential = DeployAll.Credential(DeployAll.Required("AZURE_TENANT_ID"));
-        var (context, _) = await DeployAll.ContextAsync(credential, DeployAll.Required("AZURE_TENANT_ID"), DeployAll.Required("AZURE_SUBSCRIPTION_ID"));
-        var database = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) ?? throw new InvalidOperationException("no Data Explorer database");
-        var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new Quiet());
+        var client = await ClientAsync();
         Directory.CreateDirectory(folder);
         int kept = 0;
         foreach (var row in KustoTable.Read(await client.QueryAsync(ProposedChange.Query, CancellationToken.None)))
@@ -59,6 +56,15 @@ public static class ProposedChanges
         Console.WriteLine(change.Title);
         Console.WriteLine(change.Said);
         return 0;
+    }
+
+    internal static async Task<DataExplorerClient> ClientAsync()
+    {
+        string tenant = DeployAll.Required("AZURE_TENANT_ID");
+        var credential = DeployAll.Credential(tenant);
+        var (context, _) = await DeployAll.ContextAsync(credential, tenant, DeployAll.Required("AZURE_SUBSCRIPTION_ID"));
+        var database = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) ?? throw new InvalidOperationException("no Data Explorer database");
+        return new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new Quiet());
     }
 
     private sealed class Quiet : IDeployStepLog
