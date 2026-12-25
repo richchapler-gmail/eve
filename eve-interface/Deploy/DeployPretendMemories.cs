@@ -219,22 +219,8 @@ public sealed class DeployPretendMemories : IDeployStep
             foreach (var part in Parts)
                 log.Detail($"SCRATCH size {part.Table}: {DataExplorerTables.ReadCell(await kusto.ShowAsync($".show table {part.Table} extents | summarize Cell = strcat(round(sum(ExtentSize) / 1048576.0, 1), ' MB of ', sum(RowCount))", cancellationToken), "Cell")}");
             log.Detail("SCRATCH near: " + DataExplorerTables.ReadCell(await kusto.QueryAsync($"let Q = toscalar(EntityVectors | where Entity == {KustoText.Quote(Question)} | take 1 | project Embedding); Chunks | where UserId == '{UserId}' | extend S = series_cosine_similarity(Embedding, Q) | summarize Cell = strcat('least ', round(min(S), 2), ' mean ', round(avg(S), 2), ' most ', round(max(S), 2), ' near ', countif(S >= 0.45), ' numbers ', max(array_length(Embedding)), ' sample ', take_any(Chunk))", cancellationToken), "Cell"));
-            var limit = DeployTestCopyLimits.Judge(await kusto.TryShowAsync($".show workload_group ['{DeployTestCopyLimits.WorkloadGroup}']", cancellationToken),
-                await kusto.TryShowAsync(".show cluster policy request_classification", cancellationToken), DeployTestCopyLimits.Databases(context));
-            log.Detail($"SCRATCH limit: {limit.State} {limit.Detail}");
-            if (limit.State == DeployStepPresenceState.Exists)
-            {
-                var watch = System.Diagnostics.Stopwatch.StartNew();
-                log.Detail($"SCRATCH runaway sent {DateTimeOffset.UtcNow:o}");
-                try
-                {
-                    string answer = await kusto.QueryAsync("range x from 1 to 50000000 step 1 | extend y = tostring(new_guid()) | summarize Times = count() by y | summarize max(Times)", cancellationToken);
-                    log.Detail($"SCRATCH runaway NOT stopped after {watch.Elapsed.TotalSeconds:0.0}s: {answer[..Math.Min(600, answer.Length)]}");
-                }
-                catch (Exception ex) { log.Detail($"SCRATCH runaway stopped after {watch.Elapsed.TotalSeconds:0.0}s: {ex.Message.ReplaceLineEndings(" ")[..Math.Min(700, ex.Message.Length)]}"); }
-                await Task.Delay(TimeSpan.FromSeconds(20), cancellationToken);
-                log.Detail("SCRATCH group: " + string.Join(" / ", KustoTable.Read(await kusto.ShowAsync(".show commands-and-queries | where StartedOn > ago(10m) and Text has 'new_guid' | project Cell = strcat(WorkloadGroup, ' ', State, ' ', MemoryPeak / 1048576, ' MB ', Duration, ' ', FailureReason)", cancellationToken)).Select(row => row.Text("Cell"))));
-            }
+            log.Detail("SCRATCH searches: " + string.Join(" / ", KustoTable.Read(await kusto.ShowAsync(".show commands-and-queries | where StartedOn > ago(2h) and Database == 'evetest02dedb' and Text has 'CurrentSilver' and Text has 'tr-pretend-memories-1' and Text !has 'commands-and-queries' | project Cell = strcat(StartedOn, ' ', State, ' ', MemoryPeak / 1048576, ' MB ', Duration, ' cpu ', TotalCpu, ' ', substring(FailureReason, 0, 120))", cancellationToken)).Select(row => row.Text("Cell"))));
+            log.Detail("SCRATCH live searches: " + string.Join(" / ", KustoTable.Read(await kusto.ShowAsync(".show commands-and-queries | where StartedOn > ago(3h) and Database == 'evededb' and Text has 'CurrentSilver' and Text has 'SaidWords' | summarize Cell = strcat(count(), ' searches, memory median ', percentile(MemoryPeak, 50) / 1048576, ' MB, most ', max(MemoryPeak) / 1048576, ' MB, longest ', max(Duration))", cancellationToken)).Select(row => row.Text("Cell"))));
             return DeployStepResult.Ok(made == 0 ? $"{UserId} already holds {Bronze} Bronze" : $"{UserId} given {made} rows, {Bronze} Bronze in all",
                 new Dictionary<string, string> { ["Name"] = UserId });
         }
