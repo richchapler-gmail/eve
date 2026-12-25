@@ -393,12 +393,20 @@ public static class DeployAll
     }
 
     // Onto the instance's own records hub, so its Logs page reads the run as the desktop's Logs read a Deploy All; a run before the hub exists says so and goes on.
+    // A try's lines are kept beside the run instead, for main to send: decision-main-writes-a-trys-lines-to-logs
     internal static async Task<bool> SendToLogsAsync(TokenCredential credential, DeployContext context, IReadOnlyList<LogEntry> entries)
     {
+        var written = entries.Where(entry => LogLevels.IsWritten(entry.Level, entry.Type)).ToArray();
         try
         {
+            if (TryLines.PathFor(context, Environment.GetEnvironmentVariable("RUNNER_TEMP")) is { } kept)
+            {
+                TryLines.Keep(kept, written, context);
+                Console.WriteLine($"Kept {written.Length} lines for main to send to Logs");
+                return true;
+            }
             await using var writer = new SendEvent(credential, DeployAzureEventHub.FullyQualifiedNamespace(context), SendEvent.RecordsHubName);
-            await new EventHubAppLogSink(writer).WriteAsync(entries.Where(entry => LogLevels.IsWritten(entry.Level, entry.Type)).ToArray(), CancellationToken.None);
+            await new EventHubAppLogSink(writer).WriteAsync(written, CancellationToken.None);
             Console.WriteLine($"Sent {entries.Count} lines to {DeployAzureEventHub.NamespaceName(context)}'s Logs");
             return true;
         }

@@ -1216,6 +1216,75 @@ public sealed class DeployNamingAndCascadeTests
     public void GitHubsOpenPullRequestsAreWrittenAsOneRowInFlightCanSplit(string list, string expected)
         => Assert.Equal(expected, maas.DeployFromGitHub.PullRequestReport.Line(maas.DeployFromGitHub.PullRequestReport.Read(list)));
 
+    // A right to send one line to the live eve's Logs is a right to write any of her tables, so a try keeps its lines and main sends them.
+    [Fact]
+    public void OnlyATryKeepsItsLinesForMainToSend()
+    {
+        var copy = DeployContexts.TestCopy();
+
+        Assert.Equal(Path.Combine("temp", "deploy", maas.DeployFromGitHub.TryLines.FileName), maas.DeployFromGitHub.TryLines.PathFor(copy, "temp"));
+        Assert.Null(maas.DeployFromGitHub.TryLines.PathFor(DeployContexts.Prod(), "temp"));                     // the live eve's own deploy
+        Assert.Null(maas.DeployFromGitHub.TryLines.PathFor(copy with { MainWritesFrontDoor = true }, "temp"));  // main, writing the copy's front door
+        Assert.Null(maas.DeployFromGitHub.TryLines.PathFor(copy, null));                                        // off GitHub
+    }
+
+    // What a try kept comes back as it was said, but for the ids GitHub would have masked in its log, since the file can be downloaded by anybody.
+    [Fact]
+    public void ATrysLinesComeBackWithTheirIdsMasked()
+    {
+        var copy = DeployContexts.TestCopy() with { PublisherEmail = "alex@example.com" };
+        string folder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("n"));
+        string path = maas.DeployFromGitHub.TryLines.PathFor(copy, folder)!;
+        try
+        {
+            var refused = maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Error, $"Deploy step a failed: /subscriptions/{copy.SubscriptionId}\nin {copy.TenantId}, ask Alex@example.com");
+            maas.DeployFromGitHub.TryLines.Keep(path, [refused], copy);
+            maas.DeployFromGitHub.TryLines.Keep(path, [maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Info, "Try of evetest: up, passed, a change")], copy);
+
+            var (lines, leftOut) = maas.DeployFromGitHub.TryLines.Read(File.ReadLines(path), ["evetest"], DateTimeOffset.UtcNow);
+
+            Assert.Equal(0, leftOut);
+            Assert.Equal([(maas.Data.LogLevels.Error, "Deploy step a failed: /subscriptions/***\nin ***, ask ***"), (maas.Data.LogLevels.Info, "Try of evetest: up, passed, a change")],
+                lines.Select(line => (line.Level, line.Message)));
+            Assert.Equal(refused.Timestamp, lines[0].Timestamp);
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    // A branch writes the file, so main takes a time, a level and a message from it, and nothing that speaks for the live eve.
+    [Theory]
+    [InlineData("{\"Timestamp\":\"2026-12-25T06:00:00Z\",\"Level\":\"INFO\",\"Message\":\"Deploy of evetest: 106 of 106 rows done, 0 not\"}", "2026-12-25T06:00:00Z")] // a copy's own verdict
+    [InlineData("{\"Timestamp\":\"2026-12-25T06:00:00Z\",\"Level\":\"INFO\",\"Message\":\"a row\",\"Type\":\"errors\",\"Source\":\"github\",\"TurnId\":\"t\"}", "2026-12-25T06:00:00Z")] // fields it may not choose are not read
+    [InlineData("{\"Timestamp\":\"2027-06-01T00:00:00Z\",\"Level\":\"WARN\",\"Message\":\"a row\"}", "2026-12-25T06:30:00Z")] // a time that has not come
+    [InlineData("{\"Level\":\"WARN\",\"Message\":\"a row\"}", "2026-12-25T06:30:00Z")] // no time, or one long past
+    [InlineData("{\"Timestamp\":\"2026-12-25T06:00:00Z\",\"Level\":\"INFO\",\"Message\":\"Deploy of eve: 106 of 106 rows done, 0 not\"}", null)] // the live eve's verdict
+    [InlineData("{\"Timestamp\":\"2026-12-25T06:00:00Z\",\"Level\":\"LOUD\",\"Message\":\"a row\"}", null)] // a level there is none of
+    [InlineData("{\"Timestamp\":\"2026-12-25T06:00:00Z\",\"Level\":\"INFO\"}", null)] // no message
+    [InlineData("$(curl evil) not json", null)] // not a line at all
+    public void MainReadsATrysLinesAsTextAlone(string line, string? at)
+    {
+        var (lines, leftOut) = maas.DeployFromGitHub.TryLines.Read([line, ""], ["evetest", "evetest02"], DateTimeOffset.Parse("2026-12-25T06:30:00Z"));
+
+        Assert.Equal(at is null ? 1 : 0, leftOut);
+        Assert.Equal(at is null ? [] : [(DateTimeOffset.Parse(at), maas.Data.LogTypes.Deploy, maas.DeployFromGitHub.TryLines.Source, "")],
+            lines.Select(kept => (kept.Timestamp, kept.Type, kept.Source, kept.TurnId)));
+    }
+
+    // A file as long as a branch likes neither floods Logs nor puts one endless row in them.
+    [Fact]
+    public void ATrysLinesAreCutAtTheirMost()
+    {
+        string line = System.Text.Json.JsonSerializer.Serialize(new { Timestamp = DateTimeOffset.UtcNow, Level = "INFO", Message = new string('a', maas.DeployFromGitHub.TryLines.LongestMessage + 1) });
+
+        var (lines, leftOut) = maas.DeployFromGitHub.TryLines.Read(Enumerable.Repeat(line, maas.DeployFromGitHub.TryLines.MostLines + 3), [], DateTimeOffset.UtcNow);
+
+        Assert.Equal((maas.DeployFromGitHub.TryLines.MostLines, 3), (lines.Count, leftOut));
+        Assert.All(lines, kept => Assert.Equal(maas.DeployFromGitHub.TryLines.LongestMessage, kept.Message.Length));
+    }
+
     // Prod and a test instance deploy into the shared parents' group at the same time, so the same step gives each its own deployment record there.
     [Theory]
     [InlineData("eve", "eveapim-mcp-server", "eve-eveapim-mcp-server")] // prod, a step's name gains the instance
