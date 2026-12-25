@@ -82,7 +82,7 @@ answers() {
   git clone --quiet "$work/origin" "$work/seed" 2>/dev/null
   mkdir -p "$work/seed/eve-interface" "$work/seed/eve-documentation" "$work/seed/tools"
   echo "$changelog merge=union" > "$work/seed/.gitattributes"
-  cp "$tools/level-branches.sh" "$tools/join-branches.sh" "$work/seed/tools/"
+  cp "$tools/level-branches.sh" "$tools/join-branches.sh" "$tools/join-changelog.py" "$work/seed/tools/"
   echo '<Identity Version="1.2026.1224.0" />' > "$work/seed/$manifest"
   printf '# Changelog\n\n### first\n\nWords.\n' > "$work/seed/$changelog"
   in_seed checkout --quiet -B main; in_seed add -A; in_seed commit --quiet -m first; in_seed push --quiet origin main
@@ -309,6 +309,29 @@ answers; said 7 "Not approved by eve: one thing is missing"; check "one she took
 answers; said 7 "Approved by eve: 0123456789abcdef0123456789abcdef01234567"; check "a commit that is not the branch's own approves nothing" "changed since eve approved 01234567" ""
 answers; check "every approval is read at once" "2 changes joined" ""; expect "in one request, from when the oldest of them was opened" "$(wc -l < "$work/answers/comments.asked") $(grep -o 'since=[^&]*' "$work/answers/comments.asked")" "1 since=2026-12-24T02:00:00Z"
 answers; touch "$work/answers/comments.refused"; check "when GitHub won't say, nobody moves up, and why is said" "Nobody moves up: what eve approved could not be read from GitHub" ""
+
+# The changelog is joined by whole entries: the very shapes git's union broke on December 24, a branch that holds entries main has, and one main lost.
+entry() { printf '### %s\n\n%s\nSubstrate: unchanged.\n\n' "$1" "$2"; }
+write_changelog() { in_seed checkout --quiet "$1" 2>/dev/null || in_seed checkout --quiet -b "$1" "${3:-$start}"; { printf '# Changelog\n\n'; cat; } > "$work/seed/$changelog"; in_seed add -A; in_seed commit --quiet -m "$2"; }
+headings() { grep '^### ' "$work/seed/$changelog" | cut -c5- | paste -sd' '; }
+words_of() { awk -v heading="### $1" '$0 == heading { found = 1; next } /^### / { found = 0 } found && NF' "$work/seed/$changelog" | head -1; }
+join_entries() { (cd "$work/seed" && git checkout --quiet main && python3 tools/join-changelog.py main "$1"); }
+check_entries() { (cd "$work/seed" && python3 tools/join-changelog.py --check main > "$work/entry") && echo whole || tail -n +2 "$work/entry" | cut -c5- | paste -sd' '; }
+answers; { entry shared "Shared words."; entry older "Older words."; } | write_changelog main two; shared=$(in_seed rev-parse HEAD)
+{ entry live "Live words."; entry shared "Shared words."; entry older "Older words."; } | write_changelog main three
+{ entry mine "My words."; entry second "Second words."; entry shared "Shared words."; entry older "Older words."; } | write_changelog mine four "$shared"
+join_entries mine; expect "a change's entries go on top of main's" "$(headings)" "mine second live shared older"
+expect "each keeps its own words" "$(words_of mine)|$(words_of second)|$(words_of live)" "My words.|Second words.|Live words."
+join_entries main; expect "a change that adds none leaves it as it is" "$(in_seed status --porcelain)" ""
+{ entry mine "My words."; entry shared "Other words."; } | write_changelog altered five "$shared"
+join_entries altered; expect "main's words stand, altered or left out by a change" "$(headings) $(words_of shared)" "mine live shared older Shared words."
+in_seed checkout --quiet --force altered; expect "and the check names both before the push" "$(check_entries)" "shared older"
+{ entry shared "Whole words."; entry older "Older words."; } | write_changelog mended $'six\n\nChangelog: mends an entry' "$shared"
+expect "a change that says it mends an entry passes the check" "$(check_entries)" whole
+join_entries mended; expect "and its mend goes live" "$(headings) $(words_of shared)" "live shared older Whole words."
+in_seed checkout --quiet --force main; { entry live "Live words."; entry shared "Later words."; entry older "Older words."; } | write_changelog main seven
+join_entries mended; expect "but never over a later one" "$(words_of shared)" "Later words."
+in_seed checkout --quiet --force mine; expect "a branch behind main is not asked for what it has not seen" "$(check_entries)" whole
 
 # The words that make GitHub start nothing are caught on the branch, before they are main's.
 words() { in_seed checkout --quiet -B words "$start"; for said in "$@"; do in_seed commit --quiet --allow-empty -m "$said"; done; (cd "$work/seed" && bash "$tools/check-skip-marks.sh" "$start" > "$work/entry" 2>&1) && echo clean || grep -c '^[0-9a-f]\{7,\} ' "$work/entry"; }

@@ -118,7 +118,9 @@ public static class QueueTable
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var known = latest.Select(item => item.ItemId).ToHashSet();
         return open.Where(item => !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id))
-                && item.Recurrence.Length == 0 && !IsInFlight(item.Progress))
+                && item.Recurrence.Length == 0 && !IsInFlight(item.Progress)
+                // A holdup is eve's own to clear, never a piece of work for a developer to take.
+                && item.Subject != Bottlenecks.Subject)
             .OrderBy(item => IsEves(item.Owner) ? item.Priority : item.Position ?? item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
             .Take(Math.Max(0, count)).ToList();
     }
@@ -167,9 +169,9 @@ public static class QueueTable
 
     public const int BurndownMostDays = 90;
 
-    // Each of the last days, oldest first, for each owner: the items opened that day, the items completed that day, and the items open at its end,
-    // each day read in the zone given so a day ends at the person's midnight.
-    public static IReadOnlyList<(DateOnly Date, string Owner, int Opened, int Completed, int Open)> Burndown(IReadOnlyList<KustoRow> rows, int days, DateTimeOffset now, TimeZoneInfo zone)
+    // Each of the last days, oldest first, for each owner: the items opened that day, those completed, those closed, which is completed or dropped,
+    // and those open at its end, so opened less closed is the day's change in open; each day read in the zone given, ending at the person's midnight.
+    public static IReadOnlyList<(DateOnly Date, string Owner, int Opened, int Completed, int Closed, int Open)> Burndown(IReadOnlyList<KustoRow> rows, int days, DateTimeOffset now, TimeZoneInfo zone)
     {
         var items = rows.Where(row => row.Time("Opened") is not null).Select(row =>
         {
@@ -182,14 +184,14 @@ public static class QueueTable
         }).ToList();
         DateOnly today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, zone).DateTime);
         var owners = items.Select(item => item.Owner).Distinct(StringComparer.Ordinal).OrderBy(owner => owner == Eve ? 0 : 1).ThenBy(owner => owner, StringComparer.Ordinal).ToList();
-        var result = new List<(DateOnly Date, string Owner, int Opened, int Completed, int Open)>();
+        var result = new List<(DateOnly Date, string Owner, int Opened, int Completed, int Closed, int Open)>();
         for (int back = Math.Clamp(days, 1, BurndownMostDays) - 1; back >= 0; back--)
         {
             DateOnly date = today.AddDays(-back);
             foreach (string owner in owners)
             {
                 var mine = items.Where(item => item.Owner == owner).ToList();
-                result.Add((date, owner, mine.Count(item => item.Opened == date), mine.Count(item => item.Completed == date),
+                result.Add((date, owner, mine.Count(item => item.Opened == date), mine.Count(item => item.Completed == date), mine.Count(item => item.Closed == date),
                     mine.Count(item => item.Opened <= date && (item.Closed is null || item.Closed > date))));
             }
         }

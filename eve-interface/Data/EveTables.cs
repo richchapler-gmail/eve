@@ -167,4 +167,9 @@ public static class EveTables
 
     // The Event Hub's landing table, named here as well as on DataExplorerTables so the function app's purge can name it without the deploy code.
     public const string EventHubRecords = "EventHubRecords";
+
+    // What a person or eve wrote, the tables a loss would cost most, copied to the backup every hour. A purge empties Transcripts of these and not
+    // its copy, so the purge reads this list to say what stays.
+    public static System.Collections.Generic.IReadOnlyList<string> ExportedTables { get; } =
+        [QueueItems, Journal, Decisions, Transcripts, Evaluations, Runs, Instructions, AssistantNames, DictionaryWords, ContestedQuestions, ExcludedWords, Rates, Thumbs, Photos];
 }
