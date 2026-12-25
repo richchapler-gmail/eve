@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.116 · A security reading is never stopped by a sum of money
+
+Queue item q-07bd7da64a, the first part of eve's note of 1:16 AM Central on December 25, on the owner's word that a job has no dollar cap and a day no ceiling. The limits of $1 a reading, $2 a day and $5 in all come out of run_waiting_jobs, and the query that added up what was spent goes with them. A reading still ends by its count, 12 calls and 3 failures, and its answer still says its calls, tokens and dollars; a model with no known price is said to have none, where it once counted as a whole reading's worth. See `decision-jobs-start-on-sonnet-and-earn-anything-dearer`. Which model reads is not changed here.
+Diagram check: the pipeline_wake box names no limit and still agrees with the code. Deploy All: publishes the function app.
+Substrate: Azure unchanged; Data Explorer unchanged, one query fewer; code about 30 lines fewer; tests one case fewer.
+
 ### 2026-12-25 · Build 1.2026.1225.37 · A change being tried can no longer write the rules my whole database shares
 
 Queue item q-5c306f4f04, part 2 of the list Developer 5 left there on December 24 of what stands before a try signs in as its own copy. The live eve and every test copy share one Data Explorer cluster, and two policies of it answer for all of them: which addresses it may call, and what its own identity may be used for. fnEmbed's row wrote both from every try, which takes admin of every database, the live eve's among them. Now the live eve's deploy writes them for herself and for each copy, and a try sends no command of the whole cluster. Her check names any account the policy leaves out. A copy's row says who writes them and does not read them, since its own identity may not. decision-main-writes-the-policies-of-the-shared-cluster
