@@ -3003,8 +3003,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"chunkCopied({row})"))!.Split('\n'));
     }
 
+    // A tool answers to its display name, the function's alone, never to its resource's prefixed name, so a test copy's page that named the resource showed
+    // nothing while prod's worked. platform-an-api-management-mcp-tool-is-named-by-its-display-name
+    [Theory]
+    [InlineData("eve", "", "the live eve, whose gateway is its own")]
+    [InlineData("evetest", "eve", "a test copy, which shares it")]
+    public async Task ThePageCallsAToolByTheNameItIsOfferedUnder(string prefix, string sharedPrefix, string equivalenceClass)
+    {
+        var context = DeployContexts.Create() with { PermanentPrefix = prefix, SharedParentsPrefix = sharedPrefix };
+        string asked = await RunWebInterfaceAsync("(() => { let named; session = \"open\"; rpc = (method, given) => { named = method + \" \" + given.name; return new Promise(() => {}); }; callRaw(\"get_logs\", {}); return named; })()", context);
+
+        Assert.True(asked == "\"tools/call get_logs\"", $"{equivalenceClass}: {asked}");
+    }
+
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
-    private static async Task<string> RunWebInterfaceAsync(string expression)
+    private static async Task<string> RunWebInterfaceAsync(string expression, DeployContext? context = null)
     {
         string folder = Directory.CreateTempSubdirectory("eve-web-interface-").FullName;
         try
@@ -3013,7 +3026,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             start.Environment["EVE_EXPRESSION"] = expression;
             start.Environment["TZ"] = "UTC"; // a clock reads the same on every machine
             start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-tests", "WebInterfaceScripts.cjs"));
-            foreach (var file in WebInterface.ServedFiles(DeployContexts.Create()).Where(file => file.Address.EndsWith(".js", StringComparison.Ordinal)))
+            foreach (var file in WebInterface.ServedFiles(context ?? DeployContexts.Create()).Where(file => file.Address.EndsWith(".js", StringComparison.Ordinal)))
             {
                 string path = Path.Combine(folder, file.Address);
                 await File.WriteAllTextAsync(path, file.Body);
