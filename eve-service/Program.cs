@@ -18,11 +18,11 @@ using (var self = System.Diagnostics.Process.GetCurrentProcess())
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options => options.ServiceName = "Eve");
 string installFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory;
-string runningBuild = File.Exists(Path.Combine(installFolder, UpdateSelf.BuildFile)) ? File.ReadAllText(Path.Combine(installFolder, UpdateSelf.BuildFile)).Trim() : string.Empty;
+string runningBuild = File.Exists(Path.Combine(installFolder, InstalledFiles.Build)) ? File.ReadAllText(Path.Combine(installFolder, InstalledFiles.Build)).Trim() : string.Empty;
 builder.Services.AddSingleton(new WriteServiceState(Path.Combine(installFolder, ServiceStateFile.FileName), runningBuild));
 // The build's file is written only as an install finishes, so its time is when this build was installed.
 if (runningBuild.Length > 0)
-    ServiceState.SetInstalledAt(File.GetLastWriteTime(Path.Combine(installFolder, UpdateSelf.BuildFile)));
+    ServiceState.SetInstalledAt(File.GetLastWriteTime(Path.Combine(installFolder, InstalledFiles.Build)));
 string? deployExecutable = builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } named ? named : null;
 string? tenantId = builder.Configuration["Eve:TenantId"] is { Length: > 0 } tenant ? tenant : null;
 string? subscriptionId = builder.Configuration["Eve:SubscriptionId"] is { Length: > 0 } subscription ? subscription : null;
