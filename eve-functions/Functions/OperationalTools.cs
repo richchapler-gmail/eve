@@ -350,13 +350,24 @@ public sealed class OperationalTools
             DateTime said = (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime;
             if (row.Text("Row") == "own")
                 own[row.Text("TranscriptId") ?? string.Empty] = new ChunkRechunking.OwnTurn(said, row.Text("ExchangeId") ?? string.Empty);
-            else
+            else if (turns.All(turn => turn.ExchangeId.Length == 0 || turn.ExchangeId != row.Text("ExchangeId")))
                 turns.Add(new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, said, row.Text("ExchangeId") ?? string.Empty));
         }
-        var chunks = ChunkRechunking.WithTurnsAround(read, own, turns, before, after);
+        // An answer taken back makes no Silver, and the prompt said once with it counts once. decision-an-answer-taken-back-is-left-out-when-memory-is-read
+        var replaced = ReplacedTurns.Among(turns.Select(turn => (turn.ExchangeId, (DateTimeOffset?)new DateTimeOffset(turn.Said, TimeSpan.Zero), turn.Prompt, turn.Response)));
+        turns.RemoveAll(turn => replaced.Contains(turn.ExchangeId));
+        var chunks = ChunkRechunking.WithTurnsAround(read.Where(chunk => !(own.TryGetValue(chunk.TranscriptId, out var turn) && replaced.Contains(turn.ExchangeId))).ToList(),
+            own, turns, before, after);
+        string leftOut = chunks.Count < read.Count ? $", {read.Count - chunks.Count} left out, their answer taken back" : string.Empty;
 
         DateTime rechunked = _now().UtcDateTime;
         string model = await _modelFor(JobModels.Rechunk, cancellationToken).ConfigureAwait(false);
+        if (chunks.Count == 0)
+        {
+            if (subject.Length == 0)
+                await _sendRecords([SendEvent.Encode(ChunkRechunking.ReadThrough(userId, read, rechunked, model), SendEvent.SilverChunkKind)], cancellationToken).ConfigureAwait(false);
+            return new JsonObject { ["read"] = read.Count, ["silver"] = new JsonArray(), ["message"] = $"Re-Chunk: {read.Count} Bronze read{leftOut}" };
+        }
         var (known, unread) = await KnownAsync(userId, chunks, cancellationToken).ConfigureAwait(false);
         var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, rechunked, model, (instruction, prompt, token) => _rechunk(model, instruction, prompt, token), cancellationToken, known).ConfigureAwait(false);
         if (made is not { } outcome)
@@ -374,12 +385,12 @@ public sealed class OperationalTools
         // A subject's turns are read out of order, so they leave the read-through mark where the next call in order expects it.
         var records = written.Concat(ended).Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind))
             .Concat(outcome.Quarantine.Concat(borneOut).Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)))
-            .Concat(subject.Length > 0 ? Array.Empty<byte[]>() : new[] { SendEvent.Encode(ChunkRechunking.ReadThrough(userId, chunks, rechunked, model), SendEvent.SilverChunkKind) })
+            .Concat(subject.Length > 0 ? Array.Empty<byte[]>() : new[] { SendEvent.Encode(ChunkRechunking.ReadThrough(userId, read, rechunked, model), SendEvent.SilverChunkKind) })
             .ToList();
         await _sendRecords(records, cancellationToken).ConfigureAwait(false);
         return new JsonObject
         {
-            ["read"] = chunks.Count,
+            ["read"] = read.Count,
             ["silver"] = new JsonArray(written.Select(row => (JsonNode)new JsonObject
             {
                 ["subject"] = row.Subject,
@@ -390,7 +401,7 @@ public sealed class OperationalTools
             }).ToArray()),
             ["quarantined"] = QuarantinedRows(outcome),
             ["passed"] = outcome.Passed.Count,
-            ["message"] = $"Re-Chunk: {chunks.Count} Bronze read, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined"
+            ["message"] = $"Re-Chunk: {read.Count} Bronze read{leftOut}, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined"
                 + (misread.Count > 0 ? $", {misread.Count} of them misread chunks" : string.Empty)
                 + (borneOut.Count > 0 ? $", {borneOut.Count} chunks once called misread borne out" : string.Empty)
                 + (ended.Count > 0 ? $", {ended.Count} earlier Silver ended" : string.Empty)

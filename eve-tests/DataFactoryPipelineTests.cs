@@ -1072,6 +1072,40 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.EndsWith("1 of them misread chunks, 1 chunks once called misread borne out, 1 earlier Silver ended" + (embeds ? string.Empty : $"; mends written without a vector: {refusal}"), answer!["message"]!.GetValue<string>());
     }
 
+    // An answer taken back makes no Silver, and what the person said once with it is read once; the mark still moves past it, or every call would stop there.
+    [Theory]
+    [InlineData(true, "The reader is blocked.")]  // both turns are read together
+    [InlineData(false, null)]                      // the replaced turn alone, its better answer read past the newest: nothing is asked and the mark is all that is written
+    public async Task AnAnswerTakenBackMakesNoSilver(bool both, string? silver)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var prompts = new List<string>();
+        static string Chunk(string turn, string author, string said, string chunk) => $$"""{"TranscriptId":"{{turn}}","Author":"{{author}}","Position":0,"Kind":"fact","Chunk":"{{chunk}}","Created":"{{said}}"}""";
+        static string Turn(string row, string turn, string exchange, string said, string response) => $$"""{"Row":"{{row}}","TranscriptId":"{{turn}}","ExchangeId":"{{exchange}}","Timestamp":"{{said}}","Prompt":"Is the reader awake?","Response":"{{response}}"}""";
+        const string first = "2026-12-24T22:48:11Z", second = "2026-12-24T22:48:22Z";
+        var bronze = new List<string> { Chunk("t1", "UserSummary", first, "Alex asked of the reader."), Chunk("t1", "EveSummary", first, "The reader is awake.") };
+        if (both)
+            bronze.Add(Chunk("t2", "EveSummary", second, "The reader is blocked."));
+        var tools = new maas.Functions.OperationalTools((csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
+                csl.StartsWith("let Since", StringComparison.Ordinal) ? Rows(bronze.ToArray())
+                : csl.StartsWith("let Own", StringComparison.Ordinal) ? Rows(Turn("own", "t1", "e1", first, ""), Turn("own", "t2", "e2", second, ""),
+                    Turn("turn", "", "e1", first, "I just woke the reader."), Turn("turn", "", "e2", second, "I tried to wake the reader, and it is blocked."))
+                : Rows())),
+            now: () => new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+            sendRecords: (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.CompletedTask; },
+            rechunk: (_, _, prompt, _) => { prompts.Add(prompt); return Task.FromResult(("""{"facts":[{"subject":"reader","fact":"The reader is blocked.","kind":"fact","lasting":false,"chunks":[1]}]}""", string.Empty)); });
+
+        var answer = await tools.RechunkChunksAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1" }, CancellationToken.None);
+
+        Assert.Equal(both ? 1 : 0, prompts.Count);
+        Assert.All(prompts, prompt => Assert.DoesNotContain("I just woke", prompt));
+        Assert.Equal(silver is null ? [] : new[] { silver }, sent.Where(record => record["Chunk"]?.ToString().Length > 0).Select(record => record["Chunk"]!.ToString()));
+        var mark = Assert.Single(sent, record => record["SilverId"]?.ToString() == ChunkRechunking.ReadThroughId);
+        Assert.StartsWith(both ? "2026-12-24T22:48:22" : "2026-12-24T22:48:11", mark["ValidFrom"]!.ToString());
+        Assert.NotNull(answer!["silver"]);
+        Assert.Contains("2 left out, their answer taken back", answer["message"]!.ToString());
+    }
+
     // A subject whose Silver makes no Gold leaves a row of no words, so it waits for new Silver; without it the same five barren subjects took every
     // place of every run. A failed call leaves none, since it is worth asking again, and neither does a word no Silver holds.
     [Theory]
