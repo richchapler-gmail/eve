@@ -57,7 +57,7 @@ public static class ManagerJobs
         [ReadCosts] = """{"tool": "read_costs", "days": 14}, what each UTC day cost by service, by model job and by copy of eve, with the month so far, the turns each day, and the last complete day already compared with the seven before it""",
         [ReadLogs] = """{"tool": "read_logs", "type": "deploy", "level": "ERROR", "search": "words", "minutes": 1440, "limit": 50}, leaving out what you do not need""",
         [ListFailedRuns] = """{"tool": "list_failed_runs", "count": 20}, the runs of GitHub's builds, tries and deploys that failed last, newest first, each with its number, name, branch, commit and time""",
-        [ReadFailedRun] = """{"tool": "read_failed_run", "run": 51724824221}, one run's jobs, the steps that failed and what GitHub marked as the failure; its whole log cannot be read here""",
+        [ReadFailedRun] = """{"tool": "read_failed_run", "run": 51724824221}, one run's jobs, the steps that failed and, for the first five failed jobs, what GitHub marked as the failure; its whole log cannot be read here""",
     };
 
     public static ManagerJob Security { get; } = new(ManagerAsks.SecurityManager, "q-a3ff699d40", "security", JobModels.SecurityManager, [ReadChanges, ReadFile, ListFiles, ReadItem]);
