@@ -223,14 +223,46 @@ public class DeploySurfaceTests
         Assert.Equal(expected, DeployGitHubDeployIdentity.KeptSubject(text, "owner/repo", now.AddHours(-hoursOld), now, requireFresh));
     }
 
-    // Azure refuses a second credential with a subject the identity already trusts under another name, so the row reads trust by subject, not by name.
+    // The live eve's identity trusts main and the test environment and nobody else, or somebody added to it goes on deploying as her from outside.
     [Theory]
-    [InlineData("""{"value":[{"name":"github-main","properties":{"subject":"repo:o@1/r@2:ref:refs/heads/main"}},{"name":"env","properties":{"subject":"repo:o@1/r@2:environment:test"}}]}""", true)] // both, under other names
-    [InlineData("""{"value":[{"name":"main","properties":{"subject":"repo:o@1/r@2:ref:refs/heads/main"}}]}""", false)]                                                                       // main alone
-    [InlineData("""{"value":[]}""", false)]                                                                                                                                                  // none
-    [InlineData("not json", false)]                                                                                                                                                          // an unreadable answer
-    public void TheGitHubDeployIdentityTrustsBySubjectWhateverTheCredentialsName(string list, bool both)
-        => Assert.Equal(both, DeployGitHubDeployIdentity.TrustsBoth(DeployGitHubDeployIdentity.TrustedSubjects(list), "repo:o@1/r@2:ref:refs/heads/main"));
+    [InlineData(MainTrust + "," + TestTrust, true, "main and the test environment alone, whatever each credential is named")]
+    [InlineData(MainTrust, false, "main without the test environment")]
+    [InlineData(MainTrust + "," + TestTrust + ",{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"repo:x@3/y@4:ref:refs/heads/main\"}}", false, "a third, another repository")]
+    [InlineData(MainTrust + "," + TestTrust + ",{\"properties\":{\"issuer\":\"https://elsewhere.example\",\"subject\":\"repo:o@1/r@2:ref:refs/heads/main\"}}", false, "main's own subject as another issuer names it")]
+    [InlineData(MainTrust + "," + TestTrust + ",{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"claimsMatchingExpression\":{\"value\":\"claims['sub'] matches 'repo:x/*'\"}}}", false, "a third that matches by an expression and names no subject")]
+    [InlineData("", false, "nobody, as before the identity's first run")]
+    public void TheLiveIdentityTrustsMainAndTheTestEnvironmentAlone(string credentials, bool asDeclared, string equivalenceClass)
+        => Assert.True(asDeclared == DeployGitHubDeployIdentity.TrustsAsDeclared(DeployContexts.Create(), $"{{\"value\":[{credentials}]}}", "repo:o@1/r@2:ref:refs/heads/main"), equivalenceClass);
+
+    // What stops a deploy before any row runs, and what a try passes over, since a copy's own identity may not read the live one's.
+    [Theory]
+    [InlineData("{\"value\":[" + MainTrust + "," + TestTrust + "]}", false, true, "as declared, live")]
+    [InlineData("{\"value\":[" + MainTrust + "," + TestTrust + "]}", true, true, "as declared, on a try")]
+    [InlineData("{\"value\":[" + MainTrust + "," + TestTrust + "],\"nextLink\":\"https://management.azure.com/more\"}", false, false, "a list that goes on past the page read")]
+    [InlineData("not json", true, false, "an answer that is no list, on a try too")]
+    [InlineData(null, false, false, "a list that could not be read, live")]
+    [InlineData(null, true, true, "a list that could not be read, on a try")]
+    public void ADeployStopsWhenTheLiveSignInTrustsAnybodyElse(string? list, bool onTestCopy, bool passes, string equivalenceClass)
+    {
+        var context = onTestCopy ? DeployContexts.TestCopy() : DeployContexts.Create();
+        Assert.True(passes == maas.DeployFromGitHub.CheckTrusts.Verdict(maas.DeployFromGitHub.CheckTrusts.LiveIdentity(context), list, "403", "repo:o@1/r@2:ref:refs/heads/main", onTestCopy).Passes, equivalenceClass);
+    }
+
+    // The one that does not belong is named by itself, since the owner's own two stand beside it in the list.
+    [Fact]
+    public void ATrustThatDoesNotBelongIsNamed()
+        => Assert.EndsWith("not ours: repo:x@3/y@4:ref:refs/heads/main from https://token.actions.githubusercontent.com; delete it and find who added it",
+            DeployGitHubDeployIdentity.Mismatch(DeployContexts.Create(),
+                "{\"value\":[" + MainTrust + "," + TestTrust + ",{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"repo:x@3/y@4:ref:refs/heads/main\"}}]}", "repo:o@1/r@2:ref:refs/heads/main"));
+
+    // A try on a copy looks at the identity it signs in as today, the live eve's in her own group, not one named for the copy.
+    [Fact]
+    public void ATryReadsTheLiveIdentityAndNotTheCopys()
+    {
+        var copy = DeployContexts.TestCopy();
+        Assert.Equal(DeployGitHubDeployIdentity.IdentityResourceId(copy.SharedParentsHome()), DeployGitHubDeployIdentity.IdentityResourceId(maas.DeployFromGitHub.CheckTrusts.LiveIdentity(copy)));
+        Assert.NotEqual(DeployGitHubDeployIdentity.IdentityName(copy), DeployGitHubDeployIdentity.IdentityName(maas.DeployFromGitHub.CheckTrusts.LiveIdentity(copy)));
+    }
 
     // A copy's identity trusts the test environment and nobody else, or main's rights and a branch's would meet in one identity again.
     [Theory]

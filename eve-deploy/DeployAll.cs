@@ -226,6 +226,16 @@ public static class DeployAll
         return WaitsOnThePerson(context) ? 0 : await CheckHealth.RunAsync(credential, context);
     }
 
+    // Who the live eve's sign-in trusts, before any row runs.
+    public static async Task<int> CheckTrustsAsync()
+    {
+        var credential = Credential(Required("AZURE_TENANT_ID"));
+        var (context, _, unreadable) = await ContextReadAsync(credential, Required("AZURE_TENANT_ID"), Required("AZURE_SUBSCRIPTION_ID"));
+        if (StoppedByUnreadableGroup(unreadable))
+            return 1;
+        return WaitsOnThePerson(context) ? 0 : await CheckTrusts.RunAsync(credential, context);
+    }
+
     // The instance's globally unique names, each asked of DNS, before anything is made under one a stranger holds.
     public static async Task<int> CheckNamesAsync()
     {

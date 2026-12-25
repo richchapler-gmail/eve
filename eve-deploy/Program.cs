@@ -62,6 +62,9 @@ static async Task<int> RunAsync(string[] args)
         return await GetApprovals.RunAsync();
     if (args is ["names"])
         return await DeployAll.CheckNamesAsync();
+    // trusts fails when the live eve's sign-in trusts anybody but main and the test environment, so nothing is deployed until a person has looked.
+    if (args is ["trusts"])
+        return await DeployAll.CheckTrustsAsync();
     if (args is ["health"])
         return await DeployAll.CheckHealthAsync();
     // load-decisions copied DECISIONS.md into the Decisions table; the file is retired, and the command waits on the owner's word to go.
@@ -87,6 +90,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy update-desktop");
     Console.Error.WriteLine("eve-deploy approvals");
     Console.Error.WriteLine("eve-deploy names");
+    Console.Error.WriteLine("eve-deploy trusts");
     Console.Error.WriteLine("eve-deploy health");
     Console.Error.WriteLine("eve-deploy load-decisions <path to DECISIONS.md>");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");

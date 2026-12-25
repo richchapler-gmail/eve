@@ -1,7 +1,7 @@
 # Deploy All for one instance, the steps eve's job and the test copy's both run once the repository is checked out and .NET is set up; which
 # instance comes from the job's own environment. decision-a-test-instance-shares-prods-billed-parents
 name: deploy an instance
-description: Builds eve-deploy, signs in as the workflow's identity, checks the names, deploys every row, checks health and keeps the run.
+description: Builds eve-deploy, signs in as the workflow's identity, checks the names and who the live sign-in trusts, deploys every row, checks health and keeps the run.
 inputs:
   client-id:
     required: true
@@ -24,6 +24,10 @@ runs:
     - name: check the names
       shell: bash
       run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- names
+    # decision-the-live-sign-in-trusts-main-and-test-alone
+    - name: check who the live sign-in trusts
+      shell: bash
+      run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- trusts
     - name: deploy every row
       id: rows
       shell: bash

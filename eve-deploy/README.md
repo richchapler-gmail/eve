@@ -5,13 +5,15 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 - `Program.cs` - the commands
 - `DeployAll.cs` - the manifest's rows in its order, built by `DeployStepCatalog` and ordered by `DeployScheduler`, the same classes eve-deploy's `person` runs on the owner's device, linked through `eve-linked-source.props`
 - `CheckNames.cs` - each globally unique name asked of public DNS before a run
-- `.github/workflows/deploy-eve.yml` - `names`, then `all`, on every merge to main and on demand
+- `CheckTrusts.cs` - who the live eve's sign-in trusts, read before any row runs
+- `.github/workflows/deploy-eve.yml` - `names`, `trusts`, then `all`, on every merge to main and on demand
 - `LoadDecisions.cs` and `.github/workflows/load-decisions.yml` - the retired DECISIONS.md copied into the Decisions table and proven there, on demand only
 
 ## Commands
 
 - **all**: `eve-deploy all <folder or none>` runs every row a workflow may run, writes `eve-deploy-run.json` and `eve-deploy-run.md` to the folder, and sends each row's outcome, with the whole story of a row that failed or ran twice, to the instance's own Logs through its records hub; `EVE_DEPLOY_PREFIX` names another instance and `EVE_DEPLOY_ONLY` narrows the run to some row ids, the others taken as done
 - **names**: `eve-deploy names` fails when a name the instance would take answers in DNS and is not the instance's own
+- **trusts**: `eve-deploy trusts` fails, before any row runs, when the live eve's sign-in trusts anybody but this repository's main branch and its test environment, and names who; it deletes nothing. A list that cannot be read stops the live eve's deploy, and a try passes over it, since a copy's own identity may not read it: `decision-the-live-sign-in-trusts-main-and-test-alone`
 - **person**: `eve-deploy person <folder or none>` runs only the rows a person must run, as the owner on his device; eve-service runs it there
 - **sign-in**: `eve-deploy sign-in` opens the browser sign-in that `person` and `service-failure` then use silently; the tray's Sign In runs it
 - **approvals**: `eve-deploy approvals` prints the yes-or-no questions waiting on the person signed in, asked of the function app's get_approvals as that person; eve-service's panel runs it as it opens
