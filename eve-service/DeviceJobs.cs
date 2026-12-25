@@ -10,6 +10,7 @@ public static class DeviceJobs
     public const string UpdateDesktop = "Update Desktop";
     public const string ReadDeviceLocks = "Read Device Locks";
     public const string ReadHearthName = "Read Hearth Name";
+    public const string MakeHearthShortcut = "Make Hearth Shortcut";
     public const string MakeDeviceKey = "Make Device Key";
     public const string PollHearthWork = "Poll Hearth Work";
     public const string Update = "Update";
@@ -25,7 +26,7 @@ public static class DeviceJobs
                 jobs.Add(PollHearthWork);
         }
         else if (namesOwnersAzure && followsRepository)
-            jobs.AddRange([SendStart, DeployPersonRows, UpdateDesktop, ReadDeviceLocks, ReadHearthName]);
+            jobs.AddRange([SendStart, DeployPersonRows, UpdateDesktop, ReadDeviceLocks, ReadHearthName, MakeHearthShortcut]);
         if (followsRepository)
             jobs.Add(Update);
         return jobs;
