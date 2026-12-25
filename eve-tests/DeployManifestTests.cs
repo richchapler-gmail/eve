@@ -314,6 +314,33 @@ public sealed class DataExplorerGrantTests
         Assert.Null(prod.AsTestCopy("test03"));
     }
 
+    // The limit on the shared cluster names every copy's database and never the live eve's, the same list from her deploy and from a copy's try,
+    // or a copy would prove a rule that is not the one written. decision-test-copies-use-a-limited-share-of-data-explorer
+    [Fact]
+    public void TheLimitOnTheSharedClusterHoldsEveryCopyAndNeverTheLiveOne()
+    {
+        var prod = DeployContexts.Prod() with { GitHubDeployPrefix = "eve", TestCopies = ["test02"] };
+        var copy = prod.AsTestCopy("test02")!.ForGitHubDeploy();
+
+        Assert.Equal(["evetestdedb", "evetest02dedb"], DeployTestCopyLimits.Databases(prod.ForGitHubDeploy()));
+        Assert.Equal(DeployTestCopyLimits.Databases(prod.ForGitHubDeploy()), DeployTestCopyLimits.Databases(copy));
+        Assert.DoesNotContain(DeployAzureDataExplorer.DatabaseName(prod), DeployTestCopyLimits.Databases(prod));
+    }
+
+    // What the cluster gives back is judged limit by limit, since it prints both in JSON of its own; a copy added later is not sorted until written.
+    [Theory]
+    [InlineData(true, "evetestdedb,evetest02dedb", DeployStepPresenceState.Exists, "the limits and both copies")]
+    [InlineData(true, "evetestdedb", DeployStepPresenceState.Differs, "a copy the rule does not name, though its name begins like the first's")]
+    [InlineData(false, "evetestdedb,evetest02dedb", DeployStepPresenceState.Differs, "a group whose limits are not these")]
+    [InlineData(null, "", DeployStepPresenceState.Missing, "no group")]
+    public void TheLimitIsReadBackFromTheCluster(bool? limitsHold, string sorted, DeployStepPresenceState expected, string equivalenceClass)
+    {
+        string? group = limitsHold is null ? null : limitsHold.Value ? DeployTestCopyLimits.WorkloadGroupCommand : $"['{DeployTestCopyLimits.WorkloadGroup}'] {{}}";
+        string policy = System.Text.Json.JsonSerializer.Serialize(DeployTestCopyLimits.ClassificationCommand(sorted.Split(',')));
+
+        Assert.True(expected == DeployTestCopyLimits.Judge(group, policy, ["evetestdedb", "evetest02dedb"]).State, equivalenceClass);
+    }
+
     // A further copy gets the rows only the laptop can run, each beside its first's and edged to its own, and never one that is the first copy's alone,
     // such as a permission given for one try.
     [Fact]
@@ -331,7 +358,7 @@ public sealed class DataExplorerGrantTests
         var ids = declared.Concat(added).Select(step => step.Id).ToHashSet();
         var titles = declared.Concat(added).Select(step => step.Title).ToHashSet();
         Assert.All(added, step => Assert.True(ids.Contains(step.Parent!) && step.AlsoRequires.All(titles.Contains), $"{step.Id} waits on a row nobody declares"));
-        Assert.DoesNotContain(added, step => step.Id.Contains("data-factory-resource-group", StringComparison.Ordinal));
+        Assert.DoesNotContain(added, step => step.Id.Contains("add-user-permission", StringComparison.Ordinal));
         Assert.Equal(declared.Select(step => step.Id), DeployManifest.StepsWithCopies([]).Select(row => row.Step.Id));
     }
 
