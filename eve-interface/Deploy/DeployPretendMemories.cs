@@ -223,6 +223,20 @@ public sealed class DeployPretendMemories : IDeployStep
                     await kusto.ExecuteAsync($"making up {part.Table} for {UserId}", append, cancellationToken);
                 made += (int)Math.Max(0, part.Rows - held);
             }
+            // SCRATCH, never merged: a query built to be stopped, once the copies' limit is read back from the cluster.
+            var limit = DeployTestCopyLimits.Judge(await kusto.TryShowAsync($".show workload_group ['{DeployTestCopyLimits.WorkloadGroup}']", cancellationToken),
+                await kusto.TryShowAsync(".show cluster policy request_classification", cancellationToken), DeployTestCopyLimits.Databases(context));
+            log.Detail($"SCRATCH limit: {limit.State} {limit.Detail}");
+            if (limit.State == DeployStepPresenceState.Exists)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    string answer = await kusto.QueryAsync("range x from 1 to 50000000 step 1 | extend y = tostring(new_guid()) | summarize make_set(y) | project array_length(set_y)", cancellationToken);
+                    log.Detail($"SCRATCH query NOT stopped after {watch.Elapsed.TotalSeconds:0.0}s: {answer[..Math.Min(600, answer.Length)]}");
+                }
+                catch (Exception ex) { log.Detail($"SCRATCH query stopped after {watch.Elapsed.TotalSeconds:0.0}s, {ex.GetType().Name}: {ex.Message.ReplaceLineEndings(" ")[..Math.Min(700, ex.Message.Length)]}"); }
+            }
             return DeployStepResult.Ok(made == 0 ? $"{UserId} already holds {Bronze} Bronze" : $"{UserId} given {made} rows, {Bronze} Bronze in all",
                 new Dictionary<string, string> { ["Name"] = UserId });
         }
