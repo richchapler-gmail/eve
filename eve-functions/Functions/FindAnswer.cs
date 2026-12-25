@@ -69,7 +69,7 @@ public sealed class FindAnswer
     private sealed record Written(string Source, DateTimeOffset? Said, string Text);
 
     // What stands nearest to each question, or stood before the moment given with it, each place that could not be read, and how many lines were not compared.
-    // Two embedding calls however many questions there are, since every answer's memory search shares the one allowance they draw on.
+    // At most two embedding calls however many questions there are, since every answer's memory search shares the one allowance they draw on.
     private async Task<(IReadOnlyList<(IReadOnlyList<EarlierAnswer> Nearest, IReadOnlyList<string> Failures)> Found, int NotCompared)> NearestAsync(
         string userId, IReadOnlyList<(string Question, DateTimeOffset? Before)> questions, CancellationToken cancellationToken)
     {
@@ -95,7 +95,7 @@ public sealed class FindAnswer
             }
 
             static IEnumerable<(int Rank, Written Line)> Ranked(IReadOnlyList<KustoRow> rows)
-                => rows.Select((row, rank) => (rank, new Written(row.Text("Source") ?? string.Empty, row.Time("Said"), EarlierAnswers.Shortened($"{row.Text("Heading")}: {row.Text("Line")}"))));
+                => rows.Select((row, rank) => (rank, new Written(row.Text("Source") + (row.Text("SavedBy") is { } savedBy ? EarlierAnswers.WrittenBy(savedBy, row.Text("Savers") ?? string.Empty) : string.Empty), row.Time("Said"), EarlierAnswers.Shortened($"{row.Text("Heading")}: {row.Text("Line")}"))));
 
             var written = Ranked(await Rows(queue).ConfigureAwait(false)).Concat(Ranked(await Rows(decisions).ConfigureAwait(false))).OrderBy(each => each.Rank).Select(each => each.Line).ToArray();
             var spoken = (await Rows(said).ConfigureAwait(false)).Select(row => new EarlierAnswer("they said", row.Time("Said"),

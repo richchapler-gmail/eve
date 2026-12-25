@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${findAnswerName}'
   properties: {
     displayName: 'find_answer'
-    description: 'Looks for the answer before a question is put to the person: what they already said, what they approved on the queue and the decisions in force, nearest to the question first, with when and in what words. Only an admin may call it. Call it before asking the person to approve, choose or confirm anything, with the question as it would be asked; if the answer is there, act on it and do not ask.'
+    description: 'Looks for the answer before a question is put to the person: what they already said, what they approved on the queue and the decisions in force, nearest to the question first, with when, in what words and who wrote each decision down: one written by a developer, a tester or a manager is a proposal and settles nothing. Only an admin may call it. Call it before asking the person to approve, choose or confirm anything, with the question as it would be asked; if the answer is there, act on it and do not ask.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, findAnswerName)
   }
   dependsOn: [
