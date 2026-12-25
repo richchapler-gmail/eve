@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text.Json.Nodes;
@@ -20,15 +21,19 @@ public sealed class ReadRepository
     private const string Api = "https://api.github.com/repos/";
     private const string Raw = "https://raw.githubusercontent.com/";
     private static readonly TimeSpan Timeout = TimeSpan.FromSeconds(20);
+    // Waited out between tries when GitHub says it is too busy, short beside the tick a look has.
+    private static readonly TimeSpan[] Waits = [TimeSpan.FromSeconds(2), TimeSpan.FromSeconds(5)];
     private static readonly Regex RepositoryName = new(@"^[A-Za-z0-9_-][A-Za-z0-9._-]*/[A-Za-z0-9_-][A-Za-z0-9._-]*$", RegexOptions.CultureInvariant);
     private static readonly Regex CommitName = new("^([0-9a-f]{40}|main)$", RegexOptions.CultureInvariant);
     private static readonly Regex FilePath = new(@"^[A-Za-z0-9._][A-Za-z0-9._ /-]*$", RegexOptions.CultureInvariant);
 
     private readonly HttpClient _http;
     private readonly string _repository;
+    private readonly Func<TimeSpan, CancellationToken, Task> _wait;
 
-    public ReadRepository(HttpClient http, string? repository)
+    public ReadRepository(HttpClient http, string? repository, Func<TimeSpan, CancellationToken, Task>? wait = null)
     {
+        _wait = wait ?? Task.Delay;
         _http = http ?? throw new ArgumentNullException(nameof(http));
         _repository = repository is not null && RepositoryName.IsMatch(repository) ? repository : throw new InvalidOperationException("The clock named no repository, so there is none to read.");
     }
@@ -46,11 +51,20 @@ public sealed class ReadRepository
     public async Task<IReadOnlyList<(string Path, string Changes)>> ChangesAsync(int number, CancellationToken cancellationToken)
         => PerFile(await GetAsync($"{Api}{_repository}/pulls/{number}", "application/vnd.github.diff", cancellationToken).ConfigureAwait(false));
 
-    public Task<string> FileAsync(string path, string commit, CancellationToken cancellationToken)
+    // The raw host needs none of the API's sixty calls an hour, so the API gives a file only when that host stays too busy.
+    public async Task<string> FileAsync(string path, string commit, CancellationToken cancellationToken)
     {
         if (!FilePath.IsMatch(path) || path.Split('/').Any(part => part is "" or "." or ".."))
             throw new ArgumentException($"\"{path}\" is not a path in the repository.");
-        return GetAsync($"{Raw}{_repository}/{Commit(commit)}/{string.Join("/", path.Split('/').Select(Uri.EscapeDataString))}", "*/*", cancellationToken);
+        string escaped = string.Join("/", path.Split('/').Select(Uri.EscapeDataString));
+        try
+        {
+            return await GetAsync($"{Raw}{_repository}/{Commit(commit)}/{escaped}", "*/*", cancellationToken).ConfigureAwait(false);
+        }
+        catch (GitHubBusyException)
+        {
+            return await GetAsync($"{Api}{_repository}/contents/{escaped}?ref={Commit(commit)}", "application/vnd.github.raw+json", cancellationToken).ConfigureAwait(false);
+        }
     }
 
     public async Task<IReadOnlyList<string>> FilesAsync(string commit, CancellationToken cancellationToken)
@@ -107,7 +121,28 @@ public sealed class ReadRepository
 
     private static string Commit(string commit) => CommitName.IsMatch(commit) ? commit : throw new ArgumentException($"\"{commit}\" is not a commit.");
 
+    private static bool IsBusy(HttpStatusCode status)
+        => status is HttpStatusCode.TooManyRequests or HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout;
+
+    // A busy answer is asked again after each of Waits; any other refusal is final at once, since asking again would change nothing.
     private async Task<string> GetAsync(string address, string accept, CancellationToken cancellationToken)
+    {
+        for (int tried = 0; ; tried++)
+        {
+            var (status, text) = await AskAsync(address, accept, cancellationToken).ConfigureAwait(false);
+            if ((int)status is >= 200 and < 300)
+                return text;
+            // GitHub's busy page is a web page, which says nothing its number does not.
+            string said = $"GitHub answered {(int)status}{(text.TrimStart().StartsWith('<') ? "" : $": {JsonKinds.Truncate(text, 200)}")}";
+            if (!IsBusy(status))
+                throw new InvalidOperationException(said);
+            if (tried == Waits.Length)
+                throw new GitHubBusyException($"{said}, asked {tried + 1} times");
+            await _wait(Waits[tried], cancellationToken).ConfigureAwait(false);
+        }
+    }
+
+    private async Task<(HttpStatusCode Status, string Text)> AskAsync(string address, string accept, CancellationToken cancellationToken)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stop.CancelAfter(Timeout);
@@ -117,8 +152,7 @@ public sealed class ReadRepository
         try
         {
             using var response = await _http.SendAsync(request, stop.Token).ConfigureAwait(false);
-            string text = await response.Content.ReadAsStringAsync(stop.Token).ConfigureAwait(false);
-            return response.IsSuccessStatusCode ? text : throw new InvalidOperationException($"GitHub answered {(int)response.StatusCode}: {JsonKinds.Truncate(text, 200)}");
+            return (response.StatusCode, await response.Content.ReadAsStringAsync(stop.Token).ConfigureAwait(false));
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -126,3 +160,6 @@ public sealed class ReadRepository
         }
     }
 }
+
+// GitHub still too busy after every try, told apart from a refusal so a file may be asked for at its other address.
+public sealed class GitHubBusyException(string message) : InvalidOperationException(message);

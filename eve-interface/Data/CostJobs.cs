@@ -32,6 +32,11 @@ public static class CostJobs
         ["security-manager"] = "Security Manager",
         ["cost-manager"] = "Cost Manager",
         ["error-manager"] = "Error Manager",
+        ["devops-manager"] = "DevOps Manager",
+        ["documentation-manager"] = "Documentation Manager",
+        ["interface-manager"] = "Interface Manager",
+        ["testing-manager"] = "Testing Manager",
+        ["eve"] = "Next Item",
     };
 
     // A caller with no name here is shown as it is stored, so a new job is never hidden, only unnamed.

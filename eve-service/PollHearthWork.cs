@@ -16,6 +16,7 @@ public sealed class PollHearthWork(
     HttpClient http,
     HearthStop stop,
     Func<int, string, CancellationToken, Task<string>>? gather,
+    KeepMemoryFiles files,
     ILogger<PollHearthWork> logger) : BackgroundService
 {
     // The number eve last gave, signed into the next token; none until the first answer, whose call is handed no work for it.
@@ -34,7 +35,7 @@ public sealed class PollHearthWork(
                 if (work is not null)
                 {
                     string? id = work[HearthWork.IdField]?.GetValue<string>();
-                    JsonNode answer = await TakeHearthWork.AnswerAsync(work, status, stoppingToken, gather);
+                    JsonNode answer = await TakeHearthWork.AnswerAsync(work, status, stoppingToken, gather, files);
                     var (completed, _) = await CallAsync(HearthWork.CompleteFunctionName, new JsonObject { [HearthWork.IdField] = id, [HearthWork.AnswerField] = answer }, stoppingToken);
                     logger.LogInformation("Hearth work {Id}: {Job} answered, {Status}", id, work[HearthWork.JobField]?.ToString(), (int)completed);
                 }

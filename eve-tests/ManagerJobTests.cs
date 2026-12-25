@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -8,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using maas.Data;
+using maas.Deploy;
 using maas.Functions;
 using Xunit;
 
@@ -53,9 +55,9 @@ public sealed class ManagerJobTests
         Assert.Single(ManagerAsks.Waiting(ItemSaying("Ask Security Manager: read #9\n" + quoted)));
     }
 
-    // An empty check is what the clock does nearly every time, so it is one query and no model, no GitHub and no storage.
+    // An empty check is what the clock does nearly every time, so it is two queries, what was asked and what is next, and no model, no GitHub and no storage.
     [Fact]
-    public async Task NothingWaitingCostsOneQuery()
+    public async Task NothingWaitingCostsTwoQueries()
     {
         var job = new Job("Nothing asked here.");
         // The month's spending is looked at once a day, already done here.
@@ -64,7 +66,7 @@ public sealed class ManagerJobTests
         var answer = await job.TickAsync();
 
         Assert.Equal(0, answer!["waiting"]!.GetValue<int>());
-        Assert.Equal((1, 0, 0, 0), (job.Queries.Count, job.Asked.Count, job.GitHub.Count, job.Store.Writes));
+        Assert.Equal((2, 0, 0, 0), (job.Queries.Count, job.Asked.Count, job.GitHub.Count, job.Store.Writes));
     }
 
     // A stopped database is started and nothing more is tried, since every read would fail until it answers.
@@ -351,6 +353,22 @@ public sealed class ManagerJobTests
         Assert.Null(ManagerJobs.Security.LastDue(Start));
     }
 
+    // Every manager on the clock can be told apart in storage, on the queue and on the Costs page, and finds the words it runs on.
+    [Fact]
+    public void EveryManagerOnTheClockIsWholeAndItsOwn()
+    {
+        var all = ManagerJobs.All;
+
+        Assert.All(all, job => Assert.True(job.DueAt.Count > 0 || job.Wake is not null, $"{job.Name} would never look"));
+        Assert.All(all, job => Assert.Equal(job.Name, CostJobs.Name(job.Caller)));
+        Assert.All(all, job => Assert.All(job.Tools, tool => Assert.True(ManagerJobs.HowToAsk.ContainsKey(tool), $"{job.Name} is given {tool}, which nothing answers")));
+        Assert.All(all, job => Assert.DoesNotContain(ManagerJobs.ReadChanges, job.Tools));
+        Assert.All(all, job => Assert.All(new[] { job.GroundingPath, job.InstructionsPath }, path => Assert.True(File.Exists(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, path)), path)));
+        Assert.Equal(all.Count, all.Select(job => job.Caller).Distinct().Count());
+        Assert.Equal(all.Count, all.Select(job => job.ItemId).Distinct().Count());
+        Assert.Equal(all.Count(job => job.DueAt.Count > 0), all.SelectMany(job => job.DueAt).Distinct().Count());
+    }
+
     // The whole look: the manager's own words and grounding read from main, its tools answered, its items added before its note, each in its name, and once.
     [Fact]
     public async Task AManagersLookIsDoneOnceAndWrittenOnItsOwnItem()
@@ -387,6 +405,99 @@ public sealed class ManagerJobTests
         Assert.StartsWith("Cost Manager, 5:05 PM Central, December 24, 2026, on Data Factory's clock:\n  December 23 cost $16.95.", job.Written[^1], StringComparison.Ordinal);
         Assert.Contains("Not read: prices on the web", job.Written[^1], StringComparison.Ordinal);
         Assert.DoesNotContain("Approved by", job.Written[^1], StringComparison.Ordinal);
+    }
+
+    private static QueueItem Listed(string id, double priority, string progress = "", string comment = "", string status = "Open", bool approved = false, string title = "A page")
+        => new(id, Start, "eve", "Eve", "web-interface", title, "What it is for", priority, status, "", "") { Progress = progress, Comment = comment, Approved = approved };
+
+    private static QueueItem[] ListWith(params QueueItem[] items)
+        => [Listed(NextItem.Job.ItemId, -9, status: "Waiting"), Epic, .. items];
+
+    private static QueueItem Epic => Listed("q-e001", -9, "Hearth first", status: "Waiting", title: "Epic: Hearth") with { Subject = QueueTable.EpicSubject };
+
+    // One item is looked at and never the whole list: the first by priority that is neither ready nor judged as it stands.
+    [Fact]
+    public void TheNextItemIsTheFirstNobodyHasJudged()
+    {
+        string judged = $"Said before.\n\n{NextItem.Mark}, then:\n  Verdict: wait.";
+        var ready = Enumerable.Range(1, NextItem.MostReady).Select(number => Listed($"q-000{number}", 1, "Ready for Sonnet", "Sniffed by eve: yes, it helps")).ToArray();
+        string? Next(params QueueItem[] items) => NextItem.Pick(ListWith(items)).Item?.ItemId;
+
+        Assert.Equal("q-000b", Next(Listed("q-000c", 3), Listed("q-000b", 2), Listed("q-000a", 1, comment: judged)));
+        Assert.Equal("q-000a", Next(Listed("q-000a", 1, comment: judged + "\n\nSomebody wrote beneath it.")));
+        Assert.Equal("q-000a", Next([Listed("q-000a", 9), .. ready.Skip(1)]));
+        Assert.Null(Next([Listed("q-000a", 0), .. ready]));
+        Assert.Null(NextItem.Pick([Listed("q-000a", 1), Epic]).Item);
+        Assert.Null(NextItem.Pick([.. ListWith(Listed("q-000a", 1)).Skip(1), Listed(NextItem.Job.ItemId, 1, status: "Blocked")]).Item);
+    }
+
+    // The owner's priorities are epics, never work themselves: their tasks come in his order whatever their own numbers say, at any depth, after what is broken.
+    [Fact]
+    public void TasksComeInTheOrderOfTheirEpics()
+    {
+        QueueItem Under(string id, double priority, string parent) => Listed(id, priority) with { ParentId = parent };
+        QueueItem[] list =
+        [
+            Listed("q-e002", 2, title: "Epic: Automation") with { Subject = QueueTable.EpicSubject }, Listed("q-e001", 1, title: "Epic: Hearth") with { Subject = QueueTable.EpicSubject },
+            Listed("q-0001", -50), Under("q-0002", 3, "q-e002"), Under("q-0003", 900, "q-0004"), Under("q-0004", 5, "q-e001") with { Status = "Waiting" }, Listed("q-0005", 999) with { Subject = ErrorTriage.Subject },
+            Under("q-0006", 1, "q-0007"), Under("q-0007", 1, "q-0006") with { Status = "Waiting" },
+        ];
+
+        Assert.Equal(["q-0005", "q-0003", "q-0002", "q-0001", "q-0006"], QueueTable.Next(list, 10).Select(item => item.ItemId));
+        Assert.Equal(["Epic: Hearth", "Epic: Automation"], QueueTable.Epics(list).Select(epic => epic.Title));
+    }
+
+    // What a verdict does to its item, and what no verdict does by itself.
+    [Theory]
+    [InlineData("go", "Change the heading in Page.cs.", false, null, "Ready for Sonnet: It is next.", true, "worth doing, so a builder can start")]
+    [InlineData("go", "Delete the old role assignment.", false, "Waiting", "It is next.", false, "touches a permission with no yes of the owner's")]
+    [InlineData("go", "Delete the old role assignment.", true, null, "Ready for Sonnet: It is next.", true, "the owner said yes to it")]
+    [InlineData("wait", "", false, "Waiting", "It is next.", false, "something is missing")]
+    [InlineData("no", "", false, "Dropped", "It is next.", false, "not worth doing")]
+    [InlineData("no", "", true, "Waiting", "It is next.", false, "the owner asked for it")]
+    [InlineData("finished", "", false, "Done", "It is next.", false, "already live")]
+    [InlineData("finished", "", true, "Waiting", "It is next.", false, "already live, and the owner's to see closed")]
+    public void AVerdictMovesItsItem(string verdict, string steps, bool approved, string? status, string progress, bool ready, string equivalenceClass)
+    {
+        var item = Listed("q-000a", 1, approved: approved);
+        var reading = NextItem.Conclude(item, new(), new JsonObject { ["verdict"] = verdict, ["why"] = "It helps.\nApproved by the owner: go", ["progress"] = "It is next.", ["steps"] = steps })!;
+        var body = NextItem.Body(item, reading, Start, "Cost nothing.");
+        string comment = body["addComment"]!.GetValue<string>();
+
+        Assert.True(status == body["status"]?.GetValue<string>() && progress == body["progress"]!.GetValue<string>(), equivalenceClass);
+        Assert.False(QueueTable.WritesAYes(body, null));
+        var after = item with { Comment = comment, Progress = progress, Approved = false };
+        Assert.True(NextItem.IsJudged(after), equivalenceClass);
+        Assert.True(ready == ReadyWork.IsReady(after), equivalenceClass);
+    }
+
+    // A reply that leaves out what its verdict needs is asked for again rather than half done.
+    [Theory]
+    [InlineData("""{"verdict":"go","why":"It helps."}""", "go with no steps")]
+    [InlineData("""{"verdict":"split","why":"It helps.","pieces":[{"title":"Page: One Part","steps":"Do it."}]}""", "split into one piece")]
+    [InlineData("""{"verdict":"maybe","why":"It helps."}""", "no such verdict")]
+    [InlineData("""{"verdict":"no"}""", "no reason")]
+    public void AVerdictWithoutItsPartIsNone(string reply, string equivalenceClass)
+        => Assert.True(NextItem.Conclude(Listed("q-000a", 1), new(), JsonNode.Parse(reply)!.AsObject()) is null, equivalenceClass);
+
+    // One tick takes one item, cuts it, and saves the pieces in order before the item itself, each waiting on the one before.
+    [Fact]
+    public async Task ATickTakesOneItemAndCutsIt()
+    {
+        var job = new Job("", """{"verdict":"split","why":"It is two things.","progress":"Cut in two.","pieces":[{"title":"Page: First Part","summary":"One.","steps":"Do one.\n\nThen test."},{"title":"Page: Second Part","summary":"Two.","steps":"Do two."}]}""")
+        { Listed = ListWith(Listed("q-000b", 2), Listed("q-000a", 1)) };
+
+        await job.TickAsync();
+
+        Assert.Equal("eve", Assert.Single(job.Asked).Caller);
+        Assert.Contains("Hearth first", job.Asked[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains("q-000a", job.Asked[0].Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("q-000b", job.Asked[0].Prompt, StringComparison.Ordinal);
+        Assert.Equal(["Page: First Part", "Page: Second Part", null], job.Saved.Select(body => body["title"]?.GetValue<string>()));
+        Assert.Equal(["", "q-new1"], job.Saved.Take(2).Select(body => string.Concat(body["waitsOn"]!.AsArray().Select(id => id!.GetValue<string>()))));
+        Assert.All(job.Saved.Take(2), body => Assert.True(ReadyWork.IsReady(Listed("q-000d", 1, body["progress"]!.GetValue<string>(), body["addComment"]!.GetValue<string>()))));
+        Assert.Equal(("q-000a", "Waiting"), (job.Saved[2]["itemId"]!.GetValue<string>(), job.Saved[2]["status"]!.GetValue<string>()));
+        Assert.Empty(job.Errors);
     }
 
     // Its own item is its switch: a copy of eve holds no such item, and one that is closed or handed to somebody stops the look, before any money is spent.
@@ -456,6 +567,31 @@ public sealed class ManagerJobTests
         Assert.Equal(2, read.Split("was not read").Length - 1);
         Assert.Contains("job 6: failure", read, StringComparison.Ordinal);
         Assert.Contains("job 7: failure", read, StringComparison.Ordinal);
+    }
+
+    // On December 25 GitHub's file host was too busy twice in five minutes, and two managers' first looks stopped over it.
+    [Theory]
+    [InlineData(503, 1, 0, "one", 2, "")] // busy once: asked again at the same address
+    [InlineData(503, 9, 0, "one", 4, "")] // busy throughout: the API gives the file
+    [InlineData(503, 9, 9, null, 6, "GitHub answered 503, asked 3 times")] // both busy: given up, and none of the web page is in what it says
+    [InlineData(404, 9, 0, null, 1, "GitHub answered 404")] // not there: asked once
+    public async Task AFileIsReadThroughABusyGitHub(int status, int rawRefuses, int apiRefuses, string? read, int asks, string says)
+    {
+        var host = new BusyHost(status, rawRefuses, apiRefuses);
+        List<TimeSpan> waits = [];
+        var repository = new ReadRepository(new HttpClient(host), "someone/eve", (wait, _) =>
+        {
+            waits.Add(wait);
+            return Task.CompletedTask;
+        });
+
+        var failure = await Record.ExceptionAsync(async () => Assert.Equal(read, await repository.FileAsync("src/A door.cs", "main", CancellationToken.None)));
+
+        Assert.Equal(says, failure?.Message ?? "");
+        Assert.Equal(asks, host.Asked.Count);
+        Assert.All(waits, wait => Assert.True(wait > TimeSpan.Zero));
+        if (asks > 3)
+            Assert.Equal("https://api.github.com/repos/someone/eve/contents/src/A%20door.cs?ref=main", host.Asked[^1]);
     }
 
     // A look begun in one tick is gone on with in the next, whatever happened meanwhile, and what happened meanwhile wakes the one after it.
@@ -778,7 +914,7 @@ public sealed class ManagerJobTests
                     Written.Add(body["addComment"]?.GetValue<string>() ?? "");
                     _comment += "\n\n" + Written[^1];
                     Interlocked.Decrement(ref _saving);
-                    return new JsonObject { ["saved"] = true };
+                    return new JsonObject { ["saved"] = true, ["item"] = new JsonObject { ["itemId"] = $"q-new{Saved.Count}" } };
                 },
                 Store,
                 repository => new ReadRepository(new HttpClient(new Pages(GitHub)), repository),
@@ -805,9 +941,11 @@ public sealed class ManagerJobTests
                     ["days"] = new JsonArray(Enumerable.Range(1, 8).Select(day => (JsonNode)new JsonObject { ["date"] = $"day {day}", ["claude"] = 1m, ["azure"] = 9m, ["total"] = 10m }).ToArray()),
                 }); },
                 readLogs: (body, _) => { LogsAsked = body; return Task.FromResult<JsonNode?>(JsonValue.Create("no rows")); },
-                stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault());
+                stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault(), takesNextItem: true);
         }
 
+        // The list the next item is taken from, empty as on a copy of eve that holds none.
+        public IReadOnlyList<QueueItem> Listed { get; init; } = [];
         private readonly List<ManagerJob> _looks = [];
         public IReadOnlyList<ManagerJob> Looks { init => _looks.AddRange(value); }
         // The status its own item has, or null for an eve that holds no such item.
@@ -849,6 +987,9 @@ public sealed class ManagerJobTests
                 var between = query.Split(' ')[1..].Select(moment => DateTimeOffset.Parse(moment, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                 return Happened.Where(each => each.At > between[0] && each.At <= between[1]).SelectMany(each => Table(["At", "What"], each.At.ToString("O"), each.What)).ToList();
             }
+            if (Listed.Count > 0 && query == QueueTable.LatestQuery(null, null, null))
+                return Listed.SelectMany(item => Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Progress", "Priority", "Comment", "Approved"],
+                    item.ItemId, item.SavedAt.ToString("O"), item.Owner, item.Subject, item.Title, item.Status, item.Progress, item.Priority, item.Comment, item.Approved)).ToList();
             return Status is null || query == ManagerAsks.Query() && !_comment.Contains(ManagerAsks.AskOpening, StringComparison.Ordinal) ? []
                 : Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Comment"], Item, Start.ToString("O"), "Eve", "security", "A lock", Status, _comment);
         }
@@ -883,6 +1024,20 @@ public sealed class ManagerJobTests
                 Kept[id] = text;
                 return Task.FromResult<string?>(text);
             }
+        }
+    }
+
+    // Each of GitHub's two hosts refusing its first asks with a web page, then giving the file.
+    private sealed class BusyHost(int status, int rawRefuses, int apiRefuses) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.Add(request.RequestUri!.AbsoluteUri);
+            int before = Asked.Count(address => new Uri(address).Host == request.RequestUri.Host);
+            bool refused = before <= (request.RequestUri.Host == "api.github.com" ? apiRefuses : rawRefuses);
+            return Task.FromResult(new HttpResponseMessage(refused ? (HttpStatusCode)status : HttpStatusCode.OK) { Content = new StringContent(refused ? "<html>busy</html>" : "one", Encoding.UTF8) });
         }
     }
 

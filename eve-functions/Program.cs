@@ -165,6 +165,7 @@ public static class Program
             EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
                 : job == JobModels.SecurityManager ? EvaluationTools.EmbeddedCatalog().DefaultModel
                 // decision-jobs-start-on-sonnet-and-earn-anything-dearer
+                : job == JobModels.NextItem ? EvaluationTools.EmbeddedCatalog().Newest("Sonnet").Model
                 : job == JobModels.ManagerReviews ? EvaluationTools.EmbeddedCatalog().Newest("Haiku").Model : settings.RestateModelInForce,
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
@@ -297,6 +298,7 @@ public static class Program
             gather: provider.GetRequiredService<HearthWork>().GatherChangeAsync,
             startWork: provider.GetRequiredService<StartWork>().RunAsync,
             looks: ManagerJobs.All,
+            takesNextItem: true,
             stepUp: model => JobModels.StepUp(model, EvaluationTools.EmbeddedCatalog()),
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
             readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync));
