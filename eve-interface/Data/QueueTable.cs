@@ -260,23 +260,32 @@ public static class QueueTable
         catch (System.Text.Json.JsonException) { return []; }
     }
 
-    // A run claims an item by writing "Building on branch X"; refused while another branch's work on it was written within ClaimHours, so one
-    // thing is not built twice. Any other Progress goes through, an empty one releasing the item: incident-two-workers-claimed-one-item-seconds-apart
+    // A run claims an item with a Progress that says it is at work and a note that opens with its name, refused while another's work on it was written
+    // within ClaimHours, so one thing is not built twice. The one who has it, eve and a manager go through, and so does any other Progress, an empty one
+    // releasing the item: decision-a-claim-is-known-by-the-name-its-note-opens-with
     public const int ClaimHours = 2;
-    private const string ClaimPrefix = "Building on branch ";
-    private static readonly string[] ClaimedWords = ["Building", "Testing", "Fixing", "Merging"];
 
-    public static string? ClaimRefusal(string? progress, QueueItem? latest, DateTimeOffset now)
+    private static readonly System.Text.RegularExpressions.Regex Opener = new($@"^({AgentNames.NumberedPattern})\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex AnyName = new($@"\b({AgentNames.NumberedPattern})\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    // The numbered name a text holds last, as it is now, or null.
+    private static string? NameIn(System.Text.RegularExpressions.Regex names, string text)
+        => names.Matches(text) is { Count: > 0 } found ? AgentNames.Current(found[^1].Groups[1].Value) : null;
+
+    public static string? ClaimRefusal(string? progress, string note, string? owner, QueueItem? latest, DateTimeOffset now)
     {
-        if (latest is null || progress is null || !progress.StartsWith(ClaimPrefix, StringComparison.OrdinalIgnoreCase))
+        if (latest is null || progress is null || !IsInFlight(progress) || latest.Recurrence.Length > 0 || IsSettled(latest.Status) || !IsEves(latest.Owner))
             return null;
-        string branch = progress[ClaimPrefix.Length..].Split([' ', ',', ':', ';', '.'], 2)[0];
-        bool claimed = latest.Status is not ("Done" or "Dropped") && now - latest.SavedAt < TimeSpan.FromHours(ClaimHours)
-            && ClaimedWords.Any(word => latest.Progress.StartsWith(word, StringComparison.OrdinalIgnoreCase))
-            && !(branch.Length > 0 && latest.Progress.Contains(branch, StringComparison.OrdinalIgnoreCase));
-        return claimed
-            ? $"Not saved: another run has this item, \"{latest.Progress}\", written {latest.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}. Take the next one."
-            : null;
+        // A note that opens otherwise is eve's or a manager's, who may change an item somebody has.
+        string? claimer = NameIn(Opener, note) ?? (note.Length > 0 ? null : owner is not null && AgentNames.IsNumbered(owner) ? owner : NameIn(AnyName, progress));
+        if (claimer is null)
+            return note.Length > 0 || owner is not null ? null : "Not saved: a claim says whose it is. Send it again with an addComment that opens with your name, such as Developer 1.";
+        if (!IsInFlight(latest.Progress) || now - latest.SavedAt >= TimeSpan.FromHours(ClaimHours))
+            return null;
+        string? holder = AgentNames.IsNumbered(latest.Owner) ? AgentNames.Current(latest.Owner) : NameIn(AnyName, latest.Progress);
+        return holder == claimer
+            ? null
+            : $"Not saved: {holder ?? "another run"} has this item, \"{latest.Progress}\", written {latest.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}. Take the next one.";
     }
 
     // Whose queue a run's Progress moves an item to: whoever its note opens with while work is under way, and back to eve's when a developer's or tester's own
@@ -308,8 +317,6 @@ public static class QueueTable
         string? owner = Field("owner")?.Trim() is { Length: > 0 } ownerNamed ? OwnerFor(ownerNamed, person) : null;
         if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && !IsEves(owner) && owner != person && owner != latest?.Owner)
             return (null, "Not saved: owner is Eve, a developer, tester or manager by name, such as Developer 1 or Cost Manager, or the person asking, named as Owner or by their sign-in.");
-        if (ClaimRefusal(Field("progress")?.Trim(), latest, now) is { } taken)
-            return (null, taken);
         // Left out, the comment stays as every other field does, or a word of Progress would hide each note, and the owner's yes, from whoever reads next.
         string? sent = Field("comment")?.Trim();
         string comment = sent ?? latest?.Comment ?? "";
@@ -324,6 +331,10 @@ public static class QueueTable
                 return (null, "Not saved: an approval is sent as comment, never added.");
             comment = latest is { Comment.Length: > 0 } ? latest.Comment + "\n\n" + note : note;
         }
+        // The whole comment sent again holds the older notes first, so only what it adds is read for a name.
+        string said = Field("addComment")?.Trim() ?? (latest is { Comment.Length: > 0 } && sent?.StartsWith(latest.Comment, StringComparison.Ordinal) == true ? sent[latest.Comment.Length..].Trim() : sent ?? "");
+        if (ClaimRefusal(Field("progress")?.Trim(), said, owner, latest, now) is { } taken)
+            return (null, taken);
         string? subject = Field("subject") is { } named && SubjectFor(named) is { Length: > 0 } words ? words : null;
         if (latest is null && string.IsNullOrEmpty(subject))
             return (null, "Not saved: a new item needs a subject, such as web-interface.");

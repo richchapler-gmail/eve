@@ -299,6 +299,10 @@ public sealed class OperationalTools
 
             long personLeft = (await _query(ChunkRefining.BronzeLeftQuery(userId), cancellationToken).ConfigureAwait(false))
                 .Select(row => (long)row.Int("Count")).FirstOrDefault();
+            // This run's own rows are still on their way through Event Hub, so the next run counts them.
+            foreach (var hour in await _query(ChunkRefining.MisreadLastHourQuery(userId), cancellationToken).ConfigureAwait(false))
+                if (ChunkRefining.TooManySetAside(userId, hour.Int("Misread"), hour.Int("Answered")) is { } setAside)
+                    AnswerInvoke.FailureLog?.Error(setAside, LogTypes.Function);
             calls += personCalls;
             read += personRead;
             left += personLeft;

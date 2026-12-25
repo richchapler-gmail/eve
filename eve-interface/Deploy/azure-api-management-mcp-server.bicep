@@ -1165,6 +1165,29 @@ module toolGetFunctions 'azure-api-management-tool-get-functions.bicep' = {
   ]
 }
 
+module schemaValidateQuery 'azure-api-management-schema-validate-query.bicep' = {
+  name: '${namePrefix}-mcp-schema-validate-query'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolGetFunctions
+  ]
+}
+
+module toolValidateQuery 'azure-api-management-tool-validate-query.bicep' = {
+  name: '${namePrefix}-mcp-tool-validate-query'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaValidateQuery
+  ]
+}
+
 module toolStopHearth 'azure-api-management-tool-stop-hearth.bicep' = {
   name: '${namePrefix}-mcp-tool-stop-hearth'
   params: {
@@ -1174,7 +1197,7 @@ module toolStopHearth 'azure-api-management-tool-stop-hearth.bicep' = {
   }
   dependsOn: [
     toolGetHearthStatus
-    toolGetFunctions
+    toolValidateQuery
   ]
 }
 
@@ -1340,6 +1363,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolSetPortrait
     toolGetDataSize
     toolGetFunctions
+    toolValidateQuery
     toolStopHearth
     toolStartHearth
     toolGetWaitingAsks

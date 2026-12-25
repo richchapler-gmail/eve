@@ -9,8 +9,8 @@ using System.Threading.Tasks;
 
 namespace maas.Data;
 
-// One thing held up: who holds it, what it is, and since when.
-public sealed record Holdup(string Holder, string Key, string What, DateTimeOffset Since);
+// One thing held up: who holds it, what it is, since when, and whether eve has approved it, so only putting it in line is left.
+public sealed record Holdup(string Holder, string Key, string What, DateTimeOffset Since, bool Approved = false);
 
 // A pull request as GitHub's row in Logs tells it: its number, its title, and the state it has been in since the first row that said so.
 public sealed record OpenChange(int Number, string Title, string State, DateTimeOffset Since);
@@ -46,6 +46,7 @@ public static class Bottlenecks
     private static readonly Regex Change = new(@"^#(?<number>\d+) (?<state>[^:]*): (?<title>.*)$", RegexOptions.Compiled);
     private static readonly Regex Named = new(@"#(?<number>\d+)\b", RegexOptions.Compiled);
     private static readonly Regex OnEve = new(@"\bwait(?:s|ing)? (?:for|on) (?:eve|my)\b|\beve(?:'s)? approv|\bonce I(?:'ve)? approve|\bmy own (?:final look|approval)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+    private static readonly Regex ApprovedByEve = new(@"\b(?<!\bnot )(?<!\bnot yet )approved by (?:me|eve)\b|\bapproved,? (?:and |but )?not (?:yet )?in line\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex OnManager = new(
         @"\bwait(?:s|ing)? (?:for|on) (?:the )?(?<name>(?:[A-Z][A-Za-z]* )+Manager)\b|\b(?<name>(?:[A-Z][A-Za-z]* )+Manager) (?:reads|judges|clears|looks at|checks|answers)\b", RegexOptions.Compiled);
 
@@ -89,43 +90,64 @@ public static class Bottlenecks
         // A recurring item is a job, not work that waits, and a holdup's own item would find itself.
         var work = latest.Where(item => !QueueTable.IsSettled(item.Status) && item.Recurrence.Length == 0 && item.Subject != Subject).ToList();
         var held = new List<Holdup>();
-        void Hold(string holder, QueueItem item, TimeSpan may)
+        void Hold(string holder, QueueItem item, TimeSpan may, bool approved = false)
         {
             if (now - Since(item) >= may)
-                held.Add(new Holdup(holder, item.ItemId, $"{item.Title} ({item.ItemId})", Since(item)));
+                held.Add(new Holdup(holder, item.ItemId, $"{item.Title} ({item.ItemId})", Since(item), approved));
         }
 
-        var said = new HashSet<int>();
-        foreach (var item in work)
+        var said = new Dictionary<int, string>();
+        var told = new HashSet<string>(StringComparer.Ordinal);
+        // The changes an item names wait on one holder; a second item that names the same ones on the same holder adds nothing.
+        void HoldChanges(string holder, QueueItem item, IReadOnlyList<OpenChange> open, TimeSpan may, bool approved = false)
+        {
+            if (open.Count > 0 && open.All(change => said.GetValueOrDefault(change.Number) == holder))
+            {
+                told.Add(item.ItemId);
+                return;
+            }
+            foreach (var change in open)
+                said.TryAdd(change.Number, holder);
+            Hold(holder, item, may, approved);
+        }
+
+        // Oldest first, so a change several items name is told by the one that has waited longest.
+        foreach (var item in work.OrderBy(Since))
         {
             string words = $"{item.Progress}\n{item.WaitingOn}";
             var numbers = Named.Matches(words).Select(match => int.Parse(match.Groups["number"].Value, CultureInfo.InvariantCulture)).ToList();
-            bool inLine = numbers.Any(number => changes.Any(change => change.Number == number && change.State.Contains(InLine, StringComparison.Ordinal)));
+            var open = changes.Where(change => numbers.Contains(change.Number)).ToList();
+            bool inLine = open.Any(change => change.State.Contains(InLine, StringComparison.Ordinal));
             // One in line has every yes it needs, whatever its item still says.
             if (inLine)
                 continue;
             if (OnManager.Match(words) is { Success: true } manager)
+                HoldChanges(AgentNames.Current(WithoutThe(manager.Groups["name"].Value)), item, open, ManagerMayTake);
+            else if (ApprovedByEve.IsMatch(words) && !QueueTable.IsInFlight(item.Progress))
             {
-                said.UnionWith(numbers);
-                Hold(AgentNames.Current(WithoutThe(manager.Groups["name"].Value)), item, ManagerMayTake);
+                // With no change open it has gone live, or speaks of others' approvals, whatever its item says.
+                if (open.Count > 0)
+                    HoldChanges(Eve, item, open, EveMayTake, approved: true);
             }
             else if (OnEve.IsMatch(words))
-            {
-                said.UnionWith(numbers);
-                Hold(Eve, item, EveMayTake);
-            }
+                HoldChanges(Eve, item, open, EveMayTake);
             else if (QueueTable.IsInFlight(item.Progress))
             {
+                // A change somebody is at work on is theirs until they give it back, however its build stands.
+                foreach (var change in open)
+                    said.TryAdd(change.Number, item.Owner);
                 // Quiet is measured from the last word anybody wrote on it, not from when its Progress began.
                 if (now - item.SavedAt >= ClaimMayBeQuiet)
                     held.Add(new Holdup(AgentNames.IsNumbered(item.Owner) ? AgentNames.Current(item.Owner) : Eve, item.ItemId, $"{item.Title} ({item.ItemId})", item.SavedAt));
             }
-            // His own open question holds work up as surely as an item marked Blocked, once something waits on it.
-            else if ((item.Status == "Blocked" || (item.Status == "Open" && !QueueTable.IsEves(item.Owner))) && work.Any(other => other.WaitsOnIds.Contains(item.ItemId) || other.ParentId == item.ItemId))
+            // His own open question holds work up as surely as an item marked Blocked, once work of eve's waits on it. What sits beneath a heading of
+            // his does not wait on it; a question of eve's sits beneath the work it holds up.
+            else if ((item.Status == "Blocked" || (item.Status == "Open" && !QueueTable.IsEves(item.Owner)))
+                && work.Any(other => QueueTable.IsEves(other.Owner) && (other.WaitsOnIds.Contains(item.ItemId) || (item.Subject == QueueTable.ApprovalsSubject && other.ItemId == item.ParentId))))
                 Hold(TheOwner, item, OwnerMayTake);
         }
 
-        foreach (var change in changes.Where(change => !said.Contains(change.Number)))
+        foreach (var change in changes.Where(change => !said.ContainsKey(change.Number)))
         {
             string what = $"#{change.Number.ToString(CultureInfo.InvariantCulture)} {change.Title}";
             if (change.State.Contains(InLine, StringComparison.Ordinal))
@@ -137,7 +159,7 @@ public static class Bottlenecks
                 held.Add(new Holdup(Eve, what, what, change.Since));
         }
 
-        foreach (var item in QueueTable.Next(latest, ReadyLookedAt).Where(item => item.Approved && item.Subject != Subject && !held.Any(one => one.Key == item.ItemId)))
+        foreach (var item in QueueTable.Next(latest, ReadyLookedAt).Where(item => item.Approved && item.Subject != Subject && !told.Contains(item.ItemId) && !held.Any(one => one.Key == item.ItemId)))
             Hold(Developers, item, ReadyMayWait);
         return held.OrderBy(one => one.Since).ToList();
     }
@@ -148,10 +170,13 @@ public static class Bottlenecks
 
     // The first sentence is for a person, the rest for whoever clears it; no clock that moves by itself, so the same holdups read the same and nothing is saved.
     public static string Describe(string holder, IReadOnlyList<Holdup> held)
-        => $"{Said(holder)} holding up {held.Count.ToString(CultureInfo.InvariantCulture)} {(held.Count == 1 ? "thing" : "things")}.\n\nFor the developers:\n"
+        => $"{Said(holder)} holding up {held.Count.ToString(CultureInfo.InvariantCulture)} {(held.Count == 1 ? "thing" : "things")}{Ready(held)}.\n\nFor the developers:\n"
            + $"- eve clears this herself: {Clears(holder)}\n- What waits, oldest first:\n"
-           + string.Join("\n", held.Select(one => $"  - {one.What}, since {one.Since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}"))
+           + string.Join("\n", held.Select(one => $"  - {(one.Approved ? "Approved, not in line: " : "")}{one.What}, since {one.Since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}"))
            + $"\n- {FunctionName} closes this item once nothing waits";
+
+    private static string Ready(IReadOnlyList<Holdup> held)
+        => held.Count(one => one.Approved) is > 0 and var approved ? $", {(approved == held.Count ? "all" : approved.ToString(CultureInfo.InvariantCulture))} approved and waiting to be put in line" : "";
 
     private static string Said(string holder) => holder switch
     {
@@ -165,7 +190,7 @@ public static class Bottlenecks
 
     private static string Clears(string holder) => holder switch
     {
-        Eve => "read each finished change against what was asked, then approve it or say what is missing",
+        Eve => "put what is approved in line, and read the rest against what was asked, then approve it or say what is missing",
         TheOwner => "look for the answer he already gave, and act on it; only what he has never answered is asked, once",
         TheLine => "find the change at its head and why it does not move",
         Developers => "see whether they are running, and whether these are truly ready",
