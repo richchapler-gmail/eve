@@ -16,7 +16,7 @@ public sealed record DataExplorerCalls(
 {
     private static readonly TimeSpan KustoTimeout = TimeSpan.FromMinutes(2);
 
-    // Making a plan runs what stands in a toscalar, so the cluster itself gives a plan up after this long, whoever asks for it.
+    // Behind QueryRules.WithNothingToRun, for whatever else a plan may run: the cluster gives a plan up by itself, 30 seconds past this.
     // platform-a-query-plan-runs-what-stands-in-a-toscalar
     public static readonly TimeSpan PlanLimit = TimeSpan.FromSeconds(5);
 
