@@ -343,7 +343,7 @@ public sealed class TriageErrors
         }
     }
 
-    // The scheduled jobs that ran and left no line, and those that never started. Filed at once and never written to Logs, which is what may not be working;
+    // The scheduled jobs that ran and left no line, those that never started, and a stopped clock. Filed at once and never written to Logs, which is what may not be working;
     // runs that cannot be read are an error of their own, or this would fall silent too.
     private async Task<(IReadOnlyList<ErrorRow> Rows, int ScheduledRuns)> SilentJobsAsync(IReadOnlyList<ErrorRow> errors, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -365,7 +365,7 @@ public sealed class TriageErrors
         if (runs.Count == 0)
             return ([], 0);
         var lines = ErrorTriage.Read(await _query(QuietJobs.LinesQuery(now), cancellationToken).ConfigureAwait(false));
-        return ([.. QuietJobs.Unstarted(runs, now), .. QuietJobs.Silent(runs, lines, errors, now)], runs.Count(run => run.Scheduled));
+        return ([.. QuietJobs.Stops(runs, now), .. QuietJobs.Unstarted(runs, now), .. QuietJobs.Silent(runs, lines, errors, now)], runs.Count(run => run.Scheduled));
     }
 
     // False when Event Hub refused the rows, so they are put on the queue directly instead of being lost.
