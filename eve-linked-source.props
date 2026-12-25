@@ -502,6 +502,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\ArmTemplateDeployment.cs" Link="Deploy\ArmTemplateDeployment.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureEventHub.cs" Link="Deploy\DeployAzureEventHub.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployIdentity.cs" Link="Deploy\DeployGitHubDeployIdentity.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTestCopyRole.cs" Link="Deploy\DeployTestCopyRole.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployResourceGroup.cs" Link="Deploy\DeployGitHubDeployResourceGroup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployInstanceStep.cs" Link="Deploy\DeployInstanceStep.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentTemplate.cs" Link="Deploy\RoleAssignmentTemplate.cs" />

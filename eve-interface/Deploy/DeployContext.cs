@@ -80,6 +80,13 @@ public sealed record DeployContext(
             ? [(null, first), .. SharesParents ? [] : TestCopies.Select(name => ((string?)name, AsTestCopy(name)!.GitHubDeployDeclaredResourceGroupName!))]
             : [];
 
+    // Every test copy whose parents are this instance's, each as its own deploy sees itself, for what only this instance may write for them; none on a copy.
+    public IReadOnlyList<DeployContext> TestCopyContexts()
+        => SharesParents ? [] : TestCopyGroups()
+            .Select(copy => (copy.Name is null ? AsTestDeploy() : AsTestCopy(copy.Name)!).ForGitHubDeploy())
+            .Where(copy => copy.ParentPrefix == PermanentPrefix)
+            .ToArray();
+
     // eve before the copy's name, as evetest is, since a key vault's name is every customer's.
     private string TestCopyPrefix(string name) => $"{GitHubDeployPrefix}{name}";
 

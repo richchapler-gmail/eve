@@ -26,7 +26,7 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 
 ## What a person runs
 
-A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a secret's value or the owner's computer, which no workflow identity may do, so `eve-deploy person` runs it as the owner, through eve-service on the owner's device, and a headless run counts it done. For the instance GitHub deploys, the rows under GitHub Deploy Identity do it: its application registration and Eve Users group, its empty resource group tagged with their ids and the API Management publisher, its vault with the policy exemption only the owner may write, and the identity's two roles on that group alone.
+A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a secret's value or the owner's computer, which no workflow identity may do, so `eve-deploy person` runs it as the owner, through eve-service on the owner's device, and a headless run counts it done. For the instance GitHub deploys, the rows under GitHub Deploy Identity do it: its application registration and Eve Users group, its empty resource group tagged with their ids and the API Management publisher, its vault with the policy exemption only the owner may write, and the identity's two roles on that group alone. Each test copy's rows make the same for it, and an identity of its own, `Test Deploy Own Identity`, that lives in the live eve's group, where it may not write itself, holds that copy's part alone and writes nothing on the gateway; main's deploy writes each copy's data connection; a try signs in as it only once its client id is a secret of GitHub's environment test: `decision-each-test-copy-signs-in-as-itself`.
 
 ## One-time setup
 
