@@ -127,7 +127,8 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                 ?? throw new InvalidOperationException(
                     $"No application registration named {context.ApplicationRegistrationName} was found, so the {Job} call has no token audience Easy Auth would accept. Deploy the Azure Application Registration step.");
 
-            var (content, calls) = Build(context, host, clientId);
+            var (built, calls) = Build(context, host, clientId);
+            string content = DeployDataFactoryPipelines.WithDefinitionMark(built);
             log.Detail($"{Job} pipeline built: {LogDetail.Plural(content.Length, "char")}, calling {calls} as the factory's identity");
 
             string? existing = await DeployDataFactoryPipelines.ReadAsync(http, DeployDataFactoryPipelines.PipelineUri(factoryId, pipelineName), cancellationToken);
@@ -147,7 +148,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
             if (Paused)
                 log.Detail($"the {Job} is paused, so no run proves it and the nightly pipeline leaves it out");
             else
-                await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);
+                await ProveAsync(http, factoryId, pipelineName, content, definitionChanged, log, cancellationToken);
 
             var verified = await DeployDataFactoryPipelines.VerifyAsync(http, Id, factoryId, pipelineName, StartedBy is null ? triggerName : null, content, context, log, cancellationToken);
 
@@ -177,14 +178,11 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
         }
     }
 
-    // One real call, which is what the next run would do anyway; skipped when this definition has run green before.
-    private async Task ProveAsync(HttpClient http, string factoryId, string pipelineName, bool definitionChanged, IDeployStepLog log, CancellationToken cancellationToken)
+    // One real call, which is what the next run would do anyway; skipped when the newest run of this definition to end succeeded.
+    private async Task ProveAsync(HttpClient http, string factoryId, string pipelineName, string content, bool definitionChanged, IDeployStepLog log, CancellationToken cancellationToken)
     {
-        if (!definitionChanged && await DeployDataFactoryPipelines.AnyRunSucceededAsync(http, factoryId, pipelineName, log, cancellationToken))
-        {
-            log.Detail("proven from history: the definition is unchanged and a previous run of it succeeded; not starting another run");
+        if (!definitionChanged && await DeployDataFactoryPipelines.ProvenByHistoryAsync(http, factoryId, pipelineName, content, log, cancellationToken))
             return;
-        }
 
         log.Detail($"proving the pipeline: running the {Job} once");
         var (runId, status, message) = await DeployDataFactoryPipelines.RunAndWaitAsync(http, factoryId, pipelineName, new JsonObject(), cancellationToken);
@@ -192,7 +190,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
         switch (status)
         {
             case null:
-                log.Detail($"run {runId} was still going after {DeployDataFactoryPipelines.ProofWindow.TotalMinutes:0} minute(s), so it is unproven by this run; read it in the factory's monitor");
+                DeployDataFactoryPipelines.WarnStillGoing(log, pipelineName, runId);
                 return;
             case "Succeeded":
                 log.Detail($"proven: run {runId} succeeded");

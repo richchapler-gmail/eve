@@ -657,7 +657,6 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["Rex pulls on the leash.", "Short training sessions suit Rex."], rows.Select(row => row.Chunk));
         Assert.Equal(["eve", "both", "person"], new[] { TranscriptLanes.EveSummaryAuthor, TranscriptLanes.TurnSummaryAuthor, TranscriptLanes.UserSummaryAuthor }.Select(ChunkDistilling.Speaker));
         Assert.Contains("2. [eve, plan] The owner should use short training sessions.", ChunkDistilling.Prompt("Rex", statements));
-        Assert.Contains($"tostring(Authors[0]) == '{TranscriptLanes.EveSummaryAuthor}', 'eve'", ChunkTiers.CountQuery);
     }
 
     // The medallion's proof: Gold is made from Silver only, so a Gold row carries the Bronze keys of the Silver it cites, one Silver fact said in two
@@ -1073,6 +1072,40 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.EndsWith("1 of them misread chunks, 1 chunks once called misread borne out, 1 earlier Silver ended" + (embeds ? string.Empty : $"; mends written without a vector: {refusal}"), answer!["message"]!.GetValue<string>());
     }
 
+    // An answer taken back makes no Silver, and what the person said once with it is read once; the mark still moves past it, or every call would stop there.
+    [Theory]
+    [InlineData(true, "The reader is blocked.")]  // both turns are read together
+    [InlineData(false, null)]                      // the replaced turn alone, its better answer read past the newest: nothing is asked and the mark is all that is written
+    public async Task AnAnswerTakenBackMakesNoSilver(bool both, string? silver)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var prompts = new List<string>();
+        static string Chunk(string turn, string author, string said, string chunk) => $$"""{"TranscriptId":"{{turn}}","Author":"{{author}}","Position":0,"Kind":"fact","Chunk":"{{chunk}}","Created":"{{said}}"}""";
+        static string Turn(string row, string turn, string exchange, string said, string response) => $$"""{"Row":"{{row}}","TranscriptId":"{{turn}}","ExchangeId":"{{exchange}}","Timestamp":"{{said}}","Prompt":"Is the reader awake?","Response":"{{response}}"}""";
+        const string first = "2026-12-24T22:48:11Z", second = "2026-12-24T22:48:22Z";
+        var bronze = new List<string> { Chunk("t1", "UserSummary", first, "Alex asked of the reader."), Chunk("t1", "EveSummary", first, "The reader is awake.") };
+        if (both)
+            bronze.Add(Chunk("t2", "EveSummary", second, "The reader is blocked."));
+        var tools = new maas.Functions.OperationalTools((csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
+                csl.StartsWith("let Since", StringComparison.Ordinal) ? Rows(bronze.ToArray())
+                : csl.StartsWith("let Own", StringComparison.Ordinal) ? Rows(Turn("own", "t1", "e1", first, ""), Turn("own", "t2", "e2", second, ""),
+                    Turn("turn", "", "e1", first, "I just woke the reader."), Turn("turn", "", "e2", second, "I tried to wake the reader, and it is blocked."))
+                : Rows())),
+            now: () => new DateTimeOffset(2026, 12, 25, 0, 0, 0, TimeSpan.Zero),
+            sendRecords: (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.CompletedTask; },
+            rechunk: (_, _, prompt, _) => { prompts.Add(prompt); return Task.FromResult(("""{"facts":[{"subject":"reader","fact":"The reader is blocked.","kind":"fact","lasting":false,"chunks":[1]}]}""", string.Empty)); });
+
+        var answer = await tools.RechunkChunksAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1" }, CancellationToken.None);
+
+        Assert.Equal(both ? 1 : 0, prompts.Count);
+        Assert.All(prompts, prompt => Assert.DoesNotContain("I just woke", prompt));
+        Assert.Equal(silver is null ? [] : new[] { silver }, sent.Where(record => record["Chunk"]?.ToString().Length > 0).Select(record => record["Chunk"]!.ToString()));
+        var mark = Assert.Single(sent, record => record["SilverId"]?.ToString() == ChunkRechunking.ReadThroughId);
+        Assert.StartsWith(both ? "2026-12-24T22:48:22" : "2026-12-24T22:48:11", mark["ValidFrom"]!.ToString());
+        Assert.NotNull(answer!["silver"]);
+        Assert.Contains("2 left out, their answer taken back", answer["message"]!.ToString());
+    }
+
     // A subject whose Silver makes no Gold leaves a row of no words, so it waits for new Silver; without it the same five barren subjects took every
     // place of every run. A failed call leaves none, since it is worth asking again, and neither does a word no Silver holds.
     [Theory]
@@ -1240,6 +1273,20 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         }
     }
 
+    // Silver once named the person for every row, eve's words among them, since it gave whose memory a row is as who said it; every tier made from
+    // Bronze now reads the author in its own keys. The answers themselves need Data Explorer, so this holds the one expression and where it stands.
+    [Fact]
+    public void EveryTierMadeFromBronzeSaysWhoseWordsItsKeysHold()
+    {
+        string[] rows = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone).Split('\n').Where(line => line.Contains($"Tier = '{ChunkTiers.Silver}',") || line.Contains($"Tier = '{ChunkTiers.Gold}',")).ToArray();
+        string who = ChunkTiers.KeysWho("BronzeKeys");
+
+        Assert.Equal(3, rows.Length);
+        Assert.All(rows, row => Assert.Contains($"Who = {(row.Contains("SourceKeys = ChunkKeys") ? ChunkTiers.KeysWho("ChunkKeys") : who)}, ", row));
+        Assert.Contains($"countof(tostring(BronzeKeys), '|{TranscriptLanes.EveSummaryAuthor}|') == array_length(BronzeKeys), 'eve'", who);
+        Assert.EndsWith($"'|{TranscriptLanes.TurnSummaryAuthor}|', 'both', UserId)", who);
+    }
+
     // Re-Chunk alone says whether a fact lasts, so a Silver row says it and the other tiers leave it blank rather than guess.
     [Fact]
     public void OnlyASilverRowSaysWhetherItsFactLasts()
@@ -1257,7 +1304,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         string page = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Silver);
 
-        Assert.Contains($"({ChunkTiers.CurrentQuarantine} | project Tier = '{ChunkTiers.Silver}', Who = UserId, Kind = '{ChunkTiers.Quarantined}'", page);
+        Assert.Contains($"({ChunkTiers.CurrentQuarantine} | project Tier = '{ChunkTiers.Silver}', Who = {ChunkTiers.KeysWho("BronzeKeys")}, Kind = '{ChunkTiers.Quarantined}'", page);
         Assert.Contains("summarize Rechunked = max(Rechunked) by UserId, Subject) on UserId, Subject, Rechunked", ChunkTiers.CurrentQuarantine);
         // A misread chunk read again and borne out was listed as wrong for good, since the row that says so names no subject to be newest by.
         Assert.Contains($"leftanti ({ChunkRechunking.BorneOutRows} | project UserId, Key, ChunkText)", ChunkTiers.CurrentQuarantine);
@@ -1587,18 +1634,81 @@ public sealed class ProvingRunGuardTests
 
     // ---- 2. the proving run in the factory ---------------------------------------------------------
 
-    // An unreadable or empty history is no success, so a pipeline with nothing green behind it is run.
+    private const string BuiltPipeline = """{"name":"p","properties":{"description":"one","activities":[]}}""";
+    private static readonly string Marked = DeployDataFactoryPipelines.WithDefinitionMark(BuiltPipeline);
+
+    private static string PastRun(string id, int minute, string status, string content = "", string field = "runDimensions")
+        => $$$"""{"runId":"{{{id}}}","runStart":"2026-12-24T23:{{{minute:00}}}:00Z","status":"{{{status}}}","message":"why","{{{field}}}":{"Definition":"{{{DeployDataFactoryPipelines.DefinitionMark(content.Length > 0 ? content : Marked)}}}"}}""";
+
+    // Each row is what the factory's history holds when an unchanged definition is deployed again, and whether that proves it. The costs pipeline's proving
+    // run of December 24, 2026 outlasted its window, and a success of the definition before it would have passed the next deploy.
+    public static TheoryData<string, bool, string> Histories()
+    {
+        string before = DeployDataFactoryPipelines.WithDefinitionMark(BuiltPipeline.Replace("one", "before"));
+        return new()
+        {
+            { PastRun("a", 1, "Succeeded"), true, "changed, then its run succeeded" },
+            { PastRun("a", 1, "Succeeded", field: "runDimension"), true, "the mark under the name Azure's example gives it" },
+            { PastRun("a", 1, "Succeeded", before) + "," + PastRun("b", 2, "Failed"), false, "changed, then its run failed" },
+            { PastRun("a", 1, "Succeeded", before) + "," + PastRun("b", 2, "InProgress"), false, "changed, then its run is still going" },
+            { PastRun("a", 1, "Succeeded", before), false, "changed, and no run of it ever started" },
+            { PastRun("b", 2, "Failed") + "," + PastRun("a", 1, "Succeeded"), false, "succeeded once, and a newer run failed" },
+            { PastRun("b", 1, "Failed") + "," + PastRun("a", 2, "Succeeded"), true, "failed once, and a newer run succeeded, whatever order they come in" },
+            { PastRun("b", 2, "Cancelled") + "," + PastRun("a", 1, "Succeeded"), true, "a cancelled run says nothing either way" },
+            { """{"runId":"a","runStart":"2026-12-24T23:01:00Z","status":"Succeeded"}""", false, "a run from before runs were marked" },
+        };
+    }
+
     [Theory]
-    [InlineData("{\"value\":[{\"runId\":\"r\",\"status\":\"Succeeded\"}]}", true)] // a succeeded run: proven before
-    [InlineData("{\"value\":[]}", false)] // never run green
-    [InlineData("not json", false)] // an unreadable history is not a success
-    public void OnlyASucceededRunInTheHistoryCountsAsProven(string history, bool proven)
-        => Assert.Equal(proven, DeployDataFactoryPipelines.AnyRunSucceeded(history));
+    [MemberData(nameof(Histories))]
+    public async Task ADefinitionIsProvenByItsOwnNewestEndedRunAlone(string runs, bool proven, string equivalenceClass)
+        => Assert.True(proven == await ProvenAsync(System.Net.HttpStatusCode.OK, $$"""{"value":[{{runs}}]}"""), equivalenceClass);
 
+    // A history that cannot be read proves nothing, so the pipeline is run.
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.OK, "not json")] // an answer that is no list
+    [InlineData(System.Net.HttpStatusCode.Forbidden, "{}")] // a refusal
+    public async Task AHistoryThatCannotBeReadProvesNothing(System.Net.HttpStatusCode status, string body) => Assert.False(await ProvenAsync(status, body));
 
-    // The history is asked for this pipeline's succeeded runs, with both time bounds the API requires.
+    private static async Task<bool> ProvenAsync(System.Net.HttpStatusCode status, string body)
+    {
+        using var http = new System.Net.Http.HttpClient(new RecordingHandler((_, _) => RecordingHandler.Json(status, body)));
+        return await DeployDataFactoryPipelines.ProvenByHistoryAsync(http, "/factory", "evepipeline_costs", Marked, new WarningLog(), CancellationToken.None);
+    }
+
+    // The mark follows the definition: the same one marks the same, marked twice included, or every deploy would run every pipeline; a changed one differs.
     [Fact]
-    public void TheRunHistoryIsAskedForThisPipelinesSucceededRuns()
+    public void TheMarkFollowsTheDefinition()
+    {
+        string? mark = DeployDataFactoryPipelines.DefinitionMark(Marked);
+        Assert.NotNull(mark);
+        Assert.Equal(mark, DeployDataFactoryPipelines.DefinitionMark(DeployDataFactoryPipelines.WithDefinitionMark(Marked)));
+        Assert.NotEqual(mark, DeployDataFactoryPipelines.DefinitionMark(DeployDataFactoryPipelines.WithDefinitionMark(BuiltPipeline.Replace("one", "two"))));
+        Assert.True(DataFactoryPipelinePublication.Covers(Marked, BuiltPipeline));
+    }
+
+    // A run still going fails nothing and is a warning, the one level besides an error that Logs keep from a row that went well.
+    [Fact]
+    public void ARunStillGoingIsAWarningThatNamesIt()
+    {
+        var log = new WarningLog();
+        DeployDataFactoryPipelines.WarnStillGoing(log, "evepipeline_costs", "run-1");
+        Assert.Contains("run run-1 of evepipeline_costs was still going", Assert.Single(log.Warnings), StringComparison.Ordinal);
+    }
+
+    private sealed class WarningLog : IDeployStepLog
+    {
+        public List<string> Warnings { get; } = [];
+        public void Step(string message) { }
+        public void Detail(string message) { }
+        public void Success(string message) { }
+        public void Error(string message) { }
+        public void Warning(string message) => Warnings.Add(message);
+    }
+
+    // The history is asked for this pipeline's ended runs, newest first since an answer is one page, with both time bounds the API requires.
+    [Fact]
+    public void TheRunHistoryIsAskedForThisPipelinesEndedRunsNewestFirst()
     {
         var now = DateTimeOffset.Parse("2026-10-18T03:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         var query = DeployDataFactoryPipelines.RunHistoryQuery("evepipeline_costs", now);
@@ -1606,8 +1716,9 @@ public sealed class ProvingRunGuardTests
         Assert.Equal("2026-10-18T03:00:00.0000000Z", query["lastUpdatedBefore"]!.GetValue<string>());
         Assert.Equal("2026-09-18T03:00:00.0000000Z", query["lastUpdatedAfter"]!.GetValue<string>());
 
-        var filters = query["filters"]!.AsArray().Select(filter => $"{filter!["operand"]} {filter["operator"]} {filter["values"]![0]}").ToArray();
-        Assert.Equal(["PipelineName Equals evepipeline_costs", "Status Equals Succeeded"], filters);
+        var filters = query["filters"]!.AsArray().Select(filter => $"{filter!["operand"]} {filter["operator"]} {string.Join(" ", filter["values"]!.AsArray())}").ToArray();
+        Assert.Equal(["PipelineName Equals evepipeline_costs", "Status In Succeeded Failed"], filters);
+        Assert.Equal("""[{"orderBy":"RunStart","order":"DESC"}]""", query["orderBy"]!.ToJsonString());
     }
 
     // ---- 3. the costs pipeline's proving run ---------------------------------------------------------
@@ -1861,15 +1972,35 @@ public sealed class ProvingRunGuardTests
         Assert.DoesNotContain(values, value => value.Contains("vault.azure.net", StringComparison.Ordinal) || value.Contains("api.github.com", StringComparison.Ordinal));
     }
 
-    // The medallion is one call to refine_chunks as the factory's identity every quarter hour, so memory is refined without anyone asking.
+    // The medallion is one MCP tool call: the session opened, refine_chunks called in it through Eve Jobs as the factory's identity, and a failure made of an
+    // error, which MCP answers with a 200; no function's own route is called.
     [Fact]
-    public void TheMedallionCallsRefineChunksAsTheFactoryEveryQuarterHour()
+    public void TheMedallionCallsRefineChunksAsAnMcpTool()
     {
-        string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
-        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
-        Assert.Equal((DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
-        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/refine_chunks/invoke", content, StringComparison.Ordinal);
+        var context = DeployContexts.Create();
+        string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, "evefunc.azurewebsites.net", "client-id"));
+        Assert.Equal(
+            new[] { DataFactoryPipelinePublication.OpenMcpActivity, DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.RefusedMcpActivity, DataFactoryPipelinePublication.CheckMcpActivity, DataFactoryPipelinePublication.FailMcpActivity },
+            DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
+        Assert.DoesNotContain("evefunc.azurewebsites.net", content, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(content);
+        var call = document.RootElement.GetProperty("properties").GetProperty("activities")[1].GetProperty("typeProperties");
+        Assert.Equal((JobServer.Endpoint(context), "tools/call", "refine_chunks"),
+            (call.GetProperty("url").GetString(), call.GetProperty("body").GetProperty("method").GetString(), call.GetProperty("body").GetProperty("params").GetProperty("name").GetString()));
+        Assert.Equal("application/json, text/event-stream", call.GetProperty("headers").GetProperty("Accept").GetString());
+        Assert.False(call.GetProperty("headers").TryGetProperty("Mcp-Session-Id", out _));
     }
+
+    // A tool's answer is read as the gateway sends it, JSON or an event, and an error is no answer, or a job that failed would read as done.
+    [Theory]
+    [InlineData("""{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"status\":\"Succeeded\"}"}]},"ADFWebActivityResponseHeaders":{}}""", """{"status":"Succeeded"}""")] // as JSON
+    [InlineData("""{"Response":"event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"isError\":false}}\n\n"}""", "done")] // as a server-sent event
+    [InlineData("""{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":[{"type":"text","text":"500"}]}}""", null)] // the tool failed
+    [InlineData("""{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"unknown tool"}}""", null)] // MCP refused
+    [InlineData("""{"status":"Succeeded","output":{}}""", null)] // not MCP at all
+    [InlineData(null, null)] // nothing read
+    public void AnMcpAnswerIsReadHoweverTheGatewaySentIt(string? output, string? text)
+        => Assert.Equal(text, McpAnswer.Text(output));
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.
     [Fact]

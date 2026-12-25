@@ -50,8 +50,16 @@ public static class PanelContent
     // Which tab the panel opens on: what is broken, then what waits on him, then the news.
     public static PanelTab Opening(int errors, int approvals) => errors > 0 ? PanelTab.Errors : approvals > 0 ? PanelTab.Approvals : PanelTab.WhatsNew;
 
-    // Answered in a chat until the tab has a Yes and a No of its own, which wait on the Security Manager's reading.
-    public const string HowToAnswer = "Say yes or no to eve in any chat";
+    // The other way to answer, for a question he would rather talk through.
+    public const string HowToAnswer = "Or answer eve in any chat";
+
+    // What stands beside a question's buttons while his answer is on its way.
+    public static string Saving(bool yes) => $"Saving: {(yes ? "Yes" : "No")}";
+
+    // A press is taken only once the questions have stood still this long, since a list drawn again under the pointer puts another question's
+    // button beneath it.
+    public static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
+    public static bool TakesPress(DateTimeOffset drawn, DateTimeOffset now) => now - drawn >= Settle;
 
     // A newer build not running yet, first in What's New with what happens next; null when there is none.
     public static (string Title, string Detail, bool Failed)? Newer(string available)

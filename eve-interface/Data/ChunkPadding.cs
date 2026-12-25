@@ -16,6 +16,15 @@ public static class ChunkPadding
     // The line that marks the padding as context alone, so the chunker makes no chunk from it.
     public const string Heading = "Said before this, there only to tell what words like it, them, that or yes point to; make nothing from it:";
 
+    // The line the new words begin after. Without it a short message had the turn before filed as the person's own words.
+    public const string SaidNow = "Said now, the only words to make chunks from";
+
+    // Added on the person's side alone: "Get rid of them." was kept as nothing without it, and an answer of only "Moved." had the turn before filed as its
+    // own with it. Measured on the test copy, told the same turns before and after.
+    public const string OrdersAreKept =
+        ". A short order or answer among them is worth keeping: name what it points to from what was said before, " +
+        "so \"Paint it green.\" after talk of a boat is \"preference: Alex wants the boat painted green\"";
+
     // The person's exchanges before this transcript, newest first, as many as Bronze Padding says, read inside the query so no second call is made;
     // the same conversation's alone when the turn names one. Turns sent with this one may not have landed, so they are handed in and joined by their time.
     public static string BronzeQuery(string userId, string conversationId, string transcriptId, DateTimeOffset said, IReadOnlyList<ChunkRechunking.PriorTurn>? sentWith = null)
@@ -53,5 +62,6 @@ public static class ChunkPadding
     }
 
     // The words a chunker is asked about with the padding ahead of them, ahead of the Speaking line too, since the chunk instruction reads the text after it.
-    public static string Padded(string prompt, string block) => block.Length == 0 ? prompt : block + prompt;
+    public static string Padded(string prompt, string block, bool saidByPerson = false)
+        => block.Length == 0 ? prompt : $"{block}{SaidNow}{(saidByPerson ? OrdersAreKept : string.Empty)}:\n{prompt}";
 }

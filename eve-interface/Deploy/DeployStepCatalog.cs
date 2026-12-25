@@ -80,6 +80,7 @@ public static class DeployStepCatalog
             ["test-deploy-key-vault"] = () => new DeployKeyVault(credential, () => services.Context().AsTestDeploy().ForGitHubDeploy().KeyVaultName),
             [DeployAddUserPermission.StepId] = () => new DeployAddUserPermission(credential),
             [DeployAzureApiManagement.StepId] = () => new DeployAzureApiManagement(credential),
+            [DeployApiManagementJobServer.StepId] = () => new DeployApiManagementJobServer(credential),
             [DeployApiManagementMcpServer.StepId] = () => new DeployApiManagementMcpServer(credential, services.Administrator ?? services.SignedInObjectId, services.RunningBuild, services.WhatsNew),
             ["microsoft-foundry"] = () => new DeployMicrosoftFoundry(credential, services.SaveFoundryConnection),
             ["microsoft-foundry-project"] = () => new DeployMicrosoftFoundryProject(credential),

@@ -146,7 +146,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             string factoryId = DeployDataFactoryPipelines.FactoryId(context);
             await DeployDataFactoryPipelines.RequireFactoryAsync(http, credential, context, cancellationToken);
 
-            string content = DataFactoryPipelinePublication.BuildCostsContent(Settings(context));
+            string content = DeployDataFactoryPipelines.WithDefinitionMark(DataFactoryPipelinePublication.BuildCostsContent(Settings(context)));
             log.Detail($"costs pipeline built: {LogDetail.Plural(content.Length, "char")}, Azure from {CostQueryUrl(context)} and Anthropic from {AnthropicCostReportAddress}, a {CostCaptureCommands.DefaultWindowDays}-day window by default");
 
             string? existing = await DeployDataFactoryPipelines.ReadAsync(http, DeployDataFactoryPipelines.PipelineUri(factoryId, pipelineName), cancellationToken);
@@ -156,7 +156,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
                 http, factoryId, pipelineName, triggerName, content, $"{context.DataFactoryName}-pipeline-costs", context, log, cancellationToken);
 
             bool? adminKeySet = await DeployAnthropicAdminKey.IsSetAsync(http, context, cancellationToken);
-            await ProveAsync(http, factoryId, pipelineName, definitionChanged, adminKeySet == false, log, cancellationToken);
+            await ProveAsync(http, factoryId, pipelineName, content, definitionChanged, adminKeySet == false, log, cancellationToken);
 
             var verified = await DeployDataFactoryPipelines.VerifyAsync(http, StepId, factoryId, pipelineName, null, content, context, log, cancellationToken);
 
@@ -197,16 +197,14 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
         HttpClient http,
         string factoryId,
         string pipelineName,
+        string content,
         bool definitionChanged,
         bool adminKeyUnset,
         IDeployStepLog log,
         CancellationToken cancellationToken)
     {
-        if (!definitionChanged && await DeployDataFactoryPipelines.AnyRunSucceededAsync(http, factoryId, pipelineName, log, cancellationToken))
-        {
-            log.Detail("proven from history: the definition is unchanged and a previous run of it succeeded; not starting another run");
+        if (!definitionChanged && await DeployDataFactoryPipelines.ProvenByHistoryAsync(http, factoryId, pipelineName, content, log, cancellationToken))
             return;
-        }
 
         log.Detail($"proving the pipeline: running it once with its defaults, which asks Cost Management for the last {CostCaptureCommands.DefaultWindowDays} days once and appends them to {EveTables.AzureCosts}"
                    + (adminKeyUnset ? ", and expects the Anthropic branch to be skipped because the Anthropic Admin Key row is unset" : $", and asks Anthropic for the same window into {EveTables.AnthropicCosts}"));
@@ -215,7 +213,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
 
         if (status is null)
         {
-            log.Detail($"run {runId} was still going after {DeployDataFactoryPipelines.ProofWindow.TotalMinutes:0} minute(s), so it is unproven by this run; read it in the factory's monitor");
+            DeployDataFactoryPipelines.WarnStillGoing(log, pipelineName, runId);
             return;
         }
 
