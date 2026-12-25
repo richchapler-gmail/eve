@@ -1138,22 +1138,70 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // A job whose trigger stopped has no run to look for a line in, so it is told by the others' schedules having run without it; a test copy runs no
     // schedule, and its deploy's own runs must not make it look like one that lost its others.
     [Theory]
-    [InlineData("13:15 wake, 13:15 errors, 12:15 medallion", "", "each was started by its schedule")]
-    [InlineData("12:15 wake, 13:45 errors", "evepipeline_medallion", "one was never started")]
-    [InlineData("12:15 wake, 13:45 errors, 13:50 medallion by hand", "evepipeline_medallion", "a run by hand is not its schedule's")]
+    [InlineData("12:15 clock, 13:15 errors, 12:15 medallion", "", "each was started by its schedule")]
+    [InlineData("12:15 clock, 13:45 errors", "evepipeline_medallion", "one was never started")]
+    [InlineData("12:15 clock, 13:45 errors, 13:50 medallion by hand", "evepipeline_medallion", "a run by hand is not its schedule's")]
     [InlineData("12:15 wake by hand, 12:20 errors by hand", "", "no schedule runs here, as on the test copy")]
-    [InlineData("13:30 wake, 13:45 errors", "", "the schedules are too new to judge")]
+    [InlineData("13:30 clock, 13:45 errors", "", "the schedules are too new to judge")]
+    [InlineData("12:15 wake, 12:15 errors", "", "the clock stood still, which is its own cause")]
     public void AJobItsScheduleNeverStartedIsAnError(string started, string missing, string equivalenceClass)
     {
         var now = DateTimeOffset.Parse("2026-12-24T14:05:00Z", System.Globalization.CultureInfo.InvariantCulture);
-        var runs = started.Split(", ").Select(run => run.Split(' ')).Select(words => new JobRun(
-            "evepipeline_" + words[1], DateTimeOffset.Parse($"2026-12-24T{words[0]}:00Z", System.Globalization.CultureInfo.InvariantCulture), null, words.Length == 2)).ToList();
+        // "clock" is a tick at that time and every five minutes after it.
+        var runs = started.Split(", ").Select(run => run.Split(' ')).SelectMany(words =>
+        {
+            var at = DateTimeOffset.Parse($"2026-12-24T{words[0]}:00Z", System.Globalization.CultureInfo.InvariantCulture);
+            return words[1] == "clock"
+                ? Enumerable.Range(0, (int)((now - at).TotalMinutes / 5) + 1).Select(tick => new JobRun("evepipeline_wake", at.AddMinutes(5 * tick), null, true))
+                : [new JobRun("evepipeline_" + words[1], at, null, words.Length == 2)];
+        }).ToList();
 
         var unstarted = QuietJobs.Unstarted(runs, now);
 
         Assert.True(string.Join(", ", unstarted.Select(row => row.Source)) == missing, equivalenceClass);
         // Dated alike all through the two hours, so eight looks count one stopped job once.
         Assert.All(unstarted, row => Assert.Equal(DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture), row.Timestamp));
+    }
+
+    // Every small job is started by one clock, so a stop leaves no other job running to tell it by: its own ticks do, the last one before the two hours read
+    // among them, so a stop a deploy already mended is still told, and an eve that never ticked is one that runs no schedule.
+    [Theory]
+    [InlineData("13:40, 13:50, 14:00", "", "", false, "it ticks")]
+    [InlineData("13:40", "", "", false, "three ticks late at most, as while a deploy rewrites it")]
+    [InlineData("12:10, 12:35, 13:00, 13:25", "", "13:25", true, "it stopped inside the two hours")]
+    [InlineData("12:10, 12:35, 13:20, 13:45, 14:00", "", "12:35", false, "a gap a deploy mended")]
+    [InlineData("", "08:00", "08:00", true, "it stopped before the two hours")]
+    [InlineData("13:55, 14:00", "08:00, 09:00", "09:00", false, "it stopped before the two hours and a deploy just started it")]
+    [InlineData("13:55, 14:00", "", "", false, "a new eve's first ticks")]
+    [InlineData("", "", "", false, "a test copy, which runs no schedule")]
+    public async System.Threading.Tasks.Task AClockThatStoodStillIsAnErrorOfItsOwn(string recent, string earlier, string lastTick, bool stands, string equivalenceClass)
+    {
+        static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        static System.Text.Json.Nodes.JsonNode Run(string time, string by) => new System.Text.Json.Nodes.JsonObject
+        {
+            ["pipelineName"] = "evepipeline_wake", ["status"] = "Succeeded", ["runStart"] = $"2026-12-24T{time}:00Z", ["runEnd"] = $"2026-12-24T{time}:20Z",
+            ["invokedBy"] = new System.Text.Json.Nodes.JsonObject { ["invokedByType"] = by },
+        };
+        static string[] Times(string times) => times.Split(", ", StringSplitOptions.RemoveEmptyEntries);
+        var now = At("14:05");
+        int asked = 0;
+
+        // The second ask answers newest first, as the factory does, with a deploy's own run among them.
+        var (runs, error) = await QuietJobs.ReadRunsAsync(_ =>
+        {
+            var answered = ++asked == 1
+                ? Times(recent).Select(time => Run(time, "ScheduleTrigger"))
+                : Times(recent).Concat(Times(earlier)).Reverse().Select(time => Run(time, "ScheduleTrigger")).Append(Run("11:00", "Manual"));
+            return System.Threading.Tasks.Task.FromResult<(System.Text.Json.Nodes.JsonNode?, string?)>((new System.Text.Json.Nodes.JsonObject { ["value"] = new System.Text.Json.Nodes.JsonArray([.. answered]) }, null));
+        }, "eve", now);
+        var stops = QuietJobs.Stops(runs, now);
+
+        Assert.Null(error);
+        Assert.True(string.Join(", ", stops.Select(row => $"{row.Timestamp:HH:mm}")) == lastTick, $"{equivalenceClass}: {string.Join(", ", stops)}");
+        Assert.True(QuietJobs.ClockStands(runs, now) == stands, equivalenceClass);
+        Assert.True(QuietJobs.HasTicked(runs) == (recent + earlier).Length > 0, equivalenceClass);
+        Assert.All(stops, row => Assert.Equal("Error in logs: the one clock that starts every small job stopped", ErrorTriage.Title(row)));
+        Assert.Empty(QuietJobs.Unstarted(runs, now));
     }
 
     // Each way work waits names the one who holds it and nobody else, by how long that one may take; seven finished changes once waited half a day on a
@@ -1258,6 +1306,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // triage_errors files a silent job at once, since Logs may be what is broken, and a factory it cannot read is an error, never a failed triage.
     [Theory]
     [InlineData("runs", "Error in logs: a job ran and wrote nothing", "a run with no line")]
+    [InlineData("clock", "Error in logs: the one clock that starts every small job stopped", "the clock's last tick and none since")]
     [InlineData("error", "Error in logs: the runs of the scheduled jobs could not be read, so a silent one would be missed", "the factory refused")]
     [InlineData("throw", "Error in logs: the runs of the scheduled jobs could not be read, so a silent one would be missed", "the read threw")]
     public async System.Threading.Tasks.Task ASilentJobIsFiledWithoutPassingThroughLogs(string read, string title, string equivalenceClass)
@@ -1274,6 +1323,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             readRuns: _ => read switch
             {
                 "runs" => System.Threading.Tasks.Task.FromResult((runs, (string?)null)),
+                "clock" => System.Threading.Tasks.Task.FromResult(((System.Collections.Generic.IReadOnlyList<JobRun>)[new JobRun("evepipeline_wake", now.AddMinutes(-45), null, Scheduled: true)], (string?)null)),
                 "error" => System.Threading.Tasks.Task.FromResult(((System.Collections.Generic.IReadOnlyList<JobRun>)[], (string?)"403 refused")),
                 _ => throw new InvalidOperationException("no token"),
             });
@@ -1282,7 +1332,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True(answer!["items"]![0]!["title"]!.ToString() == title, equivalenceClass);
         Assert.Equal((1, 0), (saved, written.Count));
-        Assert.Equal(read == "runs" ? 1 : 0, (int)answer["scheduledRuns"]!);
+        Assert.Equal(read is "runs" or "clock" ? 1 : 0, (int)answer["scheduledRuns"]!);
     }
 
     // A job looks first whether an earlier run of itself is still at work and stops when one is, so two never do the same thing; one past its longest time is
