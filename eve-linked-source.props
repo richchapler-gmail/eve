@@ -290,6 +290,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerAsks.cs" Link="Functions\Functions\ManagerAsks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRepository.cs" Link="Functions\Functions\ReadRepository.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\RunWaitingJobs.cs" Link="Functions\Functions\RunWaitingJobs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\StartWork.cs" Link="Functions\Functions\StartWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\AskForSummary.cs" Link="Functions\Functions\AskForSummary.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeEntryPoints.cs" Link="Functions\Functions\TranscribeEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SpokenCall.cs" Link="Functions\Functions\SpokenCall.cs" />
@@ -667,6 +668,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\McpAnswer.cs" Link="Data\McpAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LookFirst.cs" Link="Data\LookFirst.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Bottlenecks.cs" Link="Data\Bottlenecks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ReadyWork.cs" Link="Data\ReadyWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietJobs.cs" Link="Data\QuietJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ListUsers.cs" Link="Data\ListUsers.cs" />

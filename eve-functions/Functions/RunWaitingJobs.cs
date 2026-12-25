@@ -63,6 +63,7 @@ public sealed class RunWaitingJobs
     private readonly Func<CancellationToken, Task<CostRateTable>> _rates;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _findBottlenecks;
+    private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _startWork;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
@@ -71,8 +72,10 @@ public sealed class RunWaitingJobs
         Func<JsonObject, CancellationToken, Task<JsonNode?>> setItem, IReadingStore store, Func<string?, ReadRepository> repository,
         Func<GenerateArguments, CancellationToken, Task<JsonObject>> generate, Func<string, CancellationToken, Task<string?>> modelFor,
         Func<CancellationToken, Task<CostRateTable>> rates, Action<string> info, Action<string> error, Func<DateTimeOffset>? now = null,
-        Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null)
+        Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null,
+        Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null)
     {
+        _startWork = startWork;
         _findBottlenecks = findBottlenecks;
         _wake = wake;
         _query = query;
@@ -121,6 +124,15 @@ public sealed class RunWaitingJobs
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _error($"{Bottlenecks.FunctionName}: who holds work up could not be found: {ExceptionText.Of(exception)}");
+        }
+        try
+        {
+            if (_startWork is not null)
+                answer["work"] = await _startWork(body, cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{StartWork.FunctionName}: what is ready could not be started: {ExceptionText.Of(exception)}");
         }
         // Waking Data Explorer is what this clock was for first, so a reading that breaks is said in Logs and never fails the tick.
         try

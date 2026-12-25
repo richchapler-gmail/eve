@@ -189,6 +189,188 @@ public sealed class ManagerJobTests
         Assert.DoesNotContain("xxxx", shown, StringComparison.Ordinal);
     }
 
+    // ---- start_work: what the clock starts a developer or a peer review on ----------------------------------------
+
+    private static readonly DateTimeOffset Now = Start.AddHours(6);
+
+    private static QueueItem Work(string id, string progress, string subject = "web-interface", string comment = "", string description = "A page", bool approved = false, string owner = "Eve", double hoursAgo = 1)
+        => new(id, Now.AddHours(-hoursAgo), "eve", owner, subject, "A page", description, 1, "Open", "", "") { Progress = progress, Comment = comment, Approved = approved };
+
+    private static OpenChange Change(int number, double minutes, string state = "build and test passed", string title = "Interface: A page")
+        => new(number, $"{title} (build {number})", state, Now.AddMinutes(-minutes));
+
+    private static string Started(int times) => string.Concat(Enumerable.Repeat($"Developer 1: {ReadyWork.StartedByTheClock}Haiku, then.\n\n", times));
+
+    // An item is started only when somebody marked it, so one that stopped part way is never started over and over.
+    [Theory]
+    [InlineData("Ready to start: a page", false, true, "marked ready")]
+    [InlineData("", true, true, "approved and never started")]
+    [InlineData("", false, false, "never started and approved by nobody")]
+    [InlineData("Live since noon. Left: the phone", true, false, "part done, waiting to be marked")]
+    [InlineData("Already built", true, false, "a word that only holds the mark's letters")]
+    public void OnlyWhatIsMarkedReadyIsStarted(string progress, bool approved, bool started, string equivalenceClass)
+        => Assert.True(started == (ReadyWork.Developer([Work("q-0001", progress, approved: approved)], [], [], ReadyWork.Models, Now).Start is not null), equivalenceClass);
+
+    // Each has a name no other run is using, and no more work at once than the limit.
+    [Fact]
+    public void ADeveloperIsGivenAFreeNameUntilTheLimitIsAtWork()
+    {
+        var ready = Work("q-0001", "Ready to start");
+        QueueItem Claim(int number) => Work($"q-010{number}", $"Building: a thing. Developer {number}", owner: $"Developer {number}");
+
+        Assert.Equal("Developer 3", ReadyWork.Developer([ready, Claim(1), Claim(2)], [], [], ReadyWork.Models, Now).Start!.Name);
+        Assert.Equal("Developer 4", ReadyWork.Developer([ready, Claim(1), Claim(2)], [], ["q-0777", "Developer 3"], ReadyWork.Models, Now).Start!.Name);
+        Assert.Null(ReadyWork.Developer([ready, Claim(1), Claim(2), Claim(3), Claim(4)], [], [], ReadyWork.Models, Now).Start);
+        Assert.Null(ReadyWork.Developer([ready], [], ["q-0001", "Developer 1"], ReadyWork.Models, Now).Start);
+    }
+
+    // A run that died holds its item only as long as a claim lasts, and its name is free again with it; a manager's own item is not a developer's to take.
+    [Theory]
+    [InlineData("Developer 1", 1, false, "a claim in force")]
+    [InlineData("Developer 1", 3, true, "a claim nobody has written on since")]
+    [InlineData("Cost Manager", 3, false, "a manager's")]
+    public void AnAbandonedClaimIsTakenOver(string owner, double hoursAgo, bool started, string equivalenceClass)
+        => Assert.True(started == (ReadyWork.Developer([Work("q-0001", "Building: a page", owner: owner, hoursAgo: hoursAgo)], [], [], ReadyWork.Models, Now).Start is not null), equivalenceClass);
+
+    // While finished work waits to go live, only what mends, guards or moves the jobs may start.
+    [Theory]
+    [InlineData("web-interface", 6, false, "a page while six wait")]
+    [InlineData("web-interface", 5, true, "a page while five wait")]
+    [InlineData("hearth-security", 6, true, "security")]
+    [InlineData("stabilization", 6, true, "a failure")]
+    public void FinishedWorkWaitingHoldsBackWhatIsNotUrgent(string subject, int finished, bool started, string equivalenceClass)
+    {
+        var changes = Enumerable.Range(1, finished).Select(number => Change(number, 5)).Append(Change(90, 5, "build and test passed, draft")).ToList();
+
+        Assert.True(started == (ReadyWork.Developer([Work("q-0001", "Ready", subject)], changes, [], ReadyWork.Models, Now).Start is not null), equivalenceClass);
+    }
+
+    // The cheapest model first, a step dearer for every two starts, and nothing that guards a door on the cheapest.
+    [Theory]
+    [InlineData("A page", 0, "Haiku", "ordinary")]
+    [InlineData("A page", 1, "Haiku", "started once")]
+    [InlineData("A page", 2, "Sonnet", "started twice")]
+    [InlineData("A page", 4, "Opus", "twice on Sonnet too")]
+    [InlineData("A page", 6, null, "twice on every model")]
+    [InlineData("Who may sign in", 0, "Sonnet", "sign-in")]
+    [InlineData("Deletes old rows", 0, "Sonnet", "deletion")]
+    [InlineData("Who may sign in", 2, "Opus", "sign-in, started twice")]
+    public void AnItemStartsOnTheCheapestModelAndGoesUpByCount(string description, int starts, string? model, string equivalenceClass)
+        => Assert.True(model == ReadyWork.ModelFor(Work("q-0001", "Ready", description: description, comment: Started(starts))), equivalenceClass);
+
+    // A door is not built on the cheapest model because the right one's task is missing.
+    [Fact]
+    public void AModelWithNoTaskIsNeverReplacedByALesserOne()
+        => Assert.Null(ReadyWork.Developer([Work("q-0001", "Ready", description: "Who may sign in")], [], [], ["Haiku"], Now).Start);
+
+    // Five together or half an hour, a change to the locks alone, and none that is given already, a draft or approved.
+    [Fact]
+    public void APeerReviewReadsFinishedChangesTogetherAndEachOnce()
+    {
+        string? Reads(IReadOnlyList<OpenChange> changes, params string[] given) => ReadyWork.Review(changes, given, Now)?.Words;
+
+        Assert.Null(Reads([Change(1, 10), Change(2, 5)]));
+        Assert.Equal("Peer review: read #1, #2.", Reads([Change(1, 31), Change(2, 5)]));
+        Assert.Equal("Peer review: read #1, #2, #3, #4, #5.", Reads([.. Enumerable.Range(1, 6).Select(number => Change(number, 20 - number))]));
+        Assert.Equal("Peer review: read #1.", Reads([Change(1, 31, title: "Security: A lock"), Change(2, 30)]));
+        Assert.Equal("Peer review: read #2.", Reads([Change(1, 40), Change(2, 31)], ReadyWork.Named(Change(1, 40))));
+        Assert.Null(Reads([Change(1, 40, "build and test passed, draft"), Change(2, 40, "build and test passed, in line"), Change(3, 40, "building")]));
+    }
+
+    private const string FireAddress = "https://api.anthropic.com/v1/claude_code/routines/trig_01abc/fire";
+    private const string FireToken = "sk-ant-oat01-made_up-1";
+
+    // What is pasted may be the whole sample Claude shows; a token goes to Claude's own address or nowhere.
+    [Theory]
+    [InlineData("curl -X POST " + FireAddress + " \\\n -H \"Authorization: Bearer " + FireToken + "\"", true, "the whole sample")]
+    [InlineData(FireToken, false, "no address")]
+    [InlineData("https://example.com/v1/claude_code/routines/trig_01abc/fire " + FireToken, false, "another host")]
+    [InlineData("https://api.anthropic.com/v1/claude_code/routines/trig_01abc/fires " + FireToken, false, "another path")]
+    [InlineData(FireAddress + " " + FireToken + " sk-ant-oat01-another", false, "two tokens")]
+    public void OnlyClaudesOwnAddressAndOneTokenAreRead(string pasted, bool read, string equivalenceClass)
+        => Assert.True((read ? (FireAddress, FireToken) : ((string, string)?)null) == StartWork.ReadStart(pasted), equivalenceClass);
+
+    // The start is asked for once, with the token in its header alone, and the item is claimed under the name the run was given.
+    [Fact]
+    public async Task AReadyItemIsStartedOnceAndClaimed()
+    {
+        var clock = new Starter();
+
+        Assert.Equal("Developer 1 on q-0001", (await clock.TickAsync())!["developer"]!.GetValue<string>());
+        Assert.Equal((FireAddress, "Bearer " + FireToken, "Take queue item q-0001 as Developer 1, on Haiku."), Assert.Single(clock.Fired));
+        var claim = Assert.Single(clock.Written);
+        Assert.StartsWith("Building", claim["progress"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.StartsWith("Developer 1: " + ReadyWork.StartedByTheClock + "Haiku", claim["addComment"]!.GetValue<string>(), StringComparison.Ordinal);
+
+        // The queue still reads as before, as it would to a tick that came at once.
+        await clock.TickAsync();
+        Assert.Single(clock.Fired);
+        Assert.DoesNotContain(clock.Said, line => line.Contains(FireToken, StringComparison.Ordinal));
+    }
+
+    // With no task made yet the clock reads nothing and starts nothing, which is every tick until the owner makes one, and every tick on a test copy.
+    [Fact]
+    public async Task WithNoTokenNothingIsReadOrStarted()
+    {
+        var clock = new Starter { Secret = null };
+
+        await clock.TickAsync();
+
+        Assert.Equal((0, 0, 0), (clock.Queries, clock.Fired.Count, clock.Said.Count));
+    }
+
+    // A paused task refuses: nothing is claimed, the item stays ready, and it is asked again only after a rest. The answer's words are never repeated.
+    [Fact]
+    public async Task ARefusedStartClaimsNothingAndRests()
+    {
+        var clock = new Starter { Status = HttpStatusCode.BadRequest };
+
+        await clock.TickAsync();
+        await clock.TickAsync();
+        Assert.Single(clock.Fired);
+        Assert.Empty(clock.Written);
+        Assert.Equal("start_work: the Haiku task did not start for q-0001: Claude answered 400, invalid_request_error", Assert.Single(clock.Said));
+
+        (clock.Time, clock.Status) = (Now + StartWork.Rests, HttpStatusCode.OK);
+        await clock.TickAsync();
+        Assert.Single(clock.Written);
+    }
+
+    // start_work over a scripted vault, queue and Claude.
+    private sealed class Starter : HttpMessageHandler
+    {
+        private readonly StartWork _work;
+
+        public Starter()
+            => _work = new StartWork((name, _) => Task.FromResult(name == "eve-start-haiku" ? Secret : null), "eve",
+                (query, _) =>
+                {
+                    Queries++;
+                    return Task.FromResult<IReadOnlyList<KustoRow>>(query.StartsWith(EveTables.Logs, StringComparison.Ordinal) ? []
+                        : Job.Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Progress"], "q-0001", Start.ToString("O"), "Eve", "web-interface", "A page", "Open", "Ready to start"));
+                },
+                (body, _) => { Written.Add(body); return Task.FromResult<JsonNode?>(new JsonObject { ["saved"] = true }); },
+                new Shelf(), new HttpClient(this), Said.Add, Said.Add, () => Time);
+
+        public string? Secret { get; init; } = FireAddress + " " + FireToken;
+        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
+        public DateTimeOffset Time { get; set; } = Now;
+        public int Queries { get; private set; }
+        public List<JsonObject> Written { get; } = [];
+        public List<string> Said { get; } = [];
+        public List<(string Address, string Authorization, string Text)> Fired { get; } = [];
+
+        public Task<JsonNode?> TickAsync() => _work.RunAsync([], CancellationToken.None);
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var sent = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
+            Fired.Add((request.RequestUri!.ToString(), request.Headers.Authorization!.ToString(), sent["text"]!.GetValue<string>()));
+            string answer = Status == HttpStatusCode.OK ? "{\"claude_code_session_id\":\"session_01\"}" : "{\"error\":{\"type\":\"invalid_request_error\",\"message\":\"words of its own\"}}";
+            return new HttpResponseMessage(Status) { Content = new StringContent(answer, Encoding.UTF8) };
+        }
+    }
+
     // The job over a scripted queue, GitHub, model and storage; each answer the model has left is given once, and then it is overloaded.
     private sealed class Job
     {
@@ -236,7 +418,7 @@ public sealed class ManagerJobTests
                 : Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Comment"], Item, Start.ToString("O"), "Eve", "security", "A lock", "Open", _comment);
         }
 
-        private static IReadOnlyList<KustoRow> Table(string[] columns, params object[] cells) => KustoTable.Read(new JsonArray(new JsonObject
+        public static IReadOnlyList<KustoRow> Table(string[] columns, params object[] cells) => KustoTable.Read(new JsonArray(new JsonObject
         {
             ["FrameType"] = "DataTable", ["TableKind"] = "PrimaryResult",
             ["Columns"] = new JsonArray(columns.Select(name => (JsonNode)new JsonObject { ["ColumnName"] = name }).ToArray()),
