@@ -71,7 +71,7 @@ public sealed class DataExplorerClient
         if ((int)response.StatusCode >= 400)
         {
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
-            string failure = $"Kusto command failed with status {(int)response.StatusCode}: {description}. csl={command} response={body}";
+            string failure = KustoRequest.Refusal((int)response.StatusCode, description, command, body);
             _log.Error(failure);
             throw new InvalidOperationException(failure);
         }
@@ -117,8 +117,7 @@ public sealed class DataExplorerClient
         using var response = await SendAsync(command, cancellationToken);
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
         if ((int)response.StatusCode >= 400)
-            throw new InvalidOperationException(
-                $"Kusto command failed with status {(int)response.StatusCode}: csl={command} response={body}");
+            throw new InvalidOperationException(KustoRequest.Refusal((int)response.StatusCode, "a command", command, body));
         return body;
     }
 
@@ -128,8 +127,7 @@ public sealed class DataExplorerClient
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if ((int)response.StatusCode >= 400)
-            throw new InvalidOperationException(
-                $"Kusto query failed with status {(int)response.StatusCode}: csl={query} response={body}");
+            throw new InvalidOperationException(KustoRequest.Refusal((int)response.StatusCode, "a query", query, body));
 
         return body;
     }

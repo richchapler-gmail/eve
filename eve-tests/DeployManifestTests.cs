@@ -296,7 +296,8 @@ public sealed class DataExplorerGrantTests
     }
 
     // Whoever may write one policy on the shared gateway acts as that gateway, so a branch's try leaves its copy's front door alone, not even signing
-    // in for it. The other two classes are the live eve writing its own and main writing a copy's, which both go on to sign in.
+    // in for it. Every row beneath the gateway that a workflow runs is asked, so a new one fails here until it asks WritesFrontDoor too; its id then
+    // also joins EVE_DEPLOY_ONLY in deploy-eve.yml, or no copy ever gets it. decision-main-writes-every-copys-front-door
     [Theory]
     [InlineData(true, false, false)]   // a branch trying itself on a copy
     [InlineData(true, true, true)]     // main writing a copy's front door
@@ -304,12 +305,17 @@ public sealed class DataExplorerGrantTests
     public async Task OnlyMainWritesAFrontDoorOnTheSharedGateway(bool copy, bool asMain, bool signsIn)
     {
         bool signedIn = false;
-        var step = new DeployApiManagementMcpServer(_ => { signedIn = true; throw new InvalidOperationException("signed in"); });
         var context = (copy ? DeployContexts.TestCopy() : DeployContexts.Prod()) with { MainWritesFrontDoor = asMain };
+        var catalog = DeployStepCatalog.Build(new DeployStepServices(_ => { signedIn = true; throw new InvalidOperationException("signed in"); }, () => null, () => context, () => []));
+        var frontDoor = catalog.Where(entry => entry.Declared is { Parent: "azure-api-management", NeedsPerson: false }).SelectMany(entry => entry.Steps).ToList();
 
-        var result = await step.RunAsync(context, new CapturingLog(), CancellationToken.None);
-
-        Assert.Equal((signsIn, !signsIn, !signsIn), (signedIn, result.Succeeded, result.WasSkipped));
+        Assert.NotEmpty(frontDoor);
+        foreach (var step in frontDoor)
+        {
+            signedIn = false;
+            var result = await step.RunAsync(context, new CapturingLog(), CancellationToken.None);
+            Assert.True((signsIn, !signsIn, !signsIn) == (signedIn, result.Succeeded, result.WasSkipped), step.Id);
+        }
     }
 
     // A further test copy is one more name in testCopies: its app, vault and database are its own, and it uses the first copy's storage account and
@@ -331,6 +337,33 @@ public sealed class DataExplorerGrantTests
         Assert.Null(prod.AsTestCopy("test03"));
     }
 
+    // The limit on the shared cluster names every copy's database and never the live eve's, the same list from her deploy and from a copy's try,
+    // or a copy would prove a rule that is not the one written. decision-test-copies-use-a-limited-share-of-data-explorer
+    [Fact]
+    public void TheLimitOnTheSharedClusterHoldsEveryCopyAndNeverTheLiveOne()
+    {
+        var prod = DeployContexts.Prod() with { GitHubDeployPrefix = "eve", TestCopies = ["test02"] };
+        var copy = prod.AsTestCopy("test02")!.ForGitHubDeploy();
+
+        Assert.Equal(["evetestdedb", "evetest02dedb"], DeployTestCopyLimits.Databases(prod.ForGitHubDeploy()));
+        Assert.Equal(DeployTestCopyLimits.Databases(prod.ForGitHubDeploy()), DeployTestCopyLimits.Databases(copy));
+        Assert.DoesNotContain(DeployAzureDataExplorer.DatabaseName(prod), DeployTestCopyLimits.Databases(prod));
+    }
+
+    // What the cluster gives back is judged limit by limit, since it prints both in JSON of its own; a copy added later is not sorted until written.
+    [Theory]
+    [InlineData(true, "evetestdedb,evetest02dedb", DeployStepPresenceState.Exists, "the limits and both copies")]
+    [InlineData(true, "evetestdedb", DeployStepPresenceState.Differs, "a copy the rule does not name, though its name begins like the first's")]
+    [InlineData(false, "evetestdedb,evetest02dedb", DeployStepPresenceState.Differs, "a group whose limits are not these")]
+    [InlineData(null, "", DeployStepPresenceState.Missing, "no group")]
+    public void TheLimitIsReadBackFromTheCluster(bool? limitsHold, string sorted, DeployStepPresenceState expected, string equivalenceClass)
+    {
+        string? group = limitsHold is null ? null : limitsHold.Value ? DeployTestCopyLimits.WorkloadGroupCommand : $"['{DeployTestCopyLimits.WorkloadGroup}'] {{}}";
+        string policy = System.Text.Json.JsonSerializer.Serialize(DeployTestCopyLimits.ClassificationCommand(sorted.Split(',')));
+
+        Assert.True(expected == DeployTestCopyLimits.Judge(group, policy, ["evetestdedb", "evetest02dedb"]).State, equivalenceClass);
+    }
+
     // A further copy gets the rows only the laptop can run, each beside its first's and edged to its own, and never one that is the first copy's alone,
     // such as a permission given for one try.
     [Fact]
@@ -348,7 +381,7 @@ public sealed class DataExplorerGrantTests
         var ids = declared.Concat(added).Select(step => step.Id).ToHashSet();
         var titles = declared.Concat(added).Select(step => step.Title).ToHashSet();
         Assert.All(added, step => Assert.True(ids.Contains(step.Parent!) && step.AlsoRequires.All(titles.Contains), $"{step.Id} waits on a row nobody declares"));
-        Assert.DoesNotContain(added, step => step.Id.Contains("data-factory-resource-group", StringComparison.Ordinal));
+        Assert.DoesNotContain(added, step => step.Id.Contains("add-user-permission", StringComparison.Ordinal));
         Assert.Equal(declared.Select(step => step.Id), DeployManifest.StepsWithCopies([]).Select(row => row.Step.Id));
     }
 

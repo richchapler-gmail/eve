@@ -73,6 +73,13 @@ public sealed record DeployContext(
             SharedStorageResourceGroupName = TestDeployDeclaredResourceGroupName
         };
 
+    // Every test copy's group, the first unnamed and then each further one by its name, for what reads their bills; empty where there is none.
+    // Only the live eve names the further ones, since a copy would lead their names with its own.
+    public IReadOnlyList<(string? Name, string Group)> TestCopyGroups()
+        => TestDeployDeclaredResourceGroupName?.Trim() is { Length: > 0 } first
+            ? [(null, first), .. SharesParents ? [] : TestCopies.Select(name => ((string?)name, AsTestCopy(name)!.GitHubDeployDeclaredResourceGroupName!))]
+            : [];
+
     // eve before the copy's name, as evetest is, since a key vault's name is every customer's.
     private string TestCopyPrefix(string name) => $"{GitHubDeployPrefix}{name}";
 

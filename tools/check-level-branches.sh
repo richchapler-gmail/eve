@@ -32,7 +32,16 @@ if [ ! -e "$ANSWERS/$file.json" ]; then
 fi
 jq -r "$4" "$ANSWERS/$file.json"
 GH
-chmod +x "$work/bin/gh"
+# Each joined branch is named for its minute, so every look at the clock for a name is a minute later, and no case waits for the real one.
+cat > "$work/bin/date" <<DATE
+#!/usr/bin/env bash
+if [ "\$1" = +%Y%m%d%H%M ]; then
+  minutes=\$(( \$(cat "$work/minutes" 2>/dev/null || echo 0) + 1 )); echo "\$minutes" > "$work/minutes"
+  exec $(command -v date) -d "\$minutes minutes" "\$@"
+fi
+exec $(command -v date) "\$@"
+DATE
+chmod +x "$work/bin/gh" "$work/bin/date"
 
 manifest=eve-interface/Package.appxmanifest
 changelog=eve-documentation/CHANGELOG.md
@@ -85,7 +94,7 @@ check() {
   local said leveled="" branch
   rm -rf "$work/clone"; git clone --quiet "$work/origin" "$work/clone"
   git -C "$work/origin" for-each-ref --format='%(refname:short) %(objectname)' refs/heads > "$work/before"
-  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
+  said=$(cd "$work/clone" && ANSWERS="$work/answers" PATH="$work/bin:$PATH" LOOK_AT_MERGEABLE_SECONDS=0 LOOK_AT_MAIN_SECONDS=0.2 LOOK_AT_RULE_SECONDS=0 bash tools/level-branches.sh owner/repository "${4:-}" "${5:-}" 2>&1) || said="$said (failed)"
   while read -r branch commit; do [ "$(tip "$branch")" = "$commit" ] || leveled="$leveled${leveled:+ }$branch"; done < "$work/before"
   if [[ "$said" == *"$2"* && ("$said" == *"(failed)" && -n "${6:-}" || "$said" != *"(failed)" && -z "${6:-}") && "$leveled" == "$3" ]]; then echo "passed: $1"; else echo "FAILED: $1: leveled \"$leveled\", said: $said"; failures=$((failures + 1)); fi
 }
@@ -159,6 +168,16 @@ expect "and so is the list of open changes" "$(grep -c 'pull-requests-to-logs.ym
 expect "main's build and deploy are started and each pull request is closed" "$(grep -oE '(build-and-test|deploy-eve).yml/dispatches -f ref=main|pulls/[0-9]+ -f state=closed' "$work/answers/changed" | paste -sd,)" \
   "build-and-test.yml/dispatches -f ref=main,deploy-eve.yml/dispatches -f ref=main,pulls/7 -f state=closed,pulls/12 -f state=closed"
 
+# A try that shared the test copy says so on its commit, and is started again once, whether the change was joined or keeps its own branch.
+shared() { jq -n --arg address https://example.com/runs/77 '{statuses: [{context: "build-and-test", state: "pending"}, {context: "tried-on-test", state: "pending", target_url: $address}]}' > "$work/answers/status.$1.json"; }
+tries_now() { jq -n --arg sha "$1" --argjson run "$2" '{workflow_runs: [{id: $run, status: "in_progress", head_sha: $sha}]}' > "$work/answers/tries.json"; }
+tries_started() { grep -c "deploy-eve.yml/dispatches -f ref=$1" "$work/answers/changed" || true; }
+both; check "two are joined, to share the copy" "2 changes joined" ""; name=$(joined); shared "$(tip "$name")"; tries_now "$(tip "$name")" 77
+check "a try that shared the copy is started again, though its own run has not ended" "so it is tried again" ""; expect "once more" "$(tries_started "$name")" 2
+tries_now "$(tip "$name")" 78; check "one already going again is left to it" "on its way, so the rest wait" ""; expect "and not started a third time" "$(tries_started "$name")" 2
+answers; workflow; check "a workflow's change is leveled, to share the copy" "#7 first-branch: leveled" first-branch; pull 7 first-branch; shared "$(tip first-branch)"
+check "a workflow's change that shared the copy is tried again too" "so it is tried again" ""; expect "on its own branch" "$(tries_started first-branch)" 2
+
 goes_live() { both; check "two are joined, to go live" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test; }
 building() { jq -n --arg name "$2" '{check_runs: [{name: $name, status: "in_progress", conclusion: null}]}' > "$work/answers/checks.$(tip "$1").json"; }
 third() { commit third-branch 4 third.txt three; pull 13 third-branch; }
@@ -176,9 +195,13 @@ goes_live; mains deploy-eve completed failure 1; echo rerun-failed-jobs > "$work
 
 both; check "two are joined, for main to refuse" "2 changes joined" ""; marked "$(tip "$(joined)")" build-and-test tried-on-test
 printf '#!/bin/sh\ncat | grep -q refs/heads/main && exit 1; exit 0\n' > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"
+# not_seen <times>: main's rule reads the check as pending that many times, then lets the push in.
+not_seen() { printf '#!/bin/sh\ncat | grep -q refs/heads/main || exit 0\necho . >> "%s"; [ "$(wc -l < "%s")" -gt %s ] || { echo "- Required status check \\"build-and-test\\" is pending."; exit 1; }\n' "$work/asked" "$work/asked" "$1" > "$work/origin/hooks/pre-receive"; chmod +x "$work/origin/hooks/pre-receive"; rm -f "$work/asked"; }
 check "one main refuses says so and fails the run" "main refused it, so changes go one at a time for a day" "" "" "" failed
-expect "the refusal is marked on it" "$(grep -c 'context=moved-to-main' "$work/answers/changed")" 1
-echo '{"statuses":[{"context":"moved-to-main","state":"failure"}]}' > "$work/answers/status.$(tip "$(joined)").json"; check "after a refusal changes go one at a time" "#7 first-branch: leveled" first-branch
+expect "the refusal is marked on it" "$(grep -c 'context=main-refused' "$work/answers/changed")" 1
+echo '{"statuses":[{"context":"main-refused","state":"failure"}]}' > "$work/answers/status.$(tip "$(joined)").json"; check "after a refusal changes go one at a time" "#7 first-branch: leveled" first-branch
+goes_live; not_seen 2; check "one main has not yet seen pass is pushed again, and goes live" "#12: live with" main; expect "nothing is marked as refused" "$(grep -c 'context=main-refused' "$work/answers/changed" || true)" 0
+goes_live; not_seen 99; check "one main never sees pass is a refusal" "main refused it" "" "" "" failed; expect "after asking six times" "$(wc -l < "$work/asked")" 6
 
 both; commit third-branch 4 third.txt three; commit fourth-branch 5 fourth.txt four; pull 13 third-branch; pull 14 fourth-branch; finished third-branch; finished fourth-branch
 check "four are joined" "4 changes joined" ""
@@ -231,6 +254,33 @@ go_first() { jq '.body = "What it does.\nGo first: it stops a loss."' "$work/ans
 both; go_first 12; check "one whose worker says so goes first" "2 changes joined" ""; expect "ahead of a lower number, which still goes with it" "$(git -C "$work/origin" log --format=%s main.."$(joined)" | grep -oE '#[0-9]+' | paste -sd' ')" "#7 #12"
 answers; in_seed checkout --quiet second-branch; in_seed merge --quiet -X ours -m level main > /dev/null 2>&1; in_seed push --quiet origin second-branch; pull 12 second-branch; marked "$(tip second-branch)" tried-on-test
 check "one ahead of a change GitHub is about to merge waits for it" "#12 second-branch: on its way, so the rest wait" ""
+
+# With a second copy of eve the next is joined on top of the one on its way and tried beside it, so it is still what was tried once that one is live.
+two_copies() { in_seed checkout --quiet main; echo '{"testCopies":["test02"]}' > "$work/seed/appsettings.json"; in_seed add -A; in_seed commit --quiet -m copies; in_seed push --quiet origin main; deploy completed success "$(tip main)"; }
+try_alone() { jq '.body = "Try alone: it is told apart."' "$work/answers/pull.$1.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.$1.json"; jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"; }
+names() { git -C "$work/origin" for-each-ref --format='%(refname:short)' 'refs/heads/20*-joined'; }
+own() { git -C "$work/origin" log --reverse --format=%s "$1..$2" | grep -oE '#[0-9]+' | paste -sd' '; }
+beside() { both; two_copies; try_alone 7; check "one that goes alone and the next are started in one look" "on its way, so the rest wait" ""; first=$(names | sed -n 1p); second=$(names | sed -n 2p); }
+beside; expect "each on a joined branch of its own" "$(own main "$first") $(own "$first" "$second")" "#7 #12"; expect "the second made on the first" "$(tip "$second^")" "$(tip "$first")"
+expect "and each a build of its own" "$(git -C "$work/origin" show "$first:$manifest" "$second:$manifest" | sort -u | wc -l)" 2
+third; check "with both copies taken the rest wait" "$first, $second: on its way, so the rest wait" ""
+passed="$(tip "$second")"; marked "$passed" build-and-test tried-on-test; check "the second waits for the first though it passed sooner, and its copy takes the next" "1 change joined" ""
+expect "on top of both" "$(own "$second" "$(names | sed -n 3p)")" "#13"
+marked "$(tip "$first")" build-and-test tried-on-test; check "the first goes live alone" "#7: live with $first" main; expect "main is what was tried" "$(tip main)" "$(tip "$first")"
+expect "the pull request of the one still in line stays open" "$(grep -c 'pulls/12 -f state=closed' "$work/answers/changed" || true)" 0
+rm "$work/answers/pull.7.json"; jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"; deploy completed success "$(tip main)"; check "the second follows as it was tried" "#12: live with $second" main; expect "main is that very commit" "$(tip main)" "$passed"
+beside; failed_check "$first" deploy-evetest; check "one that fails goes back alone, and the one tried on top of it is joined again" "#7: back to its worker" ""; expect "on main as it is" "$(own main "$(names | tail -1)")" "#12"
+beside; failed_check "$second" build-and-test; third; check "one that fails on top of another is not judged yet" "is judged once what is beneath it is live" ""; expect "nor sent back" "$(grep -c back-to-its-worker "$work/answers/changed" || true)" 0
+marked "$(tip "$first")" build-and-test tried-on-test; check "once that one is live it is" "#12: back to its worker" main; expect "and the next is tried in its place" "$(own main "$(names | tail -1)")" "#13"
+beside; commit second-branch 6 second.txt better; pull 12 second-branch; try_alone 7; check "one on top that was pushed to again is joined afresh" "#12 has changed since it was joined" ""; expect "still on the first" "$(own "$first" "$(names | tail -1)")" "#12"
+both; two_copies; try_alone 7; commit second-branch 2 first.txt two; pull 12 second-branch; check "one that meets another on its way waits for it" "#12 second-branch: not joined, it conflicts in first.txt" ""; expect "and is not sent back" "$(grep -c back-to-its-worker "$work/answers/changed" || true)" 0
+both; two_copies; try_alone 7; commit second-branch 2 .github/workflows/a.yml two; pull 12 second-branch; third; check "a workflow's change waits until nothing is on its way" "#12 second-branch: waits until what is on its way is live, and the rest behind it" ""
+big() { jq '.body = "⚠️ Big change. It could break."' "$work/answers/pull.$1.json" > "$work/entry"; cp "$work/entry" "$work/answers/pull.$1.json"; jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"; }
+both; two_copies; try_alone 7; big 12; check "so does a big one, which may change what the copies share" "#12 second-branch: waits until what is on its way is live" ""
+both; two_copies; big 7; check "and nothing is tried beside a big one" "is tried with nothing beside it" ""; expect "it is on its way by itself" "$(names | wc -l) $(holds)" "1 #7"
+sign_in() { commit "$2" 1 eve-interface/Deploy/EveOAuth.cs one; pull "$1" "$2"; finished "$2"; try_alone "$1"; }
+both; two_copies; sign_in 7 first-branch; check "nor beside a sign-in change, whose gateway every copy shares, even one whose worker asks" "is tried with nothing beside it" ""; expect "it too is by itself" "$(names | wc -l) $(holds)" "1 #7"
+both; two_copies; try_alone 7; sign_in 12 second-branch; check "and it waits until nothing is on its way" "#12 second-branch: waits until what is on its way is live" ""
 
 # The words that make GitHub start nothing are caught on the branch, before they are main's.
 words() { in_seed checkout --quiet -B words "$start"; for said in "$@"; do in_seed commit --quiet --allow-empty -m "$said"; done; (cd "$work/seed" && bash "$tools/check-skip-marks.sh" "$start" > "$work/entry" 2>&1) && echo clean || grep -c '^[0-9a-f]\{7,\} ' "$work/entry"; }

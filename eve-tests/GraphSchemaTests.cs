@@ -1041,8 +1041,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Owner == 'Eve' or Owner matches regex", QueueTable.LatestQuery("Eve", null, null).Replace('"', '\''), StringComparison.Ordinal);
         Assert.All(new[] { "Developer 1", "Worker 1" }, named => Assert.Contains("Owner in ('Developer 1', 'Worker 1')", QueueTable.LatestQuery(named, null, null).Replace('"', '\''), StringComparison.Ordinal));
         Assert.Contains("Owner in ('Tester 1')", QueueTable.LatestQuery("Tester 1", null, null).Replace('"', '\''), StringComparison.Ordinal);
-        Assert.All(new[] { "Eve", "Developer 1", "Worker 12", "Tester 3", "Cost Manager", "DevOps Manager" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
-        Assert.All(new[] { "Owner", "Developer 0", "Manager", "person-1", "Developer 1 Manager" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Eve", "Developer 1", "Worker 12", "Tester 3", "Cost Manager", "DevOps Manager", "Devil's Advocate", "Query Optimizer" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Owner", "Developer 0", "Manager", "person-1", "Developer 1 Manager", "Advocate", "devil's advocate" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
     }
 
     // A name saved while a developer was called a worker reads as it is now, wherever a title or an owner holds it; the word alone is nobody's name.
@@ -2186,6 +2186,25 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             System.Xml.Linq.XDocument.Parse(policy);
     }
 
+    // The REST API answers without the MCP server, so a person blocked at one door alone kept using eve through the other until their token ran out.
+    [Fact]
+    public void ABlockedPersonIsRefusedAtBothDoorsBeforeAnythingElse()
+    {
+        var context = DeployContexts.Create();
+        string rest = DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", UsersGroupId);
+        string server = DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId);
+        string check = EveOAuth.BlockedCheck(context, DeployApiManagementMcpServer.TokenVariable);
+
+        foreach (string door in new[] { rest, server })
+        {
+            var next = System.Xml.Linq.XDocument.Parse(door).Descendants("validate-jwt").Single().ElementsAfterSelf().First();
+            Assert.True(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XElement.Parse(check), next));
+            Assert.Equal("401", (string?)next.Descendants("set-status").Single().Attribute("code"));
+            Assert.True(DeployApiManagementMcpServer.PolicyRefusesTheBlocked(door, context));
+            Assert.False(DeployApiManagementMcpServer.PolicyRefusesTheBlocked(door.Replace(check, string.Empty, StringComparison.Ordinal), context));
+        }
+    }
+
     // A chat reads a tool's output as plain text, so the REST API's outbound unwraps the invoke envelope, and its expression survives the XML intact.
     [Fact]
     public void TheMcpToolsAnswerAChatWithTheirOutputAsPlainText()
@@ -2210,7 +2229,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var forwarded = server.Descendants("set-header").Single(header => (string?)header.Attribute("name") == DeployApiManagementMcpServer.ForwardedTokenHeader);
         Assert.Equal(DeployApiManagementMcpServer.ForwardedHeaderExpression.ReplaceLineEndings("\n"), forwarded.Element("value")!.Value.ReplaceLineEndings("\n"));
-        var restore = rest.Descendants("inbound").Single().Descendants("choose").Single();
+        var restore = rest.Descendants("inbound").Single().Descendants("choose").Single(choose => choose.Descendants("set-body").Any());
         Assert.Contains(DeployApiManagementMcpServer.ArgumentsMarker, (string?)restore.Element("when")!.Attribute("condition"), StringComparison.Ordinal);
         Assert.Contains(DeployApiManagementMcpServer.ForwardedPart(1), restore.Descendants("set-body").Single().Value, StringComparison.Ordinal);
         Assert.Contains(DeployApiManagementMcpServer.ForwardedPart(0), (string?)rest.Descendants("validate-jwt").Single().Attribute("token-value"), StringComparison.Ordinal);
@@ -2407,6 +2426,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
         => Assert.Equal(string.Empty, await RunWebInterfaceAsync(string.Empty));
 
+    // Delete on the graph takes out every word its node was said by, since the plural alone would come back as a node of its own.
+    [Theory]
+    [InlineData("button", "[\"button\",\"buttons\"]")]  // a word drawn with its plural
+    [InlineData("dog", "[\"dog\"]")]                      // a word said one way
+    public async Task DeletingANodeTakesEveryWordItWasSaidBy(string node, string words)
+        => Assert.Equal(words, await RunWebInterfaceAsync($"wordsOf([{{ id: \"button\", saidAs: [\"button\", \"buttons\"] }}, {{ id: \"dog\", saidAs: [] }}], \"{node}\")"));
+
     // The titles are the queue's own: a manager's name opens every ordinary item it made, so reading that as a manager drew a card for each, and a
     // standing item reworded lost its card.
     [Fact]
@@ -2420,6 +2446,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
               { owner: "Eve", status: "Open", title: "eve: a Security Manager, who is written down twice" },
               { owner: "Eve", status: "Open", title: "eve: the Veracity Manager, who knows a fact from a joke" },
               { owner: "Eve", status: "Waiting", title: "Hardware manager: keeps Hearth healthy" },
+              { owner: "Devil's Advocate", recurrence: "daily at 7:00 PM", status: "Open", title: "Governance: finds what I got wrong today" },
+              { owner: "Eve", status: "Open", title: "eve: a Query Optimizer, who reads every query" },
               { owner: "Eve", status: "Open", title: "Error Manager: My logs show what worked, not only what failed" },
               { owner: "Error Manager", status: "Open", title: "Error Manager: an item it took on itself" },
               { owner: "Eve", status: "Open", title: "eve: the Developer Manager wakes up when a developer adds something, instead of every half hour" },
@@ -2428,7 +2456,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             ]
             """;
 
-        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Error Manager, at work: Won't let go until she knows why","Hardware Manager, not hired: Keeps Hearth healthy","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
+        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Devil's Advocate, at work: Finds what I got wrong today","Error Manager, at work: Won't let go until she knows why","Hardware Manager, not hired: Keeps Hearth healthy","Query Optimizer, not hired: Reads every query","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
             await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
     }
 
@@ -2471,15 +2499,159 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Theory]
     [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "I found $20 a month to save.|needs", "the sentence said today, which waits on the person")]
     [InlineData("eve", "2026-12-24T12:00:00Z", "December 24, 2026", "Hearth comes first.|", "eve's own, last")]
+    [InlineData("Devil's Advocate", "2026-12-24T12:00:00Z", "December 24, 2026", "She asked twice.|needs", "one whose name is not a manager's")]
     [InlineData("Error Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "Its own line|", "at the scrum with no sentence, so the line it wrote today")]
     [InlineData("Error Manager", "2026-12-23T12:00:00Z", "December 24, 2026", "Nothing said yet today|", "a line it wrote yesterday")]
     [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 25, 2026", "Nothing said yet today|", "a sentence and a line, both yesterday's")]
     public async Task AManagersBubbleIsWhatItSaidToday(string name, string savedAt, string today, string expected, string equivalenceClass)
     {
-        const string scrum = "Daily scrum, December 24, 2026, 6:06 AM Central.\\nCost Manager says, needs you: I found $20 a month to save.\\nError Manager. Did: named it. Next: wait. Needs: nothing.\\neve says: Hearth comes first.\\n\\nDaily scrum, December 23, 2026.\\nError Manager says: an old sentence";
+        const string scrum = "Daily scrum, December 24, 2026, 6:06 AM Central.\\nCost Manager says, needs you: I found $20 a month to save.\\nDevil's Advocate says, needs you: She asked twice.\\nError Manager. Did: named it. Next: wait. Needs: nothing.\\neve says: Hearth comes first.\\n\\nDaily scrum, December 23, 2026.\\nError Manager says: an old sentence";
         string said = await RunWebInterfaceAsync($"[managerSays({{ name: \"{name}\", latest: \"Its own line\", savedAt: \"{savedAt}\" }}, scrumOf(\"{scrum}\", \"{today}\"), \"{today}\")].map(says => says.text + \"|\" + (says.needsYou ? \"needs\" : \"\"))[0]");
 
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
+    }
+
+    // Memory comes first in the side bar and Queue after it: as it comes, and once for a browser that kept an order of its own, whose other groups
+    // stay where they were put; an order made after that is left alone.
+    [Theory]
+    [InlineData("null", "", "|Memory|queue|Evaluate|Manage", "nothing kept")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Manage", items: ["cost"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: ["sources"] }] }""", "", "|Memory|queue|Manage|Evaluate", "an order kept before")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: [] }, { name: "Manage", items: [] }] }""", "1", "queue|Memory|Evaluate|Manage", "an order made since")]
+    public async Task MemoryLeadsTheSideBar(string kept, string moved, string expected, string equivalenceClass)
+    {
+        string order = await RunWebInterfaceAsync($$"""
+            (() => {
+              const held = { "maas.nav": JSON.stringify({{kept}}), "maas.nav.settingsFirst": "1", "maas.nav.memoryFirst": "{{moved}}" };
+              globalThis.localStorage = { getItem: key => held[key] ?? null, setItem: (key, value) => { held[key] = value; } };
+              const read = () => navArrangement().sections.map(section => section.name || section.items.join(",")).join("|");
+              const first = read();
+              return first === read() ? first : "changed when read again";
+            })()
+            """);
+
+        Assert.True(order == "\"" + expected + "\"", equivalenceClass + ": " + order);
+    }
+
+    // Where an item stands is said without what only a machine reads: a pipeline's run id and UTC time, and a run's name and pull request at the end.
+    [Theory]
+    [InlineData("Last run YEAR-12-24 07:47 UTC: Succeeded, run d15d03f5-98d1-4922-b85f-d35f403779fb", "Ran Dec 24 7:47 AM", "a job that worked")]
+    [InlineData("Last run YEAR-12-24 07:47 UTC: Failed, run d15d03f5-98d1-4922-b85f-d35f403779fb", "Failed Dec 24 7:47 AM", "a job that failed")]
+    [InlineData("Testing: it is tried now. #708, Worker 1", "Testing: it is tried now", "a worker's own words")]
+    public async Task AnItemsLineLeavesOutWhatOnlyAMachineReads(string progress, string expected, string equivalenceClass)
+    {
+        // A date of this year is said without its year.
+        string said = await RunWebInterfaceAsync($"progressParts({System.Text.Json.JsonSerializer.Serialize(progress.Replace("YEAR", DateTime.UtcNow.Year.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))}).stands");
+        Assert.True(said == "\"" + expected + "\"", equivalenceClass + ": " + said);
+    }
+
+    // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.
+    [Theory]
+    [InlineData("bronze")]
+    [InlineData("silver")]
+    [InlineData("gold")]
+    [InlineData("transcripts")]
+    [InlineData("sub-pill")]
+    public void ATiersWordsAreReadOnItsMetal(string fill)
+    {
+        string page = WebInterface.Page("o", "m", "h");
+
+        Assert.InRange((Luminance(fill) + .05) / (Luminance("metal-ink") + .05), 4.5, 21);
+
+        double Luminance(string name)
+        {
+            string hex = System.Text.RegularExpressions.Regex.Match(page, $"--{name}: #([0-9a-f]{{6}});").Groups[1].Value;
+            double[] parts = [.. Enumerable.Range(0, 3).Select(at => Convert.ToInt32(hex.Substring(at * 2, 2), 16) / 255d).Select(part => part <= .04045 ? part / 12.92 : Math.Pow((part + .055) / 1.055, 2.4))];
+            return .2126 * parts[0] + .7152 * parts[1] + .0722 * parts[2];
+        }
+    }
+
+    // A phone shows one thing at a time and reaches every control: the side bar took half the screen and could not be closed, and 12 of 19 pages ran
+    // off the edge. A desk keeps the side bar and has no Menu. decision-a-small-screen-shows-one-thing-at-a-time
+    [Fact]
+    public async Task EveryPageOfTheWebInterfaceFitsAPhone()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-page-widths-").FullName;
+        try
+        {
+            // Without what is borrowed from other sites, so the same page is drawn where they cannot be reached.
+            string page = WebInterface.BorrowedFiles.Aggregate(WebInterface.Page("/oauth", "/mcp", "/"), (whole, file) => whole.Replace(file.Tag(), string.Empty, StringComparison.Ordinal));
+            foreach (var file in WebInterface.InFiles(page, "/"))
+                await File.WriteAllTextAsync(Path.Combine(folder, file.Address.Length == 0 ? "page.html" : file.Address), file.Body);
+
+            var start = new System.Diagnostics.ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+            start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-tests", "PageWidths.cjs"));
+            start.ArgumentList.Add(folder);
+            using var process = System.Diagnostics.Process.Start(start)!;
+            var thrown = process.StandardError.ReadToEndAsync();
+            string drawn = await process.StandardOutput.ReadToEndAsync();
+            await process.WaitForExitAsync();
+            Assert.True(process.ExitCode == 0, await thrown);
+
+            using var seen = System.Text.Json.JsonDocument.Parse(drawn);
+            Assert.Empty(seen.RootElement.GetProperty("past").EnumerateArray().Select(control => control.GetString()));
+            // The side bar's headings are small, yet never smaller than what they hold nor too short for a finger.
+            var headings = seen.RootElement.GetProperty("headings");
+            Assert.InRange(headings.GetProperty("smallest").GetDouble(), headings.GetProperty("largestItem").GetDouble(), 100);
+            Assert.InRange(headings.GetProperty("shortestOnAPhone").GetDouble(), 40, 100);
+            Assert.Equal("""{"menu":false,"sideBar":true}""", seen.RootElement.GetProperty("desk").GetRawText());
+            Assert.Equal(
+            [
+                """{"sideBar":false,"list":true,"details":false}""", // the Queue opens on its list
+                """{"sideBar":true,"list":false,"details":false}""", // Menu puts the side bar in the page's place
+                """{"sideBar":false,"list":true,"details":false}""", // a page picked closes it
+                """{"sideBar":false,"list":false,"details":true}""", // an item pressed takes the list's place
+                """{"sideBar":false,"list":true,"details":false}""" // and closing it brings the list back
+            ], seen.RootElement.GetProperty("phone").EnumerateArray().Select(step => step.GetRawText()));
+        }
+        finally
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+    }
+
+    // A checkbox says yes, no or partial, and one of three goes round all three, so Approved can still ask for what is not approved.
+    [Theory]
+    [InlineData("true", "yes", "yes")]
+    [InlineData("false", "no", "no")]
+    [InlineData("\"partial\"", "partial", "either")]
+    public async Task ACheckboxOpensInItsStateAndSaysItInWords(string given, string state, string words)
+    {
+        string drawn = await RunWebInterfaceAsync($"checkboxPrimitive({{ label: \"Approved\", three: true, checked: {given}, titles: {{ yes: \"yes\", no: \"no\", partial: \"either\" }} }})");
+
+        Assert.Contains($"data-state=\\\"{state}\\\"", drawn);
+        Assert.Contains($"<label class=\\\"checkbox\\\" title=\\\"{words}\\\">", drawn);
+    }
+
+    // The switches beside the graph: what is drawn of what, with a search and a hidden kind both narrowing it, and a kind alone, then all again.
+    [Theory]
+    [InlineData("null", "[]", "4 nodes, 3 edges", "nothing narrowed")]
+    [InlineData("null", "[\"Name\"]", "3 of 4 nodes, 3 edges", "a kind hidden")]
+    [InlineData("[\"dog\",\"rex\"]", "[]", "2 of 4 nodes, 3 edges", "a search")]
+    [InlineData("[\"dog\",\"rex\"]", "[\"Name\"]", "1 of 4 nodes, 3 edges", "both at once")]
+    public async Task TheGraphSaysHowMuchOfItIsShown(string reached, string hidden, string expected, string equivalenceClass)
+    {
+        const string nodes = "[{ id: \"dog\", kind: \"Noun\" }, { id: \"yard\", kind: \"Noun\" }, { id: \"rex\", kind: \"Name\" }, { id: \"texas\", kind: \"Location\" }]";
+        string said = await RunWebInterfaceAsync($"graphStatusWords({{ status: \"4 nodes, 3 edges\", filter: {{ nodeIds: {reached} }}, snapshot: {{ nodes: {nodes} }} }}, new Set({hidden}))");
+
+        Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
+    }
+
+    [Theory]
+    [InlineData("[]", "[\"Noun\",\"Location\"]")]                    // pressed with Ctrl, every other kind goes
+    [InlineData("[\"Name\"]", "[\"Noun\",\"Location\"]")]           // one that was hidden is shown alone
+    [InlineData("[\"Noun\",\"Location\"]", "[]")]                    // already alone, they all come back
+    public async Task AKindIsShownAloneAndThenWithTheRest(string hidden, string expected)
+        => Assert.Equal(expected, await RunWebInterfaceAsync($"[...graphKindAlone([\"Noun\", \"Location\", \"Name\"], new Set({hidden}), \"Name\")]"));
+
+    // A copied memory is whole and can be found again: its words uncut, why it was kept out, and its keys, a few of many.
+    [Fact]
+    public async Task ACopiedMemoryCarriesWhatFindsItAgain()
+    {
+        const string row = "{ Tier: \"Silver\", Kind: \"fact\", Who: \"alex\", Chunk: \"Rex is a dog.\", Reason: \"does not name its subject\", SourceBronze: \"7\", SourceTurns: \"1\", "
+            + "LastTurn: \"2020-12-24T19:00:00Z\", SourceKeys: [1, 2, 3, 4, 5, 6, 7].map(each => \"k\" + each), SourceTurnIds: [\"t1\"] }";
+
+        Assert.Equal(["Silver | fact | alex", "Rex is a dog.", "Kept out: does not name its subject", "Bronze: 7 | Transcripts: 1 | Dec 24, 2020", "Keys: k1, k2, k3, k4, k5 and 2 more", "Transcript ids: t1"],
+            System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"chunkCopied({row})"))!.Split('\n'));
     }
 
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
@@ -2490,6 +2662,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             var start = new System.Diagnostics.ProcessStartInfo("node") { RedirectStandardOutput = true, UseShellExecute = false };
             start.Environment["EVE_EXPRESSION"] = expression;
+            start.Environment["TZ"] = "UTC"; // a clock reads the same on every machine
             start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-tests", "WebInterfaceScripts.cjs"));
             foreach (var file in WebInterface.ServedFiles(DeployContexts.Create()).Where(file => file.Address.EndsWith(".js", StringComparison.Ordinal)))
             {
@@ -2559,7 +2732,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
         string[] sizes = ["extra-extra-small", "extra-small", "small", "medium", "large", "extra-large"];
-        string[] roles = ["page-heading", "panel-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
+        string[] roles = ["page-heading", "panel-heading", "navigation-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
 
         var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(named);
@@ -2706,22 +2879,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
-        Assert.Equal(16, slots.Distinct().Count());
+        Assert.Equal(17, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
         Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
         Assert.DoesNotMatch(@"[a-z]+_[a-z_]+ failed", page);
     }
 
-    // Every slider is drawn by sliderPrimitive and every search box by searchField, so none is styled by hand on one page: one range and one search
-    // input are written in the whole page, inside those two.
+    // Every slider is drawn by sliderPrimitive, every checkbox by checkboxPrimitive and every search box by searchField, so none is styled by hand on
+    // one page: one of each input is written in the whole page, inside those three.
     [Fact]
-    public void EverySliderAndSearchBoxIsDrawnByItsPrimitive()
+    public void EverySliderCheckboxAndSearchBoxIsDrawnByItsPrimitive()
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<input type=""range"""));
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, @"<span class=""search-field"">"));
+        Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "<input type=\"checkbox\""));
     }
 
     // The six font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same six and steps,
@@ -2796,7 +2970,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("[\"Open\", \"Waiting\"].map(status => callTool(\"get_queue_items\", { owner: \"Eve\", status: status }))", page, StringComparison.Ordinal);
     }
 
-    // Transcripts is one page for every tier: a row of extra-large pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
+    // Transcripts is one page for every tier: a row of pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
     // turns, and each other tier its chunks from get_chunks.
     [Fact]
     public void TranscriptsIsOnePageOfTierPillsFromTranscriptsToGold()
@@ -2805,7 +2979,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"graph\">Graph</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
-        Assert.Contains(":where(.tier-pills) .pill { font-size: var(--font-panel-heading);", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
     }
@@ -2847,7 +3020,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: \"Dropped\", waitingOn: \"\", comment: \"Dropped: \" + (why || \"deleted from its panel\") });", page, StringComparison.Ordinal);
-        Assert.Contains("(item.status === \"Dropped\" ? \"\" : `<button class=\"std\" id=\"queueDelete\"", page, StringComparison.Ordinal);
+        Assert.Contains("(item.status === \"Dropped\" ? \"\" : `<button class=\"std small\" id=\"queueDelete\"", page, StringComparison.Ordinal);
         Assert.Contains("$(\"queueDelete\").onclick = () => saveQueueItem(queueDeleteChange(itemId, $(\"queueComment\").value.trim()), true, false, true);", page, StringComparison.Ordinal);
     }
 
@@ -2902,7 +3075,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(":root[data-colours=\"light\"] { --ink-strong: #000;", page, StringComparison.Ordinal);
         Assert.Contains(":root { --background: #0f1b2d; --surface: #1a2a42;", page, StringComparison.Ordinal);
         Assert.Contains("--surface: #fff; --field: #fff; --tint: #f1f3f6;", page, StringComparison.Ordinal);
-        Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000; }", page, StringComparison.Ordinal);
+        Assert.Contains("--control-line: #c3c9d1; --panel-line: #e3e8ef; --foreground: #000;", page, StringComparison.Ordinal);
         Assert.Contains(".cassette button.down { background: var(--selected);", page, StringComparison.Ordinal);
         // The Queue page's filters ran off a window 1343 pixels wide: every toolbar wraps rather than run past its box.
         Assert.Contains(".toolbar { display: flex; flex-wrap: wrap;", page, StringComparison.Ordinal);

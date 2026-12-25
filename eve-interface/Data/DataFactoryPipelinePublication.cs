@@ -66,14 +66,6 @@ public static class DataFactoryPipelinePublication
     public const string SkipAnthropicCostsActivity = "Skip Anthropic costs without an admin key";
     public const string FailAnthropicQueryActivity = "Fail on the Anthropic cost query";
 
-    // The test copy's group is read beside the instance's own, and its name does not start with "Query ", so it is not retried: until its grant is made
-    // the read is refused, and a refusal is skipped rather than holding the run twenty minutes or failing it.
-    public const string ReadTestAzureCostsActivity = "Read Azure costs of the test copy";
-    public const string CheckTestAzureCostsActivity = "Check test copy costs fit one page";
-    public const string AppendTestAzureCostsActivity = "Append test copy costs";
-    public const string FailTestAzureCostsActivity = "Fail on more test copy cost pages";
-    public const string SkipTestAzureCostsActivity = "Skip test copy costs it cannot read";
-
     // The trial pipeline's activities: an Until that calls evaluate-start-trial until the trial is ready, then one that advances it a step per pass, each waiting as long as the function says.
     public const string StartWithTrialActivity = "Start with the requested trial";
     public const string StartUntilReadyActivity = "Start until ready";
@@ -106,7 +98,6 @@ public static class DataFactoryPipelinePublication
 
     // The one variable the costs pipeline sets, so a skipped Anthropic branch says in the monitor why it was skipped.
     public const string AnthropicCostsSkippedVariable = "anthropicCostsSkippedReason";
-    public const string TestCostsSkippedVariable = "testCostsSkippedReason";
 
     // Error codes the costs pipeline fails with, so a run's failure says which branch stopped and why.
     public const string AzureCostsMorePagesError = "AzureCostsMorePages";
@@ -143,7 +134,7 @@ public static class DataFactoryPipelinePublication
     {
         ArgumentNullException.ThrowIfNull(costs);
 
-        foreach (var (address, what) in new[] { (costs.CostQueryUrl, "Cost Management query"), (costs.AdminKeySecretUrl, "Anthropic admin key"), (costs.TestCostQueryUrl ?? costs.CostQueryUrl, "test copy's Cost Management query") })
+        foreach (var (address, what) in new[] { (costs.CostQueryUrl, "Cost Management query"), (costs.AdminKeySecretUrl, "Anthropic admin key") }.Concat(costs.TestCopies.Select(copy => (copy.CostQueryUrl, $"{copy.Copy}'s Cost Management query"))))
         {
             if (!Uri.TryCreate(address, UriKind.Absolute, out _))
                 throw new InvalidOperationException($"The costs pipeline cannot be built: the {what} address '{address}' is not an absolute URL.");
@@ -187,20 +178,20 @@ public static class DataFactoryPipelinePublication
                     AnthropicCostsQueryFailedError),
                 SkippedCondition);
 
-            if (costs.TestCostQueryUrl is { } testCostQueryUrl)
+            foreach (var copy in costs.TestCopies)
             {
-                WriteWebCall(writer, ReadTestAzureCostsActivity, null, "POST", testCostQueryUrl, [("Content-Type", "application/json")],
+                WriteWebCall(writer, copy.ReadActivity, null, "POST", copy.CostQueryUrl, [("Content-Type", "application/json")],
                     body => WriteAzureCostQuery(body), costs.ManagementResource, secureInput: false, secureOutput: false, costs);
-                WriteIfCondition(writer, CheckTestAzureCostsActivity, ReadTestAzureCostsActivity, CostCaptureCommands.AzureCostsFitOnePageExpression(ReadTestAzureCostsActivity),
-                    inner => WriteCommand(inner, AppendTestAzureCostsActivity, costs.AppendTestAzureCostsCommand!, costs.References, null, SucceededCondition),
-                    inner => WriteFail(inner, FailTestAzureCostsActivity, null, SucceededCondition,
-                        "Azure Cost Management returned more than one page for the test copy's group, so nothing of it was appended rather than part of the window. "
+                WriteIfCondition(writer, copy.CheckActivity, copy.ReadActivity, CostCaptureCommands.AzureCostsFitOnePageExpression(copy.ReadActivity),
+                    inner => WriteCommand(inner, copy.AppendActivity, copy.AppendCommand, costs.References, null, SucceededCondition),
+                    inner => WriteFail(inner, copy.FailActivity, null, SucceededCondition,
+                        $"Azure Cost Management returned more than one page for {copy.Copy}'s group, so nothing of it was appended rather than part of the window. "
                         + "Run the pipeline again with a smaller windowDays.",
                         TestAzureCostsMorePagesError));
-                WriteSetVariable(writer, SkipTestAzureCostsActivity, TestCostsSkippedVariable,
-                    "The test copy's Azure costs were not read, so the Cost page shows the instance's own group alone this run: the factory needs Cost Management Reader on the test group, "
-                    + $"granted by the person row Test Deploy Role Assignment Data Factory Resource Group. Cost Management said: @{{activity('{ReadTestAzureCostsActivity}').error.message}}",
-                    CheckTestAzureCostsActivity, SkippedCondition);
+                WriteSetVariable(writer, copy.SkipActivity, copy.SkippedVariable,
+                    $"The Azure costs of {copy.Copy} were not read, so the Cost page leaves them out this run: the factory needs Cost Management Reader on its group, "
+                    + $"granted by the person row {copy.GrantRow}. Cost Management said: @{{activity('{copy.ReadActivity}').error.message}}",
+                    copy.CheckActivity, SkippedCondition);
             }
 
             writer.WriteEndArray();
@@ -215,9 +206,9 @@ public static class DataFactoryPipelinePublication
             writer.WriteStartObject(AnthropicCostsSkippedVariable);
             writer.WriteString("type", "String");
             writer.WriteEndObject();
-            if (costs.TestCostQueryUrl is not null)
+            foreach (var copy in costs.TestCopies)
             {
-                writer.WriteStartObject(TestCostsSkippedVariable);
+                writer.WriteStartObject(copy.SkippedVariable);
                 writer.WriteString("type", "String");
                 writer.WriteEndObject();
             }
@@ -1087,8 +1078,12 @@ public static class DataFactoryPipelinePublication
 
     // A write to Logs or the queue is throttled by the cluster's one ingestion slot when another write holds it, and is whole or nothing, so it tries again
     // a little later; written twice, a queue item's run row says the same thing twice.
+    // A cost append is the answer already read, and a throttled one loaded nothing; two run side by side where Data Explorer takes one at a time.
+    // platform-a-throttled-data-explorer-command-is-stopped-not-queued
+    private static readonly string[] RetriedTables = [EveTables.Logs, EveTables.QueueItems, EveTables.AzureCosts, EveTables.AnthropicCosts];
+
     private static int RetryFor(string command)
-        => command.Contains(EveTables.Logs, StringComparison.Ordinal) || command.Contains(EveTables.QueueItems, StringComparison.Ordinal) ? LogWriteRetryCount : 0;
+        => RetriedTables.Any(table => command.Contains(table, StringComparison.Ordinal)) ? LogWriteRetryCount : 0;
 
     // ---- reading a definition back ------------------------------------------------------------------
 
@@ -1298,8 +1293,29 @@ public sealed record DataFactoryCostsSettings(
     string AppendAzureCostsCommand,
     string AppendAnthropicCostsCommand,
     int DefaultWindowDays,
-    string? TestCostQueryUrl = null,
-    string? AppendTestAzureCostsCommand = null);
+    IReadOnlyList<DataFactoryTestCopyCosts> TestCopies);
+
+// One test copy's group, read beside the instance's own. Its read's name does not start with "Query ", so it is not retried: until its grant is made
+// the read is refused, and a refusal is skipped rather than holding the run twenty minutes or failing it.
+public sealed record DataFactoryTestCopyCosts(string? Name, string CostQueryUrl)
+{
+    private string Short => Name ?? "test copy";
+
+    // The first copy goes unnamed, as its activities did before there was another, so its pipeline is not written again for nothing.
+    public string Copy => Name ?? "the test copy";
+
+    public string ReadActivity => $"Read Azure costs of {Copy}";
+    public string CheckActivity => $"Check {Short} costs fit one page";
+    public string AppendActivity => $"Append {Short} costs";
+    public string FailActivity => $"Fail on more {Short} cost pages";
+    public string SkipActivity => $"Skip {Short} costs it cannot read";
+    public string SkippedVariable => $"{Name ?? "test"}CostsSkippedReason";
+    public string AppendCommand => CostCaptureCommands.AppendAzureCosts(EveTables.AzureCosts, ReadActivity);
+    public string GrantRow => $"{(Name is null ? "Test" : char.ToUpperInvariant(Name[0]) + Name[1..])} Deploy Role Assignment Data Factory Resource Group";
+
+    // In run order, a check's two outcomes after it, as the manifest declares them.
+    public IReadOnlyList<string> Activities => [ReadActivity, CheckActivity, AppendActivity, FailActivity, SkipActivity];
+}
 
 // Everything the trial pipeline needs: where evaluate-run-step answers, the audience its token is for, and the command that marks a trial failed when the loop stops short.
 public sealed record DataFactoryTrialSettings(

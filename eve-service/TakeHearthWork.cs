@@ -39,6 +39,13 @@ public static class TakeHearthWork
         catch (System.Text.Json.JsonException) { return null; }
     }
 
+    // The number eve gives in an answer for the next token to hold, or null when the answer names none.
+    public static string? ReadNumber(string envelope)
+    {
+        try { return (JsonNode.Parse(envelope)?["output"] as JsonObject)?[HearthWork.NumberField]?.GetValue<string>() is { Length: > 0 } number ? number : null; }
+        catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException) { return null; }
+    }
+
     // What Hearth says to one request: the status job's reading, or a refusal naming the job it does not know, so eve hears why.
     public static async Task<JsonNode> AnswerAsync(JsonObject work, Func<CancellationToken, Task<JsonObject>> status, CancellationToken cancellationToken)
     {

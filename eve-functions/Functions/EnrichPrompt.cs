@@ -512,8 +512,8 @@ public static class EnrichPrompt
         return (packedTurns, cut, packed.Chunks.ToList(), leadIns, notPacked);
     }
 
-    // How many of the memories that just missed enrich_prompt shows.
-    public const int MostNotPackedShown = 3;
+    // How many of the memories that just missed are kept with a Packed Prompt, never sent to the model: enough to see where a list stopped short.
+    public const int MostNotPackedShown = 10;
 
     // Recall finds and packs a turn's summary and its chunks, never the whole transcript: a summary names what was said in a fraction of the
     // tokens, and the transcript stays the record behind it. decision-recall-packs-chunks-not-transcripts
@@ -581,7 +581,7 @@ public static class EnrichPrompt
     {
         long started = clock.Start(StepParse);
         // The parse reads the prompt with its spelling corrected; the Transcript keeps it as typed.
-        var (corrected, fixes, correctError) = await CorrectPrompt.CorrectAsync(original, kusto, cancellationToken, userId).ConfigureAwait(false);
+        var (corrected, fixes, correctError, own) = await CorrectPrompt.CorrectAsync(original, kusto, cancellationToken, userId).ConfigureAwait(false);
         var nounsRead = ParseNounSharesAsync(kusto, corrected, cancellationToken);
         var placesRead = ParseLocationsAsync(kusto, corrected, cancellationToken);
         var (places, placeError) = await placesRead.ConfigureAwait(false);
@@ -591,7 +591,8 @@ public static class EnrichPrompt
         if (placeError is not null)
             throw new EnrichFailure(StepParse, "parse_locations failed: " + placeError);
 
-        var terms = MergeParsed(nouns, places);
+        // A word of the person's own dictionary is something they talk about, though no lexicon calls it a noun.
+        var terms = MergeParsed([.. nouns, .. own], places);
 
         string query = maas.Data.RecallQueries.ParseNouns(corrected) + "\n\n" + maas.Data.RecallQueries.ParseLocations(corrected);
         var parsed = CorrectPrompt.Detail(corrected, fixes, correctError);

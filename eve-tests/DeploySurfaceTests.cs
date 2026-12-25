@@ -403,6 +403,25 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
     }
 
+    // A look up that could not read one place must fail the try, though it answered 200.
+    [Theory]
+    [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched
+    [InlineData("the queue, refused", TestInstanceUse.Outcome.Failed)] // one place refused
+    public void ATryFailsWhenALookUpCouldNotSearchEverywhere(string? failure, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeLookUp(200, maas.Functions.InvokeEnvelope.Succeeded(
+            maas.Data.EarlierAnswers.Text([], failure is null ? [] : [failure], _ => "")).ToJsonString()).Outcome);
+
+    // A fact never written down is no fault of recall, and the reader is sent to the right place.
+    [Fact]
+    public void ATrySaysWhenTheFactWasNeverWrittenDown()
+    {
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = TestInstanceUse.Question("Brave Otter of Lisbon") }).ToJsonString();
+        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon", writtenDown: false);
+
+        Assert.Equal(TestInstanceUse.Outcome.Failed, outcome);
+        Assert.Contains("never written down", detail, StringComparison.Ordinal);
+    }
+
     // Two tries that named one ship could answer for each other, which is how the harbor lamp passed with recall broken.
     [Fact]
     public void TriesOfFiveDaysNeverNameOneShip()
@@ -411,6 +430,23 @@ public class DeploySurfaceTests
         const int minutes = 5 * 24 * 60;
 
         Assert.Equal(minutes, Enumerable.Range(0, minutes).Select(minute => TestInstanceUse.Ship(first.AddMinutes(minute))).Distinct().Count());
+    }
+
+    // On December 24, 2026 a sound change failed its try because the copy's chunks never held the ship's name, so the fact is told once more, never oftener.
+    [Theory]
+    [InlineData(30, 0, true)]    // landed as it does on most tries
+    [InlineData(100, 1, true)]   // landed once told again
+    [InlineData(null, 1, false)] // never landed, so the try goes on to fail
+    public async Task AFactThatDoesNotLandIsToldOnceMore(int? landsAt, int toldAgain, bool expected)
+    {
+        int seconds = 0, told = 0;
+        bool landed = await TestInstanceUse.WaitForFactAsync(
+            () => Task.FromResult(seconds >= landsAt),
+            () => { told++; return Task.CompletedTask; },
+            () => TimeSpan.FromSeconds(seconds),
+            () => { seconds += 5; return Task.CompletedTask; });
+
+        Assert.Equal((expected, toldAgain), (landed, told));
     }
 
     // An answer that said Succeeded and held no turn, or an earlier try's, passed as a turn read back.

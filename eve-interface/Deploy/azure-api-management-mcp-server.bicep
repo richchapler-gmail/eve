@@ -630,6 +630,32 @@ module toolListNames 'azure-api-management-tool-list-names.bicep' = {
   ]
 }
 
+module toolGetDictionaryWords 'azure-api-management-tool-get-dictionary-words.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-dictionary-words'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaMetadata
+    toolListNames
+  ]
+}
+
+module toolSetDictionaryWords 'azure-api-management-tool-set-dictionary-words.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-dictionary-words'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaMetadata
+    toolGetDictionaryWords
+  ]
+}
+
 module schemaConfigure 'azure-api-management-schema-configure.bicep' = {
   name: '${namePrefix}-mcp-schema-configure'
   params: {
@@ -637,7 +663,7 @@ module schemaConfigure 'azure-api-management-schema-configure.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolListNames
+    toolSetDictionaryWords
   ]
 }
 
@@ -1225,6 +1251,29 @@ module toolSetModel 'azure-api-management-tool-set-model.bicep' = {
   ]
 }
 
+module schemaFindAnswer 'azure-api-management-schema-find-answer.bicep' = {
+  name: '${namePrefix}-mcp-schema-find-answer'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSetModel
+  ]
+}
+
+module toolFindAnswer 'azure-api-management-tool-find-answer.bicep' = {
+  name: '${namePrefix}-mcp-tool-find-answer'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaFindAnswer
+  ]
+}
+
 module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   name: '${namePrefix}-mcp-policy-mcp-server'
   params: {
@@ -1236,6 +1285,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolEnrichPrompt
     toolReadLogs
     toolGetCitation
+    toolFindAnswer
     toolDownloadLexicon
     toolStageLexicon
     toolImportLexicon
@@ -1259,6 +1309,8 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolGetWords
     toolListLocations
     toolListNames
+    toolGetDictionaryWords
+    toolSetDictionaryWords
     toolGetInstructions
     toolSetInstruction
     toolGetEnrichSettings
