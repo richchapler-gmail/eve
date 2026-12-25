@@ -137,6 +137,7 @@ public static class CheckHealth
         {
             // Read back last, when the turn has surely landed.
             int unread = await AskBackAsync(context, TestInstanceUse.ReadBack(), (status, body) => TestInstanceUse.JudgeReadBack(status, body, said), token);
+            failed += await AskBackAsync(context, TestInstanceUse.LookUp(), TestInstanceUse.JudgeLookUp, token);
             int unasked = forgot ?? 1;
             if (forgot is null)
                 Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked for what it was told");
