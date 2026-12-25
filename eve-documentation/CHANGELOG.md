@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.122 · None of my developers can write a decision in your name, or change one that isn't theirs
+
+Queue item q-83ca593aa5, asked for by the Security Manager and a condition before the first developer signs in as itself. The queue already refuses one of eve's own a line that opens with the owner's yes or eve's; set_decision did not, and find_answer hands decisions in force to a run that then acts without asking. DecisionsTable.AgentRefusal now refuses the same marks in every field, by QueueTable.WritesAYes, which the queue's own check is made of, and refuses a change to a decision unless every row of it was saved by that same developer, so a yes cannot be reached by replacing one of the owner's, eve's or another developer's. A refusal saves nothing and leaves one WARN row naming who tried and the decision, never the words. The owner, eve and any chat signed in as a person save as before.
+Not closed here: a decision that says in other words that the owner agreed is still saved, and find_answer does not say who saved what it returns. Deploy All: publishes the function app. Diagram check: no box draws who may write a decision. Back out: revert.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests eleven cases more.
+
 ### 2026-12-24 · Build 1.2026.1224.2358 · A developer's check runs on the .NET eve runs on
 
 Queue item q-91ae801e52, found by the Error Manager and tried by Developer 4. tools/check-before-push.sh installed SDK 10 alone and let the suite, which targets .NET 8, roll forward onto .NET 10, so a fault that shows only on 8 passed before the push and failed on GitHub, as one did for pull request #799. The script now also installs the .NET 8 runtime, asks for both by version rather than for the command alone, and no longer allows the roll forward, so a missing .NET 8 stops the check out loud. SDK 10 stays as the compiler. Tried by Developer 4 on the commit GitHub refused: the check now fails there on the same test. Windows itself is still GitHub's to try. Diagram check: no box draws the check. Back out: revert.
