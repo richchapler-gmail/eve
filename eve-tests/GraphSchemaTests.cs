@@ -3004,34 +3004,65 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task DeletingANodeTakesEveryWordItWasSaidBy(string node, string words)
         => Assert.Equal(words, await RunWebInterfaceAsync($"wordsOf([{{ id: \"button\", saidAs: [\"button\", \"buttons\"] }}, {{ id: \"dog\", saidAs: [] }}], \"{node}\")"));
 
-    // The titles are the queue's own: a manager's name opens every ordinary item it made, so reading that as a manager drew a card for each, and a
-    // standing item reworded lost its card.
+    // Every kind a chunk is read as wears a pastel the page defines, but for the whole turn's summary; a kind not named stays near white.
     [Fact]
-    public async Task TheManagersPageShowsEachManagerOnceAndNoOrdinaryItem()
+    public async Task EveryKindOfChunkWearsAPastel()
+    {
+        string page = WebInterface.Page("o", "m", "h");
+        foreach (string kind in maas.Data.ChunkKinds.All.Where(kind => kind != maas.Data.ChunkKinds.Summary))
+        {
+            string worn = System.Text.RegularExpressions.Regex.Match(await RunWebInterfaceAsync($"kindBadge(\"{kind}\")"), "kind-[a-z]+").Value;
+            Assert.True(worn.Length > 0 && page.Contains($".pill .pill.{worn} {{ background: #", StringComparison.Ordinal), $"{kind}: {worn}");
+        }
+        Assert.DoesNotContain("kind-", await RunWebInterfaceAsync("kindBadge(\"summary\")"), StringComparison.Ordinal);
+    }
+
+    // Data Factory's list names each manager at work once, by the recurring item it owns: one switched off or an ordinary item it made is not a job.
+    [Fact]
+    public async Task ActivityListsEachManagerAtWorkOnce()
     {
         const string items = """
             [
-              { owner: "Error Manager", recurrence: "hourly at :30", status: "Open", title: "eve: an Error Manager, who won't let go until she knows why" },
-              { owner: "Cost Manager", recurrence: "daily at 5:30 AM", status: "Open", title: "Cost Manager: frets every day about every penny" },
-              { owner: "Security Manager", recurrence: "daily at 5:00 AM", status: "Open", title: "Security manager: looks for vulnerabilities" },
-              { owner: "Eve", status: "Open", title: "eve: a Security Manager, who is written down twice" },
-              { owner: "Eve", status: "Open", title: "eve: the Veracity Manager, who knows a fact from a joke" },
-              { owner: "Eve", status: "Waiting", title: "Hardware manager: keeps Hearth healthy" },
-              { owner: "Devil's Advocate", recurrence: "daily at 7:00 PM", status: "Open", title: "Governance: finds what I got wrong today" },
-              { owner: "Eve", status: "Open", title: "eve: a Query Optimizer, who reads every query" },
-              { owner: "Eve", status: "Open", title: "Error Manager: My logs show what worked, not only what failed" },
-              { owner: "Error Manager", status: "Open", title: "Error Manager: an item it took on itself" },
-              { owner: "Eve", status: "Open", title: "eve: the Developer Manager wakes up when a developer adds something, instead of every half hour" },
-              { owner: "Eve", status: "Waiting", title: "A manager for each priority: security, stability, memory and cost, who reads what we build" },
-              { owner: "Eve", status: "Done", title: "Stability manager: gone" }
+              { itemId: "a", owner: "Error Manager", recurrence: "every five minutes", status: "Open", title: "eve: an Error Manager, who won't let go until she knows why", progress: "Nothing new" },
+              { itemId: "b", owner: "Cost Manager", recurrence: "daily at 5:30 AM", status: "Open", title: "Cost Manager: frets every day about every penny" },
+              { itemId: "c", owner: "Cost Manager", recurrence: "daily at 5:30 AM", status: "Open", title: "Cost Manager: written down twice" },
+              { itemId: "d", owner: "Governance Manager", recurrence: "daily at 4:50 AM", status: "Blocked", title: "eve: a Governance Manager, who checks" },
+              { itemId: "e", owner: "Error Manager", status: "Open", title: "Error Manager: an item it took on itself" },
+              { itemId: "f", owner: "Eve", recurrence: "daily at 1:47 AM", status: "Open", title: "Capture costs" }
             ]
             """;
 
-        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Devil's Advocate, at work: Finds what I got wrong today","Error Manager, at work: Won't let go until she knows why","Hardware Manager, not hired: Keeps Hearth healthy","Query Optimizer, not hired: Reads every query","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
-            await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
+        Assert.Equal("""["b Cost Manager: Frets every day about every penny","a Error Manager: Won't let go until she knows why"]""",
+            await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.itemId}} ${{manager.name}}: ${{manager.purpose}}`)"));
     }
 
-    // However many developers there are they are one job on Activity, one series and one card, by what a developer's run is called, now or before, and the
+    // What the clock did is read from its own lines in Logs, each kind it writes, and one that asked no model is Idle; any other line is no run.
+    [Theory]
+    [InlineData("run_waiting_jobs: the eve's look at q-5d85ae908a is answered. Read on Data Factory's clock by claude-sonnet-5-6: 5 seconds of reading, 1 calls, 4,690 tokens, $0.02.", "Next Item|Worked|Read q-5d85ae908a for $0.02", "eve's next item")]
+    [InlineData("run_waiting_jobs: the Security Manager's reading of #829 is answered. Read on Data Factory's clock by claude-sonnet-5-6: 7 calls, 894,410 tokens, $0.59, from what Hearth gathered.", "Security Manager|Worked|Read #829 for $0.59", "a change read")]
+    [InlineData("run_waiting_jobs: the Security Manager answered on #813. Read on Data Factory's clock by claude-sonnet-5-6: 7 seconds of reading, 0 calls, 0 tokens, $0.00.", "Security Manager|Idle|Read #813 for $0.00", "one that asked no model, as it was worded before")]
+    [InlineData("run_waiting_jobs: the Cost Manager's look is answered. Read on Data Factory's clock by claude-haiku-5-5: 10 calls, 652,949 tokens, $0.44.", "Cost Manager|Worked|Read what changed for $0.44", "a daily look")]
+    [InlineData("run_waiting_jobs answered in 7486 ms", "", "the tick itself")]
+    public async Task WhatTheClockDidIsReadFromLogs(string message, string expected, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($"clockRuns([{{ to: \"2026-12-25T12:20:17Z\", message: {System.Text.Json.JsonSerializer.Serialize(message)} }}]).map(run => [run.Task, run.Outcome, run.Response].join(\"|\")).join()");
+
+        Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
+    }
+
+    // A pipeline that failed or is switched off says so whole beneath its pill, and one that worked says only when.
+    [Theory]
+    [InlineData("""{ triggerState: "Started", latest: { status: "Succeeded", start: "2026-12-25T07:47:00Z", seconds: 409 } }""", "", "it worked")]
+    [InlineData("""{ triggerState: "Started", latest: { status: "Failed", message: "Inner activity failed", steps: [{ name: "Capture costs", status: "Failed", error: "Timed out" }] } }""", "Capture costs: Timed out", "a step failed")]
+    [InlineData("""{ triggerState: "Stopped" }""", "Switched off: Stopped", "switched off")]
+    public async Task APipelineSaysWhatFailed(string schedule, string expected, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($"[scheduleRow({schedule})].map(row => row.error).join()");
+
+        Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
+    }
+
+    // However many developers there are they are one job on Activity, one series, by what a developer's run is called, now or before, and the
     // testers another; every other job keeps its own.
     [Fact]
     public async Task ActivityShowsEveryDeveloperAsOneJob()
@@ -3049,21 +3080,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             """;
         Assert.Equal("""["Developer Manager 1","Developers 4","Error Manager 1","Testers 1"]""",
             await RunWebInterfaceAsync($"activityHours({runs}, new Date(\"2026-12-24T15:00:00Z\")).series.map(line => `${{line.name}} ${{line.values[23]}}`)"));
-
-        // 9:20 AM Central: a job is named for the manager that owns it, and one that runs twice a day is due at the sooner of its times.
-        const string items = """
-            [
-              { owner: "Developer 1", recurrence: "hourly at :00", status: "Open", title: "Hourly 00" },
-              { owner: "Developer 3", recurrence: "hourly at :30", status: "Open", title: "Hourly 30" },
-              { owner: "Interface Manager", recurrence: "daily at 10:40 AM and 10:40 PM", status: "Open", title: "eve: an Interface Manager, who keeps my pages simple" },
-              { owner: "Governance Manager", recurrence: "daily at 4:50 AM and 4:50 PM", status: "Open", title: "eve: a Governance Manager, who checks" },
-              { owner: "Eve", recurrence: "every 4 hours at 12:30 AM", status: "Open", title: "Nightly" },
-              { owner: "Eve", recurrence: "daily at 6:00 AM", status: "Done", title: "Daily scrum: over" }
-            ]
-            """;
-        Assert.Equal("""["Developers 15:30","Interface Manager 16:40","Nightly 18:30","Governance Manager 22:50"]""",
-            await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
     }
+
+    // 9:20 AM Central: each way a job's times are written, one that runs twice a day due at the sooner.
+    [Theory]
+    [InlineData("every five minutes, when something broke", "15:25")]
+    [InlineData("hourly at :30", "15:30")]
+    [InlineData("daily at 10:40 AM and 10:40 PM", "16:40")]
+    [InlineData("every 4 hours at 12:30 AM", "18:30")]
+    public async Task AJobsNextRunIsReadFromHowItRecurs(string recurrence, string expected)
+        => Assert.Equal($"\"{expected}\"", await RunWebInterfaceAsync($"nextRun(\"{recurrence}\", new Date(\"2026-12-24T15:20:00Z\")).toISOString().slice(11, 16)"));
 
     // A browser that kept its side bar before Self has the pages about eve moved out of Manage once, whatever it had put elsewhere left there, and an
     // order made since is left alone.
@@ -3099,23 +3125,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("corrected ", html, StringComparison.Ordinal);
         Assert.Contains("First", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<b>right", html, StringComparison.Ordinal);
-    }
-
-    // A manager's bubble holds the sentence it said at today's scrum, or what it wrote itself today; yesterday's words never read as today's, whichever
-    // place they stand in, and only a sentence marked so says it needs the person.
-    [Theory]
-    [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "I found $20 a month to save.|needs", "the sentence said today, which waits on the person")]
-    [InlineData("eve", "2026-12-24T12:00:00Z", "December 24, 2026", "Hearth comes first.|", "eve's own, last")]
-    [InlineData("Devil's Advocate", "2026-12-24T12:00:00Z", "December 24, 2026", "She asked twice.|needs", "one whose name is not a manager's")]
-    [InlineData("Error Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "Its own line|", "at the scrum with no sentence, so the line it wrote today")]
-    [InlineData("Error Manager", "2026-12-23T12:00:00Z", "December 24, 2026", "Nothing said yet today|", "a line it wrote yesterday")]
-    [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 25, 2026", "Nothing said yet today|", "a sentence and a line, both yesterday's")]
-    public async Task AManagersBubbleIsWhatItSaidToday(string name, string savedAt, string today, string expected, string equivalenceClass)
-    {
-        const string scrum = "Daily scrum, December 24, 2026, 6:06 AM Central.\\nCost Manager says, needs you: I found $20 a month to save.\\nDevil's Advocate says, needs you: She asked twice.\\nError Manager. Did: named it. Next: wait. Needs: nothing.\\neve says: Hearth comes first.\\n\\nDaily scrum, December 23, 2026.\\nError Manager says: an old sentence";
-        string said = await RunWebInterfaceAsync($"[managerSays({{ name: \"{name}\", latest: \"Its own line\", savedAt: \"{savedAt}\" }}, scrumOf(\"{scrum}\", \"{today}\"), \"{today}\")].map(says => says.text + \"|\" + (says.needsYou ? \"needs\" : \"\"))[0]");
-
-        Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
     }
 
     // Memory comes first in the side bar: as it comes, and once for a browser that kept an order of its own, whose other groups
@@ -3536,7 +3545,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
-        Assert.Equal(18, slots.Distinct().Count());
+        Assert.Equal(17, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
         Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
@@ -3613,18 +3622,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
         Assert.Contains("{ group: \"Self\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
-    }
-
-    // Managers sits under Self and reads its managers, their reports and the daily scrum from the queue through get_queue_items alone, so what the
-    // page shows is what each manager wrote and a chat reads the same.
-    [Fact]
-    public void TheManagersPageIsUnderManageAndReadsTheQueueAlone()
-    {
-        string page = WebInterface.Page("o", "m", "h");
-
-        Assert.Contains("<section id=\"page-managers\"", page, StringComparison.Ordinal);
-        Assert.Contains("{ group: \"Self\", name: \"Managers\", id: \"managers\", load: loadManagers }", page, StringComparison.Ordinal);
-        Assert.Contains("[\"Open\", \"Waiting\"].map(status => callTool(\"get_queue_items\", { owner: \"Eve\", status: status }))", page, StringComparison.Ordinal);
     }
 
     // Transcripts is one page for every tier: a row of pills, Transcripts to Gold, with no Chunks item beside it; Transcripts shows the
@@ -3741,20 +3738,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("<section id=\"page-interface\" class=\"page\" hidden>", page, StringComparison.Ordinal);
         Assert.Contains("drawQueueTree($(\"primitivesTree\"), items, { drag: false, open: () => { } });", page, StringComparison.Ordinal);
         Assert.Contains("examplePill({}, \" chosen\")", page, StringComparison.Ordinal);
-    }
-
-    // Each scheduled job is a blue panel named for when it runs and what it is, why it matters beneath; a run that worked is one quiet line,
-    // and a failure, a stopped trigger or a step's error stands out in red after the step's name.
-    [Fact]
-    public void AScheduledJobIsNamedForWhenItRunsAndOnlyAFailureStandsOut()
-    {
-        string page = WebInterface.Page("o", "m", "h");
-
-        Assert.Contains("const PIPELINE_NAMES = { evepipeline_wake: \"Every Five Minutes: What Waits\", evepipeline_errors: \"Errors: Onto the Queue\", evepipeline_medallion: \"Memory: Silver and Gold\" };", page, StringComparison.Ordinal);
-        Assert.Contains("return schedule.next ? `Every Night: ${formatClock(schedule.next, CENTRAL)} Central` : \"Every Night\";", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"card nightly-card${failed ? \" failing\" : \"\"}\"><div class=\"nightly-name\">${escapeText(pipelineName(schedule))}</div>", page, StringComparison.Ordinal);
-        Assert.Contains(".nightly-card { margin: 0 0 var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); background: var(--selected); color: #fff;", page, StringComparison.Ordinal);
-        Assert.Contains("${status === \"succeeded\" ? \"\" : ` <span class=\"nightly-result\">", page, StringComparison.Ordinal);
     }
 
     // The Queue opens on Active, In Flight, What's Next and the name's Recurring Jobs under large headings in one list box, each a Queue Widget; and
