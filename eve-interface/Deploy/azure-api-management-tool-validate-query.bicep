@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${validateQueryName}'
   properties: {
     displayName: 'validate_query'
-    description: 'Reads one Data Explorer query and says whether it passes: each rule for a fast query it breaks or may break, on which line and what to write instead, and whether Data Explorer can read it, from the plan it makes. The query is not run, but for what stands in a toscalar, stopped after 5 seconds; nothing is changed. Only an admin may call it. Call it before a query is added or changed, or when the person asks whether a query is a good one.'
+    description: 'Reads one Data Explorer query and says whether it passes: each rule for a fast query it breaks or may break, on which line and what to write instead, and whether Data Explorer can read it, from the plan it makes. The query is never run and nothing is changed. Only an admin may call it. Call it before a query is added or changed, or when the person asks whether a query is a good one.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, validateQueryName)
   }
   dependsOn: [

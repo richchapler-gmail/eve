@@ -719,7 +719,33 @@ public sealed class QueryRulesTests
         Assert.True((bool)answer!["passed"]! == passed && (string?)answer["error"] == error && (long?)answer["rowsHeld"] == held, equivalenceClass);
     }
 
-    // A plan runs what stands in a toscalar, and one ran for 41 seconds on the live eve, so the cluster is told to give a plan up; no other command is cut short.
+    // Making a plan works out every toscalar and every table an in looks in, one for 41 seconds on the live eve, so both are read to no rows; what is changed
+    // beyond them would have a good query called wrong.
+    [Theory]
+    [InlineData("let a = toscalar(T | summarize max(At)); T | where At == a", "let a = toscalar(T | summarize max(At) | take 0); T | where At == a", "a toscalar")]
+    [InlineData("T | where At > toscalar(T | where Id != toscalar(U | count) | count)", "T | where At > toscalar(T | where Id != toscalar(U | count | take 0) | count | take 0)", "one inside another")]
+    [InlineData("T | where Id in (U | project Id) or Id !in~ ((U | project Id))", "T | where Id in (U | project Id | take 0) or Id !in~ ((U | project Id) | take 0)", "a table looked in, bare and in brackets of its own")]
+    [InlineData("let u = materialize(U | project Id); T | where Id in (u)", "let u = materialize(U | project Id); T | where Id in (u | take 0)", "a table looked in by its name")]
+    [InlineData("let u = dynamic(['a|b']); T | where Id in (u) or Id in ('a|b', 'c)')", "let u = dynamic(['a|b']); T | where Id in (u) or Id in ('a|b', 'c)')", "lists of values, which can't be cut short")]
+    [InlineData("print 'toscalar(T)' // toscalar(T)", "print 'toscalar(T)' // toscalar(T)", "the word in a string and a comment")]
+    [InlineData("T | where At == toscalar(T", "T | where At == toscalar(T", "a bracket never closed, for Data Explorer to refuse")]
+    public void AskingForAPlanLeavesNothingToRun(string query, string expected, string equivalenceClass)
+        => Assert.True(expected == QueryRules.WithNothingToRun(query), $"{equivalenceClass}: {QueryRules.WithNothingToRun(query)}");
+
+    // A count left without its value is refused by Data Explorer for that alone, so the query is said to be not checked and never wrong.
+    [Theory]
+    [InlineData("let n = toscalar(T | count); T | take n", true, "a count this check took away")]
+    [InlineData("T | take Id", false, "a count that never was one")]
+    public async Task AValueThisCheckTookAwayIsNotTheQuerysFault(string query, bool takenAway, string equivalenceClass)
+    {
+        const string Refused = "Relop semantic error: SEM0031: take: take count must be a constant long value";
+        var answer = await new ValidateQuery((_, _) => Task.FromResult("{\"Tables\":[{\"TableName\":\"T\",\"Columns\":[{\"ColumnName\":\"ResultType\"},{\"ColumnName\":\"Format\"},{\"ColumnName\":\"Content\"}],\"Rows\":[[\"Error\",\"text\",\"" + Refused + "\"]]}]}"))
+            .ValidateAsync(new() { ["query"] = query }, default);
+
+        Assert.True(!(bool)answer!["passed"]! && (answer["error"] is null) == takenAway && (answer["notChecked"] is not null) == takenAway, equivalenceClass);
+    }
+
+    // Whatever else a plan runs, the cluster is told to give it up; no other command is cut short.
     [Theory]
     [InlineData(".show queryplan <| Turns | take 5", "5s", "a plan")]
     [InlineData(".set-or-append Turns <| print 1", null, "a write, which may take longer")]

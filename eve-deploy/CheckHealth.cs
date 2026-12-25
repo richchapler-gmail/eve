@@ -158,6 +158,8 @@ public static class CheckHealth
             failed += await ReadLivePromptsAsync(credential, context);
         failed += await judging;
         failed += await spoken;
+        if (token is not null)
+            failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         failed += await line;
 
         // Kept in Logs for the page's In Flight, which has no other sight of the test copy: decision-the-test-copys-last-try-is-a-line-in-logs
