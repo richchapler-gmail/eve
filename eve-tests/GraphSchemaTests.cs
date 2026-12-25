@@ -1392,7 +1392,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Done", 9, 3, "", "Not started", 3, "its own words changed after it became free, so somebody has looked since")]
     [InlineData("Done", 1, 9, "", "Not started", 0, "free only for an hour")]
     [InlineData("Open", 3, 9, "", "Not started", 0, "still waiting on work that is open")]
-    [InlineData("Done", 3, 9, "", "Building on branch 202612240101", 0, "a developer is already on it")]
+    [InlineData("Done", 3, 2, "", "Building on branch 202612240101", 0, "a developer is already on it")]
     [InlineData("Done", 3, 9, "q-freed", "Not started", 0, "work is open beneath it, and that is what a developer takes")]
     public void FreedWorkNobodyTakesIsTold(string status, int settledHours, int itemHours, string childOf, string progress, int freeHours, string equivalenceClass)
     {
