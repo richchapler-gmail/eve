@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1338 · Memory: Read Every Decision
+
+Queue item q-028250f0ea. When a look-up of decisions asks for none in particular, eve now reads and returns every decision and says how many it read. A count still returns only that many, from the newest.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 1 lines more; tests as the pull request lists.
+
 ### 2026-12-25 · Build 1.2026.1225.1302 · The worker takes from the list itself
 
 The owner, December 25: "why aren't the workers getting items from the queue instead of from you?" The worker took only what eve's hourly reading had handed to it, two items at noon, and stood idle for 45 minutes in front of two dozen that already held a yes. With nothing handed over it now takes the next six of those itself, in eve's order, and works them from the next tick. What touches sign-ins, permissions or deleting is still eve's to hand over, one already tried is hers to read, and it takes nothing more while ten answers wait to be read. What it writes is still a draft. Its first change to code came back stuck, since a file could be read by line number alone and the test it had to change stood somewhere in 4,600 lines; read_file now finds words too.
