@@ -119,6 +119,7 @@ public static class CheckHealth
                         forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
                     });
                 judging = JudgeSayingsAsync(context, token);
+                await ScratchSayings.RunAsync(call => CallAsync(context, call, token));
                 failed += await PressAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
