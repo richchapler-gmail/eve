@@ -361,7 +361,7 @@ public sealed class ManagerJobTests
         var all = ManagerJobs.All;
 
         Assert.All(all, job => Assert.True(job.DueAt.Count > 0 || job.Wake is not null, $"{job.Name} would never look"));
-        Assert.All(all, job => Assert.Equal(job.Name, CostJobs.Name(job.Caller)));
+        Assert.All(all, job => Assert.Equal(ManagerJobs.Category(job), CostJobs.Name(job.Caller)));
         Assert.All(all, job => Assert.All(job.Tools, tool => Assert.True(ManagerJobs.HowToAsk.ContainsKey(tool), $"{job.Name} is given {tool}, which nothing answers")));
         Assert.All(all, job => Assert.DoesNotContain(ManagerJobs.ReadChanges, job.Tools));
         Assert.All(all, job => Assert.All(new[] { job.GroundingPath, job.InstructionsPath }, path => Assert.True(File.Exists(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, path)), path)));
@@ -397,9 +397,9 @@ public sealed class ManagerJobTests
 
         Assert.Equal(2, job.Saved.Count);
         var added = job.Saved[0];
-        Assert.Equal(("Cost Manager: Three small jobs share a clock", "memory-cost", "Eve", -0.5, "Cost Manager"), (added["title"]!.GetValue<string>(), added["subject"]!.GetValue<string>(),
+        Assert.Equal(("Cost: Three small jobs share", "memory-cost", "Eve", -0.5, "Cost Manager"), (added["title"]!.GetValue<string>(), added["subject"]!.GetValue<string>(),
             added["owner"]!.GetValue<string>(), added["priority"]!.GetValue<double>(), added["askingAgent"]!.GetValue<string>()));
-        Assert.Contains("\nFor the workers:\n", added["description"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("\nFor the workers:\nIn full: cost manager: Three small jobs share a clock\n", added["description"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Empty(ManagerAsks.Waiting(ItemSaying(added["description"]!.GetValue<string>())));
         var note = job.Saved[1];
         Assert.Equal((ManagerJobs.Cost.ItemId, "Yesterday cost $16.95, up $2."), (note["itemId"]!.GetValue<string>(), note["progress"]!.GetValue<string>()));

@@ -65,6 +65,9 @@ public static class ManagerJobs
 
     public static ManagerJob Security { get; } = new(ManagerAsks.SecurityManager, "q-a3ff699d40", "security", JobModels.SecurityManager, [ReadChanges, FindCode, ReadFile, ListFiles, ReadItem]);
 
+    // The category a manager's items stand under: its name without the word Manager, which SubjectIcons lists for each.
+    public static string Category(ManagerJob job) => job.Name.Replace(" Manager", string.Empty, StringComparison.Ordinal);
+
     public static ManagerJob Cost { get; } = new("Cost Manager", "q-ef3a1e0e5a", "memory-cost", JobModels.ManagerReviews, [ReadCosts, ReadLogs, ListItems, ReadItem, ListCommits, ReadPull, FindCode, ReadFile, ListFiles])
     {
         DueAt = [new TimeOnly(5, 30)], PressingPriority = -0.5,
