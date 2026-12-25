@@ -1452,7 +1452,7 @@ public sealed class TranscribeFunctionTests
             ("NONE", "", 500_000L, 500_000L),
             ("", "overloaded", 0L, 0L)], 1200);
 
-        Assert.Equal(new[] { "Speaking: Alex\nBlu is a husky.", "Speaking: the answer\nNoted: Blu is a husky." }, pieces);
+        Assert.Equal(new[] { "Speaking: Alex\nBlu is a husky.", "Speaking: Eve\nNoted: Blu is a husky." }, pieces);
         Assert.Equal((2, 1, "overloaded", "preference"), (answered.Chunks.Count, answered.NoneAnswers, answered.Error, answered.Chunks[1].Kind));
         // a million tokens in and a million out at a dollar a million each
         Assert.Equal(2m, maas.Data.ChunkingComparison.Cost(rates, "claude-haiku-5-5", DateTimeOffset.UnixEpoch.AddDays(1), answered.InputTokens, answered.OutputTokens));

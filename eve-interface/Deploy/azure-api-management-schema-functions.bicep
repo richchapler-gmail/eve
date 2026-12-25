@@ -16,6 +16,15 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
+          FindCodeRequest: {
+            type: 'object'
+            properties: {
+              words: {
+                type: 'string'
+                description: 'What to look for, in plain words or a name as the code writes it; left out for the pieces most others call.'
+              }
+            }
+          }
         }
       }
     }

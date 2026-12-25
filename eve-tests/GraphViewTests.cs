@@ -542,11 +542,11 @@ public sealed class GraphViewTests
             payload.RootElement.GetProperty("authorLegend").EnumerateArray().Select(entry => entry.GetProperty("bucket").GetString()!).ToArray());
     }
 
-    // A node says what it is: eve by her own node, the person by theirs, a location and a name as they were read, and anything else a noun.
+    // A node says what it is: the person by their own node, a location and a name as they were read, and anything else a noun.
     [Theory]
     [InlineData("alex", GraphKinds.You, "name")]
     [InlineData("user", GraphKinds.Noun, "noun")]       // the plain word, which once wore the person's icon
-    [InlineData("eve", GraphKinds.Eve, "name")]         // eve, though no lexicon knows her and she reads as a name
+    [InlineData("eve", GraphKinds.Name, "name")]        // eve, a name like any other
     [InlineData("texas", GraphKinds.Location, "location")]
     [InlineData("rex", GraphKinds.Name, "name")]
     [InlineData("dog", GraphKinds.Noun, "noun")]

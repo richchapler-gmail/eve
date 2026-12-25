@@ -70,15 +70,56 @@ public static class CodeTable
             ? $"{EveTables.Code} | where SearchText has_any ({string.Join(", ", words.Select(KustoText.Quote))}) | project Name, Kind, Path, FromLine, ToLine, Says, Calls, SearchText"
             : null;
 
+    // MCP tool: find_code, the index read by a person or a page.
+    public const string FunctionName = "find_code";
+    public const string WordsField = "words";
+    public const int MostShown = 100;
+
+    // The pieces most others call, for a reader who has not said what to look for.
+    public static string MostCalledQuery()
+        => $"{EveTables.Code} | mv-expand Called = Calls to typeof(string) | summarize Callers = count() by Called | top {MostShown} by Callers desc "
+            + $"| join kind=inner {EveTables.Code} on $left.Called == $right.Name | order by Callers desc, Name asc | project Name, Kind, Path, FromLine, ToLine, Says, Calls, SearchText";
+
+    public static string CountQuery() => $"{EveTables.Code} | count";
+
+    // What find_code answers: the pieces nearest to some words, ranked against them, or the most called in their own order.
+    public static async System.Threading.Tasks.Task<System.Text.Json.Nodes.JsonObject> FindAsync(Func<string, System.Threading.CancellationToken, System.Threading.Tasks.Task<IReadOnlyList<KustoRow>>> query,
+        string? asked, System.Threading.CancellationToken cancellationToken)
+    {
+        string words = asked?.Trim() ?? "";
+        string? find = words.Length == 0 ? MostCalledQuery() : FindQuery(words);
+        var count = query(CountQuery(), cancellationToken);
+        IReadOnlyList<KustoRow> rows = find is null ? [] : await query(find, cancellationToken).ConfigureAwait(false);
+        var cards = words.Length == 0 ? InOrder(rows) : Best(words, rows, MostShown);
+        IReadOnlyList<KustoRow> callers = cards.Count == 0 ? [] : await query(CallersQuery(cards.Select(card => card.Name).Distinct()), cancellationToken).ConfigureAwait(false);
+        return Answer(WithCallers(cards, callers), (long)((await count.ConfigureAwait(false)).Select(row => row.Number("Count")).FirstOrDefault() ?? 0));
+    }
+
+    public static System.Text.Json.Nodes.JsonObject Answer(IReadOnlyList<CodeFound> found, long pieces)
+        => new()
+        {
+            ["pieces"] = pieces,
+            ["cards"] = JsonSerializer.SerializeToNode(found.Select(each => new
+            {
+                name = each.Card.Name, kind = each.Card.Kind, path = each.Card.Path, fromLine = each.Card.FromLine, toLine = each.Card.ToLine, says = each.Card.Says, calls = each.Card.Calls,
+                calledBy = each.CalledBy, calledByCount = each.CalledBy.Count < MostNeighbors ? each.CalledBy.Count.ToString(CultureInfo.InvariantCulture) : $"{MostNeighbors}+",
+            })),
+        };
+
     // Who calls each of these.
     public static string CallersQuery(IEnumerable<string> names)
         => $"{EveTables.Code} | mv-expand Called = Calls to typeof(string) | where Called in ({string.Join(", ", names.Select(KustoText.Quote))}) | summarize CalledBy = make_set(Name, {MostNeighbors}) by Name = Called";
+
+    public static IReadOnlyList<CodeCard> InOrder(IReadOnlyList<KustoRow> rows) => rows.Select(Card).Take(MostShown).ToList();
+
+    private static CodeCard Card(KustoRow row)
+        => new(row.Text("Name") ?? "", row.Text("Kind") ?? "", row.Text("Path") ?? "", Whole(row.Text("FromLine")), Whole(row.Text("ToLine")), row.Text("Says") ?? "", Names(row.Text("Calls")));
 
     // The few that answer best: a word few cards hold counts for more, twice where it is in the name, and a name written out whole for most of all.
     public static IReadOnlyList<CodeCard> Best(string text, IReadOnlyList<KustoRow> rows, int most = MostFound)
     {
         var words = Words(text);
-        var cards = rows.Select(row => (Card: new CodeCard(row.Text("Name") ?? "", row.Text("Kind") ?? "", row.Text("Path") ?? "", Whole(row.Text("FromLine")), Whole(row.Text("ToLine")), row.Text("Says") ?? "", Names(row.Text("Calls"))),
+        var cards = rows.Select(row => (Card: Card(row),
             Holds: (row.Text("SearchText") ?? "").Split(' ').ToHashSet(StringComparer.Ordinal))).ToList();
         var worth = words.ToDictionary(word => word, word => Math.Log(1 + (double)cards.Count / (1 + cards.Count(card => card.Holds.Contains(word)))), StringComparer.Ordinal);
         return cards.Select(each =>

@@ -50,8 +50,8 @@ public static class TurnSummary
         "answers would be easier to see in bold\" or \"question: Alex asked whether instructions should come before the prompt\". " +
         "Write no date or time into a chunk unless the text itself names one: \"Alex was working through a checklist\", never " +
         "\"On 2026-12-07 Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
-        "\"Alex was asked to press Run\", never \"eve will press Run\". When the speaker is \"" + AnswerSpeaker + "\", write each chunk as the claim " +
-        "itself, without saying who made it: \"The treebank is about 250,000 words of web text\". " +
+        "\"Alex was asked to press Run\", never \"eve will press Run\". When the speaker is \"" + AnswerSpeaker + "\", each chunk says " +
+        "that " + AnswerSpeaker + " said it: \"fact: " + AnswerSpeaker + " says the treebank is about 250,000 words of web text\", never \"the answer says\". " +
         NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
 
     // The whole turn, both sides, restated in one line of the same shape every time, so the same question asked again is said the same way.
@@ -78,8 +78,8 @@ public static class TurnSummary
         return said.Length == 0 || string.Equals(said.TrimEnd('.'), NoFacts, StringComparison.OrdinalIgnoreCase) ? string.Empty : said;
     }
 
-    // The answer's side is said as the answer, not as eve: a model wrote it, and its chunks are claims, not someone's words.
-    public const string AnswerSpeaker = "the answer";
+    // The answer's side is said by Eve, so a chunk read alone says whose claim it is. decision-eves-side-is-said-by-eve
+    public const string AnswerSpeaker = "Eve";
 
     // The name a person's own turns last recorded, for a turn through MCP, which carries only who they are, not what they are called.
     public static string PersonNameQuery(string userId)

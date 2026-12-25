@@ -413,7 +413,7 @@ public sealed class TranscribeEntryPoints
         // are dated when they were sent; the transcript keeps the time it was said.
         var dated = sent ?? said;
         // Who spoke each side: the person by the name they signed in with, read from their own turns when this one does not carry it, and the
-        // answer as the answer, since a model wrote it and its chunks are claims, not someone's words.
+        // answer by Eve.
         string person = JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"])?.Trim() is { Length: > 0 } named ? named
             : await PersonNameAsync(userId, cancellationToken).ConfigureAwait(false);
         var speakers = new Dictionary<string, string>

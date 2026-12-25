@@ -10,20 +10,19 @@ public sealed record GraphKind(string Name, string Words, string Badge, string T
     public string Svg => $"<svg xmlns='http://www.w3.org/2000/svg' width='128' height='128' viewBox='0 0 48 48'><circle cx='24' cy='24' r='23' fill='{Tint}'/>{Shapes}</svg>";
 }
 
-// What each node on the graph is: its icon says where eve got it, a conversation for every node so far but the person's and her own, and its badge
+// What each node on the graph is: its icon says where eve got it, a conversation for every node so far but the person's, and its badge
 // says what it is. One set, on the node and in the side bar alike. decision-each-node-shows-what-it-is
 public static class GraphKinds
 {
     public const string You = "You";
-    public const string Eve = "eve";
     public const string Noun = "Noun";
     public const string Location = "Location";
     public const string Name = "Name";
 
-    // Where eve got a node, the heading its kinds stand under in the side bar.
-    public const string Conversation = "Conversation";
+    // Where eve got a node, which is what the side bar shows and hides.
+    public const string Conversation = "Conversations";
 
-    // The node eve is said by, as Nodes keeps it, lowercased.
+    // The node eve is said by, as Nodes keeps it, lowercased: a name like any other, whatever a lexicon calls the word.
     private const string EveNode = "eve";
 
     // The plain one-colour icons the lists of work wear, from the same set, on one quiet ground: decision-each-change-says-what-it-is-about
@@ -36,8 +35,6 @@ public static class GraphKinds
     public static readonly IReadOnlyList<GraphKind> All =
     [
         new(You, "you", "name", Ground, PersonShapes),
-        new(Eve, "me, eve", "name", "#ffffff",
-            $"<image href='{EveIcon.Picture}' x='9' y='9' width='30' height='30'/>"),
         new(Noun, "something you talked about", "noun", Ground, ConversationShapes),
         new(Location, "a location", "location", Ground, ConversationShapes),
         new(Name, "a name", "name", Ground, ConversationShapes),
@@ -71,5 +68,5 @@ public static class GraphKinds
     }
 
     public static string Of(string nodeId, IReadOnlyDictionary<string, string> read)
-        => string.Equals(nodeId, EveNode, StringComparison.OrdinalIgnoreCase) ? Eve : read.TryGetValue(nodeId, out string? kind) ? kind : Noun;
+        => string.Equals(nodeId, EveNode, StringComparison.OrdinalIgnoreCase) ? Name : read.TryGetValue(nodeId, out string? kind) ? kind : Noun;
 }
