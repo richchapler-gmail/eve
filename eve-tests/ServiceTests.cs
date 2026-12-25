@@ -163,6 +163,33 @@ public sealed class ServiceTests
         Assert.Equal("example-owner/example-repo", (string?)eve["Repository"]);
     }
 
+    // The desktop puts code nobody checked on the device only when there is no service that can fetch a passing main itself.
+    [Theory]
+    [InlineData(false, false, false, false, "install")]          // nothing there: the first install
+    [InlineData(true, true, true, true, "")]                     // running with its settings: left alone, whatever build the desktop is
+    [InlineData(true, true, false, true, "restart")]             // running with old settings: started again, not published
+    [InlineData(true, false, true, true, "restart")]             // there but not running: started again, not published
+    [InlineData(true, false, true, false, "restart install")]    // there but it will not stay up, so it cannot mend itself
+    public async Task TheDesktopInstallsTheServiceOnlyWhenItIsMissingOrWillNotRun(bool installed, bool running, bool settingsCurrent, bool staysRunning, string expected)
+    {
+        var did = new List<string>();
+        await EveServiceInstall.EnsureAsync(installed, () => Task.FromResult(running), settingsCurrent,
+            () => { did.Add("restart"); return Task.CompletedTask; }, () => Task.FromResult(staysRunning), () => { did.Add("install"); return Task.FromResult("installed"); });
+        Assert.Equal(expected, string.Join(' ', did));
+    }
+
+    // An address the desktop could not work out once must not wipe the one the tray's Open uses.
+    [Theory]
+    [InlineData("https://new.example", "https://old.example", "https://new.example")] // worked out: the new one
+    [InlineData("", "https://old.example", "https://old.example")]                   // not worked out: the one held
+    [InlineData("", null, "")]                                                        // not worked out and none held
+    public void TheServicesSettingsKeepAnAddressThatCouldNotBeWorkedOut(string address, string? heldAddress, string expected)
+    {
+        string? held = heldAddress is null ? null : EveServiceInstall.Settings("deploy", "tenant", "subscription", "owner/repo", heldAddress);
+        Assert.Equal(EveServiceInstall.Settings("deploy", "tenant", "subscription", "owner/repo", expected),
+            EveServiceInstall.SettingsFor(held, "deploy", "tenant", "subscription", "owner/repo", address));
+    }
+
     // The task starts at this account's own sign-in, the one logon trigger a standard user may register, and runs from beside the clone, outside
     // the AppData the packaged desktop's writes are hidden in.
     [SkippableFact]
