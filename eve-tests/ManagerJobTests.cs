@@ -411,13 +411,9 @@ public sealed class ManagerJobTests
         => new(id, Start, "eve", "Eve", "web-interface", title, "What it is for", priority, status, "", "") { Progress = progress, Comment = comment, Approved = approved };
 
     private static QueueItem[] ListWith(params QueueItem[] items)
-<<<<<<< HEAD
         => [Listed(NextItem.Job.ItemId, -9, status: "Waiting"), Epic, .. items];
 
     private static QueueItem Epic => Listed("q-e001", -9, "Hearth first", status: "Waiting", title: "Epic: Hearth") with { Subject = QueueTable.EpicSubject };
-=======
-        => [Listed(NextItem.Job.ItemId, -9, status: "Waiting"), Listed(NextItem.PrioritiesItemId, -9, "Hearth first", status: "Waiting"), .. items];
->>>>>>> origin/main
 
     // One item is looked at and never the whole list: the first by priority that is neither ready nor judged as it stands.
     [Fact]
@@ -431,7 +427,6 @@ public sealed class ManagerJobTests
         Assert.Equal("q-000a", Next(Listed("q-000a", 1, comment: judged + "\n\nSomebody wrote beneath it.")));
         Assert.Equal("q-000a", Next([Listed("q-000a", 9), .. ready.Skip(1)]));
         Assert.Null(Next([Listed("q-000a", 0), .. ready]));
-<<<<<<< HEAD
         Assert.Null(NextItem.Pick([Listed("q-000a", 1), Epic]).Item);
         Assert.Null(NextItem.Pick([.. ListWith(Listed("q-000a", 1)).Skip(1), Listed(NextItem.Job.ItemId, 1, status: "Blocked")]).Item);
     }
@@ -452,12 +447,6 @@ public sealed class ManagerJobTests
         Assert.Equal(["Epic: Hearth", "Epic: Automation"], QueueTable.Epics(list).Select(epic => epic.Title));
     }
 
-=======
-        Assert.Null(NextItem.Pick([Listed("q-000a", 1), Listed(NextItem.PrioritiesItemId, 1, "Hearth first")]).Item);
-        Assert.Null(NextItem.Pick([.. ListWith(Listed("q-000a", 1)).Skip(1), Listed(NextItem.Job.ItemId, 1, status: "Blocked")]).Item);
-    }
-
->>>>>>> origin/main
     // What a verdict does to its item, and what no verdict does by itself.
     [Theory]
     [InlineData("go", "Change the heading in Page.cs.", false, null, "Ready for Sonnet: It is next.", true, "worth doing, so a builder can start")]
