@@ -144,19 +144,20 @@ public sealed class StartWork
             }
             _info($"{FunctionName}: started {(start.Name.Length > 0 ? $"{start.Name} on {start.ItemId}" : $"a peer review of {start.Key}")}, {start.Task}, session {session}");
             if (start.ItemId.Length > 0)
-                await ClaimAsync(start, now, cancellationToken).ConfigureAwait(false);
+                await ClaimAsync(start, session, now, cancellationToken).ConfigureAwait(false);
         }
         return answer;
     }
 
-    // The claim is written for the run, since it reads for minutes before it could write its own; it carries the name the run goes by, so its own notes pass.
-    private async Task ClaimAsync(WorkStart start, DateTimeOffset now, CancellationToken cancellationToken)
+    // The claim is written for the run, since it reads for minutes before it could write its own; it carries the name the run goes by, so its own notes pass,
+    // and the model and session, so what a start used can be told by item.
+    private async Task ClaimAsync(WorkStart start, string session, DateTimeOffset now, CancellationToken cancellationToken)
     {
         var saved = await _setItem(new JsonObject
         {
             ["itemId"] = start.ItemId,
             ["progress"] = $"Building: just started. {start.Name}",
-            ["addComment"] = $"{start.Name}: {ReadyWork.StartedByTheClock}{start.Task}, {now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}.",
+            ["addComment"] = $"{start.Name}: {ReadyWork.StartedByTheClock}{start.Task}, {now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}, session {session}.",
             [NameAskingUser.UserIdField] = FunctionName,
         }, cancellationToken).ConfigureAwait(false);
         if (!JsonKinds.IsTruthy(saved?["saved"]))

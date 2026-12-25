@@ -35,8 +35,9 @@ public static class ReadyWork
     public const int ChangesAReview = 5;
     public static readonly TimeSpan ReviewMayWait = TimeSpan.FromMinutes(30);
 
-    // The word a Progress opens with when its item is written so anyone can start it cold.
+    // The word a Progress opens with when its item is written so anyone can start it cold, "Ready for Sonnet" when it could not be cut small enough for Haiku.
     public const string Ready = "Ready";
+    private static readonly Regex ReadyMark = new($@"^{Ready}\b(?: for (?<model>{string.Join('|', Models)})\b)?", RegexOptions.CultureInvariant);
     // What the clock's own note says, counted to know how often an item was started.
     public const string StartedByTheClock = "started on this by the clock on ";
 
@@ -94,12 +95,13 @@ public static class ReadyWork
     // Marked ready, or approved and never started; anything else a Progress says is where the work stands, so an item given back is not started again
     // until somebody marks it.
     public static bool IsReady(QueueItem item)
-        => item.Progress.Trim() is var progress && (progress.Length == 0 ? item.Approved : Regex.IsMatch(progress, $@"^{Ready}\b", RegexOptions.CultureInvariant));
+        => item.Progress.Trim() is var progress && (progress.Length == 0 ? item.Approved : ReadyMark.IsMatch(progress));
 
-    // The cheapest model for the item, one step dearer for every two starts it has had, or null when they are all used up.
+    // Haiku, or the model its mark names, and one step dearer for every two starts it has had, or null when they are all used up. By count alone, and never
+    // by what the work is: decision-jobs-start-on-sonnet-and-earn-anything-dearer
     public static string? ModelFor(QueueItem item)
     {
-        int first = IsCareful($"{item.Subject}\n{item.Title}\n{item.Description}") ? 1 : 0;
+        int first = Math.Max(0, Array.IndexOf(Models, ReadyMark.Match(item.Progress.Trim()).Groups["model"].Value));
         int starts = Regex.Count(item.Comment, Regex.Escape(StartedByTheClock));
         int step = first + starts / StartsOnAModel;
         return step < Models.Length ? Models[step] : null;

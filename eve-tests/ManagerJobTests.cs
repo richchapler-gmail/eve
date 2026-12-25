@@ -257,8 +257,8 @@ public sealed class ManagerJobTests
 
     private static readonly DateTimeOffset Now = Start.AddHours(6);
 
-    private static QueueItem Work(string id, string progress, string subject = "web-interface", string comment = "", string description = "A page", bool approved = false, string owner = "Eve", double hoursAgo = 1)
-        => new(id, Now.AddHours(-hoursAgo), "eve", owner, subject, "A page", description, 1, "Open", "", "") { Progress = progress, Comment = comment, Approved = approved };
+    private static QueueItem Work(string id, string progress, string subject = "web-interface", string comment = "", bool approved = false, string owner = "Eve", double hoursAgo = 1)
+        => new(id, Now.AddHours(-hoursAgo), "eve", owner, subject, "A page", "What it is for", 1, "Open", "", "") { Progress = progress, Comment = comment, Approved = approved };
 
     private static OpenChange Change(int number, double minutes, string state = "build and test passed", string title = "Interface: A page")
         => new(number, $"{title} (build {number})", state, Now.AddMinutes(-minutes));
@@ -309,23 +309,22 @@ public sealed class ManagerJobTests
         Assert.True(started == (ReadyWork.Developer([Work("q-0001", "Ready", subject)], changes, [], ReadyWork.Models, Now).Start is not null), equivalenceClass);
     }
 
-    // The cheapest model first, a step dearer for every two starts, and nothing that guards a door on the cheapest.
+    // The cheapest model first whatever the work is, a step dearer for every two starts, and dearer from the start only where the mark says so.
     [Theory]
-    [InlineData("A page", 0, "Haiku", "ordinary")]
-    [InlineData("A page", 1, "Haiku", "started once")]
-    [InlineData("A page", 2, "Sonnet", "started twice")]
-    [InlineData("A page", 4, "Opus", "twice on Sonnet too")]
-    [InlineData("A page", 6, null, "twice on every model")]
-    [InlineData("Who may sign in", 0, "Sonnet", "sign-in")]
-    [InlineData("Deletes old rows", 0, "Sonnet", "deletion")]
-    [InlineData("Who may sign in", 2, "Opus", "sign-in, started twice")]
-    public void AnItemStartsOnTheCheapestModelAndGoesUpByCount(string description, int starts, string? model, string equivalenceClass)
-        => Assert.True(model == ReadyWork.ModelFor(Work("q-0001", "Ready", description: description, comment: Started(starts))), equivalenceClass);
+    [InlineData("Ready", 1, "Haiku", "started once")]
+    [InlineData("Ready", 2, "Sonnet", "started twice")]
+    [InlineData("Ready", 4, "Opus", "twice on Sonnet too")]
+    [InlineData("Ready", 6, null, "twice on every model")]
+    [InlineData("Ready for Sonnet: a page", 0, "Sonnet", "marked for a dearer one")]
+    [InlineData("Ready for Sonnet: a page", 2, "Opus", "marked, started twice")]
+    [InlineData("Ready for building", 0, "Haiku", "marked for no model")]
+    public void AnItemStartsOnTheCheapestModelAndGoesUpByCount(string progress, int starts, string? model, string equivalenceClass)
+        => Assert.True(model == ReadyWork.ModelFor(Work("q-0001", progress, comment: Started(starts))), equivalenceClass);
 
-    // A door is not built on the cheapest model because the right one's task is missing.
+    // An item that failed twice on Haiku is not sent to Haiku a third time because Sonnet has no task yet.
     [Fact]
     public void AModelWithNoTaskIsNeverReplacedByALesserOne()
-        => Assert.Null(ReadyWork.Developer([Work("q-0001", "Ready", description: "Who may sign in")], [], [], ["Haiku"], Now).Start);
+        => Assert.Null(ReadyWork.Developer([Work("q-0001", "Ready for Sonnet")], [], [], ["Haiku"], Now).Start);
 
     // Five together or half an hour, a change to the locks alone, and none that is given already, a draft or approved.
     [Fact]
