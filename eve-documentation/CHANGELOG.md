@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.2036 · If the one clock that starts my small jobs ever stops, I notice and say so
+
+Queue item q-450dfd8e7f, found by the Error Manager. Since build 1.2026.1224.1734 one five-minute clock starts every small job, the errors job that looks for a stopped job among them, so a stopped clock would have been told by nobody and Logs would have looked calm. QuietJobs now files the clock itself as a cause, "the one clock that starts every small job stopped", when more than thirty minutes pass between two of its ticks or since the last. When the two hours' first tick comes late or never, the last tick of the three days before is asked for, so a stop a deploy already mended is still told, and a test copy, which runs no schedule, is told from an eve whose schedule stopped. While the clock stands, its jobs are not named beside it, since that is one cause and not three. Someone off the clock asks: the workflow pull requests to logs, after every build and deploy, reads the ticks and starts the errors job when they have stopped, waking Data Explorer first, since that was the clock's work too.
+Not as the item says, on purpose: the nightly pipeline is left as it is. It starts main's deploy every night, whose health check already runs the errors job and whose end runs that workflow, so a day with no build is covered. Not covered: nothing alarms in the hours between.
+Deploy All: publishes the function app. Diagram check: no box changes; trigger_wake still starts what its box says. Tests ten cases more.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 120 lines and one file more; tests ten cases more.
+
 ### 2026-12-24 · Build 1.2026.1224.1817 · A stranger's pull request never reaches the queue, and a model can't dress up an approval
 
 Queue item q-07bd7da64a, the Security Manager's two conditions on the entry for build 1.2026.1224.1734, on its branch before it went live. The list of open pull requests written to Logs, which find_bottlenecks puts on the queue in eve's name, holds only those from a branch of this repository; anybody may open one from a copy, with a title of their own choosing. The words of approval are taken out of a model's answer whatever parts them, bold marks, a dash or an underscore, where only spaces were caught.
