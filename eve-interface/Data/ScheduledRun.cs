@@ -23,8 +23,9 @@ public static class ScheduledRun
         return named.TrimStart(':', ' ').Trim();
     }
 
-    // The run's one Logs row: the job as Activity and the report as Message, on the records hub as every Logs write is.
-    public static LogCapture LogRow(string? prompt, string? response, string? channel, DateTimeOffset now)
-        => new(Guid.NewGuid().ToString("N"), now, LogTypes.Scheduled, JobName(prompt), string.Empty, LogLevels.Info, string.Empty, string.Empty,
-            (response ?? string.Empty).Trim(), string.Empty, 0, channel ?? string.Empty, string.Empty, maas.Diagnostics.AppLog.CurrentSource);
+    // The run's one Logs row: the job as Activity and the report as Message, on the records hub as every Logs write is. One of eve's own signed in as
+    // itself is the Activity, and the job it named the Reason, or it could file a report as somebody else.
+    public static LogCapture LogRow(string? prompt, string? response, string? channel, DateTimeOffset now, string? agent = null)
+        => new(Guid.NewGuid().ToString("N"), now, LogTypes.Scheduled, agent ?? JobName(prompt), string.Empty, LogLevels.Info, string.Empty, string.Empty,
+            (response ?? string.Empty).Trim(), agent is null || agent == JobName(prompt) ? string.Empty : $"The report names itself {JobName(prompt)}", 0, channel ?? string.Empty, string.Empty, maas.Diagnostics.AppLog.CurrentSource);
 }

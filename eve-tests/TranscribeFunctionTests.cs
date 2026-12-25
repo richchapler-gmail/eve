@@ -749,6 +749,20 @@ public sealed class TranscribeFunctionTests
         Assert.Contains("writes no memory", TranscribeEntryPoints.Shown(result, false).ToJsonString(), StringComparison.Ordinal);
     }
 
+    // One of eve's own signed in as itself is named by that sign-in, whatever its report calls itself, or it could file one as a manager.
+    [Theory]
+    [InlineData("Security Manager", "The report names itself Security Manager", "a report under another's name")]
+    [InlineData("Developer 3", "", "a report under its own")]
+    public async Task A_report_is_logged_under_the_name_that_signed_in(string named, string reason, string equivalenceClass)
+    {
+        var host = Host();
+
+        await host.EntryPoints.SendEventAsync(new JsonObject { ["prompt"] = $"(scheduled task: {named}) run", ["response"] = "All is well", [AgentAccess.AgentField] = "Developer 3" }, "claude", "4c2b6e1a", CancellationToken.None);
+
+        var row = JsonNode.Parse(Assert.Single(host.Sent))!;
+        Assert.True((row["Activity"]!.GetValue<string>(), row["Reason"]?.GetValue<string>() ?? "") == ("Developer 3", reason), equivalenceClass);
+    }
+
     // The prefix counts only at the start: the person quoting it mid-sentence is still the person's turn.
     [Fact]
     public async Task A_prompt_quoting_the_scheduled_prefix_mid_sentence_is_still_a_turn()

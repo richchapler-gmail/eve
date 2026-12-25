@@ -1951,15 +1951,15 @@ public sealed class EnrichFunctionTests
             lock (asked) asked.Add(query);
             if (query.StartsWith("Decisions", StringComparison.Ordinal))
                 return decisionsFail ? throw new InvalidOperationException("cluster busy")
-                    : Task.FromResult(AnswerRows("Source,Said,Heading,Line", """["decision-ships-at-dawn","2026-12-20T10:00:00Z","Ships leave at dawn","No approval is needed."]"""));
-            return Task.FromResult(query.StartsWith("QueueItems", StringComparison.Ordinal)
-                ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said the lamp may go green."],["queue q-2","2026-12-23T10:00:00Z","The harbor bell","The owner likes far things."]""")
+                    : Task.FromResult(AnswerRows("Source,Said,Heading,Line,SavedBy", """["decision-ships-at-dawn","2026-12-20T10:00:00Z","Ships leave at dawn","No approval is needed.","eve"]"""));
+            return Task.FromResult(query.Contains("QueueItems", StringComparison.Ordinal)
+                ? AnswerRows("Source,Said,Heading,Line,SavedBy,TitleBy", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said the lamp may go green.","eve","eve"],["queue q-2","2026-12-23T10:00:00Z","The harbor bell","The owner likes far things.","eve","eve"]""")
                 : AnswerRows("Said,Chunk,Prompt,Similarity", """["2026-12-24T10:00:00Z","Alex approved the green lamp.","yes, \"green\" is fine",0.9]"""));
         }, (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => new TextEmbedding(text.Contains("far", StringComparison.Ordinal) ? [0, 1] : text.Contains("dawn", StringComparison.Ordinal) ? [0.5, 0.5] : [1, 0], "")).ToArray()));
 
         string text = (await find.FindAsync(new JsonObject { ["userId"] = "alex", ["question"] = "Do you approve turning the harbor lamp \"green\"?", ["timeZone"] = "America/Chicago" }, CancellationToken.None))!.GetValue<string>();
 
-        Assert.Contains("1. queue q-1, 2026-12-23 04:00, 1.00: The harbor lamp: The owner said the lamp may go green.", text, StringComparison.Ordinal);
+        Assert.Contains("1. queue q-1, written by the owner or eve, 2026-12-23 04:00, 1.00: The harbor lamp: The owner said the lamp may go green.", text, StringComparison.Ordinal);
         Assert.Contains("2. they said, 2026-12-24 04:00, 0.90: Alex approved the green lamp. Their words: \"yes, \"green\" is fine\"", text, StringComparison.Ordinal);
         Assert.DoesNotContain("q-2", text, StringComparison.Ordinal);
         Assert.Equal(!decisionsFail, text.Contains("3. decision-ships-at-dawn", StringComparison.Ordinal));
@@ -1979,7 +1979,7 @@ public sealed class EnrichFunctionTests
             lock (asked) asked.Add(query);
             return Task.FromResult(query.StartsWith("Transcripts", StringComparison.Ordinal)
                 ? AnswerRows("AskedAt,Response", """["2026-12-24T22:00:00Z","The lamp is built. Shall it go green?"],["2026-12-24T21:00:00Z","It is drawn at https://harbor.example/?lamp=1 now."],["2026-12-24T20:00:00Z","Shall the bell ring?"]""")
-                : query.StartsWith("QueueItems", StringComparison.Ordinal) ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said green is fine."]""") : []);
+                : query.Contains("QueueItems", StringComparison.Ordinal) ? AnswerRows("Source,Said,Heading,Line,SavedBy,TitleBy", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said green is fine.","eve","eve"]""") : []);
         }, (texts, _) =>
         {
             Interlocked.Increment(ref embeddingCalls);
@@ -1990,8 +1990,9 @@ public sealed class EnrichFunctionTests
 
         Assert.StartsWith("2 questions put to them in the last 24 hours", text, StringComparison.Ordinal);
         Assert.Contains("1. 2026-12-24 14:00: Shall the bell ring?\n   Nothing near was said or decided before it.", text, StringComparison.Ordinal);
-        Assert.Contains("2. 2026-12-24 16:00: The lamp is built. Shall it go green?\n   queue q-1, 2026-12-23 04:00, 1.00: The harbor lamp: The owner said green is fine.", text, StringComparison.Ordinal);
-        Assert.Equal(2, asked.Count(query => query.StartsWith("QueueItems | where SavedAt < datetime(2026-12-24T2", StringComparison.Ordinal)));
+        Assert.Contains("2. 2026-12-24 16:00: The lamp is built. Shall it go green?\n   queue q-1, written by the owner or eve, 2026-12-23 04:00, 1.00: The harbor lamp: The owner said green is fine.", text, StringComparison.Ordinal);
+        // Both of the queue's reads, the lines and who first wrote them, end at the question's own moment.
+        Assert.Equal(2, asked.Count(query => query.Split("QueueItems | where SavedAt < datetime(2026-12-24T2").Length == 3));
         Assert.Equal(2, asked.Count(query => query.Contains("and Created < datetime(2026-12-24T2", StringComparison.Ordinal)));
         Assert.Equal(2, embeddingCalls); // the questions, then the lines, however many questions there are
     }
@@ -2000,7 +2001,7 @@ public sealed class EnrichFunctionTests
     [Fact]
     public async Task A_line_that_got_no_vector_is_not_called_nothing_said()
     {
-        var find = new FindAnswer((query, _) => Task.FromResult(query.StartsWith("QueueItems", StringComparison.Ordinal)
+        var find = new FindAnswer((query, _) => Task.FromResult(query.Contains("QueueItems", StringComparison.Ordinal)
                 ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said green is fine."]""") : []),
             (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => text.StartsWith("The harbor lamp", StringComparison.Ordinal) ? new TextEmbedding(null, "Foundry answered 429") : new TextEmbedding([1, 0], "")).ToArray()));
 
@@ -2016,6 +2017,8 @@ public sealed class EnrichFunctionTests
     [InlineData("Developer 3", "Developer 3", ", written by Developer 3, a proposal that settles nothing")]                             // one of eve's own
     [InlineData("Worker 3", "Worker 3|Developer 3", ", written by Developer 3, a proposal that settles nothing")]                       // the same one by its former name
     [InlineData("eve", "Cost Manager|eve", ", written by the owner or eve, an earlier version by Cost Manager")]                        // taken over by eve
+    [InlineData("DECISIONS.md", "DECISIONS.md", ", written by the owner or eve")]                                                       // the file the first ones came from
+    [InlineData("Harbor Pilot 3", "Harbor Pilot 3", ", written by Harbor Pilot 3, a proposal that settles nothing")]                    // a kind of name not known yet
     public async Task A_decision_says_who_wrote_it_down(string savedBy, string savers, string expected)
     {
         var find = new FindAnswer((query, _) => Task.FromResult(query.StartsWith("Decisions", StringComparison.Ordinal)
@@ -2025,6 +2028,24 @@ public sealed class EnrichFunctionTests
         string text = (await find.FindAsync(new JsonObject { ["userId"] = "alex", ["question"] = "Shall the harbor lamp go green?" }, CancellationToken.None))!.GetValue<string>();
 
         Assert.Contains($"1. decision-green-lamp{expected}, 2026-12-23", text, StringComparison.Ordinal);
+    }
+
+    // A line of the queue, and the title read with it, say who first wrote them, so one of eve's own is never taken for the owner.
+    [Theory]
+    [InlineData("23bee914-0000-0000-0000-000000000000", "eve", ", written by the owner or eve")]                                                                                  // both his or eve's
+    [InlineData("Developer 3", "eve", ", written by Developer 3, a proposal that settles nothing")]                                                                               // the line one of eve's own
+    [InlineData("eve", "Developer 3", ", written by the owner or eve, its title by Developer 3, a proposal that settles nothing")]                                                // the title alone
+    [InlineData("Worker 3", "Developer 3", ", written by Developer 3, a proposal that settles nothing")]                                                                          // both the same one's
+    [InlineData("", "eve", ", written by somebody unnamed, a proposal that settles nothing")]                                                                                     // no writer kept
+    public async Task A_line_of_the_queue_says_who_wrote_it(string savedBy, string titleBy, string expected)
+    {
+        var find = new FindAnswer((query, _) => Task.FromResult(query.Contains("QueueItems", StringComparison.Ordinal)
+                ? AnswerRows("Source,Said,Heading,Line,SavedBy,TitleBy", $$"""["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner agreed to green.","{{savedBy}}","{{titleBy}}"]""") : []),
+            (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([1, 0], "")).ToArray()));
+
+        string text = (await find.FindAsync(new JsonObject { ["userId"] = "alex", ["question"] = "Shall the harbor lamp go green?" }, CancellationToken.None))!.GetValue<string>();
+
+        Assert.Contains($"1. queue q-1{expected}, 2026-12-23", text, StringComparison.Ordinal);
     }
 
     // A day's count reads the same hundreds of lines every day, so only what the cache lacks is embedded, and it is kept for the next count.

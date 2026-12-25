@@ -66,17 +66,29 @@ public static class EarlierAnswers
             "  | summarize arg_max(Timestamp, Prompt) by TranscriptId) on TranscriptId",
             "| project Said = Created, Chunk, Prompt, Similarity");
 
-    // The lines of the queue that tell what the owner said or approved, holding the most of the question's words; the newest first among equals.
+    // The lines of the queue that tell what the owner said or approved, holding the most of the question's words, the item saved last first among equals.
+    // Each says who first wrote it and its title, and when: a save carries every earlier line forward in its own name, so the newest row's saver is not it.
     public static string QueueQuery(IReadOnlyList<string> words, DateTimeOffset? before = null)
         => string.Join("\n",
-            $"{EveTables.QueueItems}{SavedUntil(before)}",
+            $"let Found = materialize({EveTables.QueueItems}{SavedUntil(before)}",
             "| summarize arg_max(SavedAt, Title, Description, Comment) by ItemId",
-            "| mv-expand Line = split(strcat(Description, '\\n', Comment), '\\n') to typeof(string)",
+            "| project ItemId, SavedAt, Title, Line = split(strcat(Description, '\\n', Comment), '\\n')",
+            "| mv-expand Line to typeof(string)",
             "| where Line has 'owner' and strlen(Line) > 20",
             $"| extend Held = {Held("strcat(Title, ' ', Line)", words)}",
             $"| where Held >= {Least(words)}",
-            $"| order by Held desc, SavedAt desc | take {MostWritten.ToString(CultureInfo.InvariantCulture)}",
-            "| project Source = strcat('queue ', ItemId), Said = SavedAt, Heading = Title, Line");
+            $"| order by Held desc, SavedAt desc | take {MostWritten.ToString(CultureInfo.InvariantCulture)});",
+            $"let FirstWritten = materialize({EveTables.QueueItems}{SavedUntil(before)}",
+            "| where ItemId in ((Found | project ItemId))",
+            "| project ItemId, SavedAt, SavedBy, Line = split(strcat(Title, '\\n', Description, '\\n', Comment), '\\n')",
+            "| mv-expand Line to typeof(string)",
+            "| where Line in ((Found | project Line)) or Line in ((Found | project Title))",
+            "| summarize arg_min(SavedAt, SavedBy) by ItemId, Line);",
+            "Found",
+            "| join kind=leftouter (FirstWritten | project ItemId, Line, Written = SavedAt, SavedBy) on ItemId, Line",
+            "| join kind=leftouter (FirstWritten | project ItemId, Title = Line, TitleBy = SavedBy) on ItemId, Title",
+            "| order by Held desc, SavedAt desc",
+            "| project Source = strcat('queue ', ItemId), Said = coalesce(Written, SavedAt), Heading = Title, Line, SavedBy, TitleBy");
 
     // Each choice in force that holds the most of the question's words; how a platform behaves and what once went wrong are not answers of his.
     public static string DecisionsQuery(IReadOnlyList<string> words, DateTimeOffset? before = null)
@@ -92,13 +104,29 @@ public static class EarlierAnswers
     // Who wrote a decision down, since one of eve's own can say in other words that the owner agreed; its own is a proposal until he or eve saves it.
     public static string WrittenBy(string savedBy, string savers)
     {
-        static string Name(string saver) => saver != QueueTable.Eve && QueueTable.IsEves(saver) ? AgentNames.Current(saver) : TheOwnerOrEve;
-        string newest = Name(savedBy);
-        var earlier = savers.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(Name).Where(name => name != newest).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
-        return $", written by {newest}{(newest == TheOwnerOrEve ? string.Empty : ", a proposal that settles nothing")}{(earlier.Length == 0 ? string.Empty : $", an earlier version by {string.Join(" and ", earlier)}")}";
+        string newest = Writer(savedBy);
+        var earlier = savers.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(Writer).Where(name => name != newest).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        return $", written by {newest}{Weight(newest)}{(earlier.Length == 0 ? string.Empty : $", an earlier version by {string.Join(" and ", earlier)}")}";
+    }
+
+    // Who wrote a line of the queue, and its title where that was one of eve's own, since the title is read with the line.
+    public static string LineWrittenBy(string savedBy, string titleBy)
+    {
+        string line = Writer(savedBy), title = Writer(titleBy);
+        return $", written by {line}{Weight(line)}{(title == line || title == TheOwnerOrEve ? string.Empty : $", its title by {title}{Weight(title)}")}";
     }
 
     public const string TheOwnerOrEve = "the owner or eve";
+    public const string Unnamed = "somebody unnamed";
+
+    // Only a person's sign-in, eve and the file the first decisions came from speak for the two; any other saver is named, so a new kind of name never passes for them.
+    private static string Writer(string saver)
+        => saver == DecisionsFile || string.Equals(saver, QueueTable.Eve, StringComparison.OrdinalIgnoreCase) || Guid.TryParseExact(saver, "D", out _) ? TheOwnerOrEve
+            : string.IsNullOrWhiteSpace(saver) ? Unnamed : AgentNames.Current(saver);
+
+    private const string DecisionsFile = "DECISIONS.md";
+
+    private static string Weight(string writer) => writer == TheOwnerOrEve ? string.Empty : ", a proposal that settles nothing";
 
     // An answer given after the question was put is the reply to it and not an earlier answer.
     private static string SavedUntil(DateTimeOffset? before) => before is { } asked ? $" | where SavedAt < {KustoText.Time(asked)}" : string.Empty;
@@ -153,7 +181,7 @@ public static class EarlierAnswers
         var lines = new List<string>();
         if (nearest.Count > 0)
         {
-            lines.Add("Already said or decided, nearest first. If one of these answers the question, act on it and do not ask; if one answers part, ask only the rest.");
+            lines.Add("Already said or decided, nearest first. If one of these answers the question, act on it and do not ask; if one answers part, ask only the rest. One marked a proposal answers nothing.");
             lines.AddRange(nearest.Select((answer, at) => $"{at + 1}. {Line(answer, when)}"));
         }
         else if (failures.Count == 0)
@@ -193,7 +221,7 @@ public static class EarlierAnswers
             return $"No answer in {span} closed with a question to them.";
         var lines = new List<string>
         {
-            $"{(asked.Count == 1 ? "1 question" : $"{asked.Count.ToString(CultureInfo.InvariantCulture)} questions")} put to them in {span}, oldest first. Beneath each is what stood near it before it was asked, nearest first; count a question as already answered only when one of those answers it.",
+            $"{(asked.Count == 1 ? "1 question" : $"{asked.Count.ToString(CultureInfo.InvariantCulture)} questions")} put to them in {span}, oldest first. Beneath each is what stood near it before it was asked, nearest first; count a question as already answered only when one of those answers it, and one marked a proposal answers nothing.",
         };
         if (leftOut > 0)
             lines.Add($"{leftOut.ToString(CultureInfo.InvariantCulture)} earlier not looked up.");
