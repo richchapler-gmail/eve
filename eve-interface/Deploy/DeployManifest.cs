@@ -59,7 +59,8 @@ public sealed record DeployManifestStep(
     public static string? Join(IReadOnlyList<string> titles) => titles.Count == 0 ? null : string.Join(", ", titles);
 }
 
-public sealed record DeployManifestRoleAssignment(string Grantee, string Resource);
+// OnceMade is a resource a deploy may not have been able to make yet, so its grant waits for the run after it.
+public sealed record DeployManifestRoleAssignment(string Grantee, string Resource, bool OnceMade = false);
 
 public static class DeployManifest
 {
@@ -164,7 +165,8 @@ public static class DeployManifest
             => parent.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
         DeployManifestRoleAssignment? role = element.TryGetProperty("roleAssignment", out var assignment) && assignment.ValueKind == JsonValueKind.Object
-            ? new DeployManifestRoleAssignment(Text(assignment, "grantee"), Text(assignment, "resource"))
+            ? new DeployManifestRoleAssignment(Text(assignment, "grantee"), Text(assignment, "resource"),
+                assignment.TryGetProperty("onceMade", out var onceMade) && onceMade.ValueKind == JsonValueKind.True)
             : null;
 
         return new DeployManifestStep(

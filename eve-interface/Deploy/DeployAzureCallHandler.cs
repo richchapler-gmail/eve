@@ -604,6 +604,8 @@ public sealed class DeployAzureCallHandler : IDeployStep
         if (context.EveUsersGroupId is { Length: > 0 } eveUsersGroupId)
             settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.EveUsersGroupId, Value = eveUsersGroupId });
 
+        settings.AddRange(EmailSettings(context, functions.Email).Select(setting => new AppServiceNameValuePair { Name = setting.Name, Value = setting.Value }));
+
         if (functions.DataExplorer is { } dataExplorer)
         {
             settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.KustoQueryUri, Value = dataExplorer.QueryUri });
@@ -624,7 +626,14 @@ public sealed class DeployAzureCallHandler : IDeployStep
     // What the model functions' settings are composed from, each null when this run could not resolve it.
     private sealed record FunctionSettingValues(
         string? ClientId,
-        (string QueryUri, string DatabaseName)? DataExplorer);
+        (string QueryUri, string DatabaseName)? DataExplorer,
+        EmailSender? Email);
+
+    // Where reports are emailed from and to, all three or none: the live eve's alone, so a practice copy has nobody to write to. The address is the
+    // owner's, which API Management asks for too, and lives in no tracked file.
+    public static IReadOnlyList<(string Name, string Value)> EmailSettings(DeployContext context, EmailSender? email)
+        => email is null || !context.RunsSchedules || context.PublisherEmail is not { Length: > 0 } recipient ? []
+            : [(FunctionAppSettingNames.EmailEndpoint, email.Endpoint), (FunctionAppSettingNames.EmailSender, email.Address), (FunctionAppSettingNames.EmailRecipient, recipient)];
 
     // Each lookup is reported and survived on its own, so a missing cluster does not cost the function app its configuration.
     private static async Task<FunctionSettingValues> ResolveFunctionSettingsAsync(
@@ -661,7 +670,21 @@ public sealed class DeployAzureCallHandler : IDeployStep
         if (dataExplorer is null)
             log.Error($"The Azure Data Explorer cluster {DeployAzureDataExplorer.ClusterName(context)} was not found, so {FunctionAppSettingNames.KustoQueryUri} and {FunctionAppSettingNames.KustoDatabase} keep whatever the app holds. Deploy the Azure Data Explorer step.");
 
-        return new FunctionSettingValues(clientId, dataExplorer);
+        EmailSender? email = null;
+
+        try
+        {
+            email = await DeployAzureCommunicationServices.ReadAsync(credential, context, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.Error($"What emails each job's report could not be read ({ex.Message.Split('\n')[0].Trim()}).");
+        }
+
+        if (email is null)
+            log.Detail($"{context.CommunicationServiceName} is not ready, so no report is emailed until the deploy after it is.");
+
+        return new FunctionSettingValues(clientId, dataExplorer, email);
     }
 
     // ---- App Service authentication ----------------------------------------------------------------

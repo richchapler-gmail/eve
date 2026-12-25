@@ -78,6 +78,9 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
             var wanted = await WantedTagsAsync(credential, context, cancellationToken);
             string[] differing = Differing(group.Value.Data.Tags, wanted);
 
+            if (!await DeployResourceProvider.IsRegisteredAsync(subscription, DeployResourceProvider.Communication, cancellationToken))
+                return DeployStepPresence.Differs($"{DeployResourceProvider.Communication} is not registered, so GitHub cannot make what emails each job's report");
+
             return differing.Length == 0
                 ? DeployStepPresence.Exists(name).Showing(wanted.Keys.Select(key => $"{key} carried").ToArray())
                 : DeployStepPresence.Differs($"{name} does not carry {string.Join(", ", differing)}");
@@ -100,6 +103,9 @@ public sealed class DeployGitHubDeployResourceGroup : IDeployStep
             var subscription = await new ArmClient(credential, context.SubscriptionId).GetDefaultSubscriptionAsync(cancellationToken);
             var groups = subscription.GetResourceGroups();
             bool existed = await groups.ExistsAsync(name, cancellationToken);
+
+            // Here because this row runs as the person, and GitHub's identity may register nothing on the subscription.
+            await DeployResourceProvider.EnsureRegisteredAsync(subscription, DeployResourceProvider.Communication, log, cancellationToken);
 
             // Made from the group's Bicep file, as the desktop's own group is.
             if (!existed)

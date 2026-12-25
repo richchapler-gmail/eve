@@ -44,7 +44,8 @@ public static class ManagerLooks
         1. To read more: {"read": [ ... ]}, at most {{RunWaitingJobs.MostReadsAReply}} at a time, each one of
            {{string.Join("\n   ", job.Tools.Select(tool => ManagerJobs.HowToAsk[tool]))}}
            Files are read as they are live, so leave "at" out.
-        2. When you are done: {"note": "your dated note, a line for each thing, each figure with the day it is for", "progress": "one plain sentence for the owner, with no item number", "items": [{"title": "what is wrong or proposed, in a few plain words", "summary": "what it means for the owner, in plain language", "forDevelopers": "the evidence, the dollars or facts, the rule, and the smallest change", "pressing": false}], "notRead": "what you could not read or check, or empty"}
+        2. When you are done: {"note": "your dated note, a line for each thing, each figure with the day it is for", "progress": "one plain sentence for the owner, with no item number", "items": [{"title": "what is wrong or proposed, in a few plain words", "summary": "what it means for the owner, in plain language", "forDevelopers": "the evidence, the dollars or facts, the rule, and the smallest change", "pressing": false}], "notRead": "what you could not read or check, or empty", {{RunWaitingJobs.HowToReport.Trim()}}}
+        {{RunWaitingJobs.ReportRules}}
         At most {{job.MostItems}} items, and none is a good answer: look for one that already says it with list_items first, and name it in the note instead. "pressing" is true only where your instructions give a matter a higher place. You have {{RunWaitingJobs.MostCalls}} replies in all, so ask for several things at once.
         """;
 
@@ -61,7 +62,7 @@ public static class ManagerLooks
         if (Of(said, "note") is not { Length: > 0 } note)
             return null;
         string notRead = ManagerAsks.Quoted(Of(said, "notRead"));
-        return reading with
+        return RunWaitingJobs.Reported(reading, said) with
         {
             Answer = ManagerAsks.Quoted(JsonKinds.Truncate(note, MostNote)) + (notRead.Length > 0 ? "\n  Not read: " + notRead.TrimStart() : ""),
             Progress = Of(said, "progress"),

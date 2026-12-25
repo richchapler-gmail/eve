@@ -42,6 +42,9 @@ public static class AzureResourceCodes
     public const string DataExplorerDatabase = "dedb";
     public const string EventHubsNamespace = "evhns";
     public const string ManagedIdentity = "id";
+    public const string CommunicationService = "acs";
+    // Microsoft's list has no abbreviation for the mail service that sits beside it.
+    public const string EmailCommunicationService = "acsemail";
     public const string ResourceGroup = "rg";
 }
 

@@ -743,11 +743,13 @@ public class DeploySurfaceTests
                 maas.Functions.FunctionSettings.AnthropicSecretNameSetting, maas.Functions.FunctionSettings.CallerRoleSetting, maas.Functions.FunctionSettings.DataExplorerClusterIdSetting,
                 maas.Functions.FunctionSettings.BaselineModelSetting, maas.Functions.FunctionSettings.FoundryEmbeddingsUriSetting,
                 maas.Functions.FunctionSettings.RestateModelSetting, maas.Functions.FunctionSettings.SummarizeModelSetting, maas.Functions.FunctionSettings.TestResourceGroupSetting,
-                maas.Functions.FunctionSettings.DefaultDomainSetting, maas.Functions.FunctionSettings.EveUsersGroupIdSetting },
+                maas.Functions.FunctionSettings.DefaultDomainSetting, maas.Functions.FunctionSettings.EveUsersGroupIdSetting,
+                maas.Functions.FunctionSettings.EmailEndpointSetting, maas.Functions.FunctionSettings.EmailSenderSetting, maas.Functions.FunctionSettings.EmailRecipientSetting },
             new[] { FunctionAppSettingNames.KustoQueryUri, FunctionAppSettingNames.KustoDatabase, FunctionAppSettingNames.KeyVaultUri, FunctionAppSettingNames.AnthropicSecretName,
                 FunctionAppSettingNames.CallerRole, FunctionAppSettingNames.DataExplorerClusterId, FunctionAppSettingNames.BaselineModel, FunctionAppSettingNames.FoundryEmbeddingsUri,
                 FunctionAppSettingNames.RestateModel, FunctionAppSettingNames.SummarizeModel, FunctionAppSettingNames.TestResourceGroup,
-                FunctionAppSettingNames.DefaultDomain, FunctionAppSettingNames.EveUsersGroupId });
+                FunctionAppSettingNames.DefaultDomain, FunctionAppSettingNames.EveUsersGroupId,
+                FunctionAppSettingNames.EmailEndpoint, FunctionAppSettingNames.EmailSender, FunctionAppSettingNames.EmailRecipient });
     // ---- a grant is a grant whoever made it --------------------------------------------------------
 
     // The probe asks whether the role is held, not whether our own deterministically named assignment exists, so portal and CLI grants with random names count.

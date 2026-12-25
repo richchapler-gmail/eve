@@ -1864,7 +1864,8 @@ const EVE_MARK = "data:image/webp;base64,UklGRo5tAABXRUJQVlA4WAoAAAAQAAAAKwEABQE
 const elapsedClock = seconds => seconds == null ? "" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 // eve's own work by the hour, read from the Logs rows of type scheduled that send_event writes for each run's report, so idle hours and stalls
 // show at a glance.
-// A run that answers "Nothing to do" or "Nothing changed" is Idle and any other Worked; the chart stacks the runs by the job that ran them.
+// A report's first line ends with how the run went, Good, Mixed or Bad; one that says "Nothing to do" is Idle, and an older one that gives no word is
+// Worked. The chart stacks the runs by the job that ran them.
 const ACTIVITY_PAGES = 4;
 const SCHEDULED_JOBS = "scheduled-jobs";
 // What Happened reads as plain words: a run's report is written in Markdown for a chat, so its marks are taken out.
@@ -1875,12 +1876,26 @@ const currentName = text => (text || "").replace(/\bWorker(?= (\d+|[Mm]anager)\b
 // added joins by itself; which of them ran stands on that run's own row in Logs. decision-activity-shows-every-worker-as-one
 const DEVELOPERS = "Developers", TESTERS = "Testers", DEVELOPER_NAME = /^(hourly\b.*|(worker|developer) \d+)$/i, TESTER_NAME = /^tester \d+$/i;
 const taskName = name => DEVELOPER_NAME.test((name || "").trim()) ? DEVELOPERS : TESTER_NAME.test((name || "").trim()) ? TESTERS : currentName(name);
-const activityRun = (when, task, report) => ({
-  When: when,
-  Task: taskName(task),
-  Outcome: /^\W*nothing (to do|changed)/i.test(plainWords((report || "").replace(/^[^\n]*·[^\n]*\n/, ""))) ? "Idle" : "Worked",
-  Response: plainWords(report)
-});
+const REPORT_HEADLINE = /^\s*\*\*[^\n]*·[^\n]*\*\*[ \t]*(\n|$)/;
+const activityRun = (when, task, report) => {
+  // The headline and the items touched are left out: the row's own columns say the one, and the other is the team's, on the run's row in Logs.
+  const went = /·\s*(Good|Mixed|Bad)\s*\*\*/.exec((REPORT_HEADLINE.exec(report || "") || [""])[0]);
+  const told = plainWords((report || "").replace(REPORT_HEADLINE, "").replace(/\n\s*Items( touched)?\b[^\n]*:[\s\S]*$/, ""));
+  return { When: when, Task: taskName(task), Outcome: /^\W*nothing (to do|changed)/i.test(told) ? "Idle" : went ? went[1] : "Worked", Response: told };
+};
+let activityShown = [];
+const activityFilter = { tasks: [], outcomes: [], search: "" };
+const activityMatches = run => (!activityFilter.tasks.length || activityFilter.tasks.includes(run.Task)) && (!activityFilter.outcomes.length || activityFilter.outcomes.includes(run.Outcome))
+  && run.Response.toLowerCase().includes(activityFilter.search.toLowerCase());
+function drawActivityRuns() {
+  const multi = (title, key, field) => headerFilter({ title: title, multi: () => [...new Set(activityShown.map(run => run[field]))].sort(), value: () => activityFilter[key].join(", "), chosen: () => activityFilter[key], apply: value => { activityFilter[key] = value; drawActivityRuns(); } });
+  dataTable($("activityTable"), [
+    { field: "When", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
+    { field: "Task", width: 140, flex: 0, headerComponent: multi("Task", "tasks", "Task") },
+    { field: "Outcome", width: 100, flex: 0, cellClassRules: { "level-ERROR": params => params.value === "Bad", "level-WARN": params => params.value === "Mixed" }, headerComponent: multi("Outcome", "outcomes", "Outcome") },
+    { field: "Response", flex: 1, tooltipField: "Response", headerComponent: headerFilter({ title: "What Happened", value: () => activityFilter.search, apply: value => { activityFilter.search = value; drawActivityRuns(); } }) }
+  ], activityShown.filter(activityMatches));
+}
 
 function activityRuns(logs) {
   return (logs || []).filter(row => row.type === "scheduled").map(row => activityRun(row.to, row.activity, row.message))
@@ -1937,16 +1952,12 @@ async function loadActivity() {
     const [jobs, tries, nightly] = await Promise.all([scheduledJobs().catch(() => []), loggedThisWeek("deploy", TEST_COPY_TRY), callTool("get_nightly", {}).catch(() => ({ message: "The nightly jobs could not be read, press Refresh" }))]);
     drawScheduledJobs(jobs, nightly, runs);
     stackedBarChart($("activityChart"), hours.labels, hours.series, value => String(value));
-    dataTable($("activityTable"), [
-      { field: "When", width: 170, flex: 0, cellClass: "dim", valueFormatter: cell => stamp(cell.value) },
-      { field: "Task", width: 140, flex: 0 },
-      { field: "Outcome", width: 100, flex: 0 },
-      { field: "Response", headerName: "What Happened", flex: 1, tooltipField: "Response" }
-    ], runs);
-    const worked = runs.filter(run => run.Outcome === "Worked").length;
+    activityShown = runs;
+    drawActivityRuns();
+    const idle = runs.filter(run => run.Outcome === "Idle").length, bad = runs.filter(run => run.Outcome === "Bad").length;
     const copy = testCopyLine(tries.rows || []);
     $("activityStatus").title = copy ? copy.whole : "";
-    return [runs.length ? `Runs: ${runs.length} | Worked: ${worked} | Idle: ${runs.length - worked}` : "No scheduled runs recorded", copy && copy.short].filter(Boolean).join(" | ");
+    return [runs.length ? `Runs: ${runs.length} | Worked: ${runs.length - idle} | Idle: ${idle}` + (bad ? ` | Bad: ${bad}` : "") : "No scheduled runs recorded", copy && copy.short].filter(Boolean).join(" | ");
   });
 }
 

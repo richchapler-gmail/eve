@@ -86,6 +86,7 @@ public static class DeployStepCatalog
             ["azure-call-handler-storage"] = () => new DeployAzureCallHandlerStorage(credential, services.DeclaredStorageAccountName, services.SaveDeclaredStorageAccountName),
             ["azure-call-handler"] = () => new DeployAzureCallHandler(credential, services.SaveCallHandlerConnection),
             ["azure-call-handler-code"] = () => new DeployAzureCallHandlerCode(credential),
+            [DeployAzureCommunicationServices.StepId] = () => new DeployAzureCommunicationServices(credential),
             [DeployHearthKey.StepId] = () => new DeployHearthKey(credential),
             [DeployDesktopPackage.StepId] = () => new DeployDesktopPackage()
         };
@@ -126,7 +127,7 @@ public static class DeployStepCatalog
             var grantee = step.RoleAssignment is { } named ? RoleAssignmentGrantee.ForKey(named.Grantee, services.SignedInObjectId, services.SignedInApplicationId) : null;
 
             IDeployStep inner = step.RoleAssignment is { } assignment
-                ? new DeployRoleAssignment(credential, testOnly && grantee!.Key != RoleAssignmentGrantee.TestCopyKey ? grantee.AtSharedParents() : grantee!, assignment.Resource)
+                ? new DeployRoleAssignment(credential, testOnly && grantee!.Key != RoleAssignmentGrantee.TestCopyKey ? grantee.AtSharedParents() : grantee!, assignment.Resource, assignment.OnceMade)
                 : work.TryGetValue(original.Id, out var build) || (twin is not null && work.TryGetValue(twin.Id, out build))
                     ? build()
                     : throw new InvalidOperationException($"deploy-manifest.json declares the row '{step.Id}' and no code does its work.");

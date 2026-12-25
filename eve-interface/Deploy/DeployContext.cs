@@ -190,6 +190,10 @@ public sealed record DeployContext(
     public string DataFactoryName
         => AzureResourceNaming.Compose(AzureResourceKind.DataFactory, PermanentPrefix, AzureResourceCodes.DataFactory);
 
+    // What eve emails each job's report through, and the mail service its sender domain is in; both take letters, digits and hyphens alone.
+    public string CommunicationServiceName => $"{PermanentPrefix}{AzureResourceCodes.CommunicationService}";
+    public string EmailServiceName => $"{PermanentPrefix}{AzureResourceCodes.EmailCommunicationService}";
+
     // The storage account the call handler uses, as declared by a person.
     // Empty rather than composed when nothing is declared, because a composed name can belong to a stranger; absent is better than a guess.
     public string CallHandlerStorageName => DeclaredStorageAccountName?.Trim() ?? string.Empty;

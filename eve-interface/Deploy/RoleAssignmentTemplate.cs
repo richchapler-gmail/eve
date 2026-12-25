@@ -25,7 +25,8 @@ public static class RoleAssignmentTemplate
         ["Microsoft.CognitiveServices/accounts"] = "eve.Deploy.azure-role-assignment-foundry.json",
         ["Microsoft.DataFactory/factories"] = "eve.Deploy.azure-role-assignment-data-factory.json",
         ["Microsoft.ApiManagement/service"] = "eve.Deploy.azure-role-assignment-api-management.json",
-        ["Microsoft.Web/sites"] = "eve.Deploy.azure-role-assignment-function-app.json"
+        ["Microsoft.Web/sites"] = "eve.Deploy.azure-role-assignment-function-app.json",
+        ["Microsoft.Communication/communicationServices"] = "eve.Deploy.azure-role-assignment-communication-services.json"
     };
 
     public const string ResourceGroupFile = "eve.Deploy.azure-role-assignment-resource-group.json";

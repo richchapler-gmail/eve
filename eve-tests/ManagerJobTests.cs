@@ -479,6 +479,121 @@ public sealed class ManagerJobTests
         Assert.DoesNotContain("q-1", job.Asked[^1].Prompt, StringComparison.Ordinal);
     }
 
+    // A job on the clock files the report every run files, in its own words where it gave them and in fixed ones where it did not or gave up, for one look
+    // one report; an item's number and stars in a sentence are taken out, and a header that is not the report's own is left out.
+    [Theory]
+    [InlineData("""{"note":"n","progress":"Yesterday cost $16.95.","went":"mixed","report":{"Next":"I look again\n tomorrow.","Did":"**Read** the bill (q-1234567890).","Click":"here"}}""", 1,
+        "Cost Manager · 5:05 PM · Mixed", "* **Did**: Read the bill.\n* **Next**: I look again tomorrow.\n\n", "its own words, in the report's order")]
+    [InlineData("""{"note":"n","progress":"Yesterday cost $16.95."}""", 1, "Cost Manager · 5:05 PM · Good", "* **Did**: Yesterday cost $16.95.\n\n", "nothing said of it, so its Progress")]
+    [InlineData("!", 3, "Cost Manager · 5:05 PM · Bad", "* **Didn't Work**: I couldn't finish my look, and why is on your list.\n\n", "given up")]
+    public async Task AJobOnTheClockFilesHowItWent(string reply, int ticks, string headline, string bullets, string equivalenceClass)
+    {
+        var job = new Job("words", Enumerable.Repeat(reply, ticks).ToArray()) { Looks = [ManagerJobs.Cost] };
+
+        for (int tick = 0; tick <= ticks; tick++)
+            await job.TickAsync();
+
+        var row = Assert.Single(job.Filed);
+        Assert.Equal((LogTypes.Scheduled, "Cost Manager"), (row.Type, row.Activity));
+        Assert.StartsWith($"**{headline}**\n\n{bullets}Items touched:\n", row.Message, StringComparison.Ordinal);
+        Assert.True(row.Message.Contains("Read on Data Factory's clock", StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // Neither a report that cannot be filed nor mail that cannot be sent undoes the work or fails the tick.
+    [Fact]
+    public async Task AReportOrMailThatFailsUndoesNothing()
+    {
+        var job = new Job("words", """{"note":"n","progress":"p"}""") { Looks = [ManagerJobs.Cost], FilingFails = true, EmailFails = true };
+
+        Assert.NotNull((await job.TickAsync())!["looked"]);
+
+        Assert.Single(job.Written);
+        Assert.Equal(2, job.Errors.Count);
+        Assert.Equal("Cost Manager: answered before", (await job.TickAsync())?["looked"]?[0]?.GetValue<string>() ?? "Cost Manager: answered before");
+        Assert.Single(job.Asked);
+    }
+
+    // What the owner reads of a report, and which reports he is not sent.
+    [Theory]
+    [InlineData("Hourly 38", "**Developer 7 · 4:20 AM · Good**\n\n* **Did**: It works.\n\n* **Next**: More.\n\nItems touched:\n- q-1234567890 Done", "Developer 7: Good", "It works.|More.", false, "the form of today, whoever the row names")]
+    [InlineData("Worker 3", "**4:20 AM · Friday, December 25**\n\n* **Now live**: It works.\n* q-1234567890 Done", "Developer 3", "It works.", false, "a form from before")]
+    [InlineData("Nightly", "Five old items are closed.\nItems: q-1", "Nightly", "Five old items are closed.", false, "plain lines")]
+    [InlineData("Cost Manager", "**Cost Manager · 4:20 AM · Good**\n\n* **Did**: Nothing new this time; all is taken.\n\nItems touched: none", "Cost Manager: Good", "Nothing new this time; all is taken.", true, "nothing to do")]
+    [InlineData("Cost Manager", "**Cost Manager · 4:20 AM · Bad**\n\n* **Did**: Nothing new.\n* **Didn't Work**: The bill never came.", "Cost Manager: Bad", "Nothing new.|The bill never came.", false, "nothing done and something wrong")]
+    public void AReportIsReadForTheOwner(string activity, string text, string subject, string sentences, bool nothing, string equivalenceClass)
+    {
+        var report = JobReport.Read("id", Start, activity, text);
+
+        Assert.True(JobReport.Subject([report]) == subject, equivalenceClass);
+        Assert.Equal(nothing, report.IsNothing);
+        string plain = JobReport.PlainText([report]);
+        Assert.All(sentences.Split('|'), sentence => Assert.Contains(sentence, plain, StringComparison.Ordinal));
+        Assert.Equal(sentences.Split('|').Length, report.Bullets.Count);
+        Assert.DoesNotContain("q-1", plain, StringComparison.Ordinal);
+    }
+
+    // What a run read somewhere can be in its report, so nothing in it becomes a link or a picture in his mail.
+    [Fact]
+    public void AReportsWordsAreOnlyWordsInTheEmail()
+        => Assert.DoesNotContain("<a", JobReport.Html([JobReport.Read("id", Start, "Nightly", "* **Did**: <a href=\"https://elsewhere\">press</a>")]), StringComparison.Ordinal);
+
+    // Every report reaches him once: each in an email of its own while the hour has room, together once it has not, kept while it has none or the mail
+    // is refused, and one that says nothing to do in none. The first tick sends nothing, or he would get the whole day's.
+    [Fact]
+    public async Task EachReportIsEmailedOnceWithinWhatTheMailServiceAllows()
+    {
+        var now = Start;
+        var rows = new List<(string Id, DateTimeOffset At, string Text)>();
+        var sent = new List<(string Id, string Subject)>();
+        var errors = new List<string>();
+        bool refused = false;
+        var shelf = new Shelf();
+        var email = new EmailReports((_, _) => Task.FromResult<IReadOnlyList<KustoRow>>(rows.SelectMany(row => Job.Table(["LogId", "Timestamp", "Activity", "Message"], row.Id, row.At.ToString("O"), "Nightly", row.Text)).ToList()),
+            shelf, (id, subject, _, _, _) => { if (refused) throw new HttpRequestException("429"); sent.Add((id, subject)); return Task.CompletedTask; }, _ => { }, errors.Add, () => now);
+        void File(int count) => rows.AddRange(Enumerable.Range(rows.Count, count).Select(row => ($"r{row}", now, $"**Job {row} · 4:20 AM · Good**\n\n* **Did**: It works.")));
+
+        await email.RunAsync(CancellationToken.None);
+        File(3);
+        rows.Add(("idle", now, "**Job · 4:20 AM · Good**\n\n* **Nothing To Do**: All is taken."));
+        await email.RunAsync(CancellationToken.None);
+        await email.RunAsync(CancellationToken.None);
+        Assert.Equal(["Job 0: Good", "Job 1: Good", "Job 2: Good"], sent.Select(each => each.Subject));
+
+        now = now.AddMinutes(5);
+        File(6);
+        refused = true;
+        await email.RunAsync(CancellationToken.None);
+        await email.RunAsync(CancellationToken.None);
+        Assert.Single(errors);
+        refused = false;
+        await email.RunAsync(CancellationToken.None);
+        Assert.StartsWith("6 reports: ", sent[^1].Subject, StringComparison.Ordinal);
+
+        for (int tick = 0; tick < 7; tick++)
+        {
+            now = now.AddMinutes(5);
+            File(1);
+            await email.RunAsync(CancellationToken.None);
+        }
+        Assert.Equal(EmailReports.MostAnHour, sent.Count);
+
+        now = Start.AddMinutes(61);
+        await email.RunAsync(CancellationToken.None);
+        Assert.Equal(EmailReports.MostAnHour + 1, sent.Count);
+        Assert.Equal(sent.Count, sent.Select(each => each.Id).Distinct().Count());
+    }
+
+    [Fact]
+    public async Task AnEmailIsAskedForAsTheMailServiceTakesIt()
+    {
+        using var request = EmailReports.Request("https://mail", "from@eve", "you@contoso.com", "7c9e6679-7425-40de-944b-e07fc1f90ae7", "Cost Manager: Good", "plain", "<p>html</p>");
+        var body = JsonNode.Parse(await request.Content!.ReadAsStringAsync())!;
+
+        Assert.Equal("https://mail/emails:send?api-version=2023-03-31", request.RequestUri!.ToString());
+        Assert.Equal("7c9e6679-7425-40de-944b-e07fc1f90ae7", Assert.Single(request.Headers.GetValues("Operation-Id")));
+        Assert.Equal(("from@eve", "you@contoso.com", "Cost Manager: Good"), (body["senderAddress"]!.GetValue<string>(), body["recipients"]!["to"]![0]!["address"]!.GetValue<string>(), body["content"]!["subject"]!.GetValue<string>()));
+    }
+
     private static ManagerJob Woken => ManagerJobs.Error with { Wake = new ManagerWake((after, until) => $"happened {after:O} {until:O}", TimeSpan.Zero) };
 
     // Told once a month and looked at once a day, however often the clock ticks: the owner's item, asked in the Cost Manager's name.
@@ -805,8 +920,14 @@ public sealed class ManagerJobTests
                     ["days"] = new JsonArray(Enumerable.Range(1, 8).Select(day => (JsonNode)new JsonObject { ["date"] = $"day {day}", ["claude"] = 1m, ["azure"] = 9m, ["total"] = 10m }).ToArray()),
                 }); },
                 readLogs: (body, _) => { LogsAsked = body; return Task.FromResult<JsonNode?>(JsonValue.Create("no rows")); },
-                stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault());
+                stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault(),
+                emailReports: _ => EmailFails ? throw new InvalidOperationException("no mail") : Task.FromResult<JsonNode?>(null),
+                fileReport: (row, _) => { Filed.Add(row); return FilingFails ? Task.FromException(new InvalidOperationException("no hub")) : Task.CompletedTask; });
         }
+
+        public List<LogCapture> Filed { get; } = [];
+        public bool FilingFails { get; init; }
+        public bool EmailFails { get; init; }
 
         private readonly List<ManagerJob> _looks = [];
         public IReadOnlyList<ManagerJob> Looks { init => _looks.AddRange(value); }

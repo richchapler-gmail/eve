@@ -299,7 +299,14 @@ public static class Program
             looks: ManagerJobs.All,
             stepUp: model => JobModels.StepUp(model, EvaluationTools.EmbeddedCatalog()),
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
-            readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync));
+            readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync,
+            emailReports: EmailReports.Through(http, credential, settings) is not { } send ? null
+                : new EmailReports(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+                    new ReadingStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(ReadingStorage.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
+                    send,
+                    line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
+                    line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function)).RunAsync,
+            fileReport: async (row, token) => await provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(row, SendEvent.LogKind), token).ConfigureAwait(false)));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(
             new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(OwnerPress.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),

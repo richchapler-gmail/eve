@@ -69,6 +69,37 @@ public sealed class DeployManifestTests
             grant => grant.Principal == "github-deploy-identity" && grant.Scope.TrimEnd('/') == $"/subscriptions/{DeployContexts.SubscriptionId}");
     }
 
+    // The function app may send mail through the one resource that sends it and holds nothing wider, and nothing in the deploy waits on that resource.
+    [Fact]
+    public void TheFunctionAppSendsEmailThroughOneResourceThatHoldsUpNoDeploy()
+    {
+        var grant = Assert.Single(DeployAccess.Declared("role-assignment-call-handler-email", Context()));
+
+        Assert.Equal(("Communication and Email Service Owner", DeployAzureCommunicationServices.ResourceId(Context())), (grant.Role, grant.Scope));
+        string title = DeployManifest.Step(DeployAzureCommunicationServices.StepId).Title;
+        Assert.Equal(["role-assignment-call-handler-email"], DeployManifest.Steps().Where(step => step.AlsoRequires.Contains(title) || step.Parent == DeployAzureCommunicationServices.StepId).Select(step => step.Id));
+        Assert.Empty(DeployManifest.Step(DeployAzureCommunicationServices.StepId).RequiredBy);
+    }
+
+    // The three settings are written together or not at all, and never on a practice copy, which so has nobody to write to.
+    [Theory]
+    [InlineData(false, true, "you@contoso.com", 3, "the live eve")]
+    [InlineData(true, true, "you@contoso.com", 0, "a practice copy")]
+    [InlineData(false, false, "you@contoso.com", 0, "before the mail service is made")]
+    [InlineData(false, true, null, 0, "nobody's address is known")]
+    public void OnlyTheLiveEveIsToldWhereToEmail(bool copy, bool made, string? owner, int settings, string equivalenceClass)
+    {
+        var context = Context() with { PublisherEmail = owner, SharedParentsPrefix = copy ? "eve" : null };
+
+        Assert.True(DeployAzureCallHandler.EmailSettings(context, made ? new EmailSender("https://mail", "DoNotReply@sender") : null).Count == settings, equivalenceClass);
+    }
+
+    [Theory]
+    [InlineData("""{"properties":{"hostName":"eveacs.unitedstates.communication.azure.com"}}""", """{"properties":{"mailFromSenderDomain":"1.azurecomm.net"}}""", "https://eveacs.unitedstates.communication.azure.com DoNotReply@1.azurecomm.net", "both made")]
+    [InlineData("""{"properties":{"hostName":"eveacs.unitedstates.communication.azure.com"}}""", """{"properties":{"provisioningState":"Creating"}}""", "", "a domain still being made")]
+    public void TheSenderIsReadFromWhatAzureMade(string service, string domain, string expected, string equivalenceClass)
+        => Assert.True((DeployAzureCommunicationServices.Read(service, domain) is { } email ? $"{email.Endpoint} {email.Address}" : "") == expected, equivalenceClass);
+
     // The desktop and eve-deploy build their rows from the one catalog, so every manifest row has a step that answers to its id.
     [Fact]
     public void TheCatalogBuildsAStepForEveryManifestRow()

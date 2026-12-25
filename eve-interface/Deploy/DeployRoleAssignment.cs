@@ -16,13 +16,16 @@ public sealed class DeployRoleAssignment : IDeployStep
     private readonly Func<string, TokenCredential> _credentialFactory;
     private readonly RoleAssignmentGrantee _grantee;
     private readonly string _resourceName;
+    private readonly bool _onceMade;
 
     // resourceName is the word the row's id and title end with; the title, edges and description are the manifest's.
     public DeployRoleAssignment(
         Func<string, TokenCredential> credentialFactory,
         RoleAssignmentGrantee grantee,
-        string resourceName)
+        string resourceName,
+        bool onceMade = false)
     {
+        _onceMade = onceMade;
         _credentialFactory = credentialFactory;
         _grantee = grantee;
         _resourceName = resourceName;
@@ -54,6 +57,19 @@ public sealed class DeployRoleAssignment : IDeployStep
 
     public static bool WaitsForFirstDeploy(DeployContext context, RoleAssignmentGranteeRead grantee)
         => context.SharesStorage && grantee is { Principal: null, Unreadable: false };
+
+    // Said of a resource that is not there, so there is nothing to hold a role on; null when it is, or when Azure answers anything but not found.
+    private async Task<string?> NotMadeAsync(TokenCredential credential, IReadOnlyList<AccessGrant> grants, CancellationToken cancellationToken)
+    {
+        using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(1), cancellationToken);
+        foreach (string scope in grants.Select(grant => grant.Scope).Distinct())
+        {
+            using var response = await http.GetAsync($"{DeployArm.BaseUri}{scope}?api-version={DeployAzureCommunicationServices.ApiVersion}", cancellationToken);
+            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+                return $"{scope.Split('/')[^1]} is not made yet, and {_grantee.Name} gets its role on the run after it is";
+        }
+        return null;
+    }
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
@@ -98,6 +114,12 @@ public sealed class DeployRoleAssignment : IDeployStep
             }
 
             var grants = GrantsFor(context);
+
+            if (_onceMade && await NotMadeAsync(credential, grants, cancellationToken) is { } notMade)
+            {
+                log.Detail(notMade);
+                return DeployStepResult.Skipped(notMade);
+            }
 
             log.Step($"Granting {_grantee.Name} {LogDetail.Plural(grants.Count, "role")} on {_resourceName}");
 

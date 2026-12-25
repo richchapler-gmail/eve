@@ -39,6 +39,9 @@ internal static class DeployResourceProvider
     public const string ApiManagement = "Microsoft.ApiManagement";
     public const string ManagedIdentity = "Microsoft.ManagedIdentity";
 
+    // Registered by the GitHub Deploy Resource Group row, since only a person may register one and GitHub's identity makes the first resource in it.
+    public const string Communication = "Microsoft.Communication";
+
     // Microsoft.Resources and Microsoft.Authorization are absent because every subscription has them registered by definition.
 
     // Every namespace the deployment touches, in one place, because the failures do not name the missing provider and a deploy only finds one per attempt.
@@ -55,7 +58,8 @@ internal static class DeployResourceProvider
         EventHub,
         KeyVault,
         ApiManagement,
-        ManagedIdentity
+        ManagedIdentity,
+        Communication
     };
 
     // What has to exist before the Function App is created. All four are needed by the site create
@@ -168,6 +172,9 @@ internal static class DeployResourceProvider
             }
         }
     }
+
+    public static async Task<bool> IsRegisteredAsync(SubscriptionResource subscription, string providerNamespace, CancellationToken cancellationToken)
+        => IsRegistered((await subscription.GetResourceProviderAsync(providerNamespace, cancellationToken: cancellationToken)).Value.Data.RegistrationState);
 
     private static bool IsRegistered(string? state)
         => string.Equals(state, Registered, StringComparison.OrdinalIgnoreCase);
