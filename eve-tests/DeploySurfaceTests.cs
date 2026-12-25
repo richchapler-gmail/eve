@@ -425,6 +425,16 @@ public class DeploySurfaceTests
         => Assert.Equal(expected, TestInstanceUse.JudgeLookUp(200, maas.Functions.InvokeEnvelope.Succeeded(
             maas.Data.EarlierAnswers.Text([], failure is null ? [] : [failure], _ => "")).ToJsonString()).Outcome);
 
+    // The call's own questions are the proof the list reads what was asked; one left out, or one searched only in part, must fail the try.
+    [Theory]
+    [InlineData(2, null, TestInstanceUse.Outcome.Answered)]              // both questions, everywhere searched
+    [InlineData(1, null, TestInstanceUse.Outcome.Failed)]                // one left out
+    [InlineData(2, "Decisions, refused", TestInstanceUse.Outcome.Failed)] // one place refused
+    public void ATryFailsWhenTheQuestionsAskedAreNotAllListed(int listed, string? failure, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeQuestionsAsked(200, maas.Functions.InvokeEnvelope.Succeeded(
+            maas.Data.EarlierAnswers.AskedText(TestInstanceUse.CallSayings.Take(listed).Select(saying => new maas.Data.AskedQuestion(DateTimeOffset.UnixEpoch,
+                maas.Data.WhereWeAre.QuestionIn(saying.Response)!, [], failure is null ? [] : [failure])).ToArray(), 0, 1, _ => "")).ToJsonString()).Outcome);
+
     // A fact never written down is no fault of recall, and the reader is sent to the right place.
     [Fact]
     public void ATrySaysWhenTheFactWasNeverWrittenDown()

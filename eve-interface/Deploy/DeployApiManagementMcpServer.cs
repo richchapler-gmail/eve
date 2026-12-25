@@ -104,11 +104,12 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     // What was already said or decided about a question eve is about to ask, an admin's alone as the queue and Decisions are.
     public const string FindAnswerToolName = maas.Data.EarlierAnswers.FunctionName;
+    public const string GetQuestionsAskedToolName = maas.Data.EarlierAnswers.AskedFunctionName;
 
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindAnswerToolName, ValidateQueryToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindAnswerToolName, ValidateQueryToolName, GetQuestionsAskedToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 

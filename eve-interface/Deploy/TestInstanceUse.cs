@@ -96,6 +96,22 @@ public static class TestInstanceUse
             : (Outcome.Answered, "a question looked up before it is asked");
     }
 
+    // The two questions the made-up call was asked, each looked up in what stood before it; asked once the call has landed.
+    public static Call QuestionsAsked() => new(EarlierAnswers.AskedFunctionName, new JsonObject { ["userId"] = UserId, [EarlierAnswers.HoursField] = 1 });
+
+    public static (Outcome Outcome, string Detail) JudgeQuestionsAsked(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        string asked = OutputOf(body)?.ToString() ?? string.Empty;
+        return CallSayings.Select(saying => WhereWeAre.QuestionIn(saying.Response)).Any(question => question is not null && !asked.Contains(question, StringComparison.Ordinal))
+            ? (Outcome.Failed, $"200, without a question the call was asked: {OneLine(asked)}")
+            : asked.Contains(EarlierAnswers.NotSearched, StringComparison.Ordinal)
+                ? (Outcome.Failed, $"200, without searching everywhere: {OneLine(asked)}")
+                : (Outcome.Answered, "the questions a call was asked, each with what stood before it");
+    }
+
     // Read in the memories alone, since an instruction may name a colour too.
     public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship, bool writtenDown = true)
     {
