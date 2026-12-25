@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-25 · Build 1.2026.1225.1522 · Automation: Approve Puts It Live
+### 2026-12-25 · Build 1.2026.1225.1529 · Automation: Approve Puts It Live
 
 Queue item q-376d93c0ed. When the owner presses Approve on a change in Pending Approval, it goes live by itself within minutes, with nothing said in a chat. Data Factory's clock sees the press and starts a new GitHub workflow with the key it already had; the workflow reads the press for itself and puts that one change in line, only as it was built when he was asked. A change pushed since, a chat's own words and another person's press put nothing live.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 199 lines more; tests as the pull request lists.

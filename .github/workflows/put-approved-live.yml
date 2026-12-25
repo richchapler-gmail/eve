@@ -26,7 +26,7 @@ jobs:
       contents: read
       id-token: write
     outputs:
-      count: ${{ steps.read.outputs.count }}
+      approved: ${{ steps.read.outputs.approved }}
     env: &azure
       AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
       AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
@@ -34,13 +34,13 @@ jobs:
       EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: main
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: 8.0.x
-      - uses: azure/login@v2
+      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
@@ -50,46 +50,43 @@ jobs:
         run: |
           touch "$RUNNER_TEMP/approved.txt"
           dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- approved-changes "$RUNNER_TEMP/approved.txt"
-          echo "count=$(grep -c . "$RUNNER_TEMP/approved.txt" || true)" >> "$GITHUB_OUTPUT"
-      - uses: actions/upload-artifact@v4
-        if: steps.read.outputs.count != '0'
-        with:
-          name: approved
-          path: ${{ runner.temp }}/approved.txt
-          retention-days: 1
+          # Lines of a number, a time and an item, whose words are none of them, so one fixed mark ends the list.
+          { echo "approved<<END_OF_APPROVED"; cat "$RUNNER_TEMP/approved.txt"; echo END_OF_APPROVED; } >> "$GITHUB_OUTPUT"
 
   join:
     needs: read
-    if: needs.read.outputs.count != '0'
+    if: needs.read.outputs.approved != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # GitHub asks for contents as well as pull-requests before a pull request may be set to merge itself. Nothing but main's own script and GitHub's own
+    # checkout, held to one commit, runs beside these rights.
     permissions:
       contents: write
       pull-requests: write
       checks: read
       actions: write
+    outputs:
+      told: ${{ steps.join.outputs.told }}
     env:
       GH_TOKEN: ${{ github.token }}
+      APPROVED: ${{ needs.read.outputs.approved }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: main
-      - uses: actions/download-artifact@v4
-        with:
-          name: approved
-          path: ${{ runner.temp }}/work
+          persist-credentials: false
       - name: put each in line
-        run: bash tools/put-approved-live.sh "$GITHUB_REPOSITORY" "$RUNNER_TEMP/work/approved.txt" "$RUNNER_TEMP/work/told.txt"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: told
-          path: ${{ runner.temp }}/work/told.txt
-          retention-days: 1
+        id: join
+        run: |
+          printf '%s\n' "$APPROVED" > "$RUNNER_TEMP/approved.txt"
+          bash tools/put-approved-live.sh "$GITHUB_REPOSITORY" "$RUNNER_TEMP/approved.txt" "$RUNNER_TEMP/told.txt"
+          { echo "told<<END_OF_TOLD"; cat "$RUNNER_TEMP/told.txt"; echo END_OF_TOLD; } >> "$GITHUB_OUTPUT"
 
   # A yes that could not be acted on is an ERROR, which the errors job puts on the queue, since the question has left the owner's page. Said when a press
   # started this alone, or it would be said again at every look.
   tell:
     needs: join
+    if: needs.join.outputs.told != ''
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -97,22 +94,20 @@ jobs:
       id-token: write
     env: *azure
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: main
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           dotnet-version: 8.0.x
-      - uses: azure/login@v2
+      - uses: azure/login@514eba5804f0f7e4d1ff10eb33856fe14bc5f3f2 # v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
-      - uses: actions/download-artifact@v4
-        with:
-          name: told
-          path: ${{ runner.temp }}/work
       - name: write what was done to Logs
+        env:
+          TOLD: ${{ needs.join.outputs.told }}
         run: |
           while read -r mark said; do
             case "$mark" in
@@ -121,4 +116,4 @@ jobs:
               *) continue ;;
             esac
             dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- "$level" "$said" < /dev/null
-          done < "$RUNNER_TEMP/work/told.txt"
+          done <<< "$TOLD"
