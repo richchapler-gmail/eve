@@ -82,12 +82,23 @@ public static class EarlierAnswers
     public static string DecisionsQuery(IReadOnlyList<string> words, DateTimeOffset? before = null)
         => string.Join("\n",
             $"{EveTables.Decisions}{SavedUntil(before)}",
-            "| summarize arg_max(SavedAt, Kind, Status, Title, Decided) by DecisionId",
+            "| summarize arg_max(SavedAt, SavedBy, Kind, Status, Title, Decided), Savers = make_set(SavedBy) by DecisionId",
             $"| where Kind == {KustoText.Quote(DecisionsTable.Kinds[0])} and Status == {KustoText.Quote(DecisionsTable.InForce)}",
             $"| extend Held = {Held("strcat(Title, ' ', Decided)", words)}",
             $"| where Held >= {Least(words)}",
             $"| order by Held desc, SavedAt desc | take {MostWritten.ToString(CultureInfo.InvariantCulture)}",
-            "| project Source = DecisionId, Said = SavedAt, Heading = Title, Line = Decided");
+            "| project Source = DecisionId, Said = SavedAt, Heading = Title, Line = Decided, SavedBy, Savers = strcat_array(Savers, '|')");
+
+    // Who wrote a decision down, since one of eve's own can say in other words that the owner agreed; its own is a proposal until he or eve saves it.
+    public static string WrittenBy(string savedBy, string savers)
+    {
+        static string Name(string saver) => saver != QueueTable.Eve && QueueTable.IsEves(saver) ? AgentNames.Current(saver) : TheOwnerOrEve;
+        string newest = Name(savedBy);
+        var earlier = savers.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(Name).Where(name => name != newest).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        return $", written by {newest}{(newest == TheOwnerOrEve ? string.Empty : ", a proposal that settles nothing")}{(earlier.Length == 0 ? string.Empty : $", an earlier version by {string.Join(" and ", earlier)}")}";
+    }
+
+    public const string TheOwnerOrEve = "the owner or eve";
 
     // An answer given after the question was put is the reply to it and not an earlier answer.
     private static string SavedUntil(DateTimeOffset? before) => before is { } asked ? $" | where SavedAt < {KustoText.Time(asked)}" : string.Empty;
