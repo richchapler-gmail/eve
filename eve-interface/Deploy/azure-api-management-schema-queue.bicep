@@ -78,7 +78,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               readAt: {
                 type: 'string'
-                description: 'The savedAt of the item as it was read, sent with comment: if the item was saved again since, nothing is saved and the answer gives the item as it now stands.'
+                description: 'The savedAt of the item as it was read, sent with comment: if the item was saved again since, nothing is saved and the answer gives the item as it now stands. Sent too with a new progress or owner for an item somebody else is at work on, which is saved only when readAt is that work\'s own savedAt.'
               }
               owner: {
                 type: 'string'
