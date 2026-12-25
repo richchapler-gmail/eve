@@ -370,6 +370,18 @@ public sealed class ManagerJobTests
         Assert.Equal(all.Count(job => job.DueAt.Count > 0), all.SelectMany(job => job.DueAt).Distinct().Count());
     }
 
+    // An idea is saved under a title the queue accepts, whichever build read it, since a finished look waits in storage across a deploy.
+    [Theory]
+    [InlineData("Cost Manager: Three small jobs share a clock", "Cost: Three small jobs share", true, "kept by a build that wrote the manager's name and every word")]
+    [InlineData("Cost: Three jobs", "Cost: Three jobs", false, "already fits")]
+    public void AnIdeaIsSavedUnderATitleTheQueueAccepts(string kept, string title, bool inFull, string equivalenceClass)
+    {
+        var body = ManagerLooks.ItemBody(ManagerJobs.Cost, new(kept, "You save $20.", false));
+
+        Assert.True(title == body["title"]!.GetValue<string>() && ShortTitle.Refusal(title) is null, equivalenceClass);
+        Assert.Equal(inFull, body["description"]!.GetValue<string>().EndsWith($"In full: {kept}", StringComparison.Ordinal));
+    }
+
     // The whole look: the manager's own words and grounding read from main, its tools answered, its items added before its note, each in its name, and once.
     [Fact]
     public async Task AManagersLookIsDoneOnceAndWrittenOnItsOwnItem()
@@ -399,7 +411,7 @@ public sealed class ManagerJobTests
         var added = job.Saved[0];
         Assert.Equal(("Cost: Three small jobs share", "memory-cost", "Eve", -0.5, "Cost Manager"), (added["title"]!.GetValue<string>(), added["subject"]!.GetValue<string>(),
             added["owner"]!.GetValue<string>(), added["priority"]!.GetValue<double>(), added["askingAgent"]!.GetValue<string>()));
-        Assert.Contains("\nFor the workers:\nIn full: cost manager: Three small jobs share a clock\n", added["description"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.EndsWith("\nIn full: cost manager: Three small jobs share a clock", added["description"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Empty(ManagerAsks.Waiting(ItemSaying(added["description"]!.GetValue<string>())));
         var note = job.Saved[1];
         Assert.Equal((ManagerJobs.Cost.ItemId, "Yesterday cost $16.95, up $2."), (note["itemId"]!.GetValue<string>(), note["progress"]!.GetValue<string>()));
@@ -666,7 +678,7 @@ public sealed class ManagerJobTests
         Assert.Equal("eve", Assert.Single(job.Asked).Caller);
         Assert.Contains("Hearth first", job.Asked[0].Prompt, StringComparison.Ordinal);
         Assert.Contains("q-000a", job.Asked[0].Prompt, StringComparison.Ordinal);
-        Assert.Equal(["Page: First Part", "Page: Second Part", null, null], job.Saved.Select(body => body["title"]?.GetValue<string>()));
+        Assert.Equal(["Automation: First Part", "Automation: Second Part", null, null], job.Saved.Select(body => body["title"]?.GetValue<string>()));
         Assert.Equal(["", "q-new1"], job.Saved.Take(2).Select(body => string.Concat(body["waitsOn"]!.AsArray().Select(id => id!.GetValue<string>()))));
         Assert.All(job.Saved.Take(2), body => Assert.Equal(("Worker", new PoolWorker.Brief(PoolWorker.Code, 1)), (body["owner"]!.GetValue<string>(), PoolWorker.BriefOf(Listed("q-000d", 1, comment: body["addComment"]!.GetValue<string>())))));
         Assert.Equal(("q-000a", "Waiting"), (job.Saved[2]["itemId"]!.GetValue<string>(), job.Saved[2]["status"]!.GetValue<string>()));
@@ -830,7 +842,7 @@ public sealed class ManagerJobTests
 
         await job.TickAsync();
 
-        Assert.Equal(["two", null], job.Saved.Select(saved => saved["title"]?.GetValue<string>()));
+        Assert.Equal(["Cost: two", null], job.Saved.Select(saved => saved["title"]?.GetValue<string>()));
         Assert.Null(job.Saved[^1]["progress"]);
     }
 
