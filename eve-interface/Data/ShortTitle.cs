@@ -18,6 +18,16 @@ public static class ShortTitle
         return header is null ? (string.Empty, title.Trim()) : (header, title[(colon + 1)..].Trim());
     }
 
+    public static bool Fits(string words) => words.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length <= MostWords;
+
+    // A title set_queue_item accepts from words of any length: the category, then the first few of them, whatever name or category they opened with left off.
+    public static string Of(string category, string words)
+    {
+        int colon = words.IndexOf(':', StringComparison.Ordinal);
+        string line = colon >= 0 && colon < words.Length - 1 && Fits(words[..colon]) ? words[(colon + 1)..] : words;
+        return $"{category}: {string.Join(' ', line.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(MostWords))}";
+    }
+
     // Why a title will not do, naming the list, or null when it will.
     public static string? Refusal(string title)
     {
