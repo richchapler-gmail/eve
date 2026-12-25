@@ -215,6 +215,26 @@ public sealed class DeployPretendMemories : IDeployStep
                     await kusto.ExecuteAsync($"making up {part.Table} for {UserId}", append, cancellationToken);
                 made += (int)Math.Max(0, part.Rows - held);
             }
+            foreach (string command in new[]
+            {
+                ".show cluster | project Cell = tostring(bag_remove_keys(pack_all(), dynamic([\"NodeId\",\"Address\",\"Name\"])))",
+                ".show diagnostics | project Cell = tostring(bag_remove_keys(pack_all(), dynamic([\"NodeId\",\"Address\",\"Name\"])))",
+                ".show cluster details | project Cell = tostring(bag_remove_keys(pack_all(), dynamic([\"NodeId\",\"Address\",\"Name\"])))",
+                ".show cluster extents | summarize Extents = count(), Stored = sum(ExtentSize), Rows = sum(RowCount), First = min(MinCreatedOn) by DatabaseName | project Cell = tostring(bag_remove_keys(pack_all(), dynamic([\"NodeId\",\"Address\",\"Name\"])))",
+                ".show cluster extents hot | summarize Extents = count(), Hot = sum(ExtentSize) by DatabaseName | project Cell = tostring(bag_remove_keys(pack_all(), dynamic([\"NodeId\",\"Address\",\"Name\"])))",
+                ".show cluster policy caching | project Cell = tostring(bag_remove_keys(pack_all(), dynamic([\"NodeId\",\"Address\",\"Name\"])))"
+            })
+            {
+                try
+                {
+                    foreach (var row in KustoTable.Read(await kusto.ShowAsync(command, cancellationToken)))
+                        log.Detail($"SCRATCH {command.Split('|')[0].Trim()}: {row.Text("Cell")}");
+                }
+                catch (Exception refused) when (refused is not OperationCanceledException)
+                {
+                    log.Detail($"SCRATCH {command.Split('|')[0].Trim()} refused: {FailureChain.Describe(refused)}");
+                }
+            }
             return DeployStepResult.Ok(made == 0 ? $"{UserId} already holds {Bronze} Bronze" : $"{UserId} given {made} rows, {Bronze} Bronze in all",
                 new Dictionary<string, string> { ["Name"] = UserId });
         }
