@@ -931,7 +931,7 @@ __BORROWED__
         <div id="locationsTree" class="location-lines"></div>
       </div>
       <div class="page-part fill" id="metadataNames" hidden>
-        <div class="lead">Names are a kind of noun: a capitalized word no lexicon knows, found in your own transcripts. Block one that is not a name; it joins the Exclusions and leaves the graph.</div>
+        <div class="lead">Names are a kind of noun: a capitalized word no lexicon knows, found in your own transcripts. Press Not a Name on an ordinary word that is here by mistake; it joins the Exclusions and leaves the graph.</div>
         <div class="body-line quiet-line" id="namesStatus"></div>
         <div class="fill" id="namesTable"></div>
       </div>
@@ -2850,7 +2850,7 @@ function sourceRows(words, locations, benchmarks, cost) {
   return rows;
 }
 
-// Each name list_names finds in the person's turns, with Block, which excludes the word and purges what it made.
+// Each name list_names finds in the person's turns, with Not a Name, which excludes the word and purges what it made.
 async function loadNames() {
   await readPage($("namesStatus"), "the names", async () => {
     const answer = await callTool("list_names", {});
@@ -2863,11 +2863,11 @@ async function loadNames() {
       { headerName: "", field: "name", maxWidth: 110, sortable: false, filter: false, cellRenderer: cell => {
           const button = document.createElement("button");
           button.className = "std";
-          button.textContent = "Block";
+          button.textContent = "Not a Name";
           button.onclick = async () => {
-            $("namesStatus").textContent = `Blocking ${cell.value}`;
+            $("namesStatus").textContent = `Taking out ${cell.value}`;
             try { await excludeAndPurge([cell.value], "Blocked as not a name on the web"); loadNames(); }
-            catch (error) { sayFailed($("namesStatus"), `${cell.value} was not blocked, press Block again`, error); }
+            catch (error) { sayFailed($("namesStatus"), `${cell.value} is still here, press Not a Name again`, error); }
           };
           return button;
         } }
@@ -2876,7 +2876,7 @@ async function loadNames() {
   });
 }
 
-// Words put on the stop list and every node and edge it made purged, as the graph's Delete and the Names tab's Block both do.
+// Words put on the stop list and every node and edge it made purged, as the graph's Delete and the Names tab's Not a Name both do.
 async function excludeAndPurge(words, because) {
   await callTool("set_excluded_words", { words, because });
   await callTool("purge_data", { kind: "rejected" });
