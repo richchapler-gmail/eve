@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1937 · My list of who holds work up says what is approved, counts a change once, and leaves the owner's own list alone
+
+Queue item q-6ffe8ba831, following the entry for build 1.2026.1224.1734, whose find_bottlenecks went live at 7:29 PM Central. Its first look told eve to read 21 changes, when she had approved nearly all of them and only putting them in line was left; one change was told four times, once for each item naming it; and it said the owner held up 24 things, most of them headings and errands on his own list, counted because other items of his sit beneath them. Now an item whose Progress says eve approved it is told as approved and not in line, drafts among them; a change is told once for each one who holds it; one somebody is at work on is not told as eve's; and the owner holds something up only when an item of eve's waits on it, or when it is a question of eve's beneath her own item. Run on that evening's queue: it names eve with 22, 18 of them approved, and the owner with 4.
+Substrate: Azure unchanged; Data Explorer unchanged; code 25 lines more; tests one case more.
+
 ### 2026-12-24 · Build 1.2026.1224.1911 · The pages of my test copies ask for my tools by the names they answer to
 
 Queue item q-089d4834de, found by the Error Manager. A test copy's web page led each tool's name with the copy's prefix, evetest_get_logs, and listed only tools that start so. The gateway offers a tool under its display name, the function's alone; the prefix is only on the tool's resource, where the gateway needs it. So a copy's page most likely opened and then showed nothing, and a change to a page was tried only as far as the page opening. The page now names the function alone everywhere; the prefix stays on the resources. The live eve has no prefix, so what her page sends is the same as before.
