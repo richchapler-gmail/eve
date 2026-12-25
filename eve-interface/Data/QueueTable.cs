@@ -169,6 +169,25 @@ public static class QueueTable
         return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)} or Comment startswith {KustoText.Quote(PressedYesPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
+    // The subject of an epic, one of the owner's priorities: never work itself, its Priority his order and its tasks beneath it to any depth.
+    // decision-his-priorities-are-epics-and-eve-works-their-tasks
+    public const string EpicSubject = "epic";
+
+    public static IReadOnlyList<QueueItem> Epics(IReadOnlyList<QueueItem> latest)
+        => latest.Where(item => item.Subject == EpicSubject && !IsSettled(item.Status)).OrderBy(item => item.Priority).ToList();
+
+    // The epic an item sits beneath, or null: the first found going up, and none in a ring of parents.
+    public static QueueItem? EpicOf(QueueItem item, IReadOnlyDictionary<string, QueueItem> byId)
+    {
+        var passed = new HashSet<string>(StringComparer.Ordinal);
+        for (var at = item; at.ParentId.Length > 0 && passed.Add(at.ParentId) && byId.TryGetValue(at.ParentId, out var above); at = above)
+        {
+            if (above.Subject == EpicSubject)
+                return above;
+        }
+        return null;
+    }
+
     // What's Next: the items eve takes up next, or one name's own, open, not in flight, with nothing open beneath them and nothing they wait on still
     // undone, most important first, a person's by where they dragged it, then soonest due. The one list the Dashboard, the Queue page and the hourly run
     // read. Work that is done and waits only on proof or a look is Waiting, so its status keeps it out: decision-finished-work-that-waits-on-proof-is-waiting
@@ -178,11 +197,15 @@ public static class QueueTable
         var open = latest.Where(item => item.Status == "Open" && (owner == Eve ? IsEves(item.Owner) : item.Owner == owner)).ToList();
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var known = latest.Select(item => item.ItemId).ToHashSet();
-        return open.Where(item => !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id))
+        var byId = latest.GroupBy(item => item.ItemId).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        var order = Epics(latest).Select((epic, place) => (epic.ItemId, place)).ToDictionary(pair => pair.ItemId, pair => pair.place, StringComparer.Ordinal);
+        // What is broken first, then each epic's tasks in the owner's order, then what sits beneath none.
+        int Place(QueueItem item) => owner != Eve || item.Subject == ErrorTriage.Subject ? -1 : EpicOf(item, byId) is { } epic && order.TryGetValue(epic.ItemId, out int place) ? place : order.Count;
+        return open.Where(item => item.Subject != EpicSubject && !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id))
                 && item.Recurrence.Length == 0 && !IsInFlight(item.Progress)
                 // A holdup is eve's own to clear, never a piece of work for a developer to take.
                 && item.Subject != Bottlenecks.Subject)
-            .OrderBy(item => IsEves(item.Owner) ? item.Priority : item.Position ?? item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
+            .OrderBy(Place).ThenBy(item => IsEves(item.Owner) ? item.Priority : item.Position ?? item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
             .Take(Math.Max(0, count)).ToList();
     }
 
