@@ -56,7 +56,8 @@ public static class NextItem
         if (priorities.Length == 0)
             return (null, "", "no epic is on the list");
         var next = QueueTable.Next(latest, int.MaxValue).Where(item => item.ItemId != Job.ItemId).ToList();
-        int ready = next.Count(ReadyWork.IsReady);
+        // Counted over the whole list, since pieces cut in order wait on one another and only the first of them is next.
+        int ready = next.Concat(latest.Where(item => !QueueTable.IsSettled(item.Status) && item.Progress.Trim().Length > 0)).DistinctBy(item => item.ItemId).Count(ReadyWork.IsReady);
         if (ready >= MostReady)
             return (null, priorities, string.Create(CultureInfo.InvariantCulture, $"{ready} are ready and not begun"));
         return next.FirstOrDefault(item => !ReadyWork.IsReady(item) && !IsJudged(item) && taken?.Contains(item.ItemId) != true) is { } found ? (found, priorities, "") : (null, priorities, "nothing is left to judge");

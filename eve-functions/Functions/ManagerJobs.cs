@@ -101,7 +101,13 @@ public static class ManagerJobs
         DueAt = [new TimeOnly(13, 20)], MostItems = 3,
     };
 
-    public static IReadOnlyList<ManagerJob> All { get; } = [SecurityDaily, Error, Cost, DevOps, Documentation, Interface, Testing];
+    // One part of eve a night, while nobody is talking, for what can go.
+    public static ManagerJob Housekeeping { get; } = new("Housekeeping Manager", "q-576d9dc844", "housekeeping", JobModels.ManagerReviews, [ReadFile, ListFiles, ListCommits, ReadPull, ListItems, ReadItem])
+    {
+        DueAt = [new TimeOnly(2, 30)], MostItems = 2,
+    };
+
+    public static IReadOnlyList<ManagerJob> All { get; } = [SecurityDaily, Error, Cost, DevOps, Documentation, Interface, Testing, Housekeeping];
 
     private static readonly TimeZoneInfo Central = TimeZoneInfo.FindSystemTimeZoneById(DisplayTimeZoneSettings.DefaultZone);
 
