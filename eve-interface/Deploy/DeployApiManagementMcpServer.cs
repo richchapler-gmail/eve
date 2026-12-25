@@ -52,6 +52,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // How much eve stores, table by table, an admin's alone as cost is.
     public const string GetDataSizeToolName = maas.Data.DataSize.FunctionName;
     public const string GetFunctionsToolName = maas.Data.FunctionList.FunctionName;
+    public const string FindCodeToolName = maas.Data.CodeTable.FunctionName;
 
     // Whether a query keeps the rules for a fast one, an admin's alone.
     public const string ValidateQueryToolName = maas.Data.QueryRules.FunctionName;
@@ -110,7 +111,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindAnswerToolName, ValidateQueryToolName, GetQuestionsAskedToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindCodeToolName, FindAnswerToolName, ValidateQueryToolName, GetQuestionsAskedToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
@@ -688,7 +689,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                 ["Calls"] = $"https://{host}/api/functions as the gateway's identity",
                 ["Device"] = $"{HearthDevice.RouteUrl(context)} admits only a token signed by {maas.Data.HearthWork.DeviceName}'s key, named in {HearthDevice.KeyNamedValueName(context)}",
                 ["Sign-in"] = $"{EveOAuth.Issuer(context)}, through Entra as {clientId}; blocked people are listed in the {EveOAuth.BlockedName(context)} named value",
-                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(UserToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(ModelToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Concat(HearthToolNames).Concat(OwnerPressToolNames).Concat(PhotoToolNames).Append(GetDataSizeToolName).Append(GetFunctionsToolName).Append(ValidateQueryToolName))}"
+                ["Admins"] = $"listed in the {EveOAuth.AdminsName(context)} named value; only they reach {string.Join(", ", LexiconToolNames.Concat(BenchmarkToolNames).Append(GetCostToolName).Concat(PriceToolNames).Concat(QueueToolNames).Concat(UserToolNames).Concat(JournalToolNames).Concat(DecisionToolNames).Concat(MetadataToolNames).Concat(ConfigureToolNames).Concat(ModelToolNames).Concat(BenchmarkReadToolNames).Concat(OperationalToolNames).Concat(HearthToolNames).Concat(OwnerPressToolNames).Concat(PhotoToolNames).Append(GetDataSizeToolName).Append(GetFunctionsToolName).Append(FindCodeToolName).Append(ValidateQueryToolName))}"
             });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
