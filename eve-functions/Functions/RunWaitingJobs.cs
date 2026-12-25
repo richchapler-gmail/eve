@@ -184,6 +184,15 @@ public sealed class RunWaitingJobs
             return answer;
         try
         {
+            // Data Factory reads this count and starts GitHub's workflow, which reads the presses again for itself.
+            answer[DataFactoryPipelinePublication.ApprovedField] = ApprovedChanges.Read(await _query(ApprovedChanges.Query(ApprovedChanges.JustPressed), cancellationToken).ConfigureAwait(false)).Count;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{FunctionName}: whether a change was just approved could not be read: {ExceptionText.Of(exception)}");
+        }
+        try
+        {
             if (_findBottlenecks is not null)
                 answer["bottlenecks"] = await _findBottlenecks(body, cancellationToken).ConfigureAwait(false);
         }

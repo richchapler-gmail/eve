@@ -33,6 +33,11 @@ public sealed class DeployDataFactoryDeployPipeline : IDeployStep
             ? repository
             : throw new InvalidOperationException("GITHUB_REPOSITORY is not set, so the deploy pipeline has no repository to start deploy eve in; this row runs in GitHub's deploy.");
 
+    public static string DispatchUrl(string repository, string workflowFile) => $"https://api.github.com/repos/{repository}/actions/workflows/{workflowFile}/dispatches";
+
+    public static string TokenSecretUrl(DeployContext context)
+        => $"{context.KeyVaultUri}secrets/{TokenSecretNameFor(context.PermanentPrefix)}?api-version={DeployDataFactoryCostsPipeline.KeyVaultApiVersion}";
+
     private readonly Func<string, TokenCredential> _credentialFactory;
 
     public DeployDataFactoryDeployPipeline(Func<string, TokenCredential> credentialFactory)
@@ -67,9 +72,9 @@ public sealed class DeployDataFactoryDeployPipeline : IDeployStep
                 DeployDataFactoryPipelines.CommandTimeout,
                 DeployDataFactoryPipelines.ActivityTimeout),
             PipelineDescription,
-            $"{context.KeyVaultUri}secrets/{TokenSecretNameFor(context.PermanentPrefix)}?api-version={DeployDataFactoryCostsPipeline.KeyVaultApiVersion}",
+            TokenSecretUrl(context),
             DeployDataFactoryCostsPipeline.KeyVaultResource,
-            $"https://api.github.com/repos/{repository}/actions/workflows/{WorkflowFile}/dispatches",
+            DispatchUrl(repository, WorkflowFile),
             Branch,
             DeployDataFactoryPipelines.HttpRequestTimeout);
 

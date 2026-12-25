@@ -34,6 +34,7 @@ bash tools/check-level-branches.sh
 bash tools/check-mark-ready-to-merge.sh
 bash tools/check-finish-change.sh
 bash tools/check-open-proposed-changes.sh
+bash tools/check-put-approved-live.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
 dotnet build eve-functions/eve-functions.csproj -nologo -v q
 # Compiles on Linux against the Windows reference pack from the package site.

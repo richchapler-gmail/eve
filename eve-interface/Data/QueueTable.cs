@@ -151,7 +151,7 @@ public static class QueueTable
 
     // A row from before Owner was written takes it from its old Queue, the owner's queue as Owner's and the rest as Eve's; Queue and Tab are
     // no longer written. decision-the-queue-is-a-table-of-items-each-kept-whole
-    private const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment, Due, Progress, Position";
+    public const string Columns = "ItemId, SavedAt, SavedBy, Owner = iff(isnotempty(Owner), Owner, iff(Queue == 'owner', 'Owner', 'Eve')), Subject, Title, Description, Priority, Status, WaitingOn, Recurrence, ParentId, WaitsOn = tostring(WaitsOn), Comment, Due, Progress, Position";
 
     // Each item's latest row, narrowed by owner, subject and status when given, most important first: the lowest priority number, then oldest. Eve's
     // are her developers', testers' and managers' too, so a run reading her list still sees what another has taken.
@@ -486,7 +486,12 @@ public static class QueueTable
         }, null);
     }
 
-    private static string Words(QueueItem item) => AgentNames.ForThePerson(item.Description);
+    // The very row Answer writes for a Yes: his words, pressed at that moment on his own question. A later change to the item is another moment, so it is not one.
+    public static bool IsPressedYes(QueueItem item)
+        => item.Subject == ApprovalsSubject && item.Status == "Done" && IsPerson(item.Owner) && item.SavedBy == item.Owner
+            && item.Comment.StartsWith($"{PressedYesPrefix}, {Moment(item.SavedAt)}, to these words and no others:\n{item.Title}\n{Words(item)}".TrimEnd(), StringComparison.Ordinal);
+
+    public static string Words(QueueItem item) => AgentNames.ForThePerson(item.Description);
 
     public static bool IsSettled(string status) => status is "Done" or "Dropped";
 

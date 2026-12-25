@@ -46,6 +46,7 @@ jobs:
           bash tools/check-mark-ready-to-merge.sh
           bash tools/check-finish-change.sh
           bash tools/check-open-proposed-changes.sh
+          bash tools/check-put-approved-live.sh
           python3 tools/check-query-reader.py
           python3 tools/check-queries.py
 

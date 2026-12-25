@@ -2006,12 +2006,13 @@ public sealed class ProvingRunGuardTests
     {
         string content = DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
         Assert.Equal(
-            new[] { DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.QuarterHourActivity, DataFactoryPipelinePublication.StartErrorsActivity, DataFactoryPipelinePublication.StartMedallionActivity },
+            new[] { DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.QuarterHourActivity, DataFactoryPipelinePublication.StartErrorsActivity, DataFactoryPipelinePublication.StartMedallionActivity,
+                DataFactoryPipelinePublication.JustApprovedActivity, DataFactoryPipelinePublication.ReadGitHubTokenActivity, DataFactoryPipelinePublication.PutApprovedLiveActivity },
             DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/run_waiting_jobs/invoke", content, StringComparison.Ordinal);
         using var document = JsonDocument.Parse(content);
         var activities = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray().ToArray();
-        Assert.All(activities, activity => Assert.Equal(0, activity.GetProperty("dependsOn").GetArrayLength()));
+        Assert.All(activities.Take(2), activity => Assert.Equal(0, activity.GetProperty("dependsOn").GetArrayLength()));
         var started = activities[1].GetProperty("typeProperties").GetProperty("ifTrueActivities").EnumerateArray().Select(activity => activity.GetProperty("typeProperties")).ToArray();
         Assert.Equal(new[] { DeployDataFactoryErrorsPipeline.PipelineName(DeployContexts.Create()), DeployDataFactoryMedallionPipeline.PipelineName(DeployContexts.Create()) },
             started.Select(job => job.GetProperty("pipeline").GetProperty("referenceName").GetString()));
@@ -2019,6 +2020,28 @@ public sealed class ProvingRunGuardTests
         var parameters = DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(("Minute", 5), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
         Assert.Equal(RunWaitingJobs.FunctionName, DeployDataFactoryWakePipeline.RunWaitingJobsName);
+    }
+
+    // The live eve alone starts the workflow that puts an approved change live, after what counts the presses, with the vault's token kept out of the run's
+    // record; a copy holds a copy of the queue, and its clock must start nothing.
+    [Theory]
+    [InlineData(false, "owner/repository", true)] // the live eve
+    [InlineData(true, "owner/repository", false)] // a test copy
+    [InlineData(false, "", false)] // a deploy that was given no repository
+    public void TheClockStartsWhatPutsAnApprovedChangeLive(bool copy, string repository, bool starts)
+    {
+        var context = copy ? DeployContexts.Create() with { SharedParentsPrefix = "eve" } : DeployContexts.Create();
+        using var document = JsonDocument.Parse(DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(context, "evefunc.azurewebsites.net", "client-id", repository)));
+        var looked = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+            .Single(activity => activity.GetProperty("name").GetString() == DataFactoryPipelinePublication.JustApprovedActivity);
+
+        Assert.Equal(starts ? DataFactoryPipelinePublication.JustApprovedCondition : DataFactoryPipelinePublication.NeverCondition,
+            looked.GetProperty("typeProperties").GetProperty("expression").GetProperty("value").GetString());
+        Assert.Equal(DataFactoryPipelinePublication.WakeActivity, looked.GetProperty("dependsOn")[0].GetProperty("activity").GetString());
+        var inside = looked.GetProperty("typeProperties").GetProperty("ifTrueActivities");
+        Assert.True(inside[0].GetProperty("policy").GetProperty("secureOutput").GetBoolean());
+        Assert.True(inside[1].GetProperty("policy").GetProperty("secureInput").GetBoolean());
+        Assert.Equal($"https://api.github.com/repos/{repository}/actions/workflows/put-approved-live.yml/dispatches", inside[1].GetProperty("typeProperties").GetProperty("url").GetString());
     }
 
     // Data Factory's clock can fire a second early, which once started a quarter hour's jobs twice and could as well have skipped them.
