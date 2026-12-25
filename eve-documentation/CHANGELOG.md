@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.924 · Memories holds Code, and the Graph is a page of its own
+
+On the owner's word of December 25: Memory is Memories, holding Conversations, Code, Documents, Photos and, last, Graph, since the graph joins every kind and code would never show under Conversations. Code lists the pieces of eve's own code most others call, or the ones nearest to some words, each with what it does, where it is, what it calls and what calls it. It reads them through a new MCP tool, find_code, so a chat can ask how eve does something too. The cards are not drawn in the graph yet. The icon on a Queue Pill has the same gap on both sides, and in Cost Summary and Spend by Job each day's bar stands in its own order, its biggest at the bottom, with no line between its parts. A chunk of an answer now begins "Eve says" in place of "the answer says". Tests 4,413 to 4,417.
+Substrate: Azure one MCP tool more; Data Explorer unchanged; code about 130 lines more; tests four cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.855 · One worker with any skill, and eve reads what it gives back
 
 Queue item q-aea508807b, its first half, on the owner's word of December 25: one pool of people, called every five minutes, and work that comes back thin is handed back with what it missed. eve's look at an item may now name a skill, and the item goes to the worker, which reads, answers and gives it back. What came back is read before anything new: closed, sent on, or handed back, at most four tries, the last two on the next model up. An answer about something never opened is asked for again. The worker changes nothing yet; proposing code waits for a GitHub key. Both are off with eve's own item, which is Blocked. Tests 4,413 to 4,426.

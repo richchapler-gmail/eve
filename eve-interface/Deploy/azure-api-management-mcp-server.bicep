@@ -1165,6 +1165,18 @@ module toolGetFunctions 'azure-api-management-tool-get-functions.bicep' = {
   ]
 }
 
+module toolFindCode 'azure-api-management-tool-find-code.bicep' = {
+  name: '${namePrefix}-mcp-tool-find-code'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolGetFunctions
+  ]
+}
+
 module schemaValidateQuery 'azure-api-management-schema-validate-query.bicep' = {
   name: '${namePrefix}-mcp-schema-validate-query'
   params: {
@@ -1172,7 +1184,7 @@ module schemaValidateQuery 'azure-api-management-schema-validate-query.bicep' = 
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolGetFunctions
+    toolFindCode
   ]
 }
 
@@ -1423,6 +1435,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolSetPortrait
     toolGetDataSize
     toolGetFunctions
+    toolFindCode
     toolValidateQuery
     toolStopHearth
     toolStartHearth
