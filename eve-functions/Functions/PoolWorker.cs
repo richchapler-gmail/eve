@@ -8,15 +8,15 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// The one worker on the clock: the next piece of work eve handed over, done with the skill she named and given back to her. It reads and answers and
-// changes nothing. decision-one-pool-of-workers-any-skill-every-five-minutes
+// The one worker on the clock: the next piece of work eve handed over, done with the skill she named and given back to her. It reads and answers, and
+// a change to code it writes is text that GitHub opens for eve to read. decision-one-pool-of-workers-any-skill-every-five-minutes
 public static class PoolWorker
 {
-    // The skills eve may name, each by the folder that holds it; developer is not among them while nothing here can write code.
+    // The skills eve may name, each by the folder that holds it.
     public static IReadOnlyDictionary<string, string> Skills { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["security"] = "security-manager", ["errors"] = "error-manager", ["costs"] = "cost-manager", ["documentation"] = "documentation-manager", ["pages"] = "interface-manager",
-        ["tests"] = "testing-manager", ["deployments"] = "deployment-manager", ["housekeeping"] = "housekeeping-manager", ["queries"] = "query-optimizer", ["prompts"] = "prompt-expert", ["doubt"] = "devils-advocate",
+        ["tests"] = "testing-manager", ["deployments"] = "deployment-manager", ["housekeeping"] = "housekeeping-manager", ["queries"] = "query-optimizer", ["prompts"] = "prompt-expert", ["doubt"] = "devils-advocate", [Code] = "writing-code",
     };
 
     // eve's own item is the switch for both, since with her off nothing is handed over and nobody reads what comes back.
@@ -28,6 +28,10 @@ public static class PoolWorker
     public const int MostTries = 4;
     public const int TriesAModel = 2;
     public const int MostCalls = 8;
+    // A change is found, read, tested against its neighbours and written, and one that does not fit the file is asked for again.
+    public const int MostCallsForCode = 14;
+    public const int MaxTokensForCode = 12_000;
+    public const string Code = "code";
 
     public const string Done = "done", Stuck = "stuck";
     private const string Mark = "The worker, with the ";
@@ -60,6 +64,11 @@ public static class PoolWorker
 
     public static string WorkId(QueueItem item) => string.Create(CultureInfo.InvariantCulture, $"worker-{item.ItemId}-{item.SavedAt.UtcDateTime:yyyyMMddHHmmssfff}");
 
+    private const string ForCode = """
+        For "done" this skill adds "change": {"title": "Area: Three Words", "said": "what eve does once this is live, in one to three plain sentences", "edits": [{"path": "eve-functions/Functions/Name.cs", "find": "the words to take out, copied from the file exactly and standing in it once", "replace": "what stands there instead"}]}, with the edit that adds the test among them. The area is one of Memory, Interface, Error, Cost, Queue, Graph, Automation, Documentation, Testing.
+
+        """;
+
     public static string Instruction(Brief brief, string grounding) => $$"""
         You are a worker for eve, a personal memory service. Every five minutes you are given one item from her list, and this one needs the {{brief.Skill}} skill. Do what the last note marked "For the worker" asks, that and no more, and give back what you found. eve reads it and decides; you decide nothing and change nothing.
 
@@ -78,29 +87,36 @@ public static class PoolWorker
            Files are read as they are live, so leave "at" out.
         2. When you are finished: {"result": "done" or "stuck", "answer": "what you found, a line for each thing, each with the file and line, the log row or the figure it rests on", "notRead": "what you did not open and what you do not know"}
            "stuck" is for a task you cannot do: it makes no sense, it is already done, or it needs something you do not have. Say which, and who or what could do it.
-        Open what the task is about before you answer: an answer about something you never opened is handed back. Never guess. "I don't know" is a good answer and a wrong one costs more than none.
-        You have {{MostCalls}} replies in all, so ask for several things at once.
+        {{(brief.Skill == Code ? ForCode : "")}}Open what the task is about before you answer: an answer about something you never opened is handed back. Never guess. "I don't know" is a good answer and a wrong one costs more than none.
+        You have {{(brief.Skill == Code ? MostCallsForCode : MostCalls)}} replies in all, so ask for several things at once.
         """;
 
-    public static string Opening(string itemText, DateTimeOffset now) => $"It is {ManagerLooks.Moment(now)}.\n\n<queue_item>\n{itemText}\n</queue_item>\n\nBegin.";
+    public static string Opening(string itemText, DateTimeOffset now, string code = "")
+        => $"It is {ManagerLooks.Moment(now)}.\n\n<queue_item>\n{itemText}\n</queue_item>\n\n{(code.Length == 0 ? "" : $"Where eve's code index says this may be, found by the item's words, so some may not bear on it:\n<result>\n{code}\n</result>\n\n")}Begin.";
 
     // The answer, or null for one that names no result, says nothing, or claims to be done with nothing opened.
-    public static RunWaitingJobs.Reading? Conclude(RunWaitingJobs.Reading reading, JsonObject said)
+    public static RunWaitingJobs.Reading? Conclude(RunWaitingJobs.Reading reading, JsonObject said, string changeFor = "")
     {
         string result = (JsonKinds.StringOrNull(said["result"]) ?? "").Trim().ToLowerInvariant(), answer = Written(JsonKinds.StringOrNull(said["answer"]));
         // One call is this reply itself, so nothing was looked up before it.
         if (result is not (Done or Stuck) || answer.Length == 0 || (result == Done && !reading.Thread.SkipLast(1).Any(turn => turn.Response.Contains("\"read\"", StringComparison.Ordinal))))
             return null;
+        // Work on code is done only with the change itself, and a change from any other skill is not looked at.
+        var change = result == Done && changeFor.Length > 0 ? ProposedChange.Read(changeFor, said["change"]) : null;
+        if (result == Done && changeFor.Length > 0 && change is null)
+            return null;
         string notRead = Written(JsonKinds.StringOrNull(said["notRead"]));
-        return reading with { Verdict = result, Answer = notRead.Length == 0 ? answer : $"{answer}\n  Not read: {notRead.TrimStart()}" };
+        return reading with { Verdict = result, Change = change, Answer = notRead.Length == 0 ? answer : $"{answer}\n  Not read: {notRead.TrimStart()}" };
     }
 
-    // Back to eve either way, since who takes what the worker cannot do is hers to say. One that failed has no result and is stuck too.
+    // Back to eve either way, since who takes what the worker cannot do is hers to say. One that failed has no result and is stuck too. A change waits for
+    // the eve the owner talks with, who reads every one before it stands in line.
     public static JsonObject Body(QueueItem item, Brief brief, RunWaitingJobs.Reading reading, DateTimeOffset now, string measure) => new()
     {
         ["itemId"] = item.ItemId, ["owner"] = QueueTable.Eve,
-        ["progress"] = reading.Verdict == Done ? "The worker is done, and I read it next" : "The worker is stuck, and I find out who can do it",
-        ["addComment"] = string.Create(CultureInfo.InvariantCulture, $"{Mark}{brief.Skill} skill, try {brief.Try}, {ManagerLooks.Moment(now)}:\n  {(reading.Verdict == Done ? "Done." : "Stuck.")}\n{reading.Answer}\n  {measure}"),
+        ["status"] = reading.Change is null ? "Open" : "Waiting", ["waitingOn"] = reading.Change is null ? "" : "eve reading the change it wrote",
+        ["progress"] = reading.Change is not null ? "The worker wrote a change, and I read it before it goes anywhere" : reading.Verdict == Done ? "The worker is done, and I read it next" : "The worker is stuck, and I find out who can do it",
+        ["addComment"] = string.Create(CultureInfo.InvariantCulture, $"{Mark}{brief.Skill} skill, try {brief.Try}, {ManagerLooks.Moment(now)}:\n  {(reading.Verdict == Done ? "Done." : "Stuck.")}\n{reading.Answer}\n{(reading.Change is { } change ? $"  The change, \"{change.Title}\": {change.Said} In {string.Join(", ", change.Edits.Select(edit => edit.Path).Distinct())}.\n" : "")}  {measure}"),
         [NameAskingUser.UserIdField] = AgentNames.Worker,
     };
 

@@ -1,0 +1,90 @@
+# Opens the changes to code the worker wrote, each as a draft pull request that stands in no line until eve has read it. The worker holds no key of GitHub's:
+# its change is text in Logs, read here by one job that can sign in to Azure and write nothing, and opened by another that can write and sign in to nothing.
+# decision-the-worker-proposes-code-and-holds-no-key
+name: open proposed changes
+
+# The line is looked at every quarter hour and after every build, so a change waits minutes and no second clock is made.
+on:
+  workflow_run:
+    workflows: ['level branches', 'build and test']
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: open-proposed-changes
+  cancel-in-progress: false
+
+jobs:
+  read:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      count: ${{ steps.read.outputs.count }}
+    env:
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: read what the worker wrote
+        id: read
+        run: |
+          dotnet publish eve-deploy/eve-deploy.csproj -c Release -o "$RUNNER_TEMP/work/deploy" -nologo -v q
+          mkdir -p "$RUNNER_TEMP/work/changes"
+          # Data Explorer is stopped at night, and what waits is read at the next look.
+          dotnet "$RUNNER_TEMP/work/deploy/eve-deploy.dll" proposed-changes "$RUNNER_TEMP/work/changes" || echo "::warning title=Proposed changes::They could not be read"
+          echo "count=$(find "$RUNNER_TEMP/work/changes" -name '*.json' | wc -l)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.read.outputs.count != '0'
+        with:
+          name: proposed-changes
+          path: ${{ runner.temp }}/work
+          retention-days: 1
+
+  open:
+    needs: read
+    if: needs.read.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          name: proposed-changes
+          path: ${{ runner.temp }}/work
+      - name: open each as a draft
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          bash tools/open-proposed-changes.sh "$RUNNER_TEMP/work/changes" "$RUNNER_TEMP/work/deploy"
