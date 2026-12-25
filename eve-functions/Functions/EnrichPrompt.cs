@@ -721,6 +721,9 @@ public static class EnrichPrompt
         public IReadOnlyDictionary<string, double> NounShares { get; init; } = new Dictionary<string, double>(StringComparer.Ordinal);
         public IReadOnlyDictionary<string, maas.Data.SaidTurn> Said { get; init; } = new Dictionary<string, maas.Data.SaidTurn>(StringComparer.Ordinal);
 
+        // The turns whose answer was taken back, so no chunk that stands on them alone is packed.
+        public IReadOnlySet<string> Replaced { get; init; } = new HashSet<string>(StringComparer.Ordinal);
+
         // The prompt's chunks with their spelling corrected as the parse read them, so each noun is found in the chunk that said it.
         public IReadOnlyList<string> PromptChunks { get; init; } = [];
         public double RarityBar { get; init; } = maas.Data.RecallRankSetting.RarityBar.Default;
@@ -894,17 +897,20 @@ public static class EnrichPrompt
         var saidRows = await saidRead.ConfigureAwait(false);
         var placeRows = await placesRead.ConfigureAwait(false);
         long ranked = clock.Start(StepSimilar);
-        var inputs = new maas.Data.RankInputs(
-            words,
-            terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).ToList(),
-            saidRows.Select(row => new maas.Data.SaidTurn(Text(row, "TurnId"),
+        var said = saidRows.Select(row => new maas.Data.SaidTurn(Text(row, "TurnId"),
                 DateTimeOffset.TryParse(Text(row, "Timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
                 Text(row, "Timestamp"), Text(row, "ConversationId"), Text(row, "PreviousTurnId"),
                 JsonKinds.PythonText(row["Prompt"]), JsonKinds.PythonText(row["Response"]),
                 row["Answered"] is JsonValue answered && answered.TryGetValue(out bool value) ? value : null)
             {
                 UserName = Text(row, "UserDisplayName"),
-            }).ToList(),
+            }).ToList();
+        // decision-an-answer-taken-back-is-left-out-when-memory-is-read
+        var replaced = maas.Data.ReplacedTurns.Among(said.Select(turn => (turn.TurnId, turn.Timestamp, turn.Prompt, turn.Response)));
+        var inputs = new maas.Data.RankInputs(
+            words,
+            terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).ToList(),
+            maas.Data.ReplacedTurns.Without(said, replaced),
             pileRows.Select(row => new maas.Data.PileScore(Text(row, "TurnId"), Text(row, "Match"), Text(row, "Noun"), Text(row, "Matched"),
                 Number(row, "Similarity") ?? 0, Number(row, "PromptSimilarity"), Number(row, "ResponseSimilarity"), Text(row, "Lane"))).ToList(),
             placeRows.Where(row => Text(row, "Lane") == "within").Select(row => (Text(row, "TurnId"), Text(row, "Entity"), Text(row, "Within"))).ToList(),
@@ -918,6 +924,7 @@ public static class EnrichPrompt
             Words = words,
             PromptChunks = maas.Data.ChunkPrompt.Split(original).Select(chunk => CorrectPrompt.Apply(chunk, fixes)).ToList(),
             Said = inputs.Said.GroupBy(turn => turn.TurnId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal),
+            Replaced = replaced,
             RarityBar = settings.RarityBar,
             // The bar and the cap are the settings' own, since with no pile RankTurns may rank no turn to carry them.
             Threshold = settings.Bar,
@@ -1090,6 +1097,7 @@ public static class EnrichPrompt
             var (chunkCandidates, promptTurns, chunksError) = embedding.Count > 0 ? await chunksTask.ConfigureAwait(false)
                 : ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal),
                     (string?)$"the prompt's vector took longer than {promptVectorLimit.TotalSeconds:0.##} s");
+            chunkCandidates = maas.Data.ReplacedTurns.Standing(chunkCandidates, read.Replaced);
 
             long started = clock.Start(StepEnrich);
             // One list of transcripts and chunks, each by its best of the three comparisons, the best Cap of it packed.
