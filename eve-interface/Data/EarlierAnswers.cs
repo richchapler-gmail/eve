@@ -27,6 +27,8 @@ public static class EarlierAnswers
     public const int MostWords = 12;
     // Enough of one answer to act on; a spoken turn can run to pages.
     public const int MostCharacters = 600;
+    // About half of what the embedding model takes in a minute, so a day's questions leave room for whoever is waiting on an answer.
+    public const int MostCompared = 80_000;
 
     // Said by nearly every question, so they would bring back whatever is longest.
     private static readonly HashSet<string> Common = new(StringComparer.Ordinal)
@@ -120,6 +122,17 @@ public static class EarlierAnswers
         => found.Where(answer => answer.Similarity >= Near).OrderByDescending(answer => answer.Similarity)
             .DistinctBy(answer => answer.Text, StringComparer.Ordinal).Take(MostFound).ToArray();
 
+    // The lines to embed for all the questions together, a line they share once: each question's best, then each one's second, until there is no more
+    // room; and how many were left out.
+    public static (IReadOnlyList<string> Texts, int LeftOut) ToCompare(IReadOnlyList<IReadOnlyList<string>> written)
+    {
+        var all = Enumerable.Range(0, written.Count == 0 ? 0 : written.Max(lines => lines.Count))
+            .SelectMany(rank => written.Where(lines => lines.Count > rank).Select(lines => lines[rank])).Distinct(StringComparer.Ordinal).ToArray();
+        int characters = 0;
+        var texts = all.TakeWhile(line => (characters += line.Length) <= MostCompared).ToArray();
+        return (texts, all.Length - texts.Length);
+    }
+
     public const string NothingNear = "Nothing said or decided comes near this question, so it may be asked, once and in plain words.";
     public const string NotSearched = "Not searched: ";
 
@@ -162,7 +175,7 @@ public static class EarlierAnswers
             "| order by Timestamp desc",
             "| project AskedAt = Timestamp, Response");
 
-    public static string AskedText(IReadOnlyList<AskedQuestion> asked, int leftOut, int hours, Func<DateTimeOffset, string> when)
+    public static string AskedText(IReadOnlyList<AskedQuestion> asked, int leftOut, int hours, Func<DateTimeOffset, string> when, int notCompared = 0)
     {
         string span = hours == 1 ? "the last hour" : $"the last {hours.ToString(CultureInfo.InvariantCulture)} hours";
         if (asked.Count == 0)
@@ -173,6 +186,8 @@ public static class EarlierAnswers
         };
         if (leftOut > 0)
             lines.Add($"{leftOut.ToString(CultureInfo.InvariantCulture)} earlier not looked up.");
+        if (notCompared > 0)
+            lines.Add($"{notCompared.ToString(CultureInfo.InvariantCulture)} lines of the queue and Decisions, those sharing the fewest words with a question, not compared.");
         foreach (var (question, at) in asked.OrderBy(one => one.AskedAt).Select((one, at) => (one, at)))
         {
             lines.Add($"{at + 1}. {when(question.AskedAt)}: {question.Question}");
