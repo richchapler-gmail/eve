@@ -20,6 +20,10 @@ public sealed class AddUser
     public const string DisplayNameField = "displayName";
     public const string GroupSuffix = "users";
     public const string FunctionAppSuffix = "func";
+
+    // Where an account says which group add_user made it for. Under User.Create it can be written only as an account is made, so nobody already in the
+    // directory can be given it, and Deploy All leaves in the group whoever carries it. decision-people-add-user-made-stay-in-eve-users
+    public const string MadeForField = "employeeType";
     public const string NotGranted = "eve may not add people yet: her identity needs one Microsoft Graph permission, User.Create, which only the owner can grant";
     public const string NotOwner = "eve may not change who is in Eve Users: her identity has to be made an owner of that group, which only the owner can do";
     public const string NotDeployed = "eve does not know her directory yet: the owner's device writes it beside her resource group, and her next update after that hands it to her";
@@ -69,13 +73,14 @@ public sealed class AddUser
         return text.ToString();
     }
 
-    public static JsonObject UserBody(string accountName, string displayName, string domain, string password)
+    public static JsonObject UserBody(string accountName, string displayName, string domain, string password, string group)
         => new()
         {
             ["accountEnabled"] = true,
             ["displayName"] = displayName,
             ["mailNickname"] = accountName,
             ["userPrincipalName"] = $"{accountName}@{domain}",
+            [MadeForField] = group,
             ["passwordProfile"] = new JsonObject { ["forceChangePasswordNextSignIn"] = true, ["password"] = password }
         };
 
@@ -106,7 +111,7 @@ public sealed class AddUser
 
         string token = await _token(cancellationToken);
         string password = OneTimePassword();
-        using var made = await GraphAsync(HttpMethod.Post, "users", token, UserBody(accountName, displayName, _domain, password), NotGranted, cancellationToken);
+        using var made = await GraphAsync(HttpMethod.Post, "users", token, UserBody(accountName, displayName, _domain, password, group), NotGranted, cancellationToken);
         string userId = made.RootElement.GetProperty("id").GetString()!;
 
         // Once the account is made its password must reach the caller, so a group that refuses it is said beside the password, never thrown over it.

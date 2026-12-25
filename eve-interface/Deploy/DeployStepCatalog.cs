@@ -144,7 +144,7 @@ public static class DeployStepCatalog
     // A test instance's row with no GitHub Deploy twin works on test alone, as the deploy identity's invoke role, which prod's registration must never hold.
     public static bool IsTestOnly(DeployManifestStep step, IReadOnlyList<DeployManifestStep> declared)
         => step.Instance == DeployManifestStep.TestDeployInstance
-           && (step.RoleAssignment is not null || step.Id == DeployAddUserPermission.StepId)
+           && step.RoleAssignment is not null
            && declared.All(candidate => candidate.Id != TwinId(step));
 
     private static string TwinId(DeployManifestStep step) => step.Id.Replace("test-deploy", "github-deploy", StringComparison.Ordinal);

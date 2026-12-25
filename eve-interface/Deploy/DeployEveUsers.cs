@@ -10,7 +10,8 @@ using maas.Diagnostics;
 
 namespace maas.Deploy;
 
-// The security group whose members may use Eve MCP, locked to the people the manifest declares and the person deploying: missing ones are added, others taken out.
+// The security group whose members may use Eve MCP, locked to the people the manifest declares, those add_user made for it and the person deploying: missing
+// ones are added, others taken out.
 // Nobody is invited, since the tenant refuses guest invitations; a declared account marked create is made in this tenant, any other one missing fails the row.
 // decision-eve-users-are-a-security-group-the-gateway-checks
 public sealed class DeployEveUsers : IDeployStep
@@ -35,7 +36,7 @@ public sealed class DeployEveUsers : IDeployStep
     public static string Name(DeployContext context) => $"{context.PermanentPrefix}users";
 
     // One person in the tenant, as Graph lists a group's members or finds a user.
-    public sealed record Person(string Id, string? Mail, string? UserPrincipalName, IReadOnlyList<string> OtherMails)
+    public sealed record Person(string Id, string? Mail, string? UserPrincipalName, IReadOnlyList<string> OtherMails, string? MadeFor = null)
     {
         public bool Answers(string email)
             => string.Equals(Mail, email, StringComparison.OrdinalIgnoreCase)
@@ -52,7 +53,8 @@ public sealed class DeployEveUsers : IDeployStep
                     DeployAzureApplicationRegistration.GetString(item, "userPrincipalName"),
                     item.TryGetProperty("otherMails", out var others) && others.ValueKind == JsonValueKind.Array
                         ? others.EnumerateArray().Where(other => other.ValueKind == JsonValueKind.String).Select(other => other.GetString()!).ToArray()
-                        : []))
+                        : [],
+                    DeployAzureApplicationRegistration.GetString(item, maas.Data.AddUser.MadeForField)))
                 .Where(person => person.Id.Length > 0)
                 .ToArray()
             : [];
@@ -66,10 +68,12 @@ public sealed class DeployEveUsers : IDeployStep
         return missing;
     }
 
-    // Members neither declared nor the person deploying; the group is locked to the declared accounts, so these are taken out.
+    // Members neither declared, nor made for this very group by add_user, nor the person deploying; the group is locked, so these are taken out.
+    // decision-people-add-user-made-stay-in-eve-users
     // Nobody declared means the local settings file is missing, not that the group should be emptied, so no one is taken out then.
-    public static IReadOnlyList<Person> UndeclaredMembers(IReadOnlyList<string> declared, IReadOnlyList<Person> members, string? signedInObjectId)
+    public static IReadOnlyList<Person> UndeclaredMembers(IReadOnlyList<string> declared, IReadOnlyList<Person> members, string? signedInObjectId, string group)
         => declared.Count == 0 ? Array.Empty<Person>() : members.Where(member => !declared.Any(member.Answers)
+                && !string.Equals(member.MadeFor, group, StringComparison.Ordinal)
                 && !string.Equals(member.Id, signedInObjectId, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
@@ -149,7 +153,7 @@ public sealed class DeployEveUsers : IDeployStep
     private static async Task<IReadOnlyList<Person>> MembersAsync(string token, string groupId, CancellationToken cancellationToken)
     {
         using var page = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Get,
-            $"groups/{groupId}/members?$select=id,mail,userPrincipalName,otherMails&$top=999", token, null, cancellationToken);
+            $"groups/{groupId}/members?$select=id,mail,userPrincipalName,otherMails,{maas.Data.AddUser.MadeForField}&$top=999", token, null, cancellationToken);
         return page is null ? [] : People(page.RootElement);
     }
 
@@ -271,7 +275,7 @@ public sealed class DeployEveUsers : IDeployStep
             var declared = DeployManifest.MembersFor(Id);
             var members = await MembersAsync(token, groupId, cancellationToken);
             var missing = MissingMembers(declared, members, _signedInObjectId())
-                .Concat(UndeclaredMembers(declared, members, _signedInObjectId()).Select(extra => $"no undeclared member such as {extra.Mail ?? extra.UserPrincipalName ?? extra.Id}"))
+                .Concat(UndeclaredMembers(declared, members, _signedInObjectId(), name).Select(extra => $"no undeclared member such as {extra.Mail ?? extra.UserPrincipalName ?? extra.Id}"))
                 .ToArray();
             var evidence = new[]
             {
@@ -336,10 +340,10 @@ public sealed class DeployEveUsers : IDeployStep
                 using var _ = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Post, $"groups/{groupId}/members/$ref", token, MemberReference(objectId), cancellationToken);
             }
 
-            var extras = UndeclaredMembers(DeployManifest.MembersFor(Id), members, _signedInObjectId());
+            var extras = UndeclaredMembers(DeployManifest.MembersFor(Id), members, _signedInObjectId(), name);
             foreach (var extra in extras)
             {
-                log.Step($"Taking {extra.Mail ?? extra.UserPrincipalName ?? extra.Id} out of {name}, since the manifest does not declare them");
+                log.Step($"Taking {extra.Mail ?? extra.UserPrincipalName ?? extra.Id} out of {name}, since the manifest does not declare them and add_user did not make them for it");
                 using var _ = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Delete, $"groups/{groupId}/members/{extra.Id}/$ref", token, null, cancellationToken);
             }
 
