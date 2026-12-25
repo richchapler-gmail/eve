@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.106 · The nightly switch-off is one line on your list
+
+Queue item q-4438c9e6e0, the Error Manager's finding. When the database is switched off for the night, one item should say so; on December 25 there were three. Two came from the laptop's own rows, which grant each test copy its place on the cluster: Azure refused them with a 409, "not permitted in the cluster's current state", a wording neither the retry nor triage_errors knows. Where a cluster grant is refused with a 409, the cluster's state is now read, and if it is stopping, stopped or starting the row says the one sentence both know. The words of the 409 are not matched, since a cluster being resized is refused the same way; then, and whenever the state cannot be read, Azure's own words stand. Diagram check: no box draws the refusal of a grant. Deploy All: publishes nothing new, the rows only word a refusal. Back out: revert.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 25 lines more; tests six cases more.
+
 ### 2026-12-24 · Build 1.2026.1224.2323 · A chat can ask to add a person to eve, and only a press on her page adds one
 
 Queue item q-7be2c0b7d1, the Security Manager's two corrections to the entry of build 1.2026.1224.2226 below, before either is live. ⚠️ Big change, as that one is. Every chat and developer is signed in as the owner, so words in a page or a file could have had one of them call add_user and read out the one-time password. add_user is now one of OwnerPress.Actions: on the Users page it works as before, and from a chat it waits under Waiting for Your Yes, naming the account and, in quotation marks, the name shown. Each person added leaves an INFO row in Logs with who asked, the account's id and whether it is in the group, never the password, and the Eve Users row names whoever it leaves in for add_user's mark alone.

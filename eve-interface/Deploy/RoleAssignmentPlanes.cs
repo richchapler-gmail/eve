@@ -10,7 +10,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
-
+using maas.Diagnostics;
 
 namespace maas.Deploy;
 
@@ -349,7 +349,7 @@ public static class RoleAssignmentPlanes
                 continue;
             }
 
-            string failure = $"{read.Grant.Role} on {read.ScopeName} was not granted ({(int)response.StatusCode} {response.ReasonPhrase}: {DeployArm.Trim(await response.Content.ReadAsStringAsync(cancellationToken))}). {read.Grant.Reason}";
+            string failure = $"{read.Grant.Role} on {read.ScopeName} was not granted ({await WhyRefusedAsync(http, read.Grant.Scope, response, cancellationToken)}). {read.Grant.Reason}";
 
             if (read.Grant.Required)
                 failures.Add(failure);
@@ -358,6 +358,30 @@ public static class RoleAssignmentPlanes
         }
 
         return failures;
+    }
+
+    // Azure refuses with the same 409 while the cluster stops for the night and while it is resized, so the cluster is asked which; the stop is then said in
+    // the one sentence the retry and triage_errors know it by. Azure's own words stand whenever its state cannot be read.
+    public static async Task<string> WhyRefusedAsync(HttpClient http, string scope, HttpResponseMessage refusal, CancellationToken cancellationToken)
+    {
+        string said = $"{(int)refusal.StatusCode} {refusal.ReasonPhrase}: {DeployArm.Trim(await refusal.Content.ReadAsStringAsync(cancellationToken))}";
+        if (refusal.StatusCode != HttpStatusCode.Conflict)
+            return said;
+
+        int databases = scope.IndexOf("/databases/", StringComparison.OrdinalIgnoreCase);
+        string cluster = databases < 0 ? scope : scope[..databases];
+        try
+        {
+            using var response = await http.GetAsync($"{DeployArm.BaseUri}{cluster}?api-version={ClusterApiVersion}", cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                return said;
+            var (state, _) = DeployAzureDataExplorer.ReadCluster(await response.Content.ReadAsStringAsync(cancellationToken));
+            return DataExplorerStoppedFailure.IsStopState(state) ? DataExplorerStoppedFailure.NotRunning(cluster[(cluster.LastIndexOf('/') + 1)..], state) : said;
+        }
+        catch (Exception failure) when (failure is HttpRequestException or JsonException or KeyNotFoundException || failure is OperationCanceledException && !cancellationToken.IsCancellationRequested)
+        {
+            return said;
+        }
     }
 
     // A principal assignment can take a few minutes to be honoured; the cluster answers .show tables once it is.
