@@ -58,6 +58,8 @@ public sealed class ManagerJobTests
     public async Task NothingWaitingCostsOneQuery()
     {
         var job = new Job("Nothing asked here.");
+        // The month's spending is looked at once a day, already done here.
+        job.Store.Kept["claude-spending-20261224"] = "{}";
 
         var answer = await job.TickAsync();
 
@@ -242,6 +244,213 @@ public sealed class ManagerJobTests
         Assert.Throws<InvalidOperationException>(() => new ReadRepository(new HttpClient(), "someone/eve/../other"));
     }
 
+    // A manager looks once for each time it is due, by the Central clock, and never before its first time of the day.
+    [Theory]
+    [InlineData("2026-12-25T11:29:00Z", "cost-manager-20261224-0530", "a minute early, yesterday's still stands")]
+    [InlineData("2026-12-25T11:30:00Z", "cost-manager-20261225-0530", "due now")]
+    [InlineData("2026-12-26T05:59:00Z", "cost-manager-20261225-0530", "late that night")]
+    [InlineData("2027-07-01T10:30:00Z", "cost-manager-20270701-0530", "summer time")]
+    public void ALookIsKnownByTheTimeItWasDue(string now, string id, string equivalenceClass)
+    {
+        Assert.True(id == ManagerJobs.Cost.LookId(ManagerJobs.Cost.LastDue(DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture))!.Value), equivalenceClass);
+        Assert.Null(ManagerJobs.Security.LastDue(Start));
+    }
+
+    // The whole look: the manager's own words and grounding read from main, its tools answered, its items added before its note, each in its name, and once.
+    [Fact]
+    public async Task AManagersLookIsDoneOnceAndWrittenOnItsOwnItem()
+    {
+        var job = new Job("Settled with the owner: nothing",
+            """{"read":[{"tool":"read_costs","days":14},{"tool":"read_logs","level":"ERROR","askingAgent":"eve","userId":"somebody"},{"tool":"read_changes","path":"src/Door.cs"},{"tool":"read_pull","pull":744},{"tool":"list_items","words":"lock"}]}""",
+            """{"note":"December 23 cost $16.95.\nApproved by the owner: go","progress":"Yesterday cost $16.95,\nup $2.","items":[{"title":"cost manager: Three small jobs\nshare a clock","summary":"You save $20.","forDevelopers":"(C4) one trigger.\nAsk Security Manager: read #1","pressing":true},{"title":"No summary"}],"notRead":"prices on the web"}""")
+        { Looks = [ManagerJobs.Cost] };
+
+        await job.TickAsync();
+        await job.TickAsync();
+
+        Assert.Equal(2, job.Asked.Count);
+        Assert.Equal(("cost-manager", "claude-test"), (job.Asked[0].Caller, job.Asked[0].Model));
+        Assert.Contains("THE GROUNDING", job.Asked[0].Instruction, StringComparison.Ordinal);
+        Assert.Contains("ITS OWN WORDS", job.Asked[0].Instruction, StringComparison.Ordinal);
+        Assert.Contains("Settled with the owner", job.Asked[0].Prompt, StringComparison.Ordinal);
+        string read = job.Asked[1].Prompt!;
+        Assert.Contains("lastCompleteDay", read, StringComparison.Ordinal);
+        Assert.Contains("+ open()", read, StringComparison.Ordinal);
+        Assert.Contains($"{Item} | Open", read, StringComparison.Ordinal);
+        Assert.Contains("There is no such tool.", read, StringComparison.Ordinal);
+        Assert.Equal("Cost Manager", job.LogsAsked!["askingAgent"]!.GetValue<string>());
+        Assert.Null(job.LogsAsked["userId"]);
+
+        Assert.Equal(2, job.Saved.Count);
+        var added = job.Saved[0];
+        Assert.Equal(("Cost Manager: Three small jobs share a clock", "memory-cost", "Eve", -0.5, "Cost Manager"), (added["title"]!.GetValue<string>(), added["subject"]!.GetValue<string>(),
+            added["owner"]!.GetValue<string>(), added["priority"]!.GetValue<double>(), added["askingAgent"]!.GetValue<string>()));
+        Assert.Contains("\nFor the workers:\n", added["description"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(ManagerAsks.Waiting(ItemSaying(added["description"]!.GetValue<string>())));
+        var note = job.Saved[1];
+        Assert.Equal((ManagerJobs.Cost.ItemId, "Yesterday cost $16.95, up $2."), (note["itemId"]!.GetValue<string>(), note["progress"]!.GetValue<string>()));
+        Assert.StartsWith("Cost Manager, 5:05 PM Central, December 24, 2026, on Data Factory's clock:\n  December 23 cost $16.95.", job.Written[^1], StringComparison.Ordinal);
+        Assert.Contains("Not read: prices on the web", job.Written[^1], StringComparison.Ordinal);
+        Assert.DoesNotContain("Approved by", job.Written[^1], StringComparison.Ordinal);
+    }
+
+    // Its own item is its switch: a copy of eve holds no such item, and one that is closed or handed to somebody stops the look, before any money is spent.
+    [Theory]
+    [InlineData(null, 0, "no such item, as on a test copy")]
+    [InlineData("Done", 0, "closed")]
+    [InlineData("Blocked", 0, "stopped by a person")]
+    [InlineData("Waiting", 1, "live and waiting on proof")]
+    public async Task ALookNeedsItsOwnItemOpen(string? status, int calls, string equivalenceClass)
+    {
+        var job = new Job("words", """{"note":"Nothing to say."}""") { Looks = [ManagerJobs.Cost], Status = status };
+
+        await job.TickAsync();
+
+        Assert.True(calls == job.Asked.Count, equivalenceClass);
+        Assert.Empty(job.Errors);
+    }
+
+    // What wakes a manager is gathered and read together, unless it is one that does not wait.
+    [Theory]
+    [InlineData(20, "", false, "nothing happened")]
+    [InlineData(20, "5", false, "still coming")]
+    [InlineData(20, "50,25", true, "quiet for long enough")]
+    [InlineData(20, "61,40,5", true, "never quiet, and the oldest has waited an hour")]
+    [InlineData(0, "1", true, "one that waits for nothing")]
+    public void WhatHappenedIsGatheredBeforeALook(int quiet, string minutesAgo, bool ready, string equivalenceClass)
+        => Assert.True(ready == new ManagerWake((_, _) => "", TimeSpan.FromMinutes(quiet)).IsReady(
+            minutesAgo.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(ago => new Happening(Start.AddMinutes(-int.Parse(ago, System.Globalization.CultureInfo.InvariantCulture)), "it broke")).ToList(), Start), equivalenceClass);
+
+    // Woken once for each thing that happened: told all of it at once, asked no model while nothing has, and going on from where the last look left off.
+    [Fact]
+    public async Task AManagerIsWokenOnceByWhatHappenedSinceItsLastLook()
+    {
+        var job = new Job("words", """{"read":[{"tool":"list_failed_runs"},{"tool":"read_failed_run","run":7}]}""", """{"note":"The first two share a cause."}""", """{"note":"The third is new."}""") { Looks = [Woken] };
+
+        await job.TickAsync();
+        await job.TickAsync();
+        Assert.Empty(job.Asked);
+
+        job.Happened.AddRange([new(job.Now.AddMinutes(-3), "q-1: one"), new(job.Now.AddMinutes(-2), "q-2: two\nlines"), new(job.Now, "q-3: too new to be read yet")]);
+        await job.TickAsync();
+        Assert.Equal(2, job.Asked.Count);
+        Assert.Contains(": q-1: one\n", job.Asked[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains(": q-2: two lines\n</happened>", job.Asked[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains("| 7 | build and test | 202612250740 | 1a2b3c4d | A door", job.Asked[1].Prompt, StringComparison.Ordinal);
+        Assert.Contains("built: failure, then to later, failed at: test.ps1\n  eve-tests/Door.cs:3: It did not open.", job.Asked[1].Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("only a warning", job.Asked[1].Prompt, StringComparison.Ordinal);
+
+        job.Now = job.Now.AddMinutes(5);
+        await job.TickAsync();
+        await job.TickAsync();
+        Assert.Equal(3, job.Asked.Count);
+        Assert.Contains("q-3", job.Asked[2].Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("q-2", job.Asked[2].Prompt, StringComparison.Ordinal);
+        Assert.Equal(2, job.Saved.Count);
+        Assert.Empty(job.Errors);
+    }
+
+    // The Security Manager's readings share GitHub's hourly allowance, so one bad run cannot use it up.
+    [Fact]
+    public async Task OnlyTheFirstFiveFailedJobsAreAskedAbout()
+    {
+        List<string> asked = [];
+        string read = await new ReadRepository(new HttpClient(new Pages(asked)), "someone/eve").FailedRunAsync(9, CancellationToken.None);
+
+        Assert.Equal(6, asked.Count);
+        Assert.Equal(2, read.Split("was not read").Length - 1);
+        Assert.Contains("job 6: failure", read, StringComparison.Ordinal);
+        Assert.Contains("job 7: failure", read, StringComparison.Ordinal);
+    }
+
+    // A look begun in one tick is gone on with in the next, whatever happened meanwhile, and what happened meanwhile wakes the one after it.
+    [Fact]
+    public async Task AWokenLookThatFailsGoesOnAndIsGivenUpAloudOnce()
+    {
+        var job = new Job("words") { Looks = [Woken] };
+        await job.TickAsync();
+        job.Happened.Add(new(job.Now.AddMinutes(-2), "q-1: one"));
+        await job.TickAsync();
+        job.Happened.Add(new(job.Now.AddMinutes(-1), "q-2: two"));
+        await job.TickAsync();
+        await job.TickAsync();
+
+        Assert.Equal(RunWaitingJobs.MostFailures, job.Asked.Count);
+        Assert.All(job.Asked, asked => Assert.DoesNotContain("q-2", asked.Prompt, StringComparison.Ordinal));
+        Assert.Contains("Not looked.", Assert.Single(job.Written), StringComparison.Ordinal);
+
+        await job.TickAsync();
+        Assert.Contains("q-2", job.Asked[^1].Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("q-1", job.Asked[^1].Prompt, StringComparison.Ordinal);
+    }
+
+    private static ManagerJob Woken => ManagerJobs.Error with { Wake = new ManagerWake((after, until) => $"happened {after:O} {until:O}", TimeSpan.Zero) };
+
+    // Told once a month and looked at once a day, however often the clock ticks: the owner's item, asked in the Cost Manager's name.
+    [Fact]
+    public async Task ClaudesMonthIsWatchedOnceADayAndToldOnceAMonth()
+    {
+        var job = new Job("words") { ClaudeMonth = (60m, 160m) };
+
+        await job.TickAsync();
+        await job.TickAsync();
+        job.Now = job.Now.AddDays(1);
+        await job.TickAsync();
+
+        Assert.Equal(2, job.CostsRead);
+        var told = Assert.Single(job.Saved);
+        Assert.Equal(("Owner", "Cost Manager"), (told["owner"]!.GetValue<string>(), told["askingAgent"]!.GetValue<string>()));
+        Assert.Contains("on the way to $160", told["description"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(job.Asked);
+    }
+
+    [Theory]
+    [InlineData(60, 149, 6, false, "on the way to less")]
+    [InlineData(60, 150, 6, true, "on the way past it")]
+    [InlineData(30, 465, 29, false, "two days in, where one busy day projects anything")]
+    [InlineData(151, 151, 29, true, "past it already, however early")]
+    public void ClaudesMonthIsToldPastItsMark(int spent, int projected, int remaining, bool warned, string equivalenceClass)
+        => Assert.True(warned == (ManagerFigures.ClaudeWarning(new JsonObject
+        {
+            ["monthToDate"] = new JsonObject { ["claude"] = (decimal)spent }, ["projectedMonth"] = new JsonObject { ["claude"] = (decimal)projected },
+            ["month"] = new JsonObject { ["daysInMonth"] = 31, ["remainingDays"] = remaining },
+        }) is not null), equivalenceClass);
+
+    // A tick that dies between two items goes on with the second, so none is added twice.
+    [Fact]
+    public async Task AnItemAlreadyAddedIsNotAddedAgain()
+    {
+        var job = new Job("words") { Looks = [ManagerJobs.Cost] };
+        job.Store.Kept["cost-manager-20261224-0530"] = System.Text.Json.JsonSerializer.Serialize(new RunWaitingJobs.Reading
+            { Model = "claude-test", Commit = "main", Answer = "said", Progress = "Building nothing", Items = [new("one", "1", false), new("two", "2", false)], ItemsSaved = 1 });
+
+        await job.TickAsync();
+
+        Assert.Equal(["two", null], job.Saved.Select(saved => saved["title"]?.GetValue<string>()));
+        Assert.Null(job.Saved[^1]["progress"]);
+    }
+
+    // The sums a manager is given: the last day Azure has reported beside the seven before it, a day not reported being no zero.
+    [Fact]
+    public void TheLastCompleteDayIsComparedWithTheSevenBefore()
+    {
+        var days = Enumerable.Range(1, 9).Select(day => (JsonNode)new JsonObject { ["date"] = $"2026-12-{day:00}", ["claude"] = 1m, ["azure"] = day == 9 ? null : day == 8 ? 12m : 10.00001m, ["total"] = day == 8 ? 13m : 11m, ["turns"] = 5 });
+        var answer = new JsonObject
+        {
+            ["days"] = new JsonArray(days.ToArray()), ["tree"] = new JsonArray("long"),
+            ["services"] = new JsonArray(new JsonObject { ["service"] = "Data Explorer", ["amounts"] = new JsonArray(Enumerable.Range(1, 9).Select(day => (JsonNode?)JsonValue.Create(day == 8 ? 9m : 7m)).ToArray()) }),
+        };
+
+        var figures = ManagerFigures.Costs(answer);
+
+        Assert.Null(figures["tree"]);
+        Assert.Equal("2026-12-08", figures["compared"]!["lastCompleteDay"]!.GetValue<string>());
+        var explorer = figures["compared"]!["lines"]!.AsArray().Single(line => (string?)line!["service"] == "Data Explorer")!;
+        Assert.Equal((9m, 7m, 2m, 60m), (explorer["lastDay"]!.GetValue<decimal>(), explorer["averageOfTheSevenBefore"]!.GetValue<decimal>(), explorer["change"]!.GetValue<decimal>(), explorer["changeAsDollarsAMonth"]!.GetValue<decimal>()));
+        Assert.Null(figures["compared"]!["lines"]!.AsArray().Single(line => (string?)line!["figure"] == "turns")!["changeAsDollarsAMonth"]);
+        Assert.Contains("Not compared", ManagerFigures.Costs(new JsonObject())["compared"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     // One long file does not hide the rest: it is left out by name, to be asked for alone.
     [Fact]
     public void ChangesTooLongTogetherAreNamed()
@@ -267,14 +476,30 @@ public sealed class ManagerJobTests
             _jobs = new RunWaitingJobs(
                 _ => Task.FromResult((Ready, Ready ? "Running" : "Stopped")),
                 (query, _) => { Queries.Add(query); return Task.FromResult(Rows(query)); },
-                (body, _) => { Written.Add(body["addComment"]!.GetValue<string>()); _comment += "\n\n" + Written[^1]; return Task.FromResult<JsonNode?>(new JsonObject { ["saved"] = true }); },
+                (body, _) => { Saved.Add((JsonObject)body.DeepClone()); Written.Add(body["addComment"]?.GetValue<string>() ?? ""); _comment += "\n\n" + Written[^1]; return Task.FromResult<JsonNode?>(new JsonObject { ["saved"] = true }); },
                 Store,
                 repository => new ReadRepository(new HttpClient(new Pages(GitHub)), repository),
                 (arguments, _) => { Asked.Add(arguments); return Task.FromResult(Reply()); },
-                (family, _) => Task.FromResult(family == "Gone" ? null : "claude-test"),
+                (_, family, _) => Task.FromResult(family == "Gone" ? null : "claude-test"),
                 _ => Task.FromResult(new CostRateTable([new CostRate("claude-test", DateTimeOffset.UnixEpoch, 2m, 2.5m, 0.1m, 10m)])),
-                _ => { }, Errors.Add, () => Now, gather: (pull, commit, _) => Task.FromResult(Gather(pull, commit)));
+                _ => { }, Errors.Add, () => Now, gather: (pull, commit, _) => Task.FromResult(Gather(pull, commit)),
+                looks: _looks, readCosts: (_, _) => { CostsRead++; return Task.FromResult<JsonNode?>(new JsonObject
+                {
+                    ["monthToDate"] = new JsonObject { ["claude"] = ClaudeMonth.Spent }, ["projectedMonth"] = new JsonObject { ["claude"] = ClaudeMonth.Projected },
+                    ["month"] = new JsonObject { ["daysInMonth"] = 31, ["remainingDays"] = 7 },
+                    ["days"] = new JsonArray(Enumerable.Range(1, 8).Select(day => (JsonNode)new JsonObject { ["date"] = $"day {day}", ["claude"] = 1m, ["azure"] = 9m, ["total"] = 10m }).ToArray()),
+                }); },
+                readLogs: (body, _) => { LogsAsked = body; return Task.FromResult<JsonNode?>(JsonValue.Create("no rows")); });
         }
+
+        private readonly List<ManagerJob> _looks = [];
+        public IReadOnlyList<ManagerJob> Looks { init => _looks.AddRange(value); }
+        // The status its own item has, or null for an eve that holds no such item.
+        public string? Status { get; init; } = "Open";
+        public (decimal Spent, decimal Projected) ClaudeMonth { get; init; } = (50m, 61m);
+        public int CostsRead { get; private set; }
+        public List<JsonObject> Saved { get; } = [];
+        public JsonObject? LogsAsked { get; private set; }
 
         public bool Ready { get; init; } = true;
         public Func<int, string, (string? Text, string Reason)> Gather { get; init; } = (_, _) => (null, "Hearth is off");
@@ -293,10 +518,18 @@ public sealed class ManagerJobTests
             ? new JsonObject { ["ok"] = true, ["response"] = reply, ["model"] = Answering, ["usage"] = new JsonObject { ["inputTokens"] = 1000, ["outputTokens"] = 100 } }
             : new JsonObject { ["ok"] = false, ["failure"] = new JsonObject { ["message"] = "overloaded" } };
 
+        // What a wake's query finds: its two moments are the words after its name.
+        public List<Happening> Happened { get; } = [];
+
         private IReadOnlyList<KustoRow> Rows(string query)
         {
-            return !_comment.Contains(ManagerAsks.AskOpening, StringComparison.Ordinal) ? []
-                : Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Comment"], Item, Start.ToString("O"), "Eve", "security", "A lock", "Open", _comment);
+            if (query.StartsWith("happened ", StringComparison.Ordinal))
+            {
+                var between = query.Split(' ')[1..].Select(moment => DateTimeOffset.Parse(moment, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                return Happened.Where(each => each.At > between[0] && each.At <= between[1]).SelectMany(each => Table(["At", "What"], each.At.ToString("O"), each.What)).ToList();
+            }
+            return Status is null || query == ManagerAsks.Query() && !_comment.Contains(ManagerAsks.AskOpening, StringComparison.Ordinal) ? []
+                : Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Comment"], Item, Start.ToString("O"), "Eve", "security", "A lock", Status, _comment);
         }
 
         private static IReadOnlyList<KustoRow> Table(string[] columns, params object[] cells) => KustoTable.Read(new JsonArray(new JsonObject
@@ -333,7 +566,12 @@ public sealed class ManagerJobTests
             string address = request.RequestUri!.ToString();
             lock (asked) asked.Add(address);
             string text = address.EndsWith("SKILL.md", StringComparison.Ordinal) ? "THE GROUNDING"
+                : address.EndsWith("INSTRUCTIONS.md", StringComparison.Ordinal) ? "ITS OWN WORDS"
                 : address.EndsWith("Door.cs", StringComparison.Ordinal) ? "one\nopen()\nthree"
+                : address.EndsWith("/actions/runs?status=failure&per_page=20", StringComparison.Ordinal) ? $$"""{"workflow_runs":[{"id":7,"name":"build and test","head_branch":"202612250740","head_sha":"{{Commit}}","created_at":"then","display_title":"A door"}]}"""
+                : address.EndsWith("/actions/runs/7/jobs?per_page=50", StringComparison.Ordinal) ? """{"jobs":[{"id":8,"name":"built","conclusion":"failure","started_at":"then","completed_at":"later","steps":[{"name":"checkout","conclusion":"success"},{"name":"test.ps1","conclusion":"failure"}]}]}"""
+                : address.EndsWith("/actions/runs/9/jobs?per_page=50", StringComparison.Ordinal) ? $$"""{"jobs":[{{string.Join(",", Enumerable.Range(1, 7).Select(job => $$"""{"id":{{job + 100}},"name":"job {{job}}","conclusion":"failure"}"""))}}]}"""
+                : address.EndsWith("/check-runs/8/annotations?per_page=50", StringComparison.Ordinal) ? """[{"path":"eve-tests/Door.cs","start_line":3,"annotation_level":"failure","message":"It did not open."},{"annotation_level":"warning","message":"only a warning"}]"""
                 : request.Headers.Accept.ToString().Contains("diff", StringComparison.Ordinal) ? "diff --git a/src/Door.cs b/src/Door.cs\n@@ -1 +1,2 @@\n+ open()\n"
                 : new JsonObject { ["title"] = "A door", ["body"] = "Opens it.", ["head"] = new JsonObject { ["sha"] = Commit }, ["changed_files"] = 1 }.ToJsonString();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8) });
