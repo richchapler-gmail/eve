@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1110 · In Flight shows only what is being worked on
+
+On the owner's word of December 25. In Flight listed every open pull request, drafts nobody was moving among them; it now shows only what is being tested, on its way live or broken, and the rest stand under Pending on the Queue's Active page. The managers are named Security, Cost, Error and so on in Spend by Job, so the legend is short. Add Widget is an icon at the dashboard's top right, where a page's add button belongs, and no longer floats over a chart. Found and mended: since titles must be a category and at most four words, every idea a manager had on the clock was refused by the queue, so its look could not be written; the code now makes the title fit and keeps the whole of it beneath.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 15 lines more; tests five cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.1040 · She reads what the worker sent back once an hour, all together
 
 On the owner's word of December 25. Next Item took one item every five minutes on Sonnet, up to five asks each, and three of them cost 39 cents. Now one sitting an hour reads everything the worker gave back and the next items after it, at most ten, in two asks, and gives each its own verdict; the worker, at a twentieth of the price, still has one every five minutes and does the reading. After each sitting a report card stands on her own item: how many the worker did, how many were right the first time, how many went back, how many it was stuck on, and what both cost, counted by code so no model grades itself. An item the answer passes over is said not to be judged. Not seen: a real sitting's answer to ten items at once. Back out: revert. Tests 4,457 to 4,458.

@@ -3153,6 +3153,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
         => Assert.Equal(string.Empty, await RunWebInterfaceAsync(string.Empty));
 
+    // In Flight shows only what somebody is at work on; a change nobody is moving is Pending instead, never both and never neither.
+    [Theory]
+    [InlineData("build and test running", "true", "being tested")]
+    [InlineData("build and test passed, in line", "true", "on its way live")]
+    [InlineData("build and test failed", "true", "somebody has to mend it")]
+    [InlineData("build and test passed", "false", "waits for a yes")]
+    [InlineData("build and test running, draft", "false", "a draft nobody has put forward")]
+    public async Task AChangeIsInFlightOnlyWhileItIsWorkedOn(string check, string expected, string equivalenceClass)
+        => Assert.True(expected == await RunWebInterfaceAsync($"pullUnderWay({{ check: \"{check}\" }})"), equivalenceClass);
+
     // Delete on the graph takes out every word its node was said by, since the plural alone would come back as a node of its own.
     [Theory]
     [InlineData("button", "[\"button\",\"buttons\"]")]  // a word drawn with its plural
@@ -3942,7 +3952,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("<span class=\"cassette\" id=\"queueStates\"><button class=\"std small down\" data-state=\"active\">Active</button>", page, StringComparison.Ordinal);
-        Assert.Contains("heading(\"In Flight\", \"activeInFlight\") + heading(\"What's Next\", \"activeNext\") + heading(\"Recurring Jobs\", \"activeJobs\")", page, StringComparison.Ordinal);
+        Assert.Contains("heading(\"In Flight\", \"activeInFlight\") + heading(\"What's Next\", \"activeNext\") + heading(\"Pending\", \"activePending\") + heading(\"Recurring Jobs\", \"activeJobs\")", page, StringComparison.Ordinal);
         Assert.Contains("part(\"activeInFlight\", inFlightWidget(whose), builds);", page, StringComparison.Ordinal);
         Assert.Contains("part(\"activeNext\", whatsNextWidget(whose), builds || !jobs.length);", page, StringComparison.Ordinal);
         Assert.Contains(".queue-pill .status-line { font-size: var(--font-fine-print); font-weight: 400; color: var(--panel-quiet); white-space: nowrap;", page, StringComparison.Ordinal);

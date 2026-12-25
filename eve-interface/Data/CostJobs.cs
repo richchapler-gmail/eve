@@ -28,15 +28,15 @@ public static class CostJobs
         [ChunkRechunking.Caller] = "Re-Chunk",
         [ChunkingComparison.Caller] = "Compare Chunking",
         [QueueAsks.Caller] = "Queue Manager",
-        // The managers whose jobs run on the factory's clock, by the name ManagerJob.Caller gives each.
-        ["security-manager"] = "Security Manager",
-        ["cost-manager"] = "Cost Manager",
-        ["error-manager"] = "Error Manager",
-        ["devops-manager"] = "DevOps Manager",
-        ["documentation-manager"] = "Documentation Manager",
-        ["interface-manager"] = "Interface Manager",
-        ["testing-manager"] = "Testing Manager",
-        ["housekeeping-manager"] = "Housekeeping Manager",
+        // The managers whose jobs run on the factory's clock, by the name ManagerJob.Caller gives each; the word Manager is left off, since a chart's legend names them all.
+        ["security-manager"] = "Security",
+        ["cost-manager"] = "Cost",
+        ["error-manager"] = "Error",
+        ["devops-manager"] = "DevOps",
+        ["documentation-manager"] = "Documentation",
+        ["interface-manager"] = "Interface",
+        ["testing-manager"] = "Testing",
+        ["housekeeping-manager"] = "Housekeeping",
         ["eve"] = "Next Item",
     };
 
