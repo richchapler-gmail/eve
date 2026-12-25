@@ -854,6 +854,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(saved);
     }
 
+    // get_decisions says how many it read and gives every one of them when no count is asked, so a look-up never leaves some out.
+    [Theory]
+    [InlineData(null, 501, "no count gives every decision read")]
+    [InlineData(5, 5, "a count of five gives the first five")]
+    public async Task GetDecisionsGivesEveryDecisionUnlessACountIsAsked(int? count, int shown, string equivalenceClass)
+    {
+        string rows = string.Join(",", Enumerable.Range(0, 501).Select(index => $$"""["decision-x-{{index}}","2026-12-24T00:00:00Z","eve","Decision","t","d","In Force"]"""));
+        var found = KustoTable.Read($$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"DecisionId"},{"ColumnName":"SavedAt"},{"ColumnName":"SavedBy"},{"ColumnName":"Kind"},{"ColumnName":"Title"},{"ColumnName":"Decided"},{"ColumnName":"Status"}],"Rows":[{{rows}}]}]""");
+        var decisions = new maas.Functions.Decisions((_, _) => Task.FromResult(found), (_, _) => Task.CompletedTask);
+        var body = new System.Text.Json.Nodes.JsonObject();
+        if (count is int given) body["count"] = given;
+
+        var answer = await decisions.GetAsync(body, CancellationToken.None);
+
+        Assert.True((int)answer!]["total"]! == 501 && answer["decisions"]!.AsArray().Count == shown, equivalenceClass);
+    }
+
     // DECISIONS.md is copied into the table word for word, so a section is its body as written, and an index of links under a plain heading is none.
     [Fact]
     public void ASectionOfDecisionsMdIsItsNameAndItsBodyAsWritten()
