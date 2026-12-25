@@ -29,7 +29,7 @@ public static class KustoRequest
             string requestJson = JsonSerializer.Serialize(new { db = database, csl });
             using var response = await SendAsync(SharedClient, cached, endpoint, requestJson, cancellationToken).ConfigureAwait(false);
             string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return new KustoAnswer((int)response.StatusCode, response.ReasonPhrase, text);
+            return new KustoAnswer((int)response.StatusCode, response.ReasonPhrase, response.IsSuccessStatusCode ? KustoTable.Finished(text) : text);
         };
     }
 

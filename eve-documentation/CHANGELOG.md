@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1858 · A search the database gave up on says so while eve is updated, not only while she answers
+
+Queue item q-f303076c63. Data Explorer answers 200 before a query finishes, so one it gives up on carries the reason inside the answer. The function app has read that reason for two days; the deploy's client, the health check's and the desktop's stores looked at the status alone, so a stopped read there looked like nothing found. The deploy's client also asks by v1, where the reason stands as {"Exceptions":[...]} in place of a row, a shape KustoTable.Unfinished did not know; it was seen as written here in run 51695268297. Unfinished now reads both, KustoTable.Finished throws with the cluster's words, and every read goes through it: DataExplorerClient's QueryAsync and ShowAsync, KustoStore's two, KustoRequest.Query, which the costs, transcript and analyze stores share, the Logs store, and KustoReply as before. TryShowAsync gives null, as for a refusal. A count before a seed still swallows the failure, by design. A read that is stopped and passed unnoticed until now turns a deploy red, which is the point. Diagram check: no box draws how a read is judged. Back out: revert.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests five cases more.
+
 ### 2026-12-24 · Build 1.2026.1224.1740 · Spend shows what each test copy costs, on a line of its own
 
 ### 2026-12-24 · Build 1.2026.1224.1628 · What a test copy may use of the shared Data Explorer is limited

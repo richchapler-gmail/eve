@@ -116,7 +116,7 @@ public sealed class DataExplorerLogStore
                 responseText,
                 query);
 
-        return responseText;
+        return KustoTable.Finished(responseText);
     }
 
     private Task<HttpResponseMessage> SendKustoRequestAsync(Uri endpoint, string requestJson, CancellationToken cancellationToken)
