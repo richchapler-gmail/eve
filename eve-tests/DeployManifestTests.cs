@@ -379,6 +379,32 @@ public sealed class DataExplorerGrantTests
         Assert.True(whole == DeployTestCopyLexicons.HeldWhole(Lexicons(held)), equivalenceClass);
     }
 
+    // A copy can put a function of its own under a table's name, and a query naming it would run with the live eve's rights, so she sends a copy nothing but
+    // a look at its catalog and the filling. decision-main-gives-every-copy-its-lexicons
+    [Fact]
+    public async System.Threading.Tasks.Task ACopyIsNeverSentAQuery()
+    {
+        var sent = new List<string>();
+        var held = new Dictionary<string, long> { ["Words_Treebank"] = 5, ["Words_WordNet"] = 0, ["Turns"] = 90 };
+        var copy = new DeployTestCopyLexicons.Copy("evetest02dedb", command =>
+        {
+            sent.Add(command);
+            string rows = string.Join(",", held.Select(row => $"[\"{row.Key}\",{row.Value}]"));
+            return System.Threading.Tasks.Task.FromResult($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"TableName"},{"ColumnName":"TotalRowCount"}],"Rows":[{{rows}}]}]}""");
+        }, (_, command) =>
+        {
+            sent.Add(command);
+            held["Words_WordNet"] = 3;
+            return System.Threading.Tasks.Task.CompletedTask;
+        });
+
+        var (given, still) = await DeployTestCopyLexicons.FillAsync(copy, "evededb", Lexicons("5,4,3,2,1"));
+
+        Assert.Equal((1, 0), (given, still.Count));
+        Assert.Equal([DeployTestCopyLexicons.CopyHeldCommand, DeployTestCopyLexicons.CopyCommand("Words_WordNet", "evededb"), DeployTestCopyLexicons.CopyHeldCommand], sent);
+        Assert.All(sent, command => Assert.StartsWith(".", command, StringComparison.Ordinal));
+    }
+
     private static IReadOnlyDictionary<string, long> Lexicons(string counts)
         => DeployTestCopyLexicons.ReadHeld($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Table","ColumnType":"string"},{"ColumnName":"Held","ColumnType":"long"}],"Rows":[{{string.Join(",", counts.Split(',').Select((count, index) => $"[\"{DeployTestCopyLexicons.Tables[index]}\",{count}]"))}}]}]}""");
 

@@ -20,13 +20,33 @@ public sealed class DeployTestCopyLexicons : IDeployStep
     // Named one by one, never by a pattern, so no table of what anybody said can ever join them.
     public static readonly IReadOnlyList<string> Tables = [EveTables.LexiconTreebank, EveTables.LexiconBrown, EveTables.LexiconWordNet, EveTables.LexiconWiktionary, EveTables.LexiconGeoNames];
 
-    // A table a new copy has yet to make is left out of the answer rather than failing it.
+    // Asked of the live eve's own database, or by a copy of itself. A table yet to be made is left out of the answer rather than failing it.
     public static string HeldQuery { get; } = "union isfuzzy=true "
         + string.Join(", ", Tables.Select(table => $"({table} | summarize Held = count() | project Table = \"{table}\", Held)"));
 
     public static IReadOnlyDictionary<string, long> ReadHeld(string response)
         => KustoTable.Read(response).ToDictionary(row => row.Text("Table") ?? string.Empty,
             row => long.TryParse(row.Text("Held"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long held) ? held : 0, StringComparer.Ordinal);
+
+    // What the live eve's deploy asks a copy: the catalog, never a query, since a copy can put a function of its own under a table's name and it would run
+    // with the rights of whoever asks. decision-main-gives-every-copy-its-lexicons
+    public const string CopyHeldCommand = ".show tables details | project TableName, TotalRowCount";
+
+    public static IReadOnlyDictionary<string, long> ReadCopyHeld(string response)
+        => KustoTable.Read(response).Where(row => Tables.Contains(row.Text("TableName"), StringComparer.Ordinal)).ToDictionary(row => row.Text("TableName")!,
+            row => long.TryParse(row.Text("TotalRowCount"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long held) ? held : 0, StringComparer.Ordinal);
+
+    // A copy as the live eve's deploy may reach it: it can be shown and be given, and there is no way here to query it.
+    public sealed record Copy(string Database, Func<string, Task<string>> ShowAsync, Func<string, string, Task> GiveAsync);
+
+    // Gives one copy what it lacks: how many lexicons, and those whose count is still another than the live eve's afterwards.
+    public static async Task<(int Given, IReadOnlyList<string> Still)> FillAsync(Copy copy, string liveDatabase, IReadOnlyDictionary<string, long> live)
+    {
+        var wanting = Wanting(live, ReadCopyHeld(await copy.ShowAsync(CopyHeldCommand)));
+        foreach (string table in wanting)
+            await copy.GiveAsync($"giving {copy.Database} {table}, {live[table]} rows", CopyCommand(table, liveDatabase));
+        return (wanting.Count, wanting.Count == 0 ? [] : Wanting(live, ReadCopyHeld(await copy.ShowAsync(CopyHeldCommand))));
+    }
 
     // The lexicons a copy must be given: those whose count differs from the live eve's, never one she has not loaded and never one the copy has no table for.
     public static IReadOnlyList<string> Wanting(IReadOnlyDictionary<string, long> live, IReadOnlyDictionary<string, long> copy)
@@ -56,7 +76,7 @@ public sealed class DeployTestCopyLexicons : IDeployStep
     public string? ExpectedName(DeployContext context) => Name;
 
     // The database this deploy is for, and, for the live eve alone, each copy's that is there.
-    private async Task<(string Database, DataExplorerClient Own, IReadOnlyList<(string Database, DataExplorerClient Client)> Copies)?> OpenAsync(
+    private async Task<(string Database, DataExplorerClient Own, IReadOnlyList<Copy> Copies)?> OpenAsync(
         DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         var credential = _credentialFactory(context.TenantId);
@@ -67,7 +87,11 @@ public sealed class DeployTestCopyLexicons : IDeployStep
             return (located.DatabaseName, own, []);
         var there = KustoTable.Read(await own.ShowAsync(".show databases | project DatabaseName", cancellationToken)).Select(row => row.Text("DatabaseName")).ToHashSet(StringComparer.Ordinal);
         return (located.DatabaseName, own, DeployTestCopyLimits.Databases(context).Where(there.Contains)
-            .Select(database => (database, new DataExplorerClient(located.QueryUri, database, credential, log))).ToList());
+            .Select(database =>
+            {
+                var client = new DataExplorerClient(located.QueryUri, database, credential, log);
+                return new Copy(database, command => client.ShowAsync(command, cancellationToken), (what, command) => client.ExecuteAsync(what, command, cancellationToken));
+            }).ToList());
     }
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
@@ -81,9 +105,9 @@ public sealed class DeployTestCopyLexicons : IDeployStep
 
             var live = ReadHeld(await open.Own.QueryAsync(HeldQuery, cancellationToken));
             var differing = new List<string>();
-            foreach (var (database, client) in open.Copies)
-                if (Wanting(live, ReadHeld(await client.QueryAsync(HeldQuery, cancellationToken))) is { Count: > 0 } wanting)
-                    differing.Add($"{database} lacks {string.Join(", ", wanting)}");
+            foreach (var copy in open.Copies)
+                if (Wanting(live, ReadCopyHeld(await copy.ShowAsync(CopyHeldCommand))) is { Count: > 0 } wanting)
+                    differing.Add($"{copy.Database} lacks {string.Join(", ", wanting)}");
             return differing.Count == 0 ? DeployStepPresence.Exists($"{open.Copies.Count} copies hold {Said(live)}") : DeployStepPresence.Differs(string.Join("; ", differing));
         });
 
@@ -99,14 +123,12 @@ public sealed class DeployTestCopyLexicons : IDeployStep
                 return JudgeCopy(held);
 
             int given = 0;
-            foreach (var (database, client) in open.Copies)
+            foreach (var copy in open.Copies)
             {
-                var wanting = Wanting(held, ReadHeld(await client.QueryAsync(HeldQuery, cancellationToken)));
-                foreach (string table in wanting)
-                    await client.ExecuteAsync($"giving {database} {table}, {held[table]} rows", CopyCommand(table, open.Database), cancellationToken);
-                if (wanting.Count > 0 && Wanting(held, ReadHeld(await client.QueryAsync(HeldQuery, cancellationToken))) is { Count: > 0 } still)
-                    return DeployStepResult.Failed($"{database} was given {string.Join(", ", still)} and holds another count than the live eve");
-                given += wanting.Count;
+                var (givenHere, still) = await FillAsync(copy, open.Database, held);
+                if (still.Count > 0)
+                    return DeployStepResult.Failed($"{copy.Database} was given {string.Join(", ", still)} and holds another count than the live eve");
+                given += givenHere;
             }
             return given == 0
                 ? DeployStepResult.SkippedAsAlreadyMatched($"{open.Copies.Count} copies already hold {Said(held)}")
