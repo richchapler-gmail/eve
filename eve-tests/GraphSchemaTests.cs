@@ -927,6 +927,53 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("nowhere", refusal);
     }
 
+    // A card says what the comment above says and where the lines are, and an edge is drawn only where the code leaves no doubt whose function is called.
+    [Fact]
+    public void TheCodeIndexJoinsAFunctionToWhatItCallsAndNeverGuesses()
+    {
+        const string source = """
+            // Not about the class.
+
+            // Counts what is kept.
+            public static class Counter
+            {
+                // How many there are.
+                // In all.
+                public static int Count(Store store) => Whole(store.KeptShelves().Trim()) + Shelf.Size;
+                private static int Whole(string text) => Other.Read(text);
+            }
+            public class Store { public string KeptShelves() => ""; public string Trim() => ""; }
+            public class Shelf { public const int Size = 1; }
+            public class Other { public static int Read(string text) => 1; }
+            public class Third { public static int Read(string text) => 2; public static int Size() => 3; }
+            """;
+
+        var cards = maas.DeployFromGitHub.IndexCode.Cards([("a/Counter.cs", source), ("a/s.kql", ".create-or-alter function with (docstring = \"Splits \\\"it\\\".\") split_it(Text: string) {\n\tprint 1\n}\n.show tables")]).ToDictionary(card => card.Name);
+
+        Assert.Equal(("class", "Counts what is kept."), (cards["Counter"].Kind, cards["Counter"].Says));
+        Assert.Equal(("How many there are. In all.", 8, 8), (cards["Counter.Count"].Says, cards["Counter.Count"].FromLine, cards["Counter.Count"].ToLine));
+        // Trim is .NET's too, so whose it is cannot be known; Shelf has no function Size, so Third's is not meant.
+        Assert.Equal(["Counter.Whole", "Store.KeptShelves"], cards["Counter.Count"].Calls.Order(StringComparer.Ordinal));
+        Assert.Equal(["Other.Read"], cards["Counter.Whole"].Calls);
+        Assert.Equal(("Splits \"it\".", 1), (cards["split_it"].Says, cards["split_it"].FromLine));
+    }
+
+    // The index is asked in a person's words: the rarer word decides, a name counts for more than a mention, and a name written out comes first.
+    [Theory]
+    [InlineData("where is the priority order of the queue worked out", "QueueTable.Next", "words its comment holds")]
+    [InlineData("QueueTable.Read is slow, and the priority order with it", "QueueTable.Read", "a name written out")]
+    [InlineData("what draws a burndown", "Charts.Burndown", "a word in the name against the same word in a comment")]
+    public void TheCodeIndexFindsWhatAPersonAsksFor(string asked, string first, string equivalenceClass)
+    {
+        string[][] cards = [["Charts.Burndown", "Draws it."], ["QueueTable.Next", "The items taken up next, in priority order."], ["QueueTable.Read", "Rows as items of the queue."], ["Page.Open", "Opens the burndown of the queue."]];
+        var rows = KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new[] { new { FrameType = "DataTable", TableKind = "PrimaryResult",
+            Columns = new[] { "Name", "Says", "Calls", "SearchText" }.Select(name => new { ColumnName = name }),
+            Rows = cards.Select(card => new[] { card[0], card[1], "[]", string.Join(' ', CodeTable.Words($"{card[0]} {card[1]}")) }) } }));
+
+        Assert.True(CodeTable.Best(asked, rows)[0].Name == first, equivalenceClass);
+        Assert.Null(CodeTable.FindQuery("and what about this one?"));
+    }
+
     private static QueueItem Noted(string id, string comment, string status = "Open", string waitsOn = "")
         => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "server", id, "What it is", 1, status, "", "", "", waitsOn.Length == 0 ? [] : [waitsOn]) { Comment = comment };
 

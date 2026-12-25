@@ -412,7 +412,7 @@ public sealed class RunWaitingJobs
                 Model = await _modelFor(NextItem.Job, "", token).ConfigureAwait(false) ?? throw new InvalidOperationException("no model is chosen for it"),
                 Commit = "main",
                 Instruction = NextItem.Instruction(await repository.FileAsync(NextItem.Job.GroundingPath, "main", token).ConfigureAwait(false)),
-                Next = NextItem.Opening(item, ItemText(item), priorities, changes, _now()),
+                Next = NextItem.Opening(item, ItemText(item), priorities, changes, await CodeAboutAsync(item, token).ConfigureAwait(false), _now()),
             },
             (reading, said) => NextItem.Conclude(item, reading, said),
             reason => $"  Not judged. {ManagerAsks.Quoted(reason).TrimStart()}",
@@ -638,6 +638,7 @@ public sealed class RunWaitingJobs
                 {
                     ManagerJobs.ReadChanges => (await repository.ChangesAsync(work.Pull, cancellationToken).ConfigureAwait(false)).Where(file => file.Path == Field("path")).Select(file => file.Changes).FirstOrDefault() ?? "This pull request does not change that file.",
                     ManagerJobs.ReadFile => Lines(await repository.FileAsync(Field("path") ?? "", commit, cancellationToken).ConfigureAwait(false), read["from"], read["to"]),
+                    ManagerJobs.FindCode => await FindCodeAsync(Field("words") ?? "", cancellationToken).ConfigureAwait(false),
                     ManagerJobs.ListFiles => string.Join("\n", (await repository.FilesAsync(commit, cancellationToken).ConfigureAwait(false)).Where(path => path.Contains(Field("words") ?? "", StringComparison.OrdinalIgnoreCase)).Take(200)),
                     ManagerJobs.ReadItem => Regex.IsMatch(Field("itemId") ?? "", "^q-[0-9a-f]{4,32}$")
                         ? QueueTable.Read(await _query(QueueTable.HistoryQuery(Field("itemId")!), cancellationToken).ConfigureAwait(false)) is { Count: > 0 } history ? ItemText(history[^1]) : "There is no such item."
@@ -660,6 +661,29 @@ public sealed class RunWaitingJobs
             return string.Create(CultureInfo.InvariantCulture, $"<result of=\"{read.ToJsonString(Lean).Replace("\"", "'", StringComparison.Ordinal)}\">\n{Capped(result.Length == 0 ? "Nothing." : result, MostCharactersARead)}\n</result>\n\n");
         })).ConfigureAwait(false);
         return string.Concat(results) + (reads.Count > MostReadsAReply ? string.Create(CultureInfo.InvariantCulture, $"Only the first {MostReadsAReply} were read.\n\n") : "") + "Ask for more, or answer.";
+    }
+
+    // Before she reads anything, or she spends her calls finding the place; an index not made yet, or not answering, leaves her to ask.
+    private async Task<string> CodeAboutAsync(QueueItem item, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await FindCodeAsync($"{item.Title}\n{item.Description}", cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{FunctionName}: the code index could not be read for {item.ItemId}: {ExceptionText.Of(exception)}");
+            return "";
+        }
+    }
+
+    // Where in eve's code to look, from the index and no model, so a reader opens the few lines that bear on it and not whole files.
+    private async Task<string> FindCodeAsync(string words, CancellationToken cancellationToken)
+    {
+        if (CodeTable.FindQuery(words) is not { } query)
+            return "";
+        var best = CodeTable.Best(words, await _query(query, cancellationToken).ConfigureAwait(false));
+        return best.Count == 0 ? "" : CodeTable.Lines(CodeTable.WithCallers(best, await _query(CodeTable.CallersQuery(best.Select(card => card.Name)), cancellationToken).ConfigureAwait(false)));
     }
 
     private static string HowToAsk(ManagerJob job) => string.Join("\n   ", job.Tools.Select(tool => ManagerJobs.HowToAsk[tool]));

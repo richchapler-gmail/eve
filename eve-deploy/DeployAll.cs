@@ -20,6 +20,23 @@ public static class DeployAll
 {
     private sealed record Outcome(string Id, string Title, string State, string Summary, TimeSpan Elapsed);
 
+    private static async Task<LogEntry> IndexCodeAsync(TokenCredential credential, DeployContext context, string root)
+    {
+        try
+        {
+            var client = new DataExplorerClient(DataExplorerCopy.QueryUri(context), DeployAzureDataExplorer.DatabaseName(context), credential, DeployProbe.SilentLog);
+            string said = await IndexCode.RunAsync(client, root, Environment.GetEnvironmentVariable("GITHUB_SHA") ?? string.Empty);
+            Console.WriteLine(said);
+            return Entry(LogLevels.Info, said);
+        }
+        catch (Exception exception)
+        {
+            string failed = $"Code index not written, the last one stands: {FailureChain.Describe(exception)}";
+            Console.WriteLine($"::warning title=Code index::{OneLine(failed)}");
+            return Entry(LogLevels.Error, failed);
+        }
+    }
+
     public static async Task<int> RunAsync(string? folder, bool asPerson = false)
     {
         string tenant = Required("AZURE_TENANT_ID");
@@ -153,6 +170,10 @@ public static class DeployAll
                 (step, reason) => Record(step, "Not attempted", reason, TimeSpan.Zero, failed: true),
                 (_, _) => { }),
             CancellationToken.None);
+
+        // After the rows, whose schema makes its table. An index that could not be made leaves the last one standing, so it is told and fails no deploy.
+        if (!asPerson && only.Count == 0 && ReleaseNotes.Root() is { } root)
+            log.Add(await IndexCodeAsync(credential, context, root));
 
         int failedCount = outcomes.Count(outcome => outcome.State is "Failed" or "Not attempted");
         string verdict = $"Deploy of {context.PermanentPrefix}{(asPerson ? " as the person" : string.Empty)}: {outcomes.Count - failedCount} of {selected.Length} rows done, {failedCount} not";
