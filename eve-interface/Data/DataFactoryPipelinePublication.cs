@@ -491,8 +491,8 @@ public static class DataFactoryPipelinePublication
             ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "initialize",
             ["params"] = new JsonObject { ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "eve-data-factory", ["version"] = "0" } },
         }, headers: accept);
-        // No session is named: the factory cannot leave a header out, and an empty one is a session the gateway does not know, a 404. The gateway also answers 404
-        // now and then while the function app warms, so a refused call is made again; a job looks first whether it is already at work.
+        // No session is named: the gateway answers a call without one. A refused call is made again, since a passing failure clears and a job looks first whether
+        // it is already at work; a 404 is most likely a wrong tool name, platform-an-api-management-mcp-tool-is-named-by-its-display-name.
         WriteManagedIdentityPost(writer, name, OpenMcpActivity, SucceededCondition, endpoint, resource, httpRequestTimeout, activityTimeout, McpToolRetries, new JsonObject
         {
             ["jsonrpc"] = "2.0", ["id"] = 2, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = tool, ["arguments"] = arguments },
