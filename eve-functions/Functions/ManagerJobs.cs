@@ -18,6 +18,8 @@ public sealed record ManagerJob(string Name, string ItemId, string Subject, Mode
 
     // The Central times of day it looks by itself; none for one that is only asked.
     public IReadOnlyList<TimeOnly> DueAt { get; init; } = [];
+    // What happening wakes it between those times; null for one that nothing does.
+    public ManagerWake? Wake { get; init; }
     // How many items one look may add, and the place one gets when it says the matter is pressing.
     public int MostItems { get; init; } = 4;
     public double PressingPriority { get; init; } = 1000;
@@ -30,12 +32,17 @@ public sealed record ManagerJob(string Name, string ItemId, string Subject, Mode
     }
 
     public string LookId(DateTime due) => $"{Caller}-{due.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)}";
+
+    // Where the last look it was woken for left off, and the look that goes on from there, so every tick finds the same one until it is done.
+    public string WokenId => $"{Caller}-woken";
+    public string WokenLookId(DateTimeOffset after) => $"{WokenId}-{after.UtcDateTime.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture)}";
 }
 
 public static class ManagerJobs
 {
     public const string ReadChanges = "read_changes", ReadFile = "read_file", ListFiles = "list_files", ReadItem = "read_item";
     public const string ListItems = "list_items", ListCommits = "list_commits", ReadCosts = "read_costs", ReadLogs = "read_logs", ReadPull = "read_pull";
+    public const string ListFailedRuns = "list_failed_runs", ReadFailedRun = "read_failed_run";
 
     // How a model asks for each, and the whole of what a manager here can do: every one reads.
     public static IReadOnlyDictionary<string, string> HowToAsk { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -49,6 +56,8 @@ public static class ManagerJobs
         [ReadPull] = """{"tool": "read_pull", "pull": 796}, what one pull request changed, the files too long to show named""",
         [ReadCosts] = """{"tool": "read_costs", "days": 14}, what each UTC day cost by service, by model job and by copy of eve, with the month so far, the turns each day, and the last complete day already compared with the seven before it""",
         [ReadLogs] = """{"tool": "read_logs", "type": "deploy", "level": "ERROR", "search": "words", "minutes": 1440, "limit": 50}, leaving out what you do not need""",
+        [ListFailedRuns] = """{"tool": "list_failed_runs", "count": 20}, the runs of GitHub's builds, tries and deploys that failed last, newest first, each with its number, name, branch, commit and time""",
+        [ReadFailedRun] = """{"tool": "read_failed_run", "run": 51724824221}, one run's jobs, the steps that failed and what GitHub marked as the failure; its whole log cannot be read here""",
     };
 
     public static ManagerJob Security { get; } = new(ManagerAsks.SecurityManager, "q-a3ff699d40", "security", JobModels.SecurityManager, [ReadChanges, ReadFile, ListFiles, ReadItem]);
@@ -58,7 +67,12 @@ public static class ManagerJobs
         DueAt = [new TimeOnly(5, 30)], PressingPriority = -0.5,
     };
 
-    public static IReadOnlyList<ManagerJob> All { get; } = [Security, Cost];
+    public static ManagerJob Error { get; } = new("Error Manager", "q-565c485ce7", "stabilization", JobModels.ManagerReviews, [ReadLogs, ListItems, ReadItem, ListFailedRuns, ReadFailedRun, ListCommits, ReadPull, ReadFile, ListFiles])
+    {
+        Wake = ManagerWakes.NewErrors,
+    };
+
+    public static IReadOnlyList<ManagerJob> All { get; } = [Security, Error, Cost];
 
     private static readonly TimeZoneInfo Central = TimeZoneInfo.FindSystemTimeZoneById(DisplayTimeZoneSettings.DefaultZone);
 

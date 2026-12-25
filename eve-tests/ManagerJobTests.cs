@@ -396,6 +396,69 @@ public sealed class ManagerJobTests
         Assert.Empty(job.Errors);
     }
 
+    // What wakes a manager is gathered and read together, unless it is one that does not wait.
+    [Theory]
+    [InlineData(20, "", false, "nothing happened")]
+    [InlineData(20, "5", false, "still coming")]
+    [InlineData(20, "50,25", true, "quiet for long enough")]
+    [InlineData(20, "61,40,5", true, "never quiet, and the oldest has waited an hour")]
+    [InlineData(0, "1", true, "one that waits for nothing")]
+    public void WhatHappenedIsGatheredBeforeALook(int quiet, string minutesAgo, bool ready, string equivalenceClass)
+        => Assert.True(ready == new ManagerWake((_, _) => "", TimeSpan.FromMinutes(quiet)).IsReady(
+            minutesAgo.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(ago => new Happening(Start.AddMinutes(-int.Parse(ago, System.Globalization.CultureInfo.InvariantCulture)), "it broke")).ToList(), Start), equivalenceClass);
+
+    // Woken once for each thing that happened: told all of it at once, asked no model while nothing has, and going on from where the last look left off.
+    [Fact]
+    public async Task AManagerIsWokenOnceByWhatHappenedSinceItsLastLook()
+    {
+        var job = new Job("words", """{"read":[{"tool":"list_failed_runs"},{"tool":"read_failed_run","run":7}]}""", """{"note":"The first two share a cause."}""", """{"note":"The third is new."}""") { Looks = [Woken] };
+
+        await job.TickAsync();
+        await job.TickAsync();
+        Assert.Empty(job.Asked);
+
+        job.Happened.AddRange([new(job.Now.AddMinutes(-3), "q-1: one"), new(job.Now.AddMinutes(-2), "q-2: two\nlines"), new(job.Now, "q-3: too new to be read yet")]);
+        await job.TickAsync();
+        Assert.Equal(2, job.Asked.Count);
+        Assert.Contains(": q-1: one\n", job.Asked[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains(": q-2: two lines\n</happened>", job.Asked[0].Prompt, StringComparison.Ordinal);
+        Assert.Contains("| 7 | build and test | 202612250740 | 1a2b3c4d | A door", job.Asked[1].Prompt, StringComparison.Ordinal);
+        Assert.Contains("built: failure, then to later, failed at: test.ps1\n  eve-tests/Door.cs:3: It did not open.", job.Asked[1].Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("only a warning", job.Asked[1].Prompt, StringComparison.Ordinal);
+
+        job.Now = job.Now.AddMinutes(5);
+        await job.TickAsync();
+        await job.TickAsync();
+        Assert.Equal(3, job.Asked.Count);
+        Assert.Contains("q-3", job.Asked[2].Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("q-2", job.Asked[2].Prompt, StringComparison.Ordinal);
+        Assert.Equal(2, job.Saved.Count);
+        Assert.Empty(job.Errors);
+    }
+
+    // A look begun in one tick is gone on with in the next, whatever happened meanwhile, and what happened meanwhile wakes the one after it.
+    [Fact]
+    public async Task AWokenLookThatFailsGoesOnAndIsGivenUpAloudOnce()
+    {
+        var job = new Job("words") { Looks = [Woken] };
+        await job.TickAsync();
+        job.Happened.Add(new(job.Now.AddMinutes(-2), "q-1: one"));
+        await job.TickAsync();
+        job.Happened.Add(new(job.Now.AddMinutes(-1), "q-2: two"));
+        await job.TickAsync();
+        await job.TickAsync();
+
+        Assert.Equal(RunWaitingJobs.MostFailures, job.Asked.Count);
+        Assert.All(job.Asked, asked => Assert.DoesNotContain("q-2", asked.Prompt, StringComparison.Ordinal));
+        Assert.Contains("Not looked.", Assert.Single(job.Written), StringComparison.Ordinal);
+
+        await job.TickAsync();
+        Assert.Contains("q-2", job.Asked[^1].Prompt, StringComparison.Ordinal);
+        Assert.DoesNotContain("q-1", job.Asked[^1].Prompt, StringComparison.Ordinal);
+    }
+
+    private static ManagerJob Woken => ManagerJobs.Error with { Wake = new ManagerWake((after, until) => $"happened {after:O} {until:O}", TimeSpan.Zero) };
+
     // Told once a month and looked at once a day, however often the clock ticks: the owner's item, asked in the Cost Manager's name.
     [Fact]
     public async Task ClaudesMonthIsWatchedOnceADayAndToldOnceAMonth()
@@ -557,8 +620,16 @@ public sealed class ManagerJobTests
             ? new JsonObject { ["ok"] = true, ["response"] = reply, ["model"] = Answering, ["usage"] = new JsonObject { ["inputTokens"] = 1000, ["outputTokens"] = 100 } }
             : new JsonObject { ["ok"] = false, ["failure"] = new JsonObject { ["message"] = "overloaded" } };
 
+        // What a wake's query finds: its two moments are the words after its name.
+        public List<Happening> Happened { get; } = [];
+
         private IReadOnlyList<KustoRow> Rows(string query)
         {
+            if (query.StartsWith("happened ", StringComparison.Ordinal))
+            {
+                var between = query.Split(' ')[1..].Select(moment => DateTimeOffset.Parse(moment, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
+                return Happened.Where(each => each.At > between[0] && each.At <= between[1]).SelectMany(each => Table(["At", "What"], each.At.ToString("O"), each.What)).ToList();
+            }
             return Status is null || query == ManagerAsks.Query() && !_comment.Contains(ManagerAsks.AskOpening, StringComparison.Ordinal) ? []
                 : Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Comment"], Item, Start.ToString("O"), "Eve", "security", "A lock", Status, _comment);
         }
@@ -605,6 +676,9 @@ public sealed class ManagerJobTests
             string text = address.EndsWith("SKILL.md", StringComparison.Ordinal) ? "THE GROUNDING"
                 : address.EndsWith("INSTRUCTIONS.md", StringComparison.Ordinal) ? "ITS OWN WORDS"
                 : address.EndsWith("Door.cs", StringComparison.Ordinal) ? "one\nopen()\nthree"
+                : address.EndsWith("/actions/runs?status=failure&per_page=20", StringComparison.Ordinal) ? $$"""{"workflow_runs":[{"id":7,"name":"build and test","head_branch":"202612250740","head_sha":"{{Commit}}","created_at":"then","display_title":"A door"}]}"""
+                : address.EndsWith("/actions/runs/7/jobs?per_page=50", StringComparison.Ordinal) ? """{"jobs":[{"id":8,"name":"built","conclusion":"failure","started_at":"then","completed_at":"later","steps":[{"name":"checkout","conclusion":"success"},{"name":"test.ps1","conclusion":"failure"}]}]}"""
+                : address.EndsWith("/check-runs/8/annotations?per_page=50", StringComparison.Ordinal) ? """[{"path":"eve-tests/Door.cs","start_line":3,"annotation_level":"failure","message":"It did not open."},{"annotation_level":"warning","message":"only a warning"}]"""
                 : request.Headers.Accept.ToString().Contains("diff", StringComparison.Ordinal) ? "diff --git a/src/Door.cs b/src/Door.cs\n@@ -1 +1,2 @@\n+ open()\n"
                 : new JsonObject { ["title"] = "A door", ["body"] = "Opens it.", ["head"] = new JsonObject { ["sha"] = Commit }, ["changed_files"] = 1 }.ToJsonString();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8) });
