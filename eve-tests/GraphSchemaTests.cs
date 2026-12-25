@@ -383,8 +383,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Developer 3", "Building: one", 121, "Open", "Building: one", "Developer 6: taken over", "", "a claim over one quiet for more than two hours")]
     [InlineData("Developer 3", "Building: one", 5, "Open", "Testing: one. #9", "Developer 3, 7:30 PM Central: opened", "", "the one who has it saying more")]
     [InlineData("Developer 5", "Testing: one", 5, "Open", "Building: the rest, which Developer 6 is on", "Developer 5: my claim is let go", "", "the one who has it handing it on")]
-    [InlineData("Developer 3", "Building: one", 5, "Open", "Building: one, not tried yet", "Developer Manager: Progress said Testing", "", "a manager correcting it")]
-    [InlineData("Developer 3", "Building: one", 5, "Open", "", "", "", "the claim given back")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "Building: one, not tried yet", "Developer Manager: Progress said Testing", "Developer 3 has this item", "a manager writing over it without having read it")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "", "Developer 3: given back", "", "the claim given back")]
     [InlineData("Eve", "Live since 5 PM. Left: the page", 5, "Open", "Building: the page", "Developer 6: claimed", "", "a follow-up to work that is live")]
     [InlineData("Developer 3", "Building: one", 5, "Done", "Building: one", "Developer 6: claimed", "", "a finished item taken up again")]
     public void AnItemIsClaimedByOneRunAtATime(string owner, string standing, int minutesAgo, string status, string progress, string note, string refused, string equivalenceClass)
@@ -404,6 +404,34 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.True((item is null) == (refused.Length > 0), $"{equivalenceClass}: {refusal}");
             Assert.Contains(refused, refusal ?? "", StringComparison.Ordinal);
         }
+    }
+
+    // A claim loses its name only to its holder or to somebody who shows they read it: the Error Manager twice wrote over one it had not seen.
+    [Theory]
+    [InlineData("progress", "Cause known", "Error Manager: found", "", 3, false, "a manager's progress over a claim it never read")]
+    [InlineData("progress", "Cause known", "Error Manager: found", "00:57:00", 3, true, "the same, knowing of the claim")]
+    [InlineData("progress", "Cause known", "Error Manager: found", "00:50:00", 3, false, "read before the claim was written")]
+    [InlineData("progress", "", "", "", 3, false, "cleared by nobody named")]
+    [InlineData("progress", "Building: one", "Error Manager: found", "", 3, true, "the progress sent back as it was")]
+    [InlineData("owner", "Eve", "", "", 3, false, "passed to another by an older reading")]
+    [InlineData("owner", "Developer 3", "", "", 3, true, "an owner sent back as it was, as the Queue page does")]
+    [InlineData("description", "More words", "Error Manager: found", "", 3, true, "a note and words, which leave the claim alone")]
+    [InlineData("progress", "Cause known", "Error Manager: found", "", 121, true, "a claim quiet for more than two hours")]
+    [InlineData("progress", "Live since 1 AM", "Developer 3, 1 AM Central: done", "", 3, true, "the holder's own save")]
+    public void AClaimIsNeverWipedByWhoHasNotReadIt(string field, string sent, string note, string readAt, int minutesAgo, bool saved, string equivalenceClass)
+    {
+        var now = new DateTimeOffset(2026, 12, 25, 1, 0, 0, TimeSpan.Zero);
+        var latest = new QueueItem("q-1", now.AddMinutes(-minutesAgo), "eve", "Developer 3", "web-interface", "Kept", "", 1, "Open", "", "") { Progress = "Building: one" };
+        var body = new System.Text.Json.Nodes.JsonObject { [field] = sent };
+        if (note.Length > 0) body["addComment"] = note;
+        if (readAt.Length > 0) body["readAt"] = $"2026-12-25T{readAt}Z";
+
+        var (item, refusal) = QueueTable.Change(body, latest, "eve", now, () => "q-new");
+
+        // Refused, the answer gives the readAt that would carry it through; an unchanged save is refused in other words.
+        Assert.True((item is not null) == saved || (saved && !refusal!.Contains("has this item", StringComparison.Ordinal)), $"{equivalenceClass}: {refusal}");
+        if (!saved)
+            Assert.Contains("readAt 2026-12-25T00:57:00Z", refusal, StringComparison.Ordinal);
     }
 
     // Finishing an item frees what waited on it alone: a Waiting one opens with its reason kept, while one still waiting on something else, and one
