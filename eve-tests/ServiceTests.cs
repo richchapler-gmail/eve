@@ -76,6 +76,12 @@ public sealed class ServiceTests
     public void UpdateDesktopReportsOnlyABuildItInstalled(string output, string? expected)
         => Assert.Equal(expected, UpdateDesktop.Updated(output));
 
+    // An update that took 20 minutes of its 20 went unseen, so the row says how long it took, in the words the service looks for.
+    [Fact]
+    public void AnUpdateOfTheDesktopSaysHowLongItTook()
+        => Assert.Equal("Desktop updated: build 1.2026.1224.828, was 1.2026.1224.802, elapsed 19:58",
+            UpdateDesktop.Updated(maas.DeployFromGitHub.UpdateDesktop.UpdatedLine("1.2026.1224.828", "1.2026.1224.802", new TimeSpan(0, 19, 58))));
+
     // The service follows the repository the desktop updates from, whichever way the clone was made.
     [Theory]
     [InlineData("https://github.com/example-owner/example-repo.git", "example-owner/example-repo")]  // HTTPS with .git
