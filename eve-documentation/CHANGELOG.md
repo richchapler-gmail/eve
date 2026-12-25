@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1137 · The dashboard says how the team is doing
+
+The owner, December 25: "i don't see anything in the interface so i have to ask you". What the worker and the managers did stood on Activity and on queue items alone. The dashboard now has a Team widget: the worker and eve from the hour's report card, then each manager with the line it last wrote, when it ran and when it goes next. One whose finished work the queue refused in the last ten minutes says Stuck and stands first, as two did all this morning with nobody told. It joins a dashboard already arranged once, and one taken off stays off.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 35 lines more; tests two cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.1056 · The worker writes code, as text eve reads before it goes anywhere
 
 ⚠️ Big change, one new workflow. On the owner's word of December 25. The worker has a skill of its own for code: it finds the place, reads it, and answers with edits, the words to take out of a file and what stands there instead, with a test among them. The function app tries them against the live files and asks again where they do not fit, refuses any file that decides who may do what, erases, holds a secret or deploys eve, and keeps the change in Logs. The workflow open proposed changes opens each as a draft on a dated branch and starts its build; no key of GitHub's is stored anywhere, and nothing the worker wrote is run where a token can write. Nothing goes live until eve reads it. Pieces cut from a big item go to the worker, each after the one before. The one setting it needs, that GitHub's workflows may open pull requests, the owner ticked at 10:25. Not seen: a real change of the worker's from end to end. Back out: disable the workflow, or revert. Tests 4,458 to 4,474, and one script played in a throwaway repository, eight checks.
