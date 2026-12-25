@@ -1851,7 +1851,7 @@ public sealed class ProvingRunGuardTests
         var context = DeployContexts.Create();
         string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, "evefunc.azurewebsites.net", "client-id"));
         Assert.Equal(
-            new[] { DataFactoryPipelinePublication.OpenMcpActivity, DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.CheckMcpActivity, DataFactoryPipelinePublication.FailMcpActivity },
+            new[] { DataFactoryPipelinePublication.OpenMcpActivity, DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.RefusedMcpActivity, DataFactoryPipelinePublication.CheckMcpActivity, DataFactoryPipelinePublication.FailMcpActivity },
             DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
         Assert.DoesNotContain("evefunc.azurewebsites.net", content, StringComparison.Ordinal);
         using var document = JsonDocument.Parse(content);
@@ -1859,6 +1859,7 @@ public sealed class ProvingRunGuardTests
         Assert.Equal((JobServer.Endpoint(context), "tools/call", JobServer.ToolName(context, "refine_chunks")),
             (call.GetProperty("url").GetString(), call.GetProperty("body").GetProperty("method").GetString(), call.GetProperty("body").GetProperty("params").GetProperty("name").GetString()));
         Assert.Equal("application/json, text/event-stream", call.GetProperty("headers").GetProperty("Accept").GetString());
+        Assert.False(call.GetProperty("headers").TryGetProperty("Mcp-Session-Id", out _));
     }
 
     // A tool's answer is read as the gateway sends it, JSON or an event, and an error is no answer, or a job that failed would read as done.

@@ -486,7 +486,10 @@ public static class DataFactoryPipelinePublication
     public const string OpenMcpActivity = "Open MCP";
     public const string CheckMcpActivity = "Did the tool answer";
     public const string FailMcpActivity = "Say what the tool answered";
+    public const string RefusedMcpActivity = "Say why the call was refused";
     public const string McpToolFailed = "McpToolFailed";
+    private const int McpToolRetries = 2;
+    private const int McpToolRetrySeconds = 30;
 
     // One MCP tool call: the session opened, the tool called in it, and a failure made of an error, which MCP answers with a 200 the factory would read as done.
     private static void WriteMcpToolCall(Utf8JsonWriter writer, string name, string endpoint, string tool, JsonObject arguments, string resource, string httpRequestTimeout, string activityTimeout)
@@ -497,10 +500,14 @@ public static class DataFactoryPipelinePublication
             ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "initialize",
             ["params"] = new JsonObject { ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "eve-data-factory", ["version"] = "0" } },
         }, headers: accept);
-        WriteManagedIdentityPost(writer, name, OpenMcpActivity, SucceededCondition, endpoint, resource, httpRequestTimeout, activityTimeout, 0, new JsonObject
+        // No session is named: the factory cannot leave a header out, and an empty one is a session the gateway does not know, a 404. The gateway also answers 404
+        // now and then while the function app warms, so a refused call is made again; a job looks first whether it is already at work.
+        WriteManagedIdentityPost(writer, name, OpenMcpActivity, SucceededCondition, endpoint, resource, httpRequestTimeout, activityTimeout, McpToolRetries, new JsonObject
         {
             ["jsonrpc"] = "2.0", ["id"] = 2, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = tool, ["arguments"] = arguments },
-        }, headers: new Dictionary<string, string>(accept) { ["Mcp-Session-Id"] = $"@{{coalesce(activity('{OpenMcpActivity}').output?.ADFWebActivityResponseHeaders?['Mcp-Session-Id'], '')}}" });
+        }, McpToolRetrySeconds, accept);
+        WriteFail(writer, RefusedMcpActivity, name, FailedCondition,
+            $"@{{if(contains(toLower(string(activity('{OpenMcpActivity}').output)), 'mcp-session-id'), 'Session given', 'No session given')}}, @{{activity('{name}').error?.message}}", McpToolFailed);
         WriteIfCondition(writer, CheckMcpActivity, name, McpAnsweredCondition(name), _ => { },
             inner => WriteFail(inner, FailMcpActivity, [], $"@{{substring(string(activity('{name}').output), 0, min(length(string(activity('{name}').output)), 2000))}}", McpToolFailed));
     }
