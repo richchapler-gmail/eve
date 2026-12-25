@@ -7,7 +7,7 @@ tools=$(cd "$(dirname "$0")" && pwd)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export GIT_CONFIG_GLOBAL="$work/gitconfig" GIT_CONFIG_NOSYSTEM=1
-git config --global user.name check; git config --global user.email check@example.invalid; git config --global init.defaultBranch main
+git config --global user.name check; git config --global user.email check@example.com; git config --global init.defaultBranch main
 
 # GitHub is stood in for by a gh that says there is no pull request yet, and the checks by one that passes.
 mkdir "$work/bin"

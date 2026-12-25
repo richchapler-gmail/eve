@@ -1409,6 +1409,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("- Approved, not in line: q-approved (q-approved)", told, StringComparison.Ordinal);
     }
 
+    // Work that waited on something finished since is free, and nothing said so while it stood far down the list. It is told once, from when it became free.
+    [Theory]
+    [InlineData("Done", 3, 9, "", "Not started", 3, "what it waited on is done, and it stands far below the first three")]
+    [InlineData("Dropped", 3, 9, "", "Not started", 3, "what it waited on was dropped, which frees it as well")]
+    [InlineData("Done", 9, 3, "", "Not started", 3, "its own words changed after it became free, so somebody has looked since")]
+    [InlineData("Done", 1, 9, "", "Not started", 0, "free only for an hour")]
+    [InlineData("Open", 3, 9, "", "Not started", 0, "still waiting on work that is open")]
+    [InlineData("Done", 3, 2, "", "Building on branch 202612240101", 0, "a developer is already on it")]
+    [InlineData("Done", 3, 9, "q-freed", "Not started", 0, "work is open beneath it, and that is what a developer takes")]
+    public void FreedWorkNobodyTakesIsTold(string status, int settledHours, int itemHours, string childOf, string progress, int freeHours, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-25T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        QueueItem Item(string id, int hours, double priority, string state = "Open", string says = "Not started", string parent = "")
+            => new(id, now.AddHours(-hours), "eve", "Eve", "stability", id, "", priority, state, "", "", ParentId: parent) { Progress = says };
+        var items = Enumerable.Range(1, Bottlenecks.ReadyLookedAt).Select(number => Item($"q-ahead-{number}", 0, number))
+            .Append(Item("q-first", settledHours, 8, status))
+            .Append(Item("q-beneath", 0, 9, parent: childOf))
+            .Append(Item("q-freed", itemHours, 10, says: progress) with { WaitsOn = ["q-first"] }).ToList();
+
+        var held = Bottlenecks.Find(items, [], [], now);
+
+        Assert.True((freeHours == 0 && held.Count == 0) || (held.Count == 1 && held[0].Holder == Bottlenecks.Developers && held[0].Key == "q-freed" && held[0].Since == now.AddHours(-freeHours)),
+            $"{equivalenceClass}: {string.Join(", ", held)}");
+    }
+
     // A change no item speaks for is still held: finished and not in line by eve, in line too long by the line; a draft is its developer's own. Its time
     // runs from the first row that gave it its state, and a build run again while in line starts nothing over.
     [Fact]
