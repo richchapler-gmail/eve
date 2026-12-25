@@ -13,7 +13,7 @@ namespace maas.Functions;
 public static class NextItem
 {
     // Its own item is its switch, as a manager's is: blocked or missing, as on a test copy, and nothing is judged.
-    public static ManagerJob Job { get; } = new("eve", "q-58675ec3ca", "orchestration", JobModels.NextItem, [ManagerJobs.ReadItem, ManagerJobs.ListItems, ManagerJobs.ReadFile, ManagerJobs.ListFiles, ManagerJobs.ReadPull, ManagerJobs.ListCommits])
+    public static ManagerJob Job { get; } = new("eve", "q-58675ec3ca", "orchestration", JobModels.NextItem, [ManagerJobs.ReadItem, ManagerJobs.ListItems, ManagerJobs.FindCode, ManagerJobs.ReadFile, ManagerJobs.ListFiles, ManagerJobs.ReadPull, ManagerJobs.ListCommits])
     {
         Folder = "next-item",
     };
@@ -83,8 +83,8 @@ public static class NextItem
         You have {{MostCalls}} replies in all, so ask for several things at once, and answer in the first when the item says enough.
         """;
 
-    public static string Opening(QueueItem item, string itemText, string priorities, string changes, DateTimeOffset now)
-        => $"It is {ManagerLooks.Moment(now)}.\n\n<priorities>\n{priorities}\n</priorities>\n\n{(item.Approved ? "The owner said yes to this item in his own words.\n\n" : "")}{(changes.Length == 0 ? "" : $"The open changes it names, as GitHub has them now:\n{changes}\n\n")}<queue_item>\n{itemText}\n</queue_item>\n\nBegin.";
+    public static string Opening(QueueItem item, string itemText, string priorities, string changes, string code, DateTimeOffset now)
+        => $"It is {ManagerLooks.Moment(now)}.\n\n<priorities>\n{priorities}\n</priorities>\n\n{(item.Approved ? "The owner said yes to this item in his own words.\n\n" : "")}{(changes.Length == 0 ? "" : $"The open changes it names, as GitHub has them now:\n{changes}\n\n")}<queue_item>\n{itemText}\n</queue_item>\n\n{(code.Length == 0 ? "" : $"Where eve's code index says this may be, found by the item's words, so some may not bear on it:\n<result>\n{code}\n</result>\n\n")}Begin.";
 
     // The verdict and what goes with it, or null for a reply that names none or leaves out what its verdict needs.
     public static RunWaitingJobs.Reading? Conclude(QueueItem item, RunWaitingJobs.Reading reading, JsonObject said)

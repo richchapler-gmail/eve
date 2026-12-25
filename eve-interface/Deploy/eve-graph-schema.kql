@@ -336,6 +336,21 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	Corrects: string
 )
 
+// eve's own code as nodes of her graph, a card for each type and function; Calls holds its edges by name, and Path with the two lines says where to read
+// it. decision-the-code-index-is-made-from-the-code-at-every-deploy
+.create-merge table Code (
+	Name: string,
+	Kind: string,
+	Path: string,
+	FromLine: int,
+	ToLine: int,
+	Says: string,
+	Calls: dynamic,
+	SearchText: string,
+	Commit: string,
+	IndexedAt: datetime
+)
+
 // Every saved version of every decision, his and the build's, one row per change, never updated: a decision is its latest row by SavedAt.
 // decision-decisions-are-a-table-of-their-own
 .create-merge table Decisions (
@@ -980,6 +995,7 @@ Heuristics
 .alter table DictionaryWords docstring "Each person's own dictionary, the words their prompts keep as typed, a row per change, a word's newest row in force."
 .alter table Evaluations docstring "Every saved version of every evaluation, a row per save."
 .alter table Journal docstring "eve's journal, a row per entry, never changed."
+.alter table Code docstring "A card for each type and function of eve's own code and what it calls, replaced whole by every deploy."
 .alter table Decisions docstring "Every decision, a row per change, the newest in force."
 .alter table Photos docstring "Every photo's words, a row per save, the newest current; the picture itself is in storage."
 .alter table QueueItems docstring "Every queue item, a row per change, the newest current."
