@@ -522,6 +522,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStepCatalog.cs" Link="Deploy\DeployStepCatalog.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureApiManagement.cs" Link="Deploy\DeployAzureApiManagement.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployApiManagementMcpServer.cs" Link="Deploy\DeployApiManagementMcpServer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployApiManagementJobServer.cs" Link="Deploy\DeployApiManagementJobServer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\JobServer.cs" Link="Deploy\JobServer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\TestInstanceUse.cs" Link="Deploy\TestInstanceUse.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\HearthDevice.cs" Link="Deploy\HearthDevice.cs" />
@@ -658,6 +660,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EarlierAnswers.cs" Link="Data\EarlierAnswers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ScheduledRun.cs" Link="Data\ScheduledRun.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ErrorTriage.cs" Link="Data\ErrorTriage.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\McpAnswer.cs" Link="Data\McpAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LookFirst.cs" Link="Data\LookFirst.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Bottlenecks.cs" Link="Data\Bottlenecks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietJobs.cs" Link="Data\QuietJobs.cs" />

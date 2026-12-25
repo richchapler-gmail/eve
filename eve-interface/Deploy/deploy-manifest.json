@@ -121,7 +121,7 @@
     {"id": "data-factory-trial-pipeline", "title": "Data Factory Trial Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Trial)", "description": "Deploys the trial pipeline into the Data Factory from Bicep, with no trigger: the Evaluations tab starts one run of it per trial. An Until loop calls evaluate-start-trial in the function app as the factory's identity until the trial is ready, then a second calls evaluate-run-step, which performs the trial's next step, or finishes it and hands on the next, and says how long to wait, until it says the trial is done. Proved by one run for a run id no Trials row names, which plays nothing.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Call Handler", "Call Handler Code", "Runs", "Trials", "TrialSteps", "Judgments"]},
     {"id": "data-factory-wake-pipeline", "title": "Data Factory Wake Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Wake)", "description": "Deploys the wake pipeline and its trigger every five minutes into the Data Factory from Bicep. One web call, as the factory's identity: run_waiting_jobs in the function app, which starts Data Explorer when it has stopped itself, then runs what waits for a manager whose job lives there. Beside it, on the quarter hour, the errors and medallion pipelines are started and not waited for. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Data Factory Errors Pipeline", "Data Factory Medallion Pipeline", "Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-errors-pipeline", "title": "Data Factory Errors Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Errors)", "description": "Deploys the errors pipeline into the Data Factory from Bicep. One web call, as the factory's identity: triage_errors in the function app, which reads Logs' ERROR rows of the last two hours, groups them by cause and puts each cause on one queue item at the top of Priority. When that call fails, the factory restarts the function app through ARM and calls triage_errors again with the reason, so the restart is a cause on the queue too. When Data Explorer does not answer, triage_errors waits half a minute and asks again, then answers that it waits on Data Explorer, so a function app that answered is not restarted. Beside it, the factory reads its own runs that failed in the last quarter hour and reruns each schedule's first run once, from its start; main's failed GitHub runs are rerun by GitHub's own rerun failed on main workflow. Proved by one real call. It has no trigger: the wake pipeline, the five-minute clock, starts it each quarter hour, and this row deletes the trigger it once had.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Role Assignment Data Factory Function App", "Role Assignment Data Factory Data Factory", "Call Handler Code"]},
-    {"id": "data-factory-medallion-pipeline", "title": "Data Factory Medallion Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Medallion)", "description": "Deploys the medallion pipeline into the Data Factory from Bicep. One web call, as the factory's identity: refine_chunks in the function app, which rechunks each person's Bronze to Silver in the order it was said, then distills to Gold a handful of subjects, those whose Silver is newer than their Gold first, then those with no Gold yet, busiest first, within a budget the call outlives, and answers with how much Bronze is left. Proved by one real call. It has no trigger: the wake pipeline, the five-minute clock, starts it each quarter hour, and this row deletes the trigger it once had.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
+    {"id": "data-factory-medallion-pipeline", "title": "Data Factory Medallion Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Medallion)", "description": "Deploys the medallion pipeline into the Data Factory from Bicep. One MCP tool call, through the gateway as the factory's identity: refine_chunks, which rechunks each person's Bronze to Silver in the order it was said, then distills to Gold a handful of subjects, those whose Silver is newer than their Gold first, then those with no Gold yet, busiest first, within a budget the call outlives, and answers with how much Bronze is left. Proved by one real call. It has no trigger: the wake pipeline, the five-minute clock, starts it each quarter hour, and this row deletes the trigger it once had.", "alsoRequires": ["API Management Job Server", "Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-redo-pipeline", "title": "Data Factory Redo Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Redo)", "description": "Deploys the redo pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. One web call, as the factory's identity: redo_outdated_turns in the function app, which summarizes again the newest turns an older summary rule summarized, at most a night's budget. Proved by one real call, except while RedoTurns.Paused, when the nightly pipeline leaves it out and no call is made.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-ask-pipeline", "title": "Data Factory Ask Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Ask)", "description": "Deploys the ask pipeline into the Data Factory from Bicep, with no trigger: each deploy runs it once its rows are done and fails when eve does not answer. One web call, as the factory's identity: enrich_prompt in the function app, as a made-up person, keeping nothing but its Logs row. Proved by one real call.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-deploy-pipeline", "title": "Data Factory Deploy Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Deploy)", "description": "Deploys Validate eve, the deploy pipeline, into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. Two web calls: the GitHub token read from the vault as the factory's identity, then GitHub's deploy eve workflow started on main with it. Not proved by a run, since a run starts a deploy.", "alsoRequires": ["Role Assignment Data Factory Key Vault"]},
@@ -130,6 +130,7 @@
     {"id": "azure-api-management", "title": "Azure API Management", "parent": "azure-permanent-resource-group", "resourceType": "API Management Service", "description": "Creates the API Management gateway, Developer tier, the cheapest that carries API Management's MCP server features, from Bicep, with a system-assigned identity it calls the function app as. A new one takes 30 to 40 minutes to create and activate."},
     {"id": "role-assignment-api-management-call-handler", "needsPerson": true, "title": "Role Assignment API Management Call Handler", "parent": "azure-api-management", "resourceType": "Role Assignment (API Management)", "description": "Grants the API Management gateway's managed identity the roles this manifest declares on Call Handler under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Application Registration"], "requiredBy": ["API Management MCP Server"], "roleAssignment": {"grantee": "api-management-identity", "resource": "Call Handler"}},
     {"id": "api-management-mcp-server", "title": "API Management MCP Server", "parent": "azure-api-management", "resourceType": "MCP Server", "description": "Deploys Eve Functions, the function app's enrich_prompt and send_event as REST operations the gateway calls as its own identity, naming the channel claude, and Eve MCP, an MCP server named eve offering each as a tool of the same name, from Bicep, one file per API, policy, schema, tool and operation. No subscription key.", "alsoRequires": ["Call Handler Code", "Azure Application Registration", "Eve Users"]},
+    {"id": "api-management-job-server", "title": "API Management Job Server", "parent": "azure-api-management", "resourceType": "MCP Server (Jobs)", "description": "Deploys Eve Jobs, an MCP server on the gateway offering eve's scheduled jobs as tools, from Bicep: refine_chunks today. It admits this instance's Data Factory by its own identity and nobody else, a person included, and calls the function app as the gateway, naming no one. A chat's server is another and offers none of these.", "alsoRequires": ["Call Handler Code", "Azure Application Registration", "Azure Data Factory", "Role Assignment API Management Call Handler"]},
     {"id": "hearth-key", "needsPerson": true, "title": "Hearth Key", "parent": "azure-api-management", "resourceType": "Named Value (Hearth)", "description": "Puts the key of the certificate the owner names in trustedDeviceCertificate, in his own clone's appsettings.local.json, on the gateway's device door as {permanentPrefix}-device-key-n, so Hearth's service is let in and nothing else is. With none named the door keeps the key it holds."},
     {"id": "github-deploy-trusts", "title": "GitHub Deploy Trusts", "parent": null, "resourceType": "Federated Credentials (GitHub)", "description": "Reads who the live eve's GitHub Deploy Identity trusts, before any other row GitHub runs: this repository's main branch and its test environment and nobody else. Anybody else, or a list that cannot be read, fails it by name and every row that follows is not attempted. It writes nothing. On a test copy a list that cannot be read is only said.", "requiredBy": ["Azure Resource Group"]},
     {"id": "github-deploy-identity", "needsPerson": true, "title": "GitHub Deploy Identity", "parent": "azure-permanent-resource-group", "resourceType": "Managed Identity (GitHub)", "description": "Creates the managed identity GitHub signs in as to run the steps that have moved off the desktop, from Bicep, trusting only this clone's GitHub repository's main branch and its test environment through federated credentials, so no password is stored; anybody else it trusts fails the row by name. Its client id goes into the GitHub secret AZURE_CLIENT_ID, which only a person can set."},
@@ -549,6 +550,20 @@
       "grants": []
     },
     {
+      "id": "api-management-job-server",
+      "name": "{parentPrefix}apim/{permanentPrefix}-jobs-mcp",
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2025-09-01-preview",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "Eve Jobs, an MCP server whose tools are eve's scheduled jobs, for her own Data Factory alone: decision-the-factory-schedules-and-anything-with-a-model-goes-through-mcp.",
+        "Both its policies check an Entra token for the application registration's audience whose object id is this instance's factory. The function app then sees the gateway's own identity and no person."
+      ],
+      "settings": [],
+      "grants": []
+    },
+    {
       "id": "github-deploy-identity",
       "name": "{permanentPrefix}id",
       "type": "Microsoft.ManagedIdentity/userAssignedIdentities",
@@ -954,14 +969,14 @@
       "costTieOff": "shared",
       "$comment": [
         "REFINING MEMORY ON A SCHEDULE, in the Data Factory: decision-the-medallion-runs-on-a-schedule-until-it-catches-up.",
-        "One WebActivity: refine_chunks in the function app, called as the factory's identity, which rechunks Bronze to Silver and distills Silver to Gold for every person with Bronze, within its budget.",
+        "One MCP tool call: refine_chunks on Eve Jobs, called as the factory's identity, the session opened first and an error answered with a 200 made a failure, which rechunks Bronze to Silver and distills Silver to Gold for every person with Bronze, within its budget.",
         "No trigger of its own: {permanentPrefix}pipeline_wake, the five-minute clock, starts it each quarter hour, and the deploy deletes the {permanentPrefix}trigger_medallion it once had. Two may run at once, so the later one can look, find the earlier still at work and stop."
       ],
       "settings": [
         {
           "path": "activity.names",
           "kind": "required",
-          "expected": "Rechunk and distill the memory",
+          "expected": "Open MCP, Rechunk and distill the memory, Say why the call was refused, Did the tool answer, Say what the tool answered",
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because this is the declaration of what the medallion consists of; an activity added beside it runs every quarter hour with nothing asking for it"
@@ -969,7 +984,7 @@
         {
           "path": "activity.type",
           "kind": "required",
-          "expected": "WebActivity",
+          "expected": "WebActivity, Fail, IfCondition",
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because Re-Chunk and Distill call a model and write through the Event Hub, which only the function app does; the factory only asks"
@@ -980,7 +995,7 @@
           "expected": "MSI",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because the function app's Easy Auth accepts only a token, and the factory's identity is the one granted the caller role"
+          "reason": "necessary because the gateway's job server admits only a token of the factory's own identity"
         }
       ],
       "grants": []

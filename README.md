@@ -64,7 +64,7 @@ The current graph is Ant Trails: update policies in Azure Data Explorer produce 
 | Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |
 | Explain | Partial | What enrich_prompt packed and why, and how long each step took, are shown in the chat with every answer |
 | Resolve | Missing | `yes`, `same`, `do that` are not resolved against context before recall |
-| Update | Working, early | Each side of a turn is cut into single facts, Bronze; every quarter hour refine_chunks makes facts that stand alone, Silver, and distills those said in two or more turns, Gold |
+| Update | Working, early | Each side of a turn is cut into single facts, Bronze; every quarter hour Data Factory asks refine_chunks, through MCP, to make facts that stand alone, Silver, and to distill those said in two or more turns, Gold |
 | Govern | Missing | No accepted/rejected/superseded lifecycle |
 | Graph | Working, early | Update policies write `Nodes` and `Edges` from each transcript, `NodeFirstAndLastSeen` materializes nouns |
 
