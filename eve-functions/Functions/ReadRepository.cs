@@ -57,6 +57,13 @@ public sealed class ReadRepository
         => (JsonNode.Parse(await GetAsync($"{Api}{_repository}/git/trees/{Commit(commit)}?recursive=1", "application/vnd.github+json", cancellationToken).ConfigureAwait(false))?["tree"] as JsonArray ?? [])
             .Where(entry => JsonKinds.StringOrNull(entry?["type"]) == "blob").Select(entry => JsonKinds.StringOrNull(entry!["path"]) ?? string.Empty).ToList();
 
+    // What went live last, a line each, newest first.
+    public async Task<string> CommitsAsync(int count, CancellationToken cancellationToken)
+        => string.Join("\n", (JsonNode.Parse(await GetAsync($"{Api}{_repository}/commits?sha=main&per_page={Math.Clamp(count, 1, 100)}", "application/vnd.github+json", cancellationToken).ConfigureAwait(false)) as JsonArray ?? [])
+            .Select(entry => $"{JsonKinds.StringOrNull(entry?["commit"]?["committer"]?["date"])} {Short(JsonKinds.StringOrNull(entry?["sha"]) ?? "")} {(JsonKinds.StringOrNull(entry?["commit"]?["message"]) ?? "").Split('\n')[0]}"));
+
+    private static string Short(string commit) => commit[..Math.Min(8, commit.Length)];
+
     // A name git puts in quotation marks is not read as a path, so that file goes by its heading, as it does in what Hearth gathers.
     public static IReadOnlyList<(string Path, string Changes)> PerFile(string diff)
         => Regex.Split(diff.Replace("\r\n", "\n", StringComparison.Ordinal), "(?m)^(?=diff --git )").Where(part => part.StartsWith("diff --git ", StringComparison.Ordinal))
