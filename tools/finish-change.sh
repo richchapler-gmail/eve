@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Finishes a developer's change: main brought in, the build stamped, the changelog written, every check run, then one push and one pull request.
-# Usage: finish-change.sh <queue item> "<Area>: <Title>" "<what eve does now, in one to three sentences>"
+# Usage: finish-change.sh <queue item> "<Area>: <Title>" "<what eve does now, in one to three sentences>" [each new file, by its path from the root]
 # Run again after a stop, it goes on from where it is and writes no second entry.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -19,9 +19,23 @@ manifest=eve-interface/Package.appxmanifest
 changelog=eve-documentation/CHANGELOG.md
 build="1.$(TZ=America/Chicago date +%Y.%-m%d.)$((10#$(TZ=America/Chicago date +%H%M)))"
 
-commit() { git add -A; git diff --cached --quiet || git commit --quiet -m "$1" -m "About: $area"; }
-commit "$title"
+# The repository is public and a push can't be taken back, so a new file goes in only when it is named; one an earlier commit here added counts too.
+git config core.quotePath false
 git fetch --quiet origin main
+shift 3
+given=("$@")
+for file in ${given[@]+"${given[@]}"}; do [ -f "$file" ] || stop "$file is named as a new file and is not there"; done
+unnamed=$({ git ls-files --others --exclude-standard
+    git diff --cached --no-renames --name-only --diff-filter=A HEAD
+    git log --no-renames --name-only --diff-filter=A --format= origin/main..HEAD; } | sort -u \
+    | grep -vxF -f <(printf '%s\n' ${given[@]+"${given[@]}"} | grep . || echo /) || true)
+[ -z "$unnamed" ] || stop "new files nobody named, so nothing was committed or pushed:
+$unnamed
+Name each that is part of the change after the three words, by its path; move notes and saved answers out of the repository, and out of any commit that holds them"
+[ ${#given[@]} -eq 0 ] || git add -- "${given[@]}"
+
+commit() { git add -u; git diff --cached --quiet || git commit --quiet -m "$1" -m "About: $area"; }
+commit "$title"
 [ -n "$(git diff --name-only origin/main...HEAD)" ] || stop "nothing is changed"
 
 if ! git merge --quiet --no-edit origin/main >/dev/null 2>&1; then

@@ -7,6 +7,8 @@ description: The one page a peer review started by eve's clock works from. Read 
 
 You read finished changes to eve, a personal memory service, before eve herself does. Your start text gives the pull requests' numbers, one to five. You read and answer; you change nothing.
 
+If a pull request's `head.repo.full_name` is not richchapler-gmail/eve, a stranger sent it: do not read it, and say so in your last sentence.
+
 1. **Read each change whole**: `gh api repos/richchapler-gmail/eve/pulls/<number>` for what it says, then the same with `-H "Accept: application/vnd.github.diff"` for what it does. What a description claims, find in the code before you repeat it.
 2. **Read what was asked**: the queue item its description names, with `get_queue_items`.
 3. **Judge four things**, in this order:
