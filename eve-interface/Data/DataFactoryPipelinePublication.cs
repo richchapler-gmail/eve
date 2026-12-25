@@ -218,7 +218,7 @@ public static class DataFactoryPipelinePublication
         });
     }
 
-    public const string WakeActivity = "Start Data Explorer if stopped";
+    public const string WakeActivity = "Wake Data Explorer and run what waits";
     public const string ReadGitHubTokenActivity = "Read the GitHub token";
     public const string StartDeployActivity = "Start deploy eve";
     public const string RedoActivity = "Redo the outdated turns";
@@ -371,7 +371,7 @@ public static class DataFactoryPipelinePublication
     }
 
     // The factory takes no timeout or retry on an ExecutePipeline activity; each job's own pipeline holds its own.
-    private static void WriteExecutePipeline(Utf8JsonWriter writer, string name, string pipeline, string[] after)
+    private static void WriteExecutePipeline(Utf8JsonWriter writer, string name, string pipeline, string[] after, bool wait = true)
     {
         writer.WriteStartObject();
         writer.WriteString("name", name);
@@ -395,20 +395,52 @@ public static class DataFactoryPipelinePublication
         writer.WriteString("referenceName", pipeline);
         writer.WriteString("type", "PipelineReference");
         writer.WriteEndObject();
-        writer.WriteBoolean("waitOnCompletion", true);
+        writer.WriteBoolean("waitOnCompletion", wait);
         writer.WriteEndObject();
         writer.WriteEndObject();
     }
 
-    // One call to prepare_conversation as the factory's identity, which starts the cluster when it is stopped and answers at once when it runs;
-    // a Dev cluster stops itself when idle and Azure withdraws its host name, so every tool fails until something starts it.
-    // decision-data-factory-keeps-data-explorer-awake
+    // The one clock every five minutes. One call to run_waiting_jobs as the factory's identity, which starts the cluster when it is stopped and runs what waits;
+    // beside it, on the quarter hour, the errors and medallion pipelines are started and not waited for, so a function app that does not answer still has the
+    // errors job start and restart it, and one long job holds up no other. decision-one-clock-for-each-interval-and-every-job-looks-first
     public static string BuildWakeContent(DataFactoryWakeSettings wake)
     {
         ArgumentNullException.ThrowIfNull(wake);
-        return BuildFunctionCallContent("wake", wake.Description, WakeActivity, wake.PrepareUrl, wake.AuthenticationResource, wake.HttpRequestTimeout,
-            wake.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+        if (!Uri.TryCreate(wake.RunUrl, UriKind.Absolute, out _))
+            throw new InvalidOperationException("The wake pipeline cannot be built: the function's address is not an absolute URL, so no call could reach it.");
+        if (string.IsNullOrWhiteSpace(wake.AuthenticationResource))
+            throw new InvalidOperationException("The wake pipeline cannot be built: no token audience was resolved for the function app, so App Service authentication would refuse the call.");
+
+        return Write(writer =>
+        {
+            writer.WriteStartObject("properties");
+            writer.WriteString("description", wake.Description);
+            writer.WriteStartArray("activities");
+            WriteManagedIdentityPost(writer, WakeActivity, null, SucceededCondition, wake.RunUrl, wake.AuthenticationResource, wake.HttpRequestTimeout,
+                wake.References.ActivityTimeout, 0, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}", ["repository"] = wake.Repository });
+            WriteIfCondition(writer, QuarterHourActivity, [], QuarterHourCondition,
+                inner =>
+                {
+                    WriteExecutePipeline(inner, StartErrorsActivity, wake.ErrorsPipeline, [], wait: false);
+                    WriteExecutePipeline(inner, StartMedallionActivity, wake.MedallionPipeline, [], wait: false);
+                },
+                _ => { });
+            writer.WriteEndArray();
+            writer.WriteNumber("concurrency", 1);
+            writer.WriteEndObject();
+        });
     }
+
+    public const string QuarterHourActivity = "Is a quarter hour due";
+    public const string StartErrorsActivity = "Start the errors job";
+    public const string StartMedallionActivity = "Start the medallion job";
+
+    // The first tick of each quarter hour, on the schedule alone: a deploy's proving run and a rerun start no other job.
+    public const string QuarterHourCondition =
+        "@and(equals(pipeline().TriggerType, 'ScheduleTrigger'), less(mod(int(formatDateTime(pipeline().TriggerTime, 'mm')), 15), 5))";
+
+    // Two may start, so the second can look, find the first still at work and stop, where one alone would have it wait its turn and run late.
+    public const int LookingConcurrency = 2;
 
     // One call to redo_outdated_turns as the factory's identity, with the most turns a night may redo.
     // decision-an-old-turn-is-redone-not-edited
@@ -419,13 +451,63 @@ public static class DataFactoryPipelinePublication
             redo.References.ActivityTimeout, new JsonObject { ["most"] = redo.Most, ["pipelineRunId"] = "@{pipeline().RunId}" });
     }
 
-    // One call to refine_chunks as the factory's identity, which rechunks and distills every person's memory within its budget.
-    // decision-the-medallion-runs-on-a-schedule-until-it-catches-up
+    // One MCP tool call to refine_chunks, which rechunks and distills every person's memory within its budget.
+    // decision-the-medallion-runs-on-a-schedule-until-it-catches-up, decision-the-factory-schedules-and-anything-with-a-model-goes-through-mcp
     public static string BuildMedallionContent(DataFactoryMedallionSettings medallion)
     {
         ArgumentNullException.ThrowIfNull(medallion);
-        return BuildFunctionCallContent("medallion", medallion.Description, RefineActivity, medallion.RefineUrl, medallion.AuthenticationResource, medallion.HttpRequestTimeout,
-            medallion.References.ActivityTimeout, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" });
+        if (!Uri.TryCreate(medallion.McpUrl, UriKind.Absolute, out _))
+            throw new InvalidOperationException("The medallion pipeline cannot be built: Eve Jobs' address is not an absolute URL, so no call could reach it.");
+        if (string.IsNullOrWhiteSpace(medallion.AuthenticationResource))
+            throw new InvalidOperationException("The medallion pipeline cannot be built: no token audience was resolved, so the gateway would refuse the call.");
+
+        return Write(writer =>
+        {
+            writer.WriteStartObject("properties");
+            writer.WriteString("description", medallion.Description);
+            writer.WriteStartArray("activities");
+            WriteMcpToolCall(writer, RefineActivity, medallion.McpUrl, medallion.Tool, new JsonObject { ["pipelineRunId"] = "@{pipeline().RunId}" },
+                medallion.AuthenticationResource, medallion.HttpRequestTimeout, medallion.References.ActivityTimeout);
+            writer.WriteEndArray();
+            writer.WriteNumber("concurrency", LookingConcurrency);
+            writer.WriteEndObject();
+        });
+    }
+
+    public const string OpenMcpActivity = "Open MCP";
+    public const string CheckMcpActivity = "Did the tool answer";
+    public const string FailMcpActivity = "Say what the tool answered";
+    public const string RefusedMcpActivity = "Say why the call was refused";
+    public const string McpToolFailed = "McpToolFailed";
+    private const int McpToolRetries = 2;
+    private const int McpToolRetrySeconds = 30;
+
+    // One MCP tool call: the session opened, the tool called in it, and a failure made of an error, which MCP answers with a 200 the factory would read as done.
+    private static void WriteMcpToolCall(Utf8JsonWriter writer, string name, string endpoint, string tool, JsonObject arguments, string resource, string httpRequestTimeout, string activityTimeout)
+    {
+        var accept = new Dictionary<string, string> { ["Accept"] = "application/json, text/event-stream" };
+        WriteManagedIdentityPost(writer, OpenMcpActivity, null, SucceededCondition, endpoint, resource, httpRequestTimeout, activityTimeout, 0, new JsonObject
+        {
+            ["jsonrpc"] = "2.0", ["id"] = 1, ["method"] = "initialize",
+            ["params"] = new JsonObject { ["protocolVersion"] = "2025-06-18", ["capabilities"] = new JsonObject(), ["clientInfo"] = new JsonObject { ["name"] = "eve-data-factory", ["version"] = "0" } },
+        }, headers: accept);
+        // No session is named: the gateway answers a call without one. A refused call is made again, since a passing failure clears and a job looks first whether
+        // it is already at work; a 404 is most likely a wrong tool name, platform-an-api-management-mcp-tool-is-named-by-its-display-name.
+        WriteManagedIdentityPost(writer, name, OpenMcpActivity, SucceededCondition, endpoint, resource, httpRequestTimeout, activityTimeout, McpToolRetries, new JsonObject
+        {
+            ["jsonrpc"] = "2.0", ["id"] = 2, ["method"] = "tools/call", ["params"] = new JsonObject { ["name"] = tool, ["arguments"] = arguments },
+        }, McpToolRetrySeconds, accept);
+        WriteFail(writer, RefusedMcpActivity, name, FailedCondition,
+            $"@{{if(contains(toLower(string(activity('{OpenMcpActivity}').output)), 'mcp-session-id'), 'Session given', 'No session given')}}, @{{activity('{name}').error?.message}}", McpToolFailed);
+        WriteIfCondition(writer, CheckMcpActivity, name, McpAnsweredCondition(name), _ => { },
+            inner => WriteFail(inner, FailMcpActivity, [], $"@{{substring(string(activity('{name}').output), 0, min(length(string(activity('{name}').output)), 2000))}}", McpToolFailed));
+    }
+
+    // Read with its escapes taken out, since the factory keeps an event's JSON as text inside its own.
+    public static string McpAnsweredCondition(string activity)
+    {
+        string said = $"replace(string(activity('{activity}').output), '\\', '')";
+        return $"@and(contains({said}, '\"result\":'), not(contains({said}, '\"isError\":true')))";
     }
 
     // One question to enrich_prompt as the factory's identity, asked by each deploy once its rows are done.
@@ -524,8 +606,7 @@ public static class DataFactoryPipelinePublication
             writer.WriteEndObject();
 
             writer.WriteEndArray();
-            writer.WriteNumber("concurrency", 1);
-            writer.WriteEndObject();
+            writer.WriteNumber("concurrency", LookingConcurrency);            writer.WriteEndObject();
         });
     }
 
@@ -545,9 +626,9 @@ public static class DataFactoryPipelinePublication
     // The trigger's interval, so each failed run falls in one quarter hour's window and is read once.
     public const int ErrorsWindowMinutes = 15;
 
-    // The original run of a schedule's trigger that no rerun has followed yet, and not this pipeline's own.
+    // The original run a schedule started, by its trigger or through the five-minute clock, that no rerun has followed yet, and not this pipeline's own.
     public const string FirstScheduledRunCondition =
-        "@and(and(equals(item().runId, item().runGroupId), item().isLatest), and(equals(item().invokedBy.invokedByType, 'ScheduleTrigger'), not(equals(item().pipelineName, pipeline().Pipeline))))";
+        "@and(and(equals(item().runId, item().runGroupId), item().isLatest), and(or(equals(item().invokedBy.invokedByType, 'ScheduleTrigger'), endsWith(coalesce(item().invokedBy?.pipelineName, ''), 'pipeline_wake')), not(equals(item().pipelineName, pipeline().Pipeline))))";
 
     // A rerun, never a child of one, since its parent fails with it and is told once.
     public const string FailedRerunCondition =
@@ -566,7 +647,7 @@ public static class DataFactoryPipelinePublication
 
     private static void WriteManagedIdentityPost(
         Utf8JsonWriter writer, string name, string? dependsOn, string condition, string url, string resource, string httpRequestTimeout, string activityTimeout, int retry, JsonObject body,
-        int retryIntervalSeconds = LogWriteRetryIntervalSeconds)
+        int retryIntervalSeconds = LogWriteRetryIntervalSeconds, IReadOnlyDictionary<string, string>? headers = null)
     {
         writer.WriteStartObject();
         writer.WriteString("name", name);
@@ -579,6 +660,8 @@ public static class DataFactoryPipelinePublication
         writer.WriteString("httpRequestTimeout", httpRequestTimeout);
         writer.WriteStartObject("headers");
         writer.WriteString("Content-Type", "application/json");
+        foreach (var (header, value) in headers ?? new Dictionary<string, string>())
+            writer.WriteString(header, value);
         writer.WriteEndObject();
         writer.WritePropertyName("body");
         body.WriteTo(writer);
@@ -592,7 +675,7 @@ public static class DataFactoryPipelinePublication
 
     // A job that is one POST to a function in the function app as the factory's identity, which Easy Auth accepts by the caller role.
     private static string BuildFunctionCallContent(
-        string job, string description, string activityName, string url, string authenticationResource, string httpRequestTimeout, string activityTimeout, JsonObject body)
+        string job, string description, string activityName, string url, string authenticationResource, string httpRequestTimeout, string activityTimeout, JsonObject body, int concurrency = 1)
     {
         if (string.IsNullOrWhiteSpace(url) || !Uri.TryCreate(url, UriKind.Absolute, out _))
             throw new InvalidOperationException($"The {job} pipeline cannot be built: the function's address is not an absolute URL, so no call could reach it.");
@@ -627,7 +710,7 @@ public static class DataFactoryPipelinePublication
             writer.WriteEndObject();
 
             writer.WriteEndArray();
-            writer.WriteNumber("concurrency", 1);
+            writer.WriteNumber("concurrency", concurrency);
             writer.WriteEndObject();
         });
     }
@@ -1327,13 +1410,16 @@ public sealed record DataFactoryTrialSettings(
     string RecordTrialFailedCommand,
     string StartUrl);
 
-// The wake job: the one call that starts Data Explorer when it has stopped itself.
+// The wake job: the one call that starts Data Explorer when it has stopped itself and runs what waits, told which repository a manager reads.
 public sealed record DataFactoryWakeSettings(
     DataFactoryReferences References,
     string Description,
-    string PrepareUrl,
+    string RunUrl,
     string AuthenticationResource,
-    string HttpRequestTimeout);
+    string HttpRequestTimeout,
+    string ErrorsPipeline,
+    string MedallionPipeline,
+    string Repository = "");
 
 // The errors job: the call that puts each cause of Logs' errors on one queue item, every fifteen minutes, the function app it restarts when that call fails,
 // and the factory whose failed scheduled runs it reruns once.
@@ -1360,7 +1446,8 @@ public sealed record DataFactoryRedoSettings(
 public sealed record DataFactoryMedallionSettings(
     DataFactoryReferences References,
     string Description,
-    string RefineUrl,
+    string McpUrl,
+    string Tool,
     string AuthenticationResource,
     string HttpRequestTimeout);
 

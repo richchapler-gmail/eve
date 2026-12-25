@@ -285,6 +285,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OpenConnections.cs" Link="Functions\Functions\OpenConnections.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Photos.cs" Link="Functions\Functions\Photos.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerAsks.cs" Link="Functions\Functions\ManagerAsks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRepository.cs" Link="Functions\Functions\ReadRepository.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\RunWaitingJobs.cs" Link="Functions\Functions\RunWaitingJobs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\AskForSummary.cs" Link="Functions\Functions\AskForSummary.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeEntryPoints.cs" Link="Functions\Functions\TranscribeEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SpokenCall.cs" Link="Functions\Functions\SpokenCall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EnrichPrompt.cs" Link="Functions\Functions\EnrichPrompt.cs" />
@@ -516,6 +520,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployStepCatalog.cs" Link="Deploy\DeployStepCatalog.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureApiManagement.cs" Link="Deploy\DeployAzureApiManagement.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployApiManagementMcpServer.cs" Link="Deploy\DeployApiManagementMcpServer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployApiManagementJobServer.cs" Link="Deploy\DeployApiManagementJobServer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\JobServer.cs" Link="Deploy\JobServer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\TestInstanceUse.cs" Link="Deploy\TestInstanceUse.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\HearthDevice.cs" Link="Deploy\HearthDevice.cs" />
@@ -652,6 +658,9 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EarlierAnswers.cs" Link="Data\EarlierAnswers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ScheduledRun.cs" Link="Data\ScheduledRun.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ErrorTriage.cs" Link="Data\ErrorTriage.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\McpAnswer.cs" Link="Data\McpAnswer.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LookFirst.cs" Link="Data\LookFirst.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Bottlenecks.cs" Link="Data\Bottlenecks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietJobs.cs" Link="Data\QuietJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ListUsers.cs" Link="Data\ListUsers.cs" />

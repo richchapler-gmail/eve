@@ -239,6 +239,12 @@ public sealed class TriageErrors
         DateTimeOffset now = _now();
         var failedRerun = ErrorTriage.FailedRerun(body, now);
         var told = new[] { failedRerun, ErrorTriage.Restart(body, now) }.OfType<ErrorRow>().ToList();
+        // Only the quarter hour's own call looks: one that tells of a restart or a failed rerun is a step of a run that already did.
+        if (told.Count == 0 && _readRuns is not null && await LookFirst.StoppedByAsync(body, _readRuns, _now, StuckAsync, cancellationToken).ConfigureAwait(false) is { } stopped)
+            return new JsonObject { ["read"] = 0, ["changed"] = 0, ["message"] = stopped };
+
+        Task StuckAsync(string message, CancellationToken token)
+            => _writeLogs([ErrorTriage.LogRow(new ErrorRow(now, QuietJobs.LogsType, ErrorTriage.FunctionName, message))], token);
         if (told.Count > 0 && await WroteToLogsAsync(told, cancellationToken).ConfigureAwait(false))
             told.Clear();
 

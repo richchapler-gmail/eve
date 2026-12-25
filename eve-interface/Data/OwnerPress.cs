@@ -135,13 +135,18 @@ public sealed class OwnerPress
         return action switch
         {
             HearthWork.StartFunctionName => "Let Hearth work for eve again",
-            maas.Purge.PurgeRecordedData.ToolName => maas.Purge.PurgeRecordedData.GroupNamed(TextOf(input, "kind")) is { } group ? $"Erase {group.Label} for good: {group.Loses}" : "Erase a kind of record eve does not have",
+            maas.Purge.PurgeRecordedData.ToolName => maas.Purge.PurgeRecordedData.GroupNamed(TextOf(input, "kind")) is { } group ? SaysErase(group) : "Erase a kind of record eve does not have",
             ConfigureAnswer.SetInstructionFunctionName when retired => $"Delete the instruction {id ?? "it does not name"}",
             ConfigureAnswer.SetInstructionFunctionName when id is not null => $"Change the instruction {id}{Whom(whom)}{(text is null ? "" : $" to: {text}")}",
             ConfigureAnswer.SetInstructionFunctionName => $"Add an instruction{Whom(whom)}: {text ?? "with no words"}",
             _ => action,
         };
     }
+
+    private static string SaysErase(maas.Purge.PurgeGroup group)
+        => maas.Purge.PurgeRecordedData.KeptInBackup(group) is { } kept
+            ? $"Erase {group.Label} from memory: {group.Loses}. {kept}"
+            : $"Erase {group.Label} for good: {group.Loses}";
 
     private static string Whom(string? whom) => whom is null ? "" : $" for {(whom == "me" ? "you alone" : whom == "all" ? "everyone" : whom)}";
 

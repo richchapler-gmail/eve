@@ -30,14 +30,18 @@ public sealed class OperationalTools
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
 
+    private readonly Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>> _readRuns;
+
     public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
         Func<DateTimeOffset>? now = null, Func<CancellationToken, Task<JsonNode?>>? readNightly = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null,
         Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null,
         Func<ModelJob, CancellationToken, Task<string>>? modelFor = null, Func<Task<string?>>? clusterState = null, EmbedTexts? embed = null,
-        Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? readPortraits = null)
+        Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? readPortraits = null,
+        Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null)
     {
+        _readRuns = readRuns ?? (static _ => Task.FromResult<(IReadOnlyList<JobRun>, string?)>(([], null)));
         _embed = embed ?? ((texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding(null, "no embedding model is known to the function app")).ToList()));
         _readPortraits = readPortraits ?? ((_, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()));
         _clusterState = clusterState ?? (static () => Task.FromResult<string?>(null));
@@ -230,9 +234,13 @@ public sealed class OperationalTools
 
     // Private, run by Data Factory's medallion pipeline: for the person named, or everyone with Bronze when the factory names no one, Re-Chunk in turn
     // order until its budget, then Distill the subjects with new Silver, so the medallion runs and catches up without anyone asking.
-    public Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
-        => ChunkRefining.SkipWhenStoppedAsync(() => RefineAsync(body, cancellationToken), _clusterState,
-            line => AnswerInvoke.FailureLog?.Info(line, LogTypes.Function));
+    public async Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (await LookFirst.StoppedByAsync(body, _readRuns, _now, (message, _) => { AnswerInvoke.FailureLog?.Error(message, QuietJobs.LogsType); return Task.CompletedTask; }, cancellationToken).ConfigureAwait(false) is { } stopped)
+            return new JsonObject { ["message"] = stopped };
+        return await ChunkRefining.SkipWhenStoppedAsync(() => RefineAsync(body, cancellationToken), _clusterState,
+            line => AnswerInvoke.FailureLog?.Info(line, LogTypes.Function)).ConfigureAwait(false);
+    }
 
     private async Task<JsonNode?> RefineAsync(JsonObject body, CancellationToken cancellationToken)
     {

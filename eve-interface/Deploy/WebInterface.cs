@@ -1911,7 +1911,7 @@ async function loadActivity() {
 
 // Each job is a blue panel named for when it runs and what it is, then why it matters; a run that worked is one quiet line after it,
 // and a failure stands out in red with the step that failed and its error, each step's result after its name.
-const PIPELINE_NAMES = { evepipeline_wake: "Data Explorer: Wake", evepipeline_errors: "Errors: Onto the Queue", evepipeline_medallion: "Memory: Silver and Gold" };
+const PIPELINE_NAMES = { evepipeline_wake: "Every Five Minutes: What Waits", evepipeline_errors: "Errors: Onto the Queue", evepipeline_medallion: "Memory: Silver and Gold" };
 const sentence = text => text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 function pipelineName(schedule) {
   if (schedule.pipeline === "evepipeline_nightly") return schedule.next ? `Every Night: ${formatClock(schedule.next, CENTRAL)} Central` : "Every Night";
@@ -3033,7 +3033,7 @@ function openConfigureTab(tab) {
 // Purge: the kinds ticked, emptied for the person signed in alone, one purge_data call each, Transcripts last since the other rows are found
 // through them. Costs are everyone's, so they are not offered here. The first press arms it, the second runs it.
 const PURGE_KINDS = [["graph", "Graph", "the nouns, links and locations taken from your past transcripts"], ["logs", "Logs", "the record of what went wrong in them"],
-  ["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"]];
+  ["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on. The hourly backup keeps its copy"]];
 let purgeArmed = false;
 
 function drawPurge() {
@@ -3054,7 +3054,7 @@ async function runPurge() {
     $("purgeStatus").textContent = `Purging ${kind}`;
     try {
       const answer = await callTool("purge_data", { kind: kind });
-      said.push(escapeText(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}`));
+      said.push(escapeText(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}${answer.keptInBackup ? `. ${answer.keptInBackup}` : ""}`));
     } catch (error) { said.push(failedWords(`${kind}: may not be emptied, press Purge again`, error)); }
   }
   $("purgeStatus").innerHTML = said.join(" | ");
