@@ -48,6 +48,37 @@ public sealed class DeployTestCopyLexicons : IDeployStep
         return (wanting.Count, wanting.Count == 0 ? [] : Wanting(live, ReadCopyHeld(await copy.ShowAsync(CopyHeldCommand))));
     }
 
+    // Fills each copy in turn. One that can't be filled is an error in Logs and never fails the live eve's deploy, or a branch nobody approved could, by leaving a
+    // copy's table in another shape. decision-main-gives-every-copy-its-lexicons
+    public static async Task<DeployStepResult> FillEachAsync(IReadOnlyList<Copy> copies, string liveDatabase, IReadOnlyDictionary<string, long> live, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        int given = 0;
+        var unfilled = new List<string>();
+        foreach (var copy in copies)
+        {
+            string? why = null;
+            try
+            {
+                var (givenHere, still) = await FillAsync(copy, liveDatabase, live);
+                given += givenHere - still.Count;
+                if (still.Count > 0)
+                    why = $"it was given {string.Join(", ", still)} and holds another count than the live eve";
+            }
+            catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+            {
+                why = FailureChain.Describe(ex);
+            }
+            if (why is null)
+                continue;
+            unfilled.Add(copy.Database);
+            log.Error($"{copy.Database} was not given its lexicons, which holds up nothing here; its tries read a question's words otherwise than the live eve: {why}");
+        }
+        string filled = $"{given} lexicons given to {copies.Count} copies: {Said(live)}";
+        return unfilled.Count > 0 ? DeployStepResult.Skipped($"{string.Join(", ", unfilled)} could not be filled, said in Logs; {filled}")
+            : given == 0 ? DeployStepResult.SkippedAsAlreadyMatched($"{copies.Count} copies already hold {Said(live)}")
+            : DeployStepResult.Ok(filled, new Dictionary<string, string> { ["Name"] = Name });
+    }
+
     // The lexicons a copy must be given: those whose count differs from the live eve's, never one she has not loaded and never one the copy has no table for.
     public static IReadOnlyList<string> Wanting(IReadOnlyDictionary<string, long> live, IReadOnlyDictionary<string, long> copy)
         => Tables.Where(table => live.GetValueOrDefault(table) > 0 && copy.TryGetValue(table, out long held) && held != live[table]).ToList();
@@ -121,18 +152,7 @@ public sealed class DeployTestCopyLexicons : IDeployStep
             var held = ReadHeld(await open.Own.QueryAsync(HeldQuery, cancellationToken));
             if (context.SharesParents)
                 return JudgeCopy(held);
-
-            int given = 0;
-            foreach (var copy in open.Copies)
-            {
-                var (givenHere, still) = await FillAsync(copy, open.Database, held);
-                if (still.Count > 0)
-                    return DeployStepResult.Failed($"{copy.Database} was given {string.Join(", ", still)} and holds another count than the live eve");
-                given += givenHere;
-            }
-            return given == 0
-                ? DeployStepResult.SkippedAsAlreadyMatched($"{open.Copies.Count} copies already hold {Said(held)}")
-                : DeployStepResult.Ok($"{given} lexicons given to {open.Copies.Count} copies: {Said(held)}", new Dictionary<string, string> { ["Name"] = Name });
+            return await FillEachAsync(open.Copies, open.Database, held, log, cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {

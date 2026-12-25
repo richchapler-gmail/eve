@@ -405,6 +405,40 @@ public sealed class DataExplorerGrantTests
         Assert.All(sent, command => Assert.StartsWith(".", command, StringComparison.Ordinal));
     }
 
+    // A branch nobody approved may leave a copy's table in any shape, so a copy that refuses its lexicons is named as an error and neither fails the live
+    // eve's deploy nor keeps the next copy from its own. decision-main-gives-every-copy-its-lexicons
+    [Theory]
+    [InlineData(true, "the copy refuses the filling")]
+    [InlineData(false, "the copy takes it and holds another count afterwards")]
+    public async System.Threading.Tasks.Task ACopyThatCannotBeFilledFailsNothingOfTheLiveEves(bool refuses, string equivalenceClass)
+    {
+        var given = new List<string>();
+        DeployTestCopyLexicons.Copy Copy(string database, Func<bool> takes)
+        {
+            long held = 0;
+            return new(database,
+                _ => System.Threading.Tasks.Task.FromResult($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"TableName"},{"ColumnName":"TotalRowCount"}],"Rows":[["Words_Treebank",{{held}}]]}]}"""),
+                (_, _) =>
+                {
+                    if (takes())
+                    {
+                        held = 5;
+                        given.Add(database);
+                    }
+                    return System.Threading.Tasks.Task.CompletedTask;
+                });
+        }
+        var log = new CapturingLog();
+
+        var result = await DeployTestCopyLexicons.FillEachAsync(
+            [Copy("evetestdedb", () => refuses ? throw new InvalidOperationException("the schemas differ") : false), Copy("evetest02dedb", () => true)], "evededb", Lexicons("5,0,0,0,0"), log, System.Threading.CancellationToken.None);
+
+        Assert.True((true, true, false) == (result.Succeeded, result.WasSkipped, result.AlreadyMatched), equivalenceClass);
+        Assert.Contains("evetestdedb", result.Summary, StringComparison.Ordinal);
+        Assert.Equal(["evetest02dedb"], given);
+        Assert.StartsWith("error: evetestdedb", Assert.Single(log.Lines), StringComparison.Ordinal);
+    }
+
     private static IReadOnlyDictionary<string, long> Lexicons(string counts)
         => DeployTestCopyLexicons.ReadHeld($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Table","ColumnType":"string"},{"ColumnName":"Held","ColumnType":"long"}],"Rows":[{{string.Join(",", counts.Split(',').Select((count, index) => $"[\"{DeployTestCopyLexicons.Tables[index]}\",{count}]"))}}]}]}""");
 
