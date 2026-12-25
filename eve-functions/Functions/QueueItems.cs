@@ -89,6 +89,29 @@ public sealed class QueueItems
         return new JsonObject { ["questions"] = new JsonArray(QueueTable.Approvals(latest, person).Select(item => (JsonNode?)QueueTable.ApprovalJson(item)).ToArray()) };
     }
 
+    // Private: answer_approval, the person's own Yes or No on one of those questions, pressed in eve-service's panel; the id is their token's, never the body's.
+    public async Task<JsonNode?> AnswerApprovalAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string person = Text(body, NameAskingUser.UserIdField) ?? "";
+        var latest = Text(body, "itemId") is { } itemId
+            ? QueueTable.LatestWithItsComment(QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false)))
+            : null;
+        var (item, refusal) = QueueTable.Answer(body, latest, person, _now());
+        if (item is null)
+            return new JsonObject { ["saved"] = false, ["message"] = refusal };
+        string answer = item.Approved ? "answered Yes" : "answered No, so what it asked is not to be done";
+        await SaveEndedAsync(item, person, answer, cancellationToken).ConfigureAwait(false);
+        return new JsonObject { ["saved"] = true };
+    }
+
+    // An item that ends and what waited on it alone, read only then and written in the one append, so it is never Done with what waited left behind.
+    private async Task<IReadOnlyList<QueueItem>> SaveEndedAsync(QueueItem item, string savedBy, string? how, CancellationToken cancellationToken)
+    {
+        var freed = QueueTable.Freed(QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false)), item, savedBy, item.SavedAt, how);
+        await _command(QueueTable.AppendCommand([item, .. freed.Where(each => each.SavedAt == item.SavedAt)]), cancellationToken).ConfigureAwait(false);
+        return freed;
+    }
+
     public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Text(body, "itemId") is { Length: > 0 } itemId)
@@ -182,11 +205,11 @@ public sealed class QueueItems
         var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
         if (item is null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
-        // Read only when an item ends, and written in the one append, so an item is never Done with what waited on it left behind.
-        var freed = QueueTable.IsSettled(item.Status) && latest is not null && !QueueTable.IsSettled(latest.Status)
-            ? QueueTable.Freed(QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false)), item, savedBy, item.SavedAt)
-            : [];
-        await _command(QueueTable.AppendCommand([item, .. freed.Where(each => each.SavedAt == item.SavedAt)]), cancellationToken).ConfigureAwait(false);
+        IReadOnlyList<QueueItem> freed = [];
+        if (QueueTable.IsSettled(item.Status) && latest is not null && !QueueTable.IsSettled(latest.Status))
+            freed = await SaveEndedAsync(item, savedBy, null, cancellationToken).ConfigureAwait(false);
+        else
+            await _command(QueueTable.AppendCommand([item]), cancellationToken).ConfigureAwait(false);
         var answer = new JsonObject { ["saved"] = true, ["item"] = QueueTable.Json(item) };
         if (item.Comment != latest?.Comment && ApprovalProof.Reminder(item.Comment) is { } reminder)
             answer["message"] = reminder;
