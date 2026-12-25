@@ -1360,7 +1360,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // Burndown counts each day from the queue's own history: an item opened, completed or dropped on the day it was in the person's zone, and one
-    // reopened since it was done counted open, not completed.
+    // reopened since it was done counted open, not completed; one dropped counts closed, or the day's bars would not add up to the change in open.
     [Fact]
     public void BurndownCountsEachDayOpenedCompletedAndStillOpenByOwner()
     {
@@ -1380,8 +1380,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal(new[]
         {
-            (new DateOnly(2026, 12, 21), "Eve", 2, 1, 2), (new DateOnly(2026, 12, 21), "person-1", 0, 0, 0),
-            (new DateOnly(2026, 12, 22), "Eve", 0, 1, 1), (new DateOnly(2026, 12, 22), "person-1", 1, 0, 1),
+            (new DateOnly(2026, 12, 21), "Eve", 2, 1, 2, 2), (new DateOnly(2026, 12, 21), "person-1", 0, 0, 0, 0),
+            (new DateOnly(2026, 12, 22), "Eve", 0, 1, 1, 1), (new DateOnly(2026, 12, 22), "person-1", 1, 0, 0, 1),
         }, days);
     }
 
@@ -2792,6 +2792,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         // A date of this year is said without its year.
         string said = await RunWebInterfaceAsync($"progressParts({System.Text.Json.JsonSerializer.Serialize(progress.Replace("YEAR", DateTime.UtcNow.Year.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))}).stands");
         Assert.True(said == "\"" + expected + "\"", equivalenceClass + ": " + said);
+    }
+
+    // Burndown draws a day's Added less its Closed as the change in its Total, on two axes, and counts the Sunday before only as where the week began.
+    [Fact]
+    public async Task BurndownsBarsAddUpToTheChangeInItsTotal()
+    {
+        string drawn = await RunWebInterfaceAsync("""
+            (() => {
+              const kept = [];
+              Chart = function (canvas, config) { kept.push(...config.data.datasets.map(set => `${set.label} ${set.type || "line"} ${set.yAxisID || "y"} ${set.data.map(point => point.y)}`)); };
+              const day = (date, owner, opened, completed, closed, open) => ({ date, owner, opened, completed, closed, open });
+              drawBurndown(document.body, { days: [day("2026-12-19", "Eve", 9, 9, 9, 9), day("2026-12-20", "Eve", 7, 0, 0, 10), day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
+              return kept;
+            })()
+            """);
+
+        Assert.Equal(["Added bar y 6,0", "Closed bar y 2,4", "Total line right 10,14,10", "Ideal line right 10,0"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
     }
 
     // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.

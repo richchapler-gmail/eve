@@ -132,6 +132,7 @@ public sealed class QueueItems
                 ["owner"] = QueueTable.OwnerFor(day.Owner, asking),
                 ["opened"] = day.Opened,
                 ["completed"] = day.Completed,
+                ["closed"] = day.Closed,
                 ["open"] = day.Open,
             }).ToArray()) };
         }

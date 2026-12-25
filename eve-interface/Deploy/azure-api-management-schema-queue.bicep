@@ -41,7 +41,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               burndown: {
                 type: 'integer'
-                description: 'How many days of Burndown to give instead of the list, at most 90: for each day and owner, the items opened, the items completed and the items open at the day\'s end.'
+                description: 'How many days of Burndown to give instead of the list, at most 90: for each day and owner, the items opened, the items completed, the items closed, which is completed or dropped, and the items open at the day\'s end.'
               }
               timeZone: {
                 type: 'string'
