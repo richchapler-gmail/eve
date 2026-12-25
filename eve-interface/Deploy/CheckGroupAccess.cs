@@ -200,6 +200,15 @@ public sealed class CheckGroupAccess(Func<string, TokenCredential> credentialFac
                                 .Select(point => point.TryGetProperty("total", out var total) ? total.GetDouble() : (double?)null).ToArray() : [];
                         said30.Add($"{metric} {metricStatus}: {totals.Sum() ?? 0} over {totals.Count(total => total is not null)} of {totals.Length} days");
                     }
+                    foreach (string dimension in new[] { "ApiName", "OperationName" })
+                    {
+                        var (splitStatus, split) = await Ask($"/providers/Microsoft.Insights/metrics?api-version=2018-01-01&metricnames=TotalCalls&aggregation=Total&interval=P1D&$filter={Uri.EscapeDataString($"{dimension} eq '*'")}&timespan={DateTime.UtcNow.AddDays(-30):yyyy-MM-ddTHH:mm:ssZ}/{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}");
+                        var days = split.TryGetProperty("value", out var parts)
+                            ? parts.EnumerateArray().SelectMany(one => one.GetProperty("timeseries").EnumerateArray()).SelectMany(one =>
+                                one.GetProperty("data").EnumerateArray().Where(point => point.TryGetProperty("total", out var total) && total.GetDouble() > 0)
+                                    .Select(point => $"{string.Join("/", one.GetProperty("metadatavalues").EnumerateArray().Select(value => value.GetProperty("value").GetString()))} {point.GetProperty("timeStamp").GetString()![..10]} x{point.GetProperty("total").GetDouble()}")) : [];
+                        if (account != "evef") log.Success($"OLD ACCOUNT {account} by {dimension} {splitStatus}: {string.Join(", ", days)}");
+                    }
                     log.Success($"OLD ACCOUNT {account}: account {status}; deployments {deployedStatus}: {models}; {string.Join("; ", said30)}");
                 }
             var (mayGoOn, said) = await ReadAsync(context, cancellationToken);
