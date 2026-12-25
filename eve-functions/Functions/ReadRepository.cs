@@ -67,10 +67,14 @@ public sealed class ReadRepository
         => string.Join("\n", (await JsonAsync($"actions/runs?status=failure&per_page={Math.Clamp(count, 1, 100)}", cancellationToken).ConfigureAwait(false))?["workflow_runs"] is JsonArray runs
             ? runs.Select(run => $"{Text(run, "created_at")} | {Text(run, "id")} | {Text(run, "name")} | {Text(run, "head_branch")} | {Short(Text(run, "head_sha"))} | {Text(run, "display_title")}") : []);
 
-    // One run's jobs with the steps that failed, and for each job that failed what GitHub marked as the failure. A log needs a key, and this has none.
+    // Each job's marks are a call of their own, and with no key GitHub allows 60 an hour, which the Security Manager's readings share.
+    private const int FailedJobsRead = 5;
+
+    // One run's jobs with the steps that failed, and for the first that failed what GitHub marked as the failure. A log needs a key, and this has none.
     public async Task<string> FailedRunAsync(long run, CancellationToken cancellationToken)
     {
         var lines = new List<string>();
+        int failedJobs = 0;
         foreach (var job in (await JsonAsync($"actions/runs/{run}/jobs?per_page=50", cancellationToken).ConfigureAwait(false))?["jobs"] as JsonArray ?? [])
         {
             string conclusion = Text(job, "conclusion");
@@ -78,6 +82,11 @@ public sealed class ReadRepository
             lines.Add($"{Text(job, "name")}: {conclusion}, {Text(job, "started_at")} to {Text(job, "completed_at")}{(string.Join(", ", steps) is { Length: > 0 } failed ? $", failed at: {failed}" : "")}");
             if (conclusion != "failure" || !JsonKinds.TryReadInteger(job?["id"], out long id))
                 continue;
+            if (++failedJobs > FailedJobsRead)
+            {
+                lines.Add($"  what GitHub marked here was not read: only the first {FailedJobsRead} failed jobs are");
+                continue;
+            }
             lines.AddRange((await JsonAsync($"check-runs/{id}/annotations?per_page=50", cancellationToken).ConfigureAwait(false) as JsonArray ?? [])
                 .Where(mark => Text(mark, "annotation_level") == "failure").Select(mark => $"  {Text(mark, "path")}:{Text(mark, "start_line")}: {JsonKinds.Truncate(Text(mark, "message"), 1_000)}"));
         }

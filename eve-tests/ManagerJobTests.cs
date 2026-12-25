@@ -445,6 +445,19 @@ public sealed class ManagerJobTests
         Assert.Empty(job.Errors);
     }
 
+    // The Security Manager's readings share GitHub's hourly allowance, so one bad run cannot use it up.
+    [Fact]
+    public async Task OnlyTheFirstFiveFailedJobsAreAskedAbout()
+    {
+        List<string> asked = [];
+        string read = await new ReadRepository(new HttpClient(new Pages(asked)), "someone/eve").FailedRunAsync(9, CancellationToken.None);
+
+        Assert.Equal(6, asked.Count);
+        Assert.Equal(2, read.Split("was not read").Length - 1);
+        Assert.Contains("job 6: failure", read, StringComparison.Ordinal);
+        Assert.Contains("job 7: failure", read, StringComparison.Ordinal);
+    }
+
     // A look begun in one tick is gone on with in the next, whatever happened meanwhile, and what happened meanwhile wakes the one after it.
     [Fact]
     public async Task AWokenLookThatFailsGoesOnAndIsGivenUpAloudOnce()
@@ -687,6 +700,7 @@ public sealed class ManagerJobTests
                 : address.EndsWith("Door.cs", StringComparison.Ordinal) ? "one\nopen()\nthree"
                 : address.EndsWith("/actions/runs?status=failure&per_page=20", StringComparison.Ordinal) ? $$"""{"workflow_runs":[{"id":7,"name":"build and test","head_branch":"202612250740","head_sha":"{{Commit}}","created_at":"then","display_title":"A door"}]}"""
                 : address.EndsWith("/actions/runs/7/jobs?per_page=50", StringComparison.Ordinal) ? """{"jobs":[{"id":8,"name":"built","conclusion":"failure","started_at":"then","completed_at":"later","steps":[{"name":"checkout","conclusion":"success"},{"name":"test.ps1","conclusion":"failure"}]}]}"""
+                : address.EndsWith("/actions/runs/9/jobs?per_page=50", StringComparison.Ordinal) ? $$"""{"jobs":[{{string.Join(",", Enumerable.Range(1, 7).Select(job => $$"""{"id":{{job + 100}},"name":"job {{job}}","conclusion":"failure"}"""))}}]}"""
                 : address.EndsWith("/check-runs/8/annotations?per_page=50", StringComparison.Ordinal) ? """[{"path":"eve-tests/Door.cs","start_line":3,"annotation_level":"failure","message":"It did not open."},{"annotation_level":"warning","message":"only a warning"}]"""
                 : request.Headers.Accept.ToString().Contains("diff", StringComparison.Ordinal) ? "diff --git a/src/Door.cs b/src/Door.cs\n@@ -1 +1,2 @@\n+ open()\n"
                 : new JsonObject { ["title"] = "A door", ["body"] = "Opens it.", ["head"] = new JsonObject { ["sha"] = Commit }, ["changed_files"] = 1 }.ToJsonString();

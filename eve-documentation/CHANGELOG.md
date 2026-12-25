@@ -2,11 +2,16 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-25 · Build 1.2026.1225.158 · A job that fails twice goes to a stronger model, and several are done side by side
+### 2026-12-25 · Build 1.2026.1225.241 · A job that fails twice goes to a stronger model, and several are done side by side
 
 Queue item q-118cba8868, two of the pieces left free on q-07bd7da64a, on top of builds 1.2026.1225.124 and 1.2026.1225.139 below. run_waiting_jobs did one piece of work after another and gave up when its model did. Now a model that twice gives no answer, or a reply that cannot be used, hands the work to the next one up with all that was read, Haiku to Sonnet to Opus, by count and never by its own opinion, the steps and the count kept once in JobModels for a developer's item to go up by as well; GitHub or storage failing is not counted against it. When the 12 calls are spent without an answer, each model above is asked once for one, so a piece of work ends within 14 calls. A model asked for by name is being measured and stays. The answer says which models gave up before the one that wrote it. And up to four pieces of work are under way in one tick, the asks first in line, each held by its own id as before; saves are made one at a time, since a note is added beneath the one read just before it. One piece's trouble no longer stops the rest.
 Not proven: a real step up by a real model, and two real readings in one tick. Which model a job starts on is unchanged. Diagram check: the pipeline_wake box now says both and agrees with the code. Deploy All: publishes the function app. Back out: revert; a reading kept in storage is read by either build.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 83 lines more; tests 18 cases more.
+
+### 2026-12-25 · Build 1.2026.1225.234 · Looking into one bad failure can't use up what a security reading needs
+
+Queue item q-e312ec6e32, the Security Manager's correction to build 1.2026.1225.139 below, which wakes the Error Manager when something new fails. read_failed_run asked GitHub once more for every failed job of a run, up to 50 of them, and with no key GitHub allows 60 calls an hour from one address, which the Security Manager's readings share. It now asks for the marks of the first five failed jobs, and names each of the others with a line saying its marks were not read. Diagram check: no box draws what a manager's tool reads. Deploy All: publishes the function app. Back out: revert.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 9 lines more; tests one case more.
 
 ### 2026-12-25 · Build 1.2026.1225.139 · A manager wakes when something happens that is his to look at, the Error Manager first
 
