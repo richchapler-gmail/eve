@@ -133,7 +133,7 @@ public sealed class DeployPretendMemories : IDeployStep
         "lookup kind=leftouter Levels on Level",
         "extend Embedding = iff(Own == 1, series_add(series_add(FirstNumbers, SecondNumbers), Leaning), Leaning)");
 
-    private static string Rows(int from, int to, params string[] steps) => $"range I from {from} to {to - 1} step 1\n| {string.Join("\n| ", steps)}";
+    private static string Rows(int from, int to, params string?[] steps) => $"range I from {from} to {to - 1} step 1\n| {string.Join("\n| ", steps)}";
 
     public static string CountQuery(Part part) => $"{part.Table} | {part.Held} | count";
 
