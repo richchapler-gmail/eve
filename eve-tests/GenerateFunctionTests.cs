@@ -1468,7 +1468,7 @@ public sealed class GenerateFunctionTests
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(principal.ToJsonString()));
     }
 
-    private static GenerateArguments Arguments() => new(
+    internal static GenerateArguments Arguments() => new(
         Prompt: "Who is my best friend?",
         Interpretation: "Question: Best Friend",
         Context: "Greg Amberg is Alex's best friend.",
@@ -1493,7 +1493,7 @@ public sealed class GenerateFunctionTests
         return JsonNode.Parse(script.Sent[0].Body)!["messages"]![0]!["content"]!.GetValue<string>();
     }
 
-    private static string OkBody(string text = "an answer", string? usageJson = null, string model = "claude-sonnet-5")
+    internal static string OkBody(string text = "an answer", string? usageJson = null, string model = "claude-sonnet-5")
         => new JsonObject
         {
             ["id"] = "msg_1",
@@ -1505,7 +1505,7 @@ public sealed class GenerateFunctionTests
             ["usage"] = JsonNode.Parse(usageJson ?? """{"input_tokens":100,"output_tokens":20}"""),
         }.ToJsonString();
 
-    private static string ErrorBody(string? errorType, string message)
+    internal static string ErrorBody(string? errorType, string message)
         => new JsonObject
         {
             ["type"] = "error",
@@ -1528,14 +1528,14 @@ public sealed class GenerateFunctionTests
     private static JsonObject Result(bool ok, string? usage)
         => new() { ["ok"] = ok, ["usage"] = usage is null ? null : JsonNode.Parse(usage) };
 
-    private sealed record GenerateHost(
+    internal sealed record GenerateHost(
         GenerateEntryPoints EntryPoints, FunctionHttpScript Anthropic, FunctionHttpScript Kusto, AnthropicKeyCache Keys, Func<int> ReadCount,
         List<JsonNode> Records, Func<int> SendAttempts)
     {
         public int VaultReads => ReadCount();
     }
 
-    private static GenerateHost Host(
+    internal static GenerateHost Host(
         FunctionHttpScript? anthropic = null,
         FunctionHttpScript? kusto = null,
         ScopeEchoCredential? credential = null,

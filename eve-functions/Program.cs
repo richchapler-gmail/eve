@@ -91,6 +91,9 @@ public static class Program
             : null;
         services.AddSingleton(provider => new GetCost(() => CostStore(provider), settings.TestResourceGroup));
 
+        // find_answer reads what was said, the queue and Decisions for a question before it is asked, and weighs what it finds by the one embedder.
+        services.AddSingleton(provider => new FindAnswer(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), new EmbedTexts(embed.EmbedAsync)));
+
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
 
@@ -170,13 +173,10 @@ public static class Program
             {
                 try
                 {
-                    var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
+                    return await AskForSummary.RunAsync(provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync, new GenerateArguments(
                         Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: await SummaryModelAsync(provider, instruction, token).ConfigureAwait(false),
                         MaxTokens: TurnSummary.MaxTokens, Instruction: instruction, Caller: TurnSummary.CallerFor(instruction), Channel: CostChannels.Automated, TurnId: turnId,
                         Thinking: ModelThinking.Low), token).ConfigureAwait(false);
-                    if (!JsonKinds.IsTruthy(output["ok"]))
-                        return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the summary's model call failed");
-                    return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty);
                 }
                 catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
                 {
