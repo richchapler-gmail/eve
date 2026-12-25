@@ -66,16 +66,18 @@ public static class ManagerLooks
             Answer = ManagerAsks.Quoted(JsonKinds.Truncate(note, MostNote)) + (notRead.Length > 0 ? "\n  Not read: " + notRead.TrimStart() : ""),
             Progress = Of(said, "progress"),
             Items = (said["items"] as JsonArray ?? []).OfType<JsonObject>().Where(item => Of(item, "title").Length > 0 && Of(item, "summary").Length > 0).Take(job.MostItems)
-                .Select(item => new RunWaitingJobs.ProposedItem(ShortTitle.Of(ManagerJobs.Category(job), OneLine(Of(item, "title"), MostTitle)),
-                    ManagerAsks.Quoted(JsonKinds.Truncate(Of(item, "summary"), MostDescription)) + "\n\nFor the workers:\n" + (ShortTitle.Fits(Of(item, "title")) ? "" : $"In full: {OneLine(Of(item, "title"), MostTitle)}\n") + ManagerAsks.Quoted(JsonKinds.Truncate(Of(item, "forDevelopers"), MostDescription)),
+                .Select(item => new RunWaitingJobs.ProposedItem(OneLine(Of(item, "title"), MostTitle),
+                    ManagerAsks.Quoted(JsonKinds.Truncate(Of(item, "summary"), MostDescription)) + "\n\nFor the workers:\n" + ManagerAsks.Quoted(JsonKinds.Truncate(Of(item, "forDevelopers"), MostDescription)),
                     JsonKinds.IsTruthy(item["pressing"]))).ToList(),
         };
     }
 
     // A new item is an idea until somebody who is not its writer has read it, since what a model read may have put it there.
+    // Its title is made to fit here and not where it is read, so a look kept from before a build is saved by it too.
     public static JsonObject ItemBody(ManagerJob job, RunWaitingJobs.ProposedItem item) => new()
     {
-        ["title"] = item.Title, ["description"] = item.Description, ["owner"] = QueueTable.Eve, ["subject"] = job.Subject,
+        ["title"] = ShortTitle.Of(ManagerJobs.Category(job), item.Title),
+        ["description"] = item.Description + (ShortTitle.Fits(item.Title) ? "" : $"\nIn full: {item.Title}"), ["owner"] = QueueTable.Eve, ["subject"] = job.Subject,
         ["priority"] = item.Pressing ? job.PressingPriority : 1000,
         ["addComment"] = $"{job.Name}: written on Data Factory's clock. It is an idea until eve or the Developer Manager has read it and said yes.",
         [AgentAccess.AgentField] = job.Name,

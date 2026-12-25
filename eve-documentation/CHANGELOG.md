@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1215 · An idea kept from before the fix is saved too
+
+Build 1.2026.1225.1110 made a manager's title fit where its answer is read, but two finished looks were already waiting in storage with the old titles, and were refused again on the new build at 12:11 PM. The title is now made to fit where the idea is saved, so an old one passes as well, and a piece of a split item is held to the same.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines more; tests two cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.1120 · The dashboard refreshes itself, and Approve All sits with the Approve buttons
 
 On the owner's word of December 25, after build 1.2026.1225.1110. Pending Approval was read again only when its tab came back into view, so a new question stayed hidden while the page was open; it is now read every minute with the queue's widgets. The dashboard has the same Refresh button every other page has, beside Add Widget, and Approve All moved to the heading's right, above the Approve buttons.
