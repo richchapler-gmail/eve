@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 bash tools/check-merge-markers.sh
 git fetch --quiet origin main
 bash tools/check-skip-marks.sh
+python3 tools/join-changelog.py --check
 
 if ! command -v dotnet >/dev/null 2>&1; then
     # SDK 10 by apt, since the compiler GitHub uses accepts calls SDK 8 refuses; tzdata so the time zone list is the real one.

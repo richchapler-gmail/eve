@@ -173,10 +173,10 @@ public static class DeployAll
         return failedCount > 0 ? 1 : asPerson && !reachedLogs ? 4 : 0;
     }
 
-    // What a row said as it ran, some 400 lines a deploy, stays in GitHub's run log; Logs take it whole where it is needed, and an error always.
+    // What a row said as it ran, some 400 lines a deploy, stays in GitHub's run log; Logs take it whole where it is needed, and an error or a warning always.
     // decision-a-deploy-tells-logs-each-rows-outcome-and-the-story-only-of-one-that-failed
     internal static IEnumerable<LogEntry> ForLogs(IEnumerable<LogEntry> narration, bool whole)
-        => narration.Where(entry => whole || entry.Level == LogLevels.Error);
+        => narration.Where(entry => whole || entry.Level != LogLevels.Info);
 
     // eve-service runs from its own copy of the repository, which holds no local settings, so Hearth's certificate is read from the owner's clone;
     // that one value alone, since the rest of his file aims the desktop and would change what every other row deploys.
@@ -435,6 +435,7 @@ public static class DeployAll
         public void Detail(string message) => Write(LogLevels.Info, message);
         public void Success(string message) => Write(LogLevels.Info, message);
         public void Error(string message) => Write(LogLevels.Error, message);
+        public void Warning(string message) => Write(LogLevels.Warn, message);
 
         private void Write(string level, string message)
         {

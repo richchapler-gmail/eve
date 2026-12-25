@@ -159,6 +159,9 @@ public interface IDeployStepLog
     void Success(string message);
 
     void Error(string message);
+
+    // Something needs a look and nothing failed; Logs keep it where a deploy writes there, and any other reader shows it as a detail.
+    void Warning(string message) => Detail(message);
 }
 
 public sealed record DeployStepResult(bool Succeeded, string Summary, IReadOnlyDictionary<string, string> Outputs)

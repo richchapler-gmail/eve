@@ -37,7 +37,9 @@ public static class AnswerHttpInvoke
         CancellationToken cancellationToken,
         bool adminOnly,
         bool ownRowsOnly = false)
-        => RunCheckedAsync(request, log, functionName, (principal, forwardedUser, forwardedChannel, bodyText) => adminOnly
+        => RunCheckedAsync(request, log, functionName, (principal, forwardedUser, forwardedChannel, bodyText) => Agent(request) is { } agent
+            ? AnswerInvoke.RunAgentAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, agent, functionName, bodyText, work, cancellationToken)
+            : adminOnly
             ? AnswerInvoke.RunAdminAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, request.Headers[TranscribeClient.AdminHeader].ToString(), bodyText, work, cancellationToken, ownRowsOnly)
             : AnswerInvoke.RunNodeAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, bodyText, work, cancellationToken, ownRowsOnly), cancellationToken);
 
@@ -51,7 +53,9 @@ public static class AnswerHttpInvoke
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? ask,
         CancellationToken cancellationToken,
         bool ownRowsOnly = false)
-        => RunCheckedAsync(request, log, functionName, (principal, forwardedUser, forwardedChannel, bodyText) => AnswerInvoke.RunPageAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel,
+        => RunCheckedAsync(request, log, functionName, (principal, forwardedUser, forwardedChannel, bodyText) => Agent(request) is { } agent
+            ? AnswerInvoke.RunAgentAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel, agent, functionName, bodyText, work, cancellationToken)
+            : AnswerInvoke.RunPageAsync(principal, settings.CallerRole, forwardedUser, forwardedChannel,
             request.Headers[TranscribeClient.AdminHeader].ToString(), request.Headers[OwnerPress.SignedInFromHeader].ToString(), bodyText, work, ask, cancellationToken, ownRowsOnly), cancellationToken);
 
     // One of OwnerPress' actions: run from the page, asked for from a chat. An erase that names anyone else is refused before it is kept or run.
@@ -68,6 +72,10 @@ public static class AnswerHttpInvoke
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
         CancellationToken cancellationToken)
         => RunCheckedAsync(request, log, functionName, (principal, _, _, bodyText) => AnswerInvoke.RunPersonAsync(principal, settings.CallerRole, bodyText, work, cancellationToken), cancellationToken);
+
+    // The developer, tester or manager the gateway says is calling; sent by anybody who did not come through it, the call is refused.
+    private static string? Agent(HttpRequest request)
+        => request.Headers[TranscribeClient.AgentHeader].ToString().Trim() is { Length: > 0 } agent ? agent : null;
 
     // The body read, the answer asked for after the caller check it names, and its refusal, fault or time written to Logs.
     private static async Task<IActionResult> RunCheckedAsync(

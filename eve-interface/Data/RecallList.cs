@@ -17,6 +17,9 @@ public sealed record ChunkCandidate(string TurnId, int Position, DateTimeOffset?
 
     // How close each Prompt Chunk came, in the order said; empty for a prompt of one chunk.
     public IReadOnlyList<double> PromptSimilarities { get; init; } = [];
+
+    // Every turn a Silver or Gold row stands on; empty for a Bronze chunk, which stands on TurnId alone.
+    public IReadOnlyList<string> TurnIds { get; init; } = [];
 }
 
 // One entry of the recall list: a transcript or a chunk, the score it is sorted by and what earned it.

@@ -36,6 +36,7 @@ public static class NameAskingUser
         System.ArgumentNullException.ThrowIfNull(body);
         System.ArgumentNullException.ThrowIfNull(asking);
         var scoped = (JsonObject)body.DeepClone();
+        scoped.Remove(AgentAccess.AgentField);
 
         if (!asking.MayNameAnyone)
         {
@@ -50,6 +51,10 @@ public static class NameAskingUser
             scoped[UserIdField] = own;
         return scoped;
     }
+
+    // Whose name a saved row carries: the developer, tester or manager asking, else the person, else eve.
+    public static string SavedBy(JsonObject body)
+        => AgentAccess.Asking(body) ?? (body[UserIdField] is JsonValue user && user.TryGetValue(out string? who) && !string.IsNullOrWhiteSpace(who) ? who.Trim() : "eve");
 
     // Why a call held to its own person names someone else, or null when it does not. For a function that erases: ScopeBody alone would go on
     // with the caller's own rows in place of the ones named. A field is known in any case, so a misspelled one is not passed over.

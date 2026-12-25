@@ -119,6 +119,37 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
 
     // ---- creating -----------------------------------------------------------------------------------
 
+    private static Task WriteAsync(System.Net.Http.HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+        => ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataConnectionName(context)}",
+            ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context)), TimeSpan.FromMinutes(15), log, cancellationToken);
+
+    // A connection reads as the cluster's own identity, which may read every hub, so whoever writes one could point a copy at the live eve's words:
+    // this instance writes its copies'. decision-main-makes-every-copys-data-connection
+    // A copy that is not whole yet holds up nothing here; its own try fails and says so.
+    private static async Task WriteForCopyAsync(System.Net.Http.HttpClient http, DeployContext copy, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        try
+        {
+            using var database = await http.GetAsync($"{ClusterPath(copy)}/databases/{DeployAzureDataExplorer.DatabaseName(copy)}?api-version={ClusterApiVersion}", cancellationToken);
+            if (database.StatusCode == HttpStatusCode.NotFound)
+            {
+                log.Detail($"{DeployAzureDataExplorer.DatabaseName(copy)} is not made yet, so it gets no data connection");
+                return;
+            }
+            using var existing = await http.GetAsync(DataConnectionUri(copy), cancellationToken);
+            string reason = await WhyWrittenAsync(existing, copy, cancellationToken);
+            if (reason.Length == 0)
+                return;
+            log.Step($"{DataConnectionName(copy)} is written because {reason}");
+            await WriteAsync(http, copy, log, cancellationToken);
+            log.Success($"{DataConnectionName(copy)} reads {DeployAzureEventHub.RecordsHub(copy)} into {DataExplorerTables.RecordsTable}");
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            log.Error($"{DataConnectionName(copy)} was not written, which holds up that copy alone: {FailureChain.Describe(ex)}");
+        }
+    }
+
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
@@ -127,6 +158,8 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
         {
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
+            foreach (var copy in context.TestCopyContexts())
+                await WriteForCopyAsync(http, copy, log, cancellationToken);
 
             // A connection that already matches is not written again: Data Explorer refuses a second PUT of the test database's connection by name.
             // platform-data-explorer-refuses-to-rewrite-a-matching-data-connection
@@ -139,12 +172,23 @@ public sealed class DeployDataExplorerEventHubConnection : IDeployStep
                     log.Success(matched);
                     return DeployStepResult.SkippedAsAlreadyMatched(matched);
                 }
+                // A copy without one keeps nothing it is told, so that fails; one that only differs waits for main, or the change that alters it could never pass.
+                if (context.SharesParents)
+                {
+                    string left = $"{DataConnectionName(context)} is main's deploy to write, never a copy's: {reason}";
+                    if (existing.IsSuccessStatusCode)
+                    {
+                        log.Detail(left);
+                        return DeployStepResult.Skipped(left);
+                    }
+                    log.Error(left);
+                    return DeployStepResult.Failed(left);
+                }
                 // Said before the write, so a refused write still shows what the read found.
                 log.Step($"{DataConnectionName(context)} is written because {reason}");
             }
 
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context));
-            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureDataExplorer.ClusterName(context)}-{DataConnectionName(context)}", body, TimeSpan.FromMinutes(15), log, cancellationToken);
+            await WriteAsync(http, context, log, cancellationToken);
 
             string summary = $"{DataConnectionName(context)} reads {DeployAzureEventHub.RecordsHub(context)} into {DataExplorerTables.RecordsTable}";
             log.Success(summary);

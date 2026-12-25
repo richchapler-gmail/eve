@@ -42,13 +42,10 @@ public sealed class PrepareFunctions
     // The popup carries only the sentence, so what ARM or the cluster actually answered goes to Logs and the host's log.
     private JsonObject LogEvidence(JsonObject report)
     {
-        foreach (var step in PrepareReport.Read(report)?.Steps ?? Array.Empty<PrepareStepReport>())
+        foreach (string line in PrepareReport.Read(report)?.EvidenceLines ?? [])
         {
-            if (step.Evidence.Length == 0)
-                continue;
-
-            _log.LogWarning("Prepare step {Step} is {State}: {Detail} Evidence: {Evidence}", step.Name, step.State, step.Detail, step.Evidence);
-            _appLog.Warn($"Prepare step {step.Name} is {step.State}: {step.Detail} Evidence: {step.Evidence}", LogTypes.Prepare);
+            _log.LogWarning("{Line}", line);
+            _appLog.Warn(line, LogTypes.Prepare);
         }
 
         return report;

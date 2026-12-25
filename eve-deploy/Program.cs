@@ -60,6 +60,9 @@ static async Task<int> RunAsync(string[] args)
     // approvals prints the yes-or-no questions waiting on the owner, asked for as himself; eve-service's panel runs it as it opens.
     if (args is ["approvals"])
         return await GetApprovals.RunAsync();
+    // answer-approval sends the owner's press of Yes or No on one of them, as himself.
+    if (args is ["answer-approval", string answer])
+        return await GetApprovals.AnswerAsync(answer);
     if (args is ["names"])
         return await DeployAll.CheckNamesAsync();
     if (args is ["health"])
@@ -86,6 +89,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy pull-requests <list as json>");
     Console.Error.WriteLine("eve-deploy update-desktop");
     Console.Error.WriteLine("eve-deploy approvals");
+    Console.Error.WriteLine("eve-deploy answer-approval <answer as json>");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
     Console.Error.WriteLine("eve-deploy load-decisions <path to DECISIONS.md>");
