@@ -2006,6 +2006,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("eve.Deploy.azure-data-explorer-event-hub.json", "connection", "the data connection template")]
     [InlineData("eve.Deploy.azure-api-management.json", "gateway", "the API Management template, whose publisher fields Azure requires")]
     [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
+    [InlineData("eve.Deploy.azure-api-management-job-server.json", "jobs", "the jobs' MCP server, whose two policies admit the factory alone")]
     [InlineData("eve.Deploy.github-deploy-identity.json", "github", "a template compiled from Bicep at build, the GitHub deploy identity")]
     [InlineData("eve.Deploy.microsoft-foundry.json", "foundry", "the Foundry account, created from Bicep and converged in place")]
     [InlineData("eve.Deploy.microsoft-foundry-project.json", "project", "the Foundry project, created from Bicep on the account")]
@@ -2018,6 +2019,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             "gateway" => DeployAzureApiManagement.TemplateParameters(context),
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunc.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
+            "jobs" => DeployApiManagementJobServer.TemplateParameters(context, "evefunc.azurewebsites.net", "client-id", "factory-id"),
             "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "repo:owner@1/repository@2:ref:refs/heads/main"),
             "foundry" => DeployMicrosoftFoundry.TemplateParameters(context),
             "project" => DeployMicrosoftFoundryProject.TemplateParameters(context),
@@ -2032,6 +2034,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .ToHashSet();
 
         Assert.True(declared.SetEquals(supplied.Keys), equivalenceClass);
+    }
+
+    // The jobs' door is the factory's alone: both its policies check a token Entra signed for this instance's own factory, the inner one names no person whatever
+    // the caller claims, and it is no address or tool of the chats' server.
+    [Fact]
+    public void TheJobServerAdmitsOnlyItsOwnFactoryAndNamesNoPerson()
+    {
+        var context = DeployContexts.Create();
+        var parameters = DeployApiManagementJobServer.TemplateParameters(context, "evefunc.azurewebsites.net", "client-id", "factory-id");
+        foreach (string policy in new[] { parameters["jobServerPolicy"], parameters["jobApiPolicy"] })
+        {
+            var parsed = System.Xml.Linq.XDocument.Parse(policy.Replace("&quot;", "'", StringComparison.Ordinal));
+            var check = parsed.Descendants("validate-jwt").Single();
+            Assert.Equal(("oid", "factory-id"), (check.Descendants("claim").Single().Attribute("name")!.Value, check.Descendants("value").Single().Value));
+            Assert.True(JobServer.PolicyAdmitsOnlyTheFactory(policy, "factory-id"));
+            Assert.False(JobServer.PolicyAdmitsOnlyTheFactory(policy, "another-factory"));
+        }
+        var taken = System.Xml.Linq.XDocument.Parse(parameters["jobApiPolicy"]).Descendants("set-header").Where(header => header.Attribute("exists-action")!.Value == "delete").Select(header => header.Attribute("name")!.Value).ToList();
+        Assert.All(new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Providers.TranscribeClient.ChannelHeader }, header => Assert.Contains(header, taken));
+        Assert.All(JobServer.Tools, tool => Assert.DoesNotContain(tool, DeployApiManagementMcpServer.ToolNames));
+        Assert.NotEqual(DeployApiManagementMcpServer.Endpoint(context), JobServer.Endpoint(context));
     }
 
     // Every grant the manifest declares is deployed from the Bicep file for its scope's type, into the scope's own group, with exactly the

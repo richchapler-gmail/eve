@@ -408,7 +408,7 @@ public static class TestInstanceUse
             return ((Outcome.Failed, $"{status}: {OneLine(message)}"), null);
 
         return activities.FirstOrDefault(activity => activity.Name == activityName)?.Output is { } output
-            ? (Judge(200, output), output)
+            ? McpAnswer.Text(output) is { } answered ? (Judge(200, answered), answered) : (Judge(200, output), output)
             : ((Outcome.Failed, "a run whose answer could not be read"), null);
     }
 
