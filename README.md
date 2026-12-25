@@ -133,7 +133,7 @@ In Claude:
 - **The project**: one named eve, with its own instructions and the memory graph files, attached to every scheduled task
 - **The websites a cloud session may reach**: Settings, Capabilities, Allowed websites, with `api.nuget.org` and `globalcdn.nuget.org` added, or no developer can compile or test what it builds: `tools/check-before-push.sh`
 - **GitHub**: the Claude GitHub App installed on the repository, and the owner's GitHub account connected, or no run can push
-- **The scheduled tasks**: every one paused on 2026-12-25 and none deleted, since the jobs run on eve's own clock in Data Factory instead, one moved at a time; each one's prompt is kept word for word on eve's queue rather than here, since some quote the owner and this repository is public
+- **The scheduled tasks**: none since 2026-12-25, when all were deleted at the owner's word, since the jobs run on eve's own clock in Data Factory instead, moved a few at a time; each one's prompt is kept word for word on eve's queue rather than here, since some quote the owner and this repository is public
 
 In GitHub, on the repository:
 
