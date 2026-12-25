@@ -62,11 +62,11 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               title: {
                 type: 'string'
-                description: 'What the item is, in a few words; needed for a new item.'
+                description: 'A category, a colon and at most four words in Proper Case, such as Security: Your Press Only; what it does for the person is the description\'s first line. The categories: Error, Cost, Security, DevOps, Documentation, Interface, Server, Testing, Hardware, Governance, Developer, Veracity, Memory, Deploy, Queue, Personal, Money, Health, GitHub. Needed for a new item; the owner\'s own list is worded as he likes.'
               }
               description: {
                 type: 'string'
-                description: 'What it means, in the owner\'s words where they were given.'
+                description: 'Its first line says in one plain sentence what the person gains, and is shown beneath the title; then what it means, in the owner\'s words where they were given.'
               }
               comment: {
                 type: 'string'

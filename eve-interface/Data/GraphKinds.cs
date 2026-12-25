@@ -11,7 +11,7 @@ public sealed record GraphKind(string Name, string Words, string Badge, string T
 }
 
 // What each node on the graph is: its icon says where eve got it, a conversation for every node so far but the person's and her own, and its badge
-// says what it is. One set, on the node and in the side bar alike; each drawing is original. decision-each-node-shows-what-it-is
+// says what it is. One set, on the node and in the side bar alike. decision-each-node-shows-what-it-is
 public static class GraphKinds
 {
     public const string You = "You";
@@ -26,20 +26,21 @@ public static class GraphKinds
     // The node eve is said by, as Nodes keeps it, lowercased.
     private const string EveNode = "eve";
 
-    private const string ConversationTint = "#d9f3f5";
-    private const string ConversationShapes = "<path d='M20 27h16q4 0 4 4v4q0 4-4 4v4l-5-4H20q-4 0-4-4v-4q0-4 4-4z' fill='#f7b32b'/><path d='M12 9h17q5 0 5 5v7q0 5-5 5H19l-7 6v-6q-5 0-5-5v-7q0-5 5-5z' fill='#2a9d8f'/><g fill='#fff'><circle cx='14' cy='17.500' r='2'/><circle cx='20.500' cy='17.500' r='2'/><circle cx='27' cy='17.500' r='2'/></g>";
+    // The plain one-colour icons the lists of work wear, from the same set, on one quiet ground: decision-each-change-says-what-it-is-about
+    private const string Ground = "#e8eef6";
+    private const string ConversationShapes = "<g fill='#23446e' transform='translate(12 12) scale(1.5)'><path d='M1.75 1h8.5c.966 0 1.75.784 1.75 1.75v5.5A1.75 1.75 0 0 1 10.25 10H7.061l-2.574 2.573A1.458 1.458 0 0 1 2 11.543V10h-.25A1.75 1.75 0 0 1 0 8.25v-5.5C0 1.784.784 1 1.75 1ZM1.5 2.75v5.5c0 .138.112.25.25.25h1a.75.75 0 0 1 .75.75v2.19l2.72-2.72a.749.749 0 0 1 .53-.22h3.5a.25.25 0 0 0 .25-.25v-5.5a.25.25 0 0 0-.25-.25h-8.5a.25.25 0 0 0-.25.25Zm13 2a.25.25 0 0 0-.25-.25h-.5a.75.75 0 0 1 0-1.5h.5c.966 0 1.75.784 1.75 1.75v5.5A1.75 1.75 0 0 1 14.25 12H14v1.543a1.458 1.458 0 0 1-2.487 1.03L9.22 12.28a.749.749 0 0 1 .326-1.275.749.749 0 0 1 .734.215l2.22 2.22v-2.19a.75.75 0 0 1 .75-.75h1a.25.25 0 0 0 .25-.25Z'/></g>";
+    private const string PersonShapes = "<g fill='#23446e' transform='translate(12 12) scale(1.5)'><path d='M10.561 8.073a6.005 6.005 0 0 1 3.432 5.142.75.75 0 1 1-1.498.07 4.5 4.5 0 0 0-8.99 0 .75.75 0 0 1-1.498-.07 6.004 6.004 0 0 1 3.431-5.142 3.999 3.999 0 1 1 5.123 0ZM10.5 5a2.5 2.5 0 1 0-5 0 2.5 2.5 0 0 0 5 0Z'/></g>";
 
-    public static readonly GraphKind Source = new(Conversation, "from your conversations", string.Empty, ConversationTint, ConversationShapes);
+    public static readonly GraphKind Source = new(Conversation, "from your conversations", string.Empty, Ground, ConversationShapes);
 
     public static readonly IReadOnlyList<GraphKind> All =
     [
-        new(You, "you", "name", "#ffe9c7",
-            "<circle cx='24' cy='18' r='8' fill='#c77f3a'/><path d='M9 39q2-12 15-12t15 12q-6 6-15 6t-15-6z' fill='#2f6fb5'/>"),
+        new(You, "you", "name", Ground, PersonShapes),
         new(Eve, "me, eve", "name", "#ffffff",
             $"<image href='{EveIcon.Picture}' x='9' y='9' width='30' height='30'/>"),
-        new(Noun, "something you talked about", "noun", ConversationTint, ConversationShapes),
-        new(Location, "a location", "location", ConversationTint, ConversationShapes),
-        new(Name, "a name", "name", ConversationTint, ConversationShapes),
+        new(Noun, "something you talked about", "noun", Ground, ConversationShapes),
+        new(Location, "a location", "location", Ground, ConversationShapes),
+        new(Name, "a name", "name", Ground, ConversationShapes),
     ];
 
     // Each of the person's nodes with its kind: a place, as their own turns named one, a word no lexicon knows, or a word they talked about.
