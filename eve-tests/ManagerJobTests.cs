@@ -103,6 +103,56 @@ public sealed class ManagerJobTests
         Assert.DoesNotContain("Approved by", comment, StringComparison.Ordinal);
     }
 
+    // Given what Hearth picked, the change is not read from GitHub as well; with none, for whatever reason, the reading goes on as it did before her.
+    [Theory]
+    [InlineData("WHAT HEARTH PICKED", null, true, "gathered")]
+    [InlineData(null, "Hearth is stopped", false, "none given")]
+    [InlineData(null, null, false, "the asking itself failed")]
+    public async Task AReadingBeginsFromWhatHearthGatheredWhenThereIsAny(string? text, string? reason, bool gathered, string equivalenceClass)
+    {
+        var job = new Job("Ask Security Manager: read #744", """{"verdict":"yes","why":"ok"}""")
+        {
+            Gather = (pull, commit) => text is null && reason is null ? throw new InvalidOperationException("storage is away") : (pull, commit) == (744, Commit) ? (text, reason ?? "") : (null, "asked for another change"),
+        };
+
+        await job.TickAsync();
+
+        Assert.True(gathered == job.Asked[0].Prompt!.Contains("WHAT HEARTH PICKED", StringComparison.Ordinal), equivalenceClass);
+        Assert.True(gathered != job.Asked[0].Prompt!.Contains("+ open()", StringComparison.Ordinal), equivalenceClass);
+        Assert.True(gathered == Assert.Single(job.Written).Contains("from what Hearth gathered", StringComparison.Ordinal), equivalenceClass);
+        Assert.Empty(job.Errors);
+    }
+
+    // Asked of Hearth and answered by her, each end by its own code; one who is stopped, or answers with something else, gives a reason and no change.
+    [Theory]
+    [InlineData("""{"gathered":"the picked code"}""", "the picked code", "", "gathered")]
+    [InlineData("""{"failed":"it took over 40 seconds"}""", null, "it took over 40 seconds", "Hearth could not")]
+    [InlineData("""{"refused":"Hearth has no job named gather_change"}""", null, "Hearth has no job named gather_change", "a Hearth not yet updated")]
+    [InlineData("""{"gathered":7}""", null, "Hearth's answer held no change", "an answer of another shape")]
+    public async Task HearthsAnswerIsAChangeOrAReason(string answer, string? text, string reason, string equivalenceClass)
+    {
+        var shelf = new AnsweringHearth(answer);
+        var hearth = new HearthWork(shelf, () => Start, (_, _) => Task.CompletedTask);
+
+        Assert.True((text, reason) == await hearth.GatherChangeAsync(744, Commit, CancellationToken.None), equivalenceClass);
+        Assert.Equal(("gather_change", 744, Commit), (shelf.Asked!["job"]!.GetValue<string>(), shelf.Asked["pull"]!.GetValue<int>(), shelf.Asked["commit"]!.GetValue<string>()));
+    }
+
+    // Hearth calling in, and one answer whatever she is asked.
+    private sealed class AnsweringHearth(string answer) : IHearthWorkStore
+    {
+        public JsonObject? Asked { get; private set; }
+
+        public Task WriteRequestAsync(string id, string request, CancellationToken cancellationToken) { Asked = JsonNode.Parse(request) as JsonObject; return Task.CompletedTask; }
+        public Task<IReadOnlyList<(string Id, string Request, DateTimeOffset Written)>> ListRequestsAsync(CancellationToken cancellationToken) => Task.FromResult<IReadOnlyList<(string, string, DateTimeOffset)>>([]);
+        public Task DeleteRequestAsync(string id, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task WriteAnswerAsync(string id, string given, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task<string?> TakeAnswerAsync(string id, CancellationToken cancellationToken) => Task.FromResult<string?>(answer);
+        public Task<string?> ReadRecordAsync(string name, CancellationToken cancellationToken) => Task.FromResult(name == HearthWork.LastCalledRecord ? Start.ToString("O") : null);
+        public Task WriteRecordAsync(string name, string record, CancellationToken cancellationToken) => Task.CompletedTask;
+        public Task DeleteRecordAsync(string name, CancellationToken cancellationToken) => Task.CompletedTask;
+    }
+
     // Held in storage before the model is asked: a reading another tick has is left to it, and one a dead tick left is taken up where it stood.
     [Fact]
     public async Task AReadingIsHeldByOneTickAndLetGoOfAfterAWhile()
@@ -209,10 +259,11 @@ public sealed class ManagerJobTests
                 (arguments, _) => { Asked.Add(arguments); return Task.FromResult(Reply()); },
                 (family, _) => Task.FromResult(family == "Gone" ? null : "claude-test"),
                 _ => Task.FromResult(new CostRateTable([new CostRate("claude-test", DateTimeOffset.UnixEpoch, 2m, 2.5m, 0.1m, 10m)])),
-                _ => { }, Errors.Add, () => Now);
+                _ => { }, Errors.Add, () => Now, gather: (pull, commit, _) => Task.FromResult(Gather(pull, commit)));
         }
 
         public bool Ready { get; init; } = true;
+        public Func<int, string, (string? Text, string Reason)> Gather { get; init; } = (_, _) => (null, "Hearth is off");
         public (bool Today, int InputTokens) Spent { get; init; }
         public DateTimeOffset Now { get; set; } = Start.AddMinutes(5);
         public Shelf Store { get; } = new();

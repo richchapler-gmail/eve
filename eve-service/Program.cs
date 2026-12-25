@@ -70,6 +70,7 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
         => TakeHearthWork.Status(Environment.MachineName, runningBuild, TimeSpan.FromMilliseconds(Environment.TickCount64), await ReadDeviceLocks.ReadMessageAsync(cancellationToken),
             ServiceState.Available, ServiceState.Jobs());
     builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, hearthStop!,
+        repository is null ? null : ReadChange.Of(repository, installFolder).GatherAsync,
         provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
 }
 // Last in the pass, since an update ends this copy once the new one is built.

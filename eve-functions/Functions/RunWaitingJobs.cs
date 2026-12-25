@@ -63,6 +63,7 @@ public sealed class RunWaitingJobs
     private readonly Func<CancellationToken, Task<CostRateTable>> _rates;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _findBottlenecks;
+    private readonly Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? _gather;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
@@ -71,8 +72,9 @@ public sealed class RunWaitingJobs
         Func<JsonObject, CancellationToken, Task<JsonNode?>> setItem, IReadingStore store, Func<string?, ReadRepository> repository,
         Func<GenerateArguments, CancellationToken, Task<JsonObject>> generate, Func<string, CancellationToken, Task<string?>> modelFor,
         Func<CancellationToken, Task<CostRateTable>> rates, Action<string> info, Action<string> error, Func<DateTimeOffset>? now = null,
-        Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null)
+        Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null, Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? gather = null)
     {
+        _gather = gather;
         _findBottlenecks = findBottlenecks;
         _wake = wake;
         _query = query;
@@ -95,6 +97,7 @@ public sealed class RunWaitingJobs
         public string Model { get; init; } = "";
         public string Commit { get; init; } = "";
         public string Instruction { get; init; } = "";
+        public bool Gathered { get; init; }
         public IReadOnlyList<ConversationTurn> Thread { get; init; } = [];
         public string Next { get; init; } = "";
         public int Calls { get; init; }
@@ -214,14 +217,36 @@ public sealed class RunWaitingJobs
             return reading with { Answer = NotRead(ask, $"I know no model called {ask.Family}.") };
         string grounding = await repository.FileAsync(GroundingPath, "main", cancellationToken).ConfigureAwait(false);
         var pull = await repository.PullRequestAsync(ask.Pull, cancellationToken).ConfigureAwait(false);
-        var changes = await repository.ChangesAsync(ask.Pull, cancellationToken).ConfigureAwait(false);
+        string? gathered = await GatheredAsync(ask, pull.Commit, cancellationToken).ConfigureAwait(false);
+        string change = gathered is null ? $"<changes>\n{Fitting(await repository.ChangesAsync(ask.Pull, cancellationToken).ConfigureAwait(false))}\n</changes>"
+            : $"The change was gathered for you: every member it changed, what those members use and who uses them, so read on only for what a claim still needs. Tests are only named, and a use through an interface can be missing.\n<changes>\n{gathered}\n</changes>";
 
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"You are asked to read pull request #{pull.Number}{(ask.Words.Length == 0 ? "" : $" {ask.Words}")}\n\n");
         text.Append(CultureInfo.InvariantCulture, $"<pull_request title=\"{pull.Title}\" commit=\"{pull.Commit}\">\n{pull.Body}\n</pull_request>\n\n");
         text.Append(CultureInfo.InvariantCulture, $"<queue_item>\n{(history.Count > 0 ? ItemText(history[^1]) : ask.ItemId)}\n</queue_item>\n\n");
-        text.Append("<changes>\n").Append(Fitting(changes)).Append("\n</changes>\n\nBegin.");
-        return reading with { Model = model, Commit = pull.Commit, Instruction = Instruction(grounding), Next = text.ToString() };
+        text.Append(change).Append("\n\nBegin.");
+        return reading with { Gathered = gathered is not null, Model = model, Commit = pull.Commit, Instruction = Instruction(grounding), Next = text.ToString() };
+    }
+
+    // What Hearth picked out, or null when she gave none, which is said and never stops the reading: GitHub is read as before.
+    private async Task<string?> GatheredAsync(ManagerAsk ask, string commit, CancellationToken cancellationToken)
+    {
+        if (_gather is null)
+            return null;
+        string reason;
+        try
+        {
+            (string? text, reason) = await _gather(ask.Pull, commit, cancellationToken).ConfigureAwait(false);
+            if (text is not null)
+                return text;
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            reason = ExceptionText.Of(exception);
+        }
+        _info($"{FunctionName}: Hearth gathered nothing for #{ask.Pull}, so GitHub is read instead: {reason}");
+        return null;
     }
 
     private async Task<Reading> StepAsync(ManagerAsk ask, Reading reading, ReadRepository repository, CancellationToken cancellationToken)
@@ -365,7 +390,7 @@ public sealed class RunWaitingJobs
     private string Measure(Reading reading)
         => string.Create(CultureInfo.InvariantCulture, $"Read on Data Factory's clock{(reading.Model.Length == 0 ? "" : $" by {reading.Model}")}: ")
             + (reading.AskedAt == default ? "" : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(0, (_now() - reading.AskedAt).TotalMinutes):0.0} minutes from asked to answered, "))
-            + string.Create(CultureInfo.InvariantCulture, $"{reading.ReadingMs / 1000.0:0} seconds of reading, {reading.Calls} calls, {reading.Tokens:N0} tokens, {Dollars(reading.Spent)}.");
+            + string.Create(CultureInfo.InvariantCulture, $"{reading.ReadingMs / 1000.0:0} seconds of reading, {reading.Calls} calls, {reading.Tokens:N0} tokens, {Dollars(reading.Spent)}{(reading.Gathered ? ", from what Hearth gathered" : "")}.");
 
     private static string Dollars(decimal amount) => amount.ToString("$0.00", CultureInfo.InvariantCulture);
 

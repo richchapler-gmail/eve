@@ -275,7 +275,8 @@ public static class Program
             DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),
             line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
             line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function),
-            findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync));
+            findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync,
+            gather: provider.GetRequiredService<HearthWork>().GatherChangeAsync));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(
             new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(OwnerPress.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
