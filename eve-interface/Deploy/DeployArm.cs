@@ -86,6 +86,29 @@ internal static class DeployArm
         return null;
     }
 
+    // Every item of a list, page after page, or null and why when any page could not be read; a group not made yet holds nothing.
+    public static async Task<(IReadOnlyList<JsonElement>? Items, string Said)> ListAsync(HttpClient http, string path, CancellationToken cancellationToken)
+    {
+        var items = new List<JsonElement>();
+        string? next = $"{BaseUri}{path}";
+        while (next is not null)
+        {
+            // The client carries the sign-in, so a page is asked of Azure Resource Manager and nobody else.
+            if (!next.StartsWith($"{BaseUri}/", StringComparison.OrdinalIgnoreCase))
+                return (null, "a further page is not Azure Resource Manager's");
+            using var response = await http.GetAsync(next, cancellationToken);
+            string body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (response.StatusCode == HttpStatusCode.NotFound && body.Contains("ResourceGroupNotFound", StringComparison.Ordinal))
+                return ([], "no such group");
+            if (!response.IsSuccessStatusCode)
+                return (null, $"{(int)response.StatusCode}");
+            using var document = JsonDocument.Parse(body);
+            items.AddRange(document.RootElement.GetProperty("value").EnumerateArray().Select(item => item.Clone()));
+            next = document.RootElement.TryGetProperty("nextLink", out var link) && link.GetString() is { Length: > 0 } further ? further : null;
+        }
+        return (items, $"{items.Count} listed");
+    }
+
     // Lists assignments at the scope by principal, so a role granted by any other tool counts and not only one carrying our deterministic name.
     // Returns the response so the caller can tell a 404 from a refusal.
     public static async Task<HttpResponseMessage> GetRoleAssignmentsAsync(

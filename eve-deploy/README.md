@@ -26,7 +26,11 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 
 ## What a person runs
 
-A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a secret's value or the owner's computer, which no workflow identity may do, so `eve-deploy person` runs it as the owner, through eve-service on the owner's device, and a headless run counts it done. For the instance GitHub deploys, the rows under GitHub Deploy Identity do it: its application registration and Eve Users group, its empty resource group tagged with their ids and the API Management publisher, its vault with the policy exemption only the owner may write, and the identity's two roles on that group alone.
+A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a secret's value or the owner's computer, which no workflow identity may do, so `eve-deploy person` runs it as the owner, through eve-service on the owner's device, and a headless run counts it done. For the instance GitHub deploys, the rows under GitHub Deploy Identity do it: its application registration and Eve Users group, its empty resource group tagged with their ids and the API Management publisher, its vault with the policy exemption only the owner may write, and the identity's two roles on that group alone. Each test copy's rows make the same for it, and an identity of its own, `Test Deploy Own Identity`, that lives in the live eve's group, where it may not write itself, holds that copy's part alone and writes nothing on the gateway; main's deploy writes each copy's data connection; a try signs in as it only once its client id is a secret of GitHub's environment test: `decision-each-test-copy-signs-in-as-itself`.
+
+GitHub Deploy Trusts is the first row of every run on GitHub: it reads who the live eve's deploy identity trusts, and anybody beside this repository's main branch and test environment, or a list that cannot be read, stops the deploy and is named: `decision-the-live-deploy-identity-trusts-only-who-is-declared`.
+
+Group Access reads the managed identities and role assignments in her group and in each test copy's, and fails main's deploy, naming each one `deploy-manifest.json` does not declare; a copy's try only says what it found: `decision-every-group-names-who-nobody-declared`.
 
 ## One-time setup
 

@@ -80,6 +80,13 @@ public sealed record DeployContext(
             ? [(null, first), .. SharesParents ? [] : TestCopies.Select(name => ((string?)name, AsTestCopy(name)!.GitHubDeployDeclaredResourceGroupName!))]
             : [];
 
+    // Every test copy whose parents are this instance's, each as its own deploy sees itself, for what only this instance may write for them; none on a copy.
+    public IReadOnlyList<DeployContext> TestCopyContexts()
+        => SharesParents ? [] : TestCopyGroups()
+            .Select(copy => (copy.Name is null ? AsTestDeploy() : AsTestCopy(copy.Name)!).ForGitHubDeploy())
+            .Where(copy => copy.ParentPrefix == PermanentPrefix)
+            .ToArray();
+
     // eve before the copy's name, as evetest is, since a key vault's name is every customer's.
     private string TestCopyPrefix(string name) => $"{GitHubDeployPrefix}{name}";
 
@@ -91,6 +98,7 @@ public sealed record DeployContext(
             GitHubDeployPrefix = TestDeployPrefix,
             GitHubDeployStorageAccountName = TestDeployStorageAccountName,
             GitHubDeployDeclaredResourceGroupName = TestDeployDeclaredResourceGroupName,
+            SharedParentsStorageAccountName = GitHubDeployStorageAccountName,
             SharedParentsPrefix = TestDeploySharedParentsPrefix ?? GitHubDeployPrefix,
             SharedParentsResourceGroupName = TestDeploySharedParentsResourceGroupName ?? GitHubDeployResourceGroupName
         };
@@ -110,6 +118,7 @@ public sealed record DeployContext(
     // they live in; null when this instance owns its own, as prod does. decision-a-test-instance-shares-prods-billed-parents
     public string? SharedParentsPrefix { get; init; }
     public string? SharedParentsResourceGroupName { get; init; }
+    public string? SharedParentsStorageAccountName { get; init; }
 
     public bool SharesParents => !string.IsNullOrWhiteSpace(SharedParentsPrefix);
 
@@ -138,6 +147,19 @@ public sealed record DeployContext(
     // The sharing instance as this context, where what both instances use lives, as the one GitHub deploy identity does; itself when it shares nothing.
     public DeployContext SharedParentsHome()
         => SharesParents ? this with { PermanentPrefix = ParentPrefix, DeclaredResourceGroupName = ParentResourceGroupName } : this;
+
+    // The live eve whole, whichever instance this is, so a copy's try can ask what she declares and not what the copy does.
+    public DeployContext LiveEve()
+        => !SharesParents ? this : (this with
+        {
+            GitHubDeployPrefix = ParentPrefix,
+            GitHubDeployDeclaredResourceGroupName = ParentResourceGroupName,
+            GitHubDeployStorageAccountName = SharedParentsStorageAccountName,
+            SharedParentsPrefix = null,
+            SharedParentsResourceGroupName = null,
+            SharedStoragePrefix = null,
+            SharedStorageResourceGroupName = null
+        }).ForGitHubDeploy();
 
     // This context aimed at the GitHub deploy's instance: every name composes from its prefix, and its group and storage are the ones declared for it.
     public DeployContext ForGitHubDeploy()

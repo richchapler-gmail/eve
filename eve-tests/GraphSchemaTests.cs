@@ -2007,6 +2007,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("eve.Deploy.azure-api-management.json", "gateway", "the API Management template, whose publisher fields Azure requires")]
     [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
     [InlineData("eve.Deploy.github-deploy-identity.json", "github", "a template compiled from Bicep at build, the GitHub deploy identity")]
+    [InlineData("eve.Deploy.test-copy-identity.json", "copy", "a test copy's own identity, which is given no subject for main")]
+    [InlineData("eve.Deploy.test-copy-role.json", "role", "the custom role every copy's identity holds in the live eve's group")]
     [InlineData("eve.Deploy.microsoft-foundry.json", "foundry", "the Foundry account, created from Bicep and converged in place")]
     [InlineData("eve.Deploy.microsoft-foundry-project.json", "project", "the Foundry project, created from Bicep on the account")]
     [InlineData("eve.Deploy.azure-storage-account.json", "storage", "the storage account, created from Bicep under its declared name")]
@@ -2014,16 +2016,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void EveryTemplateParameterIsSupplied(string template, string row, string equivalenceClass)
     {
         var context = DeployContexts.Create();
-        var supplied = row switch
+        IEnumerable<string> supplied = row switch
         {
-            "gateway" => DeployAzureApiManagement.TemplateParameters(context),
-            "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunc.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
-            "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "repo:owner@1/repository@2:ref:refs/heads/main"),
-            "foundry" => DeployMicrosoftFoundry.TemplateParameters(context),
-            "project" => DeployMicrosoftFoundryProject.TemplateParameters(context),
-            "storage" => DeployAzureCallHandlerStorage.TemplateParameters(context, "examplestorage"),
-            "group" => DeployPermanentResourceGroup.TemplateParameters(context.PermanentResourceGroupName, context.Location),
-            _ => DeployDataExplorerEventHubConnection.TemplateParameters(context)
+            "role" => DeployTestCopyRole.TemplateParameters(DeployTestCopyRole.Database).Keys,
+            "copy" => DeployGitHubDeployIdentity.TemplateParameters(DeployContexts.TestCopy(), "repo:owner@1/repository@2:ref:refs/heads/main").Keys,
+            "gateway" => DeployAzureApiManagement.TemplateParameters(context).Keys,
+            "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunc.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa").Keys,
+            "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "repo:owner@1/repository@2:ref:refs/heads/main").Keys,
+            "foundry" => DeployMicrosoftFoundry.TemplateParameters(context).Keys,
+            "project" => DeployMicrosoftFoundryProject.TemplateParameters(context).Keys,
+            "storage" => DeployAzureCallHandlerStorage.TemplateParameters(context, "examplestorage").Keys,
+            "group" => DeployPermanentResourceGroup.TemplateParameters(context.PermanentResourceGroupName, context.Location).Keys,
+            _ => DeployDataExplorerEventHubConnection.TemplateParameters(context).Keys
         };
         using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
         var declared = document.RootElement.GetProperty("parameters").EnumerateObject()
@@ -2031,7 +2035,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .Select(parameter => parameter.Name)
             .ToHashSet();
 
-        Assert.True(declared.SetEquals(supplied.Keys), equivalenceClass);
+        Assert.True(declared.SetEquals(supplied), equivalenceClass);
     }
 
     // Every grant the manifest declares is deployed from the Bicep file for its scope's type, into the scope's own group, with exactly the
@@ -2042,6 +2046,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.EventHub/namespaces/n", "event-hub-namespace", "eve")] // the records hub's senders and receivers
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.EventHub/namespaces/n/eventhubs/h", "event-hub", "eve")] // one hub, all a sharing instance's app may reach
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Kusto/clusters/c", "data-explorer", "eve")] // Contributor on the cluster, to start it
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Kusto/clusters/c/databases/d", "data-explorer-database", "eve")] // one database, all of the cluster a test copy may write
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Network/virtualNetworks/n", "virtual-network", "eve")] // the first copy's network, which a further copy joins
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/f", "foundry", "eve")] // the embedding model's callers
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.DataFactory/factories/d", "data-factory", "eve")] // who may start a pipeline
     [InlineData("/subscriptions/s/resourceGroups/maas/providers/Microsoft.ApiManagement/service/g", "api-management", "maas")] // GitHub's page deploy

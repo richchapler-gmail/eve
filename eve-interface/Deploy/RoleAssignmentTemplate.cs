@@ -20,6 +20,8 @@ public static class RoleAssignmentTemplate
         ["Microsoft.EventHub/namespaces"] = "eve.Deploy.azure-role-assignment-event-hub-namespace.json",
         ["Microsoft.EventHub/namespaces/eventhubs"] = "eve.Deploy.azure-role-assignment-event-hub.json",
         ["Microsoft.Kusto/clusters"] = "eve.Deploy.azure-role-assignment-data-explorer.json",
+        ["Microsoft.Kusto/clusters/databases"] = "eve.Deploy.azure-role-assignment-data-explorer-database.json",
+        ["Microsoft.Network/virtualNetworks"] = "eve.Deploy.azure-role-assignment-virtual-network.json",
         ["Microsoft.CognitiveServices/accounts"] = "eve.Deploy.azure-role-assignment-foundry.json",
         ["Microsoft.DataFactory/factories"] = "eve.Deploy.azure-role-assignment-data-factory.json",
         ["Microsoft.ApiManagement/service"] = "eve.Deploy.azure-role-assignment-api-management.json",
@@ -49,7 +51,7 @@ public static class RoleAssignmentTemplate
         if (parts.Length == 4)
             return new Deployment(ResourceGroupFile, parts[3], $"role-{assignmentName}", parameters);
 
-        // One hub in a namespace is a child of it, whose id adds its own type and name.
+        // One hub in a namespace, or one database on a cluster, is a child of it, whose id adds its own type and name.
         bool child = parts.Length == 10;
         if ((parts.Length != 8 && !child) || !parts[4].Equals("providers", StringComparison.OrdinalIgnoreCase)
             || !Files.TryGetValue($"{parts[5]}/{parts[6]}{(child ? $"/{parts[8]}" : string.Empty)}", out string? template))

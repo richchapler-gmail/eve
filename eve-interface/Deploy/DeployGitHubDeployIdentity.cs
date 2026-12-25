@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text.Json;
@@ -15,14 +16,17 @@ namespace maas.Deploy;
 
 // The managed identity GitHub signs in as to run the steps that have moved off the desktop, trusting only this repository's main branch, so no
 // password is stored. Its roles are the Role Assignment GitHub Deploy rows'. decision-deploy-all-moves-to-github-one-step-at-a-time
+// Run for a test copy it makes the copy's own, which trusts the test environment and never main, in the live eve's group, where the copy may not
+// write it and so cannot add a trust of its own. decision-each-test-copy-signs-in-as-itself
 public sealed class DeployGitHubDeployIdentity : IDeployStep
 {
     public const string StepId = "github-deploy-identity";
+    public const string TestCopyStepId = "test-deploy-own-identity";
     public const string CredentialName = "main";
     public const string TestCredentialName = "test";
     public const string Issuer = "https://token.actions.githubusercontent.com";
 
-    private const string TemplateResource = "eve.Deploy.github-deploy-identity.json";
+    private static string TemplateResource(DeployContext context) => context.SharesParents ? "eve.Deploy.test-copy-identity.json" : "eve.Deploy.github-deploy-identity.json";
     private const string ApiVersion = "2023-01-31";
 
     private readonly Func<string, TokenCredential> _credentialFactory;
@@ -78,10 +82,19 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
     // platform-github-allows-sixty-unsigned-api-reads-an-hour
     public static readonly TimeSpan SubjectKeptFor = TimeSpan.FromDays(1);
 
-    private static async Task<string> SubjectOfAsync(string repository, CancellationToken cancellationToken)
+    // GitHub's own run is told the ids, so a deploy never waits on an unsigned read an address shared with strangers may be refused.
+    public static string? SubjectOnGitHub(string repository, Func<string, string?> variable)
+        => string.Equals(variable("GITHUB_REPOSITORY"), repository, StringComparison.OrdinalIgnoreCase)
+           && long.TryParse(variable("GITHUB_REPOSITORY_OWNER_ID"), out long ownerId) && long.TryParse(variable("GITHUB_REPOSITORY_ID"), out long repositoryId)
+            ? Subject(variable("GITHUB_REPOSITORY")!, ownerId, repositoryId)
+            : null;
+
+    public static async Task<string> SubjectOfAsync(string repository, CancellationToken cancellationToken)
     {
         if (_subject is { } known)
             return known;
+        if (SubjectOnGitHub(repository, Environment.GetEnvironmentVariable) is { } told)
+            return _subject = told;
         string path = SubjectFilePath(repository);
         string? kept = File.Exists(path) ? File.ReadAllText(path) : null;
         DateTime written = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
@@ -145,18 +158,75 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
         return null;
     }
 
-    private static string? RepositoryOfClone()
+    public static string? RepositoryOfClone()
         => RepositoryFolder.FindUpward(Path.Combine(".git", "config")) is { } root
             ? RepositoryFromRemote(RemoteInConfig(File.ReadAllText(Path.Combine(root, ".git", "config"))))
             : null;
 
-    public static Dictionary<string, string> TemplateParameters(DeployContext context, string subject) => new()
+    public static Dictionary<string, string> TemplateParameters(DeployContext context, string subject)
     {
-        ["identityName"] = IdentityName(context),
-        ["location"] = context.Location,
-        ["subject"] = subject,
-        ["testSubject"] = TestSubject(subject)
-    };
+        var parameters = new Dictionary<string, string>
+        {
+            ["identityName"] = IdentityName(context),
+            ["location"] = context.Location,
+            ["testSubject"] = TestSubject(subject)
+        };
+        if (!context.SharesParents)
+            parameters["subject"] = subject;
+        return parameters;
+    }
+
+    // Who the identity must trust and nobody else, of any kind, or somebody outside signs in as it after the try that added them has ended: the test
+    // environment, and for the live eve's main too. decision-the-live-deploy-identity-trusts-only-who-is-declared
+    private static IReadOnlyList<string> Declared(DeployContext context, string mainSubject)
+        => [.. (context.SharesParents ? new[] { TestSubject(mainSubject) } : [mainSubject, TestSubject(mainSubject)]).Select(subject => $"{subject} from {Issuer}")];
+
+    public static bool TrustsAsDeclared(DeployContext context, string credentialsJson, string mainSubject)
+        => EveryTrust(credentialsJson).Order(StringComparer.Ordinal).SequenceEqual(Declared(context, mainSubject).Order(StringComparer.Ordinal));
+
+    // Names each trust that does not belong first, since that is the one to act on.
+    public static string NotAsDeclared(DeployContext context, string credentialsJson, string mainSubject)
+    {
+        var held = EveryTrust(credentialsJson);
+        var declared = Declared(context, mainSubject);
+        string[] strangers = [.. held.Where(trust => !declared.Contains(trust))];
+        string[] missing = [.. declared.Where(trust => !held.Contains(trust))];
+        return string.Join("; ", new[]
+        {
+            strangers.Length > 0 ? $"{IdentityName(context)} trusts {string.Join(", ", strangers)}, which is not declared: delete it and find who added it" : null,
+            missing.Length > 0 ? $"{IdentityName(context)} does not trust {string.Join(", ", missing)}" : null
+        }.Where(part => part is not null));
+    }
+
+    // Every credential the identity holds, by who it trusts and which issuer says so, since the same subject from another issuer is somebody else, and
+    // one that matches by an expression has no subject to read.
+    public static IReadOnlyList<string> EveryTrust(string listJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(listJson);
+            return document.RootElement.TryGetProperty("value", out var credentials) && credentials.ValueKind == JsonValueKind.Array
+                ? [.. credentials.EnumerateArray().Select(credential =>
+                {
+                    string Text(string name) => credential.TryGetProperty("properties", out var properties) && properties.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
+                        ? value.GetString()! : "no one subject";
+                    return $"{Text("subject")} from {Text("issuer")}";
+                }), .. NextPage(document.RootElement)]
+                : [];
+        }
+        catch (JsonException)
+        {
+            return [];
+        }
+    }
+
+    // A list Azure cuts short names a next page, and whoever stands on it would go unread, so the page itself counts as a trust nobody declared.
+    private static IEnumerable<string> NextPage(JsonElement list)
+        => list.TryGetProperty("nextLink", out var next) && next.ValueKind != JsonValueKind.Null ? ["whoever is on a further page of the list, which was not read"] : [];
+
+    private static string Listed(string credentialsJson) => EveryTrust(credentialsJson) is { Count: > 0 } every ? string.Join(", ", every) : "nothing";
+
+    private static string Trusted(DeployContext context) => context.SharesParents ? "test alone" : "main and test";
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
@@ -188,16 +258,14 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
             string subject = await SubjectOfAsync(repository, cancellationToken);
             using var credentialsResponse = await http.GetAsync(CredentialsUri(context), cancellationToken);
             evidence.Add($"GET federatedIdentityCredentials -> {(int)credentialsResponse.StatusCode}");
-            var trusted = credentialsResponse.IsSuccessStatusCode ? TrustedSubjects(await credentialsResponse.Content.ReadAsStringAsync(cancellationToken)) : new HashSet<string>();
-            evidence.Add($"trusts {(trusted.Count == 0 ? "nothing" : string.Join(", ", trusted))}");
-            if (trusted.Count == 0)
+            string credentials = credentialsResponse.IsSuccessStatusCode ? await credentialsResponse.Content.ReadAsStringAsync(cancellationToken) : "{}";
+            evidence.Add($"trusts {Listed(credentials)}");
+            if (EveryTrust(credentials).Count == 0)
                 return DeployStepPresence.Missing($"{IdentityName(context)} trusts no GitHub branch").Showing([.. evidence]);
-            if (!trusted.Contains(subject))
-                return DeployStepPresence.Differs($"{IdentityName(context)} trusts {string.Join(", ", trusted)}, expected {subject}").Showing([.. evidence]);
-            if (!trusted.Contains(TestSubject(subject)))
-                return DeployStepPresence.Differs($"{IdentityName(context)} does not trust the test environment yet").Showing([.. evidence]);
+            if (!TrustsAsDeclared(context, credentials, subject))
+                return DeployStepPresence.Differs(NotAsDeclared(context, credentials, subject)).Showing([.. evidence]);
 
-            return DeployStepPresence.Exists($"{IdentityName(context)} trusts {repository} main and test, client id {clientId}").Showing([.. evidence]);
+            return DeployStepPresence.Exists($"{IdentityName(context)} trusts {repository} {Trusted(context)}, client id {clientId}").Showing([.. evidence]);
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -219,29 +287,43 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
             // Trusted under any credential's name is enough: Azure refuses a second credential with the same subject, so the template would fail.
             using (var existing = await http.GetAsync(CredentialsUri(context), cancellationToken))
             {
-                if (existing.IsSuccessStatusCode && TrustsBoth(TrustedSubjects(await existing.Content.ReadAsStringAsync(cancellationToken)), subject))
+                if (existing.IsSuccessStatusCode && TrustsAsDeclared(context, await existing.Content.ReadAsStringAsync(cancellationToken), subject))
                 {
                     using var found = await http.GetAsync($"{DeployArm.BaseUri}{IdentityResourceId(context)}?api-version={ApiVersion}", cancellationToken);
-                    string matched = $"{IdentityName(context)} already trusts {repository} main and test, client id {ClientIdIn(await found.Content.ReadAsStringAsync(cancellationToken))}";
+                    string matched = $"{IdentityName(context)} already trusts {repository} {Trusted(context)}, client id {ClientIdIn(await found.Content.ReadAsStringAsync(cancellationToken))}";
                     log.Success(matched);
                     return DeployStepResult.SkippedAsAlreadyMatched(matched);
                 }
             }
 
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(context, subject));
-            await ArmTemplateDeployment.DeployAsync(http, context, IdentityName(context), body, TimeSpan.FromMinutes(5), log, cancellationToken);
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource(context)), TemplateParameters(context, subject));
+            await (context.SharesParents
+                ? ArmTemplateDeployment.DeployUnderParentsAsync(http, context, IdentityName(context), body, TimeSpan.FromMinutes(5), log, cancellationToken)
+                : ArmTemplateDeployment.DeployAsync(http, context, IdentityName(context), body, TimeSpan.FromMinutes(5), log, cancellationToken));
+
+            // The template adds its own trusts and takes no other away, so they are read again and one nobody declared fails the row.
+            using var after = await http.GetAsync(CredentialsUri(context), cancellationToken);
+            string held = after.IsSuccessStatusCode ? await after.Content.ReadAsStringAsync(cancellationToken) : "{}";
+            if (!TrustsAsDeclared(context, held, subject))
+            {
+                string wrong = NotAsDeclared(context, held, subject);
+                log.Error(wrong);
+                return DeployStepResult.Failed(wrong);
+            }
 
             using var identity = await http.GetAsync($"{DeployArm.BaseUri}{IdentityResourceId(context)}?api-version={ApiVersion}", cancellationToken);
             string? clientId = ClientIdIn(await identity.Content.ReadAsStringAsync(cancellationToken));
 
             // GitHub cannot be reached from here, so its secret is the owner's to set; eve-deploy/README.md says where.
-            string summary = $"{IdentityName(context)} trusts {repository} main and test; set the GitHub secret AZURE_CLIENT_ID to {clientId}";
+            string summary = context.SharesParents
+                ? $"{IdentityName(context)} trusts {repository} test alone, client id {clientId}; nothing signs in as it yet"
+                : $"{IdentityName(context)} trusts {repository} main and test; set the GitHub secret AZURE_CLIENT_ID to {clientId}";
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string>
             {
                 ["Name"] = IdentityName(context),
                 ["Client ID"] = clientId ?? "unread",
-                ["Trusts"] = subject
+                ["Trusts"] = context.SharesParents ? TestSubject(subject) : subject
             });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -260,30 +342,8 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
 
     public static string? PrincipalIdIn(string body) => PropertyIn(body, "principalId");
 
-    private static string CredentialsUri(DeployContext context)
+    public static string CredentialsUri(DeployContext context)
         => $"{DeployArm.BaseUri}{IdentityResourceId(context)}/federatedIdentityCredentials?api-version={ApiVersion}";
-
-    // Every subject the identity's federated credentials trust, whatever each credential is named, from ARM's list {"value":[{"properties":{"subject":…}}]}.
-    public static HashSet<string> TrustedSubjects(string listJson)
-    {
-        var subjects = new HashSet<string>(StringComparer.Ordinal);
-        try
-        {
-            using var document = JsonDocument.Parse(listJson);
-            if (document.RootElement.TryGetProperty("value", out var credentials) && credentials.ValueKind == JsonValueKind.Array)
-                foreach (var credential in credentials.EnumerateArray())
-                    if (credential.TryGetProperty("properties", out var properties) && properties.TryGetProperty("subject", out var subject) && subject.GetString() is { Length: > 0 } text)
-                        subjects.Add(text);
-        }
-        catch (JsonException)
-        {
-        }
-        return subjects;
-    }
-
-    // Main and the test environment both trusted, so there is nothing for the template to write.
-    public static bool TrustsBoth(IReadOnlySet<string> trusted, string mainSubject)
-        => trusted.Contains(mainSubject) && trusted.Contains(TestSubject(mainSubject));
 
     private static string? PropertyIn(string body, string name)
     {
