@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1137 · The dashboard says how the team is doing
+
+The owner, December 25: "i don't see anything in the interface so i have to ask you". What the worker and the managers did stood on Activity and on queue items alone. The dashboard now has a Team widget: the worker and eve from the hour's report card, then each manager with the line it last wrote, when it ran and when it goes next. One whose finished work the queue refused in the last ten minutes says Stuck and stands first, as two did all this morning with nobody told. It joins a dashboard already arranged once, and one taken off stays off.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 35 lines more; tests two cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.1120 · The dashboard refreshes itself, and Approve All sits with the Approve buttons
 
 On the owner's word of December 25, after build 1.2026.1225.1110. Pending Approval was read again only when its tab came back into view, so a new question stayed hidden while the page was open; it is now read every minute with the queue's widgets. The dashboard has the same Refresh button every other page has, beside Add Widget, and Approve All moved to the heading's right, above the Approve buttons.
