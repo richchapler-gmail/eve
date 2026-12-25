@@ -248,48 +248,53 @@ public static class DataFactoryPipelinePublication
             writer.WriteString("description", deploy.Description);
             writer.WriteStartArray("activities");
 
-            writer.WriteStartObject();
-            writer.WriteString("name", ReadGitHubTokenActivity);
-            writer.WriteString("type", WebActivityType);
-            WriteDependsOn(writer, null, SucceededCondition);
-            WritePolicy(writer, deploy.References.ActivityTimeout, 0, secureInput: false, secureOutput: true);
-            writer.WriteStartObject("typeProperties");
-            writer.WriteString("method", "GET");
-            writer.WriteString("url", deploy.TokenSecretUrl);
-            writer.WriteString("httpRequestTimeout", deploy.HttpRequestTimeout);
-            writer.WriteStartObject("authentication");
-            writer.WriteString("type", ManagedIdentityAuthenticationType);
-            writer.WriteString("resource", deploy.KeyVaultResource);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-
-            writer.WriteStartObject();
-            writer.WriteString("name", StartDeployActivity);
-            writer.WriteString("type", WebActivityType);
-            WriteDependsOn(writer, ReadGitHubTokenActivity, SucceededCondition);
-            WritePolicy(writer, deploy.References.ActivityTimeout, 0, secureInput: true, secureOutput: false);
-            writer.WriteStartObject("typeProperties");
-            writer.WriteString("method", "POST");
-            writer.WriteString("url", deploy.DispatchUrl);
-            writer.WriteString("httpRequestTimeout", deploy.HttpRequestTimeout);
-            writer.WriteStartObject("headers");
-            writer.WriteString("Authorization", $"@{{concat('Bearer ', activity('{ReadGitHubTokenActivity}').output.value)}}");
-            writer.WriteString("Accept", "application/vnd.github+json");
-            writer.WriteString("X-GitHub-Api-Version", "2022-11-28");
-            writer.WriteString("User-Agent", "eve-data-factory");
-            writer.WriteString("Content-Type", "application/json");
-            writer.WriteEndObject();
-            writer.WriteStartObject("body");
-            writer.WriteString("ref", deploy.Branch);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-
+            WriteGitHubStart(writer, StartDeployActivity, deploy.TokenSecretUrl, deploy.KeyVaultResource, deploy.DispatchUrl, deploy.Branch, deploy.HttpRequestTimeout, deploy.References.ActivityTimeout);
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
         });
+    }
+
+    // One of GitHub's workflows started with the token the vault holds, read as the factory's identity and kept out of the run's record.
+    private static void WriteGitHubStart(Utf8JsonWriter writer, string name, string tokenSecretUrl, string keyVaultResource, string dispatchUrl, string branch, string httpRequestTimeout, string timeout)
+    {
+        writer.WriteStartObject();
+        writer.WriteString("name", ReadGitHubTokenActivity);
+        writer.WriteString("type", WebActivityType);
+        WriteDependsOn(writer, null, SucceededCondition);
+        WritePolicy(writer, timeout, 0, secureInput: false, secureOutput: true);
+        writer.WriteStartObject("typeProperties");
+        writer.WriteString("method", "GET");
+        writer.WriteString("url", tokenSecretUrl);
+        writer.WriteString("httpRequestTimeout", httpRequestTimeout);
+        writer.WriteStartObject("authentication");
+        writer.WriteString("type", ManagedIdentityAuthenticationType);
+        writer.WriteString("resource", keyVaultResource);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+
+        writer.WriteStartObject();
+        writer.WriteString("name", name);
+        writer.WriteString("type", WebActivityType);
+        WriteDependsOn(writer, ReadGitHubTokenActivity, SucceededCondition);
+        WritePolicy(writer, timeout, 0, secureInput: true, secureOutput: false);
+        writer.WriteStartObject("typeProperties");
+        writer.WriteString("method", "POST");
+        writer.WriteString("url", dispatchUrl);
+        writer.WriteString("httpRequestTimeout", httpRequestTimeout);
+        writer.WriteStartObject("headers");
+        writer.WriteString("Authorization", $"@{{concat('Bearer ', activity('{ReadGitHubTokenActivity}').output.value)}}");
+        writer.WriteString("Accept", "application/vnd.github+json");
+        writer.WriteString("X-GitHub-Api-Version", "2022-11-28");
+        writer.WriteString("User-Agent", "eve-data-factory");
+        writer.WriteString("Content-Type", "application/json");
+        writer.WriteEndObject();
+        writer.WriteStartObject("body");
+        writer.WriteString("ref", branch);
+        writer.WriteEndObject();
+        writer.WriteEndObject();
+        writer.WriteEndObject();
     }
 
     // The one nightly schedule's pipeline: each job's own pipeline run to completion behind its own queue item, the costs and the redo side by
@@ -420,11 +425,24 @@ public static class DataFactoryPipelinePublication
                     WriteExecutePipeline(inner, StartMedallionActivity, wake.MedallionPipeline, [], wait: false);
                 },
                 _ => { });
+            // Drawn on every instance, since one declaration covers them all, and never true where nothing may be put live.
+            WriteIfCondition(writer, JustApprovedActivity, WakeActivity, wake.PutsApprovedLive ? JustApprovedCondition : NeverCondition,
+                inner => WriteGitHubStart(inner, PutApprovedLiveActivity, wake.TokenSecretUrl, wake.KeyVaultResource, wake.DispatchUrl, wake.Branch, wake.HttpRequestTimeout, wake.References.ActivityTimeout),
+                _ => { });
             writer.WriteEndArray();
             writer.WriteNumber("concurrency", 1);
             writer.WriteEndObject();
         });
     }
+
+    public const string JustApprovedActivity = "Was a change just approved";
+    public const string PutApprovedLiveActivity = "Put what is approved live";
+
+    public const string NeverCondition = "@bool('false')";
+
+    // What run_waiting_jobs counted, and none when it did not get that far; the workflow reads the presses again for itself.
+    public const string ApprovedField = "approved";
+    public static string JustApprovedCondition => $"@greater(int(coalesce(activity('{WakeActivity}').output?.output?.{ApprovedField}, 0)), 0)";
 
     public const string QuarterHourActivity = "Is a quarter hour due";
     public const string StartErrorsActivity = "Start the errors job";
@@ -1424,7 +1442,13 @@ public sealed record DataFactoryWakeSettings(
     string HttpRequestTimeout,
     string ErrorsPipeline,
     string MedallionPipeline,
-    string Repository = "");
+    string Repository = "",
+    // False on a test copy, whose queue is a copy too, and where the deploy was given no repository.
+    bool PutsApprovedLive = false,
+    string DispatchUrl = "",
+    string TokenSecretUrl = "",
+    string KeyVaultResource = "",
+    string Branch = "");
 
 // The errors job: the call that puts each cause of Logs' errors on one queue item, every fifteen minutes, the function app it restarts when that call fails,
 // and the factory whose failed scheduled runs it reruns once.

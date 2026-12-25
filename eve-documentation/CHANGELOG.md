@@ -6,6 +6,20 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-634551ef48. The Transcripts page now works out its rows once and keeps them, so each lookup on the page reads that same set of rows instead of the whole table again. The page shows the same turns as before.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+### 2026-12-25 · Build 1.2026.1225.1529 · Automation: Approve Puts It Live
+
+Queue item q-376d93c0ed. When the owner presses Approve on a change in Pending Approval, it goes live by itself within minutes, with nothing said in a chat. Data Factory's clock sees the press and starts a new GitHub workflow with the key it already had; the workflow reads the press for itself and puts that one change in line, only as it was built when he was asked. A change pushed since, a chat's own words and another person's press put nothing live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 199 lines more; tests as the pull request lists.
+
+### 2026-12-25 · Build 1.2026.1225.1425 · The Code page answers
+
+The Code page went live at 10:42 this morning and has said "could not be read" since. The index beneath it was whole, 5,925 pieces: the function that reads it was built asking the host for something the host cannot give, so every call ended before its first line and wrote no error. It now asks for a type the host knows, as every other function does. A test reads every entry point for the same fault; this was the only one.
+Substrate: Azure unchanged; Data Explorer unchanged; code 8 lines more; tests one case more.
+
+### 2026-12-25 · Build 1.2026.1225.1317 · Memory: Read Not Packed
+
+Queue item q-4b27aca73b. Reads the lines under Not packed back into a list of each memory's score, text and why, so later code can show the memories that nearly came back. Nothing shows them yet; the Transcript page and the Packed Prompt report are unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests as the pull request lists.
 
 ### 2026-12-25 · Build 1.2026.1225.1302 · The worker takes from the list itself
 

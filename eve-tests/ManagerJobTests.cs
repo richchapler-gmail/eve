@@ -56,9 +56,9 @@ public sealed class ManagerJobTests
         Assert.Single(ManagerAsks.Waiting(ItemSaying("Ask Security Manager: read #9\n" + quoted)));
     }
 
-    // An empty check is what the clock does nearly every time, so it is two queries, what was asked and what is on the list, and no model, no GitHub and no storage.
+    // An empty check is what the clock does nearly every time, so it is three queries, whether he just approved a change, what was asked and what is on the list, and no model, no GitHub and no storage.
     [Fact]
-    public async Task NothingWaitingCostsTwoQueries()
+    public async Task NothingWaitingCostsThreeQueries()
     {
         var job = new Job("Nothing asked here.");
         // The month's spending is looked at once a day, already done here.
@@ -67,7 +67,7 @@ public sealed class ManagerJobTests
         var answer = await job.TickAsync();
 
         Assert.Equal(0, answer!["waiting"]!.GetValue<int>());
-        Assert.Equal((2, 0, 0, 0), (job.Queries.Count, job.Asked.Count, job.GitHub.Count, job.Store.Writes));
+        Assert.Equal((3, 0, 0, 0), (job.Queries.Count, job.Asked.Count, job.GitHub.Count, job.Store.Writes));
     }
 
     // A stopped database is started and nothing more is tried, since every read would fail until it answers.

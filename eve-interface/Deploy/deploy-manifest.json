@@ -854,7 +854,7 @@
         {
           "path": "activity.names",
           "kind": "required",
-          "expected": "Wake Data Explorer and run what waits, Is a quarter hour due, Start the errors job, Start the medallion job",
+          "expected": "Wake Data Explorer and run what waits, Is a quarter hour due, Start the errors job, Start the medallion job, Was a change just approved, Read the GitHub token, Put what is approved live",
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because this is the declaration of what the wake consists of; an activity added beside it runs every five minutes with nothing asking for it"
@@ -870,10 +870,10 @@
         {
           "path": "activity.authentication",
           "kind": "required",
-          "expected": "MSI",
+          "expected": "MSI, none",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because the function app's Easy Auth accepts only a token, and the factory's identity is the one granted the caller role"
+          "reason": "necessary because the function app's Easy Auth accepts only a token, and the factory's identity is the one granted the caller role; none is the start of GitHub's put approved live, which carries the token the vault holds and not an identity"
         },
         {
           "path": "trigger.type",

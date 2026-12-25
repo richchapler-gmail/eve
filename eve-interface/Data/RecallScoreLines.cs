@@ -40,6 +40,7 @@ public static class RecallScoreLines
     private static readonly Regex WordsLine = new(@"^Its words: (?<value>[\d.]+)");
     private static readonly Regex WordsSum = new(@"(?<sum>[\d.]+ ÷ [\d.]+) = (?<value>[\d.]+)$");
     private static readonly Regex MeaningLine = new(@"^Its meaning: (?<value>[\d.]+)");
+    private static readonly Regex NotPackedLine = new(@"^(?<score>[\d.]+), a saved fact(?: from .+?)?: ""(?<text>.*)""; words .*?; (?<why>.+)$");
 
     public static IReadOnlyList<RecallScoreLine> Read(string? notSent)
     {
@@ -99,6 +100,25 @@ public static class RecallScoreLines
                 Close();
         }
         Close();
+        return lines;
+    }
+
+    // Read apart from Read, so the score lines it reads stay as they were; a memory that just missed has no line in them.
+    public static IReadOnlyList<(double Score, string Text, string Why)> ReadNotPacked(string? notSent)
+    {
+        var lines = new List<(double Score, string Text, string Why)>();
+        bool inSection = false;
+        foreach (string raw in (notSent ?? string.Empty).ReplaceLineEndings("\n").Split('\n'))
+        {
+            string line = raw.Trim();
+            if (line.StartsWith("Not packed", StringComparison.Ordinal))
+            {
+                inSection = true;
+                continue;
+            }
+            if (inSection && NotPackedLine.Match(line) is { Success: true } next)
+                lines.Add((Number(next.Groups["score"].Value), next.Groups["text"].Value, next.Groups["why"].Value));
+        }
         return lines;
     }
 
