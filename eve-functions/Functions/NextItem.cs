@@ -21,6 +21,8 @@ public static class NextItem
     // With this many ready and not begun there is nothing to hurry for, so nothing more is judged.
     public const int MostReady = 5;
     public const int MostCalls = 5;
+    // How many one tick may pass over before it stops looking for one to set moving.
+    public const int MostATick = 6;
     public const int MostPieces = 5;
     // Opens every note this writes, and an item whose newest note is one was judged as it stands.
     public const string Mark = "eve, taking the next item on Data Factory's clock";
@@ -28,10 +30,24 @@ public static class NextItem
     public const string Go = "go", Split = "split", Wait = "wait", Finished = "finished", No = "no", ForEve = "eve";
     private static readonly string[] Verdicts = [Go, Split, Wait, Finished, No, ForEve];
     private const int MostLine = 300;
+
+    // Work came of it, so the tick is done; any other verdict sends it on to the next item.
+    public static bool SetsMoving(string verdict) => verdict is Go or Split;
+
+    private static readonly Regex PullNumber = new(@"#(?<number>[1-9][0-9]{0,6})\b", RegexOptions.CultureInvariant);
+
+    // Where each open change the item names stands, since one finished and in no line waits on nobody and never goes live by itself.
+    public static string ChangesNamed(QueueItem item, IReadOnlyList<OpenChange> changes)
+    {
+        var named = PullNumber.Matches($"{item.Progress} {item.WaitingOn} {item.Comment}").Select(match => match.Groups["number"].Value).ToHashSet(StringComparer.Ordinal);
+        return string.Join("\n", changes.Where(change => named.Contains(change.Number.ToString(CultureInfo.InvariantCulture))).Select(change =>
+            string.Create(CultureInfo.InvariantCulture, $"#{change.Number}: {change.State}{(ReadyWork.Finished([change]).Count > 0 && !change.State.Contains(Bottlenecks.InLine, StringComparison.Ordinal) ? ", finished and in no line, so it goes live only when eve puts it there" : "")}")));
+    }
+
     private const int MostSteps = 6_000;
 
     // The item to look at and the priorities to hold it against, or null with why there is none.
-    public static (QueueItem? Item, string Priorities, string Why) Pick(IReadOnlyList<QueueItem> latest)
+    public static (QueueItem? Item, string Priorities, string Why) Pick(IReadOnlyList<QueueItem> latest, IReadOnlySet<string>? taken = null)
     {
         if (latest.FirstOrDefault(item => item.ItemId == Job.ItemId) is not { Status: "Open" or "Waiting" })
             return (null, "", "switched off");
@@ -43,7 +59,7 @@ public static class NextItem
         int ready = next.Count(ReadyWork.IsReady);
         if (ready >= MostReady)
             return (null, priorities, string.Create(CultureInfo.InvariantCulture, $"{ready} are ready and not begun"));
-        return next.FirstOrDefault(item => !ReadyWork.IsReady(item) && !IsJudged(item)) is { } found ? (found, priorities, "") : (null, priorities, "nothing is left to judge");
+        return next.FirstOrDefault(item => !ReadyWork.IsReady(item) && !IsJudged(item) && taken?.Contains(item.ItemId) != true) is { } found ? (found, priorities, "") : (null, priorities, "nothing is left to judge");
     }
 
     // Judged as it stands: nobody has written beneath the last verdict.
@@ -67,8 +83,8 @@ public static class NextItem
         You have {{MostCalls}} replies in all, so ask for several things at once, and answer in the first when the item says enough.
         """;
 
-    public static string Opening(QueueItem item, string itemText, string priorities, DateTimeOffset now)
-        => $"It is {ManagerLooks.Moment(now)}.\n\n<priorities>\n{priorities}\n</priorities>\n\n{(item.Approved ? "The owner said yes to this item in his own words.\n\n" : "")}<queue_item>\n{itemText}\n</queue_item>\n\nBegin.";
+    public static string Opening(QueueItem item, string itemText, string priorities, string changes, DateTimeOffset now)
+        => $"It is {ManagerLooks.Moment(now)}.\n\n<priorities>\n{priorities}\n</priorities>\n\n{(item.Approved ? "The owner said yes to this item in his own words.\n\n" : "")}{(changes.Length == 0 ? "" : $"The open changes it names, as GitHub has them now:\n{changes}\n\n")}<queue_item>\n{itemText}\n</queue_item>\n\nBegin.";
 
     // The verdict and what goes with it, or null for a reply that names none or leaves out what its verdict needs.
     public static RunWaitingJobs.Reading? Conclude(QueueItem item, RunWaitingJobs.Reading reading, JsonObject said)

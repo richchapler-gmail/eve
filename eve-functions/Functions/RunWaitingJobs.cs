@@ -216,17 +216,11 @@ public sealed class RunWaitingJobs
                 _error($"{FunctionName}: whether the {job.Name} has something to look at could not be read: {ExceptionText.Of(exception)}");
             }
         }
-        try
-        {
-            if (_takesNextItem && await NextItemAsync(answer, cancellationToken).ConfigureAwait(false) is { } next)
-                looks.Add((NextItem.Job.Name, next));
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
-        {
-            _error($"{FunctionName}: the next item could not be read: {ExceptionText.Of(exception)}");
-        }
-        // The asks first in line, since somebody waits on those.
+        // The asks first in line, since somebody waits on those; eve's own list goes on beside them.
+        var items = _takesNextItem ? TakeItemsAsync(body, clock, cancellationToken) : Task.FromResult<IReadOnlyList<string>>([]);
         var did = await SideBySideAsync([.. asked, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
+        if (_takesNextItem)
+            answer["nextItem"] = string.Join(", ", await items.ConfigureAwait(false));
         JsonArray Told(IEnumerable<string?> some) => new(some.OfType<string>().Select(one => (JsonNode)JsonValue.Create(one)).ToArray());
         if (Told(did.Take(asked.Count)) is { Count: > 0 } askedDid)
             answer["did"] = askedDid;
@@ -353,20 +347,57 @@ public sealed class RunWaitingJobs
         };
     }
 
-    // The one item eve looks at this tick, or null with why there is none: decision-one-eve-judges-and-everybody-else-does-the-pre-work
-    private async Task<Work?> NextItemAsync(JsonObject answer, CancellationToken cancellationToken)
+    // eve's own list, one item at a time and on to the next while nothing came of it, until one is set moving or the tick is spent, so an item that can only
+    // wait never costs the list five minutes. What each came to, or why there was none.
+    private async Task<IReadOnlyList<string>> TakeItemsAsync(JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
     {
-        var (item, priorities, why) = NextItem.Pick(QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false)));
-        answer["nextItem"] = item?.ItemId ?? why;
+        var did = new List<string>();
+        var taken = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            while (taken.Count < NextItem.MostATick && clock.Elapsed < LastCallBegins)
+            {
+                var (item, work, why) = await NextItemAsync(taken, cancellationToken).ConfigureAwait(false);
+                if (item is null || work is null)
+                {
+                    did.Add(why);
+                    break;
+                }
+                taken.Add(item.ItemId);
+                string came = await AdvanceAsync(work, body, clock, cancellationToken).ConfigureAwait(false);
+                // One still being read is gone on with at the next tick, before any other.
+                if (await KeptAsync(work.Id, cancellationToken).ConfigureAwait(false) is not { Done: true } reading)
+                {
+                    did.Add($"{item.ItemId} {came}");
+                    break;
+                }
+                did.Add($"{item.ItemId} {(reading.Verdict.Length == 0 ? "not judged" : reading.Verdict)}");
+                if (NextItem.SetsMoving(reading.Verdict))
+                    break;
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{FunctionName}: the next item could not be taken: {ExceptionText.Of(exception)}");
+        }
+        return did;
+    }
+
+    // The one item to look at, past those already taken this tick, or null with why there is none: decision-one-eve-judges-and-everybody-else-does-the-pre-work
+    private async Task<(QueueItem? Item, Work? Work, string Why)> NextItemAsync(IReadOnlySet<string> taken, CancellationToken cancellationToken)
+    {
+        var reads = await Task.WhenAll(_query(QueueTable.LatestQuery(null, null, null), cancellationToken), _query(Bottlenecks.ChangesQuery(), cancellationToken)).ConfigureAwait(false);
+        var (item, priorities, why) = NextItem.Pick(QueueTable.Read(reads[0]), taken);
         if (item is null)
-            return null;
-        return new Work(NextItem.Job, NextItem.WorkId(item), 0, $"look at {item.ItemId}", "verdict", "Your verdict is one of the six, with why, and with steps for go or two or more pieces for split. Reply again with the one JSON object.",
+            return (null, null, why);
+        string changes = NextItem.ChangesNamed(item, Bottlenecks.ReadChanges(reads[1]));
+        return (item, new Work(NextItem.Job, NextItem.WorkId(item), 0, $"look at {item.ItemId}", "verdict", "Your verdict is one of the six, with why, and with steps for go or two or more pieces for split. Reply again with the one JSON object.",
             async (reading, repository, token) => reading with
             {
                 Model = await _modelFor(NextItem.Job, "", token).ConfigureAwait(false) ?? throw new InvalidOperationException("no model is chosen for it"),
                 Commit = "main",
                 Instruction = NextItem.Instruction(await repository.FileAsync(NextItem.Job.GroundingPath, "main", token).ConfigureAwait(false)),
-                Next = NextItem.Opening(item, ItemText(item), priorities, _now()),
+                Next = NextItem.Opening(item, ItemText(item), priorities, changes, _now()),
             },
             (reading, said) => NextItem.Conclude(item, reading, said),
             reason => $"  Not judged. {ManagerAsks.Quoted(reason).TrimStart()}",
@@ -381,7 +412,7 @@ public sealed class RunWaitingJobs
                     await keep(reading).ConfigureAwait(false);
                 }
                 return Refused(await _setItem(NextItem.Body(item, reading, _now(), Measure(reading)), token).ConfigureAwait(false));
-            }, StaysWithItsModel: true) { MostCalls = NextItem.MostCalls };
+            }, StaysWithItsModel: true) { MostCalls = NextItem.MostCalls }, "");
     }
 
     // The items first, each kept as saved before the next, then the note with the Progress, so a tick that dies goes on where it stopped.
