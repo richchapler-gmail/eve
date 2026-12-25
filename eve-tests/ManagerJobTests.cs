@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -8,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using maas.Data;
+using maas.Deploy;
 using maas.Functions;
 using Xunit;
 
@@ -349,6 +351,22 @@ public sealed class ManagerJobTests
     {
         Assert.True(id == ManagerJobs.Cost.LookId(ManagerJobs.Cost.LastDue(DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture))!.Value), equivalenceClass);
         Assert.Null(ManagerJobs.Security.LastDue(Start));
+    }
+
+    // Every manager on the clock can be told apart in storage, on the queue and on the Costs page, and finds the words it runs on.
+    [Fact]
+    public void EveryManagerOnTheClockIsWholeAndItsOwn()
+    {
+        var all = ManagerJobs.All;
+
+        Assert.All(all, job => Assert.True(job.DueAt.Count > 0 || job.Wake is not null, $"{job.Name} would never look"));
+        Assert.All(all, job => Assert.Equal(job.Name, CostJobs.Name(job.Caller)));
+        Assert.All(all, job => Assert.All(job.Tools, tool => Assert.True(ManagerJobs.HowToAsk.ContainsKey(tool), $"{job.Name} is given {tool}, which nothing answers")));
+        Assert.All(all, job => Assert.DoesNotContain(ManagerJobs.ReadChanges, job.Tools));
+        Assert.All(all, job => Assert.All(new[] { job.GroundingPath, job.InstructionsPath }, path => Assert.True(File.Exists(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, path)), path)));
+        Assert.Equal(all.Count, all.Select(job => job.Caller).Distinct().Count());
+        Assert.Equal(all.Count, all.Select(job => job.ItemId).Distinct().Count());
+        Assert.Equal(all.Count(job => job.DueAt.Count > 0), all.SelectMany(job => job.DueAt).Distinct().Count());
     }
 
     // The whole look: the manager's own words and grounding read from main, its tools answered, its items added before its note, each in its name, and once.

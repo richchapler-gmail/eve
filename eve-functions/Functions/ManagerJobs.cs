@@ -10,11 +10,13 @@ namespace maas.Functions;
 // may read. A manager is added here and nowhere else. decision-a-manager-is-a-row-and-one-loop-runs-them-all
 public sealed record ManagerJob(string Name, string ItemId, string Subject, ModelJob Model, IReadOnlyList<string> Tools)
 {
-    // Names it in storage and on its Costs rows, and is its folder under .claude/skills.
+    // Names it in storage and on its Costs rows.
     public string Caller { get; } = Name.ToLowerInvariant().Replace(' ', '-').Replace("'", "", StringComparison.Ordinal);
-    public string GroundingPath => $".claude/skills/{Caller}/SKILL.md";
+    // Its folder there, for one whose name has changed since it was made.
+    public string? Folder { get; init; }
+    public string GroundingPath => $".claude/skills/{Folder ?? Caller}/SKILL.md";
     // The scheduled task's own words, whole, beside the grounding; a manager that only answers asks has none.
-    public string InstructionsPath => $".claude/skills/{Caller}/INSTRUCTIONS.md";
+    public string InstructionsPath => $".claude/skills/{Folder ?? Caller}/INSTRUCTIONS.md";
 
     // The Central times of day it looks by itself; none for one that is only asked.
     public IReadOnlyList<TimeOnly> DueAt { get; init; } = [];
@@ -72,7 +74,33 @@ public static class ManagerJobs
         Wake = ManagerWakes.NewErrors,
     };
 
-    public static IReadOnlyList<ManagerJob> All { get; } = [Security, Error, Cost];
+    // The day's own look over everything that went live, beside the readings asked of it, on the same item and with more to read.
+    public static ManagerJob SecurityDaily { get; } = Security with
+    {
+        Tools = [ListCommits, ReadPull, ReadFile, ListFiles, ReadLogs, ListItems, ReadItem], DueAt = [new TimeOnly(5, 0)], MostItems = 3, PressingPriority = -2,
+    };
+
+    public static ManagerJob DevOps { get; } = new("DevOps Manager", "q-0de7d53658", "stabilization", JobModels.ManagerReviews, [ListCommits, ReadPull, ListFailedRuns, ReadFailedRun, ReadLogs, ListItems, ReadItem, ReadFile, ListFiles])
+    {
+        Folder = "deployment-manager", DueAt = [new TimeOnly(6, 30)], MostItems = 3,
+    };
+
+    public static ManagerJob Documentation { get; } = new("Documentation Manager", "q-7d88603fb1", "documentation", JobModels.ManagerReviews, [ListCommits, ReadPull, ReadFile, ListFiles, ListItems, ReadItem])
+    {
+        DueAt = [new TimeOnly(7, 30)], MostItems = 3,
+    };
+
+    public static ManagerJob Interface { get; } = new("Interface Manager", "q-c4c874be76", "web-interface", JobModels.ManagerReviews, [ListCommits, ReadPull, ReadFile, ListFiles, ListItems, ReadItem])
+    {
+        DueAt = [new TimeOnly(10, 40)], MostItems = 3,
+    };
+
+    public static ManagerJob Testing { get; } = new("Testing Manager", "q-631532fa61", "testing", JobModels.ManagerReviews, [ListFailedRuns, ReadFailedRun, ReadLogs, ListCommits, ReadPull, ReadFile, ListFiles, ListItems, ReadItem])
+    {
+        DueAt = [new TimeOnly(13, 20)], MostItems = 3,
+    };
+
+    public static IReadOnlyList<ManagerJob> All { get; } = [SecurityDaily, Error, Cost, DevOps, Documentation, Interface, Testing];
 
     private static readonly TimeZoneInfo Central = TimeZoneInfo.FindSystemTimeZoneById(DisplayTimeZoneSettings.DefaultZone);
 

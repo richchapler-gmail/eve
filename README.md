@@ -133,11 +133,7 @@ In Claude:
 - **The project**: one named eve, with its own instructions and the memory graph files, attached to every scheduled task
 - **The websites a cloud session may reach**: Settings, Capabilities, Allowed websites, with `api.nuget.org` and `globalcdn.nuget.org` added, or no developer can compile or test what it builds: `tools/check-before-push.sh`
 - **GitHub**: the Claude GitHub App installed on the repository, and the owner's GitHub account connected, or no run can push
-- **The scheduled tasks**: each with this repository, the eve connector and automatic approval, and each one's prompt kept word for word on eve's queue rather than here, since the prompts quote the owner and this repository is public; the times are the scheduler's own and are kept beside each prompt's copy:
-  - Hourly 00, 08, 15, 22, 30, 38, 45 and 52, the eight developers, each named for its minute
-  - Error Manager, every hour
-  - Documentation Manager and DevOps Manager, every four hours
-  - Nightly, Security Manager, Cost Manager and Daily Scrum, once a night in that order
+- **The scheduled tasks**: every one paused on 2026-12-25 and none deleted, since the jobs run on eve's own clock in Data Factory instead, one moved at a time; each one's prompt is kept word for word on eve's queue rather than here, since some quote the owner and this repository is public
 
 In GitHub, on the repository:
 
