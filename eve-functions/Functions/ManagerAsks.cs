@@ -23,7 +23,8 @@ public static class ManagerAsks
 
     private static readonly Regex Asked = new($@"^{AskOpening}(?: with (?<family>[A-Za-z]+))?: read #(?<pull>[1-9][0-9]{{0,6}})\b(?<words>[^\r\n]*)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex Answered = new($@"^{SecurityManager}(?: with (?<family>[A-Za-z]+))? answers #(?<pull>[1-9][0-9]{{0,6}})\b", RegexOptions.Multiline | RegexOptions.CultureInvariant);
-    private static readonly Regex ApprovalWords = new(@"\b(approved|sniffed)\s+by\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // Whatever parts the words, bold marks or a dash, a run reading them takes them for a yes, so only letters and digits keep them apart.
+    private static readonly Regex ApprovalWords = new(@"(?<![^\W_])(approved|sniffed)[\W_]+by(?![^\W_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // The open items whose comment holds an ask at all, so an empty check reads no other item's words.
     public static string Query()

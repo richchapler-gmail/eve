@@ -33,13 +33,14 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # Each open pull request with its head commit's latest build and test: passed, failed, running, or not run when that push built nothing.
+      # Only from a branch here: anybody may open one from a copy, and its title would reach Logs and the queue as eve's own words.
       - name: list the open pull requests
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: |
           echo '[]' > "$RUNNER_TEMP/open.json"
-          gh api "repos/$REPOSITORY/pulls?state=open&per_page=100" --jq '.[] | {number, title, sha: .head.sha, state: (if .draft then ", draft" elif .auto_merge then ", in line" else "" end)}' | jq -c . | while read -r pull; do
+          gh api "repos/$REPOSITORY/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | {number, title, sha: .head.sha, state: (if .draft then ", draft" elif .auto_merge then ", in line" else "" end)}' | jq -c . | while read -r pull; do
             sha=$(jq -r .sha <<< "$pull")
             check=$(gh api "repos/$REPOSITORY/actions/workflows/build-and-test.yml/runs?head_sha=$sha&per_page=1" \
               --jq '.workflow_runs[0] | if . == null then "not run" elif .status != "completed" then "running" else ({"success": "passed", "failure": "failed"}[.conclusion] // .conclusion) end')
