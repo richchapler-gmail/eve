@@ -94,10 +94,11 @@ public sealed class FindAnswer
                 return rows;
             }
 
-            static IEnumerable<(int Rank, Written Line)> Ranked(IReadOnlyList<KustoRow> rows)
-                => rows.Select((row, rank) => (rank, new Written(row.Text("Source") + (row.Text("SavedBy") is { } savedBy ? EarlierAnswers.WrittenBy(savedBy, row.Text("Savers") ?? string.Empty) : string.Empty), row.Time("Said"), EarlierAnswers.Shortened($"{row.Text("Heading")}: {row.Text("Line")}"))));
+            static IEnumerable<(int Rank, Written Line)> Ranked(IReadOnlyList<KustoRow> rows, Func<KustoRow, string> writtenBy)
+                => rows.Select((row, rank) => (rank, new Written(row.Text("Source") + writtenBy(row), row.Time("Said"), EarlierAnswers.Shortened($"{row.Text("Heading")}: {row.Text("Line")}"))));
 
-            var written = Ranked(await Rows(queue).ConfigureAwait(false)).Concat(Ranked(await Rows(decisions).ConfigureAwait(false))).OrderBy(each => each.Rank).Select(each => each.Line).ToArray();
+            var written = Ranked(await Rows(queue).ConfigureAwait(false), row => EarlierAnswers.LineWrittenBy(row.Text("SavedBy") ?? string.Empty, row.Text("TitleBy") ?? string.Empty))
+                .Concat(Ranked(await Rows(decisions).ConfigureAwait(false), row => EarlierAnswers.WrittenBy(row.Text("SavedBy") ?? string.Empty, row.Text("Savers") ?? string.Empty))).OrderBy(each => each.Rank).Select(each => each.Line).ToArray();
             var spoken = (await Rows(said).ConfigureAwait(false)).Select(row => new EarlierAnswer("they said", row.Time("Said"),
                 EarlierAnswers.Shortened(row.Text("Prompt") is { Length: > 0 } prompt ? $"{row.Text("Chunk")} Their words: \"{prompt}\"" : row.Text("Chunk") ?? string.Empty), row.Number("Similarity") ?? 0)).ToArray();
             read[at] = (written, spoken, vector, failures);

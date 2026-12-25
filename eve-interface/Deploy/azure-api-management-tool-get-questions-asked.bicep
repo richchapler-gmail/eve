@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getQuestionsAskedName}'
   properties: {
     displayName: 'get_questions_asked'
-    description: 'The questions eve closed an answer with lately, each with what the person had already said, approved or decided near it before she asked, so the ones they had already answered can be counted; a decision written by a developer, a tester or a manager is a proposal and answers nothing. Only an admin may call it. Call it to count the questions put to the person that they had answered before, as the Team Report Card does each day.'
+    description: 'The questions eve closed an answer with lately, each with what the person had already said, approved or decided near it before she asked, so the ones they had already answered can be counted; a line of the queue or a decision written by a developer, a tester or a manager is a proposal and answers nothing. Only an admin may call it. Call it to count the questions put to the person that they had answered before, as the Team Report Card does each day.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getQuestionsAskedName)
   }
   dependsOn: [

@@ -683,7 +683,7 @@ public sealed class TranscribeEntryPoints
     {
         var turn = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
         string? response = JsonKinds.StringOrNull(turn["Response"]) ?? JsonKinds.StringOrNull(turn["response"]);
-        var row = maas.Data.ScheduledRun.LogRow(prompt, response, channel, DateTimeOffset.UtcNow);
+        var row = maas.Data.ScheduledRun.LogRow(prompt, response, channel, DateTimeOffset.UtcNow, AgentAccess.Asking(body));
         try
         {
             await _send(maas.Data.SendEvent.Encode(row, maas.Data.SendEvent.LogKind), cancellationToken).ConfigureAwait(false);
