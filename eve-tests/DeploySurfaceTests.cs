@@ -390,17 +390,17 @@ public class DeploySurfaceTests
 
     // Asked for the one fact it was told, the copy must bring it back: every other check passed with recall broken.
     [Theory]
-    [InlineData("The lamp aboard the ship Brave Otter of Lisbon is amber.", TestInstanceUse.Outcome.Answered)] // remembered
+    [InlineData("The lamp aboard the ship Brave Lisbon Otter is amber.", TestInstanceUse.Outcome.Answered)] // remembered
     [InlineData("", TestInstanceUse.Outcome.Failed)]                                                           // nothing remembered, though the question and an instruction hold the words
     [InlineData("The lamp aboard the ship Merry Lynx of Dover is amber.", TestInstanceUse.Outcome.Failed)]     // an earlier try's memory only
     public void ATryFailsWhenTheFactItToldIsNotRemembered(string remembered, TestInstanceUse.Outcome expected)
     {
         string memory = remembered.Length == 0 ? string.Empty
             : $"\n\n{maas.Data.PackedMemories.Header}\n{maas.Data.PackedMemories.HeadingOf(1, maas.Data.ChunkKinds.Fact)} {maas.Data.PackedMemories.Chunk("2026-12-24 18:24", remembered)}";
-        var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = $"Write links in amber.{memory}\n\n{TestInstanceUse.Question("Brave Otter of Lisbon")}" };
+        var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = $"Write links in amber.{memory}\n\n{TestInstanceUse.Question("Brave Lisbon Otter")}" };
         string envelope = maas.Functions.InvokeEnvelope.Succeeded(maas.Functions.EnrichEntryPoints.ChatText(shown)).ToJsonString();
 
-        Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
+        Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter").Outcome);
     }
 
     // A look up that could not read one place must fail the try, though it answered 200.
@@ -415,8 +415,8 @@ public class DeploySurfaceTests
     [Fact]
     public void ATrySaysWhenTheFactWasNeverWrittenDown()
     {
-        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = TestInstanceUse.Question("Brave Otter of Lisbon") }).ToJsonString();
-        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon", writtenDown: false);
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = TestInstanceUse.Question("Brave Lisbon Otter") }).ToJsonString();
+        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter", writtenDown: false);
 
         Assert.Equal(TestInstanceUse.Outcome.Failed, outcome);
         Assert.Contains("never written down", detail, StringComparison.Ordinal);
@@ -587,10 +587,10 @@ public class DeploySurfaceTests
     [Fact]
     public void WhatATrySaysIsTheMadeUpPersons()
     {
-        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say("Brave Otter of Lisbon").Body, null, null, DateTimeOffset.UnixEpoch);
+        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say("Brave Lisbon Otter").Body, null, null, DateTimeOffset.UnixEpoch);
 
         Assert.Equal(TestInstanceUse.UserId, turn["UserId"]!.GetValue<string>());
-        Assert.Equal("The harbor lamp is green. The lamp aboard the ship Brave Otter of Lisbon is amber.", turn["Response"]!.GetValue<string>());
+        Assert.Equal("The harbor lamp is green. The lamp aboard the ship Brave Lisbon Otter is amber.", turn["Response"]!.GetValue<string>());
     }
 
     // The call a try sends is one send_event reads, and only every saying once, in order, with its answer and time passes it.

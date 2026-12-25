@@ -20,12 +20,13 @@ public static class TestInstanceUse
     public const string Response = "The harbor lamp is green.";
 
     // A second fact no earlier try has said, a ship named by the minute from three lists, so only today's memory can answer for it; named alike, an
-    // older try's Silver answered with recall broken. decision-a-try-asks-for-the-fact-it-told
+    // older try's Silver answered with recall broken. Nothing in it can be read as a fact of its own, since a chunk is one fact and "of Seattle" was
+    // written down as a second. decision-a-try-asks-for-the-fact-it-told
     public static string Ship(DateTimeOffset said)
     {
         // Stepped by a prime, so two tries near in time share no word.
         long at = said.ToUnixTimeSeconds() / 60 * 7919 % (Manners.Length * Animals.Length * Ports.Length);
-        return $"{Manners[at / (Animals.Length * Ports.Length)]} {Animals[at / Ports.Length % Animals.Length]} of {Ports[at % Ports.Length]}";
+        return $"{Manners[at / (Animals.Length * Ports.Length)]} {Ports[at % Ports.Length]} {Animals[at / Ports.Length % Animals.Length]}";
     }
 
     private static readonly string[] Manners = ["Brave", "Gentle", "Patient", "Merry", "Quiet", "Proud", "Humble", "Clever", "Loyal", "Sleepy", "Curious", "Stubborn", "Cheerful", "Restless", "Graceful", "Honest", "Lucky", "Wandering", "Faithful", "Bashful"];
