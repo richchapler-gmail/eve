@@ -2300,6 +2300,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.NotEqual(DeployApiManagementMcpServer.Endpoint(context), JobServer.Endpoint(context));
     }
 
+    // The jobs' door calls the function app naming nobody, which the function app reads as eve herself, so a job offered there would pass the check that keeps
+    // these for the owner's press on her page, or for Hearth's own key.
+    [Fact]
+    public void NoScheduledJobReachesWhatOnlyTheOwnersPressOrHearthMayStart()
+        => Assert.Empty(JobServer.Tools.Intersect(
+            [.. OwnerPress.Actions, OwnerPress.AnswerFunctionName, QueueTable.GetApprovalsFunctionName, HearthWork.TakeFunctionName, HearthWork.CompleteFunctionName], StringComparer.OrdinalIgnoreCase));
+
     // Every grant the manifest declares is deployed from the Bicep file for its scope's type, into the scope's own group, with exactly the
     // parameters that file declares; a scope no file covers is refused rather than PUT another way.
     [Theory]

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.21 · No scheduled job can reach what only the owner's press may start
+
+Queue item q-8ac7ebe010, the first of its three checks, asked for by the Security Manager before a second job goes on Eve Jobs. That door calls the function app naming nobody, which the function app reads as eve herself, so a job offered there would pass the check that keeps the pressed actions for the owner's page. A test now fails when any of them, answer_waiting_ask, get_approvals, take_hearth_work or complete_hearth_work is among the jobs offered. Nothing offered today is one of them. Seen to fail with start_hearth put among the jobs. The other two checks wait for changes in line that hold the same files. Diagram check: no box touched. Deploy All: nothing to do.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests one case more.
+
 ### 2026-12-24 · Build 1.2026.1224.1953 · A change with the line to itself is tried at once
 
 Queue item q-d89c54afe7, the Error Manager's finding. Before a try, wait-for-test-instance.sh lists the runs ahead of it. With no other run at all, awk was handed one blank line and, for a run started by hand where one copy is named, read it as somebody ahead: the run waited behind nobody, up to six minutes, until another run joined the line. It came in with build 1.2026.1224.1413, which told runs by hand from those about to go live. The blank line is now passed over. Every case kept a later run in the answers, so none ever asked for an empty line; two now do, with one copy and with two, and the first failed on the script as it was. Every branch runs main's script, so none needs this brought in. Deploy All: publishes nothing. Back out: revert. Diagram check: no box draws the line's script.
