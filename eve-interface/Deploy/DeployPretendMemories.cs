@@ -232,7 +232,7 @@ public sealed class DeployPretendMemories : IDeployStep
                 var watch = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
-                    string answer = await kusto.QueryAsync("range x from 1 to 50000000 step 1 | extend y = tostring(new_guid()) | summarize make_set(y) | project array_length(set_y)", cancellationToken);
+                    string answer = await kusto.QueryAsync("range x from 1 to 50000000 step 1 | extend y = tostring(new_guid()) | summarize Times = count() by y | summarize max(Times)", cancellationToken);
                     log.Detail($"SCRATCH query NOT stopped after {watch.Elapsed.TotalSeconds:0.0}s: {answer[..Math.Min(600, answer.Length)]}");
                 }
                 catch (Exception ex) { log.Detail($"SCRATCH query stopped after {watch.Elapsed.TotalSeconds:0.0}s, {ex.GetType().Name}: {ex.Message.ReplaceLineEndings(" ")[..Math.Min(700, ex.Message.Length)]}"); }
