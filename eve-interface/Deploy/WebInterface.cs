@@ -434,7 +434,7 @@ window.addEventListener("message", event => {
   .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
   /* The Queue Pill: its category's icon, its middle on the middle of the title's first line, then the bold category and a few words, what it does for the
      person in one small line, and one quiet line, each line whole on hover. */
-  .queue-pill { gap: var(--gap-small); text-align: left; align-items: flex-start; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
+  .queue-pill { gap: var(--gap-medium); text-align: left; align-items: flex-start; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
   .subject-icon { flex: none; width: 1.3em; height: 1.3em; } .subject-icon svg { display: block; width: 100%; height: 100%; }
   .queue-pill .pill-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .queue-pill .pill-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
@@ -1362,8 +1362,8 @@ async function callNewest(name, args) {
   return new Promise((resolve, reject) => callTool(name, args).then(heard(resolve), heard(reject)));
 }
 
-// The web interface's bar chart, drawn by Chart.js: stacked series over categories, sized to its panel, each segment rounded and parted from
-// the next by a white gap, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
+// The web interface's bar chart, drawn by Chart.js: stacked series over categories, sized to its panel, one segment
+// against the next with no line between, labelled with its value where it fits and the bar has more than one, the total above each bar, and a small quiet
 // legend below; every bar chart draws through it, so the look is set here once.
 // Every chart's one series order: a series named here keeps its colour on every chart, Anthropic orange and Azure blue wherever they appear,
 // and any other series takes the next colour in order, so the biggest job is the same orange as the vendor that bills it.
@@ -1466,7 +1466,14 @@ function chartIn(element, config) {
   element.chart = new Chart(element.querySelector("canvas"), config);
 }
 
+// One dataset a place in the stack, so each bar stands in its own order, its biggest at the bottom, whatever the bar beside it holds.
+function rankedBars(series, days) {
+  const bars = days.map((day, at) => series.map((line, index) => ({ name: line.name, value: line.values[at] || 0, color: seriesColor(line.name, index) })).sort((a, b) => b.value - a.value));
+  return series.map((line, place) => ({ label: line.name, names: bars.map(bar => bar[place].name), data: bars.map(bar => bar[place].value), backgroundColor: bars.map(bar => bar[place].color) }));
+}
+
 function stackedBarChart(element, categories, series, format, settings) {
+  const ranked = !!(settings && settings.ranked), total = line => line.values.reduce((sum, value) => sum + (value || 0), 0);
   const horizontal = !!(settings && settings.horizontal);
   // On a dark panel the chart's words take the panel's own ink; a bar pressed hands its category's index to onPick.
   const ink = (settings && settings.ink) || roleColour("panel-quiet"), onPick = settings && settings.onPick, font = (settings && settings.font) || CHART_FONT;
@@ -1476,8 +1483,8 @@ function stackedBarChart(element, categories, series, format, settings) {
     type: "bar",
     data: {
       labels: categories,
-      datasets: series.map((line, index) => ({ label: line.name, data: line.values.map(value => value || 0), backgroundColor: seriesColor(line.name, index),
-        borderColor: roleColour("surface"), borderWidth: 1, borderRadius: 3, borderSkipped: false, maxBarThickness: 64 }))
+      datasets: (ranked ? rankedBars(series, categories) : series.map((line, index) => ({ label: line.name, data: line.values.map(value => value || 0), backgroundColor: seriesColor(line.name, index) })))
+        .map(bars => ({ ...bars, borderWidth: 0, borderRadius: series.length > 1 ? 0 : 3, borderSkipped: false, maxBarThickness: 64 }))
     },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false,
@@ -1487,8 +1494,9 @@ function stackedBarChart(element, categories, series, format, settings) {
       onHover: onPick ? (event, elements) => { event.native.target.style.cursor = elements.length ? "pointer" : "default"; } : undefined,
       scales: horizontal ? { x: valueAxis, y: categoryAxis } : { x: categoryAxis, y: valueAxis },
       plugins: {
-        legend: { display: !(settings && settings.legend === false), position: "bottom", labels: { font: font, color: ink, boxWidth: 7, boxHeight: 7, padding: 10 } },
-        tooltip: { callbacks: { label: context => `${context.dataset.label}: ${format(context.raw)}` } },
+        legend: { display: !(settings && settings.legend === false), position: "bottom", ...(ranked ? { onClick: () => {} } : {}), labels: { font: font, color: ink, boxWidth: 7, boxHeight: 7, padding: 10,
+          ...(ranked ? { generateLabels: () => series.map((line, index) => ({ text: line.name, fillStyle: seriesColor(line.name, index), fontColor: ink, lineWidth: 0, total: total(line) })).sort((a, b) => b.total - a.total) } : {}) } },
+        tooltip: { callbacks: { label: context => `${context.dataset.names ? context.dataset.names[context.dataIndex] : context.dataset.label}: ${format(context.raw)}` } },
         barLabels: { format: format, horizontal: horizontal, font: font, ink: settings && settings.ink }
       }
     },
@@ -1626,12 +1634,12 @@ const escapeText = text => String(text).replace(/&/g, "&amp;").replace(/</g, "&l
 const dollars = value => "$" + value.toFixed(2);
 
 // The last five days of what was read, so each bar is wide enough to read; the range still sets the cards and the per-turn line.
-// The last five days' model spend by job, as the ledger prices each call, the biggest job at the bottom of each bar.
+// The last five days' model spend by job, as the ledger prices each call, each day's biggest job at the bottom of its bar.
 function drawJobChart(element, answer) {
   const days = (answer.days || []).slice(-5), jobs = answer.jobs || [];
   if (!jobs.length) { element.innerHTML = `<div class="note">No priced calls in these days.</div>`; return; }
   stackedBarChart(element, days.map(day => shortDate(day.date)),
-    jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars);
+    jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars, { ranked: true });
 }
 
 // Queue Activity this week, Monday to Sunday, eve's items and the person's together: what each day added beside what it closed, and on the right axis the
@@ -1654,13 +1662,13 @@ function drawQueueActivity(element, answer) {
     .map(([name, count]) => `${name}: ${count.toLocaleString()}`).join(" | ");
 }
 
-// The last five days' bill by service, the biggest at the bottom of each bar and the small ones together as Other.
+// The last five days' bill by service, each day's biggest at the bottom of its bar and the small ones together as Other.
 const COST_SERVICES = 6;
 function drawChart(element, answer) {
   const days = (answer.days || []).slice(-5), services = (answer.services || []).map(service => ({ name: service.service, values: service.amounts.slice(-5) }));
   const small = services.slice(COST_SERVICES);
   stackedBarChart(element, days.map(day => shortDate(day.date)), services.slice(0, COST_SERVICES)
-    .concat(small.length ? [{ name: "Other", values: days.map((day, index) => small.reduce((sum, service) => sum + service.values[index], 0)) }] : []), dollars);
+    .concat(small.length ? [{ name: "Other", values: days.map((day, index) => small.reduce((sum, service) => sum + service.values[index], 0)) }] : []), dollars, { ranked: true });
 }
 
 // A figure with "at least" when it is a floor and how it was reached on hover, as the desktop's tooltips say.
