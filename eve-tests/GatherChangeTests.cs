@@ -116,6 +116,31 @@ public sealed class GatherChangeTests
         Assert.DoesNotContain("THE TEST'S OWN WORDS", text, StringComparison.Ordinal);
     }
 
+    // Whoever writes a change must not choose what its reader does not see, so what git names no file for is shown whole under its own heading.
+    [Theory]
+    [InlineData("diff --git \"a/src/\\303\\251.cs\" \"b/src/\\303\\251.cs\"", "--- /dev/null\n+++ \"b/src/\\303\\251.cs\"\n@@ -0,0 +1 @@\n+class Hidden { }", "a name git puts in quotation marks")]
+    [InlineData("diff --git a/src/Zero.cs b/src/Zero.cs", "Binary files /dev/null and b/src/Zero.cs differ", "a binary, as one zero byte makes a file")]
+    [InlineData("diff --git a/run.md b/run.md", "old mode 100644\nnew mode 100755", "a change of mode, in what would be a record")]
+    public void APartThatNamesNoFileIsShownWhole(string heading, string rest, string equivalenceClass)
+        => Assert.True(GatherChange.Gather($"{Diff}\n{heading}\n{rest}\n", Files).Text.Contains($"{heading}\n{rest}\n", StringComparison.Ordinal), equivalenceClass);
+
+    // What is skipped is named, and only what cannot run is skipped: the manifest holds what the desktop may do, and a project file runs commands in a build.
+    [Theory]
+    [InlineData("notes/README.md", false, "a written record")]
+    [InlineData("eve-interface/Package.appxmanifest", true, "the manifest")]
+    [InlineData("eve-tests/eve-tests.csproj", true, "the tests' own project file")]
+    public void WhatIsNotShownIsNamed(string path, bool shown, string equivalenceClass)
+    {
+        string text = GatherChange.Gather($"diff --git a/{path} b/{path}\n--- a/{path}\n+++ b/{path}\n@@ -1 +1 @@\n-old\n+THE NEW LINE\n", Files).Text;
+
+        Assert.True(text.Contains(path, StringComparison.Ordinal) && shown == text.Contains("+THE NEW LINE", StringComparison.Ordinal), equivalenceClass);
+    }
+
+    // A change of very many small members would otherwise keep Hearth picking past her time, and deaf to a Stop.
+    [Fact]
+    public void ThePickingEndsWhenItIsStopped()
+        => Assert.ThrowsAny<OperationCanceledException>(() => GatherChange.Gather(Diff, Files, stop: new CancellationToken(canceled: true)));
+
     // With no room for all of it the change itself is kept, and what was left out is named, so a reader never takes it for the whole.
     [Fact]
     public void WhatDoesNotFitIsNamed()
@@ -154,12 +179,16 @@ public sealed class GatherChangeTests
                 git.WaitForExit();
                 return git.ExitCode == 0 ? output : throw new InvalidOperationException($"git {arguments[0]} exited {git.ExitCode}");
             }
-            void Save(string text) { File.WriteAllText(Path.Combine(source, "src", "Door.cs"), text); File.WriteAllText(Path.Combine(source, "src", "Shelf.cs"), Shelf); Git("add", "."); Git("commit", "-qm", "a change"); }
+            void Save(string text, string attributes = "") { File.WriteAllText(Path.Combine(source, ".gitattributes"), attributes); File.WriteAllText(Path.Combine(source, "src", "Door.cs"), text); File.WriteAllText(Path.Combine(source, "src", "Shelf.cs"), Shelf); Git("add", "."); Git("commit", "-qm", "a change"); }
             Git("init", "-q", "-b", "main");
             Save(Door.Replace("Check(who);", "CheckOld(who);", StringComparison.Ordinal));
             string main = Git("rev-parse", "HEAD");
             Git("checkout", "-qb", "work");
-            Save(Door);
+            // Each mark is one a change could set on itself to be read as something other than what it is.
+            File.WriteAllText(Path.Combine(source, "src", "Left.cs"), "class LeftOut { }\n");
+            File.WriteAllText(Path.Combine(source, "src", "Rewritten.cs"), "class Rewritten { string s = \"$Format:%H$\"; }\n");
+            File.WriteAllText(Path.Combine(source, "src", "Zero.cs"), "class Zero { string s = \"\0\"; }\n");
+            Save(Door, "src/Left.cs export-ignore\nsrc/Rewritten.cs export-subst\n");
             string commit = Git("rev-parse", "HEAD");
             Git("update-ref", "refs/pull/7/head", commit);
             Git("checkout", "-q", "--orphan", "elsewhere");
@@ -170,6 +199,9 @@ public sealed class GatherChangeTests
             string text = await read.GatherAsync(7, commit, CancellationToken.None);
             Assert.Contains("+         Check(who);", text, StringComparison.Ordinal);
             Assert.Contains("UNCHECKED", text, StringComparison.Ordinal);
+            Assert.Contains("src/Left.cs:1-1 .LeftOut", text, StringComparison.Ordinal);
+            Assert.Contains("$Format:%H$", text, StringComparison.Ordinal);
+            Assert.Contains("src/Zero.cs:1-1 Zero.s", text, StringComparison.Ordinal);
             Assert.Empty(Directory.EnumerateFiles(clone, "*.cs", SearchOption.AllDirectories));
             // Its own branch's commit is not another pull request's.
             await Assert.ThrowsAsync<InvalidOperationException>(() => read.GatherAsync(7, elsewhere, CancellationToken.None));

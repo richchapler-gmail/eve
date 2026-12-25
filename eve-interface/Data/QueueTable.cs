@@ -476,7 +476,8 @@ public static class QueueTable
             ["due"] = item.Due,
             ["progress"] = item.Progress,
             ["position"] = item.Position,
-            ["approved"] = item.Approved
+            ["approved"] = item.Approved,
+            ["approvalMissing"] = new JsonArray(ApprovalProof.Missing(item.Comment).Select(piece => (JsonNode?)piece).ToArray())
         };
 }
 

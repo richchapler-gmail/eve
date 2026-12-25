@@ -123,6 +123,20 @@ public sealed class ManagerJobTests
         Assert.Empty(job.Errors);
     }
 
+    // A file GitHub says was changed and Hearth did not name is told to the reader, one whose name git puts in quotation marks too.
+    [Fact]
+    public void AChangedFileHearthDidNotNameIsTold()
+    {
+        var changes = ReadRepository.PerFile("diff --git a/src/Door.cs b/src/Door.cs\n+a\ndiff --git a/src/Back.cs b/src/Back.cs\n+b\ndiff --git \"a/src/\\303\\251.cs\" \"b/src/\\303\\251.cs\"\n+c\n");
+
+        string told = RunWaitingJobs.NotGathered("src/Door.cs:4-9 Door.Open", changes);
+
+        Assert.Contains("2 in all", told, StringComparison.Ordinal);
+        Assert.Contains("src/Back.cs", told, StringComparison.Ordinal);
+        Assert.Contains("diff --git \"a/src/\\303\\251.cs\"", told, StringComparison.Ordinal);
+        Assert.Equal("", RunWaitingJobs.NotGathered(string.Join('\n', changes.Select(change => change.Path)), changes));
+    }
+
     // Asked of Hearth and answered by her, each end by its own code; one who is stopped, or answers with something else, gives a reason and no change.
     [Theory]
     [InlineData("""{"gathered":"the picked code"}""", "the picked code", "", "gathered")]

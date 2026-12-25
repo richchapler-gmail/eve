@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -27,7 +28,9 @@ public static class GatherChange
     public const int MostUsersShown = 8;
     private const int MostNamedLeftOut = 60;
     private const int LinesAround = 6;
+    private const string Heading = "diff --git ";
 
+    // A part of the diff that names no file, such as a binary's, goes by its own heading and holds its whole text.
     // Added holds a line's number as the file now stands; Removed holds the old lines that stood before the line of that number.
     public sealed record FileChange(string Path, IReadOnlySet<int> Added, IReadOnlyDictionary<int, IReadOnlyList<string>> Removed, string Text);
 
@@ -39,41 +42,46 @@ public static class GatherChange
         public string Title => string.Create(CultureInfo.InvariantCulture, $"{Path}:{First}-{Last} {Type}.{Name}");
     }
 
-    private sealed record Index(ILookup<string, Member> ByName, IReadOnlyDictionary<string, int> Counts)
+    private sealed record Index(ILookup<string, Member> ByName, IReadOnlyDictionary<string, int> Counts, CancellationToken Stop)
     {
         public int UsedBy(string name) => Counts.GetValueOrDefault(name);
     }
 
-    // diff is git's own, of the change against where it left main; files are the repository's C# as the change leaves it, by path.
-    public static Gathered Gather(string diff, IReadOnlyDictionary<string, string> files, int mostCharacters = MostCharacters)
+    // diff is git's own, of the change against where it left main; files are the repository's C# as the change leaves it, by path. stop is asked in every
+    // loop, since a stranger's change of very many small members could otherwise keep Hearth from hearing a Stop.
+    public static Gathered Gather(string diff, IReadOnlyDictionary<string, string> files, int mostCharacters = MostCharacters, CancellationToken stop = default)
     {
-        var changes = ReadDiff(diff);
+        var changes = ReadDiff(diff, stop);
         var lines = files.ToDictionary(file => file.Key, file => file.Value.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n'), StringComparer.Ordinal);
-        var members = files.Where(file => !IsTest(file.Key)).OrderBy(file => file.Key, StringComparer.Ordinal).SelectMany(file => MembersOf(file.Key, file.Value)).ToList();
+        var members = files.Where(file => !IsTest(file.Key)).OrderBy(file => file.Key, StringComparer.Ordinal).SelectMany(file => MembersOf(file.Key, file.Value, stop)).ToList();
         var index = new Index(members.ToLookup(member => member.Name, StringComparer.Ordinal), members
-            .SelectMany(member => member.Syntax.DescendantNodes().OfType<SimpleNameSyntax>().Select(name => name.Identifier.Text).Distinct())
-            .GroupBy(name => name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal));
+            .SelectMany(member => Going(stop, member).Syntax.DescendantNodes().OfType<SimpleNameSyntax>().Select(name => name.Identifier.Text).Distinct())
+            .GroupBy(name => name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal), stop);
 
         var parts = new List<(string Kind, string Name, string Text)>();
         var changed = new List<(Member Member, FileChange Change)>();
         foreach (var change in changes)
         {
+            stop.ThrowIfCancellationRequested();
             if (IsTest(change.Path))
             {
-                parts.Add(("test", change.Path, string.Create(CultureInfo.InvariantCulture, $"{change.Path}: {change.Added.Count} lines added, not shown\n")));
+                parts.Add(("named", change.Path, string.Create(CultureInfo.InvariantCulture, $"{change.Path}: {change.Added.Count} lines added, not shown\n")));
                 continue;
             }
             if (IsRecord(change.Path))
+            {
+                parts.Add(("named", change.Path, string.Create(CultureInfo.InvariantCulture, $"{change.Path}: a written record, {change.Added.Count} lines added, not shown\n")));
                 continue;
+            }
             if (!files.ContainsKey(change.Path))
             {
                 parts.Add(("changed", change.Path, $"{change.Path}\n{change.Text}"));
                 continue;
             }
-            var touched = members.Where(member => member.Path == change.Path && Touches(member, change)).ToList();
+            var touched = members.Where(member => member.Path == change.Path && Touches(Going(stop, member), change)).ToList();
             changed.AddRange(touched.Select(member => (member, change)));
-            parts.AddRange(touched.Select(member => ("changed", member.Title, $"{member.Title}\n{Marked(member, change, lines[change.Path])}")));
-            if (Outside(change, touched, lines[change.Path]) is { Length: > 0 } outside)
+            parts.AddRange(touched.Select(member => ("changed", member.Title, $"{member.Title}\n{Marked(Going(stop, member), change, lines[change.Path])}")));
+            if (Outside(change, touched, lines[change.Path], stop) is { Length: > 0 } outside)
                 parts.Add(("changed", change.Path, $"{change.Path}, outside any member\n{outside}"));
         }
 
@@ -112,7 +120,7 @@ public static class GatherChange
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (kind, heading) in new[]
         {
-            ("changed", "WHAT CHANGED, each member as it now stands; + is a new line and - an old one"), ("test", "TESTS CHANGED"),
+            ("changed", "WHAT CHANGED, each member as it now stands; + is a new line and - an old one"), ("named", "CHANGED AND NOT SHOWN, tests and written records, by name"),
             ("used", "WHAT THE NEW LINES USE, unchanged"), ("user", "WHO USES THE CHANGED MEMBERS, only the lines that do"),
             ("beside", "WHAT ELSE THE CHANGED MEMBERS USE, unchanged, the closest to the change first"),
         })
@@ -135,11 +143,12 @@ public static class GatherChange
     }
 
     // git's unified diff, by file. A deleted file has no lines left to stand among, so only its text says what went.
-    public static IReadOnlyList<FileChange> ReadDiff(string diff)
+    public static IReadOnlyList<FileChange> ReadDiff(string diff, CancellationToken stop = default)
     {
         var changes = new List<FileChange>();
-        foreach (string section in Regex.Split(diff.Replace("\r\n", "\n", StringComparison.Ordinal), "^(?=diff --git )", RegexOptions.Multiline).Where(section => section.StartsWith("diff --git ", StringComparison.Ordinal)))
+        foreach (string section in Regex.Split(diff.Replace("\r\n", "\n", StringComparison.Ordinal), $"^(?={Heading})", RegexOptions.Multiline).Where(section => section.StartsWith(Heading, StringComparison.Ordinal)))
         {
+            stop.ThrowIfCancellationRequested();
             var added = new HashSet<int>();
             var removed = new Dictionary<int, IReadOnlyList<string>>();
             var body = new StringBuilder();
@@ -175,25 +184,36 @@ public static class GatherChange
                 }
                 else if (line.StartsWith("--- a/", StringComparison.Ordinal) || line.StartsWith("+++ b/", StringComparison.Ordinal))
                     path = line[6..].TrimEnd('\t');
+                // What a file may do, or that it is a link, is part of the change.
+                else if (Regex.IsMatch(line, "^(old|new|new file|deleted file) mode "))
+                    body.Append(line).Append('\n');
             }
             Settle();
-            if (path.Length > 0)
-                changes.Add(new FileChange(path, added, removed, body.ToString()));
+            // git names no file on a line of its own for a binary, a change of mode or a name it puts in quotation marks, and none may be left out in silence.
+            changes.Add(path.Length > 0 ? new FileChange(path, added, removed, body.ToString()) : new FileChange(section.Split('\n')[0], added, removed, section[(section.IndexOf('\n', StringComparison.Ordinal) + 1)..]));
         }
         return changes;
     }
 
-    private static bool IsTest(string path) => path.StartsWith("eve-tests/", StringComparison.Ordinal);
+    // Only the C#: the project's own file can run commands in GitHub's build.
+    private static bool IsTest(string path) => path.StartsWith("eve-tests/", StringComparison.Ordinal) && path.EndsWith(".cs", StringComparison.Ordinal);
 
-    // The record of the work and its build number, which run nowhere.
-    private static bool IsRecord(string path) => path.EndsWith(".md", StringComparison.Ordinal) && !path.EndsWith("SKILL.md", StringComparison.Ordinal) && path != "CLAUDE.md"
-        || path.EndsWith(".drawio", StringComparison.Ordinal) || path.EndsWith("Package.appxmanifest", StringComparison.Ordinal);
-
-    private static IEnumerable<Member> MembersOf(string path, string text)
+    private static T Going<T>(CancellationToken stop, T item)
     {
-        var root = CSharpSyntaxTree.ParseText(text).GetRoot();
+        stop.ThrowIfCancellationRequested();
+        return item;
+    }
+
+    // The record of the work, which runs nowhere. A part known by its heading is never one.
+    private static bool IsRecord(string path) => !path.StartsWith(Heading, StringComparison.Ordinal) && (path.EndsWith(".md", StringComparison.Ordinal) && !path.EndsWith("SKILL.md", StringComparison.Ordinal) && path != "CLAUDE.md"
+        || path.EndsWith(".drawio", StringComparison.Ordinal));
+
+    private static IEnumerable<Member> MembersOf(string path, string text, CancellationToken stop)
+    {
+        var root = CSharpSyntaxTree.ParseText(text, cancellationToken: stop).GetRoot(stop);
         foreach (var member in root.DescendantNodes().OfType<MemberDeclarationSyntax>().Where(member => member is not (BaseNamespaceDeclarationSyntax or TypeDeclarationSyntax { Members.Count: > 0 })))
         {
+            stop.ThrowIfCancellationRequested();
             string type = member.Ancestors().OfType<TypeDeclarationSyntax>().FirstOrDefault()?.Identifier.Text ?? "";
             var span = member.SyntaxTree.GetLineSpan(member.FullSpan);
             int first = span.StartLinePosition.Line + 1, last = member.GetLocation().GetLineSpan().EndLinePosition.Line + 1;
@@ -234,7 +254,7 @@ public static class GatherChange
     // Which members a name may mean: the named type's, or this type's own when it stands alone, or whichever few in the repository are called that.
     private static IEnumerable<Member> Resolve(string? type, string name, Member from, Index index)
     {
-        var called = index.ByName[name].ToList();
+        var called = Going(index.Stop, index).ByName[name].ToList();
         if (called.Count == 0)
             return [];
         if (type is null && called.Where(member => member.Type == from.Type).ToList() is { Count: > 0 } own)
@@ -290,12 +310,13 @@ public static class GatherChange
     }
 
     // Usings, a type's own line and what was taken out between members: only the lines themselves.
-    private static string Outside(FileChange change, List<Member> touched, string[] lines)
+    private static string Outside(FileChange change, List<Member> touched, string[] lines, CancellationToken stop)
     {
         bool Inside(int line) => touched.Any(member => line >= member.First && line <= member.Last);
         var text = new StringBuilder();
         foreach (int line in change.Added.Concat(change.Removed.Keys).Distinct().Order())
         {
+            stop.ThrowIfCancellationRequested();
             if (change.Removed.GetValueOrDefault(line) is { } old && !touched.Any(member => (line > member.First || change.Added.Contains(line)) && line >= member.First && line <= member.Last))
                 foreach (string was in old)
                     text.Append("- ").Append(was).Append('\n');

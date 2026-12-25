@@ -188,6 +188,8 @@ public sealed class QueueItems
             : [];
         await _command(QueueTable.AppendCommand([item, .. freed.Where(each => each.SavedAt == item.SavedAt)]), cancellationToken).ConfigureAwait(false);
         var answer = new JsonObject { ["saved"] = true, ["item"] = QueueTable.Json(item) };
+        if (item.Comment != latest?.Comment && ApprovalProof.Reminder(item.Comment) is { } reminder)
+            answer["message"] = reminder;
         if (freed.Count > 0)
             answer["freed"] = new JsonArray(freed.Select(each => (JsonNode)new JsonObject { ["itemId"] = each.ItemId, ["title"] = each.Title, ["owner"] = QueueTable.OwnerFor(each.Owner, person) }).ToArray());
         return answer;

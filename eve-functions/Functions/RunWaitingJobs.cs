@@ -218,8 +218,9 @@ public sealed class RunWaitingJobs
         string grounding = await repository.FileAsync(GroundingPath, "main", cancellationToken).ConfigureAwait(false);
         var pull = await repository.PullRequestAsync(ask.Pull, cancellationToken).ConfigureAwait(false);
         string? gathered = await GatheredAsync(ask, pull.Commit, cancellationToken).ConfigureAwait(false);
-        string change = gathered is null ? $"<changes>\n{Fitting(await repository.ChangesAsync(ask.Pull, cancellationToken).ConfigureAwait(false))}\n</changes>"
-            : $"The change was gathered for you: every member it changed, what those members use and who uses them, so read on only for what a claim still needs. Tests are only named, and a use through an interface can be missing.\n<changes>\n{gathered}\n</changes>";
+        var changes = await repository.ChangesAsync(ask.Pull, cancellationToken).ConfigureAwait(false);
+        string change = gathered is null ? $"<changes>\n{Fitting(changes)}\n</changes>"
+            : $"The change was gathered for you: every member it changed, what those members use and who uses them, so read on only for what a claim still needs. Tests and written records are only named, and a use through an interface can be missing.\n<changes>\n{gathered}{NotGathered(gathered, changes)}\n</changes>";
 
         var text = new StringBuilder();
         text.Append(CultureInfo.InvariantCulture, $"You are asked to read pull request #{pull.Number}{(ask.Words.Length == 0 ? "" : $" {ask.Words}")}\n\n");
@@ -393,6 +394,13 @@ public sealed class RunWaitingJobs
             + string.Create(CultureInfo.InvariantCulture, $"{reading.ReadingMs / 1000.0:0} seconds of reading, {reading.Calls} calls, {reading.Tokens:N0} tokens, {Dollars(reading.Spent)}{(reading.Gathered ? ", from what Hearth gathered" : "")}.");
 
     private static string Dollars(decimal amount) => amount.ToString("$0.00", CultureInfo.InvariantCulture);
+
+    // Which files a change touches is asked of GitHub too, so what Hearth picked is never taken for the whole of it on her word alone.
+    public static string NotGathered(string gathered, IReadOnlyList<(string Path, string Changes)> changes)
+    {
+        var missing = changes.Select(change => change.Path).Where(path => !gathered.Contains(path, StringComparison.Ordinal)).ToList();
+        return missing.Count == 0 ? "" : string.Create(CultureInfo.InvariantCulture, $"\nChanged by GitHub's account and not named above, {missing.Count} in all, ask for each with read_changes or read_file: {JsonKinds.Truncate(string.Join(", ", missing), MostCharactersARead)}");
+    }
 
     // The changes whole while they fit, each file held to a share so one long one does not hide the rest, and what is left out named to be asked for.
     public static string Fitting(IReadOnlyList<(string Path, string Changes)> changes)

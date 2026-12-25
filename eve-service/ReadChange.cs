@@ -12,8 +12,13 @@ public sealed class ReadChange(string clone, string source)
     // One gathering at most, clone and all, so a slow or enormous one never holds up the next question for Hearth.
     public static readonly TimeSpan MostTime = TimeSpan.FromSeconds(40);
     public const long MostBytesAFile = 2_000_000;
-    public const long MostBytes = 60_000_000;
+    public const long MostBytes = 20_000_000;
     public const int MostCharactersOfDiff = 8_000_000;
+    // One name for whichever change was read last, so the clone keeps none of them.
+    private const string Read = "refs/gathered";
+    // Outranks a change's own .gitattributes, which could leave a file out of the archive, rewrite its lines, start a filter or hide C# as binary.
+    // `platform-git-archive-obeys-the-attributes-of-the-commit-it-reads`
+    private const string Attributes = "* -export-ignore -export-subst -filter -ident -working-tree-encoding -text\n*.cs diff\n";
 
     // Hearth's own repository, which the asker cannot name.
     public static ReadChange Of(string repository, string installFolder) => new(Path.Combine(installFolder, "changes.git"), $"https://github.com/{repository}.git");
@@ -28,12 +33,14 @@ public sealed class ReadChange(string clone, string source)
         {
             if (!Directory.Exists(clone))
                 await GitAsync(["init", "--bare", "--quiet", clone], Path.GetDirectoryName(clone)!, stop.Token);
-            await GitAsync(["fetch", "--quiet", "--no-tags", source, "+refs/heads/main:refs/heads/main", $"+refs/pull/{pull}/head:refs/pull/{pull}"], clone, stop.Token);
+            Directory.CreateDirectory(Path.Combine(clone, "info"));
+            await File.WriteAllTextAsync(Path.Combine(clone, "info", "attributes"), Attributes, stop.Token);
+            await GitAsync(["fetch", "--quiet", "--no-tags", source, "+refs/heads/main:refs/heads/main", $"+refs/pull/{pull}/head:{Read}"], clone, stop.Token);
             // The commit asked about, and only as part of that pull request, so what is read is what the verdict will name.
-            await GitAsync(["merge-base", "--is-ancestor", commit, $"refs/pull/{pull}"], clone, stop.Token);
+            await GitAsync(["merge-base", "--is-ancestor", commit, Read], clone, stop.Token);
             string left = (await GitAsync(["merge-base", "refs/heads/main", commit], clone, stop.Token)).Trim();
             string diff = await GitAsync(["diff", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames", left, commit], clone, stop.Token);
-            return GatherChange.Gather(diff, await FilesAsync(commit, stop.Token)).Text;
+            return GatherChange.Gather(diff, await FilesAsync(commit, stop.Token), stop: stop.Token).Text;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
