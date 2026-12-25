@@ -8,7 +8,8 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// MCP tool: validate_query, whether a query keeps the rules for a fast one, by its text and by Data Explorer's plan of it; it is never run.
+// MCP tool: validate_query, whether a query keeps the rules for a fast one, by its text and by Data Explorer's plan of it; only what stands in a toscalar is
+// ever run, for a few seconds at most.
 public sealed class ValidateQuery
 {
     private readonly Func<string, CancellationToken, Task<string>> _command;

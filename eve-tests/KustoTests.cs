@@ -690,6 +690,7 @@ public sealed class QueryRulesTests
     [InlineData("print 1 <| .drop table Turns", "a command given a query")]
     [InlineData("externaldata(a: string) ['https://example.com']", "outside data")]
     [InlineData("evaluate http_request('https://example.com')", "a call out")]
+    [InlineData("Turns | evaluate infer_storage_schema(dynamic({}))", "a plugin nobody has named")]
     [InlineData("cluster('other').database('b').Turns | take 1", "another cluster")]
     [InlineData("", "nothing")]
     public async Task WhatIsNotAQueryOfThisDatabaseIsNeverSent(string query, string equivalenceClass)
@@ -716,6 +717,21 @@ public sealed class QueryRulesTests
 
         Assert.Equal(".show queryplan <| Turns | take 5", sent);
         Assert.True((bool)answer!["passed"]! == passed && (string?)answer["error"] == error && (long?)answer["rowsHeld"] == held, equivalenceClass);
+    }
+
+    // A plan runs what stands in a toscalar, and one ran for 41 seconds on the live eve, so the cluster is told to give a plan up; no other command is cut short.
+    [Theory]
+    [InlineData(".show queryplan <| Turns | take 5", "5s", "a plan")]
+    [InlineData(".set-or-append Turns <| print 1", null, "a write, which may take longer")]
+    public async Task ThePlanIsGivenUpByTheClusterItself(string command, string? limit, string equivalenceClass)
+    {
+        var kusto = new RoutedKustoScript().Reply(_ => true, 200, "{}");
+        var client = new NonRetryingKustoClient(new HttpClient(kusto), new ScopeEchoCredential(), "https://evedec.westus3.kusto.windows.net", "evededb");
+
+        await DataExplorerCalls.Over(client, client).Command(command, default);
+
+        var sent = System.Text.Json.Nodes.JsonNode.Parse(Assert.Single(kusto.Sent).Body)!;
+        Assert.True(limit == (string?)sent["properties"]?["Options"]?["servertimeout"], equivalenceClass);
     }
 
     // A stopped or busy cluster leaves the rules read from the text standing, and says why the other half is missing.

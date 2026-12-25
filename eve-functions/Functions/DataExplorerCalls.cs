@@ -16,6 +16,10 @@ public sealed record DataExplorerCalls(
 {
     private static readonly TimeSpan KustoTimeout = TimeSpan.FromMinutes(2);
 
+    // Making a plan runs what stands in a toscalar, so the cluster itself gives a plan up after this long, whoever asks for it.
+    // platform-a-query-plan-runs-what-stands-in-a-toscalar
+    public static readonly TimeSpan PlanLimit = TimeSpan.FromSeconds(5);
+
     // As the function app's identity, a throttled call sent again.
     public static DataExplorerCalls Over(NonRetryingKustoClient kusto, NonRetryingKustoClient ingestion)
     {
@@ -42,7 +46,8 @@ public sealed record DataExplorerCalls(
         }
 
         return new DataExplorerCalls(
-            (command, token) => Send(attempt => kusto.CommandAsync(command, KustoTimeout, attempt), token),
+            (command, token) => Send(attempt => kusto.PostAsync(NonRetryingKustoClient.CommandPath, command, KustoTimeout, attempt,
+                QueryRules.IsPlan(command) ? PlanLimit : null), token),
             (query, token) => Read(attempt => kusto.QueryV1Async(query, KustoTimeout, attempt), token),
             token => Read(attempt => ingestion.CommandAsync(BulkIngestCommands.IngestionResourcesCommand, KustoTimeout, attempt), token));
     }

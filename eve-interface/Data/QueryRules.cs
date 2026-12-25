@@ -18,8 +18,10 @@ public static class QueryRules
     public const string QueryField = "query";
     public const int LongestQuery = 65536;
 
-    // The plan is made and the query not run: https://github.com/microsoft/fabric-rti-mcp, kusto_show_queryplan.
-    public static string PlanCommand(string query) => $".show queryplan <| {query.Trim()}";
+    // The plan is made and the query not run, but for what stands in a toscalar: platform-a-query-plan-runs-what-stands-in-a-toscalar.
+    private const string PlanVerb = ".show queryplan";
+    public static string PlanCommand(string query) => $"{PlanVerb} <| {query.Trim()}";
+    public static bool IsPlan(string command) => command.StartsWith(PlanVerb, StringComparison.Ordinal);
 
     private const RegexOptions Plain = RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
@@ -27,8 +29,9 @@ public static class QueryRules
         ```.*?(?:```|\z)|~~~.*?(?:~~~|\z)|//[^\n]*|[hH]?@"(?:[^"]|"")*"?|[hH]?@'(?:[^']|'')*'?|[hH]?"(?:\\.|[^"\\\n])*"?|[hH]?'(?:\\.|[^'\\\n])*'?
         """.Trim(), Plain | RegexOptions.Singleline);
 
+    // Every plugin is refused by the word that calls it, since a new one may reach out and none of eve's own queries needs one here.
     private static readonly Regex Outside = new(
-        @"\b(?:externaldata|external_data|external_table|cluster|database|workspace|app|http_request\w*|\w*sql_request|cosmosdb\w*|azure_digital_twins\w*|ai_\w+|python|r)\s*\(|\bexternaldata\b", Plain);
+        @"\bevaluate\b|\b(?:externaldata|external_data|external_table|cluster|database|workspace|app|http_request\w*|\w*sql_request|cosmosdb\w*|azure_digital_twins\w*|ai_\w+|python|r)\s*\(|\bexternaldata\b", Plain);
 
     private static readonly Regex Join = new(@"\bjoin\b(?<hints>[^(|;]*)", Plain);
     private static readonly Regex Kind = new(@"\bkind\s*=", Plain);
