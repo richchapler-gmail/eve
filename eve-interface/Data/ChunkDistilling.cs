@@ -68,6 +68,24 @@ public static class ChunkDistilling
             $"{EveTables.GoldChunks} | where isnotempty(Chunk)",
             $"| join kind=inner ({EveTables.GoldChunks} | where isnotempty(Chunk) | summarize Distilled = max(Distilled) by UserId, Subject) on UserId, Subject, Distilled");
 
+    // The same fact found under two subjects is a Gold row for each, so whoever lists Gold keeps one, the one the most turns said: first where the words are
+    // the same but for case, marks and articles, then where the same last turn told it again with who is named before it, never one name for another's.
+    // decision-a-gold-fact-is-shown-once
+    public static string OncePerFact(string also = "")
+        => string.Join("\n",
+            $"| extend Behind = array_length(TranscriptIds), Speaker = tostring(split(tostring(ChunkKeys[0]), '|')[1]), Said = {PlainWords("Chunk")}",
+            $"| summarize arg_max(Behind, *) by UserId, Speaker, Said{also}",
+            $"| extend Named = extract(@\"{NamedFirst}\", 1, Chunk), Told = {PlainWords($"replace_regex(Chunk, @\"{NamedFirst}\", \"\")")}",
+            $"| summarize arg_max(Behind, *) by UserId, LastSaid, Told, Named{also}",
+            $"| order by UserId asc, LastSaid asc, Told asc{also}{(also.Length > 0 ? " asc" : string.Empty)}, Named desc",
+            $"| extend ToldBefore = Named == \"\" and prev(UserId) == UserId and prev(LastSaid) == LastSaid and prev(Told) == Told{(also.Length > 0 ? $" and prev({also.Trim(',', ' ')}) == {also.Trim(',', ' ')}" : string.Empty)}",
+            "| where not(ToldBefore)");
+
+    private const string NamedFirst = "^(\\p{Lu}\\w+ \\p{Lu}\\w+)(?:['\u2019]s| says| said)(?: that)? ";
+
+    private static string PlainWords(string text)
+        => $"trim(\" \", replace_regex(replace_regex(tolower({text}), @\"['\u2019]s\\b|\\b(the|a|an)\\b\", \"\"), @\"[^\\p{{L}}\\p{{N}}]+\", \" \"))";
+
     // A statement is a Bronze chunk, or a Silver fact carrying its SilverId and the Bronze and turns behind it, its speaker read from those Bronze keys.
     public sealed record Statement(string TranscriptId, string Author, int Position, string Kind, string Chunk, DateTime Created,
         string SilverId = "", IReadOnlyList<string>? Bronze = null, IReadOnlyList<string>? Turns = null)

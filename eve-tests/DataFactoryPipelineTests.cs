@@ -1325,6 +1325,22 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.EndsWith($"'|{TranscriptLanes.TurnSummaryAuthor}|', 'both', UserId)", who);
     }
 
+    // A Gold page counts the Silver behind each row and sorts by any tier's count; no other tier has Silver behind it to sort by.
+    [Theory]
+    [InlineData(ChunkTiers.Gold, ChunkTiers.MostSilver, "SourceSilver desc, LastTurn desc")]
+    [InlineData(ChunkTiers.Gold, ChunkTiers.MostBronze, "SourceBronze desc, LastTurn desc")]
+    [InlineData(ChunkTiers.Silver, ChunkTiers.MostSaid, "SourceTurns desc, LastTurn desc")]
+    [InlineData(ChunkTiers.Silver, ChunkTiers.MostSilver, "| order by LastTurn desc")]
+    [InlineData(ChunkTiers.Gold, "", "| order by LastTurn desc")]
+    public void AMemoryPageSortsByWhatIsBehindEachRow(string tier, string sort, string order)
+    {
+        string page = ChunkTiers.PageQuery(0, 50, "", tier, sort);
+
+        Assert.Contains(order, page);
+        Assert.Equal(tier == ChunkTiers.Gold, page.Contains("SourceSilver = coalesce(SourceSilver, 0)"));
+        Assert.Contains("SourceSilver", OperationalAnswer.ChunkColumns);
+    }
+
     // Re-Chunk alone says whether a fact lasts, so a Silver row says it and the other tiers leave it blank rather than guess.
     [Fact]
     public void OnlyASilverRowSaysWhetherItsFactLasts()
