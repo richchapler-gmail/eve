@@ -33,9 +33,10 @@ public sealed class Decisions
             var history = DecisionsTable.Read(await _query(DecisionsTable.HistoryQuery(decisionId), cancellationToken).ConfigureAwait(false));
             return new JsonObject { ["decisionId"] = decisionId, ["history"] = new JsonArray(history.Select(row => (JsonNode?)DecisionsTable.Json(row)).ToArray()) };
         }
-        int count = body["count"] is JsonValue number && number.TryGetValue(out int given) ? given : DecisionsTable.MostRead;
-        var decisions = DecisionsTable.Read(await _query(DecisionsTable.LatestQuery(Text(body, "kind"), Text(body, "subject"), Text(body, "status"), Text(body, "words"), count), cancellationToken).ConfigureAwait(false));
-        return new JsonObject { ["decisions"] = new JsonArray(decisions.Select(row => (JsonNode?)DecisionsTable.Json(row)).ToArray()) };
+        int? count = body["count"] is JsonValue number && number.TryGetValue(out int given) ? Math.Max(1, given) : null;
+        var decisions = DecisionsTable.Read(await _query(DecisionsTable.LatestQuery(Text(body, "kind"), Text(body, "subject"), Text(body, "status"), Text(body, "words")), cancellationToken).ConfigureAwait(false));
+        var shown = count is { } limit ? decisions.Take(limit).ToList() : decisions.ToList();
+        return new JsonObject { ["decisions"] = new JsonArray(shown.Select(row => (JsonNode?)DecisionsTable.Json(row)).ToArray()), ["total"] = JsonValue.Create(decisions.Count) };
     }
 
     // Written straight to the table, not through the records hub, since a change is read back at once as the decision's latest row.

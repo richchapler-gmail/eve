@@ -854,6 +854,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(saved);
     }
 
+    // Every decision is read unless a count is asked for; the total says how many were read.
+    [Theory]
+    [InlineData(false, 501)]
+    [InlineData(true, 5)]
+    public async Task GetDecisionsGivesEveryDecisionUnlessACountIsAsked(bool countGiven, int expectedShown)
+    {
+        var rowList = string.Join(",", Enumerable.Range(0, 501).Select(index => "[\"decision-" + index + "\",\"2026-12-24T00:00:00Z\",\"owner\",\"Decision\",\"t\",\"d\",\"In Force\"]"));
+        var rows = KustoTable.Read("[{\"FrameType\":\"DataTable\",\"TableKind\":\"PrimaryResult\",\"Columns\":[{\"ColumnName\":\"DecisionId\"},{\"ColumnName\":\"SavedAt\"},{\"ColumnName\":\"SavedBy\"},{\"ColumnName\":\"Kind\"},{\"ColumnName\":\"Title\"},{\"ColumnName\":\"Decided\"},{\"ColumnName\":\"Status\"}],\"Rows\":[" + rowList + "]}]");
+        var decisions = new maas.Functions.Decisions((_, _) => Task.FromResult(rows), (_, _) => Task.CompletedTask);
+        var body = new System.Text.Json.Nodes.JsonObject();
+        if (countGiven) body["count"] = System.Text.Json.Nodes.JsonValue.Create(5);
+
+        var answer = await decisions.GetAsync(body, CancellationToken.None);
+
+        Assert.Equal(expectedShown, answer!["decisions"]!.AsArray().Count);
+        Assert.Equal(501, (int)answer!["total"]!);
+    }
+
     // DECISIONS.md is copied into the table word for word, so a section is its body as written, and an index of links under a plain heading is none.
     [Fact]
     public void ASectionOfDecisionsMdIsItsNameAndItsBodyAsWritten()
