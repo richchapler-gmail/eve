@@ -285,7 +285,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{"priority":2}""", true, true, "a change to one field")]
     [InlineData("""{"status":"Finished"}""", true, false, "a status it does not know")]
     [InlineData("""{"status":"Blocked","waitingOn":"a sign-in only the owner can give"}""", true, true, "blocked on the owner alone")]
-    [InlineData("""{"progress":"Building #420"}""", true, true, "where it stands now and nothing else")]
+    [InlineData("""{"progress":"Waiting on your test #420"}""", true, true, "where it stands now and nothing else")]
     [InlineData("""{"position":2.5}""", true, true, "the owner's drag order and nothing else")]
     [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
     [InlineData("""{"owner":"someone"}""", true, false, "an owner it does not know")]
@@ -336,26 +336,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // Two runs that both read an item as free cannot both claim it: the second is told which work has it, and every other change still goes through.
+    // Claims are in developers' words of today: the guard once knew only a branch's name, which they had stopped writing, and refused nobody all day.
     [Theory]
-    [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231735", false, "a claim over another branch's, seconds later")]
-    [InlineData("Testing #9, build 1.2", 60, "Open", "Building on branch 202612231735", false, "a claim over an open pull request being tested")]
-    [InlineData("Building on branch 202612231734", 121, "Open", "Building on branch 202612231735", true, "a claim over one left for more than two hours")]
-    [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231734, tests next", true, "the same branch saying more")]
-    [InlineData("Building on branch 202612231734", 1, "Open", "Building #9, build 1.2", true, "the pull request opened")]
-    [InlineData("Building on branch 202612231734", 1, "Open", "", true, "the claim given back")]
-    [InlineData("Merged as #9; left: the page", 1, "Open", "Building on branch 202612231735", true, "a follow-up to merged work")]
-    [InlineData("Building on branch 202612231734", 1, "Done", "Building on branch 202612231735", true, "a finished item taken up again")]
-    [InlineData("", 1, "Open", "Building on branch 202612231735", true, "an item nobody has")]
-    public void AnItemIsClaimedByOneRunAtATime(string standing, int minutesAgo, string status, string progress, bool saved, string equivalenceClass)
+    [InlineData("Developer 3", "Building: any name that doesn't belong is named. Developer 3", 3, "Open", "Building: any name that doesn't belong is named. Developer 6", "Developer 6, 7:15 PM Central: claimed", "Developer 3 has this item", "a claim over another's, three minutes later")]
+    [InlineData("Developer 3", "Testing: fitted to today's changes. #722, Worker 3", 60, "Open", "Building: fitted next. Worker 6", "Worker 6 (Hourly 22), 1:37 PM Central: claimed", "Developer 3 has this item", "both under their earlier names")]
+    [InlineData("Eve", "Building: the clock", 5, "Open", "Building: the clock", "Developer 6: claimed", "another run has this item", "a claim over eve's own work, which names nobody")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "Building: two. Developer 6", "", "Developer 3 has this item", "a claim with no note, named by its Progress")]
+    [InlineData("Eve", "", 5, "Open", "Building: one", "", "a claim says whose it is", "a claim that names nobody")]
+    [InlineData("Developer 3", "Building: one", 121, "Open", "Building: one", "Developer 6: taken over", "", "a claim over one quiet for more than two hours")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "Testing: one. #9", "Developer 3, 7:30 PM Central: opened", "", "the one who has it saying more")]
+    [InlineData("Developer 5", "Testing: one", 5, "Open", "Building: the rest, which Developer 6 is on", "Developer 5: my claim is let go", "", "the one who has it handing it on")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "Building: one, not tried yet", "Developer Manager: Progress said Testing", "", "a manager correcting it")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "", "", "", "the claim given back")]
+    [InlineData("Eve", "Live since 5 PM. Left: the page", 5, "Open", "Building: the page", "Developer 6: claimed", "", "a follow-up to work that is live")]
+    [InlineData("Developer 3", "Building: one", 5, "Done", "Building: one", "Developer 6: claimed", "", "a finished item taken up again")]
+    public void AnItemIsClaimedByOneRunAtATime(string owner, string standing, int minutesAgo, string status, string progress, string note, string refused, string equivalenceClass)
     {
         var now = DateTimeOffset.UnixEpoch.AddDays(1);
-        var latest = new QueueItem("q-1", now.AddMinutes(-minutesAgo), "eve", "Eve", "web-interface", "Kept", "", 1, status, "", "") { Progress = standing };
+        var latest = new QueueItem("q-1", now.AddMinutes(-minutesAgo), "eve", owner, "web-interface", "Kept", "", 1, status, "", "") { Progress = standing, Comment = "Developer 1: an older note" };
 
-        var (item, refusal) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["progress"] = progress }, latest, "eve", now, () => "q-new");
+        // A note is sent to be added, or as the whole comment written again, which holds the older names too.
+        foreach (string field in new[] { "addComment", "comment" })
+        {
+            var body = new System.Text.Json.Nodes.JsonObject { ["progress"] = progress };
+            if (note.Length > 0)
+                body[field] = field == "comment" ? latest.Comment + "\n\n" + note : note;
 
-        Assert.True((item is not null) == saved, equivalenceClass + ": " + refusal);
-        if (!saved)
-            Assert.Contains(standing, refusal, StringComparison.Ordinal);
+            var (item, refusal) = QueueTable.Change(body, latest, "eve", now, () => "q-new");
+
+            Assert.True((item is null) == (refused.Length > 0), $"{equivalenceClass}: {refusal}");
+            Assert.Contains(refused, refusal ?? "", StringComparison.Ordinal);
+        }
     }
 
     // Finishing an item frees what waited on it alone: a Waiting one opens with its reason kept, while one still waiting on something else, and one
@@ -395,7 +406,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "Eve", "web-interface", "Kept", "", 3, "Open", "", "");
 
         var (dragged, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"position":1.5}""")!.AsObject(), latest, "owner", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
-        var (later, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"progress":"Building"}""")!.AsObject(), dragged, "eve", DateTimeOffset.UnixEpoch.AddDays(2), () => "q-new");
+        var (later, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"progress":"Building","addComment":"Developer 1: claimed"}""")!.AsObject(), dragged, "eve", DateTimeOffset.UnixEpoch.AddDays(2), () => "q-new");
 
         Assert.Equal((3.0, (double?)1.5), (dragged!.Priority, dragged.Position));
         Assert.Equal((double?)1.5, later!.Position);
