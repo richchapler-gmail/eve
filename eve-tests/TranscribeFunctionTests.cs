@@ -472,7 +472,8 @@ public sealed class TranscribeFunctionTests
             + "\n  person: What about the old summaries? | eve: The old summaries are still kept beside the chunks.\n\n", text, StringComparison.Ordinal));
         Assert.Contains(asked, text => text.EndsWith("\nGet rid of them.", StringComparison.Ordinal));
         // The new words begin after a line of their own, since a short message had the turn before filed as its own words.
-        Assert.All(asked, text => Assert.Single(text.Split($"\n{maas.Data.ChunkPadding.SaidNow}\n")[1..]));
+        // Only the person's side is told a short order is worth keeping.
+        Assert.EndsWith("\nGet rid of them.", Assert.Single(asked, text => text.Contains(maas.Data.ChunkPadding.OrdersAreKept, StringComparison.Ordinal)), StringComparison.Ordinal);
         Assert.All(asked, text => Assert.DoesNotContain("old summaries are still kept", text.Split(maas.Data.ChunkPadding.SaidNow)[1], StringComparison.Ordinal));
         Assert.Equal("Speaking: Alex\nyes", maas.Data.ChunkPadding.Padded("Speaking: Alex\nyes", maas.Data.ChunkPadding.Block([])));
         string query = maas.Data.ChunkPadding.BronzeQuery("person-1", "claude-person-1-20261222", "t-2", DateTimeOffset.Parse("2026-12-22T10:05:00Z"));
