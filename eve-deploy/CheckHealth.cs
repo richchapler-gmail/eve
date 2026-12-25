@@ -120,6 +120,7 @@ public static class CheckHealth
                     });
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
+                failed += await DeveloperAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
@@ -338,6 +339,17 @@ public static class CheckHealth
         var (outcome, detail) = TestInstanceUse.JudgePress(asked, waiting, chatAnswered.Status, pressed);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Press::")}{context.PermanentPrefix}, asked to start Hearth: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
+    // What a developer's own sign-in reaches, asked of the real function app before any such account exists.
+    private static async Task<int> DeveloperAsync(DeployContext context, string token)
+    {
+        var queue = await CallAsync(context, TestInstanceUse.ReadAsADeveloper(maas.Data.QueueTable.GetFunctionName), token);
+        var talks = await CallAsync(context, TestInstanceUse.ReadAsADeveloper(maas.Data.OperationalAnswer.GetTranscriptsFunctionName), token);
+        var (outcome, detail) = TestInstanceUse.JudgeDeveloper(queue, talks.Status);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Developer::")}{context.PermanentPrefix}, asked as a developer: {detail}");
         return answered ? 0 : 1;
     }
 

@@ -49,6 +49,33 @@ public static class QueueTable
     public static QueueItem? Latest(IReadOnlyList<QueueItem> history)
         => history.LastOrDefault() is { } latest ? latest with { Approved = history.Any(row => CarriesApproval(row.Comment)) } : null;
 
+    // The words eve's own final yes opens with, which the next run reads as leave to set a change live.
+    public const string EveApprovalPrefix = "Approved by eve";
+
+    // Whether words sent to be saved open any line with a mark only somebody else may write, apart from what the item's comment already held.
+    // A bullet or a bold mark before it reads as the same line to whoever comes next, so only letters count as the opening.
+    public static bool OpensALineWith(string? sent, string? standing, params string[] marks)
+    {
+        if (sent is null)
+            return false;
+        // Only a new line beneath it is an addition, or a comment left at half the mark could be finished by the next save.
+        bool kept = standing is { Length: > 0 } && (sent == standing || sent.StartsWith(standing + "\n", StringComparison.Ordinal));
+        string added = kept ? sent[standing!.Length..] : sent;
+        return added.Split('\n', '\r').Select(line => new string([.. line.SkipWhile(letter => !char.IsLetter(letter))]))
+            .Any(line => marks.Any(mark => line.StartsWith(mark, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    // A yes is the owner's or eve's to give, so one of her own may write neither, and keeps one already there only by leaving the comment whole.
+    // decision-eves-own-sign-in-with-the-least-each-needs
+    public const string AgentsDoNotApprove = "Not saved: a yes is written by the owner or by eve, and a developer, a tester or a manager is neither. Say what is ready for approval, and send it as addComment.";
+
+    public static string? AgentApprovalRefusal(JsonObject body, QueueItem? latest)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        string[] marks = [ApprovalPrefix, EveApprovalPrefix];
+        return OpensALineWith(body["comment"]?.ToString().Trim(), latest?.Comment, marks) || OpensALineWith(body["addComment"]?.ToString(), null, marks) ? AgentsDoNotApprove : null;
+    }
+
     // The latest row holding the last comment its history has, what an added note goes beneath, since a save with no comment once left its own row blank.
     public static QueueItem? LatestWithItsComment(IReadOnlyList<QueueItem> history)
         => Latest(history) is { } latest ? latest with { Comment = history.LastOrDefault(row => row.Comment.Length > 0)?.Comment ?? "" } : null;
@@ -76,6 +103,10 @@ public static class QueueTable
 
     // The owner a call names, as stored: Owner becomes the person asking when one is known.
     public static string OwnerFor(string owner, string person) => owner == OwnerAlias && IsPerson(person) ? person : AgentNames.Current(owner);
+
+    // The person eve's own work for: the sign-in most of the queue's rows in a person's name carry.
+    public static string PersonQuery { get; } =
+        $"{EveTables.QueueItems} | where Owner matches regex '^[0-9a-f]{{8}}-[0-9a-f]{{4}}-' | summarize Rows = count() by Owner | top 1 by Rows desc | project Owner";
 
     // One of eve's own, by name until each signs in as itself: Developer 1, or a manager such as Cost Manager or Devil's Advocate. Kusto and the page read
     // the same pattern, so it holds only what all three read alike. decision-everyone-has-a-queue-and-eves-holds-her-workers-and-managers
@@ -257,9 +288,11 @@ public static class QueueTable
 
     // A change from a call: a field it names replaces the item's latest, a field it leaves out keeps it, and an item with no id is a new one,
     // which must have a title and a subject. A status or owner outside its list is refused, so a typo cannot hide an item.
-    public static (QueueItem? Item, string? Refusal) Change(JsonObject body, QueueItem? latest, string savedBy, DateTimeOffset now, Func<string> newId)
+    public static (QueueItem? Item, string? Refusal) Change(JsonObject body, QueueItem? latest, string savedBy, DateTimeOffset now, Func<string> newId, string? person = null)
     {
         ArgumentNullException.ThrowIfNull(body);
+        // Whom Owner stands for, who is not the one saving when a developer saves.
+        person ??= savedBy;
         string? Field(string name) => body[name] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
         string? title = Field("title")?.Trim();
         if (latest is null && string.IsNullOrEmpty(title))
@@ -267,8 +300,8 @@ public static class QueueTable
         string? status = Field("status")?.Trim();
         if (status is not null && !Statuses.Contains(status, StringComparer.Ordinal))
             return (null, $"Not saved: status is one of {string.Join(", ", Statuses)}.");
-        string? owner = Field("owner")?.Trim() is { Length: > 0 } ownerNamed ? OwnerFor(ownerNamed, savedBy) : null;
-        if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && !IsEves(owner) && owner != savedBy && owner != latest?.Owner)
+        string? owner = Field("owner")?.Trim() is { Length: > 0 } ownerNamed ? OwnerFor(ownerNamed, person) : null;
+        if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && !IsEves(owner) && owner != person && owner != latest?.Owner)
             return (null, "Not saved: owner is Eve, a developer, tester or manager by name, such as Developer 1 or Cost Manager, or the person asking, named as Owner or by their sign-in.");
         if (ClaimRefusal(Field("progress")?.Trim(), latest, now) is { } taken)
             return (null, taken);
@@ -363,7 +396,7 @@ public static class QueueTable
     // parent by the key another in the same call gives itself, so a nested list keeps its shape. Nothing is added unless all of it can be.
     public const int MostAddedAtOnce = 500;
 
-    public static (IReadOnlyList<QueueItem>? Items, string? Refusal) AddMany(JsonArray many, string savedBy, DateTimeOffset now, Func<string> newId)
+    public static (IReadOnlyList<QueueItem>? Items, string? Refusal) AddMany(JsonArray many, string savedBy, DateTimeOffset now, Func<string> newId, string? person = null)
     {
         ArgumentNullException.ThrowIfNull(many);
         if (many.Count == 0 || many.Count > MostAddedAtOnce)
@@ -390,7 +423,7 @@ public static class QueueTable
             }
 
             string id = !string.IsNullOrEmpty(key) ? ids[key] : newId();
-            var (item, refusal) = Change(copy, null, savedBy, now, () => id);
+            var (item, refusal) = Change(copy, null, savedBy, now, () => id, person);
             if (item is null)
                 return (null, refusal);
             added.Add(item);

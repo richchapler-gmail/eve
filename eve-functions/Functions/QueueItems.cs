@@ -93,14 +93,14 @@ public sealed class QueueItems
     {
         if (Text(body, "itemId") is { Length: > 0 } itemId)
         {
-            string asking = Text(body, NameAskingUser.UserIdField) ?? "";
+            string asking = await PersonAsync(body, cancellationToken).ConfigureAwait(false);
             var history = QueueTable.Read(await _query(QueueTable.HistoryQuery(itemId), cancellationToken).ConfigureAwait(false)).Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, asking) });
             return new JsonObject { ["you"] = asking, ["itemId"] = itemId, ["history"] = new JsonArray(history.Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
         }
 
         if (Count(body, "next") is int next and > 0)
         {
-            string asking = Text(body, NameAskingUser.UserIdField) ?? "";
+            string asking = await PersonAsync(body, cancellationToken).ConfigureAwait(false);
             var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
             var everyones = all.Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, asking) }).ToList();
             string whose = QueueTable.OwnerFor(Text(body, "owner")?.Trim() ?? QueueTable.Eve, asking);
@@ -109,7 +109,7 @@ public sealed class QueueItems
 
         if (body["inFlight"] is JsonValue flag && flag.TryGetValue(out bool inFlight) && inFlight)
         {
-            string asking = Text(body, NameAskingUser.UserIdField) ?? "";
+            string asking = await PersonAsync(body, cancellationToken).ConfigureAwait(false);
             var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
             var progress = await _query(QueueTable.ProgressHistoryQuery(), cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["you"] = asking, ["now"] = _now().ToString("o"), ["items"] = new JsonArray(QueueTable.InFlight(all, progress).Select(working =>
@@ -123,7 +123,7 @@ public sealed class QueueItems
 
         if (Count(body, "burndown") is int days and > 0)
         {
-            string asking = Text(body, NameAskingUser.UserIdField) ?? "";
+            string asking = await PersonAsync(body, cancellationToken).ConfigureAwait(false);
             var zone = Zone(Text(body, "timeZone"));
             var burndown = QueueTable.Burndown(await _query(QueueTable.BurndownQuery(), cancellationToken).ConfigureAwait(false), days, _now(), zone);
             return new JsonObject { ["you"] = asking, ["timeZone"] = zone.Id, ["days"] = new JsonArray(burndown.Select(day => (JsonNode?)new JsonObject
@@ -138,7 +138,7 @@ public sealed class QueueItems
         }
 
         // Owner, the value before sign-ins were named, is read as the person asking, so their queue holds what was theirs before.
-        string person = Text(body, NameAskingUser.UserIdField) ?? "";
+        string person = await PersonAsync(body, cancellationToken).ConfigureAwait(false);
         string? owner = Text(body, "owner") is { } named ? (QueueTable.OwnerFor(named, person) == person && QueueTable.IsPerson(person) ? $"{person},{QueueTable.OwnerAlias}" : named) : null;
         if (Text(body, "asOf") is { } asOfText && !DateTimeOffset.TryParse(asOfText, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out _))
             return new JsonObject { ["you"] = person, ["items"] = new JsonArray(), ["message"] = "asOf is a moment written as ISO 8601, such as 2026-12-21T15:00:00Z." };
@@ -152,10 +152,14 @@ public sealed class QueueItems
 
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
     {
-        string savedBy = Text(body, NameAskingUser.UserIdField) ?? "eve";
+        string savedBy = NameAskingUser.SavedBy(body);
+        bool agent = AgentAccess.Asking(body) is not null;
+        string person = agent ? await PersonAsync(body, cancellationToken).ConfigureAwait(false) : savedBy;
         if (body["items"] is JsonArray many)
         {
-            var (added, manyRefusal) = QueueTable.AddMany(many, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10]);
+            if (agent && many.OfType<JsonObject>().Any(one => QueueTable.AgentApprovalRefusal(one, null) is not null))
+                return new JsonObject { ["saved"] = false, ["message"] = QueueTable.AgentsDoNotApprove };
+            var (added, manyRefusal) = QueueTable.AddMany(many, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
             if (added is null)
                 return new JsonObject { ["saved"] = false, ["message"] = manyRefusal };
             await _command(QueueTable.AppendCommand(added), cancellationToken).ConfigureAwait(false);
@@ -173,7 +177,9 @@ public sealed class QueueItems
                 return new JsonObject { ["saved"] = false, ["message"] = stale, ["item"] = QueueTable.Json(latest) };
         }
 
-        var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10]);
+        if (agent && QueueTable.AgentApprovalRefusal(body, latest) is { } notTheirs)
+            return new JsonObject { ["saved"] = false, ["message"] = notTheirs };
+        var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
         if (item is null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
         // Read only when an item ends, and written in the one append, so an item is never Done with what waited on it left behind.
@@ -183,9 +189,14 @@ public sealed class QueueItems
         await _command(QueueTable.AppendCommand([item, .. freed.Where(each => each.SavedAt == item.SavedAt)]), cancellationToken).ConfigureAwait(false);
         var answer = new JsonObject { ["saved"] = true, ["item"] = QueueTable.Json(item) };
         if (freed.Count > 0)
-            answer["freed"] = new JsonArray(freed.Select(each => (JsonNode)new JsonObject { ["itemId"] = each.ItemId, ["title"] = each.Title, ["owner"] = QueueTable.OwnerFor(each.Owner, savedBy) }).ToArray());
+            answer["freed"] = new JsonArray(freed.Select(each => (JsonNode)new JsonObject { ["itemId"] = each.ItemId, ["title"] = each.Title, ["owner"] = QueueTable.OwnerFor(each.Owner, person) }).ToArray());
         return answer;
     }
+
+    // Whose queue is being read: the person asking, or for a developer, a tester or a manager the person it works for, since "you" and Owner are never the developer.
+    private async Task<string> PersonAsync(JsonObject body, CancellationToken cancellationToken)
+        => AgentAccess.Asking(body) is null ? Text(body, NameAskingUser.UserIdField) ?? ""
+            : (await _query(QueueTable.PersonQuery, cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Owner")).FirstOrDefault() ?? "";
 
     // A zone the host does not know is read as UTC, so a page in an unusual zone still gets its days rather than an error.
     private static TimeZoneInfo Zone(string? id)
