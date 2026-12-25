@@ -217,7 +217,7 @@ public sealed class DeployPretendMemories : IDeployStep
             }
             // SCRATCH, never merged: what the rows weigh, and a runaway query once the limit is read back from the cluster.
             foreach (var part in Parts)
-                log.Detail($"SCRATCH size {part.Table}: {DataExplorerTables.ReadCell(await kusto.ShowAsync($".show table {part.Table} details | project Cell = strcat(TotalExtentSize / 1048576, ' MB of ', TotalRowCount)", cancellationToken), "Cell")}");
+                log.Detail($"SCRATCH size {part.Table}: {DataExplorerTables.ReadCell(await kusto.ShowAsync($".show table {part.Table} extents | summarize Cell = strcat(round(sum(ExtentSize) / 1048576.0, 1), ' MB of ', sum(RowCount))", cancellationToken), "Cell")}");
             log.Detail("SCRATCH near: " + DataExplorerTables.ReadCell(await kusto.QueryAsync($"let Q = toscalar(EntityVectors | where Entity == {KustoText.Quote(Question)} | take 1 | project Embedding); Chunks | where UserId == '{UserId}' | extend S = series_cosine_similarity(Embedding, Q) | summarize Cell = strcat('least ', round(min(S), 2), ' mean ', round(avg(S), 2), ' most ', round(max(S), 2), ' near ', countif(S >= 0.45), ' numbers ', max(array_length(Embedding)), ' sample ', take_any(Chunk))", cancellationToken), "Cell"));
             var limit = DeployTestCopyLimits.Judge(await kusto.TryShowAsync($".show workload_group ['{DeployTestCopyLimits.WorkloadGroup}']", cancellationToken),
                 await kusto.TryShowAsync(".show cluster policy request_classification", cancellationToken), DeployTestCopyLimits.Databases(context));
@@ -228,7 +228,7 @@ public sealed class DeployPretendMemories : IDeployStep
                 log.Detail($"SCRATCH runaway sent {DateTimeOffset.UtcNow:o}");
                 try
                 {
-                    string answer = await kusto.QueryAsync("range x from 1 to 50000000 step 1 | extend y = tostring(new_guid()) | summarize make_set(y) | project array_length(set_y)", cancellationToken);
+                    string answer = await kusto.QueryAsync("range x from 1 to 50000000 step 1 | extend y = tostring(new_guid()) | summarize Times = count() by y | summarize max(Times)", cancellationToken);
                     log.Detail($"SCRATCH runaway NOT stopped after {watch.Elapsed.TotalSeconds:0.0}s: {answer[..Math.Min(600, answer.Length)]}");
                 }
                 catch (Exception ex) { log.Detail($"SCRATCH runaway stopped after {watch.Elapsed.TotalSeconds:0.0}s: {ex.Message.ReplaceLineEndings(" ")[..Math.Min(700, ex.Message.Length)]}"); }
