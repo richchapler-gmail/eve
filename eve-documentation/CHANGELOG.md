@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1755 · What was said before is not written down again as the person's words
+
+Queue item q-c30fb3d6ef. Twice in fourteen tries a sound change was turned away because no chunk held the made-up ship the test copy was told of. The guess was that Bronze Padding, the turn before set ahead of the new words, made the chunker skip words like the last ones. Measured on the copy with eighty such facts, none was lost: ten of forty told with nothing before them were written as two chunks, the lamp of the ship Lucky Walrus and that the ship is from Seattle, since a chunk is one fact, and the try looked for the whole name in one. `TestInstanceUse.Ship` now makes a name with nothing to split off, "Lucky Seattle Walrus".
+Found beside it: with a turn before it, a short message had eve's sentence of that turn filed as the person's own words. `ChunkPadding.SaidNow` is a line the new words begin after. The numbers before and after are in the pull request.
+Deploy All: publishes the function app. Diagram check: the box for the chunks made live says the turn before is read for what words point to and never chunked, which is what the code now does better.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines more; tests unchanged in number, one widened.
+
 ### 2026-12-24 · Build 1.2026.1224.1700 · Somebody whose whole job is to find what eve got wrong
 
 Queue item q-9baa941ec4. `.claude/skills/devils-advocate/SKILL.md` is the grounding of eve's Devil's Advocate, who judges eve alone and answers to the owner: fourteen rules, each with its source, made as the other managers' are. At most three faults a day, each with the words, what she did and the one change that would stop it, and a daily count of questions she asked that were already answered. So that it can own its item, be said at the scrum and stand on the Managers page, `AgentNames.ManagerPattern` is now the one pattern for who judges and fixes nothing, a manager or one called an Advocate, an Optimizer or an Expert, read alike by .NET, Data Explorer and the page, which had it written four times. It has a picture of its own, a small devil with a pitchfork.
