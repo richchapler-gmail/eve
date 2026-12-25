@@ -104,7 +104,7 @@ Substrate: Azure unchanged; Data Explorer unchanged; code about 413 lines and th
 
 Queue item q-9f387aabd8. The owner asked for what eve does to manage and build herself to stand together on the web interface, as a person's health app does for a person, and chose Self, beside Memory. Activity, Managers, Logs, Spend, Decisions, Documentation and Diagrams move from Manage to the new group; Settings and Interface stay. Journal is a new page there: eve's journal whole, newest first, through read_journal, a corrected entry still shown and saying so. A browser that kept its own side bar has the pages still under Manage moved once, and what it had put elsewhere stays. Every page keeps its address, so no link breaks. A first page with her vital signs, the five-minute flow and what is in line to go live are items beneath this one, not in here.
 Diagram check: no box names the side bar's groups. Deploy All: publishes the web interface. Back out: revert; a browser that has moved the pages keeps a group named Self until Reset is pressed.
-Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests six cases more.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests three cases more.
 
 ### 2026-12-25 · Build 1.2026.1225.208 · A busy day's questions can be counted
 
