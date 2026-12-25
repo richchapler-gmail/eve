@@ -181,10 +181,15 @@ public sealed class QueueItems
         string savedBy = NameAskingUser.SavedBy(body);
         bool agent = AgentAccess.Asking(body) is not null;
         string person = agent ? await PersonAsync(body, cancellationToken).ConfigureAwait(false) : savedBy;
-        if (body["items"] is JsonArray many)
+        var many = ListIn(body["items"]);
+        if (many is null && body["items"] is not null)
+            return new JsonObject { ["saved"] = false, ["message"] = "Not saved: items is a JSON list of objects." };
+        if (many is not null)
         {
             if (agent && many.OfType<JsonObject>().Any(one => QueueTable.AgentApprovalRefusal(one, null) is not null))
                 return RefusedYes(savedBy, null, QueueTable.AgentsDoNotApprove);
+            if (many.Count > 0 && many.All(one => one is JsonObject change && Text(change, "itemId") is not null))
+                return await ChangeManyAsync(many, savedBy, person, agent, cancellationToken).ConfigureAwait(false);
             var (added, manyRefusal) = QueueTable.AddMany(many, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
             if (added is null)
                 return new JsonObject { ["saved"] = false, ["message"] = manyRefusal };
@@ -219,6 +224,45 @@ public sealed class QueueItems
         if (freed.Count > 0)
             answer["freed"] = new JsonArray(freed.Select(each => (JsonNode)new JsonObject { ["itemId"] = each.ItemId, ["title"] = each.Title, ["owner"] = QueueTable.OwnerFor(each.Owner, person) }).ToArray());
         return answer;
+    }
+
+    // items as a list, or as the text of one, since a chat offers no field that is a list of objects.
+    private static JsonArray? ListIn(JsonNode? items)
+    {
+        if (items is JsonArray list)
+            return list;
+        try
+        {
+            return items is JsonValue value && value.TryGetValue(out string? text) ? JsonNode.Parse(text) as JsonArray : null;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return null;
+        }
+    }
+
+    // Several items changed at once: the list is read once and written once, and nothing is saved unless every change can be.
+    private async Task<JsonNode> ChangeManyAsync(JsonArray many, string savedBy, string person, bool agent, CancellationToken cancellationToken)
+    {
+        var read = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
+        if (agent && many.OfType<JsonObject>().Select(one => (One: one, Before: read.FirstOrDefault(item => item.ItemId == Text(one, "itemId")))).FirstOrDefault(one => QueueTable.AgentApprovalRefusal(one.One, one.Before) is not null) is { One: not null } theirs)
+            return RefusedYes(savedBy, theirs.Before, QueueTable.AgentsDoNotApprove);
+        var (changed, refusal) = QueueTable.ChangeMany(many, read, savedBy, _now(), person);
+        if (changed is null)
+            return new JsonObject { ["saved"] = false, ["message"] = refusal };
+        await _command(QueueTable.AppendCommand(changed), cancellationToken).ConfigureAwait(false);
+        return new JsonObject { ["saved"] = true, ["changed"] = many.Count, ["freed"] = new JsonArray(changed.Skip(many.Count).Select(item => (JsonNode?)item.ItemId).ToArray()) };
+    }
+
+    // The items whose notes have outgrown their use, written again with the newest alone and all of them left in the item's history; how many, some each time,
+    // since every row travels in one command. decision-an-item-carries-its-newest-note-and-its-history-the-rest
+    public async Task<int> ShortenNotesAsync(CancellationToken cancellationToken)
+    {
+        var rows = await _query(QueueNotes.Query(ManagerAsks.AskOpening), cancellationToken).ConfigureAwait(false);
+        var shortened = QueueNotes.Shortened(QueueTable.Read(rows)).Take(QueueNotes.MostAtOnce).ToList();
+        if (shortened.Count > 0)
+            await _command(QueueTable.AppendCommand(shortened), cancellationToken).ConfigureAwait(false);
+        return shortened.Count;
     }
 
     // A yes somebody who may not give one tried to write: said in Logs by who and where, never in the words it sent, which would put them in front of a reader.

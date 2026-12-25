@@ -910,6 +910,73 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("nowhere", refusal);
     }
 
+    private static QueueItem Noted(string id, string comment, string status = "Open", string waitsOn = "")
+        => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "server", id, "What it is", 1, status, "", "", "", waitsOn.Length == 0 ? [] : [waitsOn]) { Comment = comment };
+
+    // What a model pays to read at every look is the newest note; the yes, what proves it and the owner's own words stay above it.
+    [Fact]
+    public void AnItemKeepsItsYesItsOwnersWordsAndItsNewestNote()
+    {
+        string chatter = string.Join("\n\n", Enumerable.Range(1, 40).Select(number => $"Worker {number}: claimed. {new string('x', 200)}"));
+        string comment = $"Approved by the owner: \"Yes.\"\n\nQuestion: \"Build it?\"\n\nTurn: 7:01 AM\n\n{chatter}\n\nApproved by eve: #1 at a\n\nThe owner by voice: \"make it blue\"\n\n{chatter}\n\nApproved by eve: #2 at b\n\n{chatter}\n\nLive.";
+
+        string cut = QueueNotes.Short(comment);
+
+        Assert.StartsWith("Approved by the owner: \"Yes.\"\n\nQuestion: \"Build it?\"\n\nTurn: 7:01 AM\n\nThe owner by voice: \"make it blue\"\n\nApproved by eve: #2 at b\n\n" + QueueNotes.Earlier, cut, StringComparison.Ordinal);
+        Assert.EndsWith("Live.", cut, StringComparison.Ordinal);
+        Assert.InRange(cut.Length, 1, QueueNotes.MostCharacters);
+        Assert.Equal(cut, QueueNotes.Short(cut));
+        Assert.Equal("Short.", QueueNotes.Short("Short."));
+    }
+
+    // Shortening is no change to the item, so nothing that reads when it moved, or who moved it, may see one; and one already as short as it gets is not saved again.
+    [Fact]
+    public async Task ShorteningAnItemsNotesMovesNothingElse()
+    {
+        string longNote = string.Join("\n\n", Enumerable.Repeat(new string('x', 900), 10)), owners = "The owner: " + new string('y', 5_000);
+        var shortened = Assert.Single(QueueNotes.Shortened([Noted("q-long", longNote), Noted("q-his", owners)]));
+
+        Assert.Equal(Noted("q-long", shortened.Comment) with { SavedAt = DateTimeOffset.UnixEpoch.AddMilliseconds(1), WaitsOn = shortened.WaitsOn }, shortened);
+        var none = new maas.Functions.QueueItems((_, _) => Task.FromResult<IReadOnlyList<KustoRow>>([]), (_, _) => throw new InvalidOperationException("nothing to save"));
+        Assert.Equal(0, await none.ShortenNotesAsync(CancellationToken.None));
+    }
+
+    // A chat sends the list as text, and a developer's yes among many changes is refused as it is alone.
+    [Theory]
+    [InlineData("[{\"itemId\":\"q-1\",\"status\":\"Done\"}]", "", true, "a list sent as text")]
+    [InlineData("not a list", "", false, "text that is no list")]
+    [InlineData("[{\"itemId\":\"q-1\",\"addComment\":\"by eve: #1\"}]", "Developer 2", false, "a yes a developer finishes with a note")]
+    public async Task AListOfChangesIsSavedFromText(string items, string agent, bool saved, string equivalenceClass)
+    {
+        var commands = new List<string>();
+        var rows = KustoTable.Read("""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"ItemId"},{"ColumnName":"SavedAt"},{"ColumnName":"Title"},{"ColumnName":"Status"},{"ColumnName":"Comment"}],"Rows":[["q-1","2026-12-25T00:00:00Z","One","Open","Approved"]]}]""");
+        var queue = new maas.Functions.QueueItems((_, _) => Task.FromResult(rows), (command, _) => { commands.Add(command); return Task.CompletedTask; });
+        var body = new System.Text.Json.Nodes.JsonObject { ["items"] = items };
+        if (agent.Length > 0)
+            body[maas.Functions.AgentAccess.AgentField] = agent;
+
+        var answer = await queue.SetAsync(body, CancellationToken.None);
+
+        Assert.True((bool)answer!["saved"]! == saved && commands.Count == (saved ? 1 : 0), equivalenceClass);
+    }
+
+    // Many changes in one call are one save: what their ends free comes with them, and one that cannot be saved stops them all.
+    [Fact]
+    public void ManyItemsChangedAtOnceFreeWhatWaitedOnThemOrNoneChange()
+    {
+        QueueItem[] latest = [Noted("q-a", "", "Waiting"), Noted("q-b", "old", "Open"), Noted("q-c", "", "Waiting", "q-a")];
+        System.Text.Json.Nodes.JsonArray Sent(string json) => System.Text.Json.Nodes.JsonNode.Parse(json)!.AsArray();
+
+        var (changed, _) = QueueTable.ChangeMany(Sent("""[{"itemId":"q-a","status":"Done"},{"itemId":"q-b","addComment":"new"}]"""), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1));
+        var (unknown, _) = QueueTable.ChangeMany(Sent("""[{"itemId":"q-a","status":"Done"},{"itemId":"q-lost","status":"Done"}]"""), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1));
+        var (twice, _) = QueueTable.ChangeMany(Sent("""[{"itemId":"q-a","status":"Done"},{"itemId":"q-a","status":"Open"}]"""), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1));
+
+        Assert.Equal(["q-a Done ", "q-b Open old\n\nnew"], changed!.Take(2).Select(item => $"{item.ItemId} {item.Status} {item.Comment}"));
+        Assert.Equal(("q-c", "Open"), (changed![2].ItemId, changed[2].Status));
+        Assert.Null(unknown);
+        Assert.Null(twice);
+    }
+
     // An error's cause is its message's first line with every id and number made #, so the same failure on another turn, count or line is one cause.
     [Theory]
     [InlineData("set_queue_item failed: TimeoutException: Azure Data Explorer did not answer within 60 s.", "set_queue_item failed: TimeoutException: Azure Data Explorer did not answer within # s.", "a number in the message")]

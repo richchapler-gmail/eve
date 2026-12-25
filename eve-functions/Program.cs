@@ -299,6 +299,7 @@ public static class Program
             startWork: provider.GetRequiredService<StartWork>().RunAsync,
             looks: ManagerJobs.All,
             takesNextItem: true,
+            shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,
             stepUp: model => JobModels.StepUp(model, EvaluationTools.EmbeddedCatalog()),
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
             readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync));
