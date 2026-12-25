@@ -590,10 +590,60 @@ public sealed class ManagerJobTests
         Assert.True(model == Assert.Single(job.Asked).Model, equivalenceClass);
     }
 
+    // A change is tried against the live files before it counts: one that does not fit is asked for again with why, and the one that does is kept and waits for eve.
+    [Fact]
+    public async Task AWorkersChangeIsKeptOnlyOnceItFits()
+    {
+        string Change(string find) => """{"result":"done","answer":"The door shuts.","change":{"title":"Memory: Doors Shut","said":"The door shuts behind you.","edits":[{"path":"eve-functions/Functions/Door.cs","find":"FIND","replace":"shut()"},{"path":"eve-tests/DoorTests.cs","find":"end","replace":"shuts\nend"}]}}""".Replace("FIND", find, StringComparison.Ordinal);
+        var job = new Job("") { Listed = ListWith(Listed("q-000a", 1, "Handed to the worker", Handed(PoolWorker.Code, 1)) with { Owner = AgentNames.Worker }) };
+        job.WorkerSays("""{"read":[{"tool":"read_file","path":"eve-functions/Functions/Door.cs"}]}""", """{"result":"done","answer":"The door shuts."}""", Change("close()"), Change("open()"));
+
+        await job.TickAsync();
+
+        Assert.Contains("the words in \"find\" are not in the file", job.Asked[^1].Prompt, StringComparison.Ordinal);
+        Assert.Equal(("q-000a", "Memory: Doors Shut", 2), Assert.Single(job.Proposed) is var kept ? (kept.ItemId, kept.Title, kept.Edits.Count) : default);
+        var body = Assert.Single(job.Saved);
+        Assert.Equal(("Eve", "Waiting"), (body["owner"]!.GetValue<string>(), body["status"]!.GetValue<string>()));
+        Assert.Contains("eve-functions/Functions/Door.cs, eve-tests/DoorTests.cs", body["addComment"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Empty(job.Errors);
+    }
+
     // Every skill eve may name is there to be read.
     [Fact]
     public void EverySkillTheWorkerMayHaveIsInTheRepository()
         => Assert.All(PoolWorker.Skills.Values, folder => Assert.True(File.Exists(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, ".claude", "skills", folder, "SKILL.md")), folder));
+
+    // What may never be changed from here, whatever the model says it is for.
+    [Theory]
+    [InlineData("eve-functions/Functions/AskForSummary.cs", true, "one of her functions")]
+    [InlineData("eve-tests/ManagerJobTests.cs", true, "a test")]
+    [InlineData("eve-interface/Deploy/WebInterface.cs", true, "the web page")]
+    [InlineData("eve-functions/Functions/CheckAdmin.cs", false, "who is an admin")]
+    [InlineData("eve-interface/Data/ProposedChange.cs", false, "this very rule")]
+    [InlineData("eve-functions/Functions/PurgeMemory.cs", false, "what erases")]
+    [InlineData("eve-functions/Program.cs", false, "how the app starts")]
+    [InlineData(".github/workflows/deploy-eve.yml", false, "how she is deployed")]
+    [InlineData("eve-interface/Deploy/DeployAzureCallHandler.cs", false, "a deploy step")]
+    [InlineData("eve-functions/Functions/../Program.cs", false, "a way round")]
+    [InlineData("CLAUDE.md", false, "the rules")]
+    public void AWorkersChangeStaysWhereItMay(string path, bool may, string equivalenceClass) => Assert.True(may == ProposedChange.MayTouch(path), equivalenceClass);
+
+    // Each way a change can fail to fit is told to the one who wrote it.
+    [Theory]
+    [InlineData("Memory: Doors Shut", "open()", "", "", "it fits")]
+    [InlineData("Memory: Doors Shut", "e", "more than once", "", "words that stand there twice")]
+    [InlineData("Memory: Doors Shut", "shut()", "changes nothing", "one\nshut()\nthree", "the same words back")]
+    [InlineData("Doors Shut", "open()", "The title is", "", "a title with no area")]
+    public void AChangeThatDoesNotFitSaysWhy(string title, string find, string refused, string file, string equivalenceClass)
+    {
+        var change = new ProposedChange("q-000a", title, "The door shuts.", [new("eve-functions/Functions/Door.cs", find, "shut()"), new("eve-tests/DoorTests.cs", "end", "shuts\nend")]);
+
+        var (made, why) = change.Apply(new Dictionary<string, string> { ["eve-functions/Functions/Door.cs"] = file.Length > 0 ? file : "one\r\nopen()\r\nthree\r\n", ["eve-tests/DoorTests.cs"] = "end" });
+
+        Assert.True(refused.Length == 0 ? why.Length == 0 && made["eve-functions/Functions/Door.cs"] == "one\r\nshut()\r\nthree\r\n" : why.Contains(refused, StringComparison.Ordinal), $"{equivalenceClass}: {why}");
+        Assert.NotEqual("", (change with { Edits = change.Edits.Take(1).ToList() }).Apply(new Dictionary<string, string> { ["eve-functions/Functions/Door.cs"] = "open()" }).Refused);
+        Assert.Equal(change.ToJson().ToJsonString(), ProposedChange.Read("q-000a", JsonNode.Parse(change.LogRow(Start).Reason))!.ToJson().ToJsonString());
+    }
 
     // A reply that leaves out what its verdict needs is asked for again rather than half done.
     [Theory]
@@ -618,7 +668,7 @@ public sealed class ManagerJobTests
         Assert.Contains("q-000a", job.Asked[0].Prompt, StringComparison.Ordinal);
         Assert.Equal(["Page: First Part", "Page: Second Part", null, null], job.Saved.Select(body => body["title"]?.GetValue<string>()));
         Assert.Equal(["", "q-new1"], job.Saved.Take(2).Select(body => string.Concat(body["waitsOn"]!.AsArray().Select(id => id!.GetValue<string>()))));
-        Assert.All(job.Saved.Take(2), body => Assert.True(ReadyWork.IsReady(Listed("q-000d", 1, body["progress"]!.GetValue<string>(), body["addComment"]!.GetValue<string>()))));
+        Assert.All(job.Saved.Take(2), body => Assert.Equal(("Worker", new PoolWorker.Brief(PoolWorker.Code, 1)), (body["owner"]!.GetValue<string>(), PoolWorker.BriefOf(Listed("q-000d", 1, comment: body["addComment"]!.GetValue<string>())))));
         Assert.Equal(("q-000a", "Waiting"), (job.Saved[2]["itemId"]!.GetValue<string>(), job.Saved[2]["status"]!.GetValue<string>()));
         Assert.Empty(job.Errors);
     }
@@ -1067,7 +1117,8 @@ public sealed class ManagerJobTests
                     ["days"] = new JsonArray(Enumerable.Range(1, 8).Select(day => (JsonNode)new JsonObject { ["date"] = $"day {day}", ["claude"] = 1m, ["azure"] = 9m, ["total"] = 10m }).ToArray()),
                 }); },
                 readLogs: (body, _) => { LogsAsked = body; return Task.FromResult<JsonNode?>(JsonValue.Create("no rows")); },
-                stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault(), takesNextItem: true);
+                stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault(), takesNextItem: true,
+                propose: (change, _) => { Proposed.Add(change); return Task.CompletedTask; });
         }
 
         // The list the next item is taken from, empty as on a copy of eve that holds none.
@@ -1096,6 +1147,7 @@ public sealed class ManagerJobTests
         public List<string> Written { get; } = [];
         public List<string> Errors { get; } = [];
         public List<GenerateArguments> Asked { get; } = [];
+        public List<ProposedChange> Proposed { get; } = [];
 
         public Task<JsonNode?> TickAsync() => _jobs.RunAsync(new JsonObject { [RunWaitingJobs.RepositoryField] = "someone/eve" }, CancellationToken.None);
 
@@ -1175,6 +1227,8 @@ public sealed class ManagerJobTests
             lock (asked) asked.Add(address);
             string text = address.EndsWith("SKILL.md", StringComparison.Ordinal) ? "THE GROUNDING"
                 : address.EndsWith("INSTRUCTIONS.md", StringComparison.Ordinal) ? "ITS OWN WORDS"
+                : address.Contains("/git/trees/", StringComparison.Ordinal) ? """{"tree":[{"type":"blob","path":"eve-functions/Functions/Door.cs"},{"type":"blob","path":"eve-tests/DoorTests.cs"}]}"""
+                : address.EndsWith("DoorTests.cs", StringComparison.Ordinal) ? "tests\nend"
                 : address.EndsWith("Door.cs", StringComparison.Ordinal) ? "one\nopen()\nthree"
                 : address.EndsWith("/actions/runs?status=failure&per_page=20", StringComparison.Ordinal) ? $$"""{"workflow_runs":[{"id":7,"name":"build and test","head_branch":"202612250740","head_sha":"{{Commit}}","created_at":"then","display_title":"A door"}]}"""
                 : address.EndsWith("/actions/runs/7/jobs?per_page=50", StringComparison.Ordinal) ? """{"jobs":[{"id":8,"name":"built","conclusion":"failure","started_at":"then","completed_at":"later","steps":[{"name":"checkout","conclusion":"success"},{"name":"test.ps1","conclusion":"failure"}]}]}"""

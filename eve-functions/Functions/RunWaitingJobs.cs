@@ -72,6 +72,7 @@ public sealed class RunWaitingJobs
     private readonly Func<string, string?> _stepUp;
     private readonly bool _takesNextItem;
     private readonly Func<CancellationToken, Task<int>>? _shortenNotes;
+    private readonly Func<ProposedChange, CancellationToken, Task>? _propose;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
@@ -84,8 +85,9 @@ public sealed class RunWaitingJobs
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null, Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? gather = null,
         IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null,
         Func<string, string?>? stepUp = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null, bool takesNextItem = false,
-        Func<CancellationToken, Task<int>>? shortenNotes = null)
+        Func<CancellationToken, Task<int>>? shortenNotes = null, Func<ProposedChange, CancellationToken, Task>? propose = null)
     {
+        _propose = propose;
         _shortenNotes = shortenNotes;
         _takesNextItem = takesNextItem;
         _startWork = startWork;
@@ -146,6 +148,8 @@ public sealed class RunWaitingJobs
         // The skill the worker needs for it, and which try this is.
         public string Skill { get; init; } = "";
         public int Try { get; init; } = 1;
+        // The change to code the worker wrote, once it fits the files it names.
+        public ProposedChange? Change { get; init; }
         // The newest of what woke a look, from which the next one goes on.
         public DateTimeOffset UpTo { get; init; }
         public bool Done { get; init; }
@@ -164,6 +168,8 @@ public sealed class RunWaitingJobs
         public int MostCalls { get; init; } = RunWaitingJobs.MostCalls;
         public int MaxTokens { get; init; } = RunWaitingJobs.MaxTokens;
         public int MostReads { get; init; } = MostReadsAReply;
+        // Why an answer that ends the work cannot stand, told to the model to mend it by, or nothing when it stands.
+        public Func<Reading, ReadRepository, CancellationToken, Task<string>>? Check { get; init; }
     }
 
     // The model gave no answer, which counts against it, where GitHub or storage failing does not.
@@ -421,6 +427,7 @@ public sealed class RunWaitingJobs
         var (item, why) = PoolWorker.Pick(QueueTable.Read(await list.ConfigureAwait(false)), taken);
         if (item is null || PoolWorker.BriefOf(item) is not { } brief)
             return (null, null, why);
+        bool code = brief.Skill == PoolWorker.Code;
         return (item, new Work(PoolWorker.Job, PoolWorker.WorkId(item), 0, $"work on {item.ItemId}", "result", "\"result\" is done or stuck, with \"answer\" in words, and done only once you have opened what the task is about. Reply again with one of the two JSON objects.",
             async (reading, repository, token) =>
             {
@@ -431,12 +438,32 @@ public sealed class RunWaitingJobs
                 {
                     Model = model, Commit = "main",
                     Instruction = PoolWorker.Instruction(brief, await repository.FileAsync($".claude/skills/{PoolWorker.Skills[brief.Skill]}/SKILL.md", "main", token).ConfigureAwait(false)),
-                    Next = PoolWorker.Opening(ItemText(item), _now()),
+                    Next = PoolWorker.Opening(ItemText(item), _now(), code ? await CodeAboutAsync(item, token).ConfigureAwait(false) : ""),
                 };
             },
-            (reading, said) => PoolWorker.Conclude(reading, said),
+            (reading, said) => PoolWorker.Conclude(reading, said, code ? item.ItemId : ""),
             reason => $"  Not done. {ManagerAsks.Quoted(reason).TrimStart()}",
-            async (reading, _, token) => Refused(await _setItem(PoolWorker.Body(item, brief, reading, _now(), Measure(reading)), token).ConfigureAwait(false)), StaysWithItsModel: true) { MostCalls = PoolWorker.MostCalls }, "");
+            async (reading, _, token) =>
+            {
+                // Kept before the item says so, or eve would look for a change that is nowhere. Sent twice, the newest is the one that counts.
+                if (reading.Change is { } change)
+                    await (_propose ?? throw new InvalidOperationException("nothing here keeps a change"))(change, token).ConfigureAwait(false);
+                return Refused(await _setItem(PoolWorker.Body(item, brief, reading, _now(), Measure(reading)), token).ConfigureAwait(false));
+            }, StaysWithItsModel: true)
+        {
+            MostCalls = code ? PoolWorker.MostCallsForCode : PoolWorker.MostCalls, MaxTokens = code ? PoolWorker.MaxTokensForCode : MaxTokens,
+            Check = code ? async (reading, repository, token) => reading.Change is { } change ? await FitsAsync(change, repository, token).ConfigureAwait(false) : "" : null,
+        }, "");
+    }
+
+    // Tried against the files as they are live, so what GitHub is given to open is known to fit them.
+    private static async Task<string> FitsAsync(ProposedChange change, ReadRepository repository, CancellationToken cancellationToken)
+    {
+        var live = await repository.FilesAsync("main", cancellationToken).ConfigureAwait(false);
+        var files = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (string path in change.Edits.Select(edit => edit.Path).Distinct(StringComparer.Ordinal).Where(path => ProposedChange.MayTouch(path) && live.Contains(path)))
+            files[path] = await repository.FileAsync(path, "main", cancellationToken).ConfigureAwait(false);
+        return change.Apply(files).Refused;
     }
 
     // eve's hour: everything there is to judge read in one sitting, or why there was none. decision-eve-reads-what-the-worker-sent-back-once-an-hour
@@ -699,7 +726,12 @@ public sealed class RunWaitingJobs
 
         var said = Json(reply);
         if (said?[work.EndsWith] is not null)
-            return work.Conclude(reading, said) ?? Missed(work, reading with { Next = work.AskAgain });
+        {
+            if (work.Conclude(reading, said) is not { } concluded)
+                return Missed(work, reading with { Next = work.AskAgain });
+            string wrong = work.Check is null ? "" : await work.Check(concluded, repository, cancellationToken).ConfigureAwait(false);
+            return wrong.Length == 0 ? concluded : reading with { Next = $"That cannot stand yet. {wrong} Read what you need, then give the whole answer again." };
+        }
         if (said?["read"] is JsonArray { Count: > 0 } reads)
             return reading with { Next = await ReadAsync(work, reading, reads, repository, cancellationToken).ConfigureAwait(false) };
         return Missed(work, reading with { Next = "That was not one of the two JSON objects you may reply with. Reply with one of them and nothing else." });

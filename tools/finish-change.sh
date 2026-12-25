@@ -2,6 +2,8 @@
 # Finishes a developer's change: main brought in, the build stamped, the changelog written, every check run, then one push and one pull request.
 # Usage: finish-change.sh <queue item> "<Area>: <Title>" "<what eve does now, in one to three sentences>" [each new file, by its path from the root]
 # Run again after a stop, it goes on from where it is and writes no second entry.
+# EVE_DRAFT=<id> is for a change nobody has read, opened by GitHub itself: nothing of it is run here, where a token can write, and it opens as a draft that
+# names the id, so it stands in no line. GitHub's build and test, which can write nothing, is what runs it.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -75,15 +77,17 @@ else:
     write(changelog, text[:at] + newline.join(entry) + text[at:])
 PYTHON
 
-bash tools/check-before-push.sh || stop "a check failed, named above; nothing was pushed"
+[ -n "${EVE_DRAFT:-}" ] || bash tools/check-before-push.sh || stop "a check failed, named above; nothing was pushed"
 commit "$title (build $build)"
 git push --quiet origin "$branch"
 
 body=$(printf '%s\n\nQueue item %s.\n\n- [x] tools/check-before-push.sh clean\n- [ ] GitHub build and test\n- [ ] Tried on a test copy\n- [ ] Live, with no errors in Logs since\n' "$said" "$item")
+draft=()
+if [ -n "${EVE_DRAFT:-}" ]; then draft=(-F draft=true); body+=$'\n\n'"Written by the worker, change $EVE_DRAFT. Nobody has read it yet."; fi
 number=$(gh api "repos/{owner}/{repo}/pulls?state=open&per_page=100" --jq ".[] | select(.head.ref == \"$branch\") | .number")
 if [ -n "$number" ]; then
     gh api -X PATCH "repos/{owner}/{repo}/pulls/$number" -f title="$title (build $build)" >/dev/null
 else
-    number=$(gh api "repos/{owner}/{repo}/pulls" -f title="$title (build $build)" -f head="$branch" -f base=main -f body="$body" --jq .number)
+    number=$(gh api "repos/{owner}/{repo}/pulls" -f title="$title (build $build)" -f head="$branch" -f base=main -f body="$body" "${draft[@]}" --jq .number)
 fi
 echo "finish-change: #$number is open at $(git rev-parse --short HEAD), build $build"
