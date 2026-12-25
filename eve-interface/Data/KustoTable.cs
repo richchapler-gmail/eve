@@ -52,7 +52,11 @@ public static class KustoTable
         {
             if (frame.ValueKind != JsonValueKind.Object || !frame.TryGetProperty("HasErrors", out var hasErrors) || hasErrors.ValueKind != JsonValueKind.True)
                 continue;
-            string said = frame.TryGetProperty("OneApiErrors", out var errors) ? errors.GetRawText() : "no reason given";
+            if (!frame.TryGetProperty("OneApiErrors", out var errors))
+                return "no reason given";
+            // The reason alone: whole, the wrapping took the room Logs gives it and cut off which limit was passed.
+            var reasons = errors.ValueKind == JsonValueKind.Array ? errors.EnumerateArray().Select(KustoRequest.ReasonIn).OfType<string>().Distinct().ToList() : [];
+            string said = reasons.Count > 0 ? string.Join("; ", reasons) : errors.GetRawText();
             return Cut(said);
         }
         return null;

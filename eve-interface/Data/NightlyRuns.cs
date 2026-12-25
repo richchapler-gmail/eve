@@ -16,9 +16,9 @@ public static class NightlyRuns
     public static IReadOnlyList<(string Pipeline, string Trigger, string Purpose)> Scheduled { get; } =
     [
         ("pipeline_nightly", "trigger_nightly", "every nightly job: costs and outdated summaries side by side, then validating eve"),
-        ("pipeline_wake", "trigger_wake", "keeps the function app and Data Explorer warm"),
-        ("pipeline_errors", "trigger_errors", "puts every error in Logs on the queue, one item a cause"),
-        ("pipeline_medallion", "trigger_medallion", "makes Silver from what was said and Gold from Silver, and works down what is left"),
+        ("pipeline_wake", "trigger_wake", "the one clock every five minutes: keeps Data Explorer awake, names whoever holds work up, and reads what waits for a manager"),
+        ("pipeline_errors", "trigger_wake", "puts every error in Logs on the queue, one item a cause"),
+        ("pipeline_medallion", "trigger_wake", "makes Silver from what was said and Gold from Silver, and works down what is left"),
     ];
 
     // How far back a latest run is looked for; a pipeline with no run in this window says so.

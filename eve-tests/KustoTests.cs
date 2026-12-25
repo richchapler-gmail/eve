@@ -372,7 +372,9 @@ public sealed class KustoTableLifetimeTests
 
     // A query the cluster gave up on answers 200 with the rows it had, often none, so its last frame's word is what tells that from nothing found.
     [Theory]
-    [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":true,"OneApiErrors":[{"error":{"message":"low memory"}}]}]""", """[{"error":{"message":"low memory"}}]""")] // given up on
+    [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":true,"OneApiErrors":[{"error":{"message":"low memory"}}]}]""", "low memory")] // given up on
+    [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":true,"OneApiErrors":[{"error":{"message":"Request is invalid and cannot be executed.","@message":"Runaway query (E_RUNAWAY_QUERY).\nJoin output block has exceeded the memory budget."}}]}]""", "Runaway query (E_RUNAWAY_QUERY). Join output block has exceeded the memory budget")] // its own reason, not the message that gives none
+    [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":true,"OneApiErrors":["stopped"]}]""", """["stopped"]""")] // a shape not known: whole
     [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":true}]""", "no reason given")] // given up on, no reason sent
     [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":false}]""", null)] // finished
     [InlineData("", null)] // no text

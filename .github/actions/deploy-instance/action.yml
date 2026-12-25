@@ -37,7 +37,7 @@ runs:
       # The test copy's check writes what it tried to Logs, so it is given the pull request's title; one that cannot be read goes unnamed.
       run: |
         EVE_DEPLOY_CHANGE=""
-        if [ "${EVE_DEPLOY_INSTANCE:-}" = test ]; then
+        if [[ "${EVE_DEPLOY_INSTANCE:-}" == test* ]]; then
           EVE_DEPLOY_CHANGE=$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/pulls" --jq '.[0] | select(.) | "#\(.number) \(.title)"') || EVE_DEPLOY_CHANGE=""
         fi
         export EVE_DEPLOY_CHANGE
