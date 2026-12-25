@@ -718,6 +718,24 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal("Refined: 120 Bronze read in 3 Re-Chunk calls, 40 Silver written, 2 subjects distilled to 7 Gold, 35000 Bronze left", ChunkRefining.Summary(3, 120, 40, 2, 7, 35000));
     }
 
+    // True memories were set aside for nearly two hours and nothing said so; an ordinary hour, or one too small to judge, must stay quiet.
+    [Theory]
+    [InlineData(26, 160, true)]    // the morning it happened
+    [InlineData(7, 184, false)]    // the three runs after it was mended
+    [InlineData(12, 704, false)]   // the hours since, sampled
+    [InlineData(10, 100, false)]   // exactly the bar
+    [InlineData(11, 100, true)]    // the least that passes it
+    [InlineData(40, 99, false)]    // too few chunks to judge
+    [InlineData(0, 0, false)]      // an hour that read nothing
+    public void AnHourThatSetsTooManyMemoriesAsideIsAnError(int misread, int answered, bool isError)
+    {
+        string? said = ChunkRefining.TooManySetAside("u1", misread, answered);
+        Assert.Equal(isError, said is not null);
+        if (said is not null)
+            Assert.Equal(ErrorTriage.Cause(said), ErrorTriage.Cause(ChunkRefining.TooManySetAside("u1", 30, 200)!));   // one cause, whatever the count
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkRefining.MisreadLastHourQuery("u1")));
+    }
+
     // Re-Chunk makes a Bronze chunk stand alone from the turns before it: the prompt shows those turns, the fact names its subject by its plain
     // name, chunks that say the same fact make one row listing every chunk, and a chunk no fact cites passes without becoming Silver.
     [Fact]

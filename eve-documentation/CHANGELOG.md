@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.2050 · If I start setting aside too many of your memories, I notice within the hour
+
+Queue item q-73366f698b. On the morning of December 24 true memories were called misread and left out of recall for 1 hour 48 minutes, and nothing said so; a try on a copy does not catch it. refine_chunks now ends each quarter hour's run by counting, for each person, the Bronze chunks Re-Chunk answered for in the last hour and how many it called misread, and more than 10 in a hundred, of at least 100 chunks, is an error in Logs, which triage_errors puts on the queue as one item whatever the count. No model call and no new clock. Measured first, from the live eve's Silver: 26 of about 160 that morning, against 12 of 704 chunks sampled from fourteen later hours, the worst of those hours 3 of 58. One call alone reached 3 of 23, which is why the hour is judged and not the call.
+Limits: a run's own rows are counted by the next run, a quarter hour later, and an hour with fewer than 100 chunks is never judged. It only says so; it does not stop the setting aside. Diagram check: the refine_chunks box says what it makes, not what it logs, so nothing changes there. Deploy All: publishes the function app.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests seven cases more.
+
 ### 2026-12-24 · Build 1.2026.1224.1817 · A stranger's pull request never reaches the queue, and a model can't dress up an approval
 
 Queue item q-07bd7da64a, the Security Manager's two conditions on the entry for build 1.2026.1224.1734, on its branch before it went live. The list of open pull requests written to Logs, which find_bottlenecks puts on the queue in eve's name, holds only those from a branch of this repository; anybody may open one from a copy, with a title of their own choosing. The words of approval are taken out of a model's answer whatever parts them, bold marks, a dash or an underscore, where only spaces were caught.
