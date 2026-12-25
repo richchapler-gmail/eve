@@ -46,8 +46,23 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 8.0.x
-      - uses: ./.github/actions/deploy-instance
+      - uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      # Scratch, never to be merged: only reads the copy's front door, as main at the commit it was last written from.
+      - name: right and wrong
+        shell: bash
+        run: |
+          mine=$GITHUB_SHA
+          git fetch -q origin main
+          git checkout -q b57eceb65fd9f81c41e15a070f492d1052191f3e
+          git checkout -q "$mine" -- eve-deploy/CheckFrontDoor.cs eve-deploy/Program.cs
+          sed -i '/await DeployAll.SendToLogsAsync/d' eve-deploy/CheckFrontDoor.cs
+          look() { dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- front-door; }
+          echo "== as written"; if look; then echo "RESULT as written: passed"; else echo "RESULT as written: stopped"; fi
+          sed -i 's/ToolNames { get; } = \[EnrichPromptToolName,/ToolNames { get; } = [EnrichPromptToolName, "no_such_tool",/' eve-interface/Deploy/DeployApiManagementMcpServer.cs
+          sed -i 's/1\.2026\.[0-9]*\.[0-9]*"/1.2026.1.1"/' eve-interface/Package.appxmanifest
+          git diff --stat
+          echo "== wrong"; if look; then echo "RESULT wrong: passed"; else echo "RESULT wrong: stopped"; fi
