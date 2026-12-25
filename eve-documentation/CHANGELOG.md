@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.908 · Every question waits in one box, named Pending Approval
+
+On the owner's word of December 25: every yes eve needs goes in one box, now named Pending Approval, with Approve beside each and Approve All. The yes-or-no questions on the queue, which only the panel by the clock showed, are listed there too, each with what a yes would do. A press is held to the words on the screen and writes the answer on the question; it starts nothing by itself. Approve All leaves out what touches a sign-in, a permission or a deletion, which take a press of their own. An answer that went through leaves the list and says nothing; only a failure is told.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests one case more.
+
 ### 2026-12-25 · Build 1.2026.1225.132 · The short titles and plain icons fitted to the Yes and No by the clock
 
 The three entries for builds 1.2026.1224.1733, 1.2026.1224.1534 and 1.2026.1224.1431, queue items q-a7fe326ace, q-ca876ba0da, q-a67897e668 and q-eb7d5cd63d, brought up to a main that had since taken the Yes and No in the panel by the clock, sign-ins of their own for developers, and the line's joining of whole changelog entries. In the panel a question keeps its two buttons beneath its words, and Check for Updates stays in the bottom row with Settings gone. A refused yes and a refused title are both told. The Prompt Expert came with a drawing in colour; it wears a plain speech bubble from the same set. The line carries a change's sentence, category and maker from the point it joins on, not from main alone, since two groups may stand on one another now. Seen: the icons, drawn together in Chromium. Not seen: the panel with a question in it, drawn from the two changes together. Back out: revert.
