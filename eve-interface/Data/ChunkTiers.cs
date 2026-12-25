@@ -39,7 +39,9 @@ public static class ChunkTiers
         $"  | project Tier = '{Bronze}', Who, Kind, Chunk, SourceBronze = tolong(0), SourceTurns = tolong(1), FirstTurn = Created, LastTurn = Created, SourceKeys = dynamic([]), SourceTurnIds = pack_array(TranscriptId), Reason = ''),",
         $"({ChunkRechunking.CurrentRows} | project Tier = '{Silver}', Who = {KeysWho("BronzeKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = ValidFrom, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason = '', Lasting = iff(Lasting, 'yes', 'no')),",
         $"({CurrentQuarantine} | project Tier = '{Silver}', Who = {KeysWho("BronzeKeys")}, Kind = '{Quarantined}', Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = Rechunked, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason),",
-        $"({ChunkDistilling.CurrentQuery} | project Tier = '{Gold}', Who = {KeysWho("ChunkKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(ChunkKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = FirstSaid, LastTurn = LastSaid, SourceKeys = ChunkKeys, SourceTurnIds = TranscriptIds, Reason = '')");
+        $"({ChunkDistilling.CurrentQuery} {ChunkDistilling.OncePerFact()} | project {GoldColumns})");
+
+    private static string GoldColumns => $"Tier = '{Gold}', Who = {KeysWho("ChunkKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(ChunkKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = FirstSaid, LastTurn = LastSaid, SourceKeys = ChunkKeys, SourceTurnIds = TranscriptIds, Reason = ''";
 
     private static string BronzeWho => $"case(Author == '{TranscriptLanes.EveSummaryAuthor}', 'eve', Author == '{TranscriptLanes.TurnSummaryAuthor}', 'both', UserId)";
 
@@ -94,14 +96,31 @@ public static class ChunkTiers
     }
 
     // What was said in most turns first, over the whole tier and not the page alone.
-    public const string MostSaid = "Most Said";
+    public const string MostSaid = "Most Said", MostSilver = "Most Silver", MostBronze = "Most Bronze";
+
+    private static string OrderOf(string sort, string tier) => sort switch
+    {
+        MostSaid => "SourceTurns desc, ",
+        MostBronze => "SourceBronze desc, ",
+        MostSilver when tier == Gold => "SourceSilver desc, ",
+        _ => string.Empty,
+    };
+
+    // Gold alone, each row with how many Silver facts stand on the Bronze it was made from, as a press on its count finds them.
+    private static string GoldWithSilver => string.Join("\n",
+        $"let GoldRows = materialize({ChunkDistilling.CurrentQuery}",
+        $"{ChunkDistilling.OncePerFact()} | project UserId, Subject, Chunk, Kind, ChunkKeys, TranscriptIds, FirstSaid, LastSaid);",
+        "let GoldKeys = GoldRows | project UserId, Subject, Chunk, ChunkKeys | mv-expand BronzeKey = ChunkKeys to typeof(string);",
+        $"let SilverKeys = {ChunkRechunking.CurrentRows} | project UserId, SilverId, BronzeKeys | mv-expand BronzeKey = BronzeKeys to typeof(string) | project UserId, SilverId, BronzeKey;",
+        "let SilverBehind = GoldKeys | join kind=inner SilverKeys on UserId, BronzeKey | summarize SourceSilver = count_distinct(SilverId) by UserId, Subject, Chunk;",
+        $"GoldRows | join kind=leftouter SilverBehind on UserId, Subject, Chunk | project {GoldColumns}, SourceSilver = coalesce(SourceSilver, 0)");
 
     public static string PageQuery(int skip, int take, string search, string tier = Everyone, string sort = "")
     {
         string filter = search.Trim().Length == 0 ? string.Empty : $"\n| where Chunk contains {KustoText.Quote(search.Trim())}";
         if (tier is Bronze or Silver or Gold)
             filter += $"\n| where Tier == '{tier}'";
-        return $"{Union}{filter}\n| order by {(sort == MostSaid ? "SourceTurns desc, " : string.Empty)}LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
+        return $"{(tier == Gold ? GoldWithSilver : Union)}{filter}\n| order by {OrderOf(sort, tier)}LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
     // Every tier's count, quarantined facts left out, and, as the funnel's first stage, every turn's, counted as TranscriptPageQuery groups a turn, by ExchangeId.

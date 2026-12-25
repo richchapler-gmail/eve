@@ -53,8 +53,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 enum: [
                   'Newest'
                   'Most Said'
+                  'Most Silver'
+                  'Most Bronze'
                 ]
-                description: 'Newest first, or what was said in most turns first; Newest when left out.'
+                description: 'Newest first, or what the most turns, Bronze chunks or, for Gold, Silver facts stand behind first; Newest when left out.'
               }
               sourceKeys: {
                 type: 'array'
