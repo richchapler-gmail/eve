@@ -50,11 +50,10 @@ public sealed class DeployPretendMemories : IDeployStep
 
     private static string SubjectKql(string number) => WordKql($"(({number}) * {Stride}) % {Words}");
 
-    // Two names said in turns, chunks, Silver and Gold alike, so every part of the search has rows to read.
-    public static readonly string Asked = Capitalized(Word(Stride % Words));
-    public static string Question { get; } = $"What do you know about {Asked} and {Capitalized(Word(2 * Stride % Words))}?";
-
-    private static string Capitalized(string word) => char.ToUpperInvariant(word[0]) + word[1..];
+    // A name said in turns, chunks, Silver and Gold alike, so every part of the search has rows to read; one alone, since a memory holding one name of two
+    // scores half and is passed over for one that is only near.
+    public static readonly string Asked = Word(Stride % Words) is var word ? char.ToUpperInvariant(word[0]) + word[1..] : string.Empty;
+    public static string Question { get; } = $"What do you know about {Asked}?";
 
     // One table's made-up rows: how many it should hold, how to count those it holds, and the rows from one number up to another. Made in order and each
     // batch whole or not at all, so the count says where to go on from.
@@ -133,7 +132,7 @@ public sealed class DeployPretendMemories : IDeployStep
         "lookup kind=leftouter Levels on Level",
         "extend Embedding = iff(Own == 1, series_add(series_add(FirstNumbers, SecondNumbers), Leaning), Leaning)");
 
-    private static string Rows(int from, int to, params string[] steps) => $"range I from {from} to {to - 1} step 1\n| {string.Join("\n| ", steps)}";
+    private static string Rows(int from, int to, params string?[] steps) => $"range I from {from} to {to - 1} step 1\n| {string.Join("\n| ", steps)}";
 
     public static string CountQuery(Part part) => $"{part.Table} | {part.Held} | count";
 
