@@ -50,10 +50,10 @@ public sealed class DeployPretendMemories : IDeployStep
 
     private static string SubjectKql(string number) => WordKql($"(({number}) * {Stride}) % {Words}");
 
-    // A name said in turns, chunks, Silver and Gold alike, so every part of the search has rows to read; one alone, since a memory holding one name of two
-    // scores half and is passed over for one that is only near.
+    // A name said in turns, chunks, Silver and Gold alike, so every part of the search has rows to read; asked with no other word, since one the lexicons
+    // call a noun, as "know" is, halves the score of every memory that holds the name.
     public static readonly string Asked = Word(Stride % Words) is var word ? char.ToUpperInvariant(word[0]) + word[1..] : string.Empty;
-    public static string Question { get; } = $"What do you know about {Asked}?";
+    public static string Question { get; } = $"{Asked}?";
 
     // One table's made-up rows: how many it should hold, how to count those it holds, and the rows from one number up to another. Made in order and each
     // batch whole or not at all, so the count says where to go on from.

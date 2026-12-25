@@ -116,9 +116,10 @@ public static class TestInstanceUse
             return (Outcome.Failed, $"200, and the search of {DeployPretendMemories.Bronze} memories broke: {OneLine(error)}");
 
         long took = search["ms"] is JsonValue value && value.TryGetValue(out long ms) ? ms : 0;
-        int found = (output["packedChunks"] as JsonArray ?? []).Count(chunk => chunk?["chunk"]?.ToString().Contains(DeployPretendMemories.Asked, StringComparison.OrdinalIgnoreCase) == true);
+        var packed = output["packedChunks"] as JsonArray ?? [];
+        int found = packed.Count(chunk => chunk?["chunk"]?.ToString().Contains(DeployPretendMemories.Asked, StringComparison.OrdinalIgnoreCase) == true);
         string searched = $"{DeployPretendMemories.Bronze} memories searched in {took} ms, {found} about what was asked";
-        return found == 0 ? (Outcome.Failed, $"200, {searched}")
+        return found == 0 ? (Outcome.Failed, $"200, {searched}, the first of {packed.Count} packed by {packed.FirstOrDefault()?["reason"]?.ToString() ?? "nothing"}")
             : took > LongestSearch ? (Outcome.Failed, $"200, too slow: {searched}, where {LongestSearch} ms is the most")
             : (Outcome.Answered, searched);
     }
