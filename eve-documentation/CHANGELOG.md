@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.106 · The nightly switch-off is one line on your list
+
+Queue item q-4438c9e6e0, the Error Manager's finding. When the database is switched off for the night, one item should say so; on December 25 there were three. Two came from the laptop's own rows, which grant each test copy its place on the cluster: Azure refused them with a 409, "not permitted in the cluster's current state", a wording neither the retry nor triage_errors knows. Where a cluster grant is refused with a 409, the cluster's state is now read, and if it is stopping, stopped or starting the row says the one sentence both know. The words of the 409 are not matched, since a cluster being resized is refused the same way; then, and whenever the state cannot be read, Azure's own words stand. Diagram check: no box draws the refusal of a grant. Deploy All: publishes nothing new, the rows only word a refusal. Back out: revert.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 25 lines more; tests six cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.132 · Nobody takes a developer's name off its work without having read it
 
 Queue item q-bab14a326a, found by the Error Manager in its own saves: twice in half an hour it wrote its finding over a developer's claim it had not seen, once 42 seconds after reading the item, and the item went back to eve. set_queue_item let eve and the managers through a claim and told them nothing. Now a save that changes the Progress or the owner of an item claimed within two hours, by anybody but its holder, goes through only with `readAt` equal to that claim's own savedAt; otherwise nothing is saved and the answer says who has it, in what words, and what to send. A note alone always goes through, as does a claim quiet for two hours, one that names nobody, and a settled or recurring item. `QueueTable.WipeRefusal` stands beside `ClaimRefusal`, which still turns back a second claim.
