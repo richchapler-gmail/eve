@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.420 · Work that is free again is told when nobody takes it
+
+Queue item q-6ffe8ba831, the last piece of the Bottleneck Manager. find_bottlenecks told ready work as held only when it was approved and among the first three of What's Next, so an item further down whose waitsOn were all settled stood free with nobody told. It now names each one under Developers once it has been free two hours, counted from when the last thing it waited on was done or dropped, or from when its own words last changed if that is later. It is told once, never beside another holdup of the same item, and one with work open beneath it, or that somebody is at work on, is left out. Read against the queue of 4:20 AM Central on December 25, by hand and not by the code: two items would be told. Of the four things eve weighed, the other three are not wanted here, by her words on the item. Diagram check: the Bottleneck watch box says it names whoever holds work up, and still agrees with the code. Deploy All: publishes the function app. Back out: revert; the next look puts the item right.
+Substrate: Azure unchanged; Data Explorer unchanged; code 9 lines more; tests 7 cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.234 · Looking into one bad failure can't use up what a security reading needs
 
 Queue item q-e312ec6e32, the Security Manager's correction to build 1.2026.1225.139 below, which wakes the Error Manager when something new fails. read_failed_run asked GitHub once more for every failed job of a run, up to 50 of them, and with no key GitHub allows 60 calls an hour from one address, which the Security Manager's readings share. It now asks for the marks of the first five failed jobs, and names each of the others with a line saying its marks were not read. Diagram check: no box draws what a manager's tool reads. Deploy All: publishes the function app. Back out: revert.
