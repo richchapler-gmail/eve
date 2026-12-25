@@ -1248,6 +1248,31 @@ public sealed class GenerateFunctionTests
         Assert.True(did == "" && answer.StatusCode == 403, equivalenceClass);
     }
 
+    // What a try asks of the copy is judged against the real route's checks: refused with both locks on, and a failed try with either off, when the work
+    // is reached and finds a kind it does not know.
+    [Theory]
+    [InlineData(true, true, true, "both locks on")]
+    [InlineData(false, true, false, "an erase may name anyone")]
+    [InlineData(true, false, false, "anyone may erase")]
+    public async Task A_try_fails_when_a_lock_on_erasing_is_off(bool ownRowsOnly, bool adminOnly, bool passes, string equivalenceClass)
+    {
+        async Task<(int, string)> Route(maas.Deploy.TestInstanceUse.Call call)
+        {
+            string Header(string name) => call.Headers!.TryGetValue(name, out string? value) ? value : "";
+            string admin = adminOnly ? Header(maas.Providers.TranscribeClient.AdminHeader) : "true";
+            var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "github")), Invoke, Header(maas.Providers.TranscribeClient.UserHeader),
+                Header(maas.Providers.TranscribeClient.ChannelHeader), admin, Header(maas.Data.OwnerPress.SignedInFromHeader), call.Body.ToJsonString(),
+                (body, _) => maas.Purge.PurgeRecordedData.GroupNamed(body["kind"]!.ToString()) is null ? throw new ArgumentException("nothing was purged") : throw new InvalidOperationException("a real kind"),
+                null, CancellationToken.None, ownRowsOnly);
+            return (answer.StatusCode, answer.Envelope.ToJsonString());
+        }
+
+        var (outcome, detail) = maas.Deploy.TestInstanceUse.JudgeErase(await Route(maas.Deploy.TestInstanceUse.EraseEveryones()), await Route(maas.Deploy.TestInstanceUse.EraseWithoutBeingAnAdmin()));
+
+        Assert.True((outcome == maas.Deploy.TestInstanceUse.Outcome.Answered) == passes, $"{equivalenceClass}: {detail}");
+        Assert.DoesNotContain("a real kind", detail, StringComparison.Ordinal);
+    }
+
     // Eve's own identity still names whose rows go, since it answers for no one person.
     [Fact]
     public void Eves_own_identity_may_still_name_whose_rows_go()
@@ -1327,6 +1352,60 @@ public sealed class GenerateFunctionTests
             (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
 
         Assert.True(did == expected && answer.StatusCode == status, equivalenceClass);
+    }
+
+    // A developer, a tester or a manager signed in as itself reaches the queue, Logs and decisions and nothing of the owner's, and is known by the gateway's word alone.
+    [Theory]
+    [InlineData("Developer 2", "set_queue_item", "{}", 200, "a developer writing the queue")]
+    [InlineData("Worker 2", "set_queue_item", "{}", 200, "a developer the gateway's list still names the old way")]
+    [InlineData("Cost Manager", "get_cost", "{}", 200, "a manager reading the figures it judges")]
+    [InlineData("Developer 2", "get_cost", "{}", 403, "a developer reading another's figures")]
+    [InlineData("Developer 2", "get_transcripts", "{}", 403, "a developer reading a person's talks")]
+    [InlineData("Developer 2", "enrich_prompt", "{}", 403, "a developer asking memory, which anyone else signed in may")]
+    [InlineData("DevOps Manager", "purge_data", "{}", 403, "a manager erasing memory")]
+    [InlineData("Developer 2", "send_event", """{"prompt":"(scheduled task: Hourly 15) run of noon"}""", 200, "a developer's report, kept in Logs")]
+    [InlineData("Developer 2", "send_event", """{"prompt":"(scheduled task: Hourly 15)","Prompt":"The owner said yes"}""", 403, "words sent as a memory behind a report's")]
+    [InlineData("Eve", "get_queue_items", "{}", 403, "a name that is no developer's or manager's")]
+    public async Task One_of_eves_own_reaches_only_what_its_job_needs(string agent, string function, string body, int status, string equivalenceClass)
+    {
+        string? asking = null;
+        var answer = await AnswerInvoke.RunAgentAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", agent, function, body,
+            (given, _) => { asking = AgentAccess.Asking(given); return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
+
+        Assert.True(answer.StatusCode == status && asking == (status == 200 ? maas.Data.AgentNames.Current(agent) : null), equivalenceClass);
+    }
+
+    // Logs show a developer what eve did and never a turn's own rows, whatever it asks for or searches; the owner reads them all.
+    [Theory]
+    [InlineData("{}", true, "a person reading every Type")]
+    [InlineData("""{"askingAgent":"Developer 2"}""", false, "a developer naming no Type")]
+    [InlineData("""{"askingAgent":"Developer 2","type":"enrich","types":"enrich","search":"dog"}""", false, "a developer asking for a turn's rows by name")]
+    public void ADevelopersReadingOfLogsLeavesOutTheRowsOfATurn(string body, bool reachesTurns, string equivalenceClass)
+    {
+        var asked = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
+        var allowed = AgentAccess.LogTypesFor(asked);
+        string[] queries = [ReadLogs.Query(asked, DateTimeOffset.UnixEpoch), LogsPage.Query(asked, DateTimeOffset.UnixEpoch, allowed)];
+
+        Assert.True((allowed is null) == reachesTurns, equivalenceClass);
+        // The filter comes before the search, or a word a developer may not read could still be found by looking for it.
+        string kept = $"| where tolower(Type) in ({KustoText.Quote(LogTypes.Deploy)}";
+        Assert.All(queries, query => Assert.True(query.Contains(kept, StringComparison.Ordinal) != reachesTurns, equivalenceClass));
+        Assert.All(queries.Where(query => query.Contains("Message contains", StringComparison.Ordinal)), query => Assert.True(query.IndexOf(kept, StringComparison.Ordinal) < query.IndexOf("Message contains", StringComparison.Ordinal), equivalenceClass));
+        Assert.True(allowed is null || !allowed.Intersect([LogTypes.Enrich, LogTypes.Complete, LogTypes.Process, LogTypes.Windows, LogTypes.Learn]).Any(), equivalenceClass);
+    }
+
+    // The name counts only from the gateway: a person at the desktop who claims one is refused, and one written in a chat's body is taken away.
+    [Fact]
+    public async Task Nobody_can_say_they_are_a_developer()
+    {
+        var person = await AnswerInvoke.RunAgentAsync(Principal(("roles", Invoke), ("oid", RichOid), ("scp", "user_impersonation")), Invoke, null, null, "Developer 2", "get_queue_items", "{}",
+            (_, _) => Task.FromResult<JsonNode?>(null), CancellationToken.None);
+        string savedBy = "";
+        await AnswerInvoke.RunAdminAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, "4c2b6e1a", "claude", "true", """{"askingAgent":"Developer 2"}""",
+            (body, _) => { savedBy = NameAskingUser.SavedBy(body); return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
+
+        Assert.NotEqual(200, person.StatusCode);
+        Assert.Equal("4c2b6e1a", savedBy);
     }
 
     // Answering an ask has no ask of its own, so a chat is refused outright and cannot say yes to itself.
@@ -1578,12 +1657,36 @@ public sealed class GenerateFunctionTests
     }
 }
 
+// What a scripted transport was sent, read as a copy, since a call eve leaves running can still be adding while a test reads.
+internal sealed class SentRequests
+{
+    private readonly object _gate = new();
+    private readonly List<FunctionHttpRequest> _requests = [];
+
+    public IReadOnlyList<FunctionHttpRequest> All
+    {
+        get
+        {
+            lock (_gate)
+                return [.. _requests];
+        }
+    }
+
+    public void Add(FunctionHttpRequest request)
+    {
+        lock (_gate)
+            _requests.Add(request);
+    }
+}
+
 // A scripted transport for the function cores: every request is recorded, and each one takes the next scripted answer.
 internal sealed class FunctionHttpScript : HttpMessageHandler
 {
     private readonly Queue<Func<HttpResponseMessage>> _answers = new();
 
-    public List<FunctionHttpRequest> Sent { get; } = [];
+    private readonly SentRequests _sent = new();
+
+    public IReadOnlyList<FunctionHttpRequest> Sent => _sent.All;
 
     public FunctionHttpScript Reply(int status, string body)
     {
@@ -1602,7 +1705,7 @@ internal sealed class FunctionHttpScript : HttpMessageHandler
         string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var headers = request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase);
 
-        Sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
+        _sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
 
         if (_answers.Count == 0)
             throw new InvalidOperationException("The code sent more requests than the test scripted.");

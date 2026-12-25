@@ -29,21 +29,24 @@ public static class ChunkTiers
             + $" | join kind=leftanti ({ChunkRechunking.BorneOutRows} | project UserId, Key, ChunkText) on UserId, Key, ChunkText"
             + $" | join kind=leftanti ({ChunkRechunking.CurrentRows} | project UserId, Subject, Chunk) on UserId, Subject, Chunk";
 
-    // Each chunk's latest write beside its Silver and Gold. Who is whose words it reads: the person, eve, or both; Silver reads the person, as Re-Chunk
-    // never joins speakers; Gold reads the authors in its ChunkKeys. Sources are the Bronze and turns behind a row, FirstTurn to LastTurn their range.
+    // Each chunk's latest write beside its Silver and Gold. Who is whose words it reads, the person, eve or both, never whose memory it is: Silver and
+    // Gold read it from the authors in the keys they stand on. Sources are the Bronze and turns behind a row, FirstTurn to LastTurn their range.
     private static string Union => string.Join("\n",
         "union isfuzzy=true",
         $"({EveTables.Chunks} | where isnotempty(Chunk) | extend Written = ingestion_time()",
         "  | summarize arg_max(Written, Chunk, Kind, Created, UserId) by TranscriptId, Author, Position",
         $"  | extend Who = {BronzeWho}",
         $"  | project Tier = '{Bronze}', Who, Kind, Chunk, SourceBronze = tolong(0), SourceTurns = tolong(1), FirstTurn = Created, LastTurn = Created, SourceKeys = dynamic([]), SourceTurnIds = pack_array(TranscriptId), Reason = ''),",
-        $"({ChunkRechunking.CurrentRows} | project Tier = '{Silver}', Who = UserId, Kind, Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = ValidFrom, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason = '', Lasting = iff(Lasting, 'yes', 'no')),",
-        $"({CurrentQuarantine} | project Tier = '{Silver}', Who = UserId, Kind = '{Quarantined}', Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = Rechunked, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason),",
-        $"({ChunkDistilling.CurrentQuery} | mv-apply ChunkKey = ChunkKeys to typeof(string) on (summarize Authors = make_set(tostring(split(ChunkKey, '|')[1])))",
-        $"  | extend Who = case(array_length(Authors) == 1 and tostring(Authors[0]) == '{TranscriptLanes.EveSummaryAuthor}', 'eve', set_has_element(Authors, '{TranscriptLanes.TurnSummaryAuthor}') or set_has_element(Authors, '{TranscriptLanes.EveSummaryAuthor}'), 'both', UserId)",
-        $"  | project Tier = '{Gold}', Who, Kind, Chunk, SourceBronze = tolong(array_length(ChunkKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = FirstSaid, LastTurn = LastSaid, SourceKeys = ChunkKeys, SourceTurnIds = TranscriptIds, Reason = '')");
+        $"({ChunkRechunking.CurrentRows} | project Tier = '{Silver}', Who = {KeysWho("BronzeKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = ValidFrom, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason = '', Lasting = iff(Lasting, 'yes', 'no')),",
+        $"({CurrentQuarantine} | project Tier = '{Silver}', Who = {KeysWho("BronzeKeys")}, Kind = '{Quarantined}', Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = Rechunked, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason),",
+        $"({ChunkDistilling.CurrentQuery} | project Tier = '{Gold}', Who = {KeysWho("ChunkKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(ChunkKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = FirstSaid, LastTurn = LastSaid, SourceKeys = ChunkKeys, SourceTurnIds = TranscriptIds, Reason = '')");
 
     private static string BronzeWho => $"case(Author == '{TranscriptLanes.EveSummaryAuthor}', 'eve', Author == '{TranscriptLanes.TurnSummaryAuthor}', 'both', UserId)";
+
+    // Whose words a row standing on several Bronze chunks reads, by the author inside each key, TranscriptId|Author|Position: eve's when every key is
+    // hers, both when some are or a key is a whole turn's, else the person's, a row with no keys among them.
+    public static string KeysWho(string keys)
+        => $"case(array_length({keys}) > 0 and countof(tostring({keys}), '|{TranscriptLanes.EveSummaryAuthor}|') == array_length({keys}), 'eve', tostring({keys}) contains_cs '|{TranscriptLanes.EveSummaryAuthor}|' or tostring({keys}) contains_cs '|{TranscriptLanes.TurnSummaryAuthor}|', 'both', UserId)";
 
     // The most of a row's sources one press opens, so a Silver chunk said in hundreds of turns still answers quickly.
     public const int MostSourcesShown = 100;
