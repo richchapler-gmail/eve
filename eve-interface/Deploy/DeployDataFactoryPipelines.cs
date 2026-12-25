@@ -21,7 +21,7 @@ internal static class DeployDataFactoryPipelines
 {
     public const string ApiVersion = "2018-06-01";
 
-    // A run still going after this has got past its first Lookup or command, which is the resolution being proven.
+    // A run still going after this fails nothing: most have got past the first call being proven, and the costs run may be waiting out a refused one.
     public static readonly TimeSpan ProofWindow = TimeSpan.FromMinutes(3);
     public static readonly TimeSpan ProofPollInterval = TimeSpan.FromSeconds(10);
 
@@ -541,9 +541,33 @@ internal static class DeployDataFactoryPipelines
         }
     }
 
-    // A proving run that outlasts the window fails nothing, since Azure can be slow, but Logs say so and the next deploy reads how it ended.
-    internal static void WarnStillGoing(IDeployStepLog log, string pipelineName, string runId)
-        => log.Warning($"run {runId} of {pipelineName} was still going after {ProofWindow.TotalMinutes:0} minutes, so it is unproven until the next deploy reads how it ended");
+    // A proving run that outlasts the window fails nothing, since Azure can be slow, but Logs say so and at what, and the next deploy reads how it ended.
+    internal static async Task WarnStillGoingAsync(HttpClient http, string factoryId, IDeployStepLog log, string pipelineName, string runId, CancellationToken cancellationToken)
+    {
+        string at;
+        try
+        {
+            at = StillGoingAt(await ReadActivityRunsAsync(http, factoryId, runId, DateTimeOffset.UtcNow, cancellationToken));
+        }
+        catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
+        {
+            at = $", at what could not be read ({ex.Message})";
+        }
+
+        log.Warning($"run {runId} of {pipelineName} was still going after {ProofWindow.TotalMinutes:0} minutes{at}, so it is unproven until the next deploy reads how it ended");
+    }
+
+    // The activities a run has begun and not got through, each with what its last failed try answered: one waiting to be tried again reads only as that failure.
+    public static string StillGoingAt(IReadOnlyList<DataFactoryActivityRun> activities)
+    {
+        var unfinished = activities.GroupBy(activity => activity.Name)
+            .Where(tries => !tries.Any(activity => activity.Status is "Succeeded" or "Skipped"))
+            .Select(tries => tries.LastOrDefault(activity => activity.Status == "Failed") is { } failed
+                ? $"{tries.Key}, whose last try answered: {DeployArm.Trim(failed.Error ?? "no message")}"
+                : tries.Key)
+            .ToArray();
+        return unfinished.Length == 0 ? string.Empty : $" at {string.Join(" | ", unfinished)}";
+    }
 
     private static string? RunIdIn(string body)
     {

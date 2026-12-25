@@ -223,14 +223,51 @@ public class DeploySurfaceTests
         Assert.Equal(expected, DeployGitHubDeployIdentity.KeptSubject(text, "owner/repo", now.AddHours(-hoursOld), now, requireFresh));
     }
 
-    // Azure refuses a second credential with a subject the identity already trusts under another name, so the row reads trust by subject, not by name.
+    // A third name on the live identity signs somebody outside in with the live eve's rights, and nothing said so while the row asked only for these two.
     [Theory]
-    [InlineData("""{"value":[{"name":"github-main","properties":{"subject":"repo:o@1/r@2:ref:refs/heads/main"}},{"name":"env","properties":{"subject":"repo:o@1/r@2:environment:test"}}]}""", true)] // both, under other names
-    [InlineData("""{"value":[{"name":"main","properties":{"subject":"repo:o@1/r@2:ref:refs/heads/main"}}]}""", false)]                                                                       // main alone
-    [InlineData("""{"value":[]}""", false)]                                                                                                                                                  // none
-    [InlineData("not json", false)]                                                                                                                                                          // an unreadable answer
-    public void TheGitHubDeployIdentityTrustsBySubjectWhateverTheCredentialsName(string list, bool both)
-        => Assert.Equal(both, DeployGitHubDeployIdentity.TrustsBoth(DeployGitHubDeployIdentity.TrustedSubjects(list), "repo:o@1/r@2:ref:refs/heads/main"));
+    [InlineData("""{"value":[{"name":"other",%M},{"name":"names",%T}]}""", 200, true, "trusts main and test and nobody else", "main and test, whatever each credential is named")]
+    [InlineData("""{"value":[{%M},{%T},{"properties":{"issuer":"https://token.actions.githubusercontent.com","subject":"repo:x@3/y@4:ref:refs/heads/main"}}]}""", 200, false, "trusts repo:x@3/y@4:ref:refs/heads/main", "another repository beside them")]
+    [InlineData("""{"value":[{%M},{%T},{"properties":{"issuer":"https://elsewhere.example","subject":"repo:o@1/r@2:ref:refs/heads/main"}}]}""", 200, false, "from https://elsewhere.example", "main's own subject from another issuer")]
+    [InlineData("""{"value":[{%M},{%T},{"properties":{"issuer":"https://token.actions.githubusercontent.com","claimsMatchingExpression":{"value":"claims['sub'] matches 'repo:x/*'"}}}]}""", 200, false, "trusts no one subject", "one that matches by an expression and names no subject")]
+    [InlineData("""{"value":[{%M}]}""", 200, false, "does not trust repo:o@1/r@2:environment:test", "main alone")]
+    [InlineData("""{"value":[{%M},{%T}],"nextLink":"https://management.azure.com/next"}""", 200, false, "trusts whoever is on a further page of the list", "a list that goes on past the page read")]
+    [InlineData("""{"value":[{%M},{%T}],"nextLink":null}""", 200, true, "trusts main and test and nobody else", "a list that says it has no further page")]
+    [InlineData("""{"error":{"code":"AuthorizationFailed"}}""", 403, false, "could not be read: 403", "a list that cannot be read")]
+    [InlineData("not json", 200, false, "does not trust", "an answer that is no list")]
+    public void TheLiveDeployIdentityTrustsMainAndTheTestEnvironmentAlone(string list, int status, bool mayGoOn, string said, string equivalenceClass)
+    {
+        string Filled(string text) => text.Replace("%M", MainTrust[1..^1]).Replace("%T", TestTrust[1..^1]);
+        var live = CheckGitHubDeployTrusts.Judge(DeployContexts.Prod(), status, Filled(list), "repo:o@1/r@2:ref:refs/heads/main");
+        Assert.True(mayGoOn == live.MayGoOn && live.Said.Contains(said), $"{equivalenceClass}: {live}");
+
+        // A copy's try reads the live eve's list too, and is stopped by a stranger on it, never by not being let read it.
+        var copy = CheckGitHubDeployTrusts.Judge(DeployContexts.TestCopy(), status, Filled(list), "repo:o@1/r@2:ref:refs/heads/main");
+        Assert.Equal((mayGoOn || status == 403, live.Said), copy);
+    }
+
+    // The live deploy waits on the check, so a stranger stops it before anything is written.
+    [Fact]
+    public void EveryRowGitHubRunsWaitsOnWhoTheLiveIdentityTrusts()
+    {
+        var steps = DeployManifest.Steps();
+        Assert.Contains("Azure Resource Group", steps.Single(step => step.Id == CheckGitHubDeployTrusts.StepId).RequiredBy);
+        Assert.False(steps.Single(step => step.Id == CheckGitHubDeployTrusts.StepId).NeedsPerson);
+        Assert.Equal([CheckGitHubDeployTrusts.StepId, "azure-permanent-resource-group"],
+            steps.Where(step => step.Parent is null && !step.NeedsPerson && step.Instance is null).Select(step => step.Id).Order(StringComparer.Ordinal).Reverse());
+    }
+
+    // GitHub's run is told the ids it would otherwise ask for unsigned; a run that is not this repository's, or is told no id, asks as before.
+    [Theory]
+    [InlineData("o/r", "1", "2", "repo:o@1/r@2:ref:refs/heads/main")] // on GitHub
+    [InlineData("x/y", "1", "2", null)]                               // another repository's run
+    [InlineData(null, null, null, null)]                              // the owner's device
+    public void GitHubsOwnRunSaysTheRepositorysIds(string? repository, string? ownerId, string? repositoryId, string? expected)
+        => Assert.Equal(expected, DeployGitHubDeployIdentity.SubjectOnGitHub("o/r", name => name switch
+        {
+            "GITHUB_REPOSITORY" => repository,
+            "GITHUB_REPOSITORY_OWNER_ID" => ownerId,
+            _ => repositoryId
+        }));
 
     // A copy's identity trusts the test environment and nobody else, or main's rights and a branch's would meet in one identity again.
     [Theory]

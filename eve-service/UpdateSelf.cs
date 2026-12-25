@@ -3,15 +3,12 @@ using System.Diagnostics;
 namespace maas.Service;
 
 // The service keeps itself on main: when main moves past the commit it was built from and that commit passed, it builds main in a clone of its own beside the install,
-// hands the swap to a script that waits for it to exit, and is started again by its own scheduled task. The desktop is no longer needed for it.
+// hands the swap to a script that waits for it to exit, and starts the new copy. The desktop only installs it the first time, or again when it will not run.
 public sealed class UpdateSelf(string repository, string installFolder, Func<string?>? held = null) : IServiceJob
 {
-    public const string CommitFile = "installed-commit.txt";
-    public const string BuildFile = "installed-build.txt";
     public const string FailureFile = "update-failed.txt";
     // The build a swap replaced, left for the new copy's start row and removed once that row is written.
     public const string UpdatedFromFile = "updated-from.txt";
-    public const string TaskName = "eve";
     // Windows can hold a just-ended process's folder a moment after its id leaves tasklist, so the move aside is tried for a minute.
     public const int MoveAsideTries = 30;
 
@@ -21,7 +18,7 @@ public sealed class UpdateSelf(string repository, string installFolder, Func<str
     {
         if (TakeLastFailure(installFolder) is { } failure)
             throw new InvalidOperationException($"the last update stopped: {failure}");
-        string installed = ReadOr(Path.Combine(installFolder, BuildFile), "unknown");
+        string installed = ReadOr(Path.Combine(installFolder, InstalledFiles.Build), "unknown");
         if (IsHeld(installed))
             return;
         string? main = await GitHubMain.CommitAsync(repository, cancellationToken);
@@ -31,7 +28,7 @@ public sealed class UpdateSelf(string repository, string installFolder, Func<str
             return;
         }
         string? mainBuild = await GitHubMain.BuildAsync(repository, main, cancellationToken);
-        if (!IsBehind(ReadOr(Path.Combine(installFolder, CommitFile), string.Empty), main))
+        if (!IsBehind(ReadOr(Path.Combine(installFolder, InstalledFiles.Commit), string.Empty), main))
         {
             ServiceState.SetBuilds(installed, ServiceState.NothingNewer);
             return;
@@ -110,8 +107,8 @@ public sealed class UpdateSelf(string repository, string installFolder, Func<str
         rmdir /s /q "{folder}\deploy" 2>nul
         if exist "{folder}\deploy" (>"{folder}\{FailureFile}" echo the deploy folder could not be cleared & goto start)
         move "{folder}\staging\deploy" "{folder}\deploy" >nul || (>"{folder}\{FailureFile}" echo the new eve-deploy could not be moved in & goto start)
-        >"{folder}\{CommitFile}" echo {commit}
-        >"{folder}\{BuildFile}" echo {build}
+        >"{folder}\{InstalledFiles.Commit}" echo {commit}
+        >"{folder}\{InstalledFiles.Build}" echo {build}
         >"{folder}\{UpdatedFromFile}" echo {fromBuild}
         :start
         start "" /D "{folder}\service" "{folder}\service\eve-service.exe"
