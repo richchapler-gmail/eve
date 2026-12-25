@@ -3749,7 +3749,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
-        Assert.Equal(17, slots.Distinct().Count());
+        Assert.Equal(18, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
         Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);

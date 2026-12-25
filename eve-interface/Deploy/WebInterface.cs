@@ -382,6 +382,8 @@ window.addEventListener("message", event => {
   /* A widget's status sits whole under its name in the smallest print, wrapping, so it never runs into the name or is cut. */
   .widget .heading-status { order: 1; flex: 0 0 100%; font-size: var(--font-caption); font-weight: 400; color: var(--panel-quiet); }
   .widget .heading-status:empty { display: none; }
+  /* Approve All sits at the heading's right, above the Approve buttons it presses. */
+  .widget #waitingAsksStatus { order: 0; flex: 0 0 auto; margin-left: auto; }
   /* The Queue page's headings hold one short status, quiet beside the name. */
   .active-heading .heading-status { font-size: var(--font-label); font-weight: 400; color: var(--panel-quiet); margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
@@ -704,7 +706,7 @@ window.addEventListener("message", event => {
   /* The dashboard's own: the list Add Widget opens, each offer a line with its Add, and the ✕ on a widget's title that takes it off. */
   /* Add Widget is an icon at the page's top right, where a page's own add button belongs, so it covers no widget; its picker opens beneath it. */
   #page-dashboard { position: relative; }
-  .dashboard-add { display: flex; justify-content: flex-end; padding: 0 var(--gap-medium); }
+  .dashboard-add { display: flex; justify-content: flex-end; align-items: center; gap: var(--gap-small); padding: 0 var(--gap-medium); }
   .dashboard-add svg { width: 1.4em; height: 1.4em; display: block; }
   .widget-picker { position: absolute; top: 44px; right: 18px; z-index: 30; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); max-width: 520px; font-size: var(--font-body); }
   .widget-picker[hidden] { display: none; }
@@ -906,7 +908,7 @@ __BORROWED__
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
-      <div class="dashboard-add"><button id="dashboardAdd" class="std small" title="Add Widget" aria-label="Add Widget"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="6" height="6" rx="1"/><rect x="11.5" y="2.5" width="6" height="6" rx="1"/><rect x="2.5" y="11.5" width="6" height="6" rx="1"/><path d="M14.5 11.5v6M11.5 14.5h6"/></svg></button></div>
+      <div class="dashboard-add"><span data-refresh="dashboardRefresh" data-what="every widget"></span><button id="dashboardAdd" class="std small" title="Add Widget" aria-label="Add Widget"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="6" height="6" rx="1"/><rect x="11.5" y="2.5" width="6" height="6" rx="1"/><rect x="2.5" y="11.5" width="6" height="6" rx="1"/><path d="M14.5 11.5v6M11.5 14.5h6"/></svg></button></div>
       <div class="widget-picker" id="widgetPicker" hidden></div>
       <div class="grid-stack fill" id="dashboard"></div>
       <div class="updated" data-updated></div>
@@ -4925,12 +4927,16 @@ async function drawQueueWidget(element, widget, refreshing) {
 // An item pressed opens in the details pane, or on the Queue when pressed on another page.
 const openQueueRow = id => { if (location.hash.startsWith("#queue")) openQueueDetail(id); else openOnQueue(id); };
 
-// Every Queue Widget on the page is read again on every third tick of the one Auto Refresh interval while it shows, and each time in flight moves each tick.
+// Every Queue Widget on the page, and Pending Approval, is read again on every third tick of the one Auto Refresh interval while it shows, and each time in
+// flight moves each tick.
 let queueWidgetTicks = 0;
 function refreshQueueWidgets() {
   if (document.hidden) return;
   document.querySelectorAll(".in-flight-time").forEach(showInFlightTime);
-  if (++queueWidgetTicks % 3 === 0) document.querySelectorAll("[data-queue-widget]").forEach(element => { if (element.queueWidget && element.offsetParent !== null) drawQueueWidget(element, element.queueWidget, true); });
+  if (++queueWidgetTicks % 3 !== 0) return;
+  // A first press on what cannot be undone is left waiting for its second, not drawn over.
+  if ($("waitingAsks") && $("waitingAsks").offsetParent !== null && !askArmed) loadWaitingAsks();
+  document.querySelectorAll("[data-queue-widget]").forEach(element => { if (element.queueWidget && element.offsetParent !== null) drawQueueWidget(element, element.queueWidget, true); });
 }
 setInterval(refreshQueueWidgets, AUTO_REFRESH_MILLISECONDS);
 
@@ -5431,6 +5437,7 @@ $("costRefresh").onclick = refreshCost;
 $("range").onchange = loadCost;
 $("logsRefresh").onclick = refreshLogs;
 document.querySelectorAll("#logsViews button").forEach(button => button.onclick = () => setLogsView(button.dataset.view));
+$("dashboardRefresh").onclick = () => loadDashboard();
 $("dashboardAdd").onclick = () => { $("widgetPicker").hidden = !$("widgetPicker").hidden; if (!$("widgetPicker").hidden) drawWidgetPicker(); };
 // Every popover, each with the button that opens it, closes on Escape, on a press outside both and on a page change, so none stays open on its own;
 // the press is read on pointerdown, before the click that may open another, such as a row opening its Sources.

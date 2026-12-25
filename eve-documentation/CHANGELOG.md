@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1118 · The dashboard refreshes itself, and Approve All sits with the Approve buttons
+
+On the owner's word of December 25, after build 1.2026.1225.1110. Pending Approval was read again only when its tab came back into view, so a new question stayed hidden while the page was open; it is now read every minute with the queue's widgets. The dashboard has the same Refresh button every other page has, beside Add Widget, and Approve All moved to the heading's right, above the Approve buttons.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 6 lines more; tests unchanged.
+
 ### 2026-12-25 · Build 1.2026.1225.1110 · In Flight shows only what is being worked on
 
 On the owner's word of December 25. In Flight listed every open pull request, drafts nobody was moving among them; it now shows only what is being tested, on its way live or broken, and the rest stand under Pending on the Queue's Active page. The managers are named Security, Cost, Error and so on in Spend by Job, so the legend is short. Add Widget is an icon at the dashboard's top right, where a page's add button belongs, and no longer floats over a chart. Found and mended: since titles must be a category and at most four words, every idea a manager had on the clock was refused by the queue, so its look could not be written; the code now makes the title fit and keeps the whole of it beneath.
