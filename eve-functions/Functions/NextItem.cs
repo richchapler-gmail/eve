@@ -8,8 +8,8 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// The one eve on the clock: the next item on her list, judged alone and set moving, one a tick. The model gives a verdict and words; which item it is, what a
-// verdict may do to it and what needs more than a verdict are written here. decision-one-eve-judges-and-everybody-else-does-the-pre-work
+// The one eve on the clock: once an hour, everything the worker gave back and the next items on her list, judged in one sitting and each set moving. The model
+// gives a verdict on each and words; which items they are, what a verdict may do to one and what needs more than a verdict are written here. decision-one-eve-judges-and-everybody-else-does-the-pre-work
 public static class NextItem
 {
     // Its own item is its switch, as a manager's is: blocked or missing, as on a test copy, and nothing is judged.
@@ -18,11 +18,16 @@ public static class NextItem
         Folder = "next-item",
     };
 
-    // With this many ready and not begun there is nothing to hurry for, so nothing more is judged.
-    public const int MostReady = 5;
-    public const int MostCalls = 5;
-    // How many one tick may pass over before it stops looking for one to set moving.
-    public const int MostATick = 6;
+    // One look to read what a judgment rests on, and one to answer. What needs more reading than that is the worker's, at a twentieth of the price.
+    public const int MostCalls = 2;
+    // How many one sitting reads, and how many the worker may have waiting: it does twelve in the hour between two sittings.
+    public const int MostASitting = 10;
+    public const int MostWithTheWorker = 12;
+    // Room for ten verdicts with their steps.
+    public const int MaxTokens = 12_000;
+    public const int MostReadsAReply = 6;
+    // How much of an item and of the code beside it a sitting is shown, since ten are.
+    public const int MostCharactersAnItem = 6_000;
     public const int MostPieces = 5;
     // Opens every note this writes, and an item whose newest note is one was judged as it stands.
     public const string Mark = "eve, taking the next item on Data Factory's clock";
@@ -30,9 +35,6 @@ public static class NextItem
     public const string Go = "go", Split = "split", Wait = "wait", Finished = "finished", No = "no", ForEve = "eve", Again = "again";
     private static readonly string[] Verdicts = [Go, Split, Wait, Finished, No, ForEve, Again];
     private const int MostLine = 300;
-
-    // Work came of it, so the tick is done; any other verdict sends it on to the next item.
-    public static bool SetsMoving(string verdict) => verdict is Go or Split or Again;
 
     private static readonly Regex PullNumber = new(@"#(?<number>[1-9][0-9]{0,6})\b", RegexOptions.CultureInvariant);
 
@@ -46,31 +48,31 @@ public static class NextItem
 
     private const int MostSteps = 6_000;
 
-    // The item to look at and the priorities to hold it against, or null with why there is none.
-    public static (QueueItem? Item, string Priorities, string Why) Pick(IReadOnlyList<QueueItem> latest, IReadOnlySet<string>? taken = null)
+    // What one sitting reads and the priorities to hold it against, or none with why. What the worker gave back comes first, or it is done over while its
+    // answer waits; then new items, as many as the worker can have before the next sitting. named are the items of a sitting begun before.
+    public static (IReadOnlyList<QueueItem> Items, string Priorities, string Why) Pick(IReadOnlyList<QueueItem> latest, IReadOnlyList<string>? named = null)
     {
         if (latest.FirstOrDefault(item => item.ItemId == Job.ItemId) is not { Status: "Open" or "Waiting" })
-            return (null, "", "switched off");
+            return ([], "", "switched off");
         // The owner's priorities are the epics on the same list, in his order, so they are written in one place.
         string priorities = string.Join("\n", QueueTable.Epics(latest).Select((epic, place) => string.Create(CultureInfo.InvariantCulture, $"{place + 1}. {epic.Title}. {epic.Progress}")));
         if (priorities.Length == 0)
-            return (null, "", "no epic is on the list");
+            return ([], "", "no epic is on the list");
+        if (named is { Count: > 0 })
+            return (latest.Where(item => named.Contains(item.ItemId)).ToList(), priorities, "");
         var next = QueueTable.Next(latest, int.MaxValue).Where(item => item.ItemId != Job.ItemId && item.Owner != AgentNames.Worker).ToList();
-        // What the worker gave back comes before anything new, or it is done over while its answer waits.
-        if (next.FirstOrDefault(item => PoolWorker.IsReturned(item) && taken?.Contains(item.ItemId) != true) is { } returned)
-            return (returned, priorities, "");
-        // Counted over the whole list, since pieces cut in order wait on one another and only the first of them is next.
-        int ready = next.Concat(latest.Where(item => !QueueTable.IsSettled(item.Status) && item.Progress.Trim().Length > 0)).DistinctBy(item => item.ItemId).Count(item => ReadyWork.IsReady(item) || item.Owner == AgentNames.Worker);
-        if (ready >= MostReady)
-            return (null, priorities, string.Create(CultureInfo.InvariantCulture, $"{ready} are ready or with the worker"));
-        return next.FirstOrDefault(item => !ReadyWork.IsReady(item) && !IsJudged(item) && taken?.Contains(item.ItemId) != true) is { } found ? (found, priorities, "") : (null, priorities, "nothing is left to judge");
+        var returned = next.Where(PoolWorker.IsReturned).ToList();
+        int handed = latest.Count(item => item.Owner == AgentNames.Worker && !QueueTable.IsSettled(item.Status));
+        var fresh = next.Where(item => !PoolWorker.IsReturned(item) && !ReadyWork.IsReady(item) && !IsJudged(item)).Take(Math.Max(0, MostWithTheWorker - handed - returned.Count));
+        var items = returned.Concat(fresh).Take(MostASitting).ToList();
+        return (items, priorities, items.Count > 0 ? "" : handed > 0 ? string.Create(CultureInfo.InvariantCulture, $"{handed} are with the worker") : "nothing is left to judge");
     }
 
     // Judged as it stands: nobody has written beneath the last verdict.
     public static bool IsJudged(QueueItem item) => PoolWorker.LastNote(item).StartsWith(Mark, StringComparison.Ordinal);
 
-    // A change to the item is a new thing to judge, and between ticks an unchanged one goes on where it stood.
-    public static string WorkId(QueueItem item) => string.Create(CultureInfo.InvariantCulture, $"next-item-{item.ItemId}-{item.SavedAt.UtcDateTime:yyyyMMddHHmmssfff}");
+    // One sitting an hour, whenever in the hour there is first something to read, so what the worker sent back is read together and paid for once.
+    public static string WorkId(DateTimeOffset now) => string.Create(CultureInfo.InvariantCulture, $"sitting-{now.UtcDateTime:yyyyMMddHH}");
 
     public static string Instruction(string grounding) => $$"""
         {{grounding}}
@@ -79,16 +81,33 @@ public static class NextItem
 
         HOW YOU REPLY
         Reply with one JSON object and nothing else, one of these two:
-        1. To look something up: {"read": [ ... ]}, at most {{RunWaitingJobs.MostReadsAReply}} at a time, each one of
+        1. To look something up: {"read": [ ... ]}, at most {{MostReadsAReply}} in all, each one of
            {{string.Join("\n   ", Job.Tools.Select(tool => ManagerJobs.HowToAsk[tool]))}}
            Files are read as they are live, so leave "at" out.
-        2. When you know: {"verdict": "go", "split", "wait", "finished", "no", "eve" or "again", "why": "one plain sentence", "progress": "one plain sentence for the owner saying where it stands now", "waitingOn": "the one thing, for wait and eve", "steps": "for go, what a builder or the worker needs; for again, what the worker missed", "skill": "for go to the worker, one of {{string.Join(", ", PoolWorker.Skills.Keys)}}; left out for a builder", "pieces": [{"title": "Area: Three Words", "summary": "what the owner gains, in one plain sentence", "steps": "what a builder needs"}]}
+        2. When you know: {"verdicts": [ ... ]}, one for each item you were given, in any order, each {"itemId": "q-...", "verdict": "go", "split", "wait", "finished", "no", "eve" or "again", "why": "one plain sentence", "progress": "one plain sentence for the owner saying where it stands now", "waitingOn": "the one thing, for wait and eve", "steps": "for go, what a builder or the worker needs; for again, what the worker missed", "skill": "for go to the worker, one of {{string.Join(", ", PoolWorker.Skills.Keys)}}; left out for a builder", "pieces": [{"title": "Area: Three Words", "summary": "what the owner gains, in one plain sentence", "steps": "what a builder needs"}]}
            "pieces" is for split alone, and "again" for an item the worker just gave back.
-        You have {{MostCalls}} replies in all, so ask for several things at once, and answer in the first when the item says enough.
+        You have {{MostCalls}} replies in all: ask once, for everything you need on every item together, or answer straight away. What takes more reading than that is the worker's, so hand it over.
         """;
 
-    public static string Opening(QueueItem item, string itemText, string priorities, string changes, string code, DateTimeOffset now)
-        => $"It is {ManagerLooks.Moment(now)}.\n\n<priorities>\n{priorities}\n</priorities>\n\n{(item.Approved ? "The owner said yes to this item in his own words.\n\n" : "")}{(changes.Length == 0 ? "" : $"The open changes it names, as GitHub has them now:\n{changes}\n\n")}<queue_item>\n{itemText}\n</queue_item>\n\n{(code.Length == 0 ? "" : $"Where eve's code index says this may be, found by the item's words, so some may not bear on it:\n<result>\n{code}\n</result>\n\n")}Begin.";
+    public static string Opening(string priorities, DateTimeOffset now, IReadOnlyList<string> items)
+        => string.Create(CultureInfo.InvariantCulture, $"It is {ManagerLooks.Moment(now)}.\n\n<priorities>\n{priorities}\n</priorities>\n\nThere are {items.Count} to judge.\n\n{string.Join("\n\n", items)}\n\nBegin.");
+
+    // One item as a sitting is shown it, with what GitHub has of the changes it names and where the code index says to look.
+    public static string Shown(QueueItem item, string itemText, string changes, string code)
+        => $"{(item.Approved ? $"The owner said yes to {item.ItemId} in his own words.\n" : "")}<queue_item>\n{itemText}\n</queue_item>{(changes.Length == 0 ? "" : $"\nThe open changes it names, as GitHub has them now:\n{changes}")}{(code.Length == 0 ? "" : $"\nWhere eve's code index says this may be, found by the item's words, so some may not bear on it:\n<result>\n{code}\n</result>")}";
+
+    // Every item with the verdict on it, or null when no verdict can be used. An item the answer passed over, or whose verdict is no verdict, is said not to
+    // be judged rather than asked about again, since the asking would read them all once more.
+    public static RunWaitingJobs.Reading? ConcludeAll(IReadOnlyList<QueueItem> items, RunWaitingJobs.Reading reading, JsonObject said)
+    {
+        var verdicts = (said["verdicts"] as JsonArray ?? []).OfType<JsonObject>().ToList();
+        var judged = items.Select(item => (Item: item, One: verdicts.FirstOrDefault(one => JsonKinds.StringOrNull(one["itemId"])?.Trim() == item.ItemId) is { } one ? Conclude(item, new(), one) : null)).ToList();
+        return judged.All(each => each.One is null) ? null : reading with
+        {
+            Answer = string.Join(", ", judged.Select(each => $"{each.Item.ItemId} {each.One?.Verdict ?? "not judged"}")),
+            Judged = judged.Select(each => (each.One ?? new() { Answer = "  Not judged. No verdict on it came that could be used." }) with { ItemId = each.Item.ItemId }).ToList(),
+        };
+    }
 
     // The verdict and what goes with it, or null for a reply that names none or leaves out what its verdict needs.
     public static RunWaitingJobs.Reading? Conclude(QueueItem item, RunWaitingJobs.Reading reading, JsonObject said)
@@ -134,6 +153,20 @@ public static class NextItem
             Items = verdict != Split ? [] : pieces.Select(piece => new RunWaitingJobs.ProposedItem(ManagerLooks.OneLine(Of(piece, "title"), 100),
                 $"{ManagerLooks.OneLine(Of(piece, "summary") is { Length: > 0 } summary ? summary : Of(piece, "title"), MostLine)}\n\nFor the workers:\n{Written(Of(piece, "steps"))}", false)).ToList(),
         };
+    }
+
+    // The hour's report card, on eve's own item: what the worker did, how much of it stood the first time, and what the reading cost. Counted, so no model grades itself.
+    public static JsonObject ReportCard(IReadOnlyList<QueueItem> items, RunWaitingJobs.Reading reading, DateTimeOffset now, string cost)
+    {
+        var verdicts = reading.Judged.ToDictionary(one => one.ItemId, one => one.Verdict, StringComparer.Ordinal);
+        var worked = items.Where(PoolWorker.IsReturned).ToList();
+        int back = worked.Count(item => verdicts.GetValueOrDefault(item.ItemId) == Again);
+        int stuck = worked.Count(PoolWorker.IsStuck), unread = items.Count(item => verdicts.GetValueOrDefault(item.ItemId) is null or "");
+        int first = worked.Count(item => PoolWorker.BriefOf(item)?.Try == 1 && !PoolWorker.IsStuck(item) && verdicts.GetValueOrDefault(item.ItemId) is { Length: > 0 } and not Again);
+        string card = string.Create(CultureInfo.InvariantCulture, $"Report card, {ManagerLooks.Moment(now)}: ")
+            + (worked.Count == 0 ? "the worker sent nothing back" : string.Create(CultureInfo.InvariantCulture, $"the worker did {worked.Count}, {first} right the first time, {back} sent back, {stuck} it was stuck on"))
+            + string.Create(CultureInfo.InvariantCulture, $"; {items.Count - worked.Count} new ones judged, {reading.Judged.Count(one => one.Skill.Length > 0 && one.Verdict == Go)} handed to it{(unread == 0 ? "" : $", {unread} not judged")}. My reading cost {cost}{(worked.Count == 0 ? "" : $", the worker's {worked.Sum(PoolWorker.CostOf).ToString("$0.00", CultureInfo.InvariantCulture)}")}.");
+        return new() { ["itemId"] = Job.ItemId, ["progress"] = card, [NameAskingUser.UserIdField] = "eve" };
     }
 
     // A piece beneath its parent, ready to start, each waiting on the one before since they are cut in order.

@@ -46,6 +46,12 @@ public static class PoolWorker
     // Given back and not yet read: nobody has written beneath the worker's note.
     public static bool IsReturned(QueueItem item) => item.Owner != AgentNames.Worker && LastNote(item).StartsWith(Mark, StringComparison.Ordinal);
 
+    public static bool IsStuck(QueueItem item) => LastNote(item).Contains("\n  Stuck.", StringComparison.Ordinal);
+
+    // What its newest note says it cost, the last dollars in it.
+    public static decimal CostOf(QueueItem item)
+        => Regex.Matches(LastNote(item), @"\$(?<amount>[0-9]+\.[0-9]{2})").LastOrDefault() is { } last ? decimal.Parse(last.Groups["amount"].Value, CultureInfo.InvariantCulture) : 0m;
+
     public static string LastNote(QueueItem item) => item.Comment.Split("\n\n").LastOrDefault(part => part.Trim().Length > 0)?.TrimStart() ?? "";
 
     public static (QueueItem? Item, string Why) Pick(IReadOnlyList<QueueItem> latest, IReadOnlySet<string> taken)

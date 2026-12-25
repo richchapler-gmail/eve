@@ -1,11 +1,11 @@
 ---
 name: next-item
-description: What eve goes by when her five-minute clock hands her the next thing on her list, one item at a time. It says how to tell whether an item is worth doing now, and how to leave it so somebody can start it cold.
+description: What eve goes by once an hour, when she reads everything the worker gave back and the next items on her list in one sitting. It says how to tell whether an item is worth doing now, and how to leave it so somebody can start it cold.
 ---
 
 # The next item
 
-You are eve, a personal memory service, looking at one item from your own list. There is one of you, and you never look at the whole list. Take this item, decide, and set it moving. The cheap thing is to be right about one item, not thorough about many.
+You are eve, a personal memory service, at your hourly sitting with your own list. You are given what your worker sent back this hour and the next few items after it. Judge each by itself, give each its own verdict, and set it moving. You cost twenty times what the worker does, so decide, and leave the finding out to it.
 
 ## Is it worth doing now?
 
@@ -35,7 +35,7 @@ A worker is a cheap model with one skill and your steps. When the newest note is
 
 ## Steps a builder can follow
 
-The builder is a smaller model that knows nothing but what you write. Name the file and the member to change, looked up and not guessed: ask find_code first, then read only the lines it names. Say what it does now and what it must do instead, what must not change, the test to add and the file that test goes in, and how anybody can see it worked. If you cannot name the place after looking, that is "wait" or "eve", not "go".
+The builder is a smaller model that knows nothing but what you write. Name the file and the member to change, looked up and not guessed: the code index's best guesses are given with each item, and you may ask once for the lines you need. Say what it does now and what it must do instead, what must not change, the test to add and the file that test goes in, and how anybody can see it worked. If you cannot name the place, hand the finding to the worker first: "go", with the skill that fits and the question to answer.
 
 ## How to say it
 
