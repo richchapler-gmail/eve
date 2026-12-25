@@ -70,6 +70,7 @@ public sealed class RunWaitingJobs
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readCosts;
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readLogs;
     private readonly Func<string, string?> _stepUp;
+    private readonly bool _takesNextItem;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
@@ -81,8 +82,9 @@ public sealed class RunWaitingJobs
         Func<CancellationToken, Task<CostRateTable>> rates, Action<string> info, Action<string> error, Func<DateTimeOffset>? now = null,
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null, Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? gather = null,
         IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null,
-        Func<string, string?>? stepUp = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null)
+        Func<string, string?>? stepUp = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null, bool takesNextItem = false)
     {
+        _takesNextItem = takesNextItem;
         _startWork = startWork;
         _stepUp = stepUp ?? (_ => null);
         _looks = looks ?? [];
@@ -129,6 +131,11 @@ public sealed class RunWaitingJobs
         public string Progress { get; init; } = "";
         public IReadOnlyList<ProposedItem> Items { get; init; } = [];
         public int ItemsSaved { get; init; }
+        // What eve made of the next item: her verdict, what it waits on, a builder's steps, and the last piece saved, which the next waits on.
+        public string Verdict { get; init; } = "";
+        public string WaitingOn { get; init; } = "";
+        public string Steps { get; init; } = "";
+        public string LastPiece { get; init; } = "";
         // The newest of what woke a look, from which the next one goes on.
         public DateTimeOffset UpTo { get; init; }
         public bool Done { get; init; }
@@ -144,6 +151,7 @@ public sealed class RunWaitingJobs
     {
         // As it is before any tick has had it.
         public Reading Begins { get; init; } = new();
+        public int MostCalls { get; init; } = RunWaitingJobs.MostCalls;
     }
 
     // The model gave no answer, which counts against it, where GitHub or storage failing does not.
@@ -207,6 +215,15 @@ public sealed class RunWaitingJobs
             {
                 _error($"{FunctionName}: whether the {job.Name} has something to look at could not be read: {ExceptionText.Of(exception)}");
             }
+        }
+        try
+        {
+            if (_takesNextItem && await NextItemAsync(answer, cancellationToken).ConfigureAwait(false) is { } next)
+                looks.Add((NextItem.Job.Name, next));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{FunctionName}: the next item could not be read: {ExceptionText.Of(exception)}");
         }
         // The asks first in line, since somebody waits on those.
         var did = await SideBySideAsync([.. asked, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
@@ -334,6 +351,37 @@ public sealed class RunWaitingJobs
             // Kept from the first, so a look that cannot begin is given up aloud once and the next goes on past it.
             Begins = new Reading { UpTo = upTo },
         };
+    }
+
+    // The one item eve looks at this tick, or null with why there is none: decision-one-eve-judges-and-everybody-else-does-the-pre-work
+    private async Task<Work?> NextItemAsync(JsonObject answer, CancellationToken cancellationToken)
+    {
+        var (item, priorities, why) = NextItem.Pick(QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false)));
+        answer["nextItem"] = item?.ItemId ?? why;
+        if (item is null)
+            return null;
+        return new Work(NextItem.Job, NextItem.WorkId(item), 0, $"look at {item.ItemId}", "verdict", "Your verdict is one of the six, with why, and with steps for go or two or more pieces for split. Reply again with the one JSON object.",
+            async (reading, repository, token) => reading with
+            {
+                Model = await _modelFor(NextItem.Job, "", token).ConfigureAwait(false) ?? throw new InvalidOperationException("no model is chosen for it"),
+                Commit = "main",
+                Instruction = NextItem.Instruction(await repository.FileAsync(NextItem.Job.GroundingPath, "main", token).ConfigureAwait(false)),
+                Next = NextItem.Opening(item, ItemText(item), priorities, _now()),
+            },
+            (reading, said) => NextItem.Conclude(item, reading, said),
+            reason => $"  Not judged. {ManagerAsks.Quoted(reason).TrimStart()}",
+            async (reading, keep, token) =>
+            {
+                foreach (var piece in reading.Items.Skip(reading.ItemsSaved))
+                {
+                    var saved = await _setItem(NextItem.PieceBody(item, piece, reading.LastPiece, reading.Answer, _now()), token).ConfigureAwait(false);
+                    if (Refused(saved) is { Length: > 0 } refused)
+                        return refused;
+                    reading = reading with { ItemsSaved = reading.ItemsSaved + 1, LastPiece = JsonKinds.StringOrNull(saved?["item"]?["itemId"]) ?? "" };
+                    await keep(reading).ConfigureAwait(false);
+                }
+                return Refused(await _setItem(NextItem.Body(item, reading, _now(), Measure(reading)), token).ConfigureAwait(false));
+            }, StaysWithItsModel: true) { MostCalls = NextItem.MostCalls };
     }
 
     // The items first, each kept as saved before the next, then the note with the Progress, so a tick that dies goes on where it stopped.
@@ -487,10 +535,10 @@ public sealed class RunWaitingJobs
     private async Task<Reading> StepAsync(Work work, Reading reading, ReadRepository repository, CancellationToken cancellationToken)
     {
         // The calls spent, each model above is asked once for its answer from what was read, so the work still ends.
-        if (reading.Calls >= MostCalls && reading.ModelCalls > 0)
+        if (reading.Calls >= work.MostCalls && reading.ModelCalls > 0)
             return SteppedUp(work, reading) ?? reading with { Answer = work.NotRead(string.Create(CultureInfo.InvariantCulture, $"no {work.EndsWith} came in {reading.Calls} calls to the model.")) };
 
-        bool last = reading.Calls >= MostCalls - 1;
+        bool last = reading.Calls >= work.MostCalls - 1;
         string prompt = last ? reading.Next + "\n\nThis is your last reply: give your answer now, and say in notRead what you did not read." : reading.Next;
         JsonObject output;
         try

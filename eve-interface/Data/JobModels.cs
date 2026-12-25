@@ -24,8 +24,9 @@ public static class JobModels
     public static ModelJob QueueAsks { get; } = new("modelEnterQueueAsks", "Queue Manager", "Finds what you asked for in a conversation and puts it on your list.");
     public static ModelJob SecurityManager { get; } = new("modelSecurityManager", "Security Manager", "Reads a finished change for ways in before it goes live.");
     public static ModelJob ManagerReviews { get; } = new("modelManagerReviews", "Managers", "Runs the managers' regular looks that eve does herself, the Cost Manager's first.");
+    public static ModelJob NextItem { get; } = new("modelNextItem", "Next Item", "Takes the next thing on my list, decides whether it is worth doing, and gets it ready to start.");
 
-    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager, ManagerReviews];
+    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager, ManagerReviews, NextItem];
 
     // A choice as it was last saved.
     public sealed record Choice(string Family, DateTimeOffset? SavedAt, string Source);
