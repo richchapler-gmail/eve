@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1530 · Interface: Dashboard Phone Column
+
+Queue item q-11c97f71db. On a window under 700 pixels each Dashboard box takes the full width, one above the other, instead of sitting in twelve narrow columns. Wider windows keep the twelve columns and the places the owner left them.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 1 lines more; tests as the pull request lists.
+
 ### 2026-12-25 · Build 1.2026.1225.1425 · The Code page answers
 
 The Code page went live at 10:42 this morning and has said "could not be read" since. The index beneath it was whole, 5,925 pieces: the function that reads it was built asking the host for something the host cannot give, so every call ended before its first line and wrote no error. It now asks for a type the host knows, as every other function does. A test reads every entry point for the same fault; this was the only one.
