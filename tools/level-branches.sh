@@ -6,6 +6,7 @@
 # one is live. Nobody moves up while every copy is taken or after a failed deploy of main, and nothing goes live until main's newest deploy has ended well;
 # the next is tried meanwhile. A change on main that nothing deploys is deployed by this.
 # A change to a workflow goes on its own branch instead, brought up to date with main here. Run in a full clone, whose working tree it changes.
+# One eve has not approved takes no place in it: decision-the-line-takes-only-what-eve-approved
 # decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together, decision-finished-changes-take-whichever-copy-is-free
 # Usage: level-branches.sh <owner/repo> [the one pull request to level, whatever the line holds] [the numbers to join, by spaces]
 set -euo pipefail
@@ -112,6 +113,35 @@ failed_checks() {
       --jq '.check_runs[] | select((.conclusion | IN("failure", "timed_out", "startup_failure")) and (.name | IN("level-branches", "start-the-line") | not)) | .name'
     gh api "repos/$repository/commits/$1/status" --jq '.statuses[] | select(.state == "failure" or .state == "error") | .context'
   } | sort -u | paste -sd, - | sed 's/,/, /g'
+}
+
+# What a commit's branch itself changes, its lines by file and in their order, so bringing main in reads the same wherever they now stand. The build number and
+# the changelog are left out, since every push writes them anew and neither changes what eve does.
+own_lines() {
+  local base
+  base=$(git merge-base origin/main "$1")
+  git diff --no-renames --binary -U0 "$base" "$1" -- . ":(exclude)$changelog" \
+    | awk '/^diff --git / { file = $0; next } /^(@@|index )/ { next } { print file "\t" $0 }' \
+    | sed -E "\\#^diff --git a/$manifest#s/Version=\"1\.[0-9.]+\"/Version=/"
+}
+
+# Every word of approval since a time, "<pull request> <the comment's first line>", oldest first, in one request for the whole line: one for each finished
+# change at every look would pass what GitHub allows a workflow in an hour. Only the repository's owner is read, since anyone may comment.
+words_of_approval() {
+  gh api "repos/$repository/issues/comments?sort=created&direction=asc&since=$1&per_page=100" \
+    --jq '.[] | select(.author_association == "OWNER") | select(.body | test("^(Not a|A)pproved by eve:")) | "\(.issue_url | split("/") | last) \(.body | split("\n")[0])"' --paginate
+}
+
+# Whether eve approved what a commit holds: her newest comment on the pull request opens "Approved by eve:" and the commit she read, and the branch's own
+# lines are still the ones they were there. "Not approved by eve:" takes it back.
+is_approved() {
+  local number="$1" branch="$2" commit="$3" said approved then_lines now_lines
+  said=$(awk -v number="$number" '$1 == number { sub(/^[0-9]+ /, ""); last = $0 } END { print last }' <<< "$4")
+  if [[ ! "$said" =~ ^Approved\ by\ eve:\ ([0-9a-f]{8,40})([^0-9a-f]|$) ]]; then echo "#$number $branch: finished, and waits for eve's approval"; return 1; fi
+  approved="${BASH_REMATCH[1]}"
+  if git merge-base --is-ancestor "$approved" "$commit" 2>/dev/null \
+    && then_lines=$(own_lines "$approved") && now_lines=$(own_lines "$commit") && [ "$then_lines" = "$now_lines" ]; then return 0; fi
+  echo "#$number $branch: changed since eve approved ${approved:0:8}, so it waits for her again"; return 1
 }
 
 # Whether a branch's own newest commit has a try waiting its turn or deploying, as one leveled here or started by hand has; a third argument is a run
@@ -250,6 +280,7 @@ main() {
   scratch=$(mktemp)
   changelog_joiner=$(mktemp); cp "$(dirname "${BASH_SOURCE[0]}")/join-changelog.py" "$changelog_joiner"
   local one_pull="${2:-}" named="${3:-}" pulls reason landed started group alone="" joined_state joined_branch joined_commit joined_base joined_count sent_back=""
+  local number branch commit finished approvals
   local join_base on_their_way stacked going in_line held
   git fetch --quiet origin
 
@@ -263,11 +294,19 @@ main() {
 
   pulls=$(gh api "repos/$repository/pulls?state=open&base=main&per_page=100" \
     --jq "[.[] | select(.draft == false and .auto_merge != null and .head.repo.full_name == \"$repository\")]
-      | sort_by([((.body // \"\") | split(\"\n\") | any(ascii_downcase | startswith(\"go first\")) | not), .number])[] | \"\(.number) \(.head.ref) \(.head.sha)\"")
+      | sort_by([((.body // \"\") | split(\"\n\") | any(ascii_downcase | startswith(\"go first\")) | not), .number])[] | \"\(.number) \(.head.ref) \(.head.sha) \(.created_at)\"")
   # Before the line is looked at, since the last change to go in may have nobody behind it.
   look_at_main
   if [ "$main_is" = unpublished ]; then start_main_if_nobody_did; fi
   if [ -z "$pulls" ]; then echo "Nobody is set to merge itself"; return; fi
+  finished="$pulls"; pulls=""
+  if ! approvals=$(words_of_approval "$(cut -d' ' -f4 <<< "$finished" | sort | head -1)"); then
+    echo "Nobody moves up: what eve approved could not be read from GitHub, and the next look tries again"; return
+  fi
+  while read -r number branch commit _ <&3; do
+    if is_approved "$number" "$branch" "$commit" "$approvals"; then pulls="$pulls${pulls:+$'\n'}$number $branch $commit"; fi
+  done 3<<< "$finished"
+  if [ -z "$pulls" ]; then echo "Nobody in the line is approved"; return; fi
   case "$main_is" in
     # The next try is built on main as it now stands, so it need not wait for main's deploy; only going live does.
     live|deploying) reason="" ;;
