@@ -59,14 +59,18 @@ public sealed class NonRetryingKustoClient
     public Task<KustoReply> CommandAsync(string csl, TimeSpan timeout, CancellationToken cancellationToken)
         => PostAsync(CommandPath, csl, timeout, cancellationToken);
 
-    // A non-2xx is returned rather than thrown, because every caller reports it in its own words.
-    public async Task<KustoReply> PostAsync(string path, string csl, TimeSpan timeout, CancellationToken cancellationToken)
+    // A non-2xx is returned rather than thrown, because every caller reports it in its own words. serverLimit is when the cluster itself gives the request up,
+    // since one the caller only stops waiting for goes on running there.
+    public async Task<KustoReply> PostAsync(string path, string csl, TimeSpan timeout, CancellationToken cancellationToken, TimeSpan? serverLimit = null)
     {
         string queryUri = FunctionSettings.Required(_queryUri, FunctionSettings.KustoQueryUriSetting);
         string database = FunctionSettings.Required(_database, FunctionSettings.KustoDatabaseSetting);
         string token = await GetTokenAsync(cancellationToken).ConfigureAwait(false);
 
         var body = new JsonObject { ["db"] = database, ["csl"] = csl };
+        // https://learn.microsoft.com/kusto/api/rest/request, a command's own request properties.
+        if (serverLimit is { } limit)
+            body["properties"] = new JsonObject { ["Options"] = new JsonObject { ["servertimeout"] = $"{limit.TotalSeconds:0}s" } };
 
         using var request = new HttpRequestMessage(HttpMethod.Post, queryUri + path)
         {
