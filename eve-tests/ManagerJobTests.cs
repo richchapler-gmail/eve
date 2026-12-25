@@ -184,21 +184,21 @@ public sealed class ManagerJobTests
         Assert.Contains("4 calls", Assert.Single(job.Written), StringComparison.Ordinal);
     }
 
-    // Money: at its limit it asks the model nothing, says so on the item, and what it cannot count it does not spend.
+    // No sum of money stops a reading, whatever it has spent: a change left unread is the dearer mistake, and its count of calls ends it. What it cost is still told.
     [Theory]
-    [InlineData(true, 1_100_000, "today's $2.00 is spent", "the day's")]
-    [InlineData(false, 2_600_000, "the $5.00 set for this first try is spent", "the whole try's")]
-    [InlineData(false, 1_100_000, null, "another day's, under the whole")]
-    public async Task ItStopsAtItsLimitAndSaysSo(bool today, int inputTokens, string? says, string equivalenceClass)
+    [InlineData("claude-test", "4 calls, 1,100 tokens, $9.00", "spent far past what a reading once might")]
+    [InlineData("claude-unpriced", "4 calls, 1,100 tokens, cost not known", "a model with no price")]
+    public async Task MoneyNeverStopsAReadingAndIsStillTold(string model, string told, string equivalenceClass)
     {
-        var job = new Job("Ask Security Manager: read #744", """{"verdict":"yes","why":"ok"}""") { Spent = (today, inputTokens) };
+        var job = new Job("Ask Security Manager: read #744", """{"verdict":"yes","why":"ok"}""") { Answering = model };
+        job.Store.Kept[$"{Item}-744-chosen-1"] = System.Text.Json.JsonSerializer.Serialize(new RunWaitingJobs.Reading { Model = model, Commit = Commit, Next = "go on", Calls = 3, Spent = 9m });
 
         await job.TickAsync();
 
-        Assert.True((says is null ? 1 : 0) == job.Asked.Count, equivalenceClass);
-        Assert.Contains(says ?? "answers #744: yes.", Assert.Single(job.Written), StringComparison.Ordinal);
-        if (says is not null)
-            Assert.StartsWith("Security Manager answers #744: not read. This is no verdict.", job.Written[0], StringComparison.Ordinal);
+        Assert.True(job.Asked.Count == 1, equivalenceClass);
+        Assert.StartsWith("Security Manager answers #744: yes.", Assert.Single(job.Written), StringComparison.Ordinal);
+        Assert.Contains(told, job.Written[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(job.Queries, query => query.StartsWith(EveTables.Costs, StringComparison.Ordinal));
     }
 
     // A model that does not answer is asked again at the next tick, then given up aloud, so nobody waits on an ask that will never be answered.
@@ -278,7 +278,7 @@ public sealed class ManagerJobTests
 
         public bool Ready { get; init; } = true;
         public Func<int, string, (string? Text, string Reason)> Gather { get; init; } = (_, _) => (null, "Hearth is off");
-        public (bool Today, int InputTokens) Spent { get; init; }
+        public string Answering { get; init; } = "claude-test";
         public DateTimeOffset Now { get; set; } = Start.AddMinutes(5);
         public Shelf Store { get; } = new();
         public List<string> Queries { get; } = [];
@@ -290,13 +290,11 @@ public sealed class ManagerJobTests
         public Task<JsonNode?> TickAsync() => _jobs.RunAsync(new JsonObject { [RunWaitingJobs.RepositoryField] = "someone/eve" }, CancellationToken.None);
 
         private JsonObject Reply() => _replies.TryDequeue(out string? reply)
-            ? new JsonObject { ["ok"] = true, ["response"] = reply, ["model"] = "claude-test", ["usage"] = new JsonObject { ["inputTokens"] = 1000, ["outputTokens"] = 100 } }
+            ? new JsonObject { ["ok"] = true, ["response"] = reply, ["model"] = Answering, ["usage"] = new JsonObject { ["inputTokens"] = 1000, ["outputTokens"] = 100 } }
             : new JsonObject { ["ok"] = false, ["failure"] = new JsonObject { ["message"] = "overloaded" } };
 
         private IReadOnlyList<KustoRow> Rows(string query)
         {
-            if (query.StartsWith(EveTables.Costs, StringComparison.Ordinal))
-                return Spent.InputTokens == 0 ? [] : Table(["Model", "Today", "Timestamp", "InputTokens", "OutputTokens"], "claude-test", Spent.Today, "2026-12-24T01:00:00Z", Spent.InputTokens, 0);
             return !_comment.Contains(ManagerAsks.AskOpening, StringComparison.Ordinal) ? []
                 : Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Comment"], Item, Start.ToString("O"), "Eve", "security", "A lock", "Open", _comment);
         }
