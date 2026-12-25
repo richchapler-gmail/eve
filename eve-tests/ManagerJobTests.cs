@@ -304,7 +304,7 @@ public sealed class ManagerJobTests
     [InlineData("Developer 1", 3, true, "a claim nobody has written on since")]
     [InlineData("Cost Manager", 3, false, "a manager's")]
     public void AnAbandonedClaimIsTakenOver(string owner, double hoursAgo, bool started, string equivalenceClass)
-        => Assert.True(started == (ReadyWork.Developer([Work("q-0001", "Building: a page", owner: owner, hoursAgo: hoursAgo)], [], [], ReadyWork.Models, Now).Start is not null), equivalenceClass);
+        => Assert.True(started == (ReadyWork.Developer([Work("q-0001", "Building: a page", approved: true, owner: owner, hoursAgo: hoursAgo)], [], [], ReadyWork.Models, Now).Start is not null), equivalenceClass);
 
     // While finished work waits to go live, only what mends, guards or moves the jobs may start.
     [Theory]
@@ -330,6 +330,11 @@ public sealed class ManagerJobTests
     [InlineData("Ready for building", 0, "Haiku", "marked for no model")]
     public void AnItemStartsOnTheCheapestModelAndGoesUpByCount(string progress, int starts, string? model, string equivalenceClass)
         => Assert.True(model == ReadyWork.ModelFor(Work("q-0001", progress, comment: Started(starts))), equivalenceClass);
+
+    // The claim wiped the mark that named Sonnet, and the clock's own note still tells it.
+    [Fact]
+    public void AnItemGivenBackBeginsWhereItsFirstStartDid()
+        => Assert.Equal("Sonnet", ReadyWork.ModelFor(Work("q-0001", "Ready", comment: Started(1).Replace("Haiku", "Sonnet", StringComparison.Ordinal))));
 
     // An item that failed twice on Haiku is not sent to Haiku a third time because Sonnet has no task yet.
     [Fact]

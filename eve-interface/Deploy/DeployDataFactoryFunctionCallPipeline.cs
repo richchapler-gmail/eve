@@ -190,7 +190,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
         switch (status)
         {
             case null:
-                DeployDataFactoryPipelines.WarnStillGoing(log, pipelineName, runId);
+                await DeployDataFactoryPipelines.WarnStillGoingAsync(http, factoryId, log, pipelineName, runId, cancellationToken);
                 return;
             case "Succeeded":
                 log.Detail($"proven: run {runId} succeeded");

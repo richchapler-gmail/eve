@@ -45,6 +45,7 @@ public static class ReadyWork
     private static readonly Regex ItemName = new("^q-[0-9a-f]{4,32}$", RegexOptions.CultureInvariant);
     private static readonly Regex Careful = new(@"\bsign(?:s|ed|ing)?[- ]?ins?\b|\bpermissions?\b|\broles?\b|\bdelet|\berase|\bpurge|\bgateway\b|\bsecurity\b|\bsecrets?\b|\bkey vault\b", Plain);
     private static readonly Regex Sniffed = new(@"^[\W_]*Sniffed by:? +(?!(?:Developer|Tester|Worker) [0-9])\p{L}", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex StartNote = new($"{Regex.Escape(StartedByTheClock)}(?<model>[A-Za-z]+)", RegexOptions.CultureInvariant);
     private static readonly Regex Urgent = new("^(?:.*-)?(?:security|errors?|stabilization|scheduled-jobs|hearth)(?:-.*)?$", RegexOptions.CultureInvariant);
 
     public static bool IsCareful(string words) => Careful.IsMatch(words);
@@ -106,9 +107,11 @@ public static class ReadyWork
     // by what the work is: decision-jobs-start-on-sonnet-and-earn-anything-dearer
     public static string? ModelFor(QueueItem item)
     {
-        int first = Math.Max(0, Array.IndexOf(Models, ReadyMark.Match(item.Progress.Trim()).Groups["model"].Value));
-        int starts = Regex.Count(item.Comment, Regex.Escape(StartedByTheClock));
-        int step = first + starts / StartsOnAModel;
+        var starts = StartNote.Matches(item.Comment);
+        // A claim wipes the mark, so an item given back or abandoned begins where its first start did.
+        string named = ReadyMark.Match(item.Progress.Trim()).Groups["model"].Value is { Length: > 0 } marked ? marked : starts.FirstOrDefault()?.Groups["model"].Value ?? "";
+        int first = Math.Max(0, Array.IndexOf(Models, named));
+        int step = first + starts.Count / StartsOnAModel;
         return step < Models.Length ? Models[step] : null;
     }
 
