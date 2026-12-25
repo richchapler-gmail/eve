@@ -44,7 +44,7 @@ public static class ManagerLooks
         1. To read more: {"read": [ ... ]}, at most {{RunWaitingJobs.MostReadsAReply}} at a time, each one of
            {{string.Join("\n   ", job.Tools.Select(tool => ManagerJobs.HowToAsk[tool]))}}
            Files are read as they are live, so leave "at" out.
-        2. When you are done: {"note": "your dated note, a line for each thing, each figure with the day it is for", "progress": "one plain sentence for the owner, with no item number", "items": [{"title": "what is wrong or proposed, in a few plain words", "summary": "what it means for the owner, in plain language", "forDevelopers": "the evidence, the dollars or facts, the rule, and the smallest change", "pressing": false}], "notRead": "what you could not read or check, or empty"}
+        2. When you are done: {"note": "your dated note, a line for each thing, each figure with the day it is for", "progress": "one plain sentence for the owner, with no item number", "items": [{"title": "what is wrong or proposed, in at most four plain words", "summary": "what it means for the owner, in plain language", "forDevelopers": "the evidence, the dollars or facts, the rule, and the smallest change", "pressing": false}], "notRead": "what you could not read or check, or empty"}
         At most {{job.MostItems}} items, and none is a good answer: look for one that already says it with list_items first, and name it in the note instead. "pressing" is true only where your instructions give a matter a higher place. You have {{RunWaitingJobs.MostCalls}} replies in all, so ask for several things at once.
         """;
 
@@ -66,8 +66,8 @@ public static class ManagerLooks
             Answer = ManagerAsks.Quoted(JsonKinds.Truncate(note, MostNote)) + (notRead.Length > 0 ? "\n  Not read: " + notRead.TrimStart() : ""),
             Progress = Of(said, "progress"),
             Items = (said["items"] as JsonArray ?? []).OfType<JsonObject>().Where(item => Of(item, "title").Length > 0 && Of(item, "summary").Length > 0).Take(job.MostItems)
-                .Select(item => new RunWaitingJobs.ProposedItem(Title(job, Of(item, "title")),
-                    ManagerAsks.Quoted(JsonKinds.Truncate(Of(item, "summary"), MostDescription)) + "\n\nFor the workers:\n" + ManagerAsks.Quoted(JsonKinds.Truncate(Of(item, "forDevelopers"), MostDescription)),
+                .Select(item => new RunWaitingJobs.ProposedItem(ShortTitle.Of(ManagerJobs.Category(job), OneLine(Of(item, "title"), MostTitle)),
+                    ManagerAsks.Quoted(JsonKinds.Truncate(Of(item, "summary"), MostDescription)) + "\n\nFor the workers:\n" + (ShortTitle.Fits(Of(item, "title")) ? "" : $"In full: {OneLine(Of(item, "title"), MostTitle)}\n") + ManagerAsks.Quoted(JsonKinds.Truncate(Of(item, "forDevelopers"), MostDescription)),
                     JsonKinds.IsTruthy(item["pressing"]))).ToList(),
         };
     }
@@ -101,12 +101,6 @@ public static class ManagerLooks
             if (read[name] is { } given)
                 body[name] = given.DeepClone();
         return body;
-    }
-
-    private static string Title(ManagerJob job, string title)
-    {
-        string line = OneLine(title, MostTitle);
-        return $"{job.Name}: {(line.StartsWith(job.Name + ":", StringComparison.OrdinalIgnoreCase) ? line[(job.Name.Length + 1)..].TrimStart() : line)}";
     }
 
     public static string OneLine(string words, int most) => JsonKinds.Truncate(Regex.Replace(ManagerAsks.Quoted(words), @"\s+", " ").Trim(), most);

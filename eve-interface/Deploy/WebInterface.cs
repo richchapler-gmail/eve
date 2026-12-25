@@ -375,7 +375,7 @@ window.addEventListener("message", event => {
   .panels { display: grid; grid-template-columns: 2fr 1fr; gap: var(--gap-medium); }
   /* A dashboard: gridstack.js's grid of widgets, which the owner can move and resize, each widget a panel with its title; every dashboard is
      built through addWidgets, so they are all alike. */
-  /* A grid taller than its page scrolls inside its own box, so a widget never runs past the page's foot or under Add Widget. */
+  /* A grid taller than its page scrolls inside its own box, so a widget never runs past the page's foot. */
   .grid-stack.fill { overflow-y: auto; overflow-x: hidden; }
   /* A widget's heading is the largest text in it and bold, a step above what it holds, set here once for every widget. */
   .widget .panel-title { display: flex; flex-wrap: wrap; justify-content: space-between; font-size: var(--font-panel-heading); font-weight: 700; color: var(--panel-ink); border-bottom: 1px solid var(--panel-line); padding-bottom: var(--gap-small); margin-bottom: var(--gap-medium); }
@@ -702,12 +702,11 @@ window.addEventListener("message", event => {
   .question-set-detail .stratum { font-size: var(--font-panel-heading); font-weight: 400; color: var(--panel-ink); margin: var(--gap-medium) 0 2px; }
   .question-set-detail .item { font-size: var(--font-body); color: var(--panel-quiet); margin: 1px 0 1px 12px; user-select: text; }
   /* The dashboard's own: the list Add Widget opens, each offer a line with its Add, and the ✕ on a widget's title that takes it off. */
-  /* Add Widget is one big button floating in the dashboard's bottom right, its picker above it, so the grid has the page's whole height. */
+  /* Add Widget is an icon at the page's top right, where a page's own add button belongs, so it covers no widget; its picker opens beneath it. */
   #page-dashboard { position: relative; }
-  .dashboard-add { position: absolute; right: 18px; bottom: 18px; z-index: 30; display: flex; align-items: center; gap: var(--gap-medium); }
-  .dashboard-add .status { color: var(--panel-quiet); font-size: var(--font-body); }
-  .dashboard-add button.std { box-shadow: 0 6px 18px rgba(0, 0, 0, .25); }
-  .widget-picker { position: absolute; bottom: 56px; right: 18px; z-index: 30; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); max-width: 520px; font-size: var(--font-body); }
+  .dashboard-add { display: flex; justify-content: flex-end; padding: 0 var(--gap-medium); }
+  .dashboard-add svg { width: 1.4em; height: 1.4em; display: block; }
+  .widget-picker { position: absolute; top: 44px; right: 18px; z-index: 30; box-shadow: 0 6px 18px rgba(0, 0, 0, .25); background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); max-width: 520px; font-size: var(--font-body); }
   .widget-picker[hidden] { display: none; }
   .widget-offer { display: flex; gap: var(--gap-medium); align-items: center; justify-content: space-between; }
   .widget-remove { margin-left: var(--gap-small); background: transparent; border: 0; color: var(--panel-quiet); font-size: var(--font-control); cursor: pointer; padding: 0 2px; }
@@ -907,9 +906,9 @@ __BORROWED__
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
-      <div class="grid-stack fill" id="dashboard"></div>
+      <div class="dashboard-add"><button id="dashboardAdd" class="std small" title="Add Widget" aria-label="Add Widget"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="2.5" width="6" height="6" rx="1"/><rect x="11.5" y="2.5" width="6" height="6" rx="1"/><rect x="2.5" y="11.5" width="6" height="6" rx="1"/><path d="M14.5 11.5v6M11.5 14.5h6"/></svg></button></div>
       <div class="widget-picker" id="widgetPicker" hidden></div>
-      <div class="dashboard-add"><span class="status" id="dashboardStatus"></span><button id="dashboardAdd" class="std accent"><span class="mdl">&#xE710;</span>Add Widget</button></div>
+      <div class="grid-stack fill" id="dashboard"></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-queue" class="page" hidden>
@@ -4939,12 +4938,13 @@ setInterval(refreshQueueWidgets, AUTO_REFRESH_MILLISECONDS);
 // box; a part with nothing in it is left out, but for eve's and everyone's, whose empty In Flight and What's Next say something.
 function drawActive(container) {
   const heading = (words, id) => `<div class="active-part" hidden><div class="active-heading"><span>${words}</span></div><div id="${id}"></div></div>`;
-  container.innerHTML = heading("In Flight", "activeInFlight") + heading("What's Next", "activeNext") + heading("Recurring Jobs", "activeJobs");
+  container.innerHTML = heading("In Flight", "activeInFlight") + heading("What's Next", "activeNext") + heading("Pending", "activePending") + heading("Recurring Jobs", "activeJobs");
   const builds = [QUEUE_EVE, QUEUE_EVERYONE].includes(queueWhose), whose = queueWhose;
   const jobs = queueWhose === QUEUE_EVERYONE ? [] : queueAll.filter(item => queueIsWhose(item) && item.recurrence).sort((a, b) => a.title.localeCompare(b.title));
   const part = (id, widget, always) => drawQueueWidget($(id), Object.assign(widget, { drawn: count => { if ($(id)) $(id).parentNode.hidden = !count && !always; } }));
   part("activeInFlight", inFlightWidget(whose), builds);
   part("activeNext", whatsNextWidget(whose), builds || !jobs.length);
+  part("activePending", pendingChangesWidget(whose));
   part("activeJobs", { read: async () => jobs.map(item => queueItemRow(item)) });
 }
 
@@ -4962,7 +4962,14 @@ const loggedThisWeek = (types, search) => callTool("get_logs", { range: "Last 7 
 
 // In Flight, on the Dashboard and on Active: the work under way, each item as get_queue_items gives it and each open pull request, with how long it has run
 // and has left. Who does it, a scheduled job or an agent, is on Activity and never here. A pull request an item under way already names is the same work
-// and is left out; one no item names is whoever its title opens with, or eve's.
+// and is left out; one no item names is whoever its title opens with, or eve's. A draft, or a change that has passed and is not in line, has nobody at work
+// on it, so it is Pending on Active instead.
+const pullUnderWay = pull => !/draft/.test(pull.check) && /in line|running|failed|not begun/.test(pull.check);
+const pullRow = pull => ({ icon: pull.about, title: pull.title, parts: [pull.maker, pull.check, "#" + pull.number], state: /failed/.test(pull.check) ? "failed" : "" });
+function pendingChangesWidget(whose) {
+  return { read: async () => openPullRequests((await loggedThisWeek("test", PULL_REQUESTS_OPEN)).rows || [])
+    .filter(pull => !pullUnderWay(pull) && (whose === QUEUE_EVERYONE || queueOwnerKey(QUEUE_AGENT.test(pull.maker) ? pull.maker : "Eve") === whose)).map(pullRow) };
+}
 function inFlightWidget(whose) {
   whose = whose || QUEUE_EVERYONE;
   const everyone = whose === QUEUE_EVERYONE, shown = owner => everyone || queueOwnerKey(owner) === whose;
@@ -4971,8 +4978,8 @@ function inFlightWidget(whose) {
     const working = answer.items || [], named = new Set(working.flatMap(item => (item.progress || "").match(/#\d+/g) || []));
     queueYou = answer.you || queueYou;
     return working.filter(item => shown(item.owner)).map(item => queueItemRow(item, { inFlight: true, owner: everyone }))
-      .concat(openPullRequests(pulls.rows || []).filter(pull => !named.has("#" + pull.number) && shown(QUEUE_AGENT.test(pull.maker) ? pull.maker : "Eve"))
-        .map(pull => ({ icon: pull.about, title: pull.title, parts: [pull.maker, pull.check, "#" + pull.number], state: /failed/.test(pull.check) ? "failed" : "" })));
+      .concat(openPullRequests(pulls.rows || []).filter(pull => pullUnderWay(pull) && !named.has("#" + pull.number) && shown(QUEUE_AGENT.test(pull.maker) ? pull.maker : "Eve"))
+        .map(pullRow));
   } };
 }
 
