@@ -365,6 +365,12 @@ public static class QueueTable
         return claims.Count > 0 ? AgentNames.Current(claims[^1].Groups[1].Value) : null;
     }
 
+    // Why a title set_queue_item was sent will not do, or null: eve's own items open with a category and a few words. The owner's list is his to word, and a
+    // failure's or a job's item is found again by the title it was given.
+    public static string? TitleRefusal(QueueItem item, QueueItem? latest)
+        => item.Title == latest?.Title || !IsEves(item.Owner) || item.Recurrence.Length > 0 || item.Subject is ErrorTriage.Subject or ScheduledJobItems.Subject ? null
+            : ShortTitle.Refusal(item.Title) is { } why ? "Not saved: " + why : null;
+
     // A change from a call: a field it names replaces the item's latest, a field it leaves out keeps it, and an item with no id is a new one,
     // which must have a title and a subject. A status or owner outside its list is refused, so a typo cannot hide an item.
     public static (QueueItem? Item, string? Refusal) Change(JsonObject body, QueueItem? latest, string savedBy, DateTimeOffset now, Func<string> newId, string? person = null)

@@ -233,7 +233,7 @@ choose_group() {
 
 # Builds the joined branch from the array group, on join_base, and starts its build and its try. joined_count is how many went in; with none nothing is pushed.
 join_group() {
-  local minute build name line number branch commit title about conflicts words
+  local minute build name line number branch commit title sentence about conflicts words
   joined_count=0
   # Two started in one look are a minute apart, since each is a build of its own and named for its minute.
   while minute=$(this_minute); name="$minute-joined"; git rev-parse --quiet --verify "refs/remotes/origin/$name" > /dev/null; do sleep "${LOOK_AT_MINUTE_SECONDS:-5}"; done
@@ -258,10 +258,13 @@ join_group() {
       continue
     fi
     title=$(gh api "repos/$repository/pulls/$number" --jq .title | sed -E "s/ *\(build 1\.[0-9.]+\)//")
-    # What the change says it is about goes with it, since the panel by the clock draws its icon from the merged message.
-    about=$(git log --format=%B "$join_base..$commit" | sed -n 's/^[[:space:]]*\(About: [A-Za-z]*\)[[:space:]]*$/\1/p' | head -1 || true)
+    # What the change does for the person, its description's first line, goes beneath the title, and with it what it is about and who made it, since
+    # What's New is read from the merged message alone. A mark that would keep main from deploying never goes with it.
+    sentence=$(gh api "repos/$repository/pulls/$number" --jq '(.body // "") | ltrimstr("\ufeff")' | tr -d '\r' | grep -vEi '^[[:space:]]*($|⚠️|go first|try alone)|\[(skip|no) ci\]|\[ci skip\]' | head -1 || true)
+    [ -z "$sentence" ] || sentence="$sentence"$'\n\n'
+    about=$(git log --format=%B "$join_base..$commit" | sed -nE "s/^[[:space:]]*((About|By): [A-Za-z0-9' ]*[A-Za-z0-9])[[:space:]]*\$/\\1/p" | awk -F: '!seen[$1]++' || true)
     [ -z "$about" ] || about="$about"$'\n\n'
-    printf '%s (build %s) (#%s)\n\n%sJoined-change: %s %s\n' "$title" "$build" "$number" "$about" "$number" "$commit" > "$scratch"
+    printf '%s (build %s) (#%s)\n\n%s%sJoined-change: %s %s\n' "$title" "$build" "$number" "$sentence" "$about" "$number" "$commit" > "$scratch"
     if goes_with_nothing_beside "$alone"; then echo "Nothing-beside: $alone" >> "$scratch"; fi
     git commit --quiet -F "$scratch"
     joined_count=$((joined_count + 1))

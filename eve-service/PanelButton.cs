@@ -4,7 +4,7 @@ using System.Windows.Forms;
 
 namespace maas.Service;
 
-// The panel's one button: a word, an icon above a word, or an icon alone, which can turn while it works. It draws itself, since Windows' flat button turns near white under the
+// The panel's one button: a word, or an icon above a word, which can turn while it works. It draws itself, since Windows' flat button turns near white under the
 // pointer and leaves its white words unreadable.
 public sealed class PanelButton : Button
 {
@@ -29,7 +29,7 @@ public sealed class PanelButton : Button
         }
     }
 
-    // How far an icon alone is turned, in degrees.
+    // How far the icon is turned, in degrees.
     public float Turned
     {
         get => _turned;
@@ -73,12 +73,10 @@ public sealed class PanelButton : Button
         }
         if (_icon.Length == 0)
             TextRenderer.DrawText(e.Graphics, Text, Font, ClientRectangle, foreground, Centred);
-        else if (Text.Length == 0)
-            DrawTurned(e.Graphics, foreground);
         else
         {
             int middle = Height / 2 + 4;
-            TextRenderer.DrawText(e.Graphics, _icon, PanelStyle.Icons, new Rectangle(0, 6, Width, middle - 6), foreground, Centred);
+            DrawIcon(e.Graphics, foreground, (6 + middle) / 2f);
             TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(0, middle, Width, Height - middle - 6), foreground, Centred);
         }
         if (_outlined || (Focused && ShowFocusCues))
@@ -89,12 +87,12 @@ public sealed class PanelButton : Button
     }
 
     // Drawn through GDI+, since TextRenderer ignores a turn.
-    private void DrawTurned(Graphics graphics, Color colour)
+    private void DrawIcon(Graphics graphics, Color colour, float middle)
     {
         using var brush = new SolidBrush(colour);
         using var centred = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
         graphics.TextRenderingHint = TextRenderingHint.AntiAlias;
-        graphics.TranslateTransform(Width / 2f, Height / 2f);
+        graphics.TranslateTransform(Width / 2f, middle);
         graphics.RotateTransform(_turned);
         graphics.DrawString(_icon, PanelStyle.Icons, brush, 0, 0, centred);
         graphics.ResetTransform();
