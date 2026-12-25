@@ -629,8 +629,10 @@ public sealed class OperationalTools
         var turnIds = OperationalAnswer.Strings(body, "sourceTurnIds");
         if (keys.Count > 0 || turnIds.Count > 0)
             return await GetChunkSourcesAsync(keys, turnIds, Person(body), cancellationToken).ConfigureAwait(false);
-        var page = _query(OperationalAnswer.ChunksQuery(body), cancellationToken);
-        var counts = _query(ChunkTiers.CountQuery, cancellationToken);
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so no chunks are read." };
+        var page = _query(OperationalAnswer.ChunksQuery(body, userId), cancellationToken);
+        var counts = _query(ChunkTiers.CountQuery(userId), cancellationToken);
         var answer = OperationalAnswer.Rows(await page.ConfigureAwait(false), OperationalAnswer.Page(body), OperationalAnswer.ChunkColumns, ["FirstTurn", "LastTurn"], OperationalAnswer.ChunkListColumns);
         var tiers = new JsonObject();
         foreach (var row in await counts.ConfigureAwait(false))

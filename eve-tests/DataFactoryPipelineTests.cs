@@ -652,7 +652,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t2|user|0", "t3|user|1"], rows[1].ChunkKeys);
         Assert.Empty(ChunkDistilling.Parse("no json here"));
         Assert.StartsWith("Subject: Rex\n1. [person, fact] Rex is a beagle.\n", ChunkDistilling.Prompt("Rex", statements));
-        Assert.Contains("GoldChunks", ChunkTiers.CountQuery);
+        Assert.Contains("GoldChunks", ChunkTiers.CountQuery());
     }
 
     // The first Gold filed eve's own advice under the owner: each statement is marked with its speaker, a fact the model joins across speakers is
@@ -1291,11 +1291,24 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [Fact]
     public void TheChunkCountsStartTheFunnelWithTranscripts()
     {
-        string query = ChunkTiers.CountQuery;
+        string query = ChunkTiers.CountQuery();
 
         Assert.StartsWith("let ChunkRows = union isfuzzy=true", query);
         Assert.Contains($"(ChunkRows | where Kind != '{ChunkTiers.Quarantined}' | summarize Chunks = count() by Tier)", query);
         Assert.Contains($"{EveTables.Transcripts} | where Role != '{TranscriptRoles.Feedback}' | summarize Chunks = count_distinct(ExchangeId) | extend Tier = '{ChunkTiers.Transcripts}'", query);
+    }
+
+    // A benchmark's made-up history is kept under a user of its own, so a page and its counts that name nobody pass it off as the person's memory.
+    [Fact]
+    public void TheChunksPageReadsOnePersonsAlone()
+    {
+        string only = "| where UserId == \"alex-1\"";
+
+        // Bronze, Silver, its quarantine and Gold, each narrowed before it is joined to the rest.
+        Assert.Equal(4, ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone, "", "alex-1").Split(only).Length - 1);
+        Assert.Equal(4, ChunkTiers.CountQuery("alex-1").Split(only).Length - 1);
+        Assert.Contains(TranscriptUser.Is("\"alex-1\""), ChunkTiers.CountQuery("alex-1"));
+        Assert.Contains(only, ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Gold, "", "alex-1"));
     }
 
     // The Chunks page's Sources and Transcript Range read the same columns from every tier, so a tier that left one out would show blank, not fail.

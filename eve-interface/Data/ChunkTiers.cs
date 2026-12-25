@@ -31,15 +31,18 @@ public static class ChunkTiers
 
     // Each chunk's latest write beside its Silver and Gold. Who is whose words it reads, the person, eve or both, never whose memory it is: Silver and
     // Gold read it from the authors in the keys they stand on. Sources are the Bronze and turns behind a row, FirstTurn to LastTurn their range.
-    private static string Union => string.Join("\n",
+    // One person's alone, so a benchmark's made-up history, kept under a user of its own, is neither listed nor counted; everyone's when none is named.
+    private static string Of(string userId) => userId.Length == 0 ? string.Empty : $" | where UserId == {KustoText.Quote(userId)}";
+
+    private static string Union(string userId) => string.Join("\n",
         "union isfuzzy=true",
-        $"({EveTables.Chunks} | where isnotempty(Chunk) | extend Written = ingestion_time()",
+        $"({EveTables.Chunks}{Of(userId)} | where isnotempty(Chunk) | extend Written = ingestion_time()",
         "  | summarize arg_max(Written, Chunk, Kind, Created, UserId) by TranscriptId, Author, Position",
         $"  | extend Who = {BronzeWho}",
         $"  | project Tier = '{Bronze}', Who, Kind, Chunk, SourceBronze = tolong(0), SourceTurns = tolong(1), FirstTurn = Created, LastTurn = Created, SourceKeys = dynamic([]), SourceTurnIds = pack_array(TranscriptId), Reason = ''),",
-        $"({ChunkRechunking.CurrentRows} | project Tier = '{Silver}', Who = {KeysWho("BronzeKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = ValidFrom, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason = '', Lasting = iff(Lasting, 'yes', 'no')),",
-        $"({CurrentQuarantine} | project Tier = '{Silver}', Who = {KeysWho("BronzeKeys")}, Kind = '{Quarantined}', Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = Rechunked, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason),",
-        $"({ChunkDistilling.CurrentQuery} {ChunkDistilling.OncePerFact()} | project {GoldColumns})");
+        $"({ChunkRechunking.CurrentRows}{Of(userId)} | project Tier = '{Silver}', Who = {KeysWho("BronzeKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = ValidFrom, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason = '', Lasting = iff(Lasting, 'yes', 'no')),",
+        $"({CurrentQuarantine}{Of(userId)} | project Tier = '{Silver}', Who = {KeysWho("BronzeKeys")}, Kind = '{Quarantined}', Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = Rechunked, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason),",
+        $"({ChunkDistilling.CurrentQuery} {ChunkDistilling.OncePerFact()}{Of(userId)} | project {GoldColumns})");
 
     private static string GoldColumns => $"Tier = '{Gold}', Who = {KeysWho("ChunkKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(ChunkKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = FirstSaid, LastTurn = LastSaid, SourceKeys = ChunkKeys, SourceTurnIds = TranscriptIds, Reason = ''";
 
@@ -107,25 +110,25 @@ public static class ChunkTiers
     };
 
     // Gold alone, each row with how many Silver facts stand on the Bronze it was made from, as a press on its count finds them.
-    private static string GoldWithSilver => string.Join("\n",
+    private static string GoldWithSilver(string userId) => string.Join("\n",
         $"let GoldRows = materialize({ChunkDistilling.CurrentQuery}",
-        $"{ChunkDistilling.OncePerFact()} | project UserId, Subject, Chunk, Kind, ChunkKeys, TranscriptIds, FirstSaid, LastSaid);",
+        $"{ChunkDistilling.OncePerFact()}{Of(userId)} | project UserId, Subject, Chunk, Kind, ChunkKeys, TranscriptIds, FirstSaid, LastSaid);",
         "let GoldKeys = GoldRows | project UserId, Subject, Chunk, ChunkKeys | mv-expand BronzeKey = ChunkKeys to typeof(string);",
         $"let SilverKeys = {ChunkRechunking.CurrentRows} | project UserId, SilverId, BronzeKeys | mv-expand BronzeKey = BronzeKeys to typeof(string) | project UserId, SilverId, BronzeKey;",
         "let SilverBehind = GoldKeys | join kind=inner SilverKeys on UserId, BronzeKey | summarize SourceSilver = count_distinct(SilverId) by UserId, Subject, Chunk;",
         $"GoldRows | join kind=leftouter SilverBehind on UserId, Subject, Chunk | project {GoldColumns}, SourceSilver = coalesce(SourceSilver, 0)");
 
-    public static string PageQuery(int skip, int take, string search, string tier = Everyone, string sort = "")
+    public static string PageQuery(int skip, int take, string search, string tier = Everyone, string sort = "", string userId = "")
     {
         string filter = search.Trim().Length == 0 ? string.Empty : $"\n| where Chunk contains {KustoText.Quote(search.Trim())}";
         if (tier is Bronze or Silver or Gold)
             filter += $"\n| where Tier == '{tier}'";
-        return $"{(tier == Gold ? GoldWithSilver : Union)}{filter}\n| order by {OrderOf(sort, tier)}LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
+        return $"{(tier == Gold ? GoldWithSilver(userId) : Union(userId))}{filter}\n| order by {OrderOf(sort, tier)}LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
     // Every tier's count, quarantined facts left out, and, as the funnel's first stage, every turn's, counted as TranscriptPageQuery groups a turn, by ExchangeId.
-    public static string CountQuery => string.Join("\n",
-        $"let ChunkRows = {Union};",
+    public static string CountQuery(string userId = "") => string.Join("\n",
+        $"let ChunkRows = {Union(userId)};",
         $"union (ChunkRows | where Kind != '{Quarantined}' | summarize Chunks = count() by Tier),",
-        $"({EveTables.Transcripts} | where Role != '{TranscriptRoles.Feedback}' | summarize Chunks = count_distinct(ExchangeId) | extend Tier = '{Transcripts}')");
+        $"({EveTables.Transcripts} | where Role != '{TranscriptRoles.Feedback}'{(userId.Length == 0 ? string.Empty : $" and {TranscriptUser.Is(KustoText.Quote(userId))}")} | summarize Chunks = count_distinct(ExchangeId) | extend Tier = '{Transcripts}')");
 }

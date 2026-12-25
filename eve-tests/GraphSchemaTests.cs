@@ -3286,9 +3286,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // Memory comes first in the side bar: as it comes, and once for a browser that kept an order of its own, whose other groups
     // stay where they were put; an order made after that is left alone.
     [Theory]
-    [InlineData("null", "", "|Memory|Self|queue|Evaluate|Manage", "nothing kept")]
-    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Manage", items: ["cost"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: ["sources"] }] }""", "", "|Memory|Self|queue|Manage|Evaluate", "an order kept before")]
-    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: [] }, { name: "Manage", items: [] }] }""", "1", "queue|Memory|Self|Evaluate|Manage", "an order made since")]
+    [InlineData("null", "", "|Memories|Self|queue|Evaluate|Manage", "nothing kept")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Manage", items: ["cost"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: ["sources"] }] }""", "", "|Memories|Self|queue|Manage|Evaluate", "an order kept before")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: [] }, { name: "Manage", items: [] }] }""", "1", "queue|Memories|Self|Evaluate|Manage", "an order made since")]
     public async Task MemoryLeadsTheSideBar(string kept, string moved, string expected, string equivalenceClass)
     {
         string order = await RunWebInterfaceAsync($$"""
@@ -3302,6 +3302,45 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             """);
 
         Assert.True(order == "\"" + expected + "\"", equivalenceClass + ": " + order);
+    }
+
+    // Memory is Memories, with Code after Conversations and Graph last, once for a browser that kept its own order, which is left alone after that.
+    [Fact]
+    public async Task MemoriesHoldsCodeAndEndsWithTheGraph()
+    {
+        string items = await RunWebInterfaceAsync("""
+            (() => {
+              const held = { "maas.nav": JSON.stringify({ sections: [{ name: "", items: [] }, { name: "Memory", items: ["documents", "memory"] }] }), "maas.nav.settingsFirst": "1", "maas.nav.memoryFirst": "1", "maas.nav.self": "1" };
+              globalThis.localStorage = { getItem: key => held[key] ?? null, setItem: (key, value) => { held[key] = value; } };
+              const read = () => navArrangement().sections.find(section => section.name === "Memories").items.join(",");
+              const first = read(), kept = JSON.parse(held["maas.nav"]);
+              kept.sections[1].items.reverse(); held["maas.nav"] = JSON.stringify(kept);
+              return first + " | " + read();
+            })()
+            """);
+
+        Assert.Equal("\"memory,code,documents,graph | graph,documents,code,memory\"", items);
+    }
+
+    // The index as a person reads it: what is searched for ranked, or the most called in their order, each with who calls it.
+    [Theory]
+    [InlineData("door", "Door.Open", "searched for")]
+    [InlineData("", "Lamp.Light", "the most called first")]
+    [InlineData("the", "", "no word worth a search")]
+    public async Task FindCodeAnswersAPerson(string words, string first, string equivalenceClass)
+    {
+        KustoRow Row(params (string Name, object Value)[] cells) => KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new[] { new { FrameType = "DataTable", TableKind = "PrimaryResult",
+            Columns = cells.Select(cell => new { ColumnName = cell.Name }), Rows = new[] { cells.Select(cell => cell.Value) } } }))[0];
+        KustoRow Card(string name, string says) => Row(("Name", name), ("Kind", "function"), ("Path", "a.cs"), ("FromLine", 3), ("ToLine", 4), ("Says", says), ("Calls", "[]"), ("SearchText", string.Join(' ', CodeTable.Words($"{name} {says}"))));
+
+        var answer = await CodeTable.FindAsync((query, _) => Task.FromResult<IReadOnlyList<KustoRow>>(query == CodeTable.CountQuery() ? [Row(("Count", 2))]
+            : query.Contains("CalledBy", StringComparison.Ordinal) ? [Row(("Name", first), ("CalledBy", "[\"House.Enter\"]"))] : [Card("Lamp.Light", "Lights the door."), Card("Door.Open", "Opens it.")]),
+            words, CancellationToken.None);
+
+        Assert.Equal(2, answer["pieces"]!.GetValue<long>());
+        var card = answer["cards"]!.AsArray().FirstOrDefault();
+        Assert.True((card?["name"]?.GetValue<string>() ?? "") == first, equivalenceClass);
+        Assert.True(first.Length == 0 || card!["calledBy"]!.ToJsonString() == "[\"House.Enter\"]");
     }
 
     // Where an item stands is said without what only a machine reads: a pipeline's run id and UTC time, and a run's name and pull request at the end.
@@ -3411,7 +3450,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains($"<label class=\\\"checkbox\\\" title=\\\"{words}\\\">", drawn);
     }
 
-    // The switches beside the graph: what is drawn of what, with a search and a hidden kind both narrowing it, and a kind alone, then all again.
+    // The switches beside the graph: what is drawn of what, with a search and a hidden kind both narrowing it.
     [Theory]
     [InlineData("null", "[]", "4 nodes, 3 edges", "nothing narrowed")]
     [InlineData("null", "[\"Name\"]", "3 of 4 nodes, 3 edges", "a kind hidden")]
@@ -3425,12 +3464,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
     }
 
-    [Theory]
-    [InlineData("[]", "[\"Noun\",\"Location\"]")]                    // pressed with Ctrl, every other kind goes
-    [InlineData("[\"Name\"]", "[\"Noun\",\"Location\"]")]           // one that was hidden is shown alone
-    [InlineData("[\"Noun\",\"Location\"]", "[]")]                    // already alone, they all come back
-    public async Task AKindIsShownAloneAndThenWithTheRest(string hidden, string expected)
-        => Assert.Equal(expected, await RunWebInterfaceAsync($"[...graphKindAlone([\"Noun\", \"Location\", \"Name\"], new Set({hidden}), \"Name\")]"));
+    // Each day's bar stands in its own order, its biggest at the bottom, and a part keeps its color wherever in the bar it lands.
+    [Fact]
+    public async Task EachBarIsInItsOwnOrder()
+        => Assert.Equal("[[\"Azure\",9,\"Anthropic\",7],[\"Anthropic\",1,\"Azure\",2]]", await RunWebInterfaceAsync(
+            "rankedBars([{ name: \"Anthropic\", values: [1, 7] }, { name: \"Azure\", values: [9, 2] }], [\"Mon\", \"Tue\"]).map(place => [place.names[0], place.data[0], place.names[1], place.data[1]])"));
 
     // A copied memory is whole and can be found again: its words uncut, why it was kept out, and its keys, a few of many.
     [Fact]
@@ -3745,9 +3783,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("const GROUPS = [\"Memory\", ", page, StringComparison.Ordinal);
-        Assert.Contains("{ group: \"Memory\", name: \"Conversations\", id: \"memory\"", page, StringComparison.Ordinal);
-        Assert.Contains("{ group: \"Memory\", name: \"Documents\", id: \"documents\"", page, StringComparison.Ordinal);
+        Assert.Contains("const GROUPS = [\"Memories\", ", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Memories\", name: \"Conversations\", id: \"memory\"", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Memories\", name: \"Documents\", id: \"documents\"", page, StringComparison.Ordinal);
         Assert.Contains("<section id=\"page-documents\"", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"tabs\" id=\"documentsTabs\"><button class=\"current\" data-tab=\"directories\">Directories</button><button data-tab=\"rules\">Rules</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("const STORAGE_LAYOUT = " + StorageLayout.Json() + ";", page, StringComparison.Ordinal);
@@ -3788,7 +3826,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("const CHUNK_STAGES = [\"Transcripts\", \"Bronze\", \"Silver\", \"Gold\"];", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"graph\">Graph</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"memoryTabs\"><button class=\"current\" data-tab=\"transcripts\">Transcripts</button><button data-tab=\"cache\">Cache</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("if (chunksTier === \"Transcripts\") { loadTierCounts(); return loadTurn(); }", page, StringComparison.Ordinal);
         Assert.Contains("callNewest(\"get_chunks\", { page: chunksPage, search: chunksSearch, tier: chunksTier, ...(chunksSort ? { sort: chunksSort } : {}) })", page, StringComparison.Ordinal);
     }
