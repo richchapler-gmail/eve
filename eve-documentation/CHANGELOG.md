@@ -8,6 +8,16 @@ Queue items q-a8725e4c39, q-2cc85bd6ff and the second part of q-6834679750, on t
 At the DevOps Manager's word, a change to sign-in or the gateway is tried with nothing on the other copies, as a big change is, since every copy shares the live eve's gateway; its worker asking for it to go alone does not hide that reason.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; C# tests unchanged.
 
+### 2026-12-24 · Build 1.2026.1224.1647 · When you erase your talks, I say plainly that my backup keeps its copy
+
+Queue item q-56904afc35, found while building q-21b889696b, its first part agreed on December 24. An erase of Transcripts left every exported copy in the backup's storage, where nothing ends them, while the ask said "for good" and the page said emptied. purge_data's answer now has keptInBackup, a sentence naming what stays and that a restore would bring it back; the Purge page shows it beside the kind before the press and after it; the ask that waits for a press says "from memory" and not "for good"; and the tool's own words tell a chat never to say they are gone for good. The list of exported tables moved from DeployDataExplorerExport to EveTables, so the purge reads the same list the export runs on and a table added there is said of itself. Nothing in the backup is deleted: that is the owner's to decide, inside q-bb1c804f87. A test copy exports nothing, so there the sentence says more than is true of it.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests 3 cases more.
+
+### 2026-12-24 · Build 1.2026.1224.1520 · Erasing your past talks also erases the sentences kept to answer faster
+
+Queue item q-21b889696b, found while building q-ab03fa1a9b and read by the Developer Manager; it follows 1.2026.1224.1452, whose branch it stands on. enrich_prompt keeps each prompt, and each piece of a long one, whole in EntityVectors beside its vector, with no owner, so an erase left the words there. A purge of Transcripts or Graph for one person, or for everyone but one, now ends by deleting every cached text no TranscriptEntities row holds, and the landing table's copies of the vectors. The texts are named by hash, so no command and no Logs row carries the words. It takes everyone's sentences rather than looking for the person's own, for two reasons found in the code: a piece is kept with its spelling corrected, so it need not stand inside the prompt it came from, and comparing every cached text with every prompt is the kind of query Data Explorer stops. What it costs is one embedding, a fraction of a cent, for a sentence somebody types again. A noun somebody else also said stays, since recall reads its vector. A trial's purge leaves the cache as it is, because its users' words are a benchmark's and are asked again every run. The backup never held this list, but it does hold the talks, and an erase does not reach them there; that is written on the item.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; two cases more.
+
 ### 2026-12-24 · Build 1.2026.1224.1740 · Spend shows what each test copy costs, on a line of its own
 
 ### 2026-12-24 · Build 1.2026.1224.1628 · What a test copy may use of the shared Data Explorer is limited
