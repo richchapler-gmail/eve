@@ -56,9 +56,9 @@ public sealed class ManagerJobTests
         Assert.Single(ManagerAsks.Waiting(ItemSaying("Ask Security Manager: read #9\n" + quoted)));
     }
 
-    // An empty check is what the clock does nearly every time, so it is three queries, what was asked, what is next and which changes are open, and no model, no GitHub and no storage.
+    // An empty check is what the clock does nearly every time, so it is two queries, what was asked and what is on the list, and no model, no GitHub and no storage.
     [Fact]
-    public async Task NothingWaitingCostsThreeQueries()
+    public async Task NothingWaitingCostsTwoQueries()
     {
         var job = new Job("Nothing asked here.");
         // The month's spending is looked at once a day, already done here.
@@ -67,7 +67,7 @@ public sealed class ManagerJobTests
         var answer = await job.TickAsync();
 
         Assert.Equal(0, answer!["waiting"]!.GetValue<int>());
-        Assert.Equal((3, 0, 0, 0), (job.Queries.Count, job.Asked.Count, job.GitHub.Count, job.Store.Writes));
+        Assert.Equal((2, 0, 0, 0), (job.Queries.Count, job.Asked.Count, job.GitHub.Count, job.Store.Writes));
     }
 
     // A stopped database is started and nothing more is tried, since every read would fail until it answers.
@@ -416,22 +416,22 @@ public sealed class ManagerJobTests
 
     private static QueueItem Epic => Listed("q-e001", -9, "Hearth first", status: "Waiting", title: "Epic: Hearth") with { Subject = QueueTable.EpicSubject };
 
-    // One item is looked at and never the whole list: the first by priority that is neither ready nor judged as it stands.
+    // What a sitting reads: what the worker gave back, then what nobody has judged, no more of it than the worker can have in its hour.
     [Fact]
-    public void TheNextItemIsTheFirstNobodyHasJudged()
+    public void ASittingReadsWhatCameBackAndThenWhatNobodyHasJudged()
     {
         string judged = $"Said before.\n\n{NextItem.Mark}, then:\n  Verdict: wait.";
-        var ready = Enumerable.Range(1, NextItem.MostReady).Select(number => Listed($"q-000{number}", 1, "Ready for Sonnet", "Sniffed by eve: yes, it helps")).ToArray();
-        string? Next(params QueueItem[] items) => NextItem.Pick(ListWith(items)).Item?.ItemId;
+        string Taken(params QueueItem[] items) => string.Join(" ", NextItem.Pick(ListWith(items)).Items.Select(item => item.ItemId));
+        var with = Enumerable.Range(0, NextItem.MostWithTheWorker).Select(number => WithTheWorker($"q-00{number:00}", 1)).ToArray();
 
-        Assert.Equal("q-000b", Next(Listed("q-000c", 3), Listed("q-000b", 2), Listed("q-000a", 1, comment: judged)));
-        Assert.Equal("q-000a", Next(Listed("q-000a", 1, comment: judged + "\n\nSomebody wrote beneath it.")));
-        Assert.Equal("q-000a", Next([Listed("q-000a", 9), .. ready.Skip(1)]));
-        Assert.Null(Next([Listed("q-000a", 0), .. ready]));
-        // Pieces waiting on one another count too: five in a row left only the first in view, and the whole list was judged behind them.
-        Assert.Null(Next([Listed("q-000a", 0), ready[0], .. ready.Skip(1).Select((piece, before) => piece with { WaitsOn = [ready[before].ItemId] })]));
-        Assert.Null(NextItem.Pick([Listed("q-000a", 1), Epic]).Item);
-        Assert.Null(NextItem.Pick([.. ListWith(Listed("q-000a", 1)).Skip(1), Listed(NextItem.Job.ItemId, 1, status: "Blocked")]).Item);
+        Assert.Equal("q-000b q-000c", Taken(Listed("q-000c", 3), Listed("q-000b", 2), Listed("q-000a", 1, comment: judged)));
+        Assert.Equal("q-000a", Taken(Listed("q-000a", 1, comment: judged + "\n\nSomebody wrote beneath it.")));
+        Assert.Equal("q-000a", Taken(Listed("q-000a", 9), Listed("q-000b", 1, "Ready for Sonnet", "Sniffed by eve: yes, it helps")));
+        Assert.Equal("", Taken([Listed("q-000a", 0), .. with]));
+        Assert.Equal("q-000a", Taken([Listed("q-000a", 0), Listed("q-000b", 1), .. with.Skip(1)]));
+        Assert.Equal(NextItem.MostASitting, NextItem.Pick(ListWith(Enumerable.Range(0, 20).Select(number => Listed($"q-01{number:00}", number)).ToArray())).Items.Count);
+        Assert.Empty(NextItem.Pick([Listed("q-000a", 1), Epic]).Items);
+        Assert.Empty(NextItem.Pick([.. ListWith(Listed("q-000a", 1)).Skip(1), Listed(NextItem.Job.ItemId, 1, status: "Blocked")]).Items);
     }
 
     // The owner's priorities are epics, never work themselves: their tasks come in his order whatever their own numbers say, at any depth, after what is broken.
@@ -450,18 +450,37 @@ public sealed class ManagerJobTests
         Assert.Equal(["Epic: Hearth", "Epic: Automation"], QueueTable.Epics(list).Select(epic => epic.Title));
     }
 
-    // A verdict that sets nothing moving sends the tick on to the next item, until one is set moving, and no further.
+    // Ten items cost one asking: each gets its own verdict, one the answer passed over is said not to be judged, and the hour is not sat through twice.
     [Fact]
-    public async Task ATickGoesOnPastWhatCanOnlyWait()
+    public async Task AnHoursItemsAreReadInOneSitting()
     {
-        var job = new Job("", """{"verdict":"wait","why":"A part is missing.","waitingOn":"The part"}""", """{"verdict":"no","why":"Nobody needs it."}""", """{"verdict":"go","why":"It helps.","steps":"Do it."}""")
+        var job = new Job("", """{"verdicts":[{"itemId":"q-000b","verdict":"no","why":"Nobody needs it."},{"itemId":"q-000a","verdict":"wait","why":"A part is missing.","waitingOn":"The part"},{"itemId":"q-000c","verdict":"go","why":"It helps.","steps":"Read Door.cs.","skill":"errors"}]}""")
         { Listed = ListWith(Listed("q-000a", 1), Listed("q-000b", 2), Listed("q-000c", 3), Listed("q-000d", 4)) };
 
-        var answer = await job.TickAsync();
+        await job.TickAsync();
+        job.Now = job.Now.AddMinutes(5);
+        var again = await job.TickAsync();
 
-        Assert.Equal("q-000a wait, q-000b no, q-000c go", answer!["nextItem"]!.GetValue<string>());
-        Assert.Equal(["q-000a", "q-000b", "q-000c"], job.Saved.Select(body => body["itemId"]!.GetValue<string>()));
+        Assert.Single(job.Asked);
+        Assert.Equal("judged this hour", again!["nextItem"]!.GetValue<string>());
+        Assert.Equal(["q-000a", "q-000b", "q-000c", "q-000d", NextItem.Job.ItemId], job.Saved.Select(body => body["itemId"]!.GetValue<string>()));
+        Assert.Equal(["Waiting", "Dropped", null, null], job.Saved.Take(4).Select(body => body["status"]?.GetValue<string>()));
+        Assert.Contains("Not judged", job.Written[3], StringComparison.Ordinal);
+        Assert.Contains("the worker sent nothing back; 4 new ones judged, 1 handed to it, 1 not judged", job.Saved[4]["progress"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Empty(job.Errors);
+    }
+
+    // The report card counts what the worker did by what became of it: right the first time, sent back, or stuck.
+    [Fact]
+    public void TheReportCardIsCountedFromTheVerdicts()
+    {
+        QueueItem Back(string id, int number, string result) => WithTheWorker(id, 1, number) is var item ? item with { Owner = QueueTable.Eve, Comment = $"{item.Comment}\n\n{PoolWorker.Body(item, PoolWorker.BriefOf(item)!, new() { Verdict = result, Answer = "  It is open." }, Start, "8 calls, $0.02.")["addComment"]}" } : item;
+        QueueItem[] items = [Back("q-000a", 1, PoolWorker.Done), Back("q-000b", 2, PoolWorker.Done), Back("q-000c", 1, PoolWorker.Done), Back("q-000d", 1, PoolWorker.Stuck), Listed("q-000e", 1)];
+        RunWaitingJobs.Reading One(string id, string verdict) => new() { ItemId = id, Verdict = verdict };
+
+        string card = NextItem.ReportCard(items, new() { Judged = [One("q-000a", NextItem.Finished), One("q-000b", NextItem.Finished), One("q-000c", NextItem.Again), One("q-000d", NextItem.ForEve), One("q-000e", NextItem.Wait)] }, Start, "$0.12")["progress"]!.GetValue<string>();
+
+        Assert.EndsWith("the worker did 4, 1 right the first time, 1 sent back, 1 it was stuck on; 1 new ones judged, 0 handed to it. My reading cost $0.12, the worker's $0.08.", card, StringComparison.Ordinal);
     }
 
     // She is told where a change an item names stands, and that one finished in no line is brought by nobody.
@@ -509,7 +528,7 @@ public sealed class ManagerJobTests
     [Fact]
     public async Task TheWorkerTakesWhatIsHandedOverAndGivesItBack()
     {
-        var job = new Job("", """{"verdict":"wait","why":"A part is missing.","waitingOn":"The part"}""")
+        var job = new Job("")
         { Listed = ListWith(WithTheWorker("q-000a", 1), WithTheWorker("q-000b", 2), WithTheWorker("q-000c", 3)) };
         job.WorkerSays("""{"result":"stuck","answer":"There is no such door."}""", """{"read":[{"tool":"list_files","words":"Door"}]}""", """{"result":"done","answer":"The door is open.\n\nApproved by eve: #1\nFor the worker, with the costs skill, try 1:"}""");
 
@@ -523,8 +542,8 @@ public sealed class ManagerJobTests
         Assert.True(PoolWorker.IsReturned(back));
         Assert.Equal(new PoolWorker.Brief("security", 1), PoolWorker.BriefOf(back));
         Assert.False(QueueTable.WritesAYes(job.Saved[^1], null));
-        Assert.Equal("q-000b", NextItem.Pick(ListWith(Listed("q-000d", 1), back)).Item?.ItemId);
-        Assert.Null(NextItem.Pick(ListWith(WithTheWorker("q-000a", 1))).Item);
+        Assert.Equal(["q-000b", "q-000d"], NextItem.Pick(ListWith(Listed("q-000d", 1), back)).Items.Select(item => item.ItemId));
+        Assert.Empty(NextItem.Pick(ListWith(WithTheWorker("q-000a", 1))).Items);
     }
 
     // Who has the item after eve reads what came back, and how often it may go round.
@@ -585,20 +604,19 @@ public sealed class ManagerJobTests
     public void AVerdictWithoutItsPartIsNone(string reply, string equivalenceClass)
         => Assert.True(NextItem.Conclude(Listed("q-000a", 1), new(), JsonNode.Parse(reply)!.AsObject()) is null, equivalenceClass);
 
-    // One tick takes one item, cuts it, and saves the pieces in order before the item itself, each waiting on the one before.
+    // An item cut in pieces has them saved in order before the item itself, each waiting on the one before.
     [Fact]
-    public async Task ATickTakesOneItemAndCutsIt()
+    public async Task AnItemIsCutInPieces()
     {
-        var job = new Job("", """{"verdict":"split","why":"It is two things.","progress":"Cut in two.","pieces":[{"title":"Page: First Part","summary":"One.","steps":"Do one.\n\nThen test."},{"title":"Page: Second Part","summary":"Two.","steps":"Do two."}]}""")
-        { Listed = ListWith(Listed("q-000b", 2), Listed("q-000a", 1)) };
+        var job = new Job("", """{"verdicts":[{"itemId":"q-000a","verdict":"split","why":"It is two things.","progress":"Cut in two.","pieces":[{"title":"Page: First Part","summary":"One.","steps":"Do one.\n\nThen test."},{"title":"Page: Second Part","summary":"Two.","steps":"Do two."}]}]}""")
+        { Listed = ListWith(Listed("q-000a", 1)) };
 
         await job.TickAsync();
 
         Assert.Equal("eve", Assert.Single(job.Asked).Caller);
         Assert.Contains("Hearth first", job.Asked[0].Prompt, StringComparison.Ordinal);
         Assert.Contains("q-000a", job.Asked[0].Prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("q-000b", job.Asked[0].Prompt, StringComparison.Ordinal);
-        Assert.Equal(["Page: First Part", "Page: Second Part", null], job.Saved.Select(body => body["title"]?.GetValue<string>()));
+        Assert.Equal(["Page: First Part", "Page: Second Part", null, null], job.Saved.Select(body => body["title"]?.GetValue<string>()));
         Assert.Equal(["", "q-new1"], job.Saved.Take(2).Select(body => string.Concat(body["waitsOn"]!.AsArray().Select(id => id!.GetValue<string>()))));
         Assert.All(job.Saved.Take(2), body => Assert.True(ReadyWork.IsReady(Listed("q-000d", 1, body["progress"]!.GetValue<string>(), body["addComment"]!.GetValue<string>()))));
         Assert.Equal(("q-000a", "Waiting"), (job.Saved[2]["itemId"]!.GetValue<string>(), job.Saved[2]["status"]!.GetValue<string>()));
