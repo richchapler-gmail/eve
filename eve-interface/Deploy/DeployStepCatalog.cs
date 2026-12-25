@@ -64,6 +64,7 @@ public static class DeployStepCatalog
             [DeployDataFactoryNightlyPipeline.StepId] = () => new DeployDataFactoryNightlyPipeline(credential),
             [DeployDataExplorerSchema.StepId] = () => new DeployDataExplorerSchema(credential),
             ["azure-event-hub"] = () => new DeployAzureEventHub(credential),
+            [CheckGitHubDeployTrusts.StepId] = () => new CheckGitHubDeployTrusts(credential),
             [DeployGitHubDeployIdentity.StepId] = () => new DeployGitHubDeployIdentity(credential),
             [DeployGitHubDeployIdentity.TestCopyStepId] = () => new DeployGitHubDeployIdentity(credential),
             [DeployTestCopyRole.SharedGroupStepId] = () => new DeployTestCopyRole(credential, DeployTestCopyRole.SharedGroupStepId, DeployTestCopyRole.SharedGroup),
