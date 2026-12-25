@@ -25,10 +25,12 @@ public static class DataExplorerSchemaScript
         string text = command.TrimStart();
         string verb = text.Split([' ', '\t', '\r', '\n'], 2)[0];
         return !ScriptVerbs.Contains(verb)
-            || text.StartsWith(".alter cluster ", StringComparison.Ordinal)
-            || text.StartsWith(".alter-merge cluster ", StringComparison.Ordinal)
+            || IsOfTheWholeCluster(text)
             || Regex.IsMatch(text, @"^\.\S+(\s+\S+)?\s+async\s", RegexOptions.CultureInvariant);
     }
+
+    // One that every database on the cluster answers to, the live eve's among them.
+    public static bool IsOfTheWholeCluster(string command) => Regex.IsMatch(command.TrimStart(), @"^\.\S+\s+cluster\s", RegexOptions.CultureInvariant);
 
     // What each table and function owns, a table made only by Import declared by its columns, put in the order their reads require.
     public static IReadOnlyList<(string Owner, string Command)> Commands(string foundryAccountName)
