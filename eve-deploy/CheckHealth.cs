@@ -119,6 +119,13 @@ public static class CheckHealth
                         forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
                     });
                 judging = JudgeSayingsAsync(context, token);
+                foreach (var (label, query) in new[] { ("small", "Transcripts | take 1"),
+                    ("heavy", "let slowest = toscalar(range Number from 1 to 50000000 step 1 | summarize max(hash_sha256(tostring(Number)))); Transcripts | where TranscriptId != slowest | count") })
+                {
+                    var planned = System.Diagnostics.Stopwatch.StartNew();
+                    var (planStatus, planBody) = await CallAsync(context, new TestInstanceUse.Call("validate_query", new System.Text.Json.Nodes.JsonObject { ["query"] = query }), token);
+                    Console.WriteLine($"SCRATCH plan {label}: {planned.ElapsedMilliseconds} ms, {planStatus}, {planBody.Replace('\n', ' ')[..Math.Min(900, planBody.Length)]}");
+                }
                 failed += await PressAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
