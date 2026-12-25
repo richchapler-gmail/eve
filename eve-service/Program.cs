@@ -66,14 +66,18 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
         held = (made, number, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
         return made;
     }
+    var memoryFiles = KeepMemoryFiles.On(Path.GetPathRoot(installFolder)!);
     // Hearth sends nothing to Logs, so its start and its failures travel in the status answer.
     async Task<System.Text.Json.Nodes.JsonObject> Status(CancellationToken cancellationToken)
         => TakeHearthWork.Status(Environment.MachineName, runningBuild, TimeSpan.FromMilliseconds(Environment.TickCount64), await ReadDeviceLocks.ReadMessageAsync(cancellationToken),
-            ServiceState.Available, ServiceState.Jobs());
+            ServiceState.Available, ServiceState.Jobs().Append(new JobResult("Memory Files", memoryFiles.WhyOpen is null, memoryFiles.WhyOpen ?? "")));
     builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, hearthStop!,
         repository is null ? null : ReadChange.Of(repository, installFolder).GatherAsync,
+        memoryFiles,
         provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
 }
+if (planned.Contains(DeviceJobs.KeepCode))
+    builder.Services.AddSingleton<IServiceJob>(KeepCode.Of(repository!, Path.GetPathRoot(installFolder)!, hearthStop is null ? null : hearthStop.Held));
 // Last in the pass, since an update ends this copy once the new one is built.
 if (planned.Contains(DeviceJobs.Update))
     builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(repository!, installFolder, hearthStop is null ? null : hearthStop.Held));
