@@ -1,5 +1,5 @@
 # One branch, or main, tried on a further test copy, a name in appsettings.json's testCopies such as test02, beside whatever the first copy is
-# trying. Started by hand until the line hands out copies by itself; it marks no commit tried, so nothing goes live on it.
+# trying. Started by hand, for the first try of a copy just made or one no finished change is on; it marks no commit tried, so nothing goes live on it.
 # decision-test-copies-share-one-storage-account
 name: try on a copy
 
@@ -16,10 +16,11 @@ permissions:
   contents: read
   pull-requests: read
 
-# One try at a time on each copy, and two copies side by side.
+# The copy's own lock, the one deploy eve holds while a finished change is on it.
 concurrency:
-  group: try-on-a-copy-${{ inputs.copy }}
+  group: test-copy-${{ inputs.copy }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   try-on-a-copy:

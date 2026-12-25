@@ -1,4 +1,4 @@
-// Eve's database on the cluster, deployed after azure-data-explorer.bicep by the same row; ten years kept, a month hot: decision-memory-is-kept-ten-years.
+// Eve's database on the cluster, deployed after azure-data-explorer.bicep by the same row; ten years kept, all of it on the fast disk: decision-memory-is-kept-ten-years.
 metadata description = 'Eve\'s Data Explorer database; every table and function in it is a row of its own.'
 
 param clusterName string
@@ -16,6 +16,6 @@ resource database 'Microsoft.Kusto/clusters/databases@2023-08-15' = {
   kind: 'ReadWrite'
   properties: {
     softDeletePeriod: 'P3650D'
-    hotCachePeriod: 'P31D'
+    hotCachePeriod: 'P3650D'
   }
 }
