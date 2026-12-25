@@ -303,7 +303,8 @@ public static class Program
             shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,
             stepUp: model => JobModels.StepUp(model, EvaluationTools.EmbeddedCatalog()),
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
-            readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync));
+            readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync,
+            propose: (change, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(change.LogRow(DateTimeOffset.UtcNow), SendEvent.LogKind), token)));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(
             new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(OwnerPress.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
