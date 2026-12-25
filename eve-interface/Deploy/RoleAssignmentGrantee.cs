@@ -74,8 +74,12 @@ public sealed class RoleAssignmentGrantee
         "data-explorer-identity" => DataExplorer,
         "api-management-identity" => ApiManagement,
         "github-deploy-identity" => GitHubDeploy,
+        TestCopyKey => TestCopy,
         _ => throw new InvalidOperationException($"deploy-manifest.json names a role assignment grantee '{key}' that no code reads a principal for.")
     };
+
+    // A test copy's own identity, read in the copy's own group, where every other grantee of a test-only row is the shared instance's.
+    public const string TestCopyKey = "test-copy-identity";
 
     // This grantee read in the instance a test row's instance shares its parents with, since the GitHub deploy identity is prod's and serves test too.
     public RoleAssignmentGrantee AtSharedParents()
@@ -171,7 +175,14 @@ public sealed class RoleAssignmentGrantee
     });
 
     // The user-assigned identity GitHub signs in as; its clientId is the application id a token carries.
-    public static RoleAssignmentGrantee GitHubDeploy { get; } = new("github-deploy-identity", "GitHub Deploy", async (credential, context, _, cancellationToken) =>
+    public static RoleAssignmentGrantee GitHubDeploy { get; } = new("github-deploy-identity", "GitHub Deploy",
+        (credential, context, _, cancellationToken) => DeployIdentityAsync(credential, context, "deploy the GitHub Deploy Identity step", cancellationToken));
+
+    // The identity one test copy's tries sign in as, named the same way from the copy's own prefix. decision-each-test-copy-signs-in-as-itself
+    public static RoleAssignmentGrantee TestCopy { get; } = new(TestCopyKey, "Test Copy",
+        (credential, context, _, cancellationToken) => DeployIdentityAsync(credential, context, "deploy the Test Deploy Own Identity step", cancellationToken));
+
+    private static async Task<RoleAssignmentGranteeRead> DeployIdentityAsync(TokenCredential credential, DeployContext context, string whenMissing, CancellationToken cancellationToken)
     {
         string where = $"GET userAssignedIdentities/{DeployGitHubDeployIdentity.IdentityName(context)}";
 
@@ -180,7 +191,7 @@ public sealed class RoleAssignmentGrantee
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
 
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return new RoleAssignmentGranteeRead(null, false, $"{where} -> 404; deploy the GitHub Deploy Identity step");
+            return new RoleAssignmentGranteeRead(null, false, $"{where} -> 404; {whenMissing}");
 
         if (!response.IsSuccessStatusCode)
             return new RoleAssignmentGranteeRead(null, true, $"{where} -> {(int)response.StatusCode} {response.ReasonPhrase}: {DeployArm.Trim(body)}");
@@ -188,7 +199,7 @@ public sealed class RoleAssignmentGrantee
         return DeployGitHubDeployIdentity.PrincipalIdIn(body) is { Length: > 0 } principalId
             ? new RoleAssignmentGranteeRead(new RoleAssignmentPrincipal(principalId, DeployGitHubDeployIdentity.ClientIdIn(body), RoleAssignmentPrincipal.ServicePrincipal), false, $"{where} -> 200, principalId {principalId}")
             : new RoleAssignmentGranteeRead(null, false, $"{where} -> 200, no principal yet");
-    });
+    }
 
     // A managed identity's application id, which the directory knows and ARM does not; asked once, because ARM and Kusto grants need only the object id.
     private static async Task<RoleAssignmentGranteeRead> WithApplicationIdAsync(

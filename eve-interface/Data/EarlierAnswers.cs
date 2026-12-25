@@ -9,6 +9,9 @@ namespace maas.Data;
 // Something already said or decided that may answer a question: where it stands, when, its words, and its vector where the search gave none.
 public sealed record EarlierAnswer(string Source, DateTimeOffset? Said, string Text, double Similarity);
 
+// A question eve closed an answer with, when, what already stood near it before it was put, and each place that could not be searched.
+public sealed record AskedQuestion(DateTimeOffset AskedAt, string Question, IReadOnlyList<EarlierAnswer> Nearest, IReadOnlyList<string> Failures);
+
 // find_answer: what the person already said, and what the queue and Decisions already record of it, nearest to a question before it is put to them.
 // Recall reads what they say and never what eve is about to ask, so a yes already given was asked for again. decision-a-question-is-looked-up-before-it-is-asked
 public static class EarlierAnswers
@@ -45,11 +48,11 @@ public static class EarlierAnswers
     }
 
     // What the person said, by meaning, each turn once with its whole prompt; their own questions answer nothing.
-    public static string SaidQuery(string userId, IReadOnlyList<double> question)
+    public static string SaidQuery(string userId, IReadOnlyList<double> question, DateTimeOffset? before = null)
         => string.Join("\n",
             $"let QuestionVector = dynamic({RecallQueries.Shortened(new System.Text.Json.Nodes.JsonArray(question.Select(value => (System.Text.Json.Nodes.JsonNode?)System.Text.Json.Nodes.JsonValue.Create(value)).ToArray()))});",
             $"let Mine = materialize({EveTables.Chunks}",
-            $"| where UserId == {KustoText.Quote(userId)} and Author == {KustoText.Quote(TranscriptLanes.UserSummaryAuthor)}",
+            $"| where UserId == {KustoText.Quote(userId)} and Author == {KustoText.Quote(TranscriptLanes.UserSummaryAuthor)}{(before is { } asked ? $" and Created < {KustoText.Time(asked)}" : string.Empty)}",
             "| extend Written = ingestion_time(), Similarity = series_cosine_similarity(Embedding, QuestionVector)",
             "| project TranscriptId, Written, Created, Kind, Chunk, Similarity);",
             $"let Closest = materialize({Chunks.LatestWrite("Mine")}",
@@ -62,9 +65,9 @@ public static class EarlierAnswers
             "| project Said = Created, Chunk, Prompt, Similarity");
 
     // The lines of the queue that tell what the owner said or approved, holding the most of the question's words; the newest first among equals.
-    public static string QueueQuery(IReadOnlyList<string> words)
+    public static string QueueQuery(IReadOnlyList<string> words, DateTimeOffset? before = null)
         => string.Join("\n",
-            $"{EveTables.QueueItems}",
+            $"{EveTables.QueueItems}{SavedUntil(before)}",
             "| summarize arg_max(SavedAt, Title, Description, Comment) by ItemId",
             "| mv-expand Line = split(strcat(Description, '\\n', Comment), '\\n') to typeof(string)",
             "| where Line has 'owner' and strlen(Line) > 20",
@@ -74,15 +77,18 @@ public static class EarlierAnswers
             "| project Source = strcat('queue ', ItemId), Said = SavedAt, Heading = Title, Line");
 
     // Each choice in force that holds the most of the question's words; how a platform behaves and what once went wrong are not answers of his.
-    public static string DecisionsQuery(IReadOnlyList<string> words)
+    public static string DecisionsQuery(IReadOnlyList<string> words, DateTimeOffset? before = null)
         => string.Join("\n",
-            $"{EveTables.Decisions}",
+            $"{EveTables.Decisions}{SavedUntil(before)}",
             "| summarize arg_max(SavedAt, Kind, Status, Title, Decided) by DecisionId",
             $"| where Kind == {KustoText.Quote(DecisionsTable.Kinds[0])} and Status == {KustoText.Quote(DecisionsTable.InForce)}",
             $"| extend Held = {Held("strcat(Title, ' ', Decided)", words)}",
             $"| where Held >= {Least(words)}",
             $"| order by Held desc, SavedAt desc | take {MostWritten.ToString(CultureInfo.InvariantCulture)}",
             "| project Source = DecisionId, Said = SavedAt, Heading = Title, Line = Decided");
+
+    // An answer given after the question was put is the reply to it and not an earlier answer.
+    private static string SavedUntil(DateTimeOffset? before) => before is { } asked ? $" | where SavedAt < {KustoText.Time(asked)}" : string.Empty;
 
     private static string Held(string text, IReadOnlyList<string> words)
         => string.Join(" + ", words.Select(word => $"toint({text} hasprefix {KustoText.Quote(word)})"));
@@ -124,13 +130,57 @@ public static class EarlierAnswers
         if (nearest.Count > 0)
         {
             lines.Add("Already said or decided, nearest first. If one of these answers the question, act on it and do not ask; if one answers part, ask only the rest.");
-            lines.AddRange(nearest.Select((answer, at) => $"{at + 1}. {answer.Source}, {(answer.Said is { } said ? when(said) : "undated")}, {answer.Similarity.ToString("0.00", CultureInfo.InvariantCulture)}: {answer.Text}"));
+            lines.AddRange(nearest.Select((answer, at) => $"{at + 1}. {Line(answer, when)}"));
         }
         else if (failures.Count == 0)
             lines.Add(NothingNear);
         else
             lines.Add("Nothing near was found in what could be searched.");
         lines.AddRange(failures.Select(failure => NotSearched + failure));
+        return string.Join("\n", lines);
+    }
+
+    private static string Line(EarlierAnswer answer, Func<DateTimeOffset, string> when)
+        => $"{answer.Source}, {(answer.Said is { } said ? when(said) : "undated")}, {answer.Similarity.ToString("0.00", CultureInfo.InvariantCulture)}: {answer.Text}";
+
+    // get_questions_asked: the questions eve put to the person lately, each with what already stood near it before she asked, so those they had
+    // answered can be counted. Whoever reads it judges which were, since nearness alone is no answer. decision-questions-already-answered-are-counted
+    public const string AskedFunctionName = "get_questions_asked";
+    public const string HoursField = "hours";
+    public const int DefaultHours = 24;
+    public const int MostHours = 168;
+    // Each is a search of its own, so a week of questions cannot crowd out a waiting person.
+    public const int MostAsked = 30;
+    public const int MostNearEach = 3;
+
+    // Each answer once, as it was first recorded, the newest first.
+    public static string AskedQuery(string userId, int hours)
+        => string.Join("\n",
+            $"{EveTables.Transcripts} | where Timestamp > ago({hours.ToString(CultureInfo.InvariantCulture)}h) and Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))}",
+            "| where Response has '?'",
+            "| summarize arg_min(Timestamp, Response) by ExchangeId",
+            "| order by Timestamp desc",
+            "| project AskedAt = Timestamp, Response");
+
+    public static string AskedText(IReadOnlyList<AskedQuestion> asked, int leftOut, int hours, Func<DateTimeOffset, string> when)
+    {
+        string span = hours == 1 ? "the last hour" : $"the last {hours.ToString(CultureInfo.InvariantCulture)} hours";
+        if (asked.Count == 0)
+            return $"No answer in {span} closed with a question to them.";
+        var lines = new List<string>
+        {
+            $"{(asked.Count == 1 ? "1 question" : $"{asked.Count.ToString(CultureInfo.InvariantCulture)} questions")} put to them in {span}, oldest first. Beneath each is what stood near it before it was asked, nearest first; count a question as already answered only when one of those answers it.",
+        };
+        if (leftOut > 0)
+            lines.Add($"{leftOut.ToString(CultureInfo.InvariantCulture)} earlier not looked up.");
+        foreach (var (question, at) in asked.OrderBy(one => one.AskedAt).Select((one, at) => (one, at)))
+        {
+            lines.Add($"{at + 1}. {when(question.AskedAt)}: {question.Question}");
+            lines.AddRange(question.Nearest.Take(MostNearEach).Select(answer => "   " + Line(answer, when)));
+            if (question.Nearest.Count == 0 && question.Failures.Count == 0)
+                lines.Add("   Nothing near was said or decided before it.");
+            lines.AddRange(question.Failures.Select(failure => "   " + NotSearched + failure));
+        }
         return string.Join("\n", lines);
     }
 }

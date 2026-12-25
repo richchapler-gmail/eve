@@ -92,6 +92,7 @@ public static class HearthDevice
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserNameHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.AdminHeader}\" exists-action=\"delete\" />"
+            + $"<set-header name=\"{maas.Providers.TranscribeClient.AgentHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{OwnerPress.SignedInFromHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.ChannelHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{HearthWork.SignedNumberHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[&quot;{TokenVariable}&quot;]).Id ?? &quot;&quot;)</value></set-header>"

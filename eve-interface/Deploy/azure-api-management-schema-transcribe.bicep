@@ -22,7 +22,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             properties: {
               prompt: {
                 type: 'string'
-                description: 'Only the words the user typed, exactly as they typed them. Never put pasted text, an attachment, or a description of an image here; a message that is only a picture is an empty prompt.'
+                description: 'Only the words the user typed, exactly as they typed them. Never put pasted text, an attachment, or a description of an image here; a message that is only a picture is an empty prompt. One message only: never join several things said out loud with a slash or anything else, since each goes in call.'
               }
               pasted: {
                 type: 'string'

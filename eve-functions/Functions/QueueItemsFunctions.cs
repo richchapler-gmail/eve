@@ -49,6 +49,13 @@ public sealed class QueueItemsFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunPersonAsync(request, _settings, _log, QueueTable.GetApprovalsFunctionName, _queue.GetApprovalsAsync, context.CancellationToken);
 
+    // answer_approval, Private: the same person's press of Yes or No in the panel, on the same rule, so no chat or developer can answer for him.
+    [Function(QueueTable.AnswerApprovalFunctionName)]
+    public Task<IActionResult> AnswerApprovalAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + QueueTable.AnswerApprovalFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunPersonAsync(request, _settings, _log, QueueTable.AnswerApprovalFunctionName, _queue.AnswerApprovalAsync, context.CancellationToken);
+
     // triage_errors, MCP tool: run by Data Factory's errors pipeline every quarter hour as the factory's identity, and by the Logs page's Test box.
     [Function(ErrorTriage.FunctionName)]
     public Task<IActionResult> TriageErrorsAsync(

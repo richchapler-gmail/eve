@@ -80,6 +80,13 @@ public sealed record DeployContext(
             ? [(null, first), .. SharesParents ? [] : TestCopies.Select(name => ((string?)name, AsTestCopy(name)!.GitHubDeployDeclaredResourceGroupName!))]
             : [];
 
+    // Every test copy whose parents are this instance's, each as its own deploy sees itself, for what only this instance may write for them; none on a copy.
+    public IReadOnlyList<DeployContext> TestCopyContexts()
+        => SharesParents ? [] : TestCopyGroups()
+            .Select(copy => (copy.Name is null ? AsTestDeploy() : AsTestCopy(copy.Name)!).ForGitHubDeploy())
+            .Where(copy => copy.ParentPrefix == PermanentPrefix)
+            .ToArray();
+
     // eve before the copy's name, as evetest is, since a key vault's name is every customer's.
     private string TestCopyPrefix(string name) => $"{GitHubDeployPrefix}{name}";
 
@@ -112,6 +119,13 @@ public sealed record DeployContext(
     public string? SharedParentsResourceGroupName { get; init; }
 
     public bool SharesParents => !string.IsNullOrWhiteSpace(SharedParentsPrefix);
+
+    // Set only by main's own deploy, which writes a test copy's front door for it.
+    public bool MainWritesFrontDoor { get; init; }
+
+    // Whoever may write one policy on a gateway acts as that gateway, so a copy never writes its own APIs, tools, policies or named values on the
+    // shared one. decision-main-writes-every-copys-front-door
+    public bool WritesFrontDoor => !SharesParents || MainWritesFrontDoor;
 
     // A test instance starts no trigger, so it runs no job and costs nothing until a person asks it something.
     public bool RunsSchedules => !SharesParents;
