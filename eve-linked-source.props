@@ -271,6 +271,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\FunctionSettings.cs" Link="Functions\Functions\FunctionSettings.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\CheckCaller.cs" Link="Functions\Functions\CheckCaller.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\AnswerInvoke.cs" Link="Functions\Functions\AnswerInvoke.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\AgentAccess.cs" Link="Functions\Functions\AgentAccess.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NameAskingUser.cs" Link="Functions\Functions\NameAskingUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NonRetryingKustoClient.cs" Link="Functions\Functions\NonRetryingKustoClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\KustoThrottle.cs" Link="Functions\Functions\KustoThrottle.cs" />
@@ -523,6 +524,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployApiManagementJobServer.cs" Link="Deploy\DeployApiManagementJobServer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\JobServer.cs" Link="Deploy\JobServer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\TestInstanceUse.cs" Link="Deploy\TestInstanceUse.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\LivePrompts.cs" Link="Deploy\LivePrompts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\HearthDevice.cs" Link="Deploy\HearthDevice.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\WebInterface.cs" Link="Deploy\WebInterface.cs" />
