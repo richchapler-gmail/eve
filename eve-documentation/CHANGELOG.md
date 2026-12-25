@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.116 · A security reading is never stopped by a sum of money
+
+Queue item q-07bd7da64a, the first part of eve's note of 1:16 AM Central on December 25, on the owner's word that a job has no dollar cap and a day no ceiling. The limits of $1 a reading, $2 a day and $5 in all come out of run_waiting_jobs, and the query that added up what was spent goes with them. A reading still ends by its count, 12 calls and 3 failures, and its answer still says its calls, tokens and dollars; a model with no known price is said to have none, where it once counted as a whole reading's worth. See `decision-jobs-start-on-sonnet-and-earn-anything-dearer`. Which model reads is not changed here.
+Diagram check: the pipeline_wake box names no limit and still agrees with the code. Deploy All: publishes the function app.
+Substrate: Azure unchanged; Data Explorer unchanged, one query fewer; code about 30 lines fewer; tests one case fewer.
+
 ### 2026-12-25 · Build 1.2026.1225.17 · A change can't give one of its marks a further meaning to hide from its reader
 
 Queue item q-b6e831adcd, the Security Manager's second reading of what builds 1.2026.1224.2224 and 1.2026.1224.2316 below add, before any of it is live. Hearth's clone forbids the marks that leave a file out of git's archive or rewrite its lines, but a line after that one turned "diff" on for C#, and git lets a change's own .gitattributes give "diff" a further meaning that brings a forbidden mark back. The two lines change places, so the forbidding one is read first. Two more, worth doing: only a README, and the words and drawings under eve-documentation, count as written records, so a CLAUDE.md in any folder or a file under .claude is shown; and every part the change itself touched is named when it does not fit, the cut at 60 holding for the rest. A change whose names alone would be cut short on the way to eve is refused, and its reading goes to GitHub.

@@ -39,17 +39,14 @@ public sealed class RunWaitingJobs
     // A tick that dies lets its reading go after this, longer than any tick lasts.
     public static readonly TimeSpan Held = TimeSpan.FromMinutes(8);
 
+    // What stops a reading that runs away is this count and MostFailures, never dollars, since a limit reached would leave a change nobody has read.
+    // decision-jobs-start-on-sonnet-and-earn-anything-dearer
     public const int MostCalls = 12;
     public const int MostFailures = 3;
     public const int MostReadsAReply = 8;
     public const int MostCharactersARead = 24_000;
     public const int MostCharactersOfChanges = 120_000;
     public const int MaxTokens = 6_000;
-
-    // In dollars: a reading, a UTC day and the whole first try, which the owner set at five. Nothing here raises them.
-    public const decimal MostAReading = 1m;
-    public const decimal MostADay = 2m;
-    public const decimal MostInAll = 5m;
 
     private static readonly JsonSerializerOptions Lean = new() { WriteIndented = false };
 
@@ -103,7 +100,8 @@ public sealed class RunWaitingJobs
         public int Calls { get; init; }
         public int Failures { get; init; }
         public long Tokens { get; init; }
-        public decimal Spent { get; init; }
+        // Null once a model with no known price was asked, since the rest would then read as the whole.
+        public decimal? Spent { get; init; } = 0m;
         public long ReadingMs { get; init; }
         public string Answer { get; init; } = "";
         public bool Done { get; init; }
@@ -254,8 +252,6 @@ public sealed class RunWaitingJobs
     {
         if (reading.Calls >= MostCalls)
             return reading with { Answer = NotRead(ask, $"no verdict came in {MostCalls} calls to the model.") };
-        if (await OverBudgetAsync(ask, reading, cancellationToken).ConfigureAwait(false) is { } over)
-            return reading with { Answer = NotRead(ask, over) };
 
         bool last = reading.Calls == MostCalls - 1;
         string prompt = last ? reading.Next + "\n\nThis is your last reply: give your verdict now, and say in notRead what you did not read." : reading.Next;
@@ -278,42 +274,13 @@ public sealed class RunWaitingJobs
         return reading with { Next = "That was not one of the two JSON objects you may reply with. Reply with one of them and nothing else." };
     }
 
-    // Why no more may be spent, or null while it may. What cannot be counted is not spent past, so an unreadable ledger throws and the tick ends there.
-    private async Task<string?> OverBudgetAsync(ManagerAsk ask, Reading reading, CancellationToken cancellationToken)
-    {
-        if (reading.Spent >= MostAReading)
-            return $"it reached the {Dollars(MostAReading)} one reading may cost.";
-        var rows = await _query(SpentQuery(ask.Id, _now()), cancellationToken).ConfigureAwait(false);
-        var rates = await _rates(cancellationToken).ConfigureAwait(false);
-        decimal today = reading.Spent, inAll = reading.Spent;
-        foreach (var row in rows)
-        {
-            int Of(string name) => (int)Math.Clamp(row.Number(name) ?? 0, 0, int.MaxValue);
-            decimal cost = new CostLedger(rates).Price(new CostEntry(row.Time("Timestamp") ?? _now(), Caller, CostChannels.Automated, row.Text("Model") ?? "",
-                Of("InputTokens"), Of("CacheWriteTokens"), Of("CacheReadTokens"), Of("OutputTokens"))).Cost ?? throw new InvalidOperationException($"no price is known for {row.Text("Model")}, so what was spent cannot be counted");
-            inAll += cost;
-            if (row.Bool("Today") == true)
-                today += cost;
-        }
-        return inAll >= MostInAll ? $"the {Dollars(MostInAll)} set for this first try is spent. It stays stopped until that is raised."
-            : today >= MostADay ? $"today's {Dollars(MostADay)} is spent. Ask again after midnight UTC."
-            : null;
-    }
-
-    // Every other reading's tokens by model, today's apart; this one's own are counted as it goes, since its rows may not have landed.
-    public static string SpentQuery(string readingId, DateTimeOffset now)
-        => $"{EveTables.Costs} | where Caller == {KustoText.Quote(Caller)} and TranscriptId != {KustoText.Quote(readingId)} "
-            + $"| summarize Timestamp = max(Timestamp), InputTokens = sum(InputTokens), CacheWriteTokens = sum(CacheWriteTokens), CacheReadTokens = sum(CacheReadTokens), OutputTokens = sum(OutputTokens) "
-            + $"by Model, Today = Timestamp >= {KustoText.Time(new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero))}";
-
-    private async Task<(decimal Cost, long Tokens)> PriceAsync(JsonObject output, string model, CancellationToken cancellationToken)
+    private async Task<(decimal? Cost, long Tokens)> PriceAsync(JsonObject output, string model, CancellationToken cancellationToken)
     {
         var usage = output["usage"] as JsonObject;
         int Of(string name) => JsonKinds.TryReadInteger(usage?[name], out long value) ? (int)Math.Clamp(value, 0, int.MaxValue) : 0;
         var entry = new CostEntry(_now(), Caller, CostChannels.Automated, JsonKinds.StringOrNull(output["model"]) is { Length: > 0 } reported ? reported : model,
             Of("inputTokens"), Of("cacheWriteInputTokens"), Of("cacheReadInputTokens"), Of("outputTokens"));
-        // A model with no price counts as a whole reading's worth, so it stops there rather than running free.
-        return (new CostLedger(await _rates(cancellationToken).ConfigureAwait(false)).Price(entry).Cost ?? MostAReading, entry.TotalTokens);
+        return (new CostLedger(await _rates(cancellationToken).ConfigureAwait(false)).Price(entry).Cost, entry.TotalTokens);
     }
 
     // The reads one reply asked for, each answered or refused in its own words. They are the whole of what a model here can do: none writes.
@@ -391,7 +358,7 @@ public sealed class RunWaitingJobs
     private string Measure(Reading reading)
         => string.Create(CultureInfo.InvariantCulture, $"Read on Data Factory's clock{(reading.Model.Length == 0 ? "" : $" by {reading.Model}")}: ")
             + (reading.AskedAt == default ? "" : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(0, (_now() - reading.AskedAt).TotalMinutes):0.0} minutes from asked to answered, "))
-            + string.Create(CultureInfo.InvariantCulture, $"{reading.ReadingMs / 1000.0:0} seconds of reading, {reading.Calls} calls, {reading.Tokens:N0} tokens, {Dollars(reading.Spent)}{(reading.Gathered ? ", from what Hearth gathered" : "")}.");
+            + string.Create(CultureInfo.InvariantCulture, $"{reading.ReadingMs / 1000.0:0} seconds of reading, {reading.Calls} calls, {reading.Tokens:N0} tokens, {(reading.Spent is { } spent ? Dollars(spent) : "cost not known, since the model has no price")}{(reading.Gathered ? ", from what Hearth gathered" : "")}.");
 
     private static string Dollars(decimal amount) => amount.ToString("$0.00", CultureInfo.InvariantCulture);
 
