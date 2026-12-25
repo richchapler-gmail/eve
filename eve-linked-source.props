@@ -284,6 +284,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PrepareEntryPoints.cs" Link="Functions\Functions\PrepareEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeTurn.cs" Link="Functions\Functions\TranscribeTurn.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedText.cs" Link="Functions\Functions\EmbedText.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedOnce.cs" Link="Functions\Functions\EmbedOnce.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OpenConnections.cs" Link="Functions\Functions\OpenConnections.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Photos.cs" Link="Functions\Functions\Photos.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
