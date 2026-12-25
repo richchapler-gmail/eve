@@ -26,25 +26,22 @@ public static class ReadyWork
     // Over this many finished changes waiting to go live, only mending, security and the move to the clock and Hearth may start.
     public const int MostFinishedWaiting = 5;
 
-    // The models from the cheapest up, and how many starts an item has on each before it goes up one.
-    public static readonly string[] Models = ["Haiku", "Sonnet", "Opus"];
-    public const int StartsOnAModel = 2;
     public const string PeerReview = "Peer-Review";
-    public static readonly string[] Tasks = [.. Models, PeerReview];
+    public static readonly string[] Tasks = [.. JobModels.Steps, PeerReview];
 
     public const int ChangesAReview = 5;
     public static readonly TimeSpan ReviewMayWait = TimeSpan.FromMinutes(30);
 
     // The word a Progress opens with when its item is written so anyone can start it cold, "Ready for Sonnet" when it could not be cut small enough for Haiku.
     public const string Ready = "Ready";
-    private static readonly Regex ReadyMark = new($@"^{Ready}\b(?: for (?<model>{string.Join('|', Models)})\b)?", RegexOptions.CultureInvariant);
+    private static readonly Regex ReadyMark = new($@"^{Ready}\b(?: for (?<model>{string.Join('|', JobModels.Steps)})\b)?", RegexOptions.CultureInvariant);
     // What the clock's own note says, counted to know how often an item was started.
     public const string StartedByTheClock = "started on this by the clock on ";
 
     private const RegexOptions Plain = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     private static readonly Regex ItemName = new("^q-[0-9a-f]{4,32}$", RegexOptions.CultureInvariant);
     private static readonly Regex Careful = new(@"\bsign(?:s|ed|ing)?[- ]?ins?\b|\bpermissions?\b|\broles?\b|\bdelet|\berase|\bpurge|\bgateway\b|\bsecurity\b|\bsecrets?\b|\bkey vault\b", Plain);
-    private static readonly Regex Sniffed = new(@"^[\W_]*Sniffed by:? +(?!(?:Developer|Tester|Worker) [0-9])\p{L}", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex Sniffed = new(@"^[\W_]*Sniffed by:? +(?!(?:Developer|Tester|Worker) [0-9])\p{L}[^:\r\n]*: *yes\b", RegexOptions.Multiline | Plain);
     private static readonly Regex StartNote = new($"{Regex.Escape(StartedByTheClock)}(?<model>[A-Za-z]+)", RegexOptions.CultureInvariant);
     private static readonly Regex Urgent = new("^(?:.*-)?(?:security|errors?|stabilization|scheduled-jobs|hearth)(?:-.*)?$", RegexOptions.CultureInvariant);
 
@@ -99,7 +96,7 @@ public static class ReadyWork
     public static bool IsReady(QueueItem item)
         => item.Progress.Trim() is var progress && (progress.Length == 0 ? item.Approved : ReadyMark.IsMatch(progress) && HoldsAYes(item));
 
-    // The owner's approval, or a line saying eve or a manager found it worth doing, since the mark alone is anybody's to write and a developer builds no
+    // The owner's approval, or a line where eve or a manager says yes, it is worth doing, since the mark alone is anybody's to write and a developer builds no
     // idea of its own.
     private static bool HoldsAYes(QueueItem item) => item.Approved || Sniffed.IsMatch(item.Comment);
 
@@ -110,9 +107,7 @@ public static class ReadyWork
         var starts = StartNote.Matches(item.Comment);
         // A claim wipes the mark, so an item given back or abandoned begins where its first start did.
         string named = ReadyMark.Match(item.Progress.Trim()).Groups["model"].Value is { Length: > 0 } marked ? marked : starts.FirstOrDefault()?.Groups["model"].Value ?? "";
-        int first = Math.Max(0, Array.IndexOf(Models, named));
-        int step = first + starts.Count / StartsOnAModel;
-        return step < Models.Length ? Models[step] : null;
+        return JobModels.Above(named.Length > 0 ? named : JobModels.Steps[0], starts.Count / JobModels.FailuresOnAStep);
     }
 
     // What a peer review reads next: up to five finished changes together, one for the locks alone, none twice for the same build. One already in line has

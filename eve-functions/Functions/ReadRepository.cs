@@ -57,6 +57,49 @@ public sealed class ReadRepository
         => (JsonNode.Parse(await GetAsync($"{Api}{_repository}/git/trees/{Commit(commit)}?recursive=1", "application/vnd.github+json", cancellationToken).ConfigureAwait(false))?["tree"] as JsonArray ?? [])
             .Where(entry => JsonKinds.StringOrNull(entry?["type"]) == "blob").Select(entry => JsonKinds.StringOrNull(entry!["path"]) ?? string.Empty).ToList();
 
+    // What went live last, a line each, newest first.
+    public async Task<string> CommitsAsync(int count, CancellationToken cancellationToken)
+        => string.Join("\n", (JsonNode.Parse(await GetAsync($"{Api}{_repository}/commits?sha=main&per_page={Math.Clamp(count, 1, 100)}", "application/vnd.github+json", cancellationToken).ConfigureAwait(false)) as JsonArray ?? [])
+            .Select(entry => $"{JsonKinds.StringOrNull(entry?["commit"]?["committer"]?["date"])} {Short(JsonKinds.StringOrNull(entry?["sha"]) ?? "")} {(JsonKinds.StringOrNull(entry?["commit"]?["message"]) ?? "").Split('\n')[0]}"));
+
+    // The runs of its workflows that failed last, a line each, newest first.
+    public async Task<string> FailedRunsAsync(int count, CancellationToken cancellationToken)
+        => string.Join("\n", (await JsonAsync($"actions/runs?status=failure&per_page={Math.Clamp(count, 1, 100)}", cancellationToken).ConfigureAwait(false))?["workflow_runs"] is JsonArray runs
+            ? runs.Select(run => $"{Text(run, "created_at")} | {Text(run, "id")} | {Text(run, "name")} | {Text(run, "head_branch")} | {Short(Text(run, "head_sha"))} | {Text(run, "display_title")}") : []);
+
+    // Each job's marks are a call of their own, and with no key GitHub allows 60 an hour, which the Security Manager's readings share.
+    private const int FailedJobsRead = 5;
+
+    // One run's jobs with the steps that failed, and for the first that failed what GitHub marked as the failure. A log needs a key, and this has none.
+    public async Task<string> FailedRunAsync(long run, CancellationToken cancellationToken)
+    {
+        var lines = new List<string>();
+        int failedJobs = 0;
+        foreach (var job in (await JsonAsync($"actions/runs/{run}/jobs?per_page=50", cancellationToken).ConfigureAwait(false))?["jobs"] as JsonArray ?? [])
+        {
+            string conclusion = Text(job, "conclusion");
+            var steps = (job?["steps"] as JsonArray ?? []).Where(step => Text(step, "conclusion") == "failure").Select(step => Text(step, "name"));
+            lines.Add($"{Text(job, "name")}: {conclusion}, {Text(job, "started_at")} to {Text(job, "completed_at")}{(string.Join(", ", steps) is { Length: > 0 } failed ? $", failed at: {failed}" : "")}");
+            if (conclusion != "failure" || !JsonKinds.TryReadInteger(job?["id"], out long id))
+                continue;
+            if (++failedJobs > FailedJobsRead)
+            {
+                lines.Add($"  what GitHub marked here was not read: only the first {FailedJobsRead} failed jobs are");
+                continue;
+            }
+            lines.AddRange((await JsonAsync($"check-runs/{id}/annotations?per_page=50", cancellationToken).ConfigureAwait(false) as JsonArray ?? [])
+                .Where(mark => Text(mark, "annotation_level") == "failure").Select(mark => $"  {Text(mark, "path")}:{Text(mark, "start_line")}: {JsonKinds.Truncate(Text(mark, "message"), 1_000)}"));
+        }
+        return string.Join("\n", lines);
+    }
+
+    private async Task<JsonNode?> JsonAsync(string what, CancellationToken cancellationToken)
+        => JsonNode.Parse(await GetAsync($"{Api}{_repository}/{what}", "application/vnd.github+json", cancellationToken).ConfigureAwait(false));
+
+    private static string Text(JsonNode? from, string name) => from?[name]?.ToString() ?? "";
+
+    private static string Short(string commit) => commit[..Math.Min(8, commit.Length)];
+
     // A name git puts in quotation marks is not read as a path, so that file goes by its heading, as it does in what Hearth gathers.
     public static IReadOnlyList<(string Path, string Changes)> PerFile(string diff)
         => Regex.Split(diff.Replace("\r\n", "\n", StringComparison.Ordinal), "(?m)^(?=diff --git )").Where(part => part.StartsWith("diff --git ", StringComparison.Ordinal))

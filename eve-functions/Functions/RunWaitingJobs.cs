@@ -24,32 +24,33 @@ public interface IReadingStore
     Task<string?> WriteAsync(string id, string text, string? version, CancellationToken cancellationToken);
 }
 
-// Private, run by Data Factory's clock: run_waiting_jobs wakes Data Explorer, then does whatever waits for a manager whose job lives here, which today is
-// a Security Manager's reading of a pull request. Nothing waiting costs one query and no model. A reading outlasts a web call, so each tick does what fits
-// in one and leaves the rest in storage for the next. decision-a-managers-job-runs-a-slice-a-tick-on-the-factorys-clock
+// Private, run by Data Factory's clock: run_waiting_jobs wakes Data Explorer, then does whatever waits for a manager whose job lives here: a Security
+// Manager's reading of a pull request, asked for on an item, or a manager's own look when it is due or something happened that wakes it. One loop does both. Nothing waiting asks no model. A
+// reading outlasts a web call, so each tick does what fits in one and leaves the rest in storage. decision-a-managers-job-runs-a-slice-a-tick-on-the-factorys-clock
 public sealed class RunWaitingJobs
 {
     public const string FunctionName = "run_waiting_jobs";
     public const string RepositoryField = "repository";
-    public const string Caller = "security-manager";
-    public const string GroundingPath = ".claude/skills/security-manager/SKILL.md";
 
     // The caller's connection closes at 230 seconds and a call to the model may take 120, so none begins later than this.
     public static readonly TimeSpan LastCallBegins = TimeSpan.FromSeconds(75);
     // A tick that dies lets its reading go after this, longer than any tick lasts.
     public static readonly TimeSpan Held = TimeSpan.FromMinutes(8);
 
+    // What stops a reading that runs away is this count and MostFailures, never dollars, since a limit reached would leave a change nobody has read.
+    // decision-jobs-start-on-sonnet-and-earn-anything-dearer
     public const int MostCalls = 12;
     public const int MostFailures = 3;
+    // How many pieces of work one tick has under way at once, each held by its own id in storage.
+    public const int MostSideBySide = 4;
     public const int MostReadsAReply = 8;
     public const int MostCharactersARead = 24_000;
     public const int MostCharactersOfChanges = 120_000;
     public const int MaxTokens = 6_000;
+    public const int MostItemLines = 60;
 
-    // In dollars: a reading, a UTC day and the whole first try, which the owner set at five. Nothing here raises them.
-    public const decimal MostAReading = 1m;
-    public const decimal MostADay = 2m;
-    public const decimal MostInAll = 5m;
+    // One save at a time: a comment is added beneath the one read just before it, so two at once on one item would lose the first.
+    private static readonly SemaphoreSlim Saving = new(1, 1);
 
     private static readonly JsonSerializerOptions Lean = new() { WriteIndented = false };
 
@@ -59,24 +60,34 @@ public sealed class RunWaitingJobs
     private readonly IReadingStore _store;
     private readonly Func<string?, ReadRepository> _repository;
     private readonly Func<GenerateArguments, CancellationToken, Task<JsonObject>> _generate;
-    private readonly Func<string, CancellationToken, Task<string?>> _modelFor;
+    private readonly Func<ManagerJob, string, CancellationToken, Task<string?>> _modelFor;
     private readonly Func<CancellationToken, Task<CostRateTable>> _rates;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _findBottlenecks;
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _startWork;
     private readonly Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? _gather;
+    private readonly IReadOnlyList<ManagerJob> _looks;
+    private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readCosts;
+    private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readLogs;
+    private readonly Func<string, string?> _stepUp;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
-    // modelFor is given the family an ask named, empty for the one chosen in Settings, and answers null for one the catalog does not hold.
+    // modelFor is given the manager and the family an ask named, empty for the one chosen in Settings, and answers null for one the catalog does not hold.
+    // looks are the managers that look by themselves when due; stepUp gives the model above one, or null at the top.
     public RunWaitingJobs(Func<CancellationToken, Task<(bool Ready, string State)>> wake, Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> setItem, IReadingStore store, Func<string?, ReadRepository> repository,
-        Func<GenerateArguments, CancellationToken, Task<JsonObject>> generate, Func<string, CancellationToken, Task<string?>> modelFor,
+        Func<GenerateArguments, CancellationToken, Task<JsonObject>> generate, Func<ManagerJob, string, CancellationToken, Task<string?>> modelFor,
         Func<CancellationToken, Task<CostRateTable>> rates, Action<string> info, Action<string> error, Func<DateTimeOffset>? now = null,
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null, Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? gather = null,
-        Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null)
+        IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null,
+        Func<string, string?>? stepUp = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null)
     {
         _startWork = startWork;
+        _stepUp = stepUp ?? (_ => null);
+        _looks = looks ?? [];
+        _readCosts = readCosts;
+        _readLogs = readLogs;
         _gather = gather;
         _findBottlenecks = findBottlenecks;
         _wake = wake;
@@ -105,12 +116,38 @@ public sealed class RunWaitingJobs
         public string Next { get; init; } = "";
         public int Calls { get; init; }
         public int Failures { get; init; }
+        // The present model's own: its calls, and its failures, which are no answer or a reply that cannot be used. Then the models that gave up before it.
+        public int ModelCalls { get; init; }
+        public int Misses { get; init; }
+        public IReadOnlyList<string> GaveUp { get; init; } = [];
         public long Tokens { get; init; }
-        public decimal Spent { get; init; }
+        // Null once a model with no known price was asked, since the rest would then read as the whole.
+        public decimal? Spent { get; init; } = 0m;
         public long ReadingMs { get; init; }
         public string Answer { get; init; } = "";
+        // What a look leaves beside its note: its item's Progress, and the items it adds, counted as each is saved so none is added twice.
+        public string Progress { get; init; } = "";
+        public IReadOnlyList<ProposedItem> Items { get; init; } = [];
+        public int ItemsSaved { get; init; }
+        // The newest of what woke a look, from which the next one goes on.
+        public DateTimeOffset UpTo { get; init; }
         public bool Done { get; init; }
     }
+
+    public sealed record ProposedItem(string Title, string Description, bool Pressing);
+
+    // One piece of a manager's work as the loop does it: how it opens, which word in a reply ends it and what is made of that reply, what is said when it
+    // cannot be done, and how its answer is saved, giving why it was not or nothing. One asked of a named model stays with it.
+    private sealed record Work(ManagerJob Job, string Id, int Pull, string Named, string EndsWith, string AskAgain,
+        Func<Reading, ReadRepository, CancellationToken, Task<Reading>> Open, Func<Reading, JsonObject, Reading?> Conclude, Func<string, string> NotRead,
+        Func<Reading, Func<Reading, Task>, CancellationToken, Task<string>> Save, bool StaysWithItsModel = false)
+    {
+        // As it is before any tick has had it.
+        public Reading Begins { get; init; } = new();
+    }
+
+    // The model gave no answer, which counts against it, where GitHub or storage failing does not.
+    private sealed class NoAnswerException(string message, Exception? inner = null) : Exception(message, inner);
 
     public async Task<JsonNode?> RunAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -138,39 +175,194 @@ public sealed class RunWaitingJobs
             _error($"{StartWork.FunctionName}: what is ready could not be started: {ExceptionText.Of(exception)}");
         }
         // Waking Data Explorer is what this clock was for first, so a reading that breaks is said in Logs and never fails the tick.
+        var asked = new List<(string Named, Work Work)>();
         try
         {
-            var asks = QueueTable.Read(await _query(ManagerAsks.Query(), cancellationToken).ConfigureAwait(false)).SelectMany(ManagerAsks.Waiting).ToList();
-            answer["waiting"] = asks.Count;
-            var did = new JsonArray();
-            foreach (var ask in asks)
-            {
-                if (clock.Elapsed >= LastCallBegins)
-                    break;
-                did.Add(JsonValue.Create($"#{ask.Pull}: {await AdvanceAsync(ask, body, clock, cancellationToken).ConfigureAwait(false)}"));
-            }
-            if (did.Count > 0)
-                answer["did"] = did;
+            asked.AddRange(QueueTable.Read(await _query(ManagerAsks.Query(), cancellationToken).ConfigureAwait(false)).SelectMany(ManagerAsks.Waiting).Select(ask => ($"#{ask.Pull}", AskedWork(ask))));
+            answer["waiting"] = asked.Count;
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _error($"{FunctionName}: what waits for the {ManagerAsks.SecurityManager} could not be read: {ExceptionText.Of(exception)}");
             answer["failure"] = ExceptionText.Of(exception);
         }
+        try
+        {
+            await WatchClaudeSpendingAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{FunctionName}: the month's Claude spending could not be watched, and is looked at again tomorrow: {ExceptionText.Of(exception)}");
+        }
+        // One manager's trouble is said and leaves the next its turn.
+        var looks = new List<(string Named, Work Work)>();
+        foreach (var job in _looks)
+        {
+            try
+            {
+                if ((await DueLookAsync(job, cancellationToken).ConfigureAwait(false) ?? await WokenLookAsync(job, cancellationToken).ConfigureAwait(false)) is { } look)
+                    looks.Add((job.Name, look));
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                _error($"{FunctionName}: whether the {job.Name} has something to look at could not be read: {ExceptionText.Of(exception)}");
+            }
+        }
+        // The asks first in line, since somebody waits on those.
+        var did = await SideBySideAsync([.. asked, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
+        JsonArray Told(IEnumerable<string?> some) => new(some.OfType<string>().Select(one => (JsonNode)JsonValue.Create(one)).ToArray());
+        if (Told(did.Take(asked.Count)) is { Count: > 0 } askedDid)
+            answer["did"] = askedDid;
+        if (Told(did.Skip(asked.Count)) is { Count: > 0 } looked)
+            answer["looked"] = looked;
         return answer;
     }
 
-    private async Task<string> AdvanceAsync(ManagerAsk ask, JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
+    // Each piece of work on its own, a few at once and the rest as those end; what each came to, in the order given, null for one this tick had no time for.
+    private async Task<string?[]> SideBySideAsync(IReadOnlyList<(string Named, Work Work)> works, JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
     {
-        var kept = await _store.ReadAsync(ask.Id, cancellationToken).ConfigureAwait(false);
-        var reading = kept is null ? new Reading() : JsonSerializer.Deserialize<Reading>(kept.Value.Text) ?? new Reading();
+        using var slots = new SemaphoreSlim(MostSideBySide);
+        return await Task.WhenAll(works.Select(async one =>
+        {
+            await slots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return clock.Elapsed >= LastCallBegins ? null : $"{one.Named}: {await AdvanceAsync(one.Work, body, clock, cancellationToken).ConfigureAwait(false)}";
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                _error($"{FunctionName}: the {one.Work.Job.Name}'s {one.Work.Named} could not be carried on: {ExceptionText.Of(exception)}");
+                return $"{one.Named}: not carried on, {ExceptionText.Of(exception)}";
+            }
+            finally
+            {
+                slots.Release();
+            }
+        })).ConfigureAwait(false);
+    }
+
+    // Once a day, no job being stopped for money: one item a month tells the owner when Claude is on the way past what he wants to know of, since eve's own
+    // memory is paid from the same account and stops with it.
+    private async Task WatchClaudeSpendingAsync(CancellationToken cancellationToken)
+    {
+        if (_readCosts is null)
+            return;
+        string day = ManagerJobs.Local(_now()).ToString("yyyyMMdd", CultureInfo.InvariantCulture), told = $"claude-spending-told-{day[..6]}";
+        string looked = $"claude-spending-{day}";
+        if (await _store.ReadAsync(looked, cancellationToken).ConfigureAwait(false) is not null
+            || await _store.WriteAsync(looked, "{}", null, cancellationToken).ConfigureAwait(false) is null)
+            return;
+        if (await _readCosts(new JsonObject { ["days"] = 1 }, cancellationToken).ConfigureAwait(false) is not JsonObject costs || ManagerFigures.ClaudeWarning(costs) is not { } warning
+            || await _store.ReadAsync(told, cancellationToken).ConfigureAwait(false) is not null)
+            return;
+        if (Refused(await _setItem(warning, cancellationToken).ConfigureAwait(false)) is { Length: > 0 } refused)
+            throw new InvalidOperationException($"the queue did not save the warning: {refused}");
+        await _store.WriteAsync(told, "{}", null, cancellationToken).ConfigureAwait(false);
+    }
+
+    private Work AskedWork(ManagerAsk ask) => new(ManagerJobs.Security, ask.Id, ask.Pull, $"reading of #{ask.Pull}", "verdict",
+        "Your verdict is one of \"yes\", \"yes with changes\" or \"no\". Reply again with the one JSON object.",
+        (reading, repository, token) => OpenAsync(ask, reading, repository, token),
+        (reading, said) => Verdict(ask, reading, said) is { } answer ? reading with { Answer = answer } : null,
+        reason => NotRead(ask, reason),
+        async (reading, _, token) => Refused(await _setItem(new JsonObject
+        {
+            ["itemId"] = ask.ItemId, ["addComment"] = $"{reading.Answer}\n{Measure(reading)}", [NameAskingUser.UserIdField] = ManagerAsks.SecurityManager,
+        }, token).ConfigureAwait(false)), StaysWithItsModel: ask.Family.Length > 0);
+
+    // A manager's look that is due and not yet done, or null.
+    private async Task<Work?> DueLookAsync(ManagerJob job, CancellationToken cancellationToken)
+    {
+        if (job.LastDue(_now()) is not { } due)
+            return null;
+        string id = job.LookId(due);
+        return (await KeptAsync(id, cancellationToken).ConfigureAwait(false))?.Done == true ? null : await LookAsync(job, id, [], cancellationToken).ConfigureAwait(false);
+    }
+
+    // A manager's look at what happened since its last one, or null while nothing has or it is still gathering. Asked with a query and no model.
+    private async Task<Work?> WokenLookAsync(ManagerJob job, CancellationToken cancellationToken)
+    {
+        if (job.Wake is not { } wake)
+            return null;
+        var now = _now();
+        if (await _store.ReadAsync(job.WokenId, cancellationToken).ConfigureAwait(false) is not { } leftOff)
+        {
+            await _store.WriteAsync(job.WokenId, Moment(now - ManagerWake.Longest), null, cancellationToken).ConfigureAwait(false);
+            return null;
+        }
+        var after = DateTimeOffset.Parse(leftOff.Text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        var kept = await KeptAsync(job.WokenLookId(after), cancellationToken).ConfigureAwait(false);
+        if (kept?.Done == true)
+        {
+            after = kept.UpTo;
+            if (await _store.WriteAsync(job.WokenId, Moment(after), leftOff.Version, cancellationToken).ConfigureAwait(false) is null)
+                return null;
+            kept = null;
+        }
+        // One already begun was told what happened, so it goes on without asking again.
+        if (kept is { Model.Length: > 0 } or { Answer.Length: > 0 })
+            return await LookAsync(job, job.WokenLookId(after), [], cancellationToken).ConfigureAwait(false);
+        var happened = ManagerWakes.Read(await _query(wake.Query(after, now - ManagerWakes.Settle), cancellationToken).ConfigureAwait(false));
+        return wake.IsReady(happened, now) ? await LookAsync(job, job.WokenLookId(after), happened, cancellationToken).ConfigureAwait(false) : null;
+    }
+
+    private static string Moment(DateTimeOffset moment) => moment.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
+
+    private async Task<Reading?> KeptAsync(string id, CancellationToken cancellationToken)
+        => await _store.ReadAsync(id, cancellationToken).ConfigureAwait(false) is { } kept ? JsonSerializer.Deserialize<Reading>(kept.Text) : null;
+
+    // Its own item is its switch: one that is missing, as on a test copy, or not open stops the look before any model is asked.
+    private async Task<Work?> LookAsync(ManagerJob job, string id, IReadOnlyList<Happening> happened, CancellationToken cancellationToken)
+    {
+        var history = QueueTable.Read(await _query(QueueTable.HistoryQuery(job.ItemId), cancellationToken).ConfigureAwait(false));
+        if (QueueTable.LatestWithItsComment(history) is not { Status: "Open" or "Waiting" } item)
+            return null;
+        var upTo = happened.Count == 0 ? default : happened.Max(each => each.At);
+        return new Work(job, id, 0, "look", "note", "\"note\" holds what you have to say, in words. Reply again with the one JSON object.",
+            async (reading, repository, token) => reading with
+            {
+                Model = await _modelFor(job, "", token).ConfigureAwait(false) ?? throw new InvalidOperationException("no model is chosen for it"),
+                Commit = "main",
+                Instruction = ManagerLooks.Instruction(job, await repository.FileAsync(job.GroundingPath, "main", token).ConfigureAwait(false), await repository.FileAsync(job.InstructionsPath, "main", token).ConfigureAwait(false)),
+                Next = ManagerLooks.Opening(_now(), ItemText(item), happened),
+                UpTo = upTo,
+            },
+            (reading, said) => ManagerLooks.Conclude(job, reading, said),
+            reason => $"Not looked. {ManagerAsks.Quoted(reason).TrimStart()}",
+            (reading, keep, token) => SaveLookAsync(job, reading, keep, token))
+        {
+            // Kept from the first, so a look that cannot begin is given up aloud once and the next goes on past it.
+            Begins = new Reading { UpTo = upTo },
+        };
+    }
+
+    // The items first, each kept as saved before the next, then the note with the Progress, so a tick that dies goes on where it stopped.
+    private async Task<string> SaveLookAsync(ManagerJob job, Reading reading, Func<Reading, Task> keep, CancellationToken cancellationToken)
+    {
+        foreach (var body in reading.Items.Skip(reading.ItemsSaved).Select(item => ManagerLooks.ItemBody(job, item)))
+        {
+            if (Refused(await _setItem(body, cancellationToken).ConfigureAwait(false)) is { Length: > 0 } refused)
+                return refused;
+            reading = reading with { ItemsSaved = reading.ItemsSaved + 1 };
+            await keep(reading).ConfigureAwait(false);
+        }
+        return Refused(await _setItem(ManagerLooks.NoteBody(job, reading, _now(), Measure(reading)), cancellationToken).ConfigureAwait(false));
+    }
+
+    // Why the queue did not save it, or nothing when it did.
+    private static string Refused(JsonNode? saved) => JsonKinds.IsTruthy(saved?["saved"]) ? "" : JsonKinds.StringOrNull(saved?["message"]) is { Length: > 0 } message ? message : "no reason given";
+
+    private async Task<string> AdvanceAsync(Work work, JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
+    {
+        var kept = await _store.ReadAsync(work.Id, cancellationToken).ConfigureAwait(false);
+        var reading = kept is null ? work.Begins : JsonSerializer.Deserialize<Reading>(kept.Value.Text) ?? work.Begins;
         if (reading.Done)
             return "answered before";
         if (reading.HeldUntil > _now())
             return "being read";
         // Held before anything is asked of the model, so two ticks never answer the same thing.
         reading = reading with { HeldUntil = _now() + Held };
-        if (await _store.WriteAsync(ask.Id, Text(reading), kept?.Version, cancellationToken).ConfigureAwait(false) is not { } version)
+        if (await _store.WriteAsync(work.Id, Text(reading), kept?.Version, cancellationToken).ConfigureAwait(false) is not { } version)
             return "taken by another tick";
 
         var began = clock.Elapsed;
@@ -178,11 +370,11 @@ public sealed class RunWaitingJobs
         {
             var repository = new Lazy<ReadRepository>(() => _repository(JsonKinds.StringOrNull(body[RepositoryField])));
             if (reading.Model.Length == 0)
-                reading = await OpenAsync(ask, reading, repository.Value, cancellationToken).ConfigureAwait(false);
+                reading = await work.Open(reading, repository.Value, cancellationToken).ConfigureAwait(false);
             while (reading.Answer.Length == 0 && clock.Elapsed < LastCallBegins)
             {
-                reading = await StepAsync(ask, reading, repository.Value, cancellationToken).ConfigureAwait(false);
-                version = await _store.WriteAsync(ask.Id, Text(reading), version, cancellationToken).ConfigureAwait(false)
+                reading = await StepAsync(work, reading, repository.Value, cancellationToken).ConfigureAwait(false);
+                version = await _store.WriteAsync(work.Id, Text(reading), version, cancellationToken).ConfigureAwait(false)
                     ?? throw new InvalidOperationException("another tick wrote the reading while this one held it");
             }
         }
@@ -191,32 +383,46 @@ public sealed class RunWaitingJobs
             // Tried again at the next tick, and given up aloud after a few, so an ask is never left hanging or paid for without end.
             string reason = ExceptionText.Of(exception);
             reading = reading with { Failures = reading.Failures + 1 };
-            _error($"{FunctionName}: the {ManagerAsks.SecurityManager}'s reading of #{ask.Pull} failed: {reason}");
+            if (exception is NoAnswerException)
+                reading = Missed(work, reading);
+            _error($"{FunctionName}: the {work.Job.Name}'s {work.Named} failed: {reason}");
             if (reading.Failures >= MostFailures)
-                reading = reading with { Answer = NotRead(ask, $"it failed {MostFailures} times, the last with: {reason}") };
+                reading = reading with { Answer = work.NotRead($"it failed {MostFailures} times, the last with: {reason}") };
         }
 
         reading = reading with { ReadingMs = reading.ReadingMs + (long)(clock.Elapsed - began).TotalMilliseconds };
         if (reading.Answer.Length == 0)
         {
-            await _store.WriteAsync(ask.Id, Text(reading with { HeldUntil = _now() }), version, cancellationToken).ConfigureAwait(false);
+            await _store.WriteAsync(work.Id, Text(reading with { HeldUntil = _now() }), version, cancellationToken).ConfigureAwait(false);
             return reading.Failures > 0 ? "failed, tried again at the next tick" : $"still reading, {reading.Calls} calls so far";
         }
 
-        version = await _store.WriteAsync(ask.Id, Text(reading), version, cancellationToken).ConfigureAwait(false) ?? version;
-        var saved = await _setItem(new JsonObject
+        version = await _store.WriteAsync(work.Id, Text(reading), version, cancellationToken).ConfigureAwait(false) ?? version;
+        // Kept as each part is saved, under this tick's own hold.
+        async Task KeepAsync(Reading now)
         {
-            ["itemId"] = ask.ItemId, ["addComment"] = $"{reading.Answer}\n{Measure(reading)}", [NameAskingUser.UserIdField] = ManagerAsks.SecurityManager,
-        }, cancellationToken).ConfigureAwait(false);
-        bool written = JsonKinds.IsTruthy(saved?["saved"]);
+            reading = now;
+            version = await _store.WriteAsync(work.Id, Text(now), version, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("another tick wrote the reading while this one held it");
+        }
+        string refused;
+        await Saving.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            refused = await work.Save(reading, KeepAsync, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Saving.Release();
+        }
+        bool written = refused.Length == 0;
         // What was read is let go with the answer written; what is left says only that it was, and what it took.
-        await _store.WriteAsync(ask.Id, Text(written ? reading with { Done = true, Thread = [], Instruction = "", Next = "" } : reading with { HeldUntil = _now() }), version, cancellationToken).ConfigureAwait(false);
+        await _store.WriteAsync(work.Id, Text(written ? reading with { Done = true, Thread = [], Instruction = "", Next = "", Items = [] } : reading with { HeldUntil = _now() }), version, cancellationToken).ConfigureAwait(false);
         if (!written)
         {
-            _error($"{FunctionName}: the {ManagerAsks.SecurityManager}'s answer on #{ask.Pull} could not be written on its item: {JsonKinds.StringOrNull(saved?["message"])}");
+            _error($"{FunctionName}: the {work.Job.Name}'s {work.Named} could not be written on the queue: {refused}");
             return "answered, not yet written";
         }
-        _info($"{FunctionName}: the {ManagerAsks.SecurityManager} answered on #{ask.Pull}. {Measure(reading)}");
+        _info($"{FunctionName}: the {work.Job.Name}'s {work.Named} is answered. {Measure(reading)}");
         return "answered";
     }
 
@@ -225,9 +431,9 @@ public sealed class RunWaitingJobs
     {
         var history = QueueTable.Read(await _query(QueueTable.HistoryQuery(ask.ItemId), cancellationToken).ConfigureAwait(false));
         reading = reading with { AskedAt = ManagerAsks.FirstAsked(ask, history) };
-        if (await _modelFor(ask.Family, cancellationToken).ConfigureAwait(false) is not { Length: > 0 } model)
+        if (await _modelFor(ManagerJobs.Security, ask.Family, cancellationToken).ConfigureAwait(false) is not { Length: > 0 } model)
             return reading with { Answer = NotRead(ask, $"I know no model called {ask.Family}.") };
-        string grounding = await repository.FileAsync(GroundingPath, "main", cancellationToken).ConfigureAwait(false);
+        string grounding = await repository.FileAsync(ManagerJobs.Security.GroundingPath, "main", cancellationToken).ConfigureAwait(false);
         var pull = await repository.PullRequestAsync(ask.Pull, cancellationToken).ConfigureAwait(false);
         string? gathered = await GatheredAsync(ask, pull.Commit, cancellationToken).ConfigureAwait(false);
         var changes = await repository.ChangesAsync(ask.Pull, cancellationToken).ConfigureAwait(false);
@@ -262,75 +468,69 @@ public sealed class RunWaitingJobs
         return null;
     }
 
-    private async Task<Reading> StepAsync(ManagerAsk ask, Reading reading, ReadRepository repository, CancellationToken cancellationToken)
+    // One failure of the present model counted; at the second the next one up goes on from what was read.
+    private Reading Missed(Work work, Reading reading)
     {
-        if (reading.Calls >= MostCalls)
-            return reading with { Answer = NotRead(ask, $"no verdict came in {MostCalls} calls to the model.") };
-        if (await OverBudgetAsync(ask, reading, cancellationToken).ConfigureAwait(false) is { } over)
-            return reading with { Answer = NotRead(ask, over) };
+        reading = reading with { Misses = reading.Misses + 1 };
+        return reading.Misses < JobModels.FailuresOnAStep ? reading : SteppedUp(work, reading) ?? reading;
+    }
 
-        bool last = reading.Calls == MostCalls - 1;
-        string prompt = last ? reading.Next + "\n\nThis is your last reply: give your verdict now, and say in notRead what you did not read." : reading.Next;
-        var output = await _generate(new GenerateArguments(Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: reading.Model, MaxTokens: MaxTokens,
-            Instruction: reading.Instruction, Caller: Caller, Channel: CostChannels.Automated, TurnId: ask.Id, Thread: reading.Thread, ThreadMode: ThreadModes.Threaded), cancellationToken).ConfigureAwait(false);
+    // The same piece of work with the next model up, or null when none is above it or it was asked of this one by name.
+    private Reading? SteppedUp(Work work, Reading reading)
+    {
+        if (work.StaysWithItsModel || _stepUp(reading.Model) is not { } stronger)
+            return null;
+        _info($"{FunctionName}: the {work.Job.Name}'s {work.Named} goes from {reading.Model} up to {stronger}");
+        return reading with { Model = stronger, GaveUp = [.. reading.GaveUp, reading.Model], ModelCalls = 0, Misses = 0, Failures = 0 };
+    }
+
+    private async Task<Reading> StepAsync(Work work, Reading reading, ReadRepository repository, CancellationToken cancellationToken)
+    {
+        // The calls spent, each model above is asked once for its answer from what was read, so the work still ends.
+        if (reading.Calls >= MostCalls && reading.ModelCalls > 0)
+            return SteppedUp(work, reading) ?? reading with { Answer = work.NotRead(string.Create(CultureInfo.InvariantCulture, $"no {work.EndsWith} came in {reading.Calls} calls to the model.")) };
+
+        bool last = reading.Calls >= MostCalls - 1;
+        string prompt = last ? reading.Next + "\n\nThis is your last reply: give your answer now, and say in notRead what you did not read." : reading.Next;
+        JsonObject output;
+        try
+        {
+            output = await _generate(new GenerateArguments(Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: reading.Model, MaxTokens: MaxTokens,
+                Instruction: reading.Instruction, Caller: work.Job.Caller, Channel: CostChannels.Automated, TurnId: work.Id, Thread: reading.Thread, ThreadMode: ThreadModes.Threaded), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            throw new NoAnswerException($"the model did not answer: {ExceptionText.Of(exception)}", exception);
+        }
         if (!JsonKinds.IsTruthy(output["ok"]))
-            throw new InvalidOperationException($"the model did not answer: {JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "no reason given"}");
+            throw new NoAnswerException($"the model did not answer: {JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "no reason given"}");
 
         string reply = JsonKinds.StringOrNull(output["response"]) ?? string.Empty;
-        var (cost, tokens) = await PriceAsync(output, reading.Model, cancellationToken).ConfigureAwait(false);
+        var (cost, tokens) = await PriceAsync(work.Job, output, reading.Model, cancellationToken).ConfigureAwait(false);
         // Kept whichever way the reply is read, so a reply that cannot be is still paid for once and counted.
-        reading = reading with { Calls = reading.Calls + 1, Spent = reading.Spent + cost, Tokens = reading.Tokens + tokens, Thread = [.. reading.Thread, new ConversationTurn(prompt, reply)] };
+        reading = reading with { Calls = reading.Calls + 1, ModelCalls = reading.ModelCalls + 1, Spent = reading.Spent + cost, Tokens = reading.Tokens + tokens, Thread = [.. reading.Thread, new ConversationTurn(prompt, reply)] };
 
         var said = Json(reply);
-        if (said?["verdict"] is not null)
-            return Verdict(ask, reading, said) is { } answer ? reading with { Answer = answer }
-                : reading with { Next = "Your verdict is one of \"yes\", \"yes with changes\" or \"no\". Reply again with the one JSON object." };
+        if (said?[work.EndsWith] is not null)
+            return work.Conclude(reading, said) ?? Missed(work, reading with { Next = work.AskAgain });
         if (said?["read"] is JsonArray { Count: > 0 } reads)
-            return reading with { Next = await ReadAsync(ask, reading, reads, repository, cancellationToken).ConfigureAwait(false) };
-        return reading with { Next = "That was not one of the two JSON objects you may reply with. Reply with one of them and nothing else." };
+            return reading with { Next = await ReadAsync(work, reading, reads, repository, cancellationToken).ConfigureAwait(false) };
+        return Missed(work, reading with { Next = "That was not one of the two JSON objects you may reply with. Reply with one of them and nothing else." });
     }
 
-    // Why no more may be spent, or null while it may. What cannot be counted is not spent past, so an unreadable ledger throws and the tick ends there.
-    private async Task<string?> OverBudgetAsync(ManagerAsk ask, Reading reading, CancellationToken cancellationToken)
-    {
-        if (reading.Spent >= MostAReading)
-            return $"it reached the {Dollars(MostAReading)} one reading may cost.";
-        var rows = await _query(SpentQuery(ask.Id, _now()), cancellationToken).ConfigureAwait(false);
-        var rates = await _rates(cancellationToken).ConfigureAwait(false);
-        decimal today = reading.Spent, inAll = reading.Spent;
-        foreach (var row in rows)
-        {
-            int Of(string name) => (int)Math.Clamp(row.Number(name) ?? 0, 0, int.MaxValue);
-            decimal cost = new CostLedger(rates).Price(new CostEntry(row.Time("Timestamp") ?? _now(), Caller, CostChannels.Automated, row.Text("Model") ?? "",
-                Of("InputTokens"), Of("CacheWriteTokens"), Of("CacheReadTokens"), Of("OutputTokens"))).Cost ?? throw new InvalidOperationException($"no price is known for {row.Text("Model")}, so what was spent cannot be counted");
-            inAll += cost;
-            if (row.Bool("Today") == true)
-                today += cost;
-        }
-        return inAll >= MostInAll ? $"the {Dollars(MostInAll)} set for this first try is spent. It stays stopped until that is raised."
-            : today >= MostADay ? $"today's {Dollars(MostADay)} is spent. Ask again after midnight UTC."
-            : null;
-    }
-
-    // Every other reading's tokens by model, today's apart; this one's own are counted as it goes, since its rows may not have landed.
-    public static string SpentQuery(string readingId, DateTimeOffset now)
-        => $"{EveTables.Costs} | where Caller == {KustoText.Quote(Caller)} and TranscriptId != {KustoText.Quote(readingId)} "
-            + $"| summarize Timestamp = max(Timestamp), InputTokens = sum(InputTokens), CacheWriteTokens = sum(CacheWriteTokens), CacheReadTokens = sum(CacheReadTokens), OutputTokens = sum(OutputTokens) "
-            + $"by Model, Today = Timestamp >= {KustoText.Time(new DateTimeOffset(now.UtcDateTime.Date, TimeSpan.Zero))}";
-
-    private async Task<(decimal Cost, long Tokens)> PriceAsync(JsonObject output, string model, CancellationToken cancellationToken)
+    private async Task<(decimal? Cost, long Tokens)> PriceAsync(ManagerJob job, JsonObject output, string model, CancellationToken cancellationToken)
     {
         var usage = output["usage"] as JsonObject;
         int Of(string name) => JsonKinds.TryReadInteger(usage?[name], out long value) ? (int)Math.Clamp(value, 0, int.MaxValue) : 0;
-        var entry = new CostEntry(_now(), Caller, CostChannels.Automated, JsonKinds.StringOrNull(output["model"]) is { Length: > 0 } reported ? reported : model,
+        var entry = new CostEntry(_now(), job.Caller, CostChannels.Automated, JsonKinds.StringOrNull(output["model"]) is { Length: > 0 } reported ? reported : model,
             Of("inputTokens"), Of("cacheWriteInputTokens"), Of("cacheReadInputTokens"), Of("outputTokens"));
-        // A model with no price counts as a whole reading's worth, so it stops there rather than running free.
-        return (new CostLedger(await _rates(cancellationToken).ConfigureAwait(false)).Price(entry).Cost ?? MostAReading, entry.TotalTokens);
+        return (new CostLedger(await _rates(cancellationToken).ConfigureAwait(false)).Price(entry).Cost, entry.TotalTokens);
     }
 
     // The reads one reply asked for, each answered or refused in its own words. They are the whole of what a model here can do: none writes.
-    private async Task<string> ReadAsync(ManagerAsk ask, Reading reading, JsonArray reads, ReadRepository repository, CancellationToken cancellationToken)
+    private async Task<string> ReadAsync(Work work, Reading reading, JsonArray reads, ReadRepository repository, CancellationToken cancellationToken)
     {
+        var job = work.Job;
         // Side by side, so a slow GitHub costs the tick one wait and not eight.
         var results = await Task.WhenAll(reads.Take(MostReadsAReply).OfType<JsonObject>().Select(async read =>
         {
@@ -339,25 +539,36 @@ public sealed class RunWaitingJobs
             try
             {
                 string commit = Field("at") == "main" ? "main" : reading.Commit;
-                result = Field("tool") switch
+                string tool = Field("tool") ?? "";
+                result = !job.Tools.Contains(tool, StringComparer.Ordinal) ? "There is no such tool." : tool switch
                 {
-                    "read_changes" => (await repository.ChangesAsync(ask.Pull, cancellationToken).ConfigureAwait(false)).Where(file => file.Path == Field("path")).Select(file => file.Changes).FirstOrDefault() ?? "This pull request does not change that file.",
-                    "read_file" => Lines(await repository.FileAsync(Field("path") ?? "", commit, cancellationToken).ConfigureAwait(false), read["from"], read["to"]),
-                    "list_files" => string.Join("\n", (await repository.FilesAsync(commit, cancellationToken).ConfigureAwait(false)).Where(path => path.Contains(Field("words") ?? "", StringComparison.OrdinalIgnoreCase)).Take(200)),
-                    "read_item" => Regex.IsMatch(Field("itemId") ?? "", "^q-[0-9a-f]{4,32}$")
+                    ManagerJobs.ReadChanges => (await repository.ChangesAsync(work.Pull, cancellationToken).ConfigureAwait(false)).Where(file => file.Path == Field("path")).Select(file => file.Changes).FirstOrDefault() ?? "This pull request does not change that file.",
+                    ManagerJobs.ReadFile => Lines(await repository.FileAsync(Field("path") ?? "", commit, cancellationToken).ConfigureAwait(false), read["from"], read["to"]),
+                    ManagerJobs.ListFiles => string.Join("\n", (await repository.FilesAsync(commit, cancellationToken).ConfigureAwait(false)).Where(path => path.Contains(Field("words") ?? "", StringComparison.OrdinalIgnoreCase)).Take(200)),
+                    ManagerJobs.ReadItem => Regex.IsMatch(Field("itemId") ?? "", "^q-[0-9a-f]{4,32}$")
                         ? QueueTable.Read(await _query(QueueTable.HistoryQuery(Field("itemId")!), cancellationToken).ConfigureAwait(false)) is { Count: > 0 } history ? ItemText(history[^1]) : "There is no such item."
                         : "An item's id is q- and then letters and digits.",
-                    _ => "There is no such tool.",
+                    ManagerJobs.ListItems => ItemLines(QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, Field("status")), cancellationToken).ConfigureAwait(false)), Field("words") ?? ""),
+                    ManagerJobs.ReadPull => JsonKinds.TryReadInteger(read["pull"], out long pull) && pull is > 0 and < 10_000_000 ? Fitting(await repository.ChangesAsync((int)pull, cancellationToken).ConfigureAwait(false)) : "Name the pull request by its number.",
+                    ManagerJobs.ListFailedRuns => await repository.FailedRunsAsync(Whole(read["count"], 20), cancellationToken).ConfigureAwait(false),
+                    ManagerJobs.ReadFailedRun => JsonKinds.TryReadInteger(read["run"], out long run) && run > 0 ? await repository.FailedRunAsync(run, cancellationToken).ConfigureAwait(false) : "Name the run by its number.",
+                    ManagerJobs.ListCommits => await repository.CommitsAsync(Whole(read["count"], 30), cancellationToken).ConfigureAwait(false),
+                    ManagerJobs.ReadCosts when _readCosts is not null => await _readCosts(new JsonObject { ["days"] = Whole(read["days"], 14) }, cancellationToken).ConfigureAwait(false) is JsonObject costs ? ManagerFigures.Costs(costs).ToJsonString(Lean) : "No costs came.",
+                    // Read as the manager and not as eve, so Logs gives it the work of eve and never a line of what a person said.
+                    ManagerJobs.ReadLogs when _readLogs is not null => JsonKinds.StringOrNull(await _readLogs(ManagerLooks.LogsBody(job, read), cancellationToken).ConfigureAwait(false)) ?? "",
+                    _ => "That cannot be read here.",
                 };
             }
-            catch (Exception exception) when (exception is ArgumentException or InvalidOperationException or TimeoutException)
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 result = $"Not read: {exception.Message}";
             }
             return string.Create(CultureInfo.InvariantCulture, $"<result of=\"{read.ToJsonString(Lean).Replace("\"", "'", StringComparison.Ordinal)}\">\n{Capped(result.Length == 0 ? "Nothing." : result, MostCharactersARead)}\n</result>\n\n");
         })).ConfigureAwait(false);
-        return string.Concat(results) + (reads.Count > MostReadsAReply ? string.Create(CultureInfo.InvariantCulture, $"Only the first {MostReadsAReply} were read.\n\n") : "") + "Ask for more, or give your verdict.";
+        return string.Concat(results) + (reads.Count > MostReadsAReply ? string.Create(CultureInfo.InvariantCulture, $"Only the first {MostReadsAReply} were read.\n\n") : "") + "Ask for more, or answer.";
     }
+
+    private static string HowToAsk(ManagerJob job) => string.Join("\n   ", job.Tools.Select(tool => ManagerJobs.HowToAsk[tool]));
 
     public static string Instruction(string grounding) => $$"""
         You are eve's Security Manager. You read one pull request and say whether it may go live. eve is a personal memory service; her owner's memories, his sign-ins and his machines are what you guard. You judge and never fix, and your answer is advice: somebody else decides.
@@ -371,10 +582,7 @@ public sealed class RunWaitingJobs
         HOW YOU REPLY
         Reply with one JSON object and nothing else, one of these two:
         1. To read more: {"read": [ ... ]}, at most {{MostReadsAReply}} at a time, each one of
-           {"tool": "read_changes", "path": "a changed file"}
-           {"tool": "read_file", "path": "a file", "from": 1, "to": 200, "at": "pull" or "main"}, "pull" being the change as it stands and "main" what is live; lines come back numbered
-           {"tool": "list_files", "words": "part of a path", "at": "pull" or "main"}
-           {"tool": "read_item", "itemId": "q-..."}
+           {{HowToAsk(ManagerJobs.Security)}}
         2. When you know: {"verdict": "yes" or "yes with changes" or "no", "why": "two or three plain sentences", "findings": [{"rule": "S6", "where": "file:line", "wayIn": "who, starting with what, does what, and ends with what", "fix": "the smallest one"}], "notRead": "what you did not read or could not check, or empty"}
         Read the code a claim rests on before you repeat the claim: a description says what was meant, the code says what was done. Read what calls the changed code and what checks who is asking. You have {{MostCalls}} replies in all, so ask for several things at once. "yes with changes" means it may go live once those findings are met. A finding needs a way in; at most five, the worst first, and none is a good answer when there are none.
         """;
@@ -401,9 +609,9 @@ public sealed class RunWaitingJobs
     private static string NotRead(ManagerAsk ask, string reason) => $"{ManagerAsks.AnswerOpening(ask)}: not read. This is no verdict.\n{ManagerAsks.Quoted(reason)}";
 
     private string Measure(Reading reading)
-        => string.Create(CultureInfo.InvariantCulture, $"Read on Data Factory's clock{(reading.Model.Length == 0 ? "" : $" by {reading.Model}")}: ")
+        => string.Create(CultureInfo.InvariantCulture, $"Read on Data Factory's clock{(reading.Model.Length == 0 ? "" : $" by {reading.Model}{(reading.GaveUp.Count == 0 ? "" : $", taken over from {string.Join(" and ", reading.GaveUp)}")}")}: ")
             + (reading.AskedAt == default ? "" : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(0, (_now() - reading.AskedAt).TotalMinutes):0.0} minutes from asked to answered, "))
-            + string.Create(CultureInfo.InvariantCulture, $"{reading.ReadingMs / 1000.0:0} seconds of reading, {reading.Calls} calls, {reading.Tokens:N0} tokens, {Dollars(reading.Spent)}{(reading.Gathered ? ", from what Hearth gathered" : "")}.");
+            + string.Create(CultureInfo.InvariantCulture, $"{reading.ReadingMs / 1000.0:0} seconds of reading, {reading.Calls} calls, {reading.Tokens:N0} tokens, {(reading.Spent is { } spent ? Dollars(spent) : "cost not known, since the model has no price")}{(reading.Gathered ? ", from what Hearth gathered" : "")}.");
 
     private static string Dollars(decimal amount) => amount.ToString("$0.00", CultureInfo.InvariantCulture);
 
@@ -426,11 +634,21 @@ public sealed class RunWaitingJobs
             else
                 text.Append(change);
         }
-        return leftOut.Count == 0 ? text.ToString() : $"{text}\nToo long to show here, ask for each with read_changes or read_file: {string.Join(", ", leftOut)}";
+        return leftOut.Count == 0 ? text.ToString() : $"{text}\nToo long to show here, ask for each by its path: {string.Join(", ", leftOut)}";
     }
 
     private static string ItemText(QueueItem item)
         => $"{item.ItemId}: {item.Title}\nStatus: {item.Status}. Progress: {item.Progress}\n{item.Description}\n\nComments:\n{(item.Comment.Length > MostCharactersARead / 2 ? "(earlier ones left out)\n" + item.Comment[^(MostCharactersARead / 2)..] : item.Comment)}";
+
+    private static int Whole(JsonNode? given, int otherwise) => JsonKinds.TryReadInteger(given, out long value) ? (int)Math.Clamp(value, 1, 100) : otherwise;
+
+    // A line an item, enough to find the one that already says it.
+    private static string ItemLines(IReadOnlyList<QueueItem> items, string words)
+    {
+        var found = items.Where(item => item.Title.Contains(words, StringComparison.OrdinalIgnoreCase) || item.Description.Contains(words, StringComparison.OrdinalIgnoreCase)).ToList();
+        return string.Join("\n", found.Take(MostItemLines).Select(item => string.Create(CultureInfo.InvariantCulture, $"{item.ItemId} | {item.Status} | {item.Owner} | {item.Subject} | {item.Title} | {JsonKinds.Truncate(item.Progress, 160)}")))
+            + (found.Count > MostItemLines ? string.Create(CultureInfo.InvariantCulture, $"\n{found.Count - MostItemLines} more; narrow the words or the status.") : "");
+    }
 
     private static string Lines(string file, JsonNode? from, JsonNode? to)
     {
