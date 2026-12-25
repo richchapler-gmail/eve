@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1820 · A good change is not turned away because a ship's port was written down as a fact of its own
+
+Queue item q-c30fb3d6ef, its first part. Twice in fourteen tries on December 24 a sound change was turned away because no chunk held the made-up ship the test copy was told of. The Error Manager's guess was that the turn before, set ahead of the new words, made the chunker skip words like the last ones. Measured on the copy with eighty such facts (run 51688598950), none was lost: ten of forty told with nothing before them were written as two chunks, that the lamp of the ship Lucky Walrus is amber and that the ship is from Seattle, since a chunk is one fact, and the try looked for the whole name in one. `TestInstanceUse.Ship` now makes a name with nothing to split off, "Lucky Seattle Walrus", from the same three lists, so as many names as before. Told so, sixty of sixty were whole in one chunk.
+Not explained: both failed tries had an earlier turn to read, and none of forty such told in the measuring was split.
+Deploy All: publishes nothing new. Diagram check: the GitHub Actions box says the test copy is made to learn, still so.
+Substrate: Azure unchanged; Data Explorer unchanged; code 1 line more; tests unchanged.
+
 ### 2026-12-24 · Build 1.2026.1224.1740 · Spend shows what each test copy costs, on a line of its own
 
 Queue item q-6834679750, following the second copy of eve, build 1.2026.1224.1440. That copy's bill was read by nothing: the costs pipeline read one test group and get_cost told one apart, so test02 would have cost money no page showed. The pipeline now reads every copy named in testCopies beside the first, each read skipped on its own when it is refused, and get_cost and the Spend page give each copy a column, Test Copy and then Test Copy 02. The person row that lets prod's factory read a test group's cost is made for each copy; it is the same reading right the first copy's group has, and nothing more. The first copy's activities keep their names. MAAS_TEST_RESOURCE_GROUP now holds the groups by commas. Not run in Azure. Diagram: the Data Factory and Capture costs boxes say each test copy, and agree with the code. Tests: no case more, three widened to two copies.
