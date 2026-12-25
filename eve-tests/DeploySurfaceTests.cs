@@ -271,6 +271,10 @@ public class DeploySurfaceTests
         Assert.DoesNotContain(roles[0], role => role.Principal == RoleAssignmentGrantee.TestCopyKey);
         Assert.Contains(roles[2], role => role is { Principal: "github-deploy-identity", Role: "Contributor" } && role.Scope.EndsWith("/resourceGroups/evetest02rg"));
 
+        // Her own factory reads each copy's bill, by a row of the copy's that no other instance has.
+        Assert.All(roles[1..], copy => Assert.Contains(copy, role => role is { Principal: "data-factory-identity", Role: "Cost Management Reader", OfLiveEve: true }));
+        Assert.DoesNotContain(roles[0], role => role.OfLiveEve);
+
         foreach (var copy in new[] { live.AsTestDeploy().ForGitHubDeploy(), live.AsTestCopy("test02")!.ForGitHubDeploy() })
             Assert.Equal(roles, CheckGroupAccess.Instances(copy).Select(CheckGroupAccess.DeclaredRoles));
     }
@@ -302,17 +306,29 @@ public class DeploySurfaceTests
         using var list = System.Text.Json.JsonDocument.Parse($$$"""[{"name":"a1","properties":{"principalId":"{{{principal}}}","principalType":"ServicePrincipal","scope":"{{{scope}}}","roleDefinitionId":"/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/{{{role}}}"}}]""");
         var unknown = CheckGroupAccess.UnknownAssignments("everg", "/subscriptions/s/resourceGroups/everg", list.RootElement.EnumerateArray(),
             new HashSet<string> { CheckGroupAccess.Held("p1", "r1", "/subscriptions/s/resourceGroups/everg") });
-        Assert.True(said is null ? unknown.Count == 0 : unknown.Single().StartsWith(said), $"{equivalenceClass}: {string.Join("; ", unknown)}");
+        Assert.True(said is null ? unknown.Count == 0 : unknown.Single().Said.StartsWith(said), $"{equivalenceClass}: {string.Join("; ", unknown)}");
+    }
+
+    // Azure keeps a role after what it was given on is deleted, and nobody can use one.
+    [Theory]
+    [InlineData("/g/providers/x/accounts/old", true, "a resource no longer there")]
+    [InlineData("/g/providers/x/accounts/oldest", false, "one still there whose name begins the same as one gone")]
+    [InlineData("/g/providers/X/accounts/Oldest/projects/p", false, "a part of one still there, in another case")]
+    [InlineData("/g", false, "the group itself")]
+    public void ARoleOnSomethingDeletedReachesNothing(string scope, bool gone, string equivalenceClass)
+    {
+        Assert.True(gone == CheckGroupAccess.IsGone("/g", scope, ["/g/providers/x/accounts/oldest"]), equivalenceClass);
+        Assert.False(CheckGroupAccess.IsGone("/g", scope, null), $"{equivalenceClass}, when what is there could not be read");
     }
 
     // Main's deploy fails on what it finds or could not read; a try only says it, since the next branch did not leave it there.
     [Fact]
     public void OnlyMainsDeployFailsOnWhoNobodyDeclared()
     {
-        Assert.True(CheckGroupAccess.Judge(DeployContexts.Prod(), [], [], 3).MayGoOn);
-        Assert.Equal((false, "stranger"), CheckGroupAccess.Judge(DeployContexts.Prod(), [], ["stranger"], 3));
-        Assert.Equal((false, "unread"), CheckGroupAccess.Judge(DeployContexts.Prod(), ["unread"], [], 3));
-        Assert.Equal((true, "stranger; unread"), CheckGroupAccess.Judge(DeployContexts.TestCopy(), ["unread"], ["stranger"], 3));
+        Assert.True(CheckGroupAccess.Judge(DeployContexts.Prod(), [], [], ["left on something gone"], 3).MayGoOn);
+        Assert.Equal((false, "stranger"), CheckGroupAccess.Judge(DeployContexts.Prod(), [], ["stranger"], [], 3));
+        Assert.Equal((false, "unread"), CheckGroupAccess.Judge(DeployContexts.Prod(), ["unread"], [], [], 3));
+        Assert.Equal((true, "stranger; unread"), CheckGroupAccess.Judge(DeployContexts.TestCopy(), ["unread"], ["stranger"], [], 3));
     }
 
     // GitHub's run is told the ids it would otherwise ask for unsigned; a run that is not this repository's, or is told no id, asks as before.

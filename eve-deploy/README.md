@@ -30,6 +30,8 @@ A row marked `needsPerson` in `deploy-manifest.json` writes the directory, a sec
 
 GitHub Deploy Trusts is the first row of every run on GitHub: it reads who the live eve's deploy identity trusts, and anybody beside this repository's main branch and test environment, or a list that cannot be read, stops the deploy and is named: `decision-the-live-deploy-identity-trusts-only-who-is-declared`.
 
+Group Access reads the managed identities and role assignments in her group and in each test copy's, and fails main's deploy, naming each one `deploy-manifest.json` does not declare; a copy's try only says what it found: `decision-every-group-names-who-nobody-declared`.
+
 ## One-time setup
 
 The secrets `AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID` are set once, as the GitHub Deploy Identity row's description says: the client id from that row, the others from `appsettings.local.json`. They are secrets, though none is a password, because the repository is public and a variable shows in a run's log.
