@@ -15,9 +15,12 @@ public sealed class Decisions
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
     private readonly Func<string, CancellationToken, Task> _command;
     private readonly Func<DateTimeOffset> _now;
+    private readonly Action<string> _warn;
 
-    public Decisions(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null)
+    public Decisions(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
+        Action<string>? warn = null)
     {
+        _warn = warn ?? (_ => { });
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _now = now ?? (() => DateTimeOffset.UtcNow);
@@ -39,9 +42,16 @@ public sealed class Decisions
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string savedBy = NameAskingUser.SavedBy(body);
-        Decision? latest = null;
+        IReadOnlyList<Decision> history = [];
         if (Text(body, "decisionId") is { } decisionId)
-            latest = DecisionsTable.Read(await _query(DecisionsTable.HistoryQuery(decisionId), cancellationToken).ConfigureAwait(false)).LastOrDefault();
+            history = DecisionsTable.Read(await _query(DecisionsTable.HistoryQuery(decisionId), cancellationToken).ConfigureAwait(false));
+        var latest = history.LastOrDefault();
+        if (AgentAccess.Asking(body) is { } agent && DecisionsTable.AgentRefusal(body, history, agent) is { } notTheirs)
+        {
+            // Never the words sent, nor an id nobody has saved, which would put them in front of whoever reads Logs.
+            _warn($"{DecisionsTable.SetFunctionName} refused {(notTheirs == DecisionsTable.AgentsDoNotApprove ? "an approval written" : "a change")} by {agent} {(latest is null ? "in a new decision" : $"to {latest.DecisionId}")}");
+            return new JsonObject { ["saved"] = false, ["message"] = notTheirs };
+        }
         var (decision, refusal) = DecisionsTable.Change(body, latest, savedBy, _now());
         if (decision is null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
