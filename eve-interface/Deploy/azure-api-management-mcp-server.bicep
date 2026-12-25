@@ -1213,6 +1213,42 @@ module toolStartHearth 'azure-api-management-tool-start-hearth.bicep' = {
   ]
 }
 
+module toolListMemoryFiles 'azure-api-management-tool-list-memory-files.bicep' = {
+  name: '${namePrefix}-mcp-tool-list-memory-files'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolStartHearth
+  ]
+}
+
+module toolReadMemoryFile 'azure-api-management-tool-read-memory-file.bicep' = {
+  name: '${namePrefix}-mcp-tool-read-memory-file'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolListMemoryFiles
+  ]
+}
+
+module toolWriteMemoryFile 'azure-api-management-tool-write-memory-file.bicep' = {
+  name: '${namePrefix}-mcp-tool-write-memory-file'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolReadMemoryFile
+  ]
+}
+
 module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
   name: '${namePrefix}-mcp-schema-owner-press'
   params: {
@@ -1220,7 +1256,7 @@ module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolStartHearth
+    toolWriteMemoryFile
   ]
 }
 

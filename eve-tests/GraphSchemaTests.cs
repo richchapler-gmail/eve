@@ -1098,6 +1098,30 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.False(maas.Diagnostics.DataExplorerStoppedFailure.NamesStop(maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Deleted")));
     }
 
+    // The night's last timeout is read for ten minutes after the row that named the stop has passed out of the two hours; it is still that stop,
+    // and what stands before the two hours is only judged by, never counted again.
+    [Theory]
+    [InlineData("deploy failed: HttpRequestException: Name or service not known (evedec.westus3.kusto.windows.net:443)", "Error in Data Explorer: stopped", "the stop was named just before the two hours")]
+    [InlineData("read_logs failed: TimeoutException: Azure Data Explorer did not answer within 60 s.", "Error in function: read_logs failed: TimeoutException: Azure Data Explorer did not answer within # s.", "no stop, only the same timeout just before the two hours")]
+    public async System.Threading.Tasks.Task AStopJustBeforeTheTwoHoursStillOwnsItsLastTimeout(string before, string title, string equivalenceClass)
+    {
+        static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-25T{time}Z", System.Globalization.CultureInfo.InvariantCulture);
+        static KustoRow Logged(string time, string message) => new(System.Text.Json.JsonSerializer.SerializeToElement(new[] { At(time).ToString("O"), "function", "eve-functions", message }),
+            new System.Collections.Generic.Dictionary<string, int> { ["Timestamp"] = 0, ["Type"] = 1, ["Source"] = 2, ["Message"] = 3 });
+        var now = At("09:00:16");
+        var saved = new System.Collections.Generic.List<string>();
+        System.Collections.Generic.IReadOnlyList<KustoRow> rows = [Logged("06:58:42", before), Logged("07:00:19", "read_logs failed: TimeoutException: Azure Data Explorer did not answer within 60 s.")];
+        var triage = new TriageErrors(
+            (query, _) => System.Threading.Tasks.Task.FromResult(query == ErrorTriage.Query(now) ? rows : Array.Empty<KustoRow>()),
+            (command, _) => { saved.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, (_, _) => System.Threading.Tasks.Task.CompletedTask, () => now);
+
+        var answer = await triage.RunAsync(new System.Text.Json.Nodes.JsonObject(), default);
+
+        Assert.Contains(KustoText.Time(At("06:50:16")), ErrorTriage.Query(now), StringComparison.Ordinal);
+        Assert.True(answer!["items"]!.AsArray().Count == 1 && answer["items"]![0]!["title"]!.ToString() == title, equivalenceClass);
+        Assert.Contains("seen 1 time,", Assert.Single(saved), StringComparison.Ordinal);
+    }
+
     // A refine run the nightly stop catches is skipped and says so; the same failure on a running cluster, or with the state unread, is a failure.
     [Theory]
     [InlineData("Stopping", true, "a cluster on its way down, which fails as a timeout")]
