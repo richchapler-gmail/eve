@@ -36,6 +36,7 @@ public static class CostJobs
         ["documentation-manager"] = "Documentation Manager",
         ["interface-manager"] = "Interface Manager",
         ["testing-manager"] = "Testing Manager",
+        ["housekeeping-manager"] = "Housekeeping Manager",
         ["eve"] = "Next Item",
     };
 

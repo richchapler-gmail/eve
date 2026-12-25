@@ -427,6 +427,8 @@ public sealed class ManagerJobTests
         Assert.Equal("q-000a", Next(Listed("q-000a", 1, comment: judged + "\n\nSomebody wrote beneath it.")));
         Assert.Equal("q-000a", Next([Listed("q-000a", 9), .. ready.Skip(1)]));
         Assert.Null(Next([Listed("q-000a", 0), .. ready]));
+        // Pieces waiting on one another count too: five in a row left only the first in view, and the whole list was judged behind them.
+        Assert.Null(Next([Listed("q-000a", 0), ready[0], .. ready.Skip(1).Select((piece, before) => piece with { WaitsOn = [ready[before].ItemId] })]));
         Assert.Null(NextItem.Pick([Listed("q-000a", 1), Epic]).Item);
         Assert.Null(NextItem.Pick([.. ListWith(Listed("q-000a", 1)).Skip(1), Listed(NextItem.Job.ItemId, 1, status: "Blocked")]).Item);
     }
