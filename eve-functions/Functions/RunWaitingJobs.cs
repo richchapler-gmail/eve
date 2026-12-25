@@ -41,11 +41,18 @@ public sealed class RunWaitingJobs
     // decision-jobs-start-on-sonnet-and-earn-anything-dearer
     public const int MostCalls = 12;
     public const int MostFailures = 3;
+    // How often one model may fail a piece of work before the next one up takes it over, by count and never by its own opinion.
+    public const int MissesBeforeStepUp = 2;
+    // How many pieces of work one tick has under way at once, each held by its own id in storage.
+    public const int MostSideBySide = 4;
     public const int MostReadsAReply = 8;
     public const int MostCharactersARead = 24_000;
     public const int MostCharactersOfChanges = 120_000;
     public const int MaxTokens = 6_000;
     public const int MostItemLines = 60;
+
+    // One save at a time: a comment is added beneath the one read just before it, so two at once on one item would lose the first.
+    private static readonly SemaphoreSlim Saving = new(1, 1);
 
     private static readonly JsonSerializerOptions Lean = new() { WriteIndented = false };
 
@@ -63,18 +70,21 @@ public sealed class RunWaitingJobs
     private readonly IReadOnlyList<ManagerJob> _looks;
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readCosts;
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readLogs;
+    private readonly Func<string, string?> _stepUp;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
     // modelFor is given the manager and the family an ask named, empty for the one chosen in Settings, and answers null for one the catalog does not hold.
-    // looks are the managers that look by themselves when due.
+    // looks are the managers that look by themselves when due; stepUp gives the model above one, or null at the top.
     public RunWaitingJobs(Func<CancellationToken, Task<(bool Ready, string State)>> wake, Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query,
         Func<JsonObject, CancellationToken, Task<JsonNode?>> setItem, IReadingStore store, Func<string?, ReadRepository> repository,
         Func<GenerateArguments, CancellationToken, Task<JsonObject>> generate, Func<ManagerJob, string, CancellationToken, Task<string?>> modelFor,
         Func<CancellationToken, Task<CostRateTable>> rates, Action<string> info, Action<string> error, Func<DateTimeOffset>? now = null,
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null, Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? gather = null,
-        IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null)
+        IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null,
+        Func<string, string?>? stepUp = null)
     {
+        _stepUp = stepUp ?? (_ => null);
         _looks = looks ?? [];
         _readCosts = readCosts;
         _readLogs = readLogs;
@@ -106,6 +116,10 @@ public sealed class RunWaitingJobs
         public string Next { get; init; } = "";
         public int Calls { get; init; }
         public int Failures { get; init; }
+        // The present model's own: its calls, and its failures, which are no answer or a reply that cannot be used. Then the models that gave up before it.
+        public int ModelCalls { get; init; }
+        public int Misses { get; init; }
+        public IReadOnlyList<string> GaveUp { get; init; } = [];
         public long Tokens { get; init; }
         // Null once a model with no known price was asked, since the rest would then read as the whole.
         public decimal? Spent { get; init; } = 0m;
@@ -121,10 +135,13 @@ public sealed class RunWaitingJobs
     public sealed record ProposedItem(string Title, string Description, bool Pressing);
 
     // One piece of a manager's work as the loop does it: how it opens, which word in a reply ends it and what is made of that reply, what is said when it
-    // cannot be done, and how its answer is saved, giving why it was not or nothing.
+    // cannot be done, and how its answer is saved, giving why it was not or nothing. One asked of a named model stays with it.
     private sealed record Work(ManagerJob Job, string Id, int Pull, string Named, string EndsWith, string AskAgain,
         Func<Reading, ReadRepository, CancellationToken, Task<Reading>> Open, Func<Reading, JsonObject, Reading?> Conclude, Func<string, string> NotRead,
-        Func<Reading, Func<Reading, Task>, CancellationToken, Task<string>> Save);
+        Func<Reading, Func<Reading, Task>, CancellationToken, Task<string>> Save, bool StaysWithItsModel = false);
+
+    // The model gave no answer, which counts against it, where GitHub or storage failing does not.
+    private sealed class NoAnswerException(string message, Exception? inner = null) : Exception(message, inner);
 
     public async Task<JsonNode?> RunAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -143,19 +160,11 @@ public sealed class RunWaitingJobs
             _error($"{Bottlenecks.FunctionName}: who holds work up could not be found: {ExceptionText.Of(exception)}");
         }
         // Waking Data Explorer is what this clock was for first, so a reading that breaks is said in Logs and never fails the tick.
+        var asked = new List<(string Named, Work Work)>();
         try
         {
-            var asks = QueueTable.Read(await _query(ManagerAsks.Query(), cancellationToken).ConfigureAwait(false)).SelectMany(ManagerAsks.Waiting).ToList();
-            answer["waiting"] = asks.Count;
-            var did = new JsonArray();
-            foreach (var ask in asks)
-            {
-                if (clock.Elapsed >= LastCallBegins)
-                    break;
-                did.Add(JsonValue.Create($"#{ask.Pull}: {await AdvanceAsync(AskedWork(ask), body, clock, cancellationToken).ConfigureAwait(false)}"));
-            }
-            if (did.Count > 0)
-                answer["did"] = did;
+            asked.AddRange(QueueTable.Read(await _query(ManagerAsks.Query(), cancellationToken).ConfigureAwait(false)).SelectMany(ManagerAsks.Waiting).Select(ask => ($"#{ask.Pull}", AskedWork(ask))));
+            answer["waiting"] = asked.Count;
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -170,25 +179,51 @@ public sealed class RunWaitingJobs
         {
             _error($"{FunctionName}: the month's Claude spending could not be watched, and is looked at again tomorrow: {ExceptionText.Of(exception)}");
         }
-        // After the asks, since somebody waits on those. One manager's trouble is said and leaves the next its turn.
-        var looked = new JsonArray();
+        // One manager's trouble is said and leaves the next its turn.
+        var looks = new List<(string Named, Work Work)>();
         foreach (var job in _looks)
         {
-            if (clock.Elapsed >= LastCallBegins)
-                break;
             try
             {
                 if (await DueLookAsync(job, cancellationToken).ConfigureAwait(false) is { } look)
-                    looked.Add(JsonValue.Create($"{job.Name}: {await AdvanceAsync(look, body, clock, cancellationToken).ConfigureAwait(false)}"));
+                    looks.Add((job.Name, look));
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 _error($"{FunctionName}: whether the {job.Name} is due could not be read: {ExceptionText.Of(exception)}");
             }
         }
-        if (looked.Count > 0)
+        // The asks first in line, since somebody waits on those.
+        var did = await SideBySideAsync([.. asked, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
+        JsonArray Told(IEnumerable<string?> some) => new(some.OfType<string>().Select(one => (JsonNode)JsonValue.Create(one)).ToArray());
+        if (Told(did.Take(asked.Count)) is { Count: > 0 } askedDid)
+            answer["did"] = askedDid;
+        if (Told(did.Skip(asked.Count)) is { Count: > 0 } looked)
             answer["looked"] = looked;
         return answer;
+    }
+
+    // Each piece of work on its own, a few at once and the rest as those end; what each came to, in the order given, null for one this tick had no time for.
+    private async Task<string?[]> SideBySideAsync(IReadOnlyList<(string Named, Work Work)> works, JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
+    {
+        using var slots = new SemaphoreSlim(MostSideBySide);
+        return await Task.WhenAll(works.Select(async one =>
+        {
+            await slots.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return clock.Elapsed >= LastCallBegins ? null : $"{one.Named}: {await AdvanceAsync(one.Work, body, clock, cancellationToken).ConfigureAwait(false)}";
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                _error($"{FunctionName}: the {one.Work.Job.Name}'s {one.Work.Named} could not be carried on: {ExceptionText.Of(exception)}");
+                return $"{one.Named}: not carried on, {ExceptionText.Of(exception)}";
+            }
+            finally
+            {
+                slots.Release();
+            }
+        })).ConfigureAwait(false);
     }
 
     // Once a day, no job being stopped for money: one item a month tells the owner when Claude is on the way past what he wants to know of, since eve's own
@@ -218,7 +253,7 @@ public sealed class RunWaitingJobs
         async (reading, _, token) => Refused(await _setItem(new JsonObject
         {
             ["itemId"] = ask.ItemId, ["addComment"] = $"{reading.Answer}\n{Measure(reading)}", [NameAskingUser.UserIdField] = ManagerAsks.SecurityManager,
-        }, token).ConfigureAwait(false)));
+        }, token).ConfigureAwait(false)), StaysWithItsModel: ask.Family.Length > 0);
 
     // A manager's look that is due and not yet done, or null. Its own item is its switch: one that is missing, as on a test copy, or not open stops it
     // before any model is asked.
@@ -292,6 +327,8 @@ public sealed class RunWaitingJobs
             // Tried again at the next tick, and given up aloud after a few, so an ask is never left hanging or paid for without end.
             string reason = ExceptionText.Of(exception);
             reading = reading with { Failures = reading.Failures + 1 };
+            if (exception is NoAnswerException)
+                reading = Missed(work, reading);
             _error($"{FunctionName}: the {work.Job.Name}'s {work.Named} failed: {reason}");
             if (reading.Failures >= MostFailures)
                 reading = reading with { Answer = work.NotRead($"it failed {MostFailures} times, the last with: {reason}") };
@@ -311,7 +348,16 @@ public sealed class RunWaitingJobs
             reading = now;
             version = await _store.WriteAsync(work.Id, Text(now), version, cancellationToken).ConfigureAwait(false) ?? throw new InvalidOperationException("another tick wrote the reading while this one held it");
         }
-        string refused = await work.Save(reading, KeepAsync, cancellationToken).ConfigureAwait(false);
+        string refused;
+        await Saving.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            refused = await work.Save(reading, KeepAsync, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            Saving.Release();
+        }
         bool written = refused.Length == 0;
         // What was read is let go with the answer written; what is left says only that it was, and what it took.
         await _store.WriteAsync(work.Id, Text(written ? reading with { Done = true, Thread = [], Instruction = "", Next = "", Items = [] } : reading with { HeldUntil = _now() }), version, cancellationToken).ConfigureAwait(false);
@@ -366,29 +412,54 @@ public sealed class RunWaitingJobs
         return null;
     }
 
+    // One failure of the present model counted; at the second the next one up goes on from what was read.
+    private Reading Missed(Work work, Reading reading)
+    {
+        reading = reading with { Misses = reading.Misses + 1 };
+        return reading.Misses < MissesBeforeStepUp ? reading : SteppedUp(work, reading) ?? reading;
+    }
+
+    // The same piece of work with the next model up, or null when none is above it or it was asked of this one by name.
+    private Reading? SteppedUp(Work work, Reading reading)
+    {
+        if (work.StaysWithItsModel || _stepUp(reading.Model) is not { } stronger)
+            return null;
+        _info($"{FunctionName}: the {work.Job.Name}'s {work.Named} goes from {reading.Model} up to {stronger}");
+        return reading with { Model = stronger, GaveUp = [.. reading.GaveUp, reading.Model], ModelCalls = 0, Misses = 0, Failures = 0 };
+    }
+
     private async Task<Reading> StepAsync(Work work, Reading reading, ReadRepository repository, CancellationToken cancellationToken)
     {
-        if (reading.Calls >= MostCalls)
-            return reading with { Answer = work.NotRead($"no {work.EndsWith} came in {MostCalls} calls to the model.") };
+        // The calls spent, each model above is asked once for its answer from what was read, so the work still ends.
+        if (reading.Calls >= MostCalls && reading.ModelCalls > 0)
+            return SteppedUp(work, reading) ?? reading with { Answer = work.NotRead(string.Create(CultureInfo.InvariantCulture, $"no {work.EndsWith} came in {reading.Calls} calls to the model.")) };
 
-        bool last = reading.Calls == MostCalls - 1;
+        bool last = reading.Calls >= MostCalls - 1;
         string prompt = last ? reading.Next + "\n\nThis is your last reply: give your answer now, and say in notRead what you did not read." : reading.Next;
-        var output = await _generate(new GenerateArguments(Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: reading.Model, MaxTokens: MaxTokens,
-            Instruction: reading.Instruction, Caller: work.Job.Caller, Channel: CostChannels.Automated, TurnId: work.Id, Thread: reading.Thread, ThreadMode: ThreadModes.Threaded), cancellationToken).ConfigureAwait(false);
+        JsonObject output;
+        try
+        {
+            output = await _generate(new GenerateArguments(Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: reading.Model, MaxTokens: MaxTokens,
+                Instruction: reading.Instruction, Caller: work.Job.Caller, Channel: CostChannels.Automated, TurnId: work.Id, Thread: reading.Thread, ThreadMode: ThreadModes.Threaded), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            throw new NoAnswerException($"the model did not answer: {ExceptionText.Of(exception)}", exception);
+        }
         if (!JsonKinds.IsTruthy(output["ok"]))
-            throw new InvalidOperationException($"the model did not answer: {JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "no reason given"}");
+            throw new NoAnswerException($"the model did not answer: {JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "no reason given"}");
 
         string reply = JsonKinds.StringOrNull(output["response"]) ?? string.Empty;
         var (cost, tokens) = await PriceAsync(work.Job, output, reading.Model, cancellationToken).ConfigureAwait(false);
         // Kept whichever way the reply is read, so a reply that cannot be is still paid for once and counted.
-        reading = reading with { Calls = reading.Calls + 1, Spent = reading.Spent + cost, Tokens = reading.Tokens + tokens, Thread = [.. reading.Thread, new ConversationTurn(prompt, reply)] };
+        reading = reading with { Calls = reading.Calls + 1, ModelCalls = reading.ModelCalls + 1, Spent = reading.Spent + cost, Tokens = reading.Tokens + tokens, Thread = [.. reading.Thread, new ConversationTurn(prompt, reply)] };
 
         var said = Json(reply);
         if (said?[work.EndsWith] is not null)
-            return work.Conclude(reading, said) ?? reading with { Next = work.AskAgain };
+            return work.Conclude(reading, said) ?? Missed(work, reading with { Next = work.AskAgain });
         if (said?["read"] is JsonArray { Count: > 0 } reads)
             return reading with { Next = await ReadAsync(work, reading, reads, repository, cancellationToken).ConfigureAwait(false) };
-        return reading with { Next = "That was not one of the two JSON objects you may reply with. Reply with one of them and nothing else." };
+        return Missed(work, reading with { Next = "That was not one of the two JSON objects you may reply with. Reply with one of them and nothing else." });
     }
 
     private async Task<(decimal? Cost, long Tokens)> PriceAsync(ManagerJob job, JsonObject output, string model, CancellationToken cancellationToken)
@@ -480,7 +551,7 @@ public sealed class RunWaitingJobs
     private static string NotRead(ManagerAsk ask, string reason) => $"{ManagerAsks.AnswerOpening(ask)}: not read. This is no verdict.\n{ManagerAsks.Quoted(reason)}";
 
     private string Measure(Reading reading)
-        => string.Create(CultureInfo.InvariantCulture, $"Read on Data Factory's clock{(reading.Model.Length == 0 ? "" : $" by {reading.Model}")}: ")
+        => string.Create(CultureInfo.InvariantCulture, $"Read on Data Factory's clock{(reading.Model.Length == 0 ? "" : $" by {reading.Model}{(reading.GaveUp.Count == 0 ? "" : $", taken over from {string.Join(" and ", reading.GaveUp)}")}")}: ")
             + (reading.AskedAt == default ? "" : string.Create(CultureInfo.InvariantCulture, $"{Math.Max(0, (_now() - reading.AskedAt).TotalMinutes):0.0} minutes from asked to answered, "))
             + string.Create(CultureInfo.InvariantCulture, $"{reading.ReadingMs / 1000.0:0} seconds of reading, {reading.Calls} calls, {reading.Tokens:N0} tokens, {(reading.Spent is { } spent ? Dollars(spent) : "cost not known, since the model has no price")}{(reading.Gathered ? ", from what Hearth gathered" : "")}.");
 

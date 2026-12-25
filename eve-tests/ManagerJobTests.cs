@@ -214,7 +214,7 @@ public sealed class ManagerJobTests
 
         Assert.Equal(RunWaitingJobs.MostFailures, job.Asked.Count);
         Assert.Equal(RunWaitingJobs.MostFailures, job.Errors.Count);
-        Assert.Contains("it failed 3 times, the last with: InvalidOperationException: the model did not answer: overloaded", Assert.Single(job.Written), StringComparison.Ordinal);
+        Assert.Contains("it failed 3 times, the last with: NoAnswerException: the model did not answer: overloaded", Assert.Single(job.Written), StringComparison.Ordinal);
     }
 
     // A reply that is neither reads nor a verdict is asked for again, and the last reply allowed is told it is the last, so a reading always ends.
@@ -228,6 +228,92 @@ public sealed class ManagerJobTests
         Assert.Equal(RunWaitingJobs.MostCalls, job.Asked.Count);
         Assert.Contains("This is your last reply", job.Asked[^1].Prompt, StringComparison.Ordinal);
         Assert.Contains("no verdict came in 12 calls", Assert.Single(job.Written), StringComparison.Ordinal);
+    }
+
+    // Two failures of one model, by count alone, and the next one up goes on from what was read; one asked for by name is measured, so it stays.
+    [Theory]
+    [InlineData("Ask Security Manager: read #744", "I think|Fine|{verdict}", "claude-test claude-test claude-higher", ", taken over from claude-test: ", "two replies that cannot be used")]
+    [InlineData("Ask Security Manager: read #744", "I think|{verdict}", "claude-test claude-test", " by claude-test: ", "one alone is forgiven")]
+    [InlineData("Ask Security Manager: read #744", "I think|Fine|So|Well|{verdict}", "claude-test claude-test claude-higher claude-higher claude-highest", "claude-test and claude-higher", "the second fails too")]
+    [InlineData("Ask Security Manager: read #744", "!|!|{verdict}", "claude-test claude-test claude-higher", ", taken over from claude-test: ", "no answer at all, a tick apart")]
+    [InlineData("Ask Security Manager with Haiku: read #744", "I think|Fine|{verdict}", "claude-test claude-test claude-test", " by claude-test: ", "asked of one model by name")]
+    public async Task AModelThatFailsTwiceIsFollowedByTheNextOneUp(string ask, string replies, string models, string told, string equivalenceClass)
+    {
+        var job = new Job(ask, replies.Replace("{verdict}", """{"verdict":"yes","why":"ok"}""", StringComparison.Ordinal).Split('|')) { Steps = ["claude-test", "claude-higher", "claude-highest"] };
+
+        for (int tick = 0; tick < 3; tick++)
+            await job.TickAsync();
+
+        Assert.True(models == string.Join(' ', job.Asked.Select(asked => asked.Model)), equivalenceClass);
+        Assert.Contains(told, Assert.Single(job.Written), StringComparison.Ordinal);
+        Assert.Equal(job.Asked.Count - 1, replies.Contains('!', StringComparison.Ordinal) ? 2 : job.Asked[^1].Thread!.Count);
+    }
+
+    // The calls spent on reading, the model above is asked once for its answer and told so, and the work ends there when it gives none either.
+    [Theory]
+    [InlineData("""{"verdict":"no","why":"A way in."}""", "answers #744: no.", "it answers")]
+    [InlineData("""{"read":[{"tool":"read_file","path":"src/Door.cs"}]}""", "no verdict came in 13 calls", "it goes on reading")]
+    public async Task TheModelAboveIsAskedOnceWhenTheCallsAreSpent(string closing, string told, string equivalenceClass)
+    {
+        var job = new Job("Ask Security Manager: read #744", [.. Enumerable.Repeat("""{"read":[{"tool":"list_files","words":"Door"}]}""", RunWaitingJobs.MostCalls), closing]) { Steps = ["claude-test", "claude-higher"] };
+
+        await job.TickAsync();
+
+        Assert.True(job.Asked.Count == RunWaitingJobs.MostCalls + 1, equivalenceClass);
+        Assert.Equal("claude-higher", job.Asked[^1].Model);
+        Assert.Contains("This is your last reply", job.Asked[^1].Prompt, StringComparison.Ordinal);
+        Assert.Contains(told, Assert.Single(job.Written), StringComparison.Ordinal);
+    }
+
+    // GitHub or storage failing says nothing of the model, so the same one goes on at the next tick.
+    [Fact]
+    public async Task ATroubleThatIsNotTheModelsLeavesItInItsPlace()
+    {
+        var job = new Job("Ask Security Manager: read #744", """{"verdict":"yes","why":"ok"}""") { Steps = ["claude-test", "claude-higher"], RatesFail = 1 };
+        job.Store.Kept[$"{Item}-744-chosen-1"] = System.Text.Json.JsonSerializer.Serialize(new RunWaitingJobs.Reading { Model = "claude-test", Commit = Commit, Next = "go on", Misses = 1, Failures = 1 });
+
+        await job.TickAsync();
+
+        Assert.Equal(1, System.Text.Json.JsonSerializer.Deserialize<RunWaitingJobs.Reading>(job.Store.Kept[$"{Item}-744-chosen-1"])!.Misses);
+        Assert.Equal("claude-test", System.Text.Json.JsonSerializer.Deserialize<RunWaitingJobs.Reading>(job.Store.Kept[$"{Item}-744-chosen-1"])!.Model);
+    }
+
+    // Haiku, Sonnet, Opus, each the newest of its kind, whichever version is running now.
+    [Theory]
+    [InlineData("Haiku", "Sonnet", "the first step")]
+    [InlineData("Sonnet", "Opus", "the second")]
+    [InlineData("Opus", null, "nothing above it")]
+    [InlineData("gpt-9", null, "a model of no known kind")]
+    public void TheNextModelUpIsTheNewestOfItsKind(string model, string? above, string equivalenceClass)
+    {
+        var catalog = EvaluationTools.EmbeddedCatalog();
+        Assert.True(JobModels.StepUp(catalog.FamilyOf(model) is { } family ? catalog.Newest(family).Model : model, catalog) == (above is null ? null : catalog.Newest(above).Model), equivalenceClass);
+    }
+
+    // Two asks are read at once: neither model answers until both were asked. Their answers are saved one after the other, so neither note is lost.
+    [Fact]
+    public async Task TwoPiecesOfWorkAreDoneSideBySideAndSavedInTurn()
+    {
+        var job = new Job("Ask Security Manager: read #744\nAsk Security Manager: read #745", """{"verdict":"yes","why":"ok"}""", """{"verdict":"yes","why":"ok"}""") { AnswersOnceAsked = 2 };
+
+        await job.TickAsync().WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Equal(["Security Manager answers #744", "Security Manager answers #745"], job.Written.Select(comment => comment[..comment.IndexOf(':', StringComparison.Ordinal)]).Order(StringComparer.Ordinal));
+        Assert.Equal(1, job.MostSavesAtOnce);
+        Assert.Empty(job.Errors);
+    }
+
+    // One piece of work whose storage is away is said, and the other is still done.
+    [Fact]
+    public async Task OnePiecesTroubleLeavesTheOthersTheirTurn()
+    {
+        var job = new Job("Ask Security Manager: read #744\nAsk Security Manager: read #745", """{"verdict":"yes","why":"ok"}""");
+        job.Store.Kept[$"{Item}-744-chosen-1"] = "not a reading";
+
+        await job.TickAsync();
+
+        Assert.StartsWith("Security Manager answers #745: yes.", Assert.Single(job.Written), StringComparison.Ordinal);
+        Assert.Contains("reading of #744 could not be carried on", Assert.Single(job.Errors), StringComparison.Ordinal);
     }
 
     // A model asked for by a kind the catalog does not hold, and a clock told no repository, are both said rather than guessed.
@@ -392,6 +478,8 @@ public sealed class ManagerJobTests
         private readonly RunWaitingJobs _jobs;
         private readonly Queue<string> _replies;
         private string _comment;
+        private int _saving;
+        private readonly TaskCompletionSource _allAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
         public Job(string comment, params string[] replies)
         {
@@ -399,13 +487,34 @@ public sealed class ManagerJobTests
             _replies = new Queue<string>(replies);
             _jobs = new RunWaitingJobs(
                 _ => Task.FromResult((Ready, Ready ? "Running" : "Stopped")),
-                (query, _) => { Queries.Add(query); return Task.FromResult(Rows(query)); },
-                (body, _) => { Saved.Add((JsonObject)body.DeepClone()); Written.Add(body["addComment"]?.GetValue<string>() ?? ""); _comment += "\n\n" + Written[^1]; return Task.FromResult<JsonNode?>(new JsonObject { ["saved"] = true }); },
+                (query, _) => { lock (Queries) Queries.Add(query); return Task.FromResult(Rows(query)); },
+                async (body, _) =>
+                {
+                    MostSavesAtOnce = Math.Max(MostSavesAtOnce, Interlocked.Increment(ref _saving));
+                    await Task.Yield();
+                    Saved.Add((JsonObject)body.DeepClone());
+                    Written.Add(body["addComment"]?.GetValue<string>() ?? "");
+                    _comment += "\n\n" + Written[^1];
+                    Interlocked.Decrement(ref _saving);
+                    return new JsonObject { ["saved"] = true };
+                },
                 Store,
                 repository => new ReadRepository(new HttpClient(new Pages(GitHub)), repository),
-                (arguments, _) => { Asked.Add(arguments); return Task.FromResult(Reply()); },
+                async (arguments, _) =>
+                {
+                    JsonObject reply;
+                    lock (Asked)
+                    {
+                        Asked.Add(arguments);
+                        reply = Reply();
+                        if (Asked.Count >= AnswersOnceAsked)
+                            _allAsked.TrySetResult();
+                    }
+                    await _allAsked.Task;
+                    return reply;
+                },
                 (_, family, _) => Task.FromResult(family == "Gone" ? null : "claude-test"),
-                _ => Task.FromResult(new CostRateTable([new CostRate("claude-test", DateTimeOffset.UnixEpoch, 2m, 2.5m, 0.1m, 10m)])),
+                _ => RatesFail-- > 0 ? throw new InvalidOperationException("Data Explorer is away") : Task.FromResult(new CostRateTable([new CostRate("claude-test", DateTimeOffset.UnixEpoch, 2m, 2.5m, 0.1m, 10m)])),
                 _ => { }, Errors.Add, () => Now, gather: (pull, commit, _) => Task.FromResult(Gather(pull, commit)),
                 looks: _looks, readCosts: (_, _) => { CostsRead++; return Task.FromResult<JsonNode?>(new JsonObject
                 {
@@ -413,7 +522,8 @@ public sealed class ManagerJobTests
                     ["month"] = new JsonObject { ["daysInMonth"] = 31, ["remainingDays"] = 7 },
                     ["days"] = new JsonArray(Enumerable.Range(1, 8).Select(day => (JsonNode)new JsonObject { ["date"] = $"day {day}", ["claude"] = 1m, ["azure"] = 9m, ["total"] = 10m }).ToArray()),
                 }); },
-                readLogs: (body, _) => { LogsAsked = body; return Task.FromResult<JsonNode?>(JsonValue.Create("no rows")); });
+                readLogs: (body, _) => { LogsAsked = body; return Task.FromResult<JsonNode?>(JsonValue.Create("no rows")); },
+                stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault());
         }
 
         private readonly List<ManagerJob> _looks = [];
@@ -426,6 +536,11 @@ public sealed class ManagerJobTests
         public JsonObject? LogsAsked { get; private set; }
 
         public bool Ready { get; init; } = true;
+        // The models from the cheapest up, how many asks the model waits for before it answers any, and how often the prices cannot be read.
+        public IReadOnlyList<string> Steps { get; init; } = [];
+        public int AnswersOnceAsked { get; init; } = 1;
+        public int RatesFail { get; set; }
+        public int MostSavesAtOnce { get; private set; }
         public Func<int, string, (string? Text, string Reason)> Gather { get; init; } = (_, _) => (null, "Hearth is off");
         public string Answering { get; init; } = "claude-test";
         public DateTimeOffset Now { get; set; } = Start.AddMinutes(5);
@@ -438,7 +553,7 @@ public sealed class ManagerJobTests
 
         public Task<JsonNode?> TickAsync() => _jobs.RunAsync(new JsonObject { [RunWaitingJobs.RepositoryField] = "someone/eve" }, CancellationToken.None);
 
-        private JsonObject Reply() => _replies.TryDequeue(out string? reply)
+        private JsonObject Reply() => _replies.TryDequeue(out string? reply) && reply != "!"
             ? new JsonObject { ["ok"] = true, ["response"] = reply, ["model"] = Answering, ["usage"] = new JsonObject { ["inputTokens"] = 1000, ["outputTokens"] = 100 } }
             : new JsonObject { ["ok"] = false, ["failure"] = new JsonObject { ["message"] = "overloaded" } };
 
@@ -463,15 +578,21 @@ public sealed class ManagerJobTests
         public int Writes { get; private set; }
 
         public Task<(string Text, string Version)?> ReadAsync(string id, CancellationToken cancellationToken)
-            => Task.FromResult<(string, string)?>(Kept.TryGetValue(id, out string? text) ? (text, text) : null);
+        {
+            lock (Kept)
+                return Task.FromResult<(string, string)?>(Kept.TryGetValue(id, out string? text) ? (text, text) : null);
+        }
 
         public Task<string?> WriteAsync(string id, string text, string? version, CancellationToken cancellationToken)
         {
-            Writes++;
-            if (Kept.GetValueOrDefault(id) != version)
-                return Task.FromResult<string?>(null);
-            Kept[id] = text;
-            return Task.FromResult<string?>(text);
+            lock (Kept)
+            {
+                Writes++;
+                if (Kept.GetValueOrDefault(id) != version)
+                    return Task.FromResult<string?>(null);
+                Kept[id] = text;
+                return Task.FromResult<string?>(text);
+            }
         }
     }
 

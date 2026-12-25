@@ -11,10 +11,11 @@ git fetch --quiet origin main
 bash tools/check-skip-marks.sh
 python3 tools/join-changelog.py --check
 
-if ! command -v dotnet >/dev/null 2>&1; then
+# Asked by version, not by the command alone, so a session that already has SDK 10 still gets the .NET 8 eve runs on.
+if ! dotnet --list-runtimes 2>/dev/null | grep '^Microsoft.NETCore.App 8\.' >/dev/null || ! dotnet --list-sdks | grep '^10\.' >/dev/null; then
     # SDK 10 by apt, since the compiler GitHub uses accepts calls SDK 8 refuses; tzdata so the time zone list is the real one.
     apt-get update -qq
-    apt-get install -y -qq dotnet-sdk-10.0 tzdata >/dev/null
+    apt-get install -y -qq dotnet-sdk-10.0 dotnet-runtime-8.0 tzdata >/dev/null
 fi
 
 python3 tools/check-linked-source.py
@@ -41,8 +42,7 @@ sed -e 's#<ImplicitUsings>enable#<ImplicitUsings>disable#' -e 's#<OutputType>Exe
     -e 's#</PropertyGroup>#  <EnableDefaultCompileItems>false</EnableDefaultCompileItems>\n  </PropertyGroup>#' eve-deploy/eve-deploy.csproj > "$twin/$twin.csproj"
 dotnet build "$twin/$twin.csproj" -nologo -v q
 
-# eve-tests targets net8.0 and apt installs only the .NET 10 runtime; the graph's browser tests use the Chromium Playwright installs, if there is one.
-export DOTNET_ROLL_FORWARD=Major
+# The graph's browser tests use the Chromium Playwright installs, if there is one.
 if [ -z "${EVE_GRAPH_BROWSER:-}" ]; then
     browser=$(ls -d /opt/pw-browsers/chromium-*/chrome-linux64/chrome 2>/dev/null | head -1 || true)
     [ -n "$browser" ] && export EVE_GRAPH_BROWSER="$browser"

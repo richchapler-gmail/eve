@@ -44,6 +44,16 @@ public static class JobModels
     public static string ModelFor(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
         => choices.TryGetValue(job.Id, out var choice) ? catalog.Newest(choice.Family).Model : deployed(job);
 
+    // From the cheapest up, as decision-jobs-start-on-sonnet-and-earn-anything-dearer sets them.
+    private static readonly string[] Steps = ["Haiku", "Sonnet", "Opus"];
+
+    // The newest model one step above this one that the catalog holds, or null at the top and for a model of no known kind.
+    public static string? StepUp(string model, ModelCatalog catalog)
+    {
+        int at = Array.FindIndex(Steps, step => string.Equals(step, catalog.FamilyOf(model), StringComparison.OrdinalIgnoreCase));
+        return at < 0 ? null : Steps.Skip(at + 1).Where(step => catalog.FamilyOf(step) is not null).Select(step => catalog.Newest(catalog.FamilyOf(step)!).Model).FirstOrDefault();
+    }
+
     // get_models' answer: each job with the model it runs, the newest of each kind to choose from, and the judge, which is held.
     public static JsonObject Answer(IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
     {
