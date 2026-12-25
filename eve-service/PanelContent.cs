@@ -40,9 +40,9 @@ public static class PanelContent
     // When the build running was installed, unknown where no install wrote one.
     public static string LastUpdated(DateTimeOffset? installedAt, DateTimeOffset now) => $"Last Updated: {(installedAt is { } at ? When(at, now) : "unknown")}";
 
-    // The wheel's hover: what a press does and what the last look found, or that it is looking.
+    // Check for Updates' hover: what the last look found, or that it is looking.
     public static string CheckHover(bool checking, string available, DateTimeOffset? lookedAt)
-        => checking ? "Checking" : $"Check for Updates | {Status(available, lookedAt)}";
+        => checking ? "Checking" : Status(available, lookedAt);
 
     // A tab that lists what waits on someone is named with how many.
     public static string Tab(string name, int count) => $"{name} ({count})";
@@ -113,7 +113,8 @@ public static class PanelContent
         {
             string[] lines = (commit["commit"]?["message"]?.ToString() ?? string.Empty).Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             string first = lines.FirstOrDefault() ?? string.Empty;
-            if (first.StartsWith(MergedPullRequest, StringComparison.Ordinal))
+            int titleAt = first.StartsWith(MergedPullRequest, StringComparison.Ordinal) ? 1 : 0;
+            if (titleAt == 1)
                 first = lines.ElementAtOrDefault(1) ?? string.Empty;
             else if (!PullRequestTag.IsMatch(first))
                 continue;
@@ -122,7 +123,7 @@ public static class PanelContent
             if (!DateTimeOffset.TryParse(commit["commit"]?["committer"]?["date"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when))
                 continue;
             string title = PullRequestTag.Replace(BuildTag.Replace(first, string.Empty), string.Empty).Trim();
-            releases.Add(new PanelRelease(ChangeNote.Read(title, lines.Select(ChangeNote.AboutOf).LastOrDefault(about => about is not null)), build.Groups["build"].Value, when));
+            releases.Add(new PanelRelease(ChangeNote.Read(title, lines.Skip(titleAt + 1).ToArray()), build.Groups["build"].Value, when));
             if (releases.Count == MostReleases)
                 break;
         }

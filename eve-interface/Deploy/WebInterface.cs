@@ -117,7 +117,7 @@ public static class WebInterface
 
     // The releases as JSON the page reads, every @ written as its escape so no subject can read to the gateway as an expression.
     public static string WhatsNewJson(IReadOnlyList<WhatsNewRelease>? releases)
-        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { heading = release.Heading, when = release.When, at = release.At, build = release.Build, changes = release.Changes, notes = release.Notes.Select(note => new { title = note.Title, maker = note.Maker, about = note.About }) }))
+        => System.Text.Json.JsonSerializer.Serialize((releases ?? []).Select(release => new { heading = release.Heading, when = release.When, at = release.At, build = release.Build, changes = release.Changes, notes = release.Notes.Select(note => new { title = note.Title, maker = note.Maker, about = note.About, sentence = note.Sentence }) }))
             .Replace("@", "\\u0040", StringComparison.Ordinal);
 
     // A file the page runs from another company's site, with the hash of the copy checked, so a browser refuses any other bytes.
@@ -432,11 +432,13 @@ window.addEventListener("message", event => {
   .pill { display: inline-flex; align-items: center; gap: var(--gap-small); box-sizing: border-box; max-width: 100%; padding: 3px var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); background: var(--tint); color: var(--panel-ink); font-size: var(--font-pill); font-weight: 400; line-height: 1.3; }
   .pill .pill, .pill.sub-pill { flex: none; gap: var(--gap-small); padding: 0 var(--gap-small); border: var(--sub-pill-line); background: var(--sub-pill); color: var(--metal-ink); font-size: var(--font-pill-inside-pill); line-height: 1.45; cursor: inherit; }
   .pill-fit { display: inline-flex; width: auto; } .pill-full { display: flex; width: 100%; } .pill-full > .badge:first-of-type { margin-left: auto; }
-  /* The Queue Pill: its subject's icon at the left of two lines, the title, two lines at most, and one quiet line, never two, whole on hover. */
-  .queue-pill { gap: var(--gap-medium); text-align: left; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
-  .subject-icon { flex: none; width: calc(28px * var(--spacing)); height: calc(28px * var(--spacing)); } .subject-icon svg { display: block; width: 100%; height: 100%; }
+  /* The Queue Pill: its category's icon, its middle on the middle of the title's first line, then the bold category and a few words, what it does for the
+     person in one small line, and one quiet line, each line whole on hover. */
+  .queue-pill { gap: var(--gap-small); text-align: left; align-items: flex-start; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
+  .subject-icon { flex: none; width: 1.3em; height: 1.3em; } .subject-icon svg { display: block; width: 100%; height: 100%; }
   .queue-pill .pill-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .queue-pill .pill-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+  .queue-pill .pill-sentence { font-size: var(--font-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .queue-pill .status-line { font-size: var(--font-fine-print); font-weight: 400; color: var(--panel-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   /* A state is a small mark leading the quiet line, told by its shape as well as its colour. */
   .mark, .late { font-weight: 700; } .mark.approved { color: var(--mark-good); } .mark.failed { color: var(--mark-bad); } .late { color: var(--mark-late); }
@@ -714,7 +716,7 @@ window.addEventListener("message", event => {
   /* The Queue: a box per subject that expands and collapses, and the details pane beside the list, the bar between them dragged to size it. */
   .subject-head { display: flex; gap: var(--gap-medium); cursor: pointer; }
   .subject-head .chevron { margin-left: auto; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: var(--panel-quiet); padding: 2px var(--gap-small); }
-  .subject-head .subject-title:hover, .subject-head .pill-title:hover { text-decoration: underline; } .subject-head.top .subject-title, .subject-head.top .pill-title { font-size: var(--font-body); } .subject-head.chosen, .pill-full.chosen { background: var(--selected); box-shadow: 0 0 0 1px var(--foreground); }
+  .subject-head .subject-title:hover, .subject-head .pill-title:hover { text-decoration: underline; } .subject-head.top .subject-title, .subject-head.top .pill-title, .subject-head.top .subject-icon { font-size: var(--font-body); } .subject-head.chosen, .pill-full.chosen { background: var(--selected); box-shadow: 0 0 0 1px var(--foreground); }
   .detail-pair { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(130px, 100%), 1fr)); gap: var(--gap-medium); } .subject-head .count { font-weight: 400; color: var(--panel-quiet); font-size: var(--font-label); }
   .subject-body { display: flex; flex-direction: column; gap: var(--gap-small); padding: var(--gap-small) 0 0 10px; }
   .queue-split { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; min-height: 0; } .queue-split:has(> .queue-detail:not([hidden])) { grid-template-columns: minmax(0, 1fr) 6px var(--detail-width); }
@@ -2579,7 +2581,7 @@ async function loadDiagram() {
 // A release pressed is copied whole, its build, when and changes, so it can be pasted into a chat.
 const releaseText = release => `${release.heading}, ${release.when}\n${release.changes.map(change => "- " + change.replace(/^• /, "")).join("\n")}`;
 
-// What a thing is about as its icon, its word on hover and read aloud; a thing that does not say is a plain dot.
+// What a thing is about as its icon, its word on hover and read aloud; a thing that does not say wears eve's own e.
 const subjectIcon = about => `<span class="subject-icon"${about ? ` role="img" title="${escapeText(about)}" aria-label="${escapeText(about)}"` : " aria-hidden=\"true\""}>${SUBJECT_ICONS[about] || SUBJECT_ICONS[""]}</span>`;
 
 // The releases shown and the address of the file they came in. A page open since before a deploy still holds the old ones, so each refresh asks the page as
@@ -2597,7 +2599,7 @@ const whatsNewWidget = {
   empty: "Nothing listed for this build",
   read: async refreshing => {
     if (refreshing) await readWhatsNew().catch(() => { });
-    return whatsNew.flatMap((release, index) => release.notes.map(note => ({ id: String(index), icon: note.about, title: note.title, hover: "Press to copy", parts: [note.maker, release.at ? formatWhen(release.at).replace(/:\d\d /, " ") : "", release.build] })));
+    return whatsNew.flatMap((release, index) => release.notes.map(note => ({ id: String(index), icon: note.about, title: note.title, sentence: note.sentence, hover: "Press to copy", parts: [note.maker, release.at ? formatWhen(release.at).replace(/:\d\d /, " ") : "", release.build] })));
   },
   press: async (index, pill) => {
     const line = pill.querySelector(".status-line"), words = line.textContent;
@@ -4445,7 +4447,18 @@ function toggleQueueExpanded(id, open) {
   queueStore("maas.queue.expanded", [...now]);
 }
 
-// The Queue Pill, eve's one drawing of a piece of work, in every Queue Widget and on the Queue alike: icon, the word it is about; title; hover; parts, the
+// A title as its category and its few words, "Security: Your Press Only", the category one of the icons' own words; one that opens with anything else, as
+// each did before, takes what it is about for its category and leaves off the name of whoever wrote it, which the quiet line says.
+function titleParts(title, about) {
+  const colon = title.indexOf(":"), named = title.slice(0, colon < 0 ? 0 : colon).trim().toLowerCase();
+  const header = named && Object.keys(SUBJECT_ICONS).find(word => word.toLowerCase() === named);
+  if (header) return { header: header, words: title.slice(colon + 1).trim(), short: true };
+  const words = title.replace(CHANGE_MAKER, "").replace(/^Error in (?=\w)/, "");
+  return { header: about || "", words: words && words !== title ? words[0].toUpperCase() + words.slice(1) : title, short: false };
+}
+
+// The Queue Pill, eve's one drawing of a piece of work, in every Queue Widget and on the Queue alike: icon, the category it is about, bold before the title;
+// title, a few words; sentence, what it does for the person, small beneath; hover; parts, the
 // quiet line's, in one order everywhere, who, where it stands, how long or when, then its build or pull request, each words or a time in flight; state,
 // approved or failed, a mark before them; and id, what a press opens.
 const QUEUE_MARKS = { approved: ["\u2713", "The owner said yes to this item"], failed: ["\u2715", "Failed"] };
@@ -4453,13 +4466,14 @@ function queuePillInside(row) {
   const parts = (row.parts || []).filter(Boolean), mark = QUEUE_MARKS[row.state];
   const drawn = parts.map(part => part.since ? inFlightTime(part.since, part.usualMinutes) : part.late ? `<span class="late">${escapeText(part.late)}</span>` : escapeText(part)).join(" | ");
   const whole = row.whole || parts.map(part => part.late || (part.since ? "" : part)).filter(Boolean).join(" | ");
-  return subjectIcon(row.icon) + `<span class="pill-text"><span class="pill-title">${escapeText(row.title)}</span>`
+  return subjectIcon(row.icon) + `<span class="pill-text"><span class="pill-title">${row.icon ? `<b>${escapeText(row.icon)}</b>: ` : ""}${escapeText(row.title)}</span>`
+    + (row.sentence ? `<span class="pill-sentence" title="${escapeText(row.sentence)}">${escapeText(row.sentence)}</span>` : "")
     + (drawn || mark ? `<span class="status-line" title="${escapeText(whole)}">${mark ? `<span class="mark ${row.state}" role="img" aria-label="${mark[1]}" title="${mark[1]}">${mark[0]}</span> ` : ""}${drawn}</span>` : "") + `</span>`;
 }
 const queuePill = (row, chosen, attributes) =>
   `<span class="pill pill-full queue-pill${chosen || ""}"${attributes || ""}${row.id ? ` data-open="${escapeText(row.id)}"` : ""} title="${escapeText(row.hover || "")}">${queuePillInside(row)}</span>`;
 
-// What an item is about, for its icon: the first of these its subject names, else a plain dot.
+// What an item is about where its title does not say: the first of these its subject names, else nothing, drawn as eve's e.
 const SUBJECT_WORDS = [["Cost", "cost|budget|spend"], ["Hardware", "hearth|hardware"], ["Security", "security"], ["Memory", "memory|medallion|chunking|graph|recall|enrich"],
   ["Error", "errors?|stabilization"], ["Testing", "test|evaluations?|benchmarks?"], ["Documentation", "documentation|decisions?|dissertation"], ["Queue", "queue|approvals"],
   ["Developer", "agent|scheduled|scheduling"], ["DevOps", "development|deploy|redundancy|reproducible"], ["Interface", "interface|formatting|web"]].map(([word, names]) => [word, new RegExp(`(^|-)(${names})(-|$)`)]);
@@ -4482,7 +4496,8 @@ function queueItemRow(item, options) {
   const late = item.due && item.due < new Date().toISOString().slice(0, 10) && item.status !== "Done";
   const due = item.due ? "Due: " + formatDate(item.due + "T12:00") : ranks ? "Due: ???" : "";
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
-  return { id: item.itemId, icon: subjectWord(item.subject), title: item.title, hover: ownersPart(item.description).owner, state: item.approved ? "approved" : "",
+  const title = titleParts(item.title, subjectWord(item.subject)), forThem = ownersPart(item.description).owner;
+  return { id: item.itemId, icon: title.header, title: title.words, sentence: title.short ? forThem.split("\n")[0].replace(/\*\*/g, "").trim() : "", hover: forThem, state: item.approved ? "approved" : "",
     whole: options.inFlight ? item.progress : "",
     parts: [options.owner ? queueOwnerName(item.owner) : "", ...(options.inFlight ? [stands.split(/[\s:]/)[0], { since: item.since, usualMinutes: item.usualMinutes }] : [
       item.status !== "Open" ? item.status : "", stands || (item.status !== "Open" ? item.waitingOn : ""), pending ? "Pending Dependency" : "",
@@ -4570,7 +4585,7 @@ function openInterfaceTab(tab) {
   try { localStorage.setItem("eve.interfaceTab", tab); } catch (error) { /* the tab lasts the visit */ }
   const today = new Date().toISOString();
   const example = (itemId, title, more) => Object.assign({ itemId: itemId, title: title, description: "An example item, never saved", status: "Open", savedAt: today }, more || {});
-  const examplePill = (row, chosen, attributes) => queuePill(Object.assign({ icon: "Interface", title: "An example, never saved", parts: ["Developer 4", "Where it stands", "8:32 AM", "#700"] }, row), chosen, attributes);
+  const examplePill = (row, chosen, attributes) => queuePill(Object.assign({ icon: "Interface", title: "An Example", sentence: "What it does for you, in one plain sentence", parts: ["Developer 4", "Where it stands", "8:32 AM", "#700"] }, row), chosen, attributes);
   const section = (title, note, inner) => `<div class="panel"><div class="panel-title">${escapeText(title)}: ${escapeText(note)}</div><div class="pill-area">${inner}</div></div>`;
   $("interfaceStatus").textContent = "Spacing, Corners, Outline and Colours apply to every page and are kept in this browser";
   if (tab === "colour") {
@@ -4588,7 +4603,8 @@ function openInterfaceTab(tab) {
       + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", "An example kind", false) + kindPill("A bold word", "location", "", true))
       + ["on the page's own", "on pale green", "on pale blue", "on cream"].map((name, index) => section("Nested, " + name, "a pill inside a pill is light on every parent, a tier in its metal",
         ["fact", "noun", "all"].map(kind => kindPill("A parent", kind, "", false, false, ["", "chunk", "instruction", "prompt"][index])).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "fact", "", false, false, ["", "chunk", "instruction", "prompt"][index], tier)).join(""))).join("")
-      + section("Queue Pill", "a piece of work wherever one shows: what it is about, what it is, and one quiet line of who, where it stands, when and its number", examplePill({}))
+      + section("Queue Pill", "a piece of work wherever one shows: its category and a few words, what it does for you, and one quiet line of who, where it stands, when and its number", examplePill({}))
+      + section("Queue Pill, Categories", "each category with its icon, and eve's e where nothing says", Object.keys(SUBJECT_ICONS).map(word => examplePill({ icon: word, title: "A Few Words" })).join(""))
       + section("Queue Pill, Approved", "the owner said yes to it", examplePill({ state: "approved" }))
       + section("Queue Pill, In Flight", "its time runs, and turns when it is past its usual", examplePill({ parts: ["Developer 4", "Building", { since: new Date(Date.now() - 600000).toISOString(), usualMinutes: 30 }] }) + examplePill({ parts: ["Developer 4", "Testing", { since: new Date(Date.now() - 6000000).toISOString(), usualMinutes: 30 }] }))
       + section("Queue Pill, Failed", "it could not be done", examplePill({ state: "failed" }))
@@ -4952,7 +4968,7 @@ function inFlightWidget(whose) {
     queueYou = answer.you || queueYou;
     return working.filter(item => shown(item.owner)).map(item => queueItemRow(item, { inFlight: true, owner: everyone }))
       .concat(openPullRequests(pulls.rows || []).filter(pull => !named.has("#" + pull.number) && shown(QUEUE_AGENT.test(pull.maker) ? pull.maker : "Eve"))
-        .map(pull => ({ title: pull.title, parts: [pull.maker, pull.check, "#" + pull.number], state: /failed/.test(pull.check) ? "failed" : "" })));
+        .map(pull => ({ icon: pull.about, title: pull.title, parts: [pull.maker, pull.check, "#" + pull.number], state: /failed/.test(pull.check) ? "failed" : "" })));
   } };
 }
 
@@ -4966,8 +4982,8 @@ function openPullRequests(rows) {
     const match = /^#(\d+) ([^:]*): (.*)$/.exec(part);
     if (!match) return null;
     const maker = (CHANGE_MAKER.exec(match[3]) || { groups: { maker: "" } });
-    const title = match[3].slice(maker[0] ? maker[0].length : 0).replace(/ *\(build [^)]*\)/g, "");
-    return { number: match[1], check: match[2], maker: currentName(maker.groups.maker), title: maker[0] ? title[0].toUpperCase() + title.slice(1) : title };
+    const title = titleParts(match[3].replace(/ *\(build [^)]*\)/g, ""));
+    return { number: match[1], check: match[2], maker: currentName(maker.groups.maker), about: title.header, title: title.words };
   }).filter(Boolean);
 }
 

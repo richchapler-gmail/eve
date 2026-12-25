@@ -78,6 +78,8 @@
     <!-- The model catalog, so run_evaluation resolves a family to the model the desktop would. -->
     <EmbeddedResource Include="..\eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />
     <Compile Include="..\eve-interface\Data\*.cs" LinkBase="Shared\Data" />
+    <!-- The categories a queue item is titled with, one list with the pages' icons. -->
+    <Compile Include="..\eve-interface\Deploy\SubjectIcons.cs" Link="Shared\Deploy\SubjectIcons.cs" />
 
     <!--
       The desktop Purge's tables and commands, linked so a test case's Purge step in the function app
