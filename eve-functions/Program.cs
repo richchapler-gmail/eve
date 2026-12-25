@@ -250,7 +250,8 @@ public static class Program
         services.AddSingleton(new AddUser(
             async token => (await credential.GetTokenAsync(new TokenRequestContext(["https://graph.microsoft.com/.default"]), token).ConfigureAwait(false)).Token,
             http,
-            Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"), settings.DefaultDomain, settings.EveUsersGroupId));
+            Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"), settings.DefaultDomain, settings.EveUsersGroupId,
+            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
         // Eve Remote's requests and answers wait in the app's own storage account, as the downloads do, in a container of their own.
         services.AddSingleton(provider => new HearthWork(
             new HearthWorkStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(HearthWork.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
@@ -285,6 +286,7 @@ public static class Program
             {
                 [HearthWork.StartFunctionName] = provider.GetRequiredService<HearthWork>().StartAsync,
                 [ConfigureAnswer.SetInstructionFunctionName] = provider.GetRequiredService<ConfigureTools>().SetInstructionAsync,
+                [AddUser.FunctionName] = provider.GetRequiredService<AddUser>().RunAsync,
                 [maas.Purge.PurgeRecordedData.ToolName] = async (body, token) => await provider.GetRequiredService<SharedPurgeEntryPoints>().PurgeDataAsync(body, token).ConfigureAwait(false),
             },
             message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));

@@ -315,18 +315,19 @@ public class DeploySurfaceTests
         Assert.True(DeployStepCatalog.IsTestOnly(row, steps));
     }
 
-    // Only the test copy's function app may add people to the directory: its row is a person's, has no twin for prod, and refuses any instance that owns
-    // its own parents, as prod does, before it asks Entra anything.
+    // The live eve and the first test copy alone may add people to the directory, each by a person's row that works on its own function app, and no further
+    // copy has one. decision-eve-adds-people-as-her-own-identity
     [Fact]
-    public async Task OnlyTheTestCopyIsGivenThePermissionToAddPeople()
+    public void OnlyTheLiveEveAndTheFirstCopyAreGivenThePermissionToAddPeople()
     {
-        var steps = DeployManifest.Steps();
-        var row = Assert.Single(steps, step => step.Id.EndsWith("add-user-permission", StringComparison.Ordinal));
-        Assert.True(row.NeedsPerson && row.Instance == DeployManifestStep.TestDeployInstance && DeployStepCatalog.IsTestOnly(row, steps));
+        var context = DeployContexts.Prod() with { TestCopies = ["test02"] };
+        var rows = DeployStepCatalog.Build(new DeployStepServices(_ => null!, () => null, () => context, () => []))
+            .Where(entry => entry.Declared.Id.EndsWith("add-user-permission", StringComparison.Ordinal)).ToList();
 
-        var result = await new DeployAddUserPermission(_ => throw new InvalidOperationException("asked to sign in")).RunAsync(DeployContexts.Prod(), DeployProbe.SilentLog, CancellationToken.None);
-        Assert.False(result.Succeeded);
-        Assert.Contains(DeployAddUserPermission.OnlyTheTestCopy, result.Summary, StringComparison.Ordinal);
+        Assert.All(rows, row => Assert.True(row.Declared.NeedsPerson));
+        Assert.Equal(
+            [("github-deploy-add-user-permission", context.ForGitHubDeploy().CallHandlerName), ("test-deploy-add-user-permission", context.AsTestDeploy().ForGitHubDeploy().CallHandlerName)],
+            rows.Select(row => (row.Declared.Id, Assert.Single(row.Steps).ExpectedName(context)!)));
     }
 
     // What the identity holds in the directory is read whole, so anything past the one permission and the one group is named, not passed over.
@@ -343,16 +344,18 @@ public class DeploySurfaceTests
         Assert.True(holding.MayCreate == mayCreate && holding.OwnsGroup == ownsGroup && holding.Beyond.Count == beyond && holding.AssignmentId == (mayCreate ? "given" : null), equivalenceClass);
     }
 
-    // The permission lasts for one try: once the pretend person is there, or the tag says the try is over, it is taken back and never given again, since
-    // the copy runs any pushed branch's code before anyone reads it.
+    // On the copy the permission lasts for one try: once the pretend person is there, or the tag says the try is over, it is taken back and never given again, since
+    // the copy runs any pushed branch's code before anyone reads it. The live eve keeps hers, whatever is there.
     [Theory]
-    [InlineData(false, false, false, false, "Grant,Own", "the first run gives both")]
-    [InlineData(false, false, true, true, "", "both held and the person still to come")]
-    [InlineData(false, true, true, true, "Tag,TakeBack,Disown,Delete", "the person is there, so the try is over")]
-    [InlineData(true, false, false, false, "", "over, and nothing is given again")]
-    [InlineData(true, true, true, false, "TakeBack,Delete", "a run that failed partway is finished by the next")]
-    public void ThePermissionToAddPeopleIsTakenBackOnceTried(bool tried, bool personThere, bool mayCreate, bool ownsGroup, string expected, string equivalenceClass)
-        => Assert.True(string.Join(",", DeployAddUserPermission.Next(tried, personThere, new DeployAddUserPermission.Holding(mayCreate, ownsGroup, []))) == expected, equivalenceClass);
+    [InlineData(false, false, false, false, false, "Grant,Own", "the first run gives both")]
+    [InlineData(false, false, false, true, true, "", "both held and the person still to come")]
+    [InlineData(false, false, true, true, true, "Tag,TakeBack,Disown,Delete", "the person is there, so the try is over")]
+    [InlineData(false, true, false, false, false, "", "over, and nothing is given again")]
+    [InlineData(false, true, true, true, false, "TakeBack,Delete", "a run that failed partway is finished by the next")]
+    [InlineData(true, false, false, false, false, "Grant,Own", "the live eve's first run gives both")]
+    [InlineData(true, true, true, true, true, "", "the live eve keeps both and deletes nobody, even a person of the pretend one's name")]
+    public void ThePermissionToAddPeopleIsTakenBackOnceTried(bool lasts, bool tried, bool personThere, bool mayCreate, bool ownsGroup, string expected, string equivalenceClass)
+        => Assert.True(string.Join(",", DeployAddUserPermission.Next(lasts, tried, personThere, new DeployAddUserPermission.Holding(mayCreate, ownsGroup, []))) == expected, equivalenceClass);
 
     // The line a public log carries says what became of the pretend person and never the password in the answer.
     [Theory]

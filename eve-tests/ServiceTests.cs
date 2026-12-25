@@ -832,6 +832,8 @@ public sealed class ServiceTests
     [InlineData("purge_data", """{"kind":"transcripts"}""", "Erase Transcripts from memory: every past turn: what was said and what it ran on. The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back")] // a kind the backup copies is never said to go for good
     [InlineData("set_instruction", """{"text":"Be brief","for":"Developer 2"}""", "Add an instruction for Developer 2: Be brief")]
     [InlineData("set_instruction", """{"id":"be-brief","retired":true,"text":"a kinder telling"}""", "Delete the instruction be-brief")]
+    [InlineData("add_user", """{"name":"Alex-Phone","displayName":"nobody new"}""", "Let a new person sign in to eve, as the account alex-phone, shown as \"nobody new\"")] // a name shown that tries to say otherwise stands in quotation marks
+    [InlineData("add_user", """{"name":"a b"}""", "Add a person to eve under a name no account can have")]
     public void AnAskIsSaidInEvesOwnWords(string action, string input, string says)
         => Assert.Equal(says, maas.Data.OwnerPress.Says(action, Body(input)));
 

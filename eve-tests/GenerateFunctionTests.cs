@@ -1354,6 +1354,20 @@ public sealed class GenerateFunctionTests
         Assert.True(did == expected && answer.StatusCode == status, equivalenceClass);
     }
 
+    // Letting somebody in waits for a press, and the try's pretend person, asked for by eve's own identity, is still made.
+    [Fact]
+    public async Task A_try_still_adds_its_pretend_person()
+    {
+        var call = maas.Deploy.TestInstanceUse.AddPretendPerson();
+        string Header(string name) => call.Headers is not null && call.Headers.TryGetValue(name, out string? value) ? value : "";
+        string did = "";
+        await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "github")), Invoke, Header(maas.Providers.TranscribeClient.UserHeader), Header(maas.Providers.TranscribeClient.ChannelHeader),
+            Header(maas.Providers.TranscribeClient.AdminHeader), Header(maas.Data.OwnerPress.SignedInFromHeader), call.Body.ToJsonString(),
+            (_, _) => { did += "ran"; return Task.FromResult<JsonNode?>(null); }, (_, _) => { did += "asked"; return Task.FromResult<JsonNode?>(null); }, CancellationToken.None);
+
+        Assert.True(maas.Data.OwnerPress.Actions.Contains(call.Function) && did == "ran");
+    }
+
     // A developer, a tester or a manager signed in as itself reaches the queue, Logs and decisions and nothing of the owner's, and is known by the gateway's word alone.
     [Theory]
     [InlineData("Developer 2", "set_queue_item", "{}", 200, "a developer writing the queue")]

@@ -2229,7 +2229,8 @@ async function loadFunctions() {
 
 // Waiting for Your Yes, above every page: what a chat asked for that only a press here starts, in eve's own words with exactly what would run
 // beneath them, read as the page is opened and each time it is looked at again. What cannot be undone takes a second press.
-let waitingAsks = [], askArmed = null, askBusy = false, asksRead = 0;
+// askSaid outlasts a look at another tab, since a new person's one-time password is shown here once and kept nowhere.
+let waitingAsks = [], askArmed = null, askBusy = false, asksRead = 0, askSaid = "";
 
 async function loadWaitingAsks() {
   if (!token() || askBusy) return;
@@ -2239,7 +2240,7 @@ async function loadWaitingAsks() {
     if (read !== asksRead || askBusy) return;
     waitingAsks = answer.asks || [];
     if (!waitingAsks.some(ask => ask.id === askArmed)) askArmed = null;
-    drawWaitingAsks("");
+    drawWaitingAsks(askSaid);
   } catch (error) { /* a person who may not press has nothing waiting */ }
 }
 
@@ -2282,11 +2283,12 @@ async function answerWaitingAsk(ask, yes) {
   try {
     const answer = await callTool("answer_waiting_ask", { id: ask.id, yes: yes });
     const said = answer.answer || {}, failures = said.failures || [];
-    says = !answer.done ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : `Done: ${ask.says}`;
+    says = !answer.done ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : said.oneTimePassword ? personAdded(said).join(" | ") : `Done: ${ask.says}`;
+    askSaid = said.oneTimePassword ? says : askSaid;
   } catch (error) { says = `${ask.says} failed: ${error.message}`; }
   askBusy = false;
   await loadWaitingAsks();
-  drawWaitingAsks(says);
+  drawWaitingAsks(says === askSaid || !askSaid ? says : `${says} | ${askSaid}`);
 }
 
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadWaitingAsks(); });
@@ -4143,7 +4145,10 @@ async function loadUsers() {
   });
 }
 
-// add_user as a chat would call it: the account made and put in Eve Users, its one-time password shown once.
+// What adding somebody came to, the one time their password is shown, from this page's own press or a chat's ask pressed here.
+const personAdded = answer => [`${answer.userPrincipalName} ${answer.inGroup ? "added to" : "made, but not yet in"} ${answer.group}`, `One-time password: ${answer.oneTimePassword}`, answer.note];
+
+// add_user from this page, whose press makes the account at once; a chat's call only asks.
 async function addUser() {
   const name = $("addUserName").value.trim();
   if (!name) { $("addUserResult").textContent = "Write the account's name first."; return; }
@@ -4151,7 +4156,7 @@ async function addUser() {
   $("addUserResult").textContent = "Adding";
   try {
     const answer = await callTool("add_user", Object.assign({ name: name }, $("addUserDisplayName").value.trim() ? { displayName: $("addUserDisplayName").value.trim() } : {}));
-    $("addUserResult").textContent = [`${answer.userPrincipalName} ${answer.inGroup ? "added to" : "made, but not yet in"} ${answer.group}`, `One-time password: ${answer.oneTimePassword}`, answer.note].join("\n");
+    $("addUserResult").textContent = personAdded(answer).join("\n");
   } catch (error) { sayFailed($("addUserResult"), "Nobody was added, press Add again", error); }
   finally { $("addUserRun").disabled = false; }
 }
