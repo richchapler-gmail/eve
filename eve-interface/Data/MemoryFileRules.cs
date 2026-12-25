@@ -40,6 +40,17 @@ public static class MemoryFileRules
         => Text(body, field) is { Length: 64 } sha && sha.All(char.IsAsciiHexDigitLower) ? sha
             : throw new ArgumentException($"{field} is the whole file's SHA-256 over its UTF-8 bytes, 64 lowercase hexadecimal digits.");
 
+    // One part of a file on its way in: some words, no more than a part may hold, and one of the parts the file is in.
+    public static void CheckPart(string text, int part, int parts)
+    {
+        if (text.Length == 0)
+            throw new ArgumentException($"{HearthWork.TextField} is this part's words; a memory file is never emptied.");
+        if (text.Length > MostCharactersWritten)
+            throw new ArgumentException($"{HearthWork.TextField} is {text.Length:N0} characters and a part holds at most {MostCharactersWritten:N0}; send the file in {HearthWork.PartsField}.");
+        if (part > parts)
+            throw new ArgumentException($"{HearthWork.PartField} is {part} of {parts}.");
+    }
+
     // The text in pieces of at most this many characters, never cut inside one character that takes two; an empty text is one empty piece.
     public static IReadOnlyList<string> Split(string text, int most)
     {

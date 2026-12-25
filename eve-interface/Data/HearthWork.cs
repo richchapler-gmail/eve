@@ -71,6 +71,8 @@ public sealed class HearthWork
     public const string StoppedField = "stopped";
     public const string StoppedAtField = "stoppedAt";
     public const string LastCalledField = "lastCalledAt";
+    // On a request Hearth was handed and gave no answer to in time: it may have been done all the same.
+    public const string MayBeDoneField = "mayBeDone";
 
     public const string StoppedRecord = "stopped";
     public const string LastCalledRecord = "last-called";
@@ -201,26 +203,29 @@ public sealed class HearthWork
         string name = MemoryFileRules.Name(body), sha = MemoryFileRules.Sha(body, Sha256Field), replaces = MemoryFileRules.Text(body, ReplacesField);
         int part = MemoryFileRules.Number(body, PartField, 1), parts = MemoryFileRules.Number(body, PartsField, 1);
         string text = (body[TextField] as JsonValue)?.TryGetValue(out string? given) == true ? given : "";
-        if (text.Length == 0)
-            throw new ArgumentException($"{TextField} is this part's words; a memory file is never emptied.");
-        if (text.Length > MemoryFileRules.MostCharactersWritten)
-            throw new ArgumentException($"{TextField} is {text.Length:N0} characters and a part holds at most {MemoryFileRules.MostCharactersWritten:N0}; send the file in {PartsField}.");
-        if (part > parts)
-            throw new ArgumentException($"{PartField} is {part} of {parts}.");
+        MemoryFileRules.CheckPart(text, part, parts);
         return await AskForFileAsync(body, new JsonObject
         {
             [JobField] = WriteMemoryFileJob, [NameField] = name, [PartField] = part, [PartsField] = parts, [Sha256Field] = sha, [ReplacesField] = replaces, [TextField] = text,
         }, $"{name} part {part} of {parts}, {text.Length:N0} characters", cancellationToken).ConfigureAwait(false);
     }
 
-    // Each call told in Logs by its file and size, never its words, with who asked and whether Hearth did it.
+    // Each call told in Logs by its file and size, never its words, with who asked and whether Hearth did it; one handed over with no answer heard may have
+    // been done, so it is told as not known.
     private async Task<JsonNode?> AskForFileAsync(JsonObject body, JsonObject request, string what, CancellationToken cancellationToken)
     {
         string job = request[JobField]!.GetValue<string>();
-        var said = await AskAsync(request, AnswerWait, cancellationToken).ConfigureAwait(false);
+        void Tell(string outcome) => _log?.Invoke($"{job}: {what}, asked by {Asker(body)}, {outcome}");
+        JsonObject said;
+        try { said = await AskAsync(request, AnswerWait, cancellationToken).ConfigureAwait(false); }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            Tell("not known: the caller left before Hearth answered");
+            throw;
+        }
         var answer = said[AnswerField] as JsonObject;
         string? failed = (answer?[FailedField] ?? answer?["refused"] ?? said["reason"])?.ToString();
-        _log?.Invoke($"{job}: {what}, asked by {Asker(body)}, {(failed is null ? "done" : "not done: " + failed)}");
+        Tell(failed is null ? "done" : (said[MayBeDoneField] is null ? "not done: " : "not known: ") + failed);
         return said;
     }
 
@@ -256,21 +261,33 @@ public sealed class HearthWork
             while (_now() - asked < wait)
             {
                 if (await _store.TakeAnswerAsync(id, cancellationToken).ConfigureAwait(false) is { } answer)
-                    return new JsonObject { ["answered"] = true, ["askedAt"] = asked.ToString("O"), [StoppedField] = false, [LastCalledField] = lastCalled, [AnswerField] = ParseOrText(answer) };
+                    return Answered(answer);
                 await _delay(AnswerCheck, cancellationToken).ConfigureAwait(false);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             // The page that asked was closed.
-            await _store.DeleteRequestAsync(id, CancellationToken.None).ConfigureAwait(false);
+            await GiveUpAsync().ConfigureAwait(false);
             throw;
         }
 
-        // Left for Hearth would be answered to no one, so the request goes with the wait.
-        await _store.DeleteRequestAsync(id, cancellationToken).ConfigureAwait(false);
-        return NoAnswer(asked, await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false), lastCalled,
+        if (await GiveUpAsync().ConfigureAwait(false) is { } late)
+            return Answered(late);
+        var none = NoAnswer(asked, await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false), lastCalled,
             $"Hearth did not answer in {wait.TotalSeconds:0} seconds: it may be off, asleep or offline, or was stopped while asked");
+        none[MayBeDoneField] = true;
+        return none;
+
+        JsonObject Answered(string answer)
+            => new() { ["answered"] = true, ["askedAt"] = asked.ToString("O"), [StoppedField] = false, [LastCalledField] = lastCalled, [AnswerField] = ParseOrText(answer) };
+
+        // The request goes with the wait, then an answer that came just as it ended, since an answer can hold private words and nobody else would take it.
+        async Task<string?> GiveUpAsync()
+        {
+            await _store.DeleteRequestAsync(id, CancellationToken.None).ConfigureAwait(false);
+            return await _store.TakeAnswerAsync(id, CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
     private static bool CalledWithin(string lastCalled, DateTimeOffset now, TimeSpan span)
@@ -360,11 +377,17 @@ public sealed class HearthWork
         if (await CheckNumberAsync(body, cancellationToken).ConfigureAwait(false) is { Fresh: false } stale)
             return new JsonObject { ["kept"] = null, [NumberField] = stale.Next };
 
-        // The request goes when its asker does, and an answer kept for nobody is never taken away.
-        if (!(await _store.ListRequestsAsync(cancellationToken).ConfigureAwait(false)).Any(request => request.Id == id))
+        // The request goes when its asker does, and an answer kept for nobody is never taken away; so it is looked for again once the answer is there.
+        async Task<bool> StillAskedAsync() => (await _store.ListRequestsAsync(cancellationToken).ConfigureAwait(false)).Any(request => request.Id == id);
+        if (!await StillAskedAsync().ConfigureAwait(false))
             return new JsonObject { ["kept"] = null };
 
         await _store.WriteAnswerAsync(id!, answer.ToJsonString(), cancellationToken).ConfigureAwait(false);
+        if (!await StillAskedAsync().ConfigureAwait(false))
+        {
+            await _store.TakeAnswerAsync(id!, CancellationToken.None).ConfigureAwait(false);
+            return new JsonObject { ["kept"] = null };
+        }
         await _store.DeleteRequestAsync(id!, cancellationToken).ConfigureAwait(false);
         return new JsonObject { ["kept"] = id };
     }

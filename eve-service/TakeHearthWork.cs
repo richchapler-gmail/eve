@@ -57,7 +57,7 @@ public static class TakeHearthWork
         {
             try { return files!.Answer(job, work); }
             // A refusal is in our own words; a fault names its kind alone, since its message can hold a path on Hearth.
-            catch (ArgumentException exception) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
+            catch (Exception exception) when (exception is ArgumentException or FolderIsOpenException) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException) { return new JsonObject { [HearthWork.FailedField] = $"Hearth could not reach its memory files: {exception.GetType().Name}" }; }
         }
         if (job != HearthWork.GatherChangeJob || gather is null)

@@ -669,12 +669,14 @@ public sealed class ServiceTests
         public readonly Dictionary<string, (string Request, DateTimeOffset Written)> Requests = new();
         public readonly Dictionary<string, string> Answers = new();
         public Func<DateTimeOffset> Clock = () => DateTimeOffset.UnixEpoch;
+        // What the other side does at that very moment, for the two that can cross.
+        public Action<string>? Answered, Deleted;
 
         public Task WriteRequestAsync(string id, string request, CancellationToken cancellationToken) { Requests[id] = (request, Clock()); return Task.CompletedTask; }
         public Task<IReadOnlyList<(string Id, string Request, DateTimeOffset Written)>> ListRequestsAsync(CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<(string Id, string Request, DateTimeOffset Written)>>(Requests.OrderBy(pair => pair.Value.Written).Select(pair => (pair.Key, pair.Value.Request, pair.Value.Written)).ToList());
-        public Task DeleteRequestAsync(string id, CancellationToken cancellationToken) { Requests.Remove(id); return Task.CompletedTask; }
-        public Task WriteAnswerAsync(string id, string answer, CancellationToken cancellationToken) { Answers[id] = answer; return Task.CompletedTask; }
+        public Task DeleteRequestAsync(string id, CancellationToken cancellationToken) { Requests.Remove(id); Deleted?.Invoke(id); return Task.CompletedTask; }
+        public Task WriteAnswerAsync(string id, string answer, CancellationToken cancellationToken) { Answers[id] = answer; Answered?.Invoke(id); return Task.CompletedTask; }
         public Task<string?> TakeAnswerAsync(string id, CancellationToken cancellationToken)
             => Task.FromResult(Answers.Remove(id, out var answer) ? answer : null);
 
@@ -957,7 +959,7 @@ public sealed class ServiceTests
         public MemoryShelf()
         {
             var store = new HeldHearthWork { Clock = () => _now };
-            var files = new KeepMemoryFiles(Folder, () => _now);
+            var files = new KeepMemoryFiles(Folder, Folder, () => _now);
             maas.Data.HearthWork? hearth = null;
             hearth = _hearth = new maas.Data.HearthWork(store, () => _now, async (wait, token) =>
             {
@@ -1054,7 +1056,67 @@ public sealed class ServiceTests
         Assert.Equal(["ab", "\ud83d\udc3ec", "d"], parts);
     }
 
-    // eve's repository on the shelf outlives GitHub's: a branch deleted there stays, and where one was rewritten its old end is still held under a name.
+    // Hearth trusts no request, so it turns away a part the function app should never have sent: too long, empty, or beyond the parts the file is in.
+    [Theory]
+    [InlineData(maas.Data.MemoryFileRules.MostCharactersWritten + 1, 1, "at most", "longer than a part may be")]
+    [InlineData(0, 1, "never emptied", "no words")]
+    [InlineData(1, 3, "3 of 2", "a part past the last")]
+    public void HearthChecksAPartAgain(int length, int part, string says, string equivalenceClass)
+    {
+        using var shelf = new MemoryShelf();
+        var files = new KeepMemoryFiles(shelf.Folder, shelf.Folder, () => DateTimeOffset.UnixEpoch);
+        string text = new('a', length);
+
+        var refused = Assert.Throws<ArgumentException>(() => files.Answer("write_memory_file", new System.Text.Json.Nodes.JsonObject { ["name"] = "pets.md", ["text"] = text, ["part"] = part, ["parts"] = 2, ["sha256"] = MemoryShelf.Sha(text), ["replaces"] = "" }));
+
+        Assert.True(refused.Message.Contains(says, StringComparison.Ordinal), equivalenceClass);
+        Assert.False(Directory.Exists(shelf.Folder), equivalenceClass);
+    }
+
+    // Everything kept on Hearth is closed to her other accounts from its first folder down, and one that already stands open, or leads elsewhere, is refused
+    // by both shelves rather than filled.
+    [SkippableFact]
+    public async Task HearthsFoldersAreClosedToOtherAccounts()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Windows' own rights are what is read");
+        if (!OperatingSystem.IsWindows())
+            return;
+        string top = Path.Combine(Path.GetTempPath(), "eve-closed-" + Guid.NewGuid().ToString("N")), root = Path.Combine(top, "Hearth"), memory = Path.Combine(root, "Eve", "Memory");
+        var everyone = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.WorldSid, null);
+        void Open(string folder)
+        {
+            var info = new DirectoryInfo(folder);
+            var rights = info.GetAccessControl();
+            rights.AddAccessRule(new(everyone, System.Security.AccessControl.FileSystemRights.Read, System.Security.AccessControl.InheritanceFlags.ContainerInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+            info.SetAccessControl(rights);
+        }
+        try
+        {
+            // What the drive's root gives every account must not reach what is made beneath it.
+            Directory.CreateDirectory(top);
+            Open(top);
+            ClosedFolder.Make(root, memory);
+            Assert.Null(ClosedFolder.WhyOpen(root, memory));
+            Assert.True(new DirectoryInfo(root).GetAccessControl().AreAccessRulesProtected);
+
+            Open(memory);
+            var files = new KeepMemoryFiles(root, memory, () => DateTimeOffset.UnixEpoch);
+            Assert.Contains("Memory", files.WhyOpen, StringComparison.Ordinal);
+            var answer = await TakeHearthWork.AnswerAsync(new System.Text.Json.Nodes.JsonObject { ["job"] = "list_memory_files" }, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), CancellationToken.None, null, files);
+            Assert.Contains("is open to", answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
+            Assert.DoesNotContain(top, answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
+
+            string stood = Path.Combine(top, "Stood");
+            Directory.CreateDirectory(stood);
+            var job = new KeepCode(stood, Path.Combine(stood, "Code"), "eve", top, () => DateTimeOffset.UnixEpoch);
+            await Assert.ThrowsAsync<FolderIsOpenException>(() => job.RunAsync(CancellationToken.None));
+            Assert.Empty(Directory.GetFileSystemEntries(stood));
+        }
+        finally { Directory.Delete(top, recursive: true); }
+    }
+
+    // eve's repository on the shelf outlives GitHub's: a branch deleted there stays, and where one was rewritten, a tag was moved, or a new name needs the
+    // place of an old one, the old end is still held under a name.
     [Fact]
     public async Task TheCodeOnTheShelfKeepsWhatGitHubDrops()
     {
@@ -1073,10 +1135,11 @@ public sealed class ServiceTests
         {
             var now = new DateTimeOffset(2026, 12, 25, 9, 0, 0, TimeSpan.Zero);
             string? stopped = "stopped";
-            var job = new KeepCode(shelf, "eve", source, () => now, () => stopped);
+            var job = new KeepCode(shelf, shelf, "eve", source, () => now, () => stopped);
             Git(source, "init", "-q", "--initial-branch=main");
             Git(source, "commit", "-q", "--allow-empty", "-m", "one");
             Git(source, "branch", "old");
+            Git(source, "tag", "kept");
             string first = Git(source, "rev-parse", "HEAD");
 
             await job.RunAsync(CancellationToken.None);
@@ -1092,6 +1155,17 @@ public sealed class ServiceTests
             Assert.Equal(first, Git(kept, "rev-parse", "refs/heads/old"));
             Assert.Equal(Git(source, "rev-parse", "HEAD"), Git(kept, "rev-parse", "refs/heads/main"));
             Assert.Equal(first, Git(kept, "for-each-ref", "--format=%(objectname)", KeepCode.Replaced));
+
+            string second = Git(source, "rev-parse", "HEAD");
+            Git(source, "tag", "-f", "kept");
+            Git(source, "branch", "old/next");
+            now += KeepCode.Every;
+            await job.RunAsync(CancellationToken.None);
+            Assert.Equal(second, Git(kept, "rev-parse", "refs/tags/kept"));
+            Assert.Equal(second, Git(kept, "rev-parse", "refs/heads/old/next"));
+            foreach (string aside in new[] { "tags/kept/", "heads/old/" })
+                Assert.Equal(first, Git(kept, "for-each-ref", "--format=%(objectname)", KeepCode.Replaced + aside));
+            Assert.Empty(Git(kept, "for-each-ref", "refs/arriving/"));
             Assert.Contains("GitHub", File.ReadAllText(Path.Combine(shelf, ShelfLabel.FileName)), StringComparison.Ordinal);
         }
         finally
@@ -1101,6 +1175,62 @@ public sealed class ServiceTests
                 File.SetAttributes(file, FileAttributes.Normal);
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    // An answer can hold a memory file's words, so one that crosses with the asker giving up is heard or removed, whichever of the two moved last.
+    [Fact]
+    public async Task AnAnswerThatCrossesWithTheAskerLeavingIsNeverLeftBehind()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        store.Clock = () => now;
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, _) => { now += wait; return Task.CompletedTask; });
+
+        store.Deleted = id => store.Answers[id] = "\"just in time\"";
+        var heard = await hearth.GetStatusAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+        Assert.Equal("just in time", heard!["answer"]!.GetValue<string>());
+        Assert.Empty(store.Answers);
+
+        store.Deleted = null;
+        store.Answered = id => store.Requests.Remove(id);
+        string late = Guid.NewGuid().ToString("N");
+        store.Requests[late] = ("{}", now);
+        var kept = await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = late, ["answer"] = "private" }), CancellationToken.None);
+        Assert.Null(kept!["kept"]);
+        Assert.Empty(store.Answers);
+    }
+
+    // A write Hearth was handed may have been made though nobody heard, so Logs names the file and says it is not known, and never that it was not done.
+    [Theory]
+    [InlineData(false, false, "not known", "no answer in time")]
+    [InlineData(true, false, "not known", "the caller left")]
+    [InlineData(false, true, "not done", "Hearth stopped, so never asked")]
+    public async Task AWriteNobodyHeardOfIsToldAsNotKnown(bool leaves, bool stopped, string says, string equivalenceClass)
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        if (stopped)
+            store.Records[maas.Data.HearthWork.StoppedRecord] = now.ToString("O");
+        using var page = new CancellationTokenSource();
+        var logged = new List<string>();
+        var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) =>
+        {
+            now += wait;
+            if (leaves)
+                page.Cancel();
+            token.ThrowIfCancellationRequested();
+            return Task.CompletedTask;
+        }, logged.Add);
+        var write = new System.Text.Json.Nodes.JsonObject { ["name"] = "pets.md", ["text"] = "a lamp", ["sha256"] = MemoryShelf.Sha("a lamp") };
+
+        if (leaves)
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hearth.WriteMemoryFileAsync(write, page.Token));
+        else
+            await hearth.WriteMemoryFileAsync(write, page.Token);
+
+        string line = Assert.Single(logged);
+        Assert.True(line.Contains("pets.md", StringComparison.Ordinal) && line.Contains(says, StringComparison.Ordinal), equivalenceClass);
+        Assert.Empty(store.Requests);
     }
 
     // The page that asked is closed while Hearth works: the request goes with it, and Hearth's late answer is kept for nobody.
