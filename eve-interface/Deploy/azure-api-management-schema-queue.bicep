@@ -134,12 +134,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 }
                 description: 'The ids of the items this one cannot start before, across any branch; replaces the list it had.'
               }
+              // Text and not a list of objects, which a chat leaves out of what it offers the model.
               items: {
-                type: 'array'
-                items: {
-                  type: 'object'
-                }
-                description: 'Many new items at once, up to 500, each with the fields above and no itemId; an item may give itself a key and name another\'s key as parentKey, so a nested list keeps its shape. Nothing is added unless all can be.'
+                type: 'string'
+                description: 'Many at once, up to 500, as a JSON list of objects with the fields above: all changes, each naming its itemId once, or all new, none with an itemId; an item may give itself a key and name another\'s key as parentKey, so a nested list keeps its shape. Nothing is saved unless all can be.'
               }
             }
           }

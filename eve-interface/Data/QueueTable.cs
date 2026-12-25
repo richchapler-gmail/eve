@@ -500,6 +500,41 @@ public static class QueueTable
             }).ToList();
     }
 
+    // Several items changed in one call, each read as the ones before it left the list, then what their ends free. None changes unless all can, and none twice,
+    // since two rows of one moment would leave either standing.
+    public static (IReadOnlyList<QueueItem>? Items, string? Refusal) ChangeMany(JsonArray many, IReadOnlyList<QueueItem> latest, string savedBy, DateTimeOffset now, string? person = null)
+    {
+        ArgumentNullException.ThrowIfNull(many);
+        if (many.Count == 0 || many.Count > MostAddedAtOnce)
+            return (null, $"Not saved: change between 1 and {MostAddedAtOnce} items at once.");
+        var byId = latest.ToDictionary(item => item.ItemId, StringComparer.Ordinal);
+        var changed = new List<QueueItem>();
+        foreach (var node in many)
+        {
+            if (node is not JsonObject one || one["itemId"]?.ToString().Trim() is not { Length: > 0 } id)
+                return (null, "Not saved: each of items is an object naming its itemId.");
+            if (!byId.TryGetValue(id, out var before))
+                return (null, $"Not saved: no item {id}.");
+            if (changed.Any(item => item.ItemId == id))
+                return (null, $"Not saved: {id} is in this call twice.");
+            if (StaleRefusal(one, before) is { } stale)
+                return (null, $"{id}: {stale}");
+            var (item, refusal) = Change(one, before, savedBy, now, () => id, person);
+            if (item is null)
+                return (null, $"{id}: {refusal}");
+            changed.Add(item);
+            byId[id] = item;
+        }
+        var ended = changed.Where(item => IsSettled(item.Status) && latest.First(before => before.ItemId == item.ItemId) is var before && !IsSettled(before.Status)).ToList();
+        foreach (var end in ended)
+            foreach (var free in Freed([.. byId.Values], end, savedBy, now).Where(item => item.SavedAt == now && byId[item.ItemId].SavedAt != now))
+            {
+                changed.Add(free);
+                byId[free.ItemId] = free;
+            }
+        return (changed, null);
+    }
+
     private static bool Same(QueueItem item, QueueItem latest)
         => item with { SavedAt = latest.SavedAt, SavedBy = latest.SavedBy, WaitsOn = latest.WaitsOn, Comment = latest.Comment } == latest && item.WaitsOnIds.SequenceEqual(latest.WaitsOnIds);
 
