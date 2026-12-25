@@ -109,7 +109,7 @@ public static class ManagerLooks
         return $"{job.Name}: {(line.StartsWith(job.Name + ":", StringComparison.OrdinalIgnoreCase) ? line[(job.Name.Length + 1)..].TrimStart() : line)}";
     }
 
-    private static string OneLine(string words, int most) => JsonKinds.Truncate(Regex.Replace(ManagerAsks.Quoted(words), @"\s+", " ").Trim(), most);
+    public static string OneLine(string words, int most) => JsonKinds.Truncate(Regex.Replace(ManagerAsks.Quoted(words), @"\s+", " ").Trim(), most);
 
-    private static string Moment(DateTimeOffset now) => ManagerJobs.Local(now).ToString("h:mm tt 'Central', MMMM d, yyyy", CultureInfo.InvariantCulture);
+    public static string Moment(DateTimeOffset now) => ManagerJobs.Local(now).ToString("h:mm tt 'Central', MMMM d, yyyy", CultureInfo.InvariantCulture);
 }
