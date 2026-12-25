@@ -307,6 +307,7 @@ window.addEventListener("message", event => {
   header .left { display: flex; align-items: flex-end; gap: var(--gap-medium); }
   header .brand { display: flex; flex-direction: column; line-height: 1.15; }
   header .brand .name { display: flex; align-items: baseline; gap: var(--gap-medium); }
+  header .brand div.build { font-size: var(--font-caption); line-height: 1.2; color: var(--ink-quiet); } #headerUpdated { white-space: pre-wrap; }
   header .brand button.build { align-self: flex-start; padding: 0; font-size: var(--font-caption); line-height: 1.2; color: var(--ink-quiet); }
   /* A navigation group is the size of the items it holds and in capitals, so a child never reads bigger than its parent. */
   #nav .group { font-size: var(--font-navigation-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; margin: var(--gap-medium) 0 var(--gap-small); }
@@ -314,7 +315,7 @@ window.addEventListener("message", event => {
   #nav a.top { font-size: var(--font-navigation-heading); font-weight: 400; color: var(--ink); text-transform: uppercase; letter-spacing: .04em; padding: var(--gap-small) 0; margin: var(--gap-small) 0; border-radius: 0; }
   #nav a.top:hover { background: transparent; color: var(--ink); }
   #nav a.top.current { background: transparent; color: var(--ink); font-weight: 400; }
-  #nav a { display: block; color: var(--ink); text-decoration: none; padding: var(--gap-small) var(--gap-medium); border-radius: var(--corner-radius); font-size: var(--font-body); }
+  #nav a { display: block; color: var(--ink); text-decoration: none; padding: var(--gap-small) var(--gap-medium); border-radius: var(--corner-radius); font-size: var(--font-label); }
   #nav a:hover { background: var(--raised); }
   #nav a.current { background: var(--accent); }
   /* A page fills the window below the header and never scrolls past it; a part that can grow, a table, scrolls inside its own panel. */
@@ -761,7 +762,7 @@ window.addEventListener("message", event => {
   .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } #nav .nav-item.in-group > a { padding-left: 26px; }
   .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: var(--ink-strong); } .nav-child.dragging { opacity: .5; }
   .nav-more { display: block; margin: 3px 0 3px 26px; font-size: var(--font-body); }
-  #nav a.child { padding: 3px var(--gap-medium) 3px 26px; font-size: var(--font-body); }
+  #nav a.child { padding: 3px var(--gap-medium) 3px 26px; font-size: var(--font-label); }
   /* A group or a page with children is a box, as the desktop draws them: its name pressed expands or collapses it, its chevron at the right says which,
      its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
   #nav .nav-box { position: relative; border: 1px solid var(--nav-line); border-radius: var(--corner-radius); margin: var(--gap-small) 0; padding: 2px var(--gap-small) var(--gap-small); }
@@ -846,8 +847,7 @@ window.addEventListener("message", event => {
   /* When the page last read Eve, ghost text at the foot of every page, the same way on each. */
   .updated { display: none; }
   /* eve's goal under her mark, as the owner set it; a goal to argue over time, so it is one line of the page and nothing reads it. */
-  #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-small); }
-  #nav #navUpdated { font-size: var(--font-caption); color: var(--ink-quiet); text-align: center; margin-bottom: var(--gap-medium); min-height: 13px; }
+  #nav .motto { font-size: var(--font-body); color: var(--ink-strong); text-align: center; white-space: normal; max-width: 140px; margin: 0 auto var(--gap-medium); }
   /* A box on Surface takes Surface's ink, even inside a blue box whose words are white, so its words follow Dark or Light. */
   .test-box, .turn .value, .tpill, .pill, .timeline, .turn .when, .hf-pop, tr.chosen td, .log-detail, .badge-hang, .qs-row, .widget-picker,
   .subject-head, .white-box, .add-box, .set-detail .qs-row, .answer-card .bubble {
@@ -892,7 +892,7 @@ window.addEventListener("message", event => {
 __BORROWED__
 </head>
 <body>
-<header><div class="left"><button class="link" id="menuButton" aria-expanded="false" aria-controls="nav">Menu</button><div class="brand"><div class="name"><h1>eve</h1></div><button class="link build" id="buildLink">__BUILD__</button></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
+<header><div class="left"><button class="link" id="menuButton" aria-expanded="false" aria-controls="nav">Menu</button><div class="brand"><div class="name"><h1>eve</h1></div><div class="build"><button class="link build" id="buildLink">__BUILD__</button><span id="headerUpdated"></span></div></div></div><div class="corner"><div class="who"><button class="link person" id="person">Sign In</button></div></div></header>
 <div id="personMenu" class="popover menu" hidden><button class="link" id="signOut">Sign Out</button></div>
 <div id="chunkSourcesPopover" class="popover sources" hidden><div class="panel-title"><span>Sources</span><button class="std small" id="chunkSourcesClose">Close</button></div><div id="chunkSourcesList"></div></div>
 <div id="whyPopover" class="popover sources" hidden><div class="panel-title"><span>Why</span><button class="std small" id="whyClose">Close</button></div><div id="whyList"></div></div>
@@ -1582,14 +1582,19 @@ function pieChart(element, parts, format) {
   });
 }
 
+// The build line says when the open page was last read, after the build; each page keeps its own time for when it is opened again.
+function showUpdated() {
+  const text = (document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "";
+  $("headerUpdated").textContent = text && (("__BUILD__".length ? " | " : "") + text);
+}
+
 // Each page's foot says when it last read Eve.
 function markUpdated(element) {
   const page = element.closest(".page");
   const foot = page && page.querySelector("[data-updated]");
   const text = "Last Updated: " + formatClock(new Date());
   if (foot) foot.textContent = text;
-  // The side bar shows the open page's time under Eve's mark; each page keeps its own for when it is opened again.
-  if (page && !page.hidden && $("navUpdated")) $("navUpdated").textContent = text;
+  if (page && !page.hidden) showUpdated();
 }
 
 // Every read of a page goes through readPage: its status line says "Reading your queue", then what read answers, or nothing; null, from a read a newer
@@ -5262,7 +5267,8 @@ function drawNav(current) {
       + `<div class="nav-section" data-section="${index}"${section.name && !sectionOpen(section) ? " hidden" : ""}>${section.items.map(id => item(id, section.name === "")).join("")}</div>`
       + (section.name ? `</div>` : "")).join("")
     + `<div class="nav-tools"><button class="link" id="navAddGroup">+ Group</button><button class="link" id="navReset">Reset</button></div>`
-    + `<img class="nav-mark" src="${EVE_MARK}" alt="Eve"><div class="motto">best response at minimum cost</div><div id="navUpdated">${escapeText((document.querySelector(".page:not([hidden]) [data-updated]") || {}).textContent || "")}</div>`;
+    + `<img class="nav-mark" src="${EVE_MARK}" alt="Eve"><div class="motto">best response at minimum cost</div>`;
+  showUpdated();
   const collect = () => {
     const next = { sections: [], names: arrangement.names, children: {} };
     $("nav").querySelectorAll(".nav-item").forEach(element => {
