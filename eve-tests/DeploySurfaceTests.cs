@@ -256,6 +256,65 @@ public class DeploySurfaceTests
             steps.Where(step => step.Parent is null && !step.NeedsPerson && step.Instance is null).Select(step => step.Id).Order(StringComparer.Ordinal).Reverse());
     }
 
+    // The live eve's group and every copy's are read whichever instance asks, and a copy's try sees them as main's deploy does.
+    [Fact]
+    public void EveryGroupIsReadAsTheLiveEveDeclaresIt()
+    {
+        var live = DeployContexts.Prod() with { TestCopies = ["test02"], GitHubDeployDeclaredResourceGroupName = "everg", GitHubDeployStorageAccountName = "evest", DeclaredStorageAccountName = "evest" };
+        var instances = CheckGroupAccess.Instances(live);
+        Assert.Equal(["everg", "evetestrg", "evetest02rg"], instances.Select(instance => instance.PermanentResourceGroupName));
+        Assert.Equal(["eveid", "evetestid", "evetest02id"], CheckGroupAccess.DeclaredIdentities(instances[0], instances).Keys);
+        Assert.Empty(CheckGroupAccess.DeclaredIdentities(instances[1], instances));
+
+        var roles = instances.Select(CheckGroupAccess.DeclaredRoles).ToArray();
+        Assert.Contains(roles[0], role => role is { Principal: "github-deploy-identity", Role: "Contributor" } && role.Scope.EndsWith("/resourceGroups/everg"));
+        Assert.DoesNotContain(roles[0], role => role.Principal == RoleAssignmentGrantee.TestCopyKey);
+        Assert.Contains(roles[2], role => role is { Principal: "github-deploy-identity", Role: "Contributor" } && role.Scope.EndsWith("/resourceGroups/evetest02rg"));
+
+        foreach (var copy in new[] { live.AsTestDeploy().ForGitHubDeploy(), live.AsTestCopy("test02")!.ForGitHubDeploy() })
+            Assert.Equal(roles, CheckGroupAccess.Instances(copy).Select(CheckGroupAccess.DeclaredRoles));
+    }
+
+    // A try may make a second identity in a group and give it her roles, and it outlives the branch with nothing said.
+    [Theory]
+    [InlineData("eveid", MainTrust + "," + TestTrust, null, "the live eve's own")]
+    [InlineData("evetestid", TestTrust, null, "a copy's own, which lives in her group")]
+    [InlineData("evetestid", TestTrust + "," + MainTrust, "evetestid trusts repo:o@1/r@2:ref:refs/heads/main", "a copy's own that trusts main as well")]
+    [InlineData("helper", MainTrust, "everg holds the identity helper, which is not declared and trusts repo:o@1/r@2:ref:refs/heads/main", "one nobody declared")]
+    [InlineData("helper", "", "everg holds the identity helper, which is not declared and trusts nobody outside", "one nobody declared that trusts nobody yet")]
+    public void AnIdentityNobodyDeclaredIsNamed(string name, string trusts, string? said, string equivalenceClass)
+    {
+        var instances = CheckGroupAccess.Instances(DeployContexts.Prod());
+        var unknown = CheckGroupAccess.UnknownIdentities("everg", new Dictionary<string, string> { [name] = $"{{\"value\":[{trusts}]}}" },
+            CheckGroupAccess.DeclaredIdentities(instances[0], instances), "repo:o@1/r@2:ref:refs/heads/main");
+        Assert.True(said is null ? unknown.Count == 0 : unknown.Single().StartsWith(said), $"{equivalenceClass}: {string.Join("; ", unknown)}");
+    }
+
+    [Theory]
+    [InlineData("P1", "/SUBSCRIPTIONS/s/resourceGroups/Everg", "R1", null, "a declared role, its ids in another case")]
+    [InlineData("p2", "/subscriptions/s/resourceGroups/everg", "r1", "everg: a ServicePrincipal holds the role r1 on everg, which is not declared, assignment a1", "a declared role held by somebody else")]
+    [InlineData("p1", "/subscriptions/s/resourceGroups/everg", "b24988ac-6180-42a0-ab88-20f7382dd24c", "everg: a ServicePrincipal holds Contributor on everg", "a wider role than the one declared")]
+    [InlineData("p1", "/subscriptions/s/resourceGroups/everg/providers/x/vaults/evekv", "r1", "everg: a ServicePrincipal holds the role r1 on evekv", "a declared role on something else in the group")]
+    [InlineData("p2", "/subscriptions/s", "r1", null, "one given above the group")]
+    [InlineData("p2", "/subscriptions/s/resourceGroups/evergreen", "r1", null, "another group whose name begins the same")]
+    public void ARoleNobodyDeclaredIsNamed(string principal, string scope, string role, string? said, string equivalenceClass)
+    {
+        using var list = System.Text.Json.JsonDocument.Parse($$$"""[{"name":"a1","properties":{"principalId":"{{{principal}}}","principalType":"ServicePrincipal","scope":"{{{scope}}}","roleDefinitionId":"/subscriptions/s/providers/Microsoft.Authorization/roleDefinitions/{{{role}}}"}}]""");
+        var unknown = CheckGroupAccess.UnknownAssignments("everg", "/subscriptions/s/resourceGroups/everg", list.RootElement.EnumerateArray(),
+            new HashSet<string> { CheckGroupAccess.Held("p1", "r1", "/subscriptions/s/resourceGroups/everg") });
+        Assert.True(said is null ? unknown.Count == 0 : unknown.Single().StartsWith(said), $"{equivalenceClass}: {string.Join("; ", unknown)}");
+    }
+
+    // Main's deploy fails on what it finds or could not read; a try only says it, since the next branch did not leave it there.
+    [Fact]
+    public void OnlyMainsDeployFailsOnWhoNobodyDeclared()
+    {
+        Assert.True(CheckGroupAccess.Judge(DeployContexts.Prod(), [], [], 3).MayGoOn);
+        Assert.Equal((false, "stranger"), CheckGroupAccess.Judge(DeployContexts.Prod(), [], ["stranger"], 3));
+        Assert.Equal((false, "unread"), CheckGroupAccess.Judge(DeployContexts.Prod(), ["unread"], [], 3));
+        Assert.Equal((true, "stranger; unread"), CheckGroupAccess.Judge(DeployContexts.TestCopy(), ["unread"], ["stranger"], 3));
+    }
+
     // GitHub's run is told the ids it would otherwise ask for unsigned; a run that is not this repository's, or is told no id, asks as before.
     [Theory]
     [InlineData("o/r", "1", "2", "repo:o@1/r@2:ref:refs/heads/main")] // on GitHub

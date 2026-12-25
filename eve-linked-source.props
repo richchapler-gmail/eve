@@ -501,6 +501,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerDatabase.cs" Link="Deploy\DataExplorerDatabase.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\ArmTemplateDeployment.cs" Link="Deploy\ArmTemplateDeployment.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureEventHub.cs" Link="Deploy\DeployAzureEventHub.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\CheckGroupAccess.cs" Link="Deploy\CheckGroupAccess.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\CheckGitHubDeployTrusts.cs" Link="Deploy\CheckGitHubDeployTrusts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployIdentity.cs" Link="Deploy\DeployGitHubDeployIdentity.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTestCopyRole.cs" Link="Deploy\DeployTestCopyRole.cs" />
