@@ -95,6 +95,34 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"200, without remembering what it was told: the {ship}'s {ShipLamp} lamp is in none of the {memories.Count} memories brought back");
     }
 
+    // The made-up person with twice anyone's memories is asked one question, its whole record given back so the search's own time is read.
+    public static Call SearchPretendMemories() => new("enrich_prompt", new JsonObject { ["userId"] = DeployPretendMemories.UserId, ["prompt"] = DeployPretendMemories.Question, ["detail"] = true });
+
+    // What the search of memory is called among enrich_prompt's steps, and the longest it may take there on half a processor.
+    public const string SearchStep = "query chunks";
+    public const int LongestSearch = 20_000;
+
+    // Fails when the search broke, brought back nothing about what was asked, or took too long, each of which the live eve would meet later.
+    // decision-a-try-searches-twice-as-much-memory-as-anyone-has
+    public static (Outcome Outcome, string Detail) JudgeSearch(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if (OutputOf(body) is not JsonObject output || output["steps"] is not JsonArray steps
+            || steps.FirstOrDefault(step => step?["name"]?.ToString() == SearchStep) is not JsonObject search)
+            return (Outcome.Failed, $"200, without searching: {OneLine((OutputOf(body) as JsonObject)?["failure"]?.ToString())}");
+        if (search["error"]?.ToString() is { Length: > 0 } error)
+            return (Outcome.Failed, $"200, and the search of {DeployPretendMemories.Bronze} memories broke: {OneLine(error)}");
+
+        long took = search["ms"] is JsonValue value && value.TryGetValue(out long ms) ? ms : 0;
+        int found = (output["packedChunks"] as JsonArray ?? []).Count(chunk => chunk?["chunk"]?.ToString().Contains(DeployPretendMemories.Asked, StringComparison.OrdinalIgnoreCase) == true);
+        string searched = $"{DeployPretendMemories.Bronze} memories searched in {took} ms, {found} about what was asked";
+        return found == 0 ? (Outcome.Failed, $"200, {searched}")
+            : took > LongestSearch ? (Outcome.Failed, $"200, too slow: {searched}, where {LongestSearch} ms is the most")
+            : (Outcome.Answered, searched);
+    }
+
     // A turn of an earlier try says the same words, so it is told apart by its time, two minutes allowed for clocks that differ.
     public static (Outcome Outcome, string Detail) JudgeReadBack(int status, string body, DateTimeOffset said)
     {

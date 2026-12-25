@@ -403,6 +403,24 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
     }
 
+    // The search of twice anyone's memories fails a try for each way it failed the live eve on December 24, 2026, and for the slowness that came before.
+    [Theory]
+    [InlineData(4000, null, true, TestInstanceUse.Outcome.Answered)]                    // searched in time
+    [InlineData(4000, "Query exceeded memory", false, TestInstanceUse.Outcome.Failed)]  // stopped by Data Explorer for its size
+    [InlineData(4000, null, false, TestInstanceUse.Outcome.Failed)]                     // answered with nothing about what was asked
+    [InlineData(TestInstanceUse.LongestSearch + 1, null, true, TestInstanceUse.Outcome.Failed)] // slow, on its way to being stopped
+    public void ATryFailsWhenTwiceAnyonesMemoriesCannotBeSearched(int took, string? error, bool found, TestInstanceUse.Outcome expected)
+    {
+        var record = new System.Text.Json.Nodes.JsonObject
+        {
+            ["ok"] = true,
+            ["steps"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["name"] = maas.Functions.EnrichPrompt.StepQueryChunks, ["ms"] = took, ["error"] = error }),
+            ["packedChunks"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["chunk"] = $"The {(found ? DeployPretendMemories.Asked.ToLowerInvariant() : "harbor")} is kept." }),
+        };
+
+        Assert.Equal(expected, TestInstanceUse.JudgeSearch(200, maas.Functions.InvokeEnvelope.Succeeded(record).ToJsonString()).Outcome);
+    }
+
     // A fact never written down is no fault of recall, and the reader is sent to the right place.
     [Fact]
     public void ATrySaysWhenTheFactWasNeverWrittenDown()

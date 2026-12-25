@@ -141,6 +141,7 @@ public static class CheckHealth
             if (forgot is null)
                 Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked for what it was told");
             failed += unasked + unread;
+            failed += await AskBackAsync(context, TestInstanceUse.SearchPretendMemories(), TestInstanceUse.JudgeSearch, token);
             Console.WriteLine($"Use: test answered {3 - sayFailed - unasked - unread} of 3");
         }
         failed += await judging;
