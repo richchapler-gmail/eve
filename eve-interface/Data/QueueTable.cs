@@ -93,15 +93,17 @@ public static class QueueTable
     // already there only by leaving that field whole. decision-eves-own-sign-in-with-the-least-each-needs
     public const string AgentsDoNotApprove = "Not saved: a yes is written by the owner or by eve, and a developer, a tester or a manager is neither. Say what is ready for approval in other words, and send a note as addComment.";
 
-    public static string? AgentApprovalRefusal(JsonObject body, QueueItem? latest)
+    public static string? AgentApprovalRefusal(JsonObject body, QueueItem? latest) => WritesAYes(body, latest is null ? null : Json(latest)) ? AgentsDoNotApprove : null;
+
+    // Whether any field sent, one value or a list, opens a line with the owner's yes or eve's that the same field did not already hold.
+    public static bool WritesAYes(JsonObject body, JsonNode? standing)
     {
         ArgumentNullException.ThrowIfNull(body);
-        var standing = latest is null ? null : Json(latest);
         // A note is read beneath the comment it is added to, or two notes could make one mark between them.
         string? comment = standing?["comment"]?.ToString().Trim();
         return body.Any(field => (field.Value is JsonArray list ? list.Select(each => each?.ToString()) : [field.Value?.ToString()])
             .Any(sent => OpensALineWith(sent?.Trim(), standing?[field.Key]?.ToString().Trim(), ApprovalPrefix, EveApprovalPrefix)
-                || (field.Key == "addComment" && OpensALineWith($"{comment}\n\n{sent?.Trim()}", comment, ApprovalPrefix, EveApprovalPrefix)))) ? AgentsDoNotApprove : null;
+                || (field.Key == "addComment" && OpensALineWith($"{comment}\n\n{sent?.Trim()}", comment, ApprovalPrefix, EveApprovalPrefix))));
     }
 
     // The latest row holding the last comment its history has, what an added note goes beneath, since a save with no comment once left its own row blank.
