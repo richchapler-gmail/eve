@@ -74,7 +74,7 @@ public static class Program
             provider.GetRequiredService<SendEvent>().SendAsync));
 
         // embed_text, the one online embedding call, shared by Enrich, Transcribe and a trial's history load.
-        var embed = new EmbedText(http, credential, settings.FoundryEmbeddingsUri);
+        var embed = new EmbedText(http, credential, settings.FoundryEmbeddingsUri, message => log.Warn(message, LogTypes.Function));
         services.AddSingleton(embed);
 
         services.AddSingleton(provider => new EnrichEntryPoints(
@@ -91,8 +91,11 @@ public static class Program
             : null;
         services.AddSingleton(provider => new GetCost(() => CostStore(provider), settings.TestResourceGroup));
 
-        // find_answer reads what was said, the queue and Decisions for a question before it is asked, and weighs what it finds by the one embedder.
-        services.AddSingleton(provider => new FindAnswer(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), new EmbedTexts(embed.EmbedAsync)));
+        // find_answer reads what was said, the queue and Decisions for a question before it is asked, and weighs what it finds by the one embedder,
+        // each line embedded once, since a day's count reads the same hundreds again.
+        services.AddSingleton(provider => new FindAnswer(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+            EmbedOnce.Over(provider.GetRequiredService<EnrichEntryPoints>().QueryRowsAsync, embed.EmbedAsync, provider.GetRequiredService<SendEvent>().SendAsync,
+                message => log.Warn(message, LogTypes.Function))));
 
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
