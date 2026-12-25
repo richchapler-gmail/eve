@@ -147,7 +147,7 @@ public static class AnswerInvoke
         return RunAdminAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, forwardedAdmin, bodyText, chat && ask is not null ? ask : work, cancellationToken, ownRowsOnly);
     }
 
-    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a developer; what waits is at the top of the page.";
+    public const string OnlyFromThePageReason = "Only a press on eve's web page may do this, never a chat or a developer; what waits is on its Dashboard, under Waiting for Your Yes.";
 
     // The same, for a function only a person signed in as themselves may run, about themselves alone: every chat and developer comes through the
     // gateway, whose identity names nobody here. The id is the token's, and one written in the body is taken away.

@@ -90,7 +90,7 @@ public sealed class OwnerPress
             [WaitingField] = true,
             ["done"] = false,
             ["ask"] = says,
-            ["message"] = "Not done yet. A chat can ask for this and only the person can start it: it waits at the top of eve's web page, under Waiting for Your Yes, for one day. Tell them so, and do not try another way.",
+            ["message"] = "Not done yet. A chat can ask for this and only the person can start it: it waits on the Dashboard of eve's web page, under Waiting for Your Yes, for one day. Tell them so, and do not try another way.",
         };
     }
 

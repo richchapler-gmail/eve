@@ -228,6 +228,7 @@ window.addEventListener("message", event => {
             .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal)
             .Replace("__STORAGELAYOUT__", StorageLayout.Json(), StringComparison.Ordinal)
+            .Replace("__ADDUSER__", maas.Data.AddUser.FunctionName, StringComparison.Ordinal)
             .Replace("__QUEUEAGENT__", maas.Data.QueueTable.AgentPattern, StringComparison.Ordinal)
             .Replace("__MANAGERNAME__", maas.Data.AgentNames.ManagerPattern, StringComparison.Ordinal)
             .Replace("__FORTHEM__", maas.Data.AgentNames.ForThemPattern, StringComparison.Ordinal)
@@ -778,10 +779,9 @@ window.addEventListener("message", event => {
   .blue-box .box-head { display: flex; align-items: center; gap: var(--gap-medium); }
   .blue-box .box-head .title { flex: 1; font-size: var(--font-panel-heading); font-weight: 400; color: #fff; }
   .white-box { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-medium); }
-  .waiting-asks { margin: 0 0 var(--gap-medium); flex: none; max-height: 60%; overflow: auto; }
-  .waiting-asks .instruction-card .footer { white-space: normal; }
-  main:has(> .waiting-asks:not([hidden])) { display: flex; flex-direction: column; } main:has(> .waiting-asks:not([hidden])) > .shell { flex: 1; min-height: 0; }
-  .waiting-asks .instruction-card pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-label); margin: 0; }
+  .ask-line { display: flex; gap: var(--gap-medium); align-items: center; font-size: var(--font-body); margin: 2px 0; }
+  .ask-line .says { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+  .ask-exact { font-size: var(--font-label); color: var(--panel-quiet); user-select: text; } .ask-exact pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-label); margin: 0; }
   .callout { background: #eef5fc; border: 1px solid #c8ddef; border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; align-items: center; gap: var(--gap-medium); }
   .callout .name { width: 190px; flex: none; font-size: var(--font-body); font-weight: 400; color: #000; }
   .callout label.slider { flex: none; } .callout label.slider > span:first-child { width: 190px; color: #000; }
@@ -901,7 +901,6 @@ __BORROWED__
   <div id="signedOut" hidden>
     <p>Sign in with your Microsoft Entra account, from the upper right.</p>
   </div>
-  <div id="waitingAsks" class="waiting-asks" hidden></div>
   <div id="signedIn" class="shell" hidden>
     <nav id="nav"></nav>
     <section id="page-dashboard" class="page" hidden>
@@ -1365,7 +1364,7 @@ async function callNewest(name, args) {
 // A chart draws on a canvas, which follows no style, so it reads each role's colour from the page when it is drawn.
 function roleColour(role) { return getComputedStyle(document.documentElement).getPropertyValue("--" + role).trim(); }
 const SERIES_COLORS = ["#EB6834", "#2A78D6", "#1BAF7A", "#EDA100", "#A66BD3", "#E87BA4", "#5BC0DE", "#9AA4AF"];
-const NAMED_SERIES = { Anthropic: 0, Azure: 1, Worked: 2, Idle: 7, Other: 7, Added: 7, Closed: 2, Total: 1, Ideal: 1 };
+const NAMED_SERIES = { Anthropic: 0, Azure: 1, Worked: 2, Idle: 7, Other: 7, Added: 7, Closed: 2, Total: 1 };
 const seriesColor = (name, index) => SERIES_COLORS[NAMED_SERIES[name] !== undefined ? NAMED_SERIES[name] : index % SERIES_COLORS.length];
 // The Zoom slider: five positions, two steps either side of the default in the middle, setting the Magnification every font is a multiple of
 // and kept in this browser alone.
@@ -1512,7 +1511,7 @@ const besideLabels = {
 };
 
 // The web interface's line chart, drawn by Chart.js: each series a stepped line over dates, since a price holds until the next one replaces it,
-// or straight, dashed, as bars side by side, or on a second axis at the right where its series says so; every chart of a value over time draws
+// or straight, as bars side by side, or on a second axis at the right where its series says so; every chart of a value over time draws
 // through it, a tick a day from settings.from to settings.to when given.
 function lineChart(element, series, format, settings) {
   const quiet = roleColour("panel-quiet"), days = settings && settings.from ? { min: settings.from - DAY_MILLISECONDS / 2, max: settings.to + DAY_MILLISECONDS / 2 } : null;
@@ -1522,9 +1521,9 @@ function lineChart(element, series, format, settings) {
   chartIn(element, {
     type: "line",
     data: { datasets: series.map((line, index) => {
-      const drawn = { label: line.name, data: line.points, backgroundColor: seriesColor(line.name, index) + (line.dashed ? "A6" : "") };
+      const drawn = { label: line.name, data: line.points, backgroundColor: seriesColor(line.name, index) };
       return line.bars ? { ...drawn, type: "bar", borderRadius: 3, maxBarThickness: 40, order: 1 }
-        : { ...drawn, borderColor: drawn.backgroundColor, yAxisID: line.right ? "right" : "y", stepped: !line.straight, borderDash: line.dashed ? [6, 4] : [], pointRadius: line.dashed ? 0 : 3, borderWidth: line.dashed ? 1 : 2 };
+        : { ...drawn, borderColor: drawn.backgroundColor, yAxisID: line.right ? "right" : "y", stepped: !line.straight, pointRadius: 3, borderWidth: 2 };
     }) },
     options: {
       responsive: true, maintainAspectRatio: false, animation: false, parsing: false,
@@ -1624,10 +1623,10 @@ function drawJobChart(element, answer) {
     jobs.map(job => ({ name: job.job, values: job.amounts.slice(-5) })), dollars);
 }
 
-// Burndown this week, Monday to Sunday, eve's items and the person's together: what each day added beside what it closed, and on the right axis the
-// total left at each day's end against the ideal line from what remained when the week began down to none at its end.
-const BURNDOWN_DAYS = 8;
-function drawBurndown(element, answer) {
+// Queue Activity this week, Monday to Sunday, eve's items and the person's together: what each day added beside what it closed, and on the right axis the
+// total left at each day's end.
+const QUEUE_ACTIVITY_DAYS = 8;
+function drawQueueActivity(element, answer) {
   const rows = answer.days || [], total = (picked, field) => picked.reduce((sum, row) => sum + (row[field] || 0), 0);
   const at = date => Date.parse(date + "T00:00:00Z"), today = at(rows[rows.length - 1].date);
   const start = today - ((new Date(today).getUTCDay() + 6) % 7 + 1) * DAY_MILLISECONDS, end = start + 7 * DAY_MILLISECONDS;
@@ -1637,8 +1636,7 @@ function drawBurndown(element, answer) {
   lineChart(element, [
     { name: "Added", points: byDay(worked, "opened"), bars: true },
     { name: "Closed", points: byDay(worked, "closed"), bars: true },
-    { name: "Total", points: left, straight: true, right: true },
-    { name: "Ideal", points: [{ x: start, y: left[0].y }, { x: end, y: 0 }], straight: true, dashed: true, right: true }
+    { name: "Total", points: left, straight: true, right: true }
   ], count => Math.round(count).toLocaleString(), { from: start, to: end, whole: true });
   const status = $("dashboardBurndownStatus");
   if (status) status.textContent = [["Remaining", left[left.length - 1].y], ["Started", left[0].y], ["Added", total(worked, "opened")], ["Closed", total(worked, "closed")]]
@@ -2232,13 +2230,15 @@ async function loadFunctions() {
   });
 }
 
-// Waiting for Your Yes, above every page: what a chat asked for that only a press here starts, in eve's own words with exactly what would run
-// beneath them, read as the page is opened and each time it is looked at again. What cannot be undone takes a second press.
+// Waiting for Your Yes, a widget of the Dashboard: what a chat asked for that only a press here starts, a line each in eve's own words, which pressed
+// expands to exactly what would run; read as the Dashboard is and each time it is looked at again. What cannot be undone takes a second press.
 // askSaid outlasts a look at another tab, since a new person's one-time password is shown here once and kept nowhere.
-let waitingAsks = [], askArmed = null, askBusy = false, asksRead = 0, askSaid = "";
+let waitingAsks = [], asksOpen = new Set(), askArmed = null, askBusy = false, asksRead = 0, askSaid = "";
+// Yes to All leaves out what cannot be taken back and who may sign in, since each of those is worth a press of its own.
+const askInAll = ask => ask.undone && ask.action !== "__ADDUSER__";
 
 async function loadWaitingAsks() {
-  if (!token() || askBusy) return;
+  if (!token() || askBusy || !$("waitingAsks")) return;
   const read = ++asksRead;
   try {
     const answer = await callTool("get_waiting_asks", {});
@@ -2256,17 +2256,20 @@ const askChanges = (ask, instructions) => {
 };
 
 function drawWaitingAsks(says) {
-  const box = $("waitingAsks");
-  box.hidden = !waitingAsks.length && !says;
-  box.innerHTML = `<div class="blue-box"><div class="box-head"><span class="title">Waiting for Your Yes</span></div><div class="white-box">`
-    + waitingAsks.map(ask => `<div class="instruction-card" data-ask="${escapeText(ask.id)}"><div class="row"><div class="text">${escapeText(ask.says)}</div><div class="actions">`
-      + `<button class="std small accent" data-yes${askBusy ? " disabled" : ""}>${askArmed === ask.id ? "Press again, this cannot be undone" : "Yes"}</button><button class="std small" data-no${askBusy ? " disabled" : ""}>No</button></div></div>`
-      + `<div class="footer" data-now></div><div class="footer">Asked in a chat ${escapeText(stamp(ask.askedAt))}, exactly as it would run:</div><pre>${escapeText(ask.action + " " + JSON.stringify(ask.input, null, 2))}</pre></div>`).join("")
-    + (says ? `<div class="body-line">${escapeText(says)}</div>` : "") + `</div></div>`;
-  box.querySelectorAll("[data-ask]").forEach(card => {
-    const ask = waitingAsks.find(each => each.id === card.dataset.ask);
-    card.querySelector("[data-yes]").onclick = () => answerWaitingAsk(ask, true);
-    card.querySelector("[data-no]").onclick = () => answerWaitingAsk(ask, false);
+  const box = $("waitingAsks"), status = $("waitingAsksStatus");
+  if (!box) return;
+  const all = waitingAsks.filter(askInAll), held = askBusy ? " disabled" : "";
+  status.innerHTML = all.length > 1 ? `<button class="std small accent"${held}>Yes to All</button>` : "";
+  if (all.length > 1) status.querySelector("button").onclick = () => answerWaitingAsks(all, true);
+  box.innerHTML = waitingAsks.map(ask => `<div data-ask="${escapeText(ask.id)}"><div class="ask-line"><span class="says" title="${escapeText(ask.says)}">${escapeText(ask.says)}</span>`
+      + `<button class="std small accent" data-yes${held}>${askArmed === ask.id ? "Press again, this cannot be undone" : "Yes"}</button><button class="std small" data-no${held}>No</button></div>`
+      + `<div class="ask-exact"${asksOpen.has(ask.id) ? "" : " hidden"}><div>${escapeText(ask.says)}</div><div data-now></div><div>Asked in a chat ${escapeText(stamp(ask.askedAt))}, exactly as it would run:</div><pre>${escapeText(ask.action + " " + JSON.stringify(ask.input, null, 2))}</pre></div></div>`).join("")
+    + (says ? `<div class="widget-line">${escapeText(says)}</div>` : waitingAsks.length ? "" : `<div class="note">Nothing waits for your yes.</div>`);
+  box.querySelectorAll("[data-ask]").forEach(line => {
+    const ask = waitingAsks.find(each => each.id === line.dataset.ask), exact = line.querySelector(".ask-exact");
+    line.querySelector(".says").onclick = () => { exact.hidden = !exact.hidden; if (exact.hidden) asksOpen.delete(ask.id); else asksOpen.add(ask.id); };
+    line.querySelector("[data-yes]").onclick = () => answerWaitingAsks([ask], true);
+    line.querySelector("[data-no]").onclick = () => answerWaitingAsks([ask], false);
   });
   if (waitingAsks.some(ask => ask.action === "set_instruction" && ask.input.id)) nameAskedInstructions();
 }
@@ -2274,25 +2277,33 @@ function drawWaitingAsks(says) {
 async function nameAskedInstructions() {
   try {
     const answer = await callTool("get_instructions", {});
-    $("waitingAsks").querySelectorAll("[data-ask]").forEach(card => {
-      const ask = waitingAsks.find(each => each.id === card.dataset.ask);
-      if (ask) card.querySelector("[data-now]").textContent = askChanges(ask, answer.instructions);
+    $("waitingAsks").querySelectorAll("[data-ask]").forEach(line => {
+      const ask = waitingAsks.find(each => each.id === line.dataset.ask);
+      if (ask) line.querySelector("[data-now]").textContent = askChanges(ask, answer.instructions);
     });
   } catch (error) { /* the id and the exact ask are there without it */ }
 }
 
+// One ask answered, and what came of it in words.
 async function answerWaitingAsk(ask, yes) {
-  if (yes && !ask.undone && askArmed !== ask.id) { askArmed = ask.id; drawWaitingAsks(""); return; }
-  askArmed = null; askBusy = true; drawWaitingAsks(yes ? "Starting it" : "Dropping it");
-  let says;
   try {
     const answer = await callTool("answer_waiting_ask", { id: ask.id, yes: yes });
     const said = answer.answer || {}, failures = said.failures || [];
-    says = !answer.done ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : said.oneTimePassword ? personAdded(said).join(" | ") : `Done: ${ask.says}`;
+    const says = !answer.done ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : said.oneTimePassword ? personAdded(said).join(" | ") : `Done: ${ask.says}`;
     askSaid = said.oneTimePassword ? says : askSaid;
-  } catch (error) { says = `${ask.says} failed: ${error.message}`; }
+    return says;
+  } catch (error) { return `${ask.says} failed: ${error.message}`; }
+}
+
+// The asks pressed are the ones on screen, so one that arrived since is never answered unseen.
+async function answerWaitingAsks(asks, yes) {
+  if (yes && asks.length === 1 && !asks[0].undone && askArmed !== asks[0].id) { askArmed = asks[0].id; drawWaitingAsks(""); return; }
+  askArmed = null; askBusy = true; drawWaitingAsks(yes ? "Starting" : "Dropping");
+  const told = [];
+  for (const ask of asks) told.push(await answerWaitingAsk(ask, yes));
   askBusy = false;
   await loadWaitingAsks();
+  const says = told.join(" | ");
   drawWaitingAsks(says === askSaid || !askSaid ? says : `${says} | ${askSaid}`);
 }
 
@@ -2772,14 +2783,15 @@ function addWidgets(element, key, widgets) {
   const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
   grid.removeAll();
   let arrived = false;
-  widgets.forEach(widget => {
+  // One that belongs at the top is placed last, so it pushes down what was kept there before it.
+  [...widgets].sort((a, b) => (a.top && !saved[a.id] ? 1 : 0) - (b.top && !saved[b.id] ? 1 : 0)).forEach(widget => {
     // A widget taken off and added again arrives small too, not where it was before.
     const known = widget.arrived ? null : saved[widget.id];
     const position = known || widget.position;
     // gridstack writes a widget's content as text, so the widget's markup is set on its content element after it is placed.
     // A widget of cards or pills is locked to its height, so it never shrinks its contents into a scroll.
     const fixed = widget.fixed ? { noResize: true, minH: widget.position.h, maxH: widget.position.h } : {};
-    const placed = known ? { x: position.x, y: position.y } : { autoPosition: true };
+    const placed = known ? { x: position.x, y: position.y } : widget.top ? { x: 0, y: 0 } : { autoPosition: true };
     const item = grid.addWidget({ id: widget.id, ...placed, w: position.w, h: widget.fixed ? widget.position.h : position.h, ...fixed });
     if (widget.arrived) arrived = true;
     const content = item.querySelector(".grid-stack-item-content");
@@ -4312,6 +4324,7 @@ function readDashboardCost() {
 // The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
+  { id: "waitingAsks", title: "Waiting for Your Yes", about: "What a chat asked for that only your press starts", body: "fill scroll", position: { w: 12, h: 2 }, top: true, draw: loadWaitingAsks },
   { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
@@ -4321,8 +4334,8 @@ const DASHBOARD_WIDGETS = [
     draw: async () => drawQueueWidget($("dashboardNext"), whatsNextWidget()) },
   { id: "dashboardInFlight", title: "In Flight", about: "What eve is at work on now, how long it has run and how long it has left, from the Queue", body: "fill scroll", position: { w: 6, h: 3 },
     draw: async () => drawQueueWidget($("dashboardInFlight"), inFlightWidget()) },
-  { id: "dashboardBurndown", title: "Burndown", about: "What each day this week added and closed, eve's items and yours, and the total left against the ideal line to none by Sunday, from the Queue", body: "chart", position: { w: 8, h: 6 },
-    draw: async () => drawBurndown($("dashboardBurndown"), await callTool("get_queue_items", { burndown: BURNDOWN_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
+  { id: "dashboardBurndown", title: "Queue Activity", about: "What each day this week added and closed, eve's items and yours, and the total left, from the Queue", body: "chart", position: { w: 8, h: 6 },
+    draw: async () => drawQueueActivity($("dashboardBurndown"), await callTool("get_queue_items", { burndown: QUEUE_ACTIVITY_DAYS, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })) },
   { id: "dashboardQueue", title: "Queue", about: "Your open items, drawn as the Queue page draws them", body: "fill scroll", position: { w: 6, h: 4 },
     draw: async () => drawQueueWidget($("dashboardQueue"), {
       read: async () => {
@@ -4350,18 +4363,26 @@ const DASHBOARD_WIDGETS = [
       $("dashboardBenchmarks").innerHTML = sets.map(set => `<div class="widget-line">${setBadge(set)} ${escapeText(set.title)} <span class="dim">${Number(set.loaded || 0).toLocaleString()} of ${Number(set.published || 0).toLocaleString()} loaded</span></div>`).join("");
     } }
 ];
-const DASHBOARD_DEFAULT = ["dashboardNext", "dashboardInFlight", "dashboardCost", "dashboardJobs", "whatsNew"];
+const DASHBOARD_DEFAULT = ["waitingAsks", "dashboardNext", "dashboardInFlight", "dashboardCost", "dashboardJobs", "whatsNew"];
 // A widget added from Add Widget arrives a third of the page wide and two rows high, for the owner to size; the default dashboard keeps its sizes.
 const NEW_WIDGET_SIZE = { w: 4, h: 2 };
 let dashboardAdded = null;
 
+// A dashboard chosen before Waiting for Your Yes was a widget is given it once, and one taken off after that stays off.
+function withWaitingAsks(chosen) {
+  if (localStorage.getItem("eve.dashboard.waitingAsks")) return chosen;
+  const given = chosen.includes("waitingAsks") ? chosen : ["waitingAsks", ...chosen];
+  saveDashboardChosen(given);
+  return given;
+}
+
 function dashboardChosen() {
-  try { const chosen = JSON.parse(localStorage.getItem("maas.dashboard.widgets") || "null"); if (Array.isArray(chosen)) return chosen.filter(id => DASHBOARD_WIDGETS.some(widget => widget.id === id)); }
+  try { const chosen = JSON.parse(localStorage.getItem("maas.dashboard.widgets") || "null"); if (Array.isArray(chosen)) return withWaitingAsks(chosen).filter(id => DASHBOARD_WIDGETS.some(widget => widget.id === id)); }
   catch (error) { /* the default stands */ }
   return [...DASHBOARD_DEFAULT];
 }
 
-function saveDashboardChosen(chosen) { try { localStorage.setItem("maas.dashboard.widgets", JSON.stringify(chosen)); } catch (error) { /* kept for this visit */ } }
+function saveDashboardChosen(chosen) { try { localStorage.setItem("maas.dashboard.widgets", JSON.stringify(chosen)); localStorage.setItem("eve.dashboard.waitingAsks", "given"); } catch (error) { /* kept for this visit */ } }
 
 function changeDashboard(chosen, added) {
   dashboardAdded = added || null;
@@ -5330,8 +5351,7 @@ function show() {
   $("signedIn").hidden = $("menuButton").hidden = !signedIn;
   $("person").textContent = signedIn ? personName() : "Sign In";
   $("buildLink").hidden = !"__BUILD__".length;
-  if (signedIn) { openPage(); askForPhotos(); askForHearth(); loadWaitingAsks(); }
-  else $("waitingAsks").hidden = true;
+  if (signedIn) { openPage(); askForPhotos(); askForHearth(); }
 }
 
 

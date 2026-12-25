@@ -3151,21 +3151,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(said == "\"" + expected + "\"", equivalenceClass + ": " + said);
     }
 
-    // Burndown draws a day's Added less its Closed as the change in its Total, on two axes, and counts the Sunday before only as where the week began.
+    // Queue Activity draws a day's Added less its Closed as the change in its Total, on two axes, and counts the Sunday before only as where the week began.
     [Fact]
-    public async Task BurndownsBarsAddUpToTheChangeInItsTotal()
+    public async Task QueueActivitysBarsAddUpToTheChangeInItsTotal()
     {
         string drawn = await RunWebInterfaceAsync("""
             (() => {
               const kept = [];
               Chart = function (canvas, config) { kept.push(...config.data.datasets.map(set => `${set.label} ${set.type || "line"} ${set.yAxisID || "y"} ${set.data.map(point => point.y)}`)); };
               const day = (date, owner, opened, completed, closed, open) => ({ date, owner, opened, completed, closed, open });
-              drawBurndown(document.body, { days: [day("2026-12-19", "Eve", 9, 9, 9, 9), day("2026-12-20", "Eve", 7, 0, 0, 10), day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
+              drawQueueActivity(document.body, { days: [day("2026-12-19", "Eve", 9, 9, 9, 9), day("2026-12-20", "Eve", 7, 0, 0, 10), day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
               return kept;
             })()
             """);
 
-        Assert.Equal(["Added bar y 6,0", "Closed bar y 2,4", "Total line right 10,14,10", "Ideal line right 10,0"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
+        Assert.Equal(["Added bar y 6,0", "Closed bar y 2,4", "Total line right 10,14,10"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
     }
 
     // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.
@@ -3318,6 +3318,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             Directory.Delete(folder, recursive: true);
         }
+    }
+
+    // Yes to All starts what can be taken back; an erasing and a new person's sign-in each still take a press of their own.
+    [Fact]
+    public async Task YesToAllLeavesOutWhatIsWorthAPressOfItsOwn()
+    {
+        const string asks = "[{ id: \"words\", action: \"set_instruction\", undone: true }, { id: \"erase\", action: \"purge_data\", undone: false }, { id: \"person\", action: \"add_user\", undone: true }, { id: \"hearth\", action: \"start_hearth\", undone: true }]";
+
+        Assert.Equal("[\"words\",\"hearth\"]", await RunWebInterfaceAsync($"{asks}.filter(askInAll).map(ask => ask.id)"));
+    }
+
+    // What waits for a yes joins a dashboard arranged before it was a widget, once, and one taken off stays off.
+    [Theory]
+    [InlineData("null", "[\"waitingAsks\",\"whatsNew\"]", "a dashboard from before it was a widget")]
+    [InlineData("\"given\"", "[\"whatsNew\"]", "taken off since")]
+    public async Task WhatWaitsForAYesIsGivenOnce(string given, string expected, string equivalenceClass)
+    {
+        string shown = await RunWebInterfaceAsync($"(() => {{ localStorage = {{ getItem: () => {given}, setItem: () => {{}} }}; return withWaitingAsks([\"whatsNew\"]); }})()");
+
+        Assert.True(expected == shown, $"{equivalenceClass}: {shown}");
     }
 
     // A page whose script is missing or another build's still answers 200, so the health check reads every file the page names.

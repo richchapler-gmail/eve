@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.613 · Waiting for Your Yes is a widget, and Burndown is Queue Activity
+
+On the owner's word of December 25. What waits for a yes is a widget at the top of the Dashboard in place of a box above every page: a line each, which pressed expands to exactly what would run, with Yes to All in its heading. Yes to All answers only the asks on screen and leaves out an erasing and a new person's sign-in, which each keep a press of their own. A dashboard arranged before this is given the widget once. The Burndown widget is Queue Activity and its ideal line is gone, with the dashed line nothing else drew. Seen in a real browser with stand-in answers: placed at the top, expanded, both answered by one press. An ask no longer shows on the other pages. Diagram check: no box draws the Dashboard's widgets. Deploy All: publishes the web page and the function app. Back out: revert.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests three cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.555 · The owner's priorities are epics, and eve works the tasks beneath them
 
 Queue item q-58675ec3ca, on the owner's word of December 25. His priorities were one sentence on the rules item, which nothing ordered the list by. Each is now an item of subject epic, whose Priority is his order and whose tasks sit beneath it to any depth, and What's Next takes what is broken first, then the first epic's tasks, then the second's, then what sits beneath none, everywhere it is read: the page, a developer's start and the one eve on the clock, who judges each task against the epics. An epic is never taken as work. No column was added to the table. Diagram check: no box draws how What's Next is ordered. Deploy All: publishes the function app. Back out: revert, and the list goes by number alone.
