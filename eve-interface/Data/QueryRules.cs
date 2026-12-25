@@ -18,8 +18,11 @@ public static class QueryRules
     public const string QueryField = "query";
     public const int LongestQuery = 65536;
 
-    // The plan is made and the query not run: https://github.com/microsoft/fabric-rti-mcp, kusto_show_queryplan.
-    public static string PlanCommand(string query) => $".show queryplan <| {query.Trim()}";
+    private const string PlanVerb = ".show queryplan";
+    public const string NoRows = " | take 0";
+    public static bool NeedsAValue(string error) => error.Contains("must be a constant", StringComparison.Ordinal);
+    public static string PlanCommand(string query) => $"{PlanVerb} <| {WithNothingToRun(query.Trim())}";
+    public static bool IsPlan(string command) => command.StartsWith(PlanVerb, StringComparison.Ordinal);
 
     private const RegexOptions Plain = RegexOptions.Compiled | RegexOptions.CultureInvariant;
 
@@ -27,8 +30,9 @@ public static class QueryRules
         ```.*?(?:```|\z)|~~~.*?(?:~~~|\z)|//[^\n]*|[hH]?@"(?:[^"]|"")*"?|[hH]?@'(?:[^']|'')*'?|[hH]?"(?:\\.|[^"\\\n])*"?|[hH]?'(?:\\.|[^'\\\n])*'?
         """.Trim(), Plain | RegexOptions.Singleline);
 
+    // Every plugin is refused by the word that calls it, since a new one may reach out and none of eve's own queries needs one here.
     private static readonly Regex Outside = new(
-        @"\b(?:externaldata|external_data|external_table|cluster|database|workspace|app|http_request\w*|\w*sql_request|cosmosdb\w*|azure_digital_twins\w*|ai_\w+|python|r)\s*\(|\bexternaldata\b", Plain);
+        @"\bevaluate\b|\b(?:externaldata|external_data|external_table|cluster|database|workspace|app|http_request\w*|\w*sql_request|cosmosdb\w*|azure_digital_twins\w*|ai_\w+|python|r)\s*\(|\bexternaldata\b", Plain);
 
     private static readonly Regex Join = new(@"\bjoin\b(?<hints>[^(|;]*)", Plain);
     private static readonly Regex Kind = new(@"\bkind\s*=", Plain);
@@ -39,13 +43,55 @@ public static class QueryRules
     private static readonly Regex SearchAll = new(@"(?:^|[;|(]\s*)search\b|\*\s*(?:has|contains)\b", Plain);
     private static readonly Regex Lowered = new(@"\bto(?:lower|upper)\s*\([^()]*\)\s*(?:==|!=|in\b)", Plain);
     private static readonly Regex Contains = new(@"!?\bcontains\b", Plain);
+    private static readonly Regex InList = new(@"\b(?:in|has_any|has_all)~?\s*\(", Plain);
     private static readonly Regex Let = new(@"\blet\s+(?<name>\w+)\s*=(?<body>[^;]*)", Plain);
+    private static readonly Regex Wrapped = new(@"^(?:materialize\s*)?\(", Plain);
     private static readonly Regex Kept = new(@"^\s*(?:materialize|toscalar|view)\s*\(|^\s*\([^()]*\)\s*\{|^\s*datatable\b|^\s*range\b|^\s*print\b", Plain);
     private static readonly Regex End = new(@"\b(?:take|limit|top|count|summarize|distinct|ago|between|datetime|print|datatable|getschema|make-series)\b", Plain);
 
     // Every string and comment made blank, its line breaks kept, so a word inside one is never read as the query's own and a line keeps its number.
     public static string WithoutText(string query)
         => Skipped.Replace(query, found => string.Concat(found.Value.Select(character => character == '\n' ? '\n' : ' ')));
+
+    // The query with every toscalar, and every table looked in by an in, read to no rows: its names and types are checked all the same, and nothing is worked
+    // out, since making a plan runs both of them whole. platform-a-query-plan-runs-what-stands-in-a-toscalar
+    public static string WithNothingToRun(string query)
+    {
+        string code = WithoutText(query);
+        var tables = Let.Matches(code).Where(each => HoldsRows(each.Groups["body"].Value)).Select(each => each.Groups["name"].Value).ToHashSet(StringComparer.Ordinal);
+        var ends = new SortedSet<int>();
+        void Close(Match opened, bool always)
+        {
+            int start = opened.Index + opened.Length;
+            string inside = Inside(code, start);
+            if (start + inside.Length < code.Length && (always || HoldsRows(inside) || tables.Contains(inside.Trim())))
+                ends.Add(start + inside.Length);
+        }
+        foreach (Match each in ToScalar.Matches(code))
+            Close(each, always: true);
+        foreach (Match each in InList.Matches(code))
+            Close(each, always: false);
+
+        foreach (int end in ends.Reverse())
+            query = query.Insert(end, NoRows);
+        return query;
+    }
+
+    // Whether an expression is a table for certain, by a pipe of its own or one in its brackets or a materialize; a list of values or a single one has none.
+    private static bool HoldsRows(string expression)
+    {
+        string inside = expression.Trim();
+        while (Wrapped.Match(inside) is { Success: true } wrapped)
+            inside = Inside(inside, wrapped.Length).Trim();
+        int open = 0;
+        foreach (char character in inside)
+        {
+            open += character switch { '(' or '{' or '[' => 1, ')' or '}' or ']' => -1, _ => 0 };
+            if (open == 0 && character == '|')
+                return true;
+        }
+        return false;
+    }
 
     // Why a query is not sent for its plan at all, or null: a command, and one that would reach outside this database, which no check needs.
     public static string? Refusal(string? query)

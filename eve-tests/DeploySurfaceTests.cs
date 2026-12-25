@@ -223,14 +223,51 @@ public class DeploySurfaceTests
         Assert.Equal(expected, DeployGitHubDeployIdentity.KeptSubject(text, "owner/repo", now.AddHours(-hoursOld), now, requireFresh));
     }
 
-    // Azure refuses a second credential with a subject the identity already trusts under another name, so the row reads trust by subject, not by name.
+    // A third name on the live identity signs somebody outside in with the live eve's rights, and nothing said so while the row asked only for these two.
     [Theory]
-    [InlineData("""{"value":[{"name":"github-main","properties":{"subject":"repo:o@1/r@2:ref:refs/heads/main"}},{"name":"env","properties":{"subject":"repo:o@1/r@2:environment:test"}}]}""", true)] // both, under other names
-    [InlineData("""{"value":[{"name":"main","properties":{"subject":"repo:o@1/r@2:ref:refs/heads/main"}}]}""", false)]                                                                       // main alone
-    [InlineData("""{"value":[]}""", false)]                                                                                                                                                  // none
-    [InlineData("not json", false)]                                                                                                                                                          // an unreadable answer
-    public void TheGitHubDeployIdentityTrustsBySubjectWhateverTheCredentialsName(string list, bool both)
-        => Assert.Equal(both, DeployGitHubDeployIdentity.TrustsBoth(DeployGitHubDeployIdentity.TrustedSubjects(list), "repo:o@1/r@2:ref:refs/heads/main"));
+    [InlineData("""{"value":[{"name":"other",%M},{"name":"names",%T}]}""", 200, true, "trusts main and test and nobody else", "main and test, whatever each credential is named")]
+    [InlineData("""{"value":[{%M},{%T},{"properties":{"issuer":"https://token.actions.githubusercontent.com","subject":"repo:x@3/y@4:ref:refs/heads/main"}}]}""", 200, false, "trusts repo:x@3/y@4:ref:refs/heads/main", "another repository beside them")]
+    [InlineData("""{"value":[{%M},{%T},{"properties":{"issuer":"https://elsewhere.example","subject":"repo:o@1/r@2:ref:refs/heads/main"}}]}""", 200, false, "from https://elsewhere.example", "main's own subject from another issuer")]
+    [InlineData("""{"value":[{%M},{%T},{"properties":{"issuer":"https://token.actions.githubusercontent.com","claimsMatchingExpression":{"value":"claims['sub'] matches 'repo:x/*'"}}}]}""", 200, false, "trusts no one subject", "one that matches by an expression and names no subject")]
+    [InlineData("""{"value":[{%M}]}""", 200, false, "does not trust repo:o@1/r@2:environment:test", "main alone")]
+    [InlineData("""{"value":[{%M},{%T}],"nextLink":"https://management.azure.com/next"}""", 200, false, "trusts whoever is on a further page of the list", "a list that goes on past the page read")]
+    [InlineData("""{"value":[{%M},{%T}],"nextLink":null}""", 200, true, "trusts main and test and nobody else", "a list that says it has no further page")]
+    [InlineData("""{"error":{"code":"AuthorizationFailed"}}""", 403, false, "could not be read: 403", "a list that cannot be read")]
+    [InlineData("not json", 200, false, "does not trust", "an answer that is no list")]
+    public void TheLiveDeployIdentityTrustsMainAndTheTestEnvironmentAlone(string list, int status, bool mayGoOn, string said, string equivalenceClass)
+    {
+        string Filled(string text) => text.Replace("%M", MainTrust[1..^1]).Replace("%T", TestTrust[1..^1]);
+        var live = CheckGitHubDeployTrusts.Judge(DeployContexts.Prod(), status, Filled(list), "repo:o@1/r@2:ref:refs/heads/main");
+        Assert.True(mayGoOn == live.MayGoOn && live.Said.Contains(said), $"{equivalenceClass}: {live}");
+
+        // A copy's try reads the live eve's list too, and is stopped by a stranger on it, never by not being let read it.
+        var copy = CheckGitHubDeployTrusts.Judge(DeployContexts.TestCopy(), status, Filled(list), "repo:o@1/r@2:ref:refs/heads/main");
+        Assert.Equal((mayGoOn || status == 403, live.Said), copy);
+    }
+
+    // The live deploy waits on the check, so a stranger stops it before anything is written.
+    [Fact]
+    public void EveryRowGitHubRunsWaitsOnWhoTheLiveIdentityTrusts()
+    {
+        var steps = DeployManifest.Steps();
+        Assert.Contains("Azure Resource Group", steps.Single(step => step.Id == CheckGitHubDeployTrusts.StepId).RequiredBy);
+        Assert.False(steps.Single(step => step.Id == CheckGitHubDeployTrusts.StepId).NeedsPerson);
+        Assert.Equal([CheckGitHubDeployTrusts.StepId, "azure-permanent-resource-group"],
+            steps.Where(step => step.Parent is null && !step.NeedsPerson && step.Instance is null).Select(step => step.Id).Order(StringComparer.Ordinal).Reverse());
+    }
+
+    // GitHub's run is told the ids it would otherwise ask for unsigned; a run that is not this repository's, or is told no id, asks as before.
+    [Theory]
+    [InlineData("o/r", "1", "2", "repo:o@1/r@2:ref:refs/heads/main")] // on GitHub
+    [InlineData("x/y", "1", "2", null)]                               // another repository's run
+    [InlineData(null, null, null, null)]                              // the owner's device
+    public void GitHubsOwnRunSaysTheRepositorysIds(string? repository, string? ownerId, string? repositoryId, string? expected)
+        => Assert.Equal(expected, DeployGitHubDeployIdentity.SubjectOnGitHub("o/r", name => name switch
+        {
+            "GITHUB_REPOSITORY" => repository,
+            "GITHUB_REPOSITORY_OWNER_ID" => ownerId,
+            _ => repositoryId
+        }));
 
     // A copy's identity trusts the test environment and nobody else, or main's rights and a branch's would meet in one identity again.
     [Theory]
@@ -315,18 +352,19 @@ public class DeploySurfaceTests
         Assert.True(DeployStepCatalog.IsTestOnly(row, steps));
     }
 
-    // Only the test copy's function app may add people to the directory: its row is a person's, has no twin for prod, and refuses any instance that owns
-    // its own parents, as prod does, before it asks Entra anything.
+    // The live eve and the first test copy alone may add people to the directory, each by a person's row that works on its own function app, and no further
+    // copy has one. decision-eve-adds-people-as-her-own-identity
     [Fact]
-    public async Task OnlyTheTestCopyIsGivenThePermissionToAddPeople()
+    public void OnlyTheLiveEveAndTheFirstCopyAreGivenThePermissionToAddPeople()
     {
-        var steps = DeployManifest.Steps();
-        var row = Assert.Single(steps, step => step.Id.EndsWith("add-user-permission", StringComparison.Ordinal));
-        Assert.True(row.NeedsPerson && row.Instance == DeployManifestStep.TestDeployInstance && DeployStepCatalog.IsTestOnly(row, steps));
+        var context = DeployContexts.Prod() with { TestCopies = ["test02"] };
+        var rows = DeployStepCatalog.Build(new DeployStepServices(_ => null!, () => null, () => context, () => []))
+            .Where(entry => entry.Declared.Id.EndsWith("add-user-permission", StringComparison.Ordinal)).ToList();
 
-        var result = await new DeployAddUserPermission(_ => throw new InvalidOperationException("asked to sign in")).RunAsync(DeployContexts.Prod(), DeployProbe.SilentLog, CancellationToken.None);
-        Assert.False(result.Succeeded);
-        Assert.Contains(DeployAddUserPermission.OnlyTheTestCopy, result.Summary, StringComparison.Ordinal);
+        Assert.All(rows, row => Assert.True(row.Declared.NeedsPerson));
+        Assert.Equal(
+            [("github-deploy-add-user-permission", context.ForGitHubDeploy().CallHandlerName), ("test-deploy-add-user-permission", context.AsTestDeploy().ForGitHubDeploy().CallHandlerName)],
+            rows.Select(row => (row.Declared.Id, Assert.Single(row.Steps).ExpectedName(context)!)));
     }
 
     // What the identity holds in the directory is read whole, so anything past the one permission and the one group is named, not passed over.
@@ -343,16 +381,18 @@ public class DeploySurfaceTests
         Assert.True(holding.MayCreate == mayCreate && holding.OwnsGroup == ownsGroup && holding.Beyond.Count == beyond && holding.AssignmentId == (mayCreate ? "given" : null), equivalenceClass);
     }
 
-    // The permission lasts for one try: once the pretend person is there, or the tag says the try is over, it is taken back and never given again, since
-    // the copy runs any pushed branch's code before anyone reads it.
+    // On the copy the permission lasts for one try: once the pretend person is there, or the tag says the try is over, it is taken back and never given again, since
+    // the copy runs any pushed branch's code before anyone reads it. The live eve keeps hers, whatever is there.
     [Theory]
-    [InlineData(false, false, false, false, "Grant,Own", "the first run gives both")]
-    [InlineData(false, false, true, true, "", "both held and the person still to come")]
-    [InlineData(false, true, true, true, "Tag,TakeBack,Disown,Delete", "the person is there, so the try is over")]
-    [InlineData(true, false, false, false, "", "over, and nothing is given again")]
-    [InlineData(true, true, true, false, "TakeBack,Delete", "a run that failed partway is finished by the next")]
-    public void ThePermissionToAddPeopleIsTakenBackOnceTried(bool tried, bool personThere, bool mayCreate, bool ownsGroup, string expected, string equivalenceClass)
-        => Assert.True(string.Join(",", DeployAddUserPermission.Next(tried, personThere, new DeployAddUserPermission.Holding(mayCreate, ownsGroup, []))) == expected, equivalenceClass);
+    [InlineData(false, false, false, false, false, "Grant,Own", "the first run gives both")]
+    [InlineData(false, false, false, true, true, "", "both held and the person still to come")]
+    [InlineData(false, false, true, true, true, "Tag,TakeBack,Disown,Delete", "the person is there, so the try is over")]
+    [InlineData(false, true, false, false, false, "", "over, and nothing is given again")]
+    [InlineData(false, true, true, true, false, "TakeBack,Delete", "a run that failed partway is finished by the next")]
+    [InlineData(true, false, false, false, false, "Grant,Own", "the live eve's first run gives both")]
+    [InlineData(true, true, true, true, true, "", "the live eve keeps both and deletes nobody, even a person of the pretend one's name")]
+    public void ThePermissionToAddPeopleIsTakenBackOnceTried(bool lasts, bool tried, bool personThere, bool mayCreate, bool ownsGroup, string expected, string equivalenceClass)
+        => Assert.True(string.Join(",", DeployAddUserPermission.Next(lasts, tried, personThere, new DeployAddUserPermission.Holding(mayCreate, ownsGroup, []))) == expected, equivalenceClass);
 
     // The line a public log carries says what became of the pretend person and never the password in the answer.
     [Theory]
@@ -424,6 +464,16 @@ public class DeploySurfaceTests
     public void ATryFailsWhenALookUpCouldNotSearchEverywhere(string? failure, TestInstanceUse.Outcome expected)
         => Assert.Equal(expected, TestInstanceUse.JudgeLookUp(200, maas.Functions.InvokeEnvelope.Succeeded(
             maas.Data.EarlierAnswers.Text([], failure is null ? [] : [failure], _ => "")).ToJsonString()).Outcome);
+
+    // The call's own questions are the proof the list reads what was asked; one left out, or one searched only in part, must fail the try.
+    [Theory]
+    [InlineData(2, null, TestInstanceUse.Outcome.Answered)]              // both questions, everywhere searched
+    [InlineData(1, null, TestInstanceUse.Outcome.Failed)]                // one left out
+    [InlineData(2, "Decisions, refused", TestInstanceUse.Outcome.Failed)] // one place refused
+    public void ATryFailsWhenTheQuestionsAskedAreNotAllListed(int listed, string? failure, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeQuestionsAsked(200, maas.Functions.InvokeEnvelope.Succeeded(
+            maas.Data.EarlierAnswers.AskedText(TestInstanceUse.CallSayings.Take(listed).Select(saying => new maas.Data.AskedQuestion(DateTimeOffset.UnixEpoch,
+                maas.Data.WhereWeAre.QuestionIn(saying.Response)!, [], failure is null ? [] : [failure])).ToArray(), 0, 1, _ => "")).ToJsonString()).Outcome);
 
     // A fact never written down is no fault of recall, and the reader is sent to the right place.
     [Fact]

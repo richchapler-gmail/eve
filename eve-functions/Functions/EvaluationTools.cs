@@ -379,8 +379,8 @@ public sealed class EvaluationTools
             return ([], $"the function app's {FunctionSettings.DataExplorerClusterIdSetting} names no cluster, so the factory cannot be found");
         string prefix = pipeline.PipelineName[..^"pipeline_trial".Length];
         var token = (await credential.GetTokenAsync(new TokenRequestContext([PrepareEntryPoints.ArmScope]), cancellationToken).ConfigureAwait(false)).Token;
-        var (answer, error) = await AskFactoryAsync(http, token, HttpMethod.Post, NightlyRuns.QueryRunsUri(pipeline.FactoryId, DataFactoryApiVersion), QuietJobs.RunsBody(prefix, now), cancellationToken).ConfigureAwait(false);
-        return (QuietJobs.ReadRuns(answer), error);
+        string uri = NightlyRuns.QueryRunsUri(pipeline.FactoryId, DataFactoryApiVersion);
+        return await QuietJobs.ReadRunsAsync(body => AskFactoryAsync(http, token, HttpMethod.Post, uri, body, cancellationToken), prefix, now).ConfigureAwait(false);
     }
 
     // The model catalog the desktop reads from the deploy manifest, embedded in the function app, so both resolve a family to the same model.

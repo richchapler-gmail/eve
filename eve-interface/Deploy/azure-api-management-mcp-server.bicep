@@ -1297,6 +1297,29 @@ module toolFindAnswer 'azure-api-management-tool-find-answer.bicep' = {
   ]
 }
 
+module schemaGetQuestionsAsked 'azure-api-management-schema-get-questions-asked.bicep' = {
+  name: '${namePrefix}-mcp-schema-get-questions-asked'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSetModel
+  ]
+}
+
+module toolGetQuestionsAsked 'azure-api-management-tool-get-questions-asked.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-questions-asked'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaGetQuestionsAsked
+  ]
+}
+
 module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   name: '${namePrefix}-mcp-policy-mcp-server'
   params: {
@@ -1309,6 +1332,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolReadLogs
     toolGetCitation
     toolFindAnswer
+    toolGetQuestionsAsked
     toolDownloadLexicon
     toolStageLexicon
     toolImportLexicon

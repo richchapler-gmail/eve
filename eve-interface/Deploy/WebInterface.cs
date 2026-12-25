@@ -41,7 +41,7 @@ public static class WebInterface
     // Every file of the page in the order it is published, the page last, so nothing it names is missing when it arrives.
     public static IReadOnlyList<ServedFile> ServedFiles(DeployContext context, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null)
         => InFiles(Page(EveOAuth.Issuer(context), DeployApiManagementMcpServer.Endpoint(context), Url(context), build, whatsNew,
-            Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty, DeployApiManagementMcpServer.ToolNamePrefix(context)), Url(context));
+            Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty), Url(context));
 
     // The whole page cut into the files it is served as: each style and script written with a data-file name becomes a file of that name, and the page
     // names it by its address and its content's hash. decision-the-web-interface-is-served-as-several-files
@@ -210,11 +210,10 @@ window.addEventListener("message", event => {
     public static string DocumentationUrl(string repository)
         => repository.Length == 0 ? string.Empty : $"https://raw.githubusercontent.com/{repository}/main/";
 
-    public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null, string repository = "", string toolNamePrefix = "")
+    public static string Page(string oauth, string mcp, string home, string build = "", IReadOnlyList<WhatsNewRelease>? whatsNew = null, string repository = "")
     {
         string page = Template.Replace("__OAUTH__", oauth, StringComparison.Ordinal)
             .Replace("__MCP__", mcp, StringComparison.Ordinal)
-            .Replace("__TOOLPREFIX__", toolNamePrefix, StringComparison.Ordinal)
             .Replace("__HOME__", home, StringComparison.Ordinal)
             .Replace("__BUILD__", build, StringComparison.Ordinal)
             .Replace("__WHATSNEW__", WhatsNewJson(whatsNew), StringComparison.Ordinal)
@@ -1197,8 +1196,6 @@ const SUBJECT_ICONS = __SUBJECTICONS__;
 <script data-file="first-pages">
 const OAUTH = "__OAUTH__";
 const MCP = "__MCP__";
-// What leads each tool's name on a gateway this instance shares, empty on its own. platform-api-management-refuses-two-mcp-tools-of-one-name
-const TOOL_PREFIX = "__TOOLPREFIX__";
 const HOME = "__HOME__";
 let session = null;
 
@@ -1316,7 +1313,7 @@ async function callRaw(name, args) {
     let result;
     // The gateway answers "Resource not found" now and then while the function app warms or a deploy replaces the server; one more try a
     // moment later finds it.
-    try { result = await rpc("tools/call", { name: TOOL_PREFIX + name, arguments: args }, nextRequestId++); }
+    try { result = await rpc("tools/call", { name: name, arguments: args }, nextRequestId++); }
     catch (error) {
       if (attempt > 0 || !/Resource not found/.test(error.message)) throw error;
       await new Promise(resolve => setTimeout(resolve, 2000));
@@ -2213,7 +2210,7 @@ async function readTools() {
   do {
     const page = await rpc("tools/list", cursor ? { cursor: cursor } : {}, nextRequestId++);
     if (!page) throw new Error("Eve MCP gave no list of its tools");
-    (page.tools || []).forEach(tool => { if (tool.name.startsWith(TOOL_PREFIX)) tools[tool.name.slice(TOOL_PREFIX.length)] = tool.description || ""; });
+    (page.tools || []).forEach(tool => { tools[tool.name] = tool.description || ""; });
     cursor = page.nextCursor;
   } while (cursor);
   return tools;
@@ -2232,7 +2229,8 @@ async function loadFunctions() {
 
 // Waiting for Your Yes, above every page: what a chat asked for that only a press here starts, in eve's own words with exactly what would run
 // beneath them, read as the page is opened and each time it is looked at again. What cannot be undone takes a second press.
-let waitingAsks = [], askArmed = null, askBusy = false, asksRead = 0;
+// askSaid outlasts a look at another tab, since a new person's one-time password is shown here once and kept nowhere.
+let waitingAsks = [], askArmed = null, askBusy = false, asksRead = 0, askSaid = "";
 
 async function loadWaitingAsks() {
   if (!token() || askBusy) return;
@@ -2242,7 +2240,7 @@ async function loadWaitingAsks() {
     if (read !== asksRead || askBusy) return;
     waitingAsks = answer.asks || [];
     if (!waitingAsks.some(ask => ask.id === askArmed)) askArmed = null;
-    drawWaitingAsks("");
+    drawWaitingAsks(askSaid);
   } catch (error) { /* a person who may not press has nothing waiting */ }
 }
 
@@ -2285,11 +2283,12 @@ async function answerWaitingAsk(ask, yes) {
   try {
     const answer = await callTool("answer_waiting_ask", { id: ask.id, yes: yes });
     const said = answer.answer || {}, failures = said.failures || [];
-    says = !answer.done ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : `Done: ${ask.says}`;
+    says = !answer.done ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : said.oneTimePassword ? personAdded(said).join(" | ") : `Done: ${ask.says}`;
+    askSaid = said.oneTimePassword ? says : askSaid;
   } catch (error) { says = `${ask.says} failed: ${error.message}`; }
   askBusy = false;
   await loadWaitingAsks();
-  drawWaitingAsks(says);
+  drawWaitingAsks(says === askSaid || !askSaid ? says : `${says} | ${askSaid}`);
 }
 
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadWaitingAsks(); });
@@ -4146,7 +4145,10 @@ async function loadUsers() {
   });
 }
 
-// add_user as a chat would call it: the account made and put in Eve Users, its one-time password shown once.
+// What adding somebody came to, the one time their password is shown, from this page's own press or a chat's ask pressed here.
+const personAdded = answer => [`${answer.userPrincipalName} ${answer.inGroup ? "added to" : "made, but not yet in"} ${answer.group}`, `One-time password: ${answer.oneTimePassword}`, answer.note];
+
+// add_user from this page, whose press makes the account at once; a chat's call only asks.
 async function addUser() {
   const name = $("addUserName").value.trim();
   if (!name) { $("addUserResult").textContent = "Write the account's name first."; return; }
@@ -4154,7 +4156,7 @@ async function addUser() {
   $("addUserResult").textContent = "Adding";
   try {
     const answer = await callTool("add_user", Object.assign({ name: name }, $("addUserDisplayName").value.trim() ? { displayName: $("addUserDisplayName").value.trim() } : {}));
-    $("addUserResult").textContent = [`${answer.userPrincipalName} ${answer.inGroup ? "added to" : "made, but not yet in"} ${answer.group}`, `One-time password: ${answer.oneTimePassword}`, answer.note].join("\n");
+    $("addUserResult").textContent = personAdded(answer).join("\n");
   } catch (error) { sayFailed($("addUserResult"), "Nobody was added, press Add again", error); }
   finally { $("addUserRun").disabled = false; }
 }

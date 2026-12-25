@@ -58,6 +58,7 @@ GitHub runs the suite on every push and, on main, writes its verdict, each failu
 - **TokenAccountingTests.cs**: Charging each model call to its own ledger
 - **TokenCachingTests.cs**: When the token cache asks its credential again
 - **TranscribeFunctionTests.cs**: The Transcribe function: the row, the prompt and response embeddings, an MCP turn of prompt and response alone under its channel, and the send; the response embedding the desktop reads back
+- **GatherChangeTests.cs**: What Hearth picks from a change for its reader, and how she reads it from her clone
 - **ServiceTests.cs**: eve-service's pass over its jobs, its install, its self-update and reading main
 - **TranscriptTabTests.cs**: The transcript reads the web's Transcripts page draws from
 - **TurnRecordTests.cs**: One turn record, sent after delivery

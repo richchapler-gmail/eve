@@ -45,6 +45,27 @@ public static class ChunkRefining
             "| where Created > Since",
             "| count");
 
+    // How much of an hour's Bronze may be called misread before it is a failure, in a hundred, and the fewest chunks an hour is judged on, so a small run
+    // never is. The morning true memories were set aside read 16 in a hundred; no hour since passed 5. decision-too-many-misread-in-an-hour-is-an-error
+    public const int MostMisreadInAHundred = 10;
+    public const int FewestChunksJudged = 100;
+
+    // The person's Bronze chunks Re-Chunk answered for in the last hour, each once, and how many of them it called misread. Silver a later call ended
+    // names chunks that call did not read, so it is left out.
+    public static string MisreadLastHourQuery(string userId)
+        => string.Join("\n",
+            $"union ({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and Rechunked > ago(1h) and SilverId !startswith '{ChunkRechunking.ReadThroughPrefix}' and coalesce(IsCurrent, true) | project BronzeKeys, IsMisread = false),",
+            $"  ({EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and Rechunked > ago(1h) and Reason != {KustoText.Quote(ChunkRechunking.BorneOut)} | project BronzeKeys, IsMisread = Reason == {KustoText.Quote(ChunkRechunking.Misread)})",
+            "| mv-expand Key = BronzeKeys to typeof(string)",
+            "| summarize IsMisread = max(toint(IsMisread)) by Key",
+            "| summarize Answered = toint(count()), Misread = toint(sum(IsMisread))");
+
+    // What Logs says when too much of an hour's Bronze was called misread, or null when it was not.
+    public static string? TooManySetAside(string userId, int misread, int answered)
+        => answered >= FewestChunksJudged && misread * 100 > answered * MostMisreadInAHundred
+            ? string.Create(CultureInfo.InvariantCulture, $"{FunctionName}: too many memories set aside as misread, {misread} of {answered} in the last hour, for {userId}")
+            : null;
+
     public const string SkippedPrefix = "Skipped: ";
 
     public static string Skipped(string clusterState) => $"{SkippedPrefix}Data Explorer was {clusterState}, so the next run reads on from here";

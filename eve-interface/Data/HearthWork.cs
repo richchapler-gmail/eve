@@ -44,6 +44,11 @@ public sealed class HearthWork
     public const string CompleteFunctionName = "complete_hearth_work";
     public const string ContainerName = "hearth-work";
     public const string StatusJob = "status";
+    public const string GatherChangeJob = "gather_change";
+    public const string PullField = "pull";
+    public const string CommitField = "commit";
+    public const string GatheredField = "gathered";
+    public const string FailedField = "failed";
     public const string IdField = "id";
     public const string JobField = "job";
     public const string AskedAtField = "askedAt";
@@ -83,6 +88,10 @@ public sealed class HearthWork
 
     // How long a chat waits for Hearth, and how long an unanswered request stays: past that the asker has given up, so Hearth is not handed it.
     public static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(30);
+    // Longer than Hearth gives itself to gather a change, with the seconds until it next calls.
+    public static readonly TimeSpan GatherWait = TimeSpan.FromSeconds(50);
+    // About 45,000 tokens, enough for the largest changes read so far with what they use beside them.
+    public const int MostCharactersGathered = 160_000;
     public static readonly TimeSpan RequestLife = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan AnswerCheck = TimeSpan.FromSeconds(1);
 
@@ -156,6 +165,20 @@ public sealed class HearthWork
     // MCP tool: get_hearth_status asks Hearth how it is and waits for its answer, or says plainly that it did not come; at once when Hearth
     // is stopped or not calling in, since then no answer can.
     public async Task<JsonNode?> GetStatusAsync(JsonObject body, CancellationToken cancellationToken)
+        => await AskAsync(new JsonObject { [JobField] = StatusJob }, AnswerWait, cancellationToken).ConfigureAwait(false);
+
+    // Private, run by run_waiting_jobs: what Hearth picked from its own copy of the code for one pull request at one commit, or why there is none, so
+    // the asker reads GitHub itself instead.
+    public async Task<(string? Text, string Reason)> GatherChangeAsync(int pull, string commit, CancellationToken cancellationToken)
+    {
+        var said = await AskAsync(new JsonObject { [JobField] = GatherChangeJob, [PullField] = pull, [CommitField] = commit }, GatherWait, cancellationToken).ConfigureAwait(false);
+        var answer = said[AnswerField] as JsonObject;
+        if ((answer?[GatheredField] as JsonValue)?.TryGetValue(out string? text) == true && text.Length > 0)
+            return (text.Length <= MostCharactersGathered * 2 ? text : text[..(MostCharactersGathered * 2)], "");
+        return (null, (answer?[FailedField] ?? answer?["refused"] ?? said["reason"])?.ToString() ?? "Hearth's answer held no change");
+    }
+
+    private async Task<JsonObject> AskAsync(JsonObject request, TimeSpan wait, CancellationToken cancellationToken)
     {
         string id = Guid.NewGuid().ToString("N");
         DateTimeOffset asked = _now();
@@ -167,12 +190,13 @@ public sealed class HearthWork
         if (!CalledWithin(lastCalled, asked, CallsExpected))
             return NoAnswer(asked, null, lastCalled, "Hearth has stopped calling in: it may be off, asleep or offline, or still updating to a build that signs eve's number");
 
-        var request = new JsonObject { [IdField] = id, [JobField] = StatusJob, [AskedAtField] = asked.ToString("O") };
+        request[IdField] = id;
+        request[AskedAtField] = asked.ToString("O");
         await _store.WriteRequestAsync(id, request.ToJsonString(), cancellationToken).ConfigureAwait(false);
 
         try
         {
-            while (_now() - asked < AnswerWait)
+            while (_now() - asked < wait)
             {
                 if (await _store.TakeAnswerAsync(id, cancellationToken).ConfigureAwait(false) is { } answer)
                     return new JsonObject { ["answered"] = true, ["askedAt"] = asked.ToString("O"), [StoppedField] = false, [LastCalledField] = lastCalled, [AnswerField] = ParseOrText(answer) };
@@ -189,7 +213,7 @@ public sealed class HearthWork
         // Left for Hearth would be answered to no one, so the request goes with the wait.
         await _store.DeleteRequestAsync(id, cancellationToken).ConfigureAwait(false);
         return NoAnswer(asked, await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false), lastCalled,
-            $"Hearth did not answer in {AnswerWait.TotalSeconds:0} seconds: it may be off, asleep or offline, or was stopped while asked");
+            $"Hearth did not answer in {wait.TotalSeconds:0} seconds: it may be off, asleep or offline, or was stopped while asked");
     }
 
     private static bool CalledWithin(string lastCalled, DateTimeOffset now, TimeSpan span)

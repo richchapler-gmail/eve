@@ -239,7 +239,8 @@ public static class Program
         // The queue's and the journal's tools read and append their tables through the same Kusto client, a write the cluster refuses thrown, not swallowed.
         services.AddSingleton(provider => new QueueItems(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, QueueAsks.MaxTokens, QueueAsks.Caller)(instruction, prompt, token),
-            askModel: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.QueueAsks, token)));
+            askModel: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.QueueAsks, token),
+            warn: message => AnswerInvoke.FailureLog?.Warn(message, LogTypes.Function)));
         services.AddSingleton(provider => new TriageErrors(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             (rows, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.LogKind, rows, token),
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token)));
@@ -250,7 +251,8 @@ public static class Program
         services.AddSingleton(new AddUser(
             async token => (await credential.GetTokenAsync(new TokenRequestContext(["https://graph.microsoft.com/.default"]), token).ConfigureAwait(false)).Token,
             http,
-            Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"), settings.DefaultDomain, settings.EveUsersGroupId));
+            Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"), settings.DefaultDomain, settings.EveUsersGroupId,
+            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
         // Eve Remote's requests and answers wait in the app's own storage account, as the downloads do, in a container of their own.
         services.AddSingleton(provider => new HearthWork(
             new HearthWorkStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(HearthWork.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
@@ -276,7 +278,8 @@ public static class Program
             DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),
             line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
             line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function),
-            findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync));
+            findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync,
+            gather: provider.GetRequiredService<HearthWork>().GatherChangeAsync));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(
             new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(OwnerPress.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
@@ -285,6 +288,7 @@ public static class Program
             {
                 [HearthWork.StartFunctionName] = provider.GetRequiredService<HearthWork>().StartAsync,
                 [ConfigureAnswer.SetInstructionFunctionName] = provider.GetRequiredService<ConfigureTools>().SetInstructionAsync,
+                [AddUser.FunctionName] = provider.GetRequiredService<AddUser>().RunAsync,
                 [maas.Purge.PurgeRecordedData.ToolName] = async (body, token) => await provider.GetRequiredService<SharedPurgeEntryPoints>().PurgeDataAsync(body, token).ConfigureAwait(false),
             },
             message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));

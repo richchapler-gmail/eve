@@ -1967,6 +1967,29 @@ public sealed class EnrichFunctionTests
         Assert.Contains(asked, query => query.Contains("UserId == \"alex\"", StringComparison.Ordinal));
     }
 
+    // Each question an answer closed with is looked up in what stood before it was put, since the reply to it is no earlier answer; an answer that asked
+    // nothing is left out, and the time is the person's own.
+    [Fact]
+    public async Task Each_question_asked_is_looked_up_in_what_stood_before_it()
+    {
+        var asked = new List<string>();
+        var find = new FindAnswer((query, _) =>
+        {
+            lock (asked) asked.Add(query);
+            return Task.FromResult(query.StartsWith("Transcripts", StringComparison.Ordinal)
+                ? AnswerRows("AskedAt,Response", """["2026-12-24T22:00:00Z","The lamp is built. Shall it go green?"],["2026-12-24T21:00:00Z","It is drawn at https://harbor.example/?lamp=1 now."],["2026-12-24T20:00:00Z","Shall the bell ring?"]""")
+                : query.StartsWith("QueueItems", StringComparison.Ordinal) ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said green is fine."]""") : []);
+        }, (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => new TextEmbedding(text.Contains("bell", StringComparison.Ordinal) ? [0, 1] : [1, 0], "")).ToArray()));
+
+        string text = (await find.AskedAsync(new JsonObject { ["userId"] = "alex", ["timeZone"] = "America/Chicago" }, CancellationToken.None))!.GetValue<string>();
+
+        Assert.StartsWith("2 questions put to them in the last 24 hours", text, StringComparison.Ordinal);
+        Assert.Contains("1. 2026-12-24 14:00: Shall the bell ring?\n   Nothing near was said or decided before it.", text, StringComparison.Ordinal);
+        Assert.Contains("2. 2026-12-24 16:00: The lamp is built. Shall it go green?\n   queue q-1, 2026-12-23 04:00, 1.00: The harbor lamp: The owner said green is fine.", text, StringComparison.Ordinal);
+        Assert.Equal(2, asked.Count(query => query.StartsWith("QueueItems | where SavedAt < datetime(2026-12-24T2", StringComparison.Ordinal)));
+        Assert.Equal(2, asked.Count(query => query.Contains("and Created < datetime(2026-12-24T2", StringComparison.Ordinal)));
+    }
+
     // Words every question holds would bring back whatever is longest, and "approve" must find "approved" and "approval".
     [Theory]
     [InlineData("Do you approve deleting the harbor lamps?", "approv,delet,harbor,lamp")] // other forms share a stem

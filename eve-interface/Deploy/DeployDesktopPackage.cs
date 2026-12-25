@@ -218,10 +218,15 @@ public static class DesktopPackage
             }
             return (-1, output.ToString(), cancellationToken.IsCancellationRequested
                 ? "Packaging eve was cancelled."
-                : $"publish-package.ps1 did not finish within {(limit.TotalMinutes == 1 ? "a minute" : $"{limit.TotalMinutes:N0} minutes")} and was stopped.");
+                : StoppedAtItsLimit(limit, output.ToString()));
         }
         return (process.ExitCode, output.ToString(), null);
     }
+
+    // The last thing the script said tells a build that hung from a fetch that did, which the limit alone never does.
+    public static string StoppedAtItsLimit(TimeSpan limit, string output)
+        => $"publish-package.ps1 did not finish within {(limit.TotalMinutes == 1 ? "a minute" : $"{limit.TotalMinutes:N0} minutes")} and was stopped"
+            + (LastLine(output) is { } last ? $", the last it said: {last}" : ".");
 
     // A look for a newer build is a fetch and one file read, so it is given a minute, not a build's twenty.
     private static readonly TimeSpan CheckTimeout = TimeSpan.FromMinutes(1);

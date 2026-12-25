@@ -19,6 +19,11 @@
     <PackageReference Include="Svg" Version="3.4.7" />
   </ItemGroup>
 
+  <!-- Reads C# for GatherChange, as text only: nothing it reads is compiled or run. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+  </ItemGroup>
+
   <!-- What the service shares with the rest of eve, one copy each: Eve Remote's names and fields, the questions eve-deploy prints, the font sizes, and a change
        with its icon. -->
   <ItemGroup>

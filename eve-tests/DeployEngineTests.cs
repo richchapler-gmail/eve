@@ -983,6 +983,13 @@ public sealed class DesktopPackageTests
     public void A_failed_update_says_why(string output, string expected, string equivalenceClass)
         => Assert.True(DesktopPackage.LastLine(output) == expected, equivalenceClass);
 
+    // An update stopped at its limit once said only that, so nobody could tell what it had been doing for twenty minutes.
+    [Theory]
+    [InlineData(20, "pulled 2 commit(s)\nbuild the package", "publish-package.ps1 did not finish within 20 minutes and was stopped, the last it said: build the package", "stopped in a build")]
+    [InlineData(1, "", "publish-package.ps1 did not finish within a minute and was stopped.", "stopped before it said anything")]
+    public void An_update_stopped_at_its_limit_says_what_it_was_doing(int minutes, string output, string expected, string equivalenceClass)
+        => Assert.True(DesktopPackage.StoppedAtItsLimit(TimeSpan.FromMinutes(minutes), output) == expected, equivalenceClass);
+
     // A pull the script held back is what Update says, never "eve is current" over it.
     [Theory]
     [InlineData("The clone has uncommitted changes (appsettings.json), so 2 newer commit(s) were not pulled.", true, "uncommitted changes")]
@@ -1524,11 +1531,10 @@ public sealed class DeployNamingAndCascadeTests
              DeployApiManagementMcpServer.TemplateParameters(test, "host", "client", "group")["sharesGateway"]));
         Assert.Equal("https://eveapim.azure-api.net/.well-known/oauth-protected-resource/evetest-mcp/mcp", DeployApiManagementMcpServer.ProtectedResourceUrl(test));
 
-        // A tool's name is unique across one gateway, so the test instance's tools, and the calls its web page makes, lead with its prefix; prod's keep the function's name.
+        // A tool's name is unique across one gateway, so the test instance's tool resources lead with its prefix; prod's keep the function's name.
         Assert.Equal(("", "evetest_"),
             (DeployApiManagementMcpServer.TemplateParameters(prod, "host", "client", "group")["toolNamePrefix"],
              DeployApiManagementMcpServer.TemplateParameters(test, "host", "client", "group")["toolNamePrefix"]));
-        Assert.Contains("const TOOL_PREFIX = \"evetest_\";", WebInterface.Page("o", "m", "h", toolNamePrefix: DeployApiManagementMcpServer.ToolNamePrefix(test)), StringComparison.Ordinal);
 
         // On the shared namespace the test instance's hubs carry its prefix, so it never reads or writes prod's; prod's names are as before.
         Assert.Equal(("records", "lexicon-jobs", "benchmark-jobs"), (DeployAzureEventHub.RecordsHub(prod), DeployAzureEventHub.LexiconJobsHub(prod), DeployAzureEventHub.BenchmarkJobsHub(prod)));

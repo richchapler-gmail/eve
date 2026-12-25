@@ -245,6 +245,26 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             var edge = skip.GetProperty("dependsOn")[0];
             Assert.Equal($"Check {copy} costs fit one page", edge.GetProperty("activity").GetString());
             Assert.Equal(DataFactoryPipelinePublication.SkippedCondition, edge.GetProperty("dependencyConditions")[0].GetString());
+
+            // What was refused is a row in Logs, its values in the table's own column order because .append matches by position.
+            string told = skip.GetProperty("typeProperties").GetProperty("command").GetString()!;
+            Assert.StartsWith(".append Logs <|", told, StringComparison.Ordinal);
+            Assert.Contains("Level = 'WARN'", told, StringComparison.Ordinal);
+            Assert.Equal(
+                GraphSchemaScript.DeclaredTableColumns(EveTables.Logs).Select(column => column.Split(':')[0]),
+                System.Text.RegularExpressions.Regex.Matches(told, @"^    (\w+) = ", System.Text.RegularExpressions.RegexOptions.Multiline).Select(match => match.Groups[1].Value));
+        }
+
+        // Each copy is read after the instance's own read, whatever that came to, and tried once more, so a throttled minute is not a missing day.
+        foreach (string copy in new[] { "the test copy", "test02" })
+        {
+            var read = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+                .Single(activity => activity.GetProperty("name").GetString() == $"Read Azure costs of {copy}");
+            var edge = read.GetProperty("dependsOn")[0];
+            Assert.Equal((DataFactoryPipelinePublication.QueryAzureCostsActivity, DataFactoryPipelinePublication.CompletedCondition),
+                (edge.GetProperty("activity").GetString(), edge.GetProperty("dependencyConditions")[0].GetString()));
+            Assert.Equal((1, DataFactoryPipelinePublication.CostReadRetryIntervalSeconds),
+                (read.GetProperty("policy").GetProperty("retry").GetInt32(), read.GetProperty("policy").GetProperty("retryIntervalInSeconds").GetInt32()));
         }
 
         var testCopy = context.AsTestDeploy().ForGitHubDeploy();
@@ -715,6 +735,24 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.True(ChunkRefining.RechunkBudget < ChunkRefining.RunBudget);
         Assert.True(ChunkRefining.RunBudget + TimeSpan.FromSeconds(60) < TimeSpan.FromSeconds(230));
         Assert.Equal("Refined: 120 Bronze read in 3 Re-Chunk calls, 40 Silver written, 2 subjects distilled to 7 Gold, 35000 Bronze left", ChunkRefining.Summary(3, 120, 40, 2, 7, 35000));
+    }
+
+    // True memories were set aside for nearly two hours and nothing said so; an ordinary hour, or one too small to judge, must stay quiet.
+    [Theory]
+    [InlineData(26, 160, true)]    // the morning it happened
+    [InlineData(7, 184, false)]    // the three runs after it was mended
+    [InlineData(12, 704, false)]   // the hours since, sampled
+    [InlineData(10, 100, false)]   // exactly the bar
+    [InlineData(11, 100, true)]    // the least that passes it
+    [InlineData(40, 99, false)]    // too few chunks to judge
+    [InlineData(0, 0, false)]      // an hour that read nothing
+    public void AnHourThatSetsTooManyMemoriesAsideIsAnError(int misread, int answered, bool isError)
+    {
+        string? said = ChunkRefining.TooManySetAside("u1", misread, answered);
+        Assert.Equal(isError, said is not null);
+        if (said is not null)
+            Assert.Equal(ErrorTriage.Cause(said), ErrorTriage.Cause(ChunkRefining.TooManySetAside("u1", 30, 200)!));   // one cause, whatever the count
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkRefining.MisreadLastHourQuery("u1")));
     }
 
     // Re-Chunk makes a Bronze chunk stand alone from the turns before it: the prompt shows those turns, the fact names its subject by its plain
@@ -1687,13 +1725,25 @@ public sealed class ProvingRunGuardTests
         Assert.True(DataFactoryPipelinePublication.Covers(Marked, BuiltPipeline));
     }
 
-    // A run still going fails nothing and is a warning, the one level besides an error that Logs keep from a row that went well.
-    [Fact]
-    public void ARunStillGoingIsAWarningThatNamesIt()
+    // A run still going fails nothing and is a warning, the one level besides an error that Logs keep from a row that went well; it says at what, and
+    // asking at what never fails the deploy.
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.OK, "3 minutes at Query Azure costs, whose last try answered: Too many requests, so it is unproven", // a refused try waiting to be tried again
+        """{"activityName":"Read Anthropic admin key","status":"Succeeded"},{"activityName":"Query Azure costs","status":"Failed","error":{"message":"Too many requests"}}""")]
+    [InlineData(System.Net.HttpStatusCode.OK, "3 minutes at Query Azure costs, whose last try answered: Too many requests, so it is unproven", // its second try under way
+        """{"activityName":"Query Azure costs","status":"Failed","error":{"message":"Too many requests"}},{"activityName":"Query Azure costs","status":"InProgress"}""")]
+    [InlineData(System.Net.HttpStatusCode.OK, "3 minutes at Append Azure costs, so it is unproven", // a try refused and then answered is over; the slow one is named
+        """{"activityName":"Query Azure costs","status":"Failed","error":{"message":"Too many requests"}},{"activityName":"Query Azure costs","status":"Succeeded"},{"activityName":"Append Azure costs","status":"InProgress"}""")]
+    [InlineData(System.Net.HttpStatusCode.OK, "3 minutes, so it is unproven", "")] // nothing begun yet
+    [InlineData(System.Net.HttpStatusCode.Forbidden, "3 minutes, at what could not be read", "")] // the activities refused: still a warning
+    public async Task ARunStillGoingIsAWarningThatNamesItAndWhatItWaitsAt(System.Net.HttpStatusCode status, string says, string activities)
     {
         var log = new WarningLog();
-        DeployDataFactoryPipelines.WarnStillGoing(log, "evepipeline_costs", "run-1");
-        Assert.Contains("run run-1 of evepipeline_costs was still going", Assert.Single(log.Warnings), StringComparison.Ordinal);
+        using var http = new System.Net.Http.HttpClient(new RecordingHandler((_, _) => RecordingHandler.Json(status, $$"""{"value":[{{activities}}]}""")));
+        await DeployDataFactoryPipelines.WarnStillGoingAsync(http, "/factory", log, "evepipeline_costs", "run-1", CancellationToken.None);
+        string warning = Assert.Single(log.Warnings);
+        Assert.StartsWith("run run-1 of evepipeline_costs was still going", warning, StringComparison.Ordinal);
+        Assert.Contains(says, warning, StringComparison.Ordinal);
     }
 
     private sealed class WarningLog : IDeployStepLog
@@ -1926,6 +1976,19 @@ public sealed class ProvingRunGuardTests
         var parameters = DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
         Assert.Equal(("Minute", 5), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
         Assert.Equal(RunWaitingJobs.FunctionName, DeployDataFactoryWakePipeline.RunWaitingJobsName);
+    }
+
+    // Data Factory's clock can fire a second early, which once started a quarter hour's jobs twice and could as well have skipped them.
+    [Theory]
+    [InlineData("03:15:00", true)] // on time on the quarter hour
+    [InlineData("03:14:59", true)] // a second early on it
+    [InlineData("03:18:30", true)] // late on it
+    [InlineData("03:19:59", false)] // a second early on the tick after it, the one that ran both jobs again
+    [InlineData("03:25:00", false)] // an ordinary tick
+    public void AQuarterHoursJobsStartOnceHoweverTheClockSlips(string tick, bool starts)
+    {
+        Assert.Equal(starts, DataFactoryPipelinePublication.StartsQuarterHour(DateTimeOffset.Parse($"2026-12-25T{tick}Z", System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.Contains("less(mod(int(formatDateTime(addMinutes(pipeline().TriggerTime, 1), 'mm')), 15), 5)", DataFactoryPipelinePublication.QuarterHourCondition, StringComparison.Ordinal);
     }
 
     // The errors job calls triage_errors as the factory's identity every fifteen minutes; only when that call fails is the function app restarted
