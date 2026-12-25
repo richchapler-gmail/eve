@@ -433,7 +433,7 @@ public sealed class TranscribeEntryPoints
             string error = string.Empty;
             foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1]))
             {
-                (string pieceReply, string pieceError) = await AskAsync(_summarize, TurnSummary.Instruction, row, turnId, ChunkPadding.Padded(piece, padding), cancellationToken).ConfigureAwait(false);
+                (string pieceReply, string pieceError) = await AskAsync(_summarize, TurnSummary.Instruction, row, turnId, ChunkPadding.Padded(piece, padding, saidByPerson: side.Item1 == "Prompt"), cancellationToken).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)
                     error = pieceError;
                 if (TurnSummary.Clean(pieceReply).Length > 0)
@@ -476,6 +476,9 @@ public sealed class TranscribeEntryPoints
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            // Only up to where the cluster's own answer begins, since that can hold the query, and the query a call's own words.
+            string why = exception is TranscribeRecordError ? exception.Message.Split('{', '[')[0].TrimEnd(' ', ':') : exception.GetType().Name;
+            await WriteTimingsAsync(row, ChannelOf(row), $"Chunked a turn without what was said before it, which could not be read: {why}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
             return string.Empty;
         }
     }
