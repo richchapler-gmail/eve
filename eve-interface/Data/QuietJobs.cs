@@ -6,20 +6,41 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// One run of a quarter hour's job: its pipeline by name, when it started, when it ended if it succeeded, and whether its own schedule started it.
-public sealed record JobRun(string Pipeline, DateTimeOffset Start, DateTimeOffset? End, bool Scheduled = false);
+// One run of a scheduled job: its pipeline by name, when it started, when it ended if it succeeded, whether a schedule started it, its id and whether it is
+// at work now.
+public sealed record JobRun(string Pipeline, DateTimeOffset Start, DateTimeOffset? End, bool Scheduled = false, string RunId = "", bool Running = false);
 
 // The jobs that ran and left no line in Logs, and those that never started. Every function writes a line as it answers, so a missing one means Logs may be losing failures too,
 // and an empty Logs page is no longer good news. decision-a-job-that-leaves-no-line-counts-as-an-error
 public static class QuietJobs
 {
+    // The five-minute clock's pipeline, by its suffix; a job it starts was started by a schedule as surely as one with a trigger of its own.
+    public const string Clock = "pipeline_wake";
+
+    // Longer than any job may take: its calls end within ten minutes, so one older than this is stuck.
+    public static readonly TimeSpan Longest = TimeSpan.FromMinutes(20);
+
+    // The first thing a job does: the earlier run of its own pipeline still at work, or null when it may go on. A run started by hand names none and goes on.
+    // decision-one-clock-for-each-interval-and-every-job-looks-first
+    public static JobRun? StillRunning(IReadOnlyList<JobRun> runs, string ownRunId)
+        => runs.FirstOrDefault(run => ownRunId.Length > 0 && run.RunId == ownRunId) is { } own
+            ? runs.Where(run => run.Running && run.Pipeline == own.Pipeline && run.RunId != own.RunId && run.Start < own.Start).OrderBy(run => run.Start).FirstOrDefault()
+            : null;
+
+    public static bool Overstayed(JobRun earlier, DateTimeOffset now) => now - earlier.Start > Longest;
+
+    public static string Stopped(JobRun earlier) => $"{earlier.Pipeline} is still running since {Iso(earlier.Start)}, so this run stopped";
+
+    // The words an overstayed one opens with, one cause however often it is met.
+    public const string Stuck = "a job has run past its longest time and may be stuck";
+
     // How every function's line of success reads: its name, these words, its milliseconds.
     public const string AnsweredWords = " answered in ";
 
     // Each quarter hour's pipeline, by the suffix it takes after the instance's prefix, with the function whose line its run leaves.
     public static IReadOnlyList<(string Pipeline, string Function)> Jobs { get; } =
     [
-        ("pipeline_wake", maas.Providers.PrepareClient.FunctionName),
+        (Clock, "run_waiting_jobs"),
         ("pipeline_errors", ErrorTriage.FunctionName),
         ("pipeline_medallion", ChunkRefining.FunctionName),
     ];
@@ -59,8 +80,11 @@ public static class QuietJobs
             .Where(run => run["pipelineName"] is not null && Time(run["runStart"]) is not null)
             .Select(run => new JobRun(run["pipelineName"]!.ToString(), Time(run["runStart"])!.Value,
                 run["status"]?.ToString() == "Succeeded" ? Time(run["runEnd"]) : null,
-                (run["invokedBy"] as JsonObject)?["invokedByType"]?.ToString() == "ScheduleTrigger"))
+                StartedByASchedule(run["invokedBy"] as JsonObject), run["runId"]?.ToString() ?? "", run["status"]?.ToString() == "InProgress"))
             .ToList();
+
+    private static bool StartedByASchedule(JsonObject? by)
+        => by?["invokedByType"]?.ToString() == "ScheduleTrigger" || by?["pipelineName"]?.ToString().EndsWith(Clock, StringComparison.Ordinal) == true;
 
     // Each job's lines, and the verdict each deploy of an instance writes.
     public static string LinesQuery(DateTimeOffset now)
