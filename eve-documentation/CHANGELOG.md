@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1703 · Somebody who turns back a vague instruction to a model
+
+Queue item q-74f072445a, its first step. `.claude/skills/prompt-expert/SKILL.md` is the grounding of the Prompt Expert, who passes or turns back every instruction given to a model: twenty-one rules, each from one of Anthropic's pages or from eve's own decisions, judged by score and cents and never by how a prompt reads. It has a picture of its own, a speech bubble under a red pen. The list of checked prompts, a tool to check one and the sweep follow #757, whose list they share; its scheduled run is made once this is live, and #759 lets it own its item. Nothing calls it yet, so no answer changes. Deploy All: publishes the web page and the function app, for the picture alone. Diagram check: no box draws the managers.
+Substrate: Azure unchanged; Data Explorer unchanged; code 2 lines more; tests unchanged.
+
 ### 2026-12-24 · Build 1.2026.1224.1726 · An error that comes back goes to the top of my list again
 
 Queue item q-b674050fee, on the same branch as build 1.2026.1224.1624, whose entry stands below. A mended error is Waiting while it is proven, and What's Next leaves Waiting out, but triage_errors reopened only Done and Dropped items, so a trouble that came back was counted where nobody took it up. A Waiting errors item is now reopened at the top of Priority, its progress and waiting words cleared, when its error comes back. One that waits on another item still open only counts, or one cause is handed to two developers; read in the queue, five of today's seven name that item only in their words, so an id there counts as well as one in the list. Blocked only counts. Main as of 5:20 PM Central is in the branch. The suite has five cases more, 3,833 passed and 28 skipped.
