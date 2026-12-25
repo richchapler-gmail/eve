@@ -1911,7 +1911,7 @@ async function loadActivity() {
 
 // Each job is a blue panel named for when it runs and what it is, then why it matters; a run that worked is one quiet line after it,
 // and a failure stands out in red with the step that failed and its error, each step's result after its name.
-const PIPELINE_NAMES = { evepipeline_wake: "Data Explorer: Wake", evepipeline_errors: "Errors: Onto the Queue", evepipeline_medallion: "Memory: Silver and Gold" };
+const PIPELINE_NAMES = { evepipeline_wake: "Every Five Minutes: What Waits", evepipeline_errors: "Errors: Onto the Queue", evepipeline_medallion: "Memory: Silver and Gold" };
 const sentence = text => text ? text.charAt(0).toUpperCase() + text.slice(1) : "";
 function pipelineName(schedule) {
   if (schedule.pipeline === "evepipeline_nightly") return schedule.next ? `Every Night: ${formatClock(schedule.next, CENTRAL)} Central` : "Every Night";

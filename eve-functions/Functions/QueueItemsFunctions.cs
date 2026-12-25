@@ -55,4 +55,5 @@ public sealed class QueueItemsFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ErrorTriage.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ErrorTriage.FunctionName, _triage.RunAsync, context.CancellationToken, adminOnly: true);
+
 }

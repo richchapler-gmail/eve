@@ -44,6 +44,9 @@ public sealed record PrepareReport(string ClusterState, IReadOnlyList<PrepareSte
 
     public bool BlockingFailed => Steps.Any(step => step.IsBlocking && step.State == PrepareStepReport.Failed);
 
+    // What ARM or the cluster actually answered, for Logs: a line for each step that has something to show.
+    public IEnumerable<string> EvidenceLines => Steps.Where(step => step.Evidence.Length > 0).Select(step => $"Prepare step {step.Name} is {step.State}: {step.Detail} Evidence: {step.Evidence}");
+
     public PrepareStepReport? FirstUnreadyBlocking => Steps.FirstOrDefault(step => step.IsBlocking && step.State != PrepareStepReport.Ready);
 
     public JsonObject ToJson()
