@@ -25,13 +25,13 @@ public static class LogsPage
         _ => now.AddHours(-1)
     };
 
-    public static string Query(JsonObject body, DateTimeOffset now)
+    public static string Query(JsonObject body, DateTimeOffset now, IReadOnlyList<string>? onlyTypes = null)
     {
         ArgumentNullException.ThrowIfNull(body);
         string? Text(string name) => body[name] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
         int offsetMinutes = body["offsetMinutes"] is JsonValue minutes && minutes.TryGetValue(out int given) ? Math.Clamp(given, -14 * 60, 14 * 60) : 0;
         DateTimeOffset? before = Text("before") is { } cursor && DateTimeOffset.TryParse(cursor, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var at) ? at : null;
-        return LogQuery.Build(EveTables.Logs, Text("types"), before, Paging.RowsPerPage, Text("levels"), since: Since(Text("range"), now, TimeSpan.FromMinutes(offsetMinutes)), search: Text("search"));
+        return LogQuery.Build(EveTables.Logs, Text("types"), before, Paging.RowsPerPage, Text("levels"), since: Since(Text("range"), now, TimeSpan.FromMinutes(offsetMinutes)), search: Text("search"), onlyTypes: onlyTypes);
     }
 
     private static string Field(JsonObject row, string name) => row[name] switch { null => "", JsonValue value => value.ToString(), JsonNode node => node.ToJsonString() };

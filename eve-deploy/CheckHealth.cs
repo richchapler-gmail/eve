@@ -120,6 +120,8 @@ public static class CheckHealth
                     });
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
+                failed += await DeveloperAsync(context, token);
+                failed += await EraseAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
@@ -145,6 +147,9 @@ public static class CheckHealth
             failed += await AskBackAsync(context, TestInstanceUse.SearchPretendMemories(), TestInstanceUse.JudgeSearch, token);
             Console.WriteLine($"Use: test answered {3 - sayFailed - unasked - unread} of 3");
         }
+        // A copy has nobody's real prompts to read.
+        if (!test)
+            failed += await ReadLivePromptsAsync(credential, context);
         failed += await judging;
         failed += await spoken;
         failed += await line;
@@ -241,6 +246,47 @@ public static class CheckHealth
         return 1;
     }
 
+    // The prompts people sent while this went live and before it. decision-a-deploy-reads-whether-real-prompts-kept-their-memory
+    private static async Task<int> ReadLivePromptsAsync(TokenCredential credential, DeployContext context)
+    {
+        var since = DateTimeOffset.UtcNow - LivePrompts.Window;
+        try
+        {
+            since = LivePrompts.Since(await ReadMainDeploysAsync(), long.TryParse(Environment.GetEnvironmentVariable("GITHUB_RUN_ID"), out long run) ? run : 0, DateTimeOffset.UtcNow);
+            var database = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) ?? throw new InvalidOperationException("no Data Explorer database");
+            var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+            var (passed, warned, detail) = LivePrompts.Judge(maas.Data.KustoTable.Read(await client.QueryAsync(LivePrompts.Query(since), CancellationToken.None)), since);
+            Console.WriteLine($"{(!passed ? "::error title=Memory::" : warned ? "::warning title=Memory::" : "Healthy: ")}{context.PermanentPrefix}, {detail}");
+            return passed ? 0 : 1;
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"::error title=Memory::whether {context.PermanentPrefix}'s own prompts kept their memory could not be read: {OneLine(ex.Message)}");
+            return 1;
+        }
+    }
+
+    // Main's last deploys, this one among them; none where GitHub does not give them, so a fault is then looked for the whole half hour back.
+    private static async Task<IReadOnlyList<LivePrompts.MainDeploy>> ReadMainDeploysAsync()
+    {
+        if (Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") is not { Length: > 0 } repository || Environment.GetEnvironmentVariable("GH_TOKEN") is not { Length: > 0 } token)
+            return [];
+        try
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Get, $"https://api.github.com/repos/{repository}/actions/workflows/{DeployDataFactoryDeployPipeline.WorkflowFile}/runs?branch=main&per_page=20");
+            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", token);
+            request.Headers.UserAgent.ParseAdd("eve-deploy");
+            using var response = await Http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return LivePrompts.ReadDeploys(await response.Content.ReadAsStringAsync());
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            Console.WriteLine($"::notice title=Memory::main's last deploys could not be read: {OneLine(ex.Message)}");
+            return [];
+        }
+    }
+
     // refine_chunks answers within App Service's 230 seconds, and the factory takes a little on either side of it.
     private static readonly TimeSpan FactoryRunWindow = TimeSpan.FromMinutes(5);
 
@@ -295,6 +341,29 @@ public static class CheckHealth
         var (outcome, detail) = TestInstanceUse.JudgePress(asked, waiting, chatAnswered.Status, pressed);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Press::")}{context.PermanentPrefix}, asked to start Hearth: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
+    // What a developer's own sign-in reaches, asked of the real function app before any such account exists.
+    private static async Task<int> DeveloperAsync(DeployContext context, string token)
+    {
+        var queue = await CallAsync(context, TestInstanceUse.ReadAsADeveloper(maas.Data.QueueTable.GetFunctionName), token);
+        var talks = await CallAsync(context, TestInstanceUse.ReadAsADeveloper(maas.Data.OperationalAnswer.GetTranscriptsFunctionName), token);
+        var (outcome, detail) = TestInstanceUse.JudgeDeveloper(queue, talks.Status);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Developer::")}{context.PermanentPrefix}, asked as a developer: {detail}");
+        return answered ? 0 : 1;
+    }
+
+    // The locks on erasing, asked of the real route, since a test of the lock cannot see whether the route uses it.
+    private static async Task<int> EraseAsync(DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var everyones = await CallAsync(context, TestInstanceUse.EraseEveryones(), token);
+        var notAnAdmin = await CallAsync(context, TestInstanceUse.EraseWithoutBeingAnAdmin(), token);
+        var (outcome, detail) = TestInstanceUse.JudgeErase(everyones, notAnAdmin);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Erase::")}{context.PermanentPrefix}, asked to erase what it may not: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;
     }
 

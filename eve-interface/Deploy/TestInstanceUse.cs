@@ -20,12 +20,13 @@ public static class TestInstanceUse
     public const string Response = "The harbor lamp is green.";
 
     // A second fact no earlier try has said, a ship named by the minute from three lists, so only today's memory can answer for it; named alike, an
-    // older try's Silver answered with recall broken. decision-a-try-asks-for-the-fact-it-told
+    // older try's Silver answered with recall broken. Nothing in it can be read as a fact of its own, since a chunk is one fact and "of Seattle" was
+    // written down as a second. decision-a-try-asks-for-the-fact-it-told
     public static string Ship(DateTimeOffset said)
     {
         // Stepped by a prime, so two tries near in time share no word.
         long at = said.ToUnixTimeSeconds() / 60 * 7919 % (Manners.Length * Animals.Length * Ports.Length);
-        return $"{Manners[at / (Animals.Length * Ports.Length)]} {Animals[at / Ports.Length % Animals.Length]} of {Ports[at % Ports.Length]}";
+        return $"{Manners[at / (Animals.Length * Ports.Length)]} {Ports[at % Ports.Length]} {Animals[at / Ports.Length % Animals.Length]}";
     }
 
     private static readonly string[] Manners = ["Brave", "Gentle", "Patient", "Merry", "Quiet", "Proud", "Humble", "Clever", "Loyal", "Sleepy", "Curious", "Stubborn", "Cheerful", "Restless", "Graceful", "Honest", "Lucky", "Wandering", "Faithful", "Bashful"];
@@ -162,11 +163,44 @@ public static class TestInstanceUse
 
     public static Call AnswerAsk(string id, string from) => new(OwnerPress.AnswerFunctionName, new JsonObject { [OwnerPress.IdField] = id, [OwnerPress.YesField] = true }, SignedInFrom(from));
 
+    // An erase of everyone's rows, and one from somebody who is no admin, both as a press on the page sends them, the one place an erase runs from.
+    // The kind is none eve has, so with a lock left off the call fails in the work and still erases nothing. decision-an-erase-that-names-someone-else-is-refused
+    public static Call EraseEveryones() => new(maas.Purge.PurgeRecordedData.ToolName, new JsonObject { ["kind"] = "nothing", ["everyone"] = true }, SignedInFrom(OwnerPress.FromPage));
+
+    public static Call EraseWithoutBeingAnAdmin()
+    {
+        var headers = SignedInFrom(OwnerPress.FromPage);
+        headers.Remove(maas.Providers.TranscribeClient.AdminHeader);
+        return new(maas.Purge.PurgeRecordedData.ToolName, new JsonObject { ["kind"] = "nothing" }, headers);
+    }
+
+    // Each refusal is known by its own words, since either lock alone answers 403 and one would hide that the other is off.
+    public static (Outcome Outcome, string Detail) JudgeErase((int Status, string Body) everyones, (int Status, string Body) notAnAdmin)
+        => !Refused(everyones, "Nothing was erased") ? (Outcome.Failed, $"{everyones.Status}, an erase of everyone's rows was not refused: {OneLine(everyones.Body)}")
+            : !Refused(notAnAdmin, "not one of eve's admins") ? (Outcome.Failed, $"{notAnAdmin.Status}, an erase by somebody who is no admin was not refused: {OneLine(notAnAdmin.Body)}")
+            : (Outcome.Answered, "everyone's rows refused, and somebody who is no admin refused");
+
+    private static bool Refused((int Status, string Body) answer, string why)
+    {
+        try { return answer.Status == 403 && JsonNode.Parse(answer.Body)?["errors"]?[0]?["message"]?.ToString().Contains(why, StringComparison.Ordinal) == true; }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException or ArgumentOutOfRangeException) { return false; }
+    }
+
     private static Dictionary<string, string> SignedInFrom(string from) => new()
     {
         [maas.Providers.TranscribeClient.UserHeader] = UserId, [maas.Providers.TranscribeClient.ChannelHeader] = "claude",
         [maas.Providers.TranscribeClient.AdminHeader] = "true", [OwnerPress.SignedInFromHeader] = from,
     };
+
+    // One of eve's own, as the gateway names it: it may read the queue and may not read a person's talks, whatever else the headers claim.
+    // decision-eves-own-sign-in-with-the-least-each-needs
+    public static Call ReadAsADeveloper(string function) => new(function, new JsonObject { ["next"] = 1 }, new Dictionary<string, string>(SignedInFrom(OwnerPress.FromPage))
+        { [maas.Providers.TranscribeClient.AgentHeader] = "Developer 1" });
+
+    public static (Outcome Outcome, string Detail) JudgeDeveloper((int Status, string Body) queue, int talks)
+        => queue.Status != 200 || (OutputOf(queue.Body) as JsonObject)?["items"] is not JsonArray ? (Outcome.Failed, $"{queue.Status}, a developer could not read the queue: {OneLine(queue.Body)}")
+            : talks != 403 ? (Outcome.Failed, $"{talks}, a developer was not refused a person's talks")
+            : (Outcome.Answered, "a developer read the queue and was refused a person's talks");
 
     // The id of the ask to start Hearth among what waits, or null.
     public static string? WaitingStart(string body)
@@ -408,7 +442,7 @@ public static class TestInstanceUse
             return ((Outcome.Failed, $"{status}: {OneLine(message)}"), null);
 
         return activities.FirstOrDefault(activity => activity.Name == activityName)?.Output is { } output
-            ? (Judge(200, output), output)
+            ? McpAnswer.Text(output) is { } answered ? (Judge(200, answered), answered) : (Judge(200, output), output)
             : ((Outcome.Failed, "a run whose answer could not be read"), null);
     }
 
