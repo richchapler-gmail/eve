@@ -1973,13 +1973,18 @@ public sealed class EnrichFunctionTests
     public async Task Each_question_asked_is_looked_up_in_what_stood_before_it()
     {
         var asked = new List<string>();
+        int embeddingCalls = 0;
         var find = new FindAnswer((query, _) =>
         {
             lock (asked) asked.Add(query);
             return Task.FromResult(query.StartsWith("Transcripts", StringComparison.Ordinal)
                 ? AnswerRows("AskedAt,Response", """["2026-12-24T22:00:00Z","The lamp is built. Shall it go green?"],["2026-12-24T21:00:00Z","It is drawn at https://harbor.example/?lamp=1 now."],["2026-12-24T20:00:00Z","Shall the bell ring?"]""")
                 : query.StartsWith("QueueItems", StringComparison.Ordinal) ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said green is fine."]""") : []);
-        }, (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => new TextEmbedding(text.Contains("bell", StringComparison.Ordinal) ? [0, 1] : [1, 0], "")).ToArray()));
+        }, (texts, _) =>
+        {
+            Interlocked.Increment(ref embeddingCalls);
+            return Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => new TextEmbedding(text.Contains("bell", StringComparison.Ordinal) ? [0, 1] : [1, 0], "")).ToArray());
+        });
 
         string text = (await find.AskedAsync(new JsonObject { ["userId"] = "alex", ["timeZone"] = "America/Chicago" }, CancellationToken.None))!.GetValue<string>();
 
@@ -1988,6 +1993,114 @@ public sealed class EnrichFunctionTests
         Assert.Contains("2. 2026-12-24 16:00: The lamp is built. Shall it go green?\n   queue q-1, 2026-12-23 04:00, 1.00: The harbor lamp: The owner said green is fine.", text, StringComparison.Ordinal);
         Assert.Equal(2, asked.Count(query => query.StartsWith("QueueItems | where SavedAt < datetime(2026-12-24T2", StringComparison.Ordinal)));
         Assert.Equal(2, asked.Count(query => query.Contains("and Created < datetime(2026-12-24T2", StringComparison.Ordinal)));
+        Assert.Equal(2, embeddingCalls); // the questions, then the lines, however many questions there are
+    }
+
+    // A line that got no vector was never compared, so it is named as not searched rather than passed over as nothing decided.
+    [Fact]
+    public async Task A_line_that_got_no_vector_is_not_called_nothing_said()
+    {
+        var find = new FindAnswer((query, _) => Task.FromResult(query.StartsWith("QueueItems", StringComparison.Ordinal)
+                ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said green is fine."]""") : []),
+            (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => text.StartsWith("The harbor lamp", StringComparison.Ordinal) ? new TextEmbedding(null, "Foundry answered 429") : new TextEmbedding([1, 0], "")).ToArray()));
+
+        string text = (await find.FindAsync(new JsonObject { ["userId"] = "alex", ["question"] = "Shall the harbor lamp go green?" }, CancellationToken.None))!.GetValue<string>();
+
+        Assert.Contains(maas.Data.EarlierAnswers.NotSearched + "some of the queue and Decisions, Foundry answered 429", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(maas.Data.EarlierAnswers.NothingNear, text, StringComparison.Ordinal);
+    }
+
+    // A developer can save a decision saying the owner agreed, so each says who wrote it down, and one of eve's own only proposes.
+    [Theory]
+    [InlineData("23bee914-0000-0000-0000-000000000000", "23bee914-0000-0000-0000-000000000000|eve", ", written by the owner or eve")] // his and eve's rows are one voice
+    [InlineData("Developer 3", "Developer 3", ", written by Developer 3, a proposal that settles nothing")]                             // one of eve's own
+    [InlineData("Worker 3", "Worker 3|Developer 3", ", written by Developer 3, a proposal that settles nothing")]                       // the same one by its former name
+    [InlineData("eve", "Cost Manager|eve", ", written by the owner or eve, an earlier version by Cost Manager")]                        // taken over by eve
+    public async Task A_decision_says_who_wrote_it_down(string savedBy, string savers, string expected)
+    {
+        var find = new FindAnswer((query, _) => Task.FromResult(query.StartsWith("Decisions", StringComparison.Ordinal)
+                ? AnswerRows("Source,Said,Heading,Line,SavedBy,Savers", $$"""["decision-green-lamp","2026-12-23T10:00:00Z","The harbor lamp","He agreed to green.","{{savedBy}}","{{savers}}"]""") : []),
+            (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([1, 0], "")).ToArray()));
+
+        string text = (await find.FindAsync(new JsonObject { ["userId"] = "alex", ["question"] = "Shall the harbor lamp go green?" }, CancellationToken.None))!.GetValue<string>();
+
+        Assert.Contains($"1. decision-green-lamp{expected}, 2026-12-23", text, StringComparison.Ordinal);
+    }
+
+    // A day's count reads the same hundreds of lines every day, so only what the cache lacks is embedded, and it is kept for the next count.
+    [Theory]
+    [InlineData(false, "new", 0)]      // the cache holds one of the two
+    [InlineData(true, "kept,new", 1)]  // a cache that cannot be read costs the embedding and says so
+    public async Task A_text_already_cached_is_not_embedded_again(bool unread, string embedded, int warnings)
+    {
+        var asked = new List<string>();
+        var sent = new List<byte[]>();
+        var warned = new List<string>();
+        var embed = EmbedOnce.Over(
+            (_, _) => unread ? throw new InvalidOperationException("cluster busy") : Task.FromResult<IReadOnlyList<JsonObject>>([new JsonObject { ["Text"] = "kept", ["Embedding"] = new JsonArray(1.0, 0.0) }]),
+            (texts, _) => { asked.AddRange(texts); return Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0, 1], "")).ToArray()); },
+            (records, _) => { sent.AddRange(records); return Task.CompletedTask; }, warned.Add);
+
+        var vectors = await embed(["kept", "new", "kept"], CancellationToken.None);
+
+        Assert.Equal(embedded, string.Join(",", asked));
+        Assert.Equal(asked.Count, sent.Count);
+        Assert.Equal([0, 1], vectors[1].Vector!);
+        Assert.Equal(unread ? [0, 1] : [1, 0], vectors[2].Vector!);
+        Assert.Equal(warnings, warned.Count);
+    }
+
+    // Every answer's memory search shares the embedding allowance, so being told to wait is said once, with Foundry's words and headers and none of the text.
+    [Theory]
+    [InlineData(0, null)]                       // never turned away, so nothing is said
+    [InlineData(1, "it then passed")]           // passed on the second try
+    [InlineData(3, "it ended refused, 429")]    // refused each time it was tried
+    public async Task Being_told_to_wait_for_a_vector_is_a_line_in_logs(int refusals, string? ending)
+    {
+        var warned = new List<string>();
+        var embed = new EmbedText(new HttpClient(new ThrottlingFoundry(refusals)), new ScopeEchoCredential(), ScriptedFoundry.Uri, warned.Add);
+
+        await embed.EmbedAsync("the harbor lamp", CancellationToken.None);
+
+        Assert.Equal(ending is null ? 0 : 1, warned.Count);
+        Assert.All(warned, line =>
+        {
+            Assert.Contains("1 texts of 15 characters", line, StringComparison.Ordinal);
+            Assert.Contains($"{ending}. Foundry answered 429: slow down | ", line, StringComparison.Ordinal);
+            Assert.Contains("x-ratelimit-remaining-tokens: 0", line, StringComparison.Ordinal);
+            Assert.DoesNotContain("harbor", line, StringComparison.Ordinal);
+        });
+    }
+
+    private sealed class ThrottlingFoundry(int refusals) : HttpMessageHandler
+    {
+        private int _asked;
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            if (_asked++ >= refusals)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("""{"data":[{"index":0,"embedding":[1,0]}]}""") });
+            var refused = new HttpResponseMessage(HttpStatusCode.TooManyRequests) { Content = new StringContent("""{"error":{"message":"slow down"}}""") };
+            refused.Headers.Add("retry-after-ms", "1");
+            refused.Headers.Add("x-ratelimit-remaining-tokens", "0");
+            return Task.FromResult(refused);
+        }
+    }
+
+    // A busy day's lines are cut to what the embedding model can take beside everybody else, every question's best line before any one's second.
+    [Fact]
+    public void A_busy_days_lines_are_cut_to_the_room_there_is_each_questions_best_first()
+    {
+        static string Line(string name) => name.PadRight(maas.Data.EarlierAnswers.MostCharacters, '.');
+        var written = Enumerable.Range(0, 30).Select(question => (IReadOnlyList<string>)Enumerable.Range(0, 50).Select(rank => Line(rank == 0 ? $"best of {question}" : rank == 1 ? "shared" : $"{question} at {rank}")).ToArray()).ToArray();
+
+        var (texts, leftOut) = maas.Data.EarlierAnswers.ToCompare(written);
+
+        Assert.All(Enumerable.Range(0, 30), question => Assert.Contains(Line($"best of {question}"), texts));
+        Assert.Single(texts, Line("shared"));
+        Assert.True(texts.Sum(line => line.Length) <= maas.Data.EarlierAnswers.MostCompared);
+        Assert.Equal(30 + 1 + 30 * 48, texts.Count + leftOut);
+        Assert.Contains($"{leftOut} lines", maas.Data.EarlierAnswers.AskedText([new maas.Data.AskedQuestion(DateTimeOffset.UnixEpoch, "Shall it ring?", [], [])], 0, 24, _ => "", leftOut), StringComparison.Ordinal);
     }
 
     // Words every question holds would bring back whatever is longest, and "approve" must find "approved" and "approval".

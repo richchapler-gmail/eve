@@ -983,6 +983,13 @@ public sealed class DesktopPackageTests
     public void A_failed_update_says_why(string output, string expected, string equivalenceClass)
         => Assert.True(DesktopPackage.LastLine(output) == expected, equivalenceClass);
 
+    // An update stopped at its limit once said only that, so nobody could tell what it had been doing for twenty minutes.
+    [Theory]
+    [InlineData(20, "pulled 2 commit(s)\nbuild the package", "publish-package.ps1 did not finish within 20 minutes and was stopped, the last it said: build the package", "stopped in a build")]
+    [InlineData(1, "", "publish-package.ps1 did not finish within a minute and was stopped.", "stopped before it said anything")]
+    public void An_update_stopped_at_its_limit_says_what_it_was_doing(int minutes, string output, string expected, string equivalenceClass)
+        => Assert.True(DesktopPackage.StoppedAtItsLimit(TimeSpan.FromMinutes(minutes), output) == expected, equivalenceClass);
+
     // A pull the script held back is what Update says, never "eve is current" over it.
     [Theory]
     [InlineData("The clone has uncommitted changes (appsettings.json), so 2 newer commit(s) were not pulled.", true, "uncommitted changes")]
@@ -1358,6 +1365,46 @@ public sealed class DeployNamingAndCascadeTests
         Assert.True(written == string.Join(",", writes.Order(StringComparer.Ordinal)), $"{equivalenceClass}: {string.Join(",", writes)}");
 
         static Task<HttpResponseMessage> Answer(HttpStatusCode status, string body) => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+    }
+
+    // A policy of the whole cluster is the live eve's too, so her deploy writes it for every copy and a branch's try sends none.
+    // decision-main-writes-the-policies-of-the-shared-cluster
+    [Theory]
+    [InlineData("live", "evef,evetestf,evetest02f", 1, "the live eve, for herself and both copies")]
+    [InlineData("first", "", 0, "the first copy")]
+    [InlineData("further", "", 0, "a further copy")]
+    public void OnlyTheLiveEveWritesAPolicyOfTheWholeCluster(string runs, string admitted, int identityPolicies, string equivalenceClass)
+    {
+        var context = OfInstance(runs);
+        var sent = DataExplorerTables.Functions(context.FoundryAccountName)
+            .SelectMany(function => DeployDataExplorerFunction.CommandsInItsRow(context, function.Name))
+            .Select(command => command.Command)
+            .Where(DataExplorerSchemaScript.IsOfTheWholeCluster)
+            .ToList();
+
+        var expected = admitted.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(EmbeddingFunction.CalloutPolicyCommand);
+        Assert.True(expected.SequenceEqual(sent.Where(command => command != EmbeddingFunction.ManagedIdentityPolicyCommand)), equivalenceClass);
+        Assert.True(identityPolicies == sent.Count(command => command == EmbeddingFunction.ManagedIdentityPolicyCommand), equivalenceClass);
+    }
+
+    // The live eve's check names each account the cluster would refuse, or a copy main left out would never be heard of.
+    [Theory]
+    [InlineData("evef,evetestf,evetest02f", "", "every account admitted")]
+    [InlineData("evef,evetestf", "evetest02f", "a copy added since the policy was last written")]
+    [InlineData("evetestf,evetest02f", "evef", "the live eve's own missing, whose name another's does not stand for")]
+    [InlineData(null, "evef,evetestf,evetest02f", "a policy that could not be read")]
+    public void AnAccountTheCalloutPolicyLeavesOutIsNamed(string? admitted, string refused, string equivalenceClass)
+    {
+        // The cluster prints the policy as JSON of its own, inside the answer's JSON.
+        string? policy = admitted is null ? null : System.Text.Json.JsonSerializer.Serialize(string.Join("\n", admitted.Split(',').Select(EmbeddingFunction.CalloutPolicyCommand)));
+
+        Assert.True(refused == string.Join(",", DeployDataExplorerFunction.AccountsNotAdmitted(OfInstance("live"), policy)), equivalenceClass);
+    }
+
+    private static DeployContext OfInstance(string runs)
+    {
+        var live = DeployContexts.Prod() with { FoundryAccountPrefix = "f", GitHubDeployPrefix = "eve", TestCopies = ["test02"] };
+        return runs switch { "live" => live, "first" => live.TestCopyContexts()[0], _ => live.TestCopyContexts()[1] };
     }
 
     private sealed class DrillCredential : global::Azure.Core.TokenCredential

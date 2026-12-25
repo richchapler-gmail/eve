@@ -23,8 +23,10 @@ public static class JobModels
     public static ModelJob Distill { get; } = new("modelDistillChunks", "Distill Chunks", "Boils what is known about one subject down to a few lasting facts.");
     public static ModelJob QueueAsks { get; } = new("modelEnterQueueAsks", "Queue Manager", "Finds what you asked for in a conversation and puts it on your list.");
     public static ModelJob SecurityManager { get; } = new("modelSecurityManager", "Security Manager", "Reads a finished change for ways in before it goes live.");
+    public static ModelJob ManagerReviews { get; } = new("modelManagerReviews", "Managers", "Runs the managers' regular looks that eve does herself, the Cost Manager's first.");
+    public static ModelJob NextItem { get; } = new("modelNextItem", "Next Item", "Takes the next thing on my list, decides whether it is worth doing, and gets it ready to start.");
 
-    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager];
+    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager, ManagerReviews, NextItem];
 
     // A choice as it was last saved.
     public sealed record Choice(string Family, DateTimeOffset? SavedAt, string Source);
@@ -42,6 +44,19 @@ public static class JobModels
     // The exact model a job runs: its chosen family's newest, or the one Deploy All set while none is chosen.
     public static string ModelFor(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
         => choices.TryGetValue(job.Id, out var choice) ? catalog.Newest(choice.Family).Model : deployed(job);
+
+    // The kinds from the cheapest up, and how often one may fail a piece of work before the next takes it, for a manager's job and a developer's alike.
+    // decision-jobs-start-on-sonnet-and-earn-anything-dearer
+    public static IReadOnlyList<string> Steps { get; } = ["Haiku", "Sonnet", "Opus"];
+    public const int FailuresOnAStep = 2;
+
+    // The kind so many steps above this one, or null past the top and for a kind that is none of them.
+    public static string? Above(string? family, int steps)
+        => Steps.TakeWhile(step => !string.Equals(step, family, StringComparison.OrdinalIgnoreCase)).Count() is var at && at < Steps.Count && at + steps < Steps.Count ? Steps[at + steps] : null;
+
+    // The newest model one step above this one, or null at the top and for a model of no known kind.
+    public static string? StepUp(string model, ModelCatalog catalog)
+        => catalog.FamilyOf(Above(catalog.FamilyOf(model), 1)) is { } family ? catalog.Newest(family).Model : null;
 
     // get_models' answer: each job with the model it runs, the newest of each kind to choose from, and the judge, which is held.
     public static JsonObject Answer(IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)

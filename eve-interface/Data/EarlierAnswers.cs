@@ -27,6 +27,8 @@ public static class EarlierAnswers
     public const int MostWords = 12;
     // Enough of one answer to act on; a spoken turn can run to pages.
     public const int MostCharacters = 600;
+    // About half of what the embedding model takes in a minute, so a day's questions leave room for whoever is waiting on an answer.
+    public const int MostCompared = 80_000;
 
     // Said by nearly every question, so they would bring back whatever is longest.
     private static readonly HashSet<string> Common = new(StringComparer.Ordinal)
@@ -80,12 +82,23 @@ public static class EarlierAnswers
     public static string DecisionsQuery(IReadOnlyList<string> words, DateTimeOffset? before = null)
         => string.Join("\n",
             $"{EveTables.Decisions}{SavedUntil(before)}",
-            "| summarize arg_max(SavedAt, Kind, Status, Title, Decided) by DecisionId",
+            "| summarize arg_max(SavedAt, SavedBy, Kind, Status, Title, Decided), Savers = make_set(SavedBy) by DecisionId",
             $"| where Kind == {KustoText.Quote(DecisionsTable.Kinds[0])} and Status == {KustoText.Quote(DecisionsTable.InForce)}",
             $"| extend Held = {Held("strcat(Title, ' ', Decided)", words)}",
             $"| where Held >= {Least(words)}",
             $"| order by Held desc, SavedAt desc | take {MostWritten.ToString(CultureInfo.InvariantCulture)}",
-            "| project Source = DecisionId, Said = SavedAt, Heading = Title, Line = Decided");
+            "| project Source = DecisionId, Said = SavedAt, Heading = Title, Line = Decided, SavedBy, Savers = strcat_array(Savers, '|')");
+
+    // Who wrote a decision down, since one of eve's own can say in other words that the owner agreed; its own is a proposal until he or eve saves it.
+    public static string WrittenBy(string savedBy, string savers)
+    {
+        static string Name(string saver) => saver != QueueTable.Eve && QueueTable.IsEves(saver) ? AgentNames.Current(saver) : TheOwnerOrEve;
+        string newest = Name(savedBy);
+        var earlier = savers.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(Name).Where(name => name != newest).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        return $", written by {newest}{(newest == TheOwnerOrEve ? string.Empty : ", a proposal that settles nothing")}{(earlier.Length == 0 ? string.Empty : $", an earlier version by {string.Join(" and ", earlier)}")}";
+    }
+
+    public const string TheOwnerOrEve = "the owner or eve";
 
     // An answer given after the question was put is the reply to it and not an earlier answer.
     private static string SavedUntil(DateTimeOffset? before) => before is { } asked ? $" | where SavedAt < {KustoText.Time(asked)}" : string.Empty;
@@ -119,6 +132,17 @@ public static class EarlierAnswers
     public static IReadOnlyList<EarlierAnswer> Nearest(IEnumerable<EarlierAnswer> found)
         => found.Where(answer => answer.Similarity >= Near).OrderByDescending(answer => answer.Similarity)
             .DistinctBy(answer => answer.Text, StringComparer.Ordinal).Take(MostFound).ToArray();
+
+    // The lines to embed for all the questions together, a line they share once: each question's best, then each one's second, until there is no more
+    // room; and how many were left out.
+    public static (IReadOnlyList<string> Texts, int LeftOut) ToCompare(IReadOnlyList<IReadOnlyList<string>> written)
+    {
+        var all = Enumerable.Range(0, written.Count == 0 ? 0 : written.Max(lines => lines.Count))
+            .SelectMany(rank => written.Where(lines => lines.Count > rank).Select(lines => lines[rank])).Distinct(StringComparer.Ordinal).ToArray();
+        int characters = 0;
+        var texts = all.TakeWhile(line => (characters += line.Length) <= MostCompared).ToArray();
+        return (texts, all.Length - texts.Length);
+    }
 
     public const string NothingNear = "Nothing said or decided comes near this question, so it may be asked, once and in plain words.";
     public const string NotSearched = "Not searched: ";
@@ -162,7 +186,7 @@ public static class EarlierAnswers
             "| order by Timestamp desc",
             "| project AskedAt = Timestamp, Response");
 
-    public static string AskedText(IReadOnlyList<AskedQuestion> asked, int leftOut, int hours, Func<DateTimeOffset, string> when)
+    public static string AskedText(IReadOnlyList<AskedQuestion> asked, int leftOut, int hours, Func<DateTimeOffset, string> when, int notCompared = 0)
     {
         string span = hours == 1 ? "the last hour" : $"the last {hours.ToString(CultureInfo.InvariantCulture)} hours";
         if (asked.Count == 0)
@@ -173,6 +197,8 @@ public static class EarlierAnswers
         };
         if (leftOut > 0)
             lines.Add($"{leftOut.ToString(CultureInfo.InvariantCulture)} earlier not looked up.");
+        if (notCompared > 0)
+            lines.Add($"{notCompared.ToString(CultureInfo.InvariantCulture)} lines of the queue and Decisions, those sharing the fewest words with a question, not compared.");
         foreach (var (question, at) in asked.OrderBy(one => one.AskedAt).Select((one, at) => (one, at)))
         {
             lines.Add($"{at + 1}. {when(question.AskedAt)}: {question.Question}");

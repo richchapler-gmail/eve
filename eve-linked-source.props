@@ -284,12 +284,19 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PrepareEntryPoints.cs" Link="Functions\Functions\PrepareEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeTurn.cs" Link="Functions\Functions\TranscribeTurn.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedText.cs" Link="Functions\Functions\EmbedText.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedOnce.cs" Link="Functions\Functions\EmbedOnce.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OpenConnections.cs" Link="Functions\Functions\OpenConnections.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Photos.cs" Link="Functions\Functions\Photos.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerAsks.cs" Link="Functions\Functions\ManagerAsks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerJobs.cs" Link="Functions\Functions\ManagerJobs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerLooks.cs" Link="Functions\Functions\ManagerLooks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerWakes.cs" Link="Functions\Functions\ManagerWakes.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NextItem.cs" Link="Functions\Functions\NextItem.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerFigures.cs" Link="Functions\Functions\ManagerFigures.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRepository.cs" Link="Functions\Functions\ReadRepository.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\RunWaitingJobs.cs" Link="Functions\Functions\RunWaitingJobs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\StartWork.cs" Link="Functions\Functions\StartWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\AskForSummary.cs" Link="Functions\Functions\AskForSummary.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeEntryPoints.cs" Link="Functions\Functions\TranscribeEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SpokenCall.cs" Link="Functions\Functions\SpokenCall.cs" />
@@ -658,6 +665,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackedPromptReport.cs" Link="Testing\PackedPromptReport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackedMemories.cs" Link="Testing\PackedMemories.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RunsTable.cs" Link="Testing\RunsTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueNotes.cs" Link="Data\QueueNotes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueTable.cs" Link="Data\QueueTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalProof.cs" Link="Data\ApprovalProof.cs" />
@@ -669,10 +677,12 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\McpAnswer.cs" Link="Data\McpAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LookFirst.cs" Link="Data\LookFirst.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Bottlenecks.cs" Link="Data\Bottlenecks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ReadyWork.cs" Link="Data\ReadyWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietJobs.cs" Link="Data\QuietJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ListUsers.cs" Link="Data\ListUsers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryFileRules.cs" Link="Data\MemoryFileRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\StorageContainers.cs" Link="Data\StorageContainers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OwnerPress.cs" Link="Data\OwnerPress.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JournalTable.cs" Link="Data\JournalTable.cs" />
@@ -729,6 +739,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DictionaryWords.cs" Link="Functions\Functions\DictionaryWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\QueueItems.cs" Link="Functions\Functions\QueueItems.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Decisions.cs" Link="Functions\Functions\Decisions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JobModelTools.cs" Link="Functions\Functions\JobModelTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ValidateQuery.cs" Link="Functions\Functions\ValidateQuery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />

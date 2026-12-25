@@ -32,6 +32,7 @@ title=$(gh api "repos/{owner}/{repo}/pulls?state=open&head={owner}:$(git branch 
 bash tools/check-wait-for-test-instance.sh
 bash tools/check-level-branches.sh
 bash tools/check-mark-ready-to-merge.sh
+bash tools/check-finish-change.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
 dotnet build eve-functions/eve-functions.csproj -nologo -v q
 # Compiles on Linux against the Windows reference pack from the package site.

@@ -18,11 +18,11 @@ using (var self = System.Diagnostics.Process.GetCurrentProcess())
 var builder = Host.CreateApplicationBuilder(args);
 builder.Services.AddWindowsService(options => options.ServiceName = "Eve");
 string installFolder = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(AppContext.BaseDirectory)) ?? AppContext.BaseDirectory;
-string runningBuild = File.Exists(Path.Combine(installFolder, UpdateSelf.BuildFile)) ? File.ReadAllText(Path.Combine(installFolder, UpdateSelf.BuildFile)).Trim() : string.Empty;
+string runningBuild = File.Exists(Path.Combine(installFolder, InstalledFiles.Build)) ? File.ReadAllText(Path.Combine(installFolder, InstalledFiles.Build)).Trim() : string.Empty;
 builder.Services.AddSingleton(new WriteServiceState(Path.Combine(installFolder, ServiceStateFile.FileName), runningBuild));
 // The build's file is written only as an install finishes, so its time is when this build was installed.
 if (runningBuild.Length > 0)
-    ServiceState.SetInstalledAt(File.GetLastWriteTime(Path.Combine(installFolder, UpdateSelf.BuildFile)));
+    ServiceState.SetInstalledAt(File.GetLastWriteTime(Path.Combine(installFolder, InstalledFiles.Build)));
 string? deployExecutable = builder.Configuration["Eve:DeployExecutable"] is { Length: > 0 } named ? named : null;
 string? tenantId = builder.Configuration["Eve:TenantId"] is { Length: > 0 } tenant ? tenant : null;
 string? subscriptionId = builder.Configuration["Eve:SubscriptionId"] is { Length: > 0 } subscription ? subscription : null;
@@ -66,14 +66,18 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
         held = (made, number, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
         return made;
     }
+    var memoryFiles = KeepMemoryFiles.On(Path.GetPathRoot(installFolder)!);
     // Hearth sends nothing to Logs, so its start and its failures travel in the status answer.
     async Task<System.Text.Json.Nodes.JsonObject> Status(CancellationToken cancellationToken)
         => TakeHearthWork.Status(Environment.MachineName, runningBuild, TimeSpan.FromMilliseconds(Environment.TickCount64), await ReadDeviceLocks.ReadMessageAsync(cancellationToken),
-            ServiceState.Available, ServiceState.Jobs());
+            ServiceState.Available, ServiceState.Jobs().Append(new JobResult("Memory Files", memoryFiles.WhyOpen is null, memoryFiles.WhyOpen ?? "")));
     builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, hearthStop!,
         repository is null ? null : ReadChange.Of(repository, installFolder).GatherAsync,
+        memoryFiles,
         provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
 }
+if (planned.Contains(DeviceJobs.KeepCode))
+    builder.Services.AddSingleton<IServiceJob>(KeepCode.Of(repository!, Path.GetPathRoot(installFolder)!, hearthStop is null ? null : hearthStop.Held));
 // Last in the pass, since an update ends this copy once the new one is built.
 if (planned.Contains(DeviceJobs.Update))
     builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(repository!, installFolder, hearthStop is null ? null : hearthStop.Held));

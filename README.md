@@ -21,7 +21,7 @@ The current architecture and deployment paths are drawn in `eve-documentation/ev
 - `eve-deploy/` - Deploy All: `eve-deploy all` runs the manifest's rows against the instance GitHub deploys, eve, `eve-deploy person` the rows only a person can run, and `eve-deploy names` checks its global names first. Its README holds the one-time setup
 - `eve-linked-source.props` - the eve-interface and eve-functions files that build without Windows, linked by eve-tests and eve-deploy alike
 - `eve-documentation/` - the changelog, backlog, report card and diagram; about building Eve, never read at runtime
-- `tools/` - hand-run helpers: `tools/kusto/query.ps1` for ad hoc KQL, `tools/hearth` to make Hearth from an empty box
+- `tools/` - a developer's `start-change.sh` and `finish-change.sh`, the checks and the line, and hand-run helpers: `tools/kusto/query.ps1` for ad hoc KQL, `tools/hearth` to make Hearth from an empty box
 - `test.ps1` - builds every project and runs the C# suite; GitHub runs it on every push
 - `appsettings.json` - Shared non-secret deployment defaults: region, resource name prefixes, and the model deployments to create
 - `eve.slnx` - Visual Studio solution file that references the root-level projects
@@ -133,11 +133,7 @@ In Claude:
 - **The project**: one named eve, with its own instructions and the memory graph files, attached to every scheduled task
 - **The websites a cloud session may reach**: Settings, Capabilities, Allowed websites, with `api.nuget.org` and `globalcdn.nuget.org` added, or no developer can compile or test what it builds: `tools/check-before-push.sh`
 - **GitHub**: the Claude GitHub App installed on the repository, and the owner's GitHub account connected, or no run can push
-- **The scheduled tasks**: each with this repository, the eve connector and automatic approval, and each one's prompt kept word for word on eve's queue rather than here, since the prompts quote the owner and this repository is public; the times are the scheduler's own and are kept beside each prompt's copy:
-  - Hourly 00, 08, 15, 22, 30, 38, 45 and 52, the eight developers, each named for its minute
-  - Error Manager, every hour
-  - Documentation Manager and DevOps Manager, every four hours
-  - Nightly, Security Manager, Cost Manager and Daily Scrum, once a night in that order
+- **The scheduled tasks**: none since 2026-12-25, when all were deleted at the owner's word, since the jobs run on eve's own clock in Data Factory instead, moved a few at a time; each one's prompt is kept word for word on eve's queue rather than here, since some quote the owner and this repository is public
 
 In GitHub, on the repository:
 

@@ -63,7 +63,7 @@ public static class ErrorTriage
     public static string Query(DateTimeOffset now)
         => string.Join("\n",
             $"{EveTables.Logs}",
-            $"| where Timestamp > {KustoText.Time(now - Window)}",
+            $"| where Timestamp > {KustoText.Time(now - Window - StopReach)}",
             // A prompt answered without its memory is a WARN, since the chat still answered; it is a cause all the same, and an empty prompt is not.
             $"| where tolower(Level) == 'error' or (tolower(Level) == 'warn' and Message startswith {KustoText.Quote(PackedPromptRow)} and Message !endswith {KustoText.Quote(NothingToPack)})",
             $"| where Type != {KustoText.Quote(FunctionName)}",
@@ -190,7 +190,8 @@ public static class ErrorTriage
 
     // Each cause with rows its item has not counted yet becomes one change: a new item at the top of Priority, an open one counted again,
     // or a mended one reopened at the top, since the error came back.
-    public static IReadOnlyList<JsonObject> Changes(IReadOnlyList<ErrorRow> rows, IReadOnlyList<QueueItem> latest, DateTimeOffset now)
+    // The rows just before the window name a stop its last timeouts belong to, and are never counted, or each night's stop is filed again two hours later.
+    public static IReadOnlyList<JsonObject> Changes(IReadOnlyList<ErrorRow> rows, IReadOnlyList<QueueItem> latest, DateTimeOffset now, IReadOnlyList<ErrorRow>? justBefore = null)
     {
         rows = rows.Where(row => !FollowsAnotherFailure(row)).ToList();
         // Two items may name one cause, as a retitled one and its double did; the newest open one counts it.
@@ -203,7 +204,7 @@ public static class ErrorTriage
         var open = latest.Where(item => !QueueTable.IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
 
         var changes = new List<JsonObject>();
-        foreach (var cause in rows.GroupBy(Titles(rows), StringComparer.Ordinal))
+        foreach (var cause in rows.GroupBy(Titles([.. justBefore ?? [], .. rows]), StringComparer.Ordinal))
         {
             byCause.TryGetValue(cause.Key, out var item);
             // Last seen is written to the second, so a row is compared to the second too, or the row it was stamped from counts again every run.
@@ -385,9 +386,9 @@ public sealed class TriageErrors
     private async Task<JsonNode?> TriageAsync(bool readLogs, IReadOnlyList<ErrorRow> unwritten, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _now();
-        IReadOnlyList<ErrorRow> rows = readLogs
-            ? [.. ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false)), .. unwritten]
-            : unwritten;
+        IReadOnlyList<ErrorRow> read = readLogs ? ErrorTriage.Read(await _query(ErrorTriage.Query(now), cancellationToken).ConfigureAwait(false)) : [];
+        var justBefore = read.Where(row => row.Timestamp <= now - ErrorTriage.Window).ToList();
+        IReadOnlyList<ErrorRow> rows = [.. read.Where(row => row.Timestamp > now - ErrorTriage.Window), .. unwritten];
         // Told in the answer, since none on an eve that runs schedules would mean a job that never starts goes unseen.
         int scheduledRuns = 0;
         if (readLogs)
@@ -402,7 +403,7 @@ public sealed class TriageErrors
 
         var latest = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
         var items = new List<QueueItem>();
-        foreach (var change in ErrorTriage.Changes(rows, latest, now))
+        foreach (var change in ErrorTriage.Changes(rows, latest, now, justBefore))
         {
             var before = change["itemId"]?.ToString() is { } id ? latest.First(item => item.ItemId == id) : null;
             var (item, _) = QueueTable.Change(change, before, ErrorTriage.SavedBy, now, () => "q-" + Guid.NewGuid().ToString("N")[..10]);

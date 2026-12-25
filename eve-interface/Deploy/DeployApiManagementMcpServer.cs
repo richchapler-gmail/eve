@@ -93,8 +93,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Each person's own dictionary, read and changed by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> DictionaryToolNames { get; } = [maas.Data.DictionaryWordsTable.GetFunctionName, maas.Data.DictionaryWordsTable.SetFunctionName];
 
-    // Eve Remote, Hearth asked how it is, stopped and started, an admin's alone as the queue is.
-    public static IReadOnlyList<string> HearthToolNames { get; } = [maas.Data.HearthWork.GetStatusFunctionName, maas.Data.HearthWork.StopFunctionName, maas.Data.HearthWork.StartFunctionName];
+    // Eve Remote, Hearth asked how it is, stopped and started, and the memory files it keeps, an admin's alone as the queue is.
+    public static IReadOnlyList<string> HearthToolNames { get; } = [maas.Data.HearthWork.GetStatusFunctionName, maas.Data.HearthWork.StopFunctionName, maas.Data.HearthWork.StartFunctionName,
+        maas.Data.HearthWork.ListMemoryFilesFunctionName, maas.Data.HearthWork.ReadMemoryFileFunctionName, maas.Data.HearthWork.WriteMemoryFileFunctionName];
 
     // What a chat asked for that only a press on the web page starts, listed for an admin and answered from the page alone.
     public static IReadOnlyList<string> OwnerPressToolNames { get; } = [maas.Data.OwnerPress.ListFunctionName, maas.Data.OwnerPress.AnswerFunctionName];

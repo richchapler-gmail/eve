@@ -141,6 +141,8 @@ public static class ChunkRecall
             $"let Gold = {ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
             $"| extend Spoken = {SpokenKey("Subject")}",
             $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
+            // Once each prompt word has found its subjects, so a fact is never lost by being kept under another.
+            ChunkDistilling.OncePerFact(", Noun"),
             // A subject's Gold all scores the same by name, so its positions rank it by the turns that said each fact, the most said first, and a tie reads them in that order.
             "| order by array_length(TranscriptIds) desc, LastSaid desc",
             $"| serialize Position = toint({GoldPositions} + row_number())",
