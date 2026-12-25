@@ -64,6 +64,12 @@ jobs:
         env:
           EVE_DEPLOY_INSTANCE: test
         run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- all none
+      # The first use of a changed page or tool anywhere, since a branch's try may not write them; a failure here leaves the live eve what she had.
+      - name: use the first copy's front door
+        if: env.WRITES == 'true'
+        env:
+          EVE_DEPLOY_INSTANCE: test
+        run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release --no-build -- front-door
 
   deploy-eve:
     needs: write-front-door-on-the-copy
