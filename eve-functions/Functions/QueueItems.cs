@@ -191,7 +191,8 @@ public sealed class QueueItems
             if (many.Count > 0 && many.All(one => one is JsonObject change && Text(change, "itemId") is not null))
                 return await ChangeManyAsync(many, savedBy, person, agent, cancellationToken).ConfigureAwait(false);
             var (added, manyRefusal) = QueueTable.AddMany(many, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
-            if (added is null)
+            manyRefusal ??= added!.Select(each => QueueTable.TitleRefusal(each, null)).FirstOrDefault(why => why is not null);
+            if (added is null || manyRefusal is not null)
                 return new JsonObject { ["saved"] = false, ["message"] = manyRefusal };
             await _command(QueueTable.AppendCommand(added), cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["saved"] = true, ["added"] = added.Count, ["itemIds"] = new JsonArray(added.Select(item => (JsonNode?)item.ItemId).ToArray()) };
@@ -211,7 +212,7 @@ public sealed class QueueItems
         if (agent && QueueTable.AgentApprovalRefusal(body, latest) is { } notTheirs)
             return RefusedYes(savedBy, latest, notTheirs);
         var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
-        if (item is null)
+        if (item is null || (refusal = QueueTable.TitleRefusal(item, latest)) is not null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
         IReadOnlyList<QueueItem> freed = [];
         if (QueueTable.IsSettled(item.Status) && latest is not null && !QueueTable.IsSettled(latest.Status))
