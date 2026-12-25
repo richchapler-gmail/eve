@@ -71,6 +71,7 @@ public sealed class RunWaitingJobs
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readLogs;
     private readonly Func<string, string?> _stepUp;
     private readonly bool _takesNextItem;
+    private readonly Func<CancellationToken, Task<int>>? _shortenNotes;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
@@ -82,8 +83,10 @@ public sealed class RunWaitingJobs
         Func<CancellationToken, Task<CostRateTable>> rates, Action<string> info, Action<string> error, Func<DateTimeOffset>? now = null,
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null, Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? gather = null,
         IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null,
-        Func<string, string?>? stepUp = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null, bool takesNextItem = false)
+        Func<string, string?>? stepUp = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null, bool takesNextItem = false,
+        Func<CancellationToken, Task<int>>? shortenNotes = null)
     {
+        _shortenNotes = shortenNotes;
         _takesNextItem = takesNextItem;
         _startWork = startWork;
         _stepUp = stepUp ?? (_ => null);
@@ -181,6 +184,18 @@ public sealed class RunWaitingJobs
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _error($"{StartWork.FunctionName}: what is ready could not be started: {ExceptionText.Of(exception)}");
+        }
+        try
+        {
+            if (_shortenNotes is not null && await _shortenNotes(cancellationToken).ConfigureAwait(false) is int shortened and > 0)
+            {
+                answer["shortened"] = shortened;
+                _info($"{FunctionName}: {shortened} items on the queue carry their newest note alone; the rest is in their history");
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{FunctionName}: the queue's long notes could not be shortened: {ExceptionText.Of(exception)}");
         }
         // Waking Data Explorer is what this clock was for first, so a reading that breaks is said in Logs and never fails the tick.
         var asked = new List<(string Named, Work Work)>();
