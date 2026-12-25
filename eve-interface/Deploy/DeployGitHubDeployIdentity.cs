@@ -211,7 +211,7 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
                     string Text(string name) => credential.TryGetProperty("properties", out var properties) && properties.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String
                         ? value.GetString()! : "no one subject";
                     return $"{Text("subject")} from {Text("issuer")}";
-                })]
+                }), .. NextPage(document.RootElement)]
                 : [];
         }
         catch (JsonException)
@@ -219,6 +219,10 @@ public sealed class DeployGitHubDeployIdentity : IDeployStep
             return [];
         }
     }
+
+    // A list Azure cuts short names a next page, and whoever stands on it would go unread, so the page itself counts as a trust nobody declared.
+    private static IEnumerable<string> NextPage(JsonElement list)
+        => list.TryGetProperty("nextLink", out var next) && next.ValueKind != JsonValueKind.Null ? ["whoever is on a further page of the list, which was not read"] : [];
 
     private static string Listed(string credentialsJson) => EveryTrust(credentialsJson) is { Count: > 0 } every ? string.Join(", ", every) : "nothing";
 

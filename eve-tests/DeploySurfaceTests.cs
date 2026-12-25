@@ -230,6 +230,8 @@ public class DeploySurfaceTests
     [InlineData("""{"value":[{%M},{%T},{"properties":{"issuer":"https://elsewhere.example","subject":"repo:o@1/r@2:ref:refs/heads/main"}}]}""", 200, false, "from https://elsewhere.example", "main's own subject from another issuer")]
     [InlineData("""{"value":[{%M},{%T},{"properties":{"issuer":"https://token.actions.githubusercontent.com","claimsMatchingExpression":{"value":"claims['sub'] matches 'repo:x/*'"}}}]}""", 200, false, "trusts no one subject", "one that matches by an expression and names no subject")]
     [InlineData("""{"value":[{%M}]}""", 200, false, "does not trust repo:o@1/r@2:environment:test", "main alone")]
+    [InlineData("""{"value":[{%M},{%T}],"nextLink":"https://management.azure.com/next"}""", 200, false, "trusts whoever is on a further page of the list", "a list that goes on past the page read")]
+    [InlineData("""{"value":[{%M},{%T}],"nextLink":null}""", 200, true, "trusts main and test and nobody else", "a list that says it has no further page")]
     [InlineData("""{"error":{"code":"AuthorizationFailed"}}""", 403, false, "could not be read: 403", "a list that cannot be read")]
     [InlineData("not json", 200, false, "does not trust", "an answer that is no list")]
     public void TheLiveDeployIdentityTrustsMainAndTheTestEnvironmentAlone(string list, int status, bool mayGoOn, string said, string equivalenceClass)
