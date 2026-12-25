@@ -288,6 +288,10 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Photos.cs" Link="Functions\Functions\Photos.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerAsks.cs" Link="Functions\Functions\ManagerAsks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerJobs.cs" Link="Functions\Functions\ManagerJobs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerLooks.cs" Link="Functions\Functions\ManagerLooks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerWakes.cs" Link="Functions\Functions\ManagerWakes.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerFigures.cs" Link="Functions\Functions\ManagerFigures.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRepository.cs" Link="Functions\Functions\ReadRepository.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\RunWaitingJobs.cs" Link="Functions\Functions\RunWaitingJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\AskForSummary.cs" Link="Functions\Functions\AskForSummary.cs" />
@@ -729,6 +733,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DictionaryWords.cs" Link="Functions\Functions\DictionaryWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\QueueItems.cs" Link="Functions\Functions\QueueItems.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Decisions.cs" Link="Functions\Functions\Decisions.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JobModelTools.cs" Link="Functions\Functions\JobModelTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ValidateQuery.cs" Link="Functions\Functions\ValidateQuery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />

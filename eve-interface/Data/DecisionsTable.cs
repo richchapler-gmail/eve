@@ -87,6 +87,20 @@ public static class DecisionsTable
             status, replacedBy, Given("subject") ?? latest?.Subject ?? "", Given("itemId") ?? latest?.ItemId ?? ""), null);
     }
 
+    // Why one of eve's own may not save this, or null: find_answer has a run act on a decision without asking, so an agent writes no yes in one and
+    // changes only a decision whose every row is its own. decision-eves-own-sign-in-with-the-least-each-needs
+    public static string? AgentRefusal(JsonObject body, IReadOnlyList<Decision> history, string agent)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        ArgumentNullException.ThrowIfNull(history);
+        if (QueueTable.WritesAYes(body, history.Count == 0 ? null : Json(history[^1])))
+            return AgentsDoNotApprove;
+        return history.All(row => row.SavedBy == agent) ? null : AgentsChangeTheirOwn;
+    }
+
+    public const string AgentsDoNotApprove = "Not saved: a yes is written by the owner or by eve, and a developer, a tester or a manager is neither. Say what was decided in other words.";
+    public const string AgentsChangeTheirOwn = "Not saved: this decision was saved by somebody else, and a developer, a tester or a manager changes only its own. Say on the queue what should change and why.";
+
     public static string AppendCommand(IReadOnlyList<Decision> decisions)
     {
         ArgumentNullException.ThrowIfNull(decisions);

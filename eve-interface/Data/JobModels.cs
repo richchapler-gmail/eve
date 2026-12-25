@@ -23,8 +23,9 @@ public static class JobModels
     public static ModelJob Distill { get; } = new("modelDistillChunks", "Distill Chunks", "Boils what is known about one subject down to a few lasting facts.");
     public static ModelJob QueueAsks { get; } = new("modelEnterQueueAsks", "Queue Manager", "Finds what you asked for in a conversation and puts it on your list.");
     public static ModelJob SecurityManager { get; } = new("modelSecurityManager", "Security Manager", "Reads a finished change for ways in before it goes live.");
+    public static ModelJob ManagerReviews { get; } = new("modelManagerReviews", "Managers", "Runs the managers' regular looks that eve does herself, the Cost Manager's first.");
 
-    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager];
+    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager, ManagerReviews];
 
     // A choice as it was last saved.
     public sealed record Choice(string Family, DateTimeOffset? SavedAt, string Source);
