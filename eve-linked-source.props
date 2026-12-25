@@ -286,6 +286,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OpenConnections.cs" Link="Functions\Functions\OpenConnections.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Photos.cs" Link="Functions\Functions\Photos.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\AskForSummary.cs" Link="Functions\Functions\AskForSummary.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeEntryPoints.cs" Link="Functions\Functions\TranscribeEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SpokenCall.cs" Link="Functions\Functions\SpokenCall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EnrichPrompt.cs" Link="Functions\Functions\EnrichPrompt.cs" />
@@ -293,6 +294,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EnrichEntryPoints.cs" Link="Functions\Functions\EnrichEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadLogs.cs" Link="Functions\Functions\ReadLogs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\GetCitation.cs" Link="Functions\Functions\GetCitation.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\FindAnswer.cs" Link="Functions\Functions\FindAnswer.cs" />
     <!--
       THE DELIVER STAGE, COMPILED RATHER THAN READ.
 
@@ -525,6 +527,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\StorageLayout.cs" Link="StorageLayout.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerEventHubConnection.cs" Link="Deploy\DeployDataExplorerEventHubConnection.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerExport.cs" Link="Deploy\DeployDataExplorerExport.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTestCopyLimits.cs" Link="Deploy\DeployTestCopyLimits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\BackupComparison.cs" Link="Deploy\BackupComparison.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerSchema.cs" Link="Deploy\DeployDataExplorerSchema.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerSchemaScript.cs" Link="Deploy\DataExplorerSchemaScript.cs" />
@@ -648,6 +651,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueAsks.cs" Link="Data\QueueAsks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\WhereWeAre.cs" Link="Data\WhereWeAre.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EarlierAnswers.cs" Link="Data\EarlierAnswers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ScheduledRun.cs" Link="Data\ScheduledRun.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ErrorTriage.cs" Link="Data\ErrorTriage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietJobs.cs" Link="Data\QuietJobs.cs" />

@@ -80,7 +80,8 @@ public static class HearthDevice
             + "<return-response><set-status code=\"401\" reason=\"Unauthorized\" /></return-response></when></choose>";
 
     // Admits only a token signed by the trusted key for this door, unexpired and soon to expire, then calls the function app as the gateway; whatever person,
-    // channel or admin the caller claims is taken away, so the door can name no one and reach no person's memory.
+    // channel or admin the caller claims is taken away, so the door can name no one and reach no person's memory. The number handed on is the one inside
+    // the checked token, its jti, never a header the caller sent.
     public static string Policy(DeployContext context, string clientId)
         => "<policies><inbound><base />"
             + $"<validate-jwt header-name=\"Authorization\" failed-validation-httpcode=\"401\" failed-validation-error-message=\"Unauthorized\" require-expiration-time=\"true\" require-scheme=\"Bearer\" output-token-variable-name=\"{TokenVariable}\">"
@@ -93,14 +94,16 @@ public static class HearthDevice
             + $"<set-header name=\"{maas.Providers.TranscribeClient.AdminHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{OwnerPress.SignedInFromHeader}\" exists-action=\"delete\" />"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.ChannelHeader}\" exists-action=\"delete\" />"
+            + $"<set-header name=\"{HearthWork.SignedNumberHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[&quot;{TokenVariable}&quot;]).Id ?? &quot;&quot;)</value></set-header>"
             + $"<{DeployApiManagementMcpServer.IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
             + "</inbound><backend><base /></backend><outbound><base /></outbound><on-error><base /></on-error></policies>";
 
-    // The door's policy must check the device's token against the trusted key, limit how long it has left, and call as the gateway, or anyone reaching the address takes work.
+    // The door's policy must check the device's token against the trusted key, limit how long it has left, hand on the number it signed, and call as the gateway, or anyone reaching the address takes work.
     public static bool PolicyRequiresDeviceKey(string? policyBody, DeployContext context)
         => policyBody is not null && policyBody.Contains("validate-jwt", StringComparison.Ordinal)
             && policyBody.Contains(KeyNamedValueName(context), StringComparison.Ordinal)
-            && policyBody.Contains(TokenVariable, StringComparison.Ordinal)
+            && policyBody.Contains("ExpirationTime", StringComparison.Ordinal)
+            && policyBody.Contains(HearthWork.SignedNumberHeader, StringComparison.Ordinal)
             && policyBody.Contains(DeployApiManagementMcpServer.IdentityPolicy, StringComparison.Ordinal);
 
     private static string NamedValueUri(DeployContext context)
