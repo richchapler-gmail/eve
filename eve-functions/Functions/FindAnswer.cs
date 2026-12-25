@@ -32,7 +32,10 @@ public sealed class FindAnswer
         if (question.Length == 0)
             return JsonValue.Create("Send the question as it would be asked.");
 
-        var (nearest, failures) = await NearestAsync(userId, question, null, cancellationToken).ConfigureAwait(false);
+        var asked = (await _embed([question], cancellationToken).ConfigureAwait(false))[0];
+        var vector = asked.Vector ?? throw new InvalidOperationException("The question got no vector: " + asked.Refusal);
+        var read = await SearchAsync(userId, question, vector, null, cancellationToken).ConfigureAwait(false);
+        var (nearest, failures) = Weigh(read, await MeaningsAsync([read], cancellationToken).ConfigureAwait(false));
         return JsonValue.Create(EarlierAnswers.Text(nearest, failures, Clock(body)));
     }
 
@@ -48,13 +51,19 @@ public sealed class FindAnswer
         var questions = (await _query(EarlierAnswers.AskedQuery(userId, hours), cancellationToken).ConfigureAwait(false))
             .Select(row => (At: row.Time("AskedAt") ?? DateTimeOffset.MinValue, Question: WhereWeAre.QuestionIn(row.Text("Response"))))
             .Where(asked => asked.Question is not null).ToArray();
-        var asked = new AskedQuestion[Math.Min(questions.Length, EarlierAnswers.MostAsked)];
-        await Parallel.ForEachAsync(Enumerable.Range(0, asked.Length), new ParallelOptions { MaxDegreeOfParallelism = LookedUpAtOnce, CancellationToken = cancellationToken }, async (at, token) =>
+        var looked = questions.Take(EarlierAnswers.MostAsked).Select(asked => (asked.At, Question: asked.Question!)).ToArray();
+        // Embedded together, never question by question: the limit on those calls is the one a waiting prompt's recall is held to as well.
+        var vectors = looked.Length == 0 ? [] : await _embed(looked.Select(asked => asked.Question).ToArray(), cancellationToken).ConfigureAwait(false);
+        var reads = new Search[looked.Length];
+        await Parallel.ForEachAsync(Enumerable.Range(0, looked.Length), new ParallelOptions { MaxDegreeOfParallelism = LookedUpAtOnce, CancellationToken = cancellationToken }, async (at, token) =>
         {
-            var (when, question) = questions[at];
-            var (nearest, failures) = await NearestAsync(userId, question!, when, token).ConfigureAwait(false);
-            asked[at] = new AskedQuestion(when, question!, nearest, failures);
+            var (when, question) = looked[at];
+            reads[at] = vectors[at].Vector is { } vector ? await SearchAsync(userId, question, vector, when, token).ConfigureAwait(false)
+                : new Search([], [], [], ["the question got no vector, " + vectors[at].Refusal]);
         }).ConfigureAwait(false);
+        var meanings = await MeaningsAsync(reads, cancellationToken).ConfigureAwait(false);
+        var asked = looked.Zip(reads, (one, read) => (one, Found: Weigh(read, meanings)))
+            .Select(each => new AskedQuestion(each.one.At, each.one.Question, each.Found.Nearest, each.Found.Failures)).ToArray();
         return JsonValue.Create(EarlierAnswers.AskedText(asked, questions.Length - asked.Length, hours, Clock(body)));
     }
 
@@ -67,34 +76,50 @@ public sealed class FindAnswer
         return moment => EnrichPrompt.FormatRecalledDatetime(moment.ToString("o", CultureInfo.InvariantCulture), timeZone);
     }
 
-    // What stands nearest to one question, or stood before the moment given, and each place that could not be read.
-    private async Task<(IReadOnlyList<EarlierAnswer> Nearest, IReadOnlyList<string> Failures)> NearestAsync(string userId, string question, DateTimeOffset? before, CancellationToken cancellationToken)
+    // One question's reads: its vector, what was found by its words, what was said near its meaning, and each place that could not be read.
+    private sealed record Search(IReadOnlyList<double> Vector, IReadOnlyList<(string Source, DateTimeOffset? Said, string Text)> Written, IReadOnlyList<EarlierAnswer> Said, IReadOnlyList<string> Failures);
+
+    // What stands near one question, or stood before the moment given.
+    private async Task<Search> SearchAsync(string userId, string question, IReadOnlyList<double> vector, DateTimeOffset? before, CancellationToken cancellationToken)
     {
         var words = EarlierAnswers.Words(question);
         var queue = words.Count == 0 ? Nothing : ReadAsync("the queue", EarlierAnswers.QueueQuery(words, before), cancellationToken);
         var decisions = words.Count == 0 ? Nothing : ReadAsync("Decisions", EarlierAnswers.DecisionsQuery(words, before), cancellationToken);
-        var asked = (await _embed([question], cancellationToken).ConfigureAwait(false))[0];
-        var vector = asked.Vector ?? throw new InvalidOperationException("The question got no vector: " + asked.Refusal);
         var said = ReadAsync("what was said", EarlierAnswers.SaidQuery(userId, vector, before), cancellationToken);
+        var read = await Task.WhenAll(queue, decisions, said).ConfigureAwait(false);
 
-        var failures = new List<string>();
-        async Task<IReadOnlyList<KustoRow>> Rows(Task<(IReadOnlyList<KustoRow> Rows, string? Error)> read)
+        return new Search(vector,
+            read[0].Rows.Concat(read[1].Rows).Select(row => (row.Text("Source") ?? string.Empty, row.Time("Said"), EarlierAnswers.Shortened($"{row.Text("Heading")}: {row.Text("Line")}"))).ToArray(),
+            read[2].Rows.Select(row => new EarlierAnswer("they said", row.Time("Said"),
+                EarlierAnswers.Shortened(row.Text("Prompt") is { Length: > 0 } prompt ? $"{row.Text("Chunk")} Their words: \"{prompt}\"" : row.Text("Chunk") ?? string.Empty), row.Number("Similarity") ?? 0)).ToArray(),
+            read.Select(each => each.Error).OfType<string>().ToArray());
+    }
+
+    // Each text the searches found by its words, once, with its vector; one line answers many questions, so a text is embedded once for all of them.
+    private async Task<IReadOnlyDictionary<string, TextEmbedding>> MeaningsAsync(IEnumerable<Search> reads, CancellationToken cancellationToken)
+    {
+        var texts = reads.SelectMany(read => read.Written).Select(each => each.Text).Distinct(StringComparer.Ordinal).ToArray();
+        var found = new Dictionary<string, TextEmbedding>(StringComparer.Ordinal);
+        foreach (var some in texts.Chunk(TextsPerCall))
         {
-            var (rows, error) = await read.ConfigureAwait(false);
-            if (error is not null)
-                failures.Add(error);
-            return rows;
+            var vectors = await _embed(some, cancellationToken).ConfigureAwait(false);
+            for (int at = 0; at < some.Length; at++)
+                found[some[at]] = vectors[at];
         }
+        return found;
+    }
 
-        // What was found by its words is weighed by its meaning, as what was said already is, so all of it stands in one list.
-        var written = (await Rows(queue).ConfigureAwait(false)).Concat(await Rows(decisions).ConfigureAwait(false))
-            .Select(row => (Source: row.Text("Source") ?? string.Empty, Said: row.Time("Said"), Text: EarlierAnswers.Shortened($"{row.Text("Heading")}: {row.Text("Line")}"))).ToArray();
-        var vectors = written.Length == 0 ? [] : await _embed(written.Select(each => each.Text).ToArray(), cancellationToken).ConfigureAwait(false);
-        var found = written.Select((each, at) => new EarlierAnswer(each.Source, each.Said, each.Text, EarlierAnswers.Similarity(vector, vectors[at].Vector ?? [])))
-            .Concat((await Rows(said).ConfigureAwait(false)).Select(row => new EarlierAnswer("they said", row.Time("Said"),
-                EarlierAnswers.Shortened(row.Text("Prompt") is { Length: > 0 } prompt ? $"{row.Text("Chunk")} Their words: \"{prompt}\"" : row.Text("Chunk") ?? string.Empty), row.Number("Similarity") ?? 0)));
+    // At 600 characters each, well inside what one embedding call takes.
+    private const int TextsPerCall = 500;
 
-        return (EarlierAnswers.Nearest(found), failures);
+    // What was found by its words is weighed by its meaning, as what was said already is, so all of it stands in one list; what got no vector is named, never dropped unsaid.
+    private static (IReadOnlyList<EarlierAnswer> Nearest, IReadOnlyList<string> Failures) Weigh(Search read, IReadOnlyDictionary<string, TextEmbedding> meanings)
+    {
+        var written = read.Written.Select(each => (each.Source, each.Said, each.Text, Meaning: meanings[each.Text])).ToArray();
+        var unread = written.Where(each => each.Meaning.Vector is null).ToArray();
+        return (EarlierAnswers.Nearest(written.Where(each => each.Meaning.Vector is not null)
+                .Select(each => new EarlierAnswer(each.Source, each.Said, each.Text, EarlierAnswers.Similarity(read.Vector, each.Meaning.Vector!))).Concat(read.Said)),
+            unread.Length == 0 ? read.Failures : [.. read.Failures, $"{unread.Length} found in the queue and Decisions, {unread[0].Meaning.Refusal}"]);
     }
 
     private static Task<(IReadOnlyList<KustoRow> Rows, string? Error)> Nothing => Task.FromResult<(IReadOnlyList<KustoRow>, string?)>(([], null));

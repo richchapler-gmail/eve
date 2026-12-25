@@ -1990,6 +1990,33 @@ public sealed class EnrichFunctionTests
         Assert.Equal(2, asked.Count(query => query.Contains("and Created < datetime(2026-12-24T2", StringComparison.Ordinal)));
     }
 
+    // The embedding limit is shared with every waiting prompt's recall, so a day of questions takes two calls however many there are, and what gets no
+    // vector is named as not searched while the rest is still answered.
+    [Theory]
+    [InlineData("", 2)]      // every text got its vector
+    [InlineData("bell", 1)]  // one question refused
+    [InlineData("lamp:", 2)] // what the queue held refused
+    public async Task A_day_of_questions_is_embedded_together_and_a_refusal_costs_only_its_own(string refused, int answered)
+    {
+        var calls = new List<IReadOnlyList<string>>();
+        var find = new FindAnswer((query, _) => Task.FromResult(query.StartsWith("Transcripts", StringComparison.Ordinal)
+                ? AnswerRows("AskedAt,Response", """["2026-12-24T22:00:00Z","Shall the lamp go green?"],["2026-12-24T20:00:00Z","Shall the bell ring?"]""")
+                : query.StartsWith("QueueItems", StringComparison.Ordinal) ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said yes."]""") : []),
+            (texts, _) =>
+            {
+                calls.Add(texts);
+                return Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => refused.Length > 0 && text.Contains(refused, StringComparison.Ordinal)
+                    ? new TextEmbedding(null, "Foundry answered 429") : new TextEmbedding([1, 0], "")).ToArray());
+            });
+
+        string text = (await find.AskedAsync(new JsonObject { ["userId"] = "alex" }, CancellationToken.None))!.GetValue<string>();
+
+        Assert.Equal(new[] { 2, 1 }, calls.Select(call => call.Count));
+        Assert.StartsWith("2 questions put to them", text, StringComparison.Ordinal);
+        Assert.Equal(refused == "lamp:" ? 0 : answered, text.Split("The owner said yes.").Length - 1);
+        Assert.Equal(refused.Length == 0 ? 0 : refused == "lamp:" ? 2 : 1, text.Split(maas.Data.EarlierAnswers.NotSearched).Length - 1);
+    }
+
     // Words every question holds would bring back whatever is longest, and "approve" must find "approved" and "approval".
     [Theory]
     [InlineData("Do you approve deleting the harbor lamps?", "approv,delet,harbor,lamp")] // other forms share a stem
