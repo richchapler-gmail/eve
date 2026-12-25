@@ -391,6 +391,7 @@ public static class DeployManifest
             .Replace("{appRegistrationPrefix}", context.AppRegistrationPrefix, StringComparison.Ordinal)
             .Replace("{foundryAccountPrefix}", context.FoundryAccountPrefix, StringComparison.Ordinal)
             .Replace("{permanentGroup}", context.PermanentResourceGroupName, StringComparison.Ordinal)
+            .Replace("{parentGroup}", context.ParentResourceGroupName, StringComparison.Ordinal)
             .Replace("{foundryProjectName}", context.FoundryProjectName, StringComparison.Ordinal)
             .Replace("{location}", context.Location, StringComparison.Ordinal)
             .Replace("{subscriptionId}", context.SubscriptionId, StringComparison.Ordinal)
@@ -454,8 +455,9 @@ public static class DeployManifest
         string name = Resolve(Text(element, "name"), context);
         string type = Text(element, "type");
 
-        // Every resource is in the instance's own group, but for the shared parents and what sits under them, which are in theirs.
-        string group = IsUnderParents(type) ? context.ParentResourceGroupName : context.PermanentResourceGroupName;
+        // Every resource is in the instance's own group, but for the shared parents and what sits under them, which are in theirs, and the identity a
+        // copy deploys as, which must live where that copy may not write it. decision-each-test-copy-signs-in-as-itself
+        string group = IsUnderParents(type) || id == DeployGitHubDeployIdentity.StepId ? context.ParentResourceGroupName : context.PermanentResourceGroupName;
         return $"/subscriptions/{context.SubscriptionId}/resourceGroups/{group}/providers/{type}/{name}";
     }
 
