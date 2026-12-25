@@ -239,7 +239,8 @@ public static class Program
         // The queue's and the journal's tools read and append their tables through the same Kusto client, a write the cluster refuses thrown, not swallowed.
         services.AddSingleton(provider => new QueueItems(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, QueueAsks.MaxTokens, QueueAsks.Caller)(instruction, prompt, token),
-            askModel: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.QueueAsks, token)));
+            askModel: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.QueueAsks, token),
+            warn: message => AnswerInvoke.FailureLog?.Warn(message, LogTypes.Function)));
         services.AddSingleton(provider => new TriageErrors(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             (rows, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.LogKind, rows, token),
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token)));
@@ -288,6 +289,7 @@ public static class Program
             line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
             line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function),
             findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync,
+            gather: provider.GetRequiredService<HearthWork>().GatherChangeAsync,
             startWork: provider.GetRequiredService<StartWork>().RunAsync));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(
