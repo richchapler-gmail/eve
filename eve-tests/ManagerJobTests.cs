@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -8,6 +9,7 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using maas.Data;
+using maas.Deploy;
 using maas.Functions;
 using Xunit;
 
@@ -351,6 +353,22 @@ public sealed class ManagerJobTests
         Assert.Null(ManagerJobs.Security.LastDue(Start));
     }
 
+    // Every manager on the clock can be told apart in storage, on the queue and on the Costs page, and finds the words it runs on.
+    [Fact]
+    public void EveryManagerOnTheClockIsWholeAndItsOwn()
+    {
+        var all = ManagerJobs.All;
+
+        Assert.All(all, job => Assert.True(job.DueAt.Count > 0 || job.Wake is not null, $"{job.Name} would never look"));
+        Assert.All(all, job => Assert.Equal(job.Name, CostJobs.Name(job.Caller)));
+        Assert.All(all, job => Assert.All(job.Tools, tool => Assert.True(ManagerJobs.HowToAsk.ContainsKey(tool), $"{job.Name} is given {tool}, which nothing answers")));
+        Assert.All(all, job => Assert.DoesNotContain(ManagerJobs.ReadChanges, job.Tools));
+        Assert.All(all, job => Assert.All(new[] { job.GroundingPath, job.InstructionsPath }, path => Assert.True(File.Exists(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, path)), path)));
+        Assert.Equal(all.Count, all.Select(job => job.Caller).Distinct().Count());
+        Assert.Equal(all.Count, all.Select(job => job.ItemId).Distinct().Count());
+        Assert.Equal(all.Count(job => job.DueAt.Count > 0), all.SelectMany(job => job.DueAt).Distinct().Count());
+    }
+
     // The whole look: the manager's own words and grounding read from main, its tools answered, its items added before its note, each in its name, and once.
     [Fact]
     public async Task AManagersLookIsDoneOnceAndWrittenOnItsOwnItem()
@@ -456,6 +474,31 @@ public sealed class ManagerJobTests
         Assert.Equal(2, read.Split("was not read").Length - 1);
         Assert.Contains("job 6: failure", read, StringComparison.Ordinal);
         Assert.Contains("job 7: failure", read, StringComparison.Ordinal);
+    }
+
+    // On December 25 GitHub's file host was too busy twice in five minutes, and two managers' first looks stopped over it.
+    [Theory]
+    [InlineData(503, 1, 0, "one", 2, "")] // busy once: asked again at the same address
+    [InlineData(503, 9, 0, "one", 4, "")] // busy throughout: the API gives the file
+    [InlineData(503, 9, 9, null, 6, "GitHub answered 503, asked 3 times")] // both busy: given up, and none of the web page is in what it says
+    [InlineData(404, 9, 0, null, 1, "GitHub answered 404")] // not there: asked once
+    public async Task AFileIsReadThroughABusyGitHub(int status, int rawRefuses, int apiRefuses, string? read, int asks, string says)
+    {
+        var host = new BusyHost(status, rawRefuses, apiRefuses);
+        List<TimeSpan> waits = [];
+        var repository = new ReadRepository(new HttpClient(host), "someone/eve", (wait, _) =>
+        {
+            waits.Add(wait);
+            return Task.CompletedTask;
+        });
+
+        var failure = await Record.ExceptionAsync(async () => Assert.Equal(read, await repository.FileAsync("src/A door.cs", "main", CancellationToken.None)));
+
+        Assert.Equal(says, failure?.Message ?? "");
+        Assert.Equal(asks, host.Asked.Count);
+        Assert.All(waits, wait => Assert.True(wait > TimeSpan.Zero));
+        if (asks > 3)
+            Assert.Equal("https://api.github.com/repos/someone/eve/contents/src/A%20door.cs?ref=main", host.Asked[^1]);
     }
 
     // A look begun in one tick is gone on with in the next, whatever happened meanwhile, and what happened meanwhile wakes the one after it.
@@ -883,6 +926,20 @@ public sealed class ManagerJobTests
                 Kept[id] = text;
                 return Task.FromResult<string?>(text);
             }
+        }
+    }
+
+    // Each of GitHub's two hosts refusing its first asks with a web page, then giving the file.
+    private sealed class BusyHost(int status, int rawRefuses, int apiRefuses) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.Add(request.RequestUri!.AbsoluteUri);
+            int before = Asked.Count(address => new Uri(address).Host == request.RequestUri.Host);
+            bool refused = before <= (request.RequestUri.Host == "api.github.com" ? apiRefuses : rawRefuses);
+            return Task.FromResult(new HttpResponseMessage(refused ? (HttpStatusCode)status : HttpStatusCode.OK) { Content = new StringContent(refused ? "<html>busy</html>" : "one", Encoding.UTF8) });
         }
     }
 
