@@ -630,6 +630,32 @@ module toolListNames 'azure-api-management-tool-list-names.bicep' = {
   ]
 }
 
+module toolGetDictionaryWords 'azure-api-management-tool-get-dictionary-words.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-dictionary-words'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaMetadata
+    toolListNames
+  ]
+}
+
+module toolSetDictionaryWords 'azure-api-management-tool-set-dictionary-words.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-dictionary-words'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaMetadata
+    toolGetDictionaryWords
+  ]
+}
+
 module schemaConfigure 'azure-api-management-schema-configure.bicep' = {
   name: '${namePrefix}-mcp-schema-configure'
   params: {
@@ -637,7 +663,7 @@ module schemaConfigure 'azure-api-management-schema-configure.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolListNames
+    toolSetDictionaryWords
   ]
 }
 
@@ -1081,6 +1107,18 @@ module toolGetPhoto 'azure-api-management-tool-get-photo.bicep' = {
   ]
 }
 
+module toolSetPortrait 'azure-api-management-tool-set-portrait.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-portrait'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolGetPhoto
+  ]
+}
+
 module schemaDataSize 'azure-api-management-schema-data-size.bicep' = {
   name: '${namePrefix}-mcp-schema-data-size'
   params: {
@@ -1088,7 +1126,7 @@ module schemaDataSize 'azure-api-management-schema-data-size.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolGetPhoto
+    toolSetPortrait
   ]
 }
 
@@ -1152,6 +1190,41 @@ module toolStartHearth 'azure-api-management-tool-start-hearth.bicep' = {
   ]
 }
 
+module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
+  name: '${namePrefix}-mcp-schema-owner-press'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolStartHearth
+  ]
+}
+
+module toolGetWaitingAsks 'azure-api-management-tool-get-waiting-asks.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-waiting-asks'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOwnerPress
+  ]
+}
+
+module toolAnswerWaitingAsk 'azure-api-management-tool-answer-waiting-ask.bicep' = {
+  name: '${namePrefix}-mcp-tool-answer-waiting-ask'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolGetWaitingAsks
+  ]
+}
+
 module toolGetModels 'azure-api-management-tool-get-models.bicep' = {
   name: '${namePrefix}-mcp-tool-get-models'
   params: {
@@ -1161,7 +1234,7 @@ module toolGetModels 'azure-api-management-tool-get-models.bicep' = {
   }
   dependsOn: [
     schemaConfigure
-    toolStartHearth
+    toolAnswerWaitingAsk
   ]
 }
 
@@ -1178,6 +1251,29 @@ module toolSetModel 'azure-api-management-tool-set-model.bicep' = {
   ]
 }
 
+module schemaFindAnswer 'azure-api-management-schema-find-answer.bicep' = {
+  name: '${namePrefix}-mcp-schema-find-answer'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSetModel
+  ]
+}
+
+module toolFindAnswer 'azure-api-management-tool-find-answer.bicep' = {
+  name: '${namePrefix}-mcp-tool-find-answer'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaFindAnswer
+  ]
+}
+
 module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   name: '${namePrefix}-mcp-policy-mcp-server'
   params: {
@@ -1189,6 +1285,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolEnrichPrompt
     toolReadLogs
     toolGetCitation
+    toolFindAnswer
     toolDownloadLexicon
     toolStageLexicon
     toolImportLexicon
@@ -1212,6 +1309,8 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolGetWords
     toolListLocations
     toolListNames
+    toolGetDictionaryWords
+    toolSetDictionaryWords
     toolGetInstructions
     toolSetInstruction
     toolGetEnrichSettings
@@ -1238,10 +1337,13 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolAddPhoto
     toolFindPhotos
     toolGetPhoto
+    toolSetPortrait
     toolGetDataSize
     toolGetFunctions
     toolStopHearth
     toolStartHearth
+    toolGetWaitingAsks
+    toolAnswerWaitingAsk
     toolGetModels
     toolSetModel
   ]

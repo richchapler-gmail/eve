@@ -431,41 +431,99 @@ public sealed class ServiceTests
     public void ABuildsTimeIsSaidAsAPersonSaysIt(string when, string expected)
         => Assert.Equal(expected, PanelContent.When(DateTimeOffset.Parse(when, System.Globalization.CultureInfo.InvariantCulture), new DateTimeOffset(2026, 12, 22, 12, 0, 0, TimeSpan.Zero)));
 
-    // What's New lists main's builds from GitHub's commits, newest first as GitHub gives them, each title without its build and pull request tags;
+    // What's New lists main's builds from GitHub's commits, newest first as GitHub gives them, each title without its build and pull request tags, one that names no build among them;
     // a merged pull request's title is its merge commit's second line, and a commit made along the way on its branch is left out.
     [Fact]
     public void WhatsNewListsMainsBuildsByTitle()
     {
         const string commits = """
-            [{"commit":{"message":"The desktop takes its own Zoom (build 1.2026.1222.448) (#474)\n\nbody","committer":{"date":"2026-12-22T10:54:00Z"}}},
+            [{"commit":{"message":"Worker 4: the desktop takes its own Zoom (build 1.2026.1222.448) (#474)\n\n* The first commit\n\nAbout: Interface\n\n* The next","committer":{"date":"2026-12-22T10:54:00Z"}}},
              {"commit":{"message":"Merge main into 202612220248","committer":{"date":"2026-12-22T10:50:00Z"}}},
              {"commit":{"message":"Merge pull request #475 from example-owner/202612220440\n\nSpacing holds (build 1.2026.1222.440)","committer":{"date":"2026-12-22T10:48:00Z"}}},
              {"commit":{"message":"The test's words (build 1.2026.1222.439)","committer":{"date":"2026-12-22T10:46:00Z"}}},
-             {"commit":{"message":"Dark or Light (build 1.2026.1222.438) (#473)","committer":{"date":"2026-12-22T10:42:00Z"}}}]
+             {"commit":{"message":"Dark or Light (#473)","committer":{"date":"2026-12-22T10:42:00Z"}}}]
             """;
 
         var releases = PanelContent.Releases(commits);
 
-        Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|1.2026.1222.438" }, releases.Select(release => $"{release.Title}|{release.Build}"));
+        Assert.Equal(new[] { "The desktop takes its own Zoom|1.2026.1222.448", "Spacing holds|1.2026.1222.440", "Dark or Light|" }, releases.Select(release => $"{release.Note.Title}|{release.Build}"));
+        Assert.Equal(new ChangeNote("The desktop takes its own Zoom", "Developer 4", "Interface"), releases[0].Note);
+        Assert.Equal(string.Empty, releases[1].Note.About);
         Assert.Equal(new DateTimeOffset(2026, 12, 22, 10, 54, 0, TimeSpan.Zero), releases[0].When);
     }
+
+    // Who made a change leaves the front of its title for the small line beneath it, and only a maker's name does.
+    [Theory]
+    [InlineData("Developer 4: the panel has icons", "The panel has icons", "Developer 4")] // a developer
+    [InlineData("Worker 4: the panel has icons", "The panel has icons", "Developer 4")] // the same, merged before the word changed
+    [InlineData("Hearth 02: only your press opens it", "Only your press opens it", "Hearth 02")] // a team
+    [InlineData("eve: the panel has icons", "The panel has icons", "eve")] // the main conversation
+    [InlineData("Error Manager: my logs say why", "My logs say why", "Error Manager")] // a manager
+    [InlineData("add_user: one permission", "add_user: one permission", "")] // a colon after something else, its first letter kept
+    public void AChangesMakerLeavesItsTitle(string merged, string title, string maker)
+        => Assert.Equal(new ChangeNote(title, maker, string.Empty), ChangeNote.Read(merged, null));
+
+    // What a change is about is said by a line of its own with a word that has an icon; anything else is a plain dot, never a guess.
+    [Theory]
+    [InlineData("About: Hardware", "Hardware")] // said
+    [InlineData("  about: github", null)] // the line's name is written as it is named
+    [InlineData("About: github", "GitHub")] // the word in any case
+    [InlineData("About: Worker", "Developer")] // the word before it changed
+    [InlineData("About: Gardening", null)] // a word with no icon
+    [InlineData("About: Hardware and its key", null)] // a sentence that happens to begin so
+    public void AChangeSaysWhatItIsAbout(string line, string? about)
+        => Assert.Equal(about, ChangeNote.AboutOf(line));
+
+    // Every icon, the dot for none among them, is SVG that reads as XML, since both the page and the panel draw the same text.
+    [Fact]
+    public void EverySubjectsIconIsWellFormed()
+        => Assert.All(maas.Deploy.SubjectIcons.Words.Append(string.Empty), word => Assert.Equal("svg", System.Xml.Linq.XElement.Parse(maas.Deploy.SubjectIcons.Svg(word, "#ffffff")).Name.LocalName));
+
+    // The small line leaves out a maker the change does not name.
+    [Theory]
+    [InlineData("Developer 4", "Developer 4 | 8:32 AM | 1.2026.1224.828")] // named
+    [InlineData("", "8:32 AM | 1.2026.1224.828")] // not named
+    public void AChangesSmallLineSaysWhoWhenAndTheBuild(string maker, string line)
+        => Assert.Equal(line, new ChangeNote("Icons", maker, string.Empty).Detail("8:32 AM", "1.2026.1224.828"));
 
     // A machine's locks read through Logs: the gaps lead, since they are what the owner acts on, and an account's name never leaves the machine.
     [Theory]
     [InlineData( // a fresh machine as Hearth was found: one administrator, Remote Desktop open to any address, administrator commands not asked
-        """{"bitLocker":2,"secureBoot":0,"firewallOff":[],"remoteDesktopDenied":0,"remoteDesktopScopes":"Any","administrators":"DEVICE\\someone","userAccountControl":1,"adminPrompt":0,"antivirus":true,"tamperProtected":true,"signatureAgeDays":0}""",
+        """{"bitLocker":2,"secureBoot":0,"firewallOff":"","remoteDesktopDenied":0,"remoteDesktopScopes":"Any","administrators":"DEVICE\\someone","userAccountControl":1,"adminPrompt":0,"antivirus":true,"tamperProtected":true,"signatureAgeDays":0}""",
         "Device locks: disk not encrypted, Secure Boot off, Remote Desktop open to any address, administrator commands not asked, firewall on, Windows Security on, administrators 1")]
     [InlineData( // every lock in place, Remote Desktop kept to the home network
-        """{"bitLocker":1,"secureBoot":1,"firewallOff":[],"remoteDesktopDenied":0,"remoteDesktopScopes":["LocalSubnet"],"administrators":["A\\one","A\\two"],"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"signatureAgeDays":1}""",
+        """{"bitLocker":1,"secureBoot":1,"firewallOff":"","remoteDesktopDenied":0,"remoteDesktopScopes":"LocalSubnet","administrators":"A\\one|A\\two","userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"signatureAgeDays":1}""",
         "Device locks: disk encrypted, Secure Boot on, firewall on, Remote Desktop local only, administrator commands asked, Windows Security on, administrators 2")]
     [InlineData( // nothing could be read: each lock is unknown rather than the reading failing
         "",
-        "Device locks: disk encryption unknown, Secure Boot unknown, firewall unknown, Remote Desktop's reach unknown, administrator prompt unknown, Windows Security unknown, administrators unknown")]
+        "Device locks: disk encryption unknown because Windows gave no answer, Secure Boot unknown because Windows gave no answer, firewall unknown because Windows gave no answer, Remote Desktop's reach unknown because Windows gave no answer, administrator prompt unknown because Windows gave no answer, Windows Security unknown because Windows gave no answer, administrators unknown because Windows gave no answer")]
+    [InlineData( // nobody signed in, as Hearth runs: the shell does not know and what Windows recorded at its start answers
+        """{"bitLocker":0,"bitLockerAtStart":1,"secureBoot":1,"firewallOff":"","remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"administrators":"A\\one","why":{}}""",
+        "Device locks: disk encrypted when Windows started, Secure Boot on, firewall on, Remote Desktop off, administrator commands asked, Windows Security on, administrators 1")]
+    [InlineData( // nobody signed in and the disk open at the start
+        """{"bitLocker":null,"bitLockerAtStart":0,"secureBoot":1,"firewallOff":"","remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"administrators":"A\\one"}""",
+        "Device locks: disk not encrypted when Windows started, Secure Boot on, firewall on, Remote Desktop off, administrator commands asked, Windows Security on, administrators 1")]
+    [InlineData( // Windows refuses two readings: its own first sentence is the reason, without marks or a path that could name a person; a disk being decrypted is not called encrypted by its start
+        """{"bitLocker":4,"bitLockerAtStart":1,"secureBoot":1,"firewallOff":null,"remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":true,"administrators":null,"why":{"firewallOff":"Access is denied. \r\nTry again","administrators":"Cannot find path 'C:\\Users\\someone' (0x5): refused"}}""",
+        "Device locks: disk not encrypted, firewall unknown because Access is denied, Secure Boot on, Remote Desktop off, administrator commands asked, Windows Security on, administrators unknown because Cannot find path 'a path' 0x5 refused")]
     [InlineData( // Remote Desktop refused outright, a firewall profile off and old virus definitions
-        """{"bitLocker":3,"secureBoot":1,"firewallOff":["Public","Private"],"remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":false,"signatureAgeDays":9,"administrators":[]}""",
+        """{"bitLocker":3,"secureBoot":1,"firewallOff":"Public|Private","remoteDesktopDenied":1,"userAccountControl":1,"adminPrompt":5,"antivirus":true,"tamperProtected":false,"signatureAgeDays":9,"administrators":""}""",
         "Device locks: firewall off for Public and Private, Windows Security or tamper protection off, virus definitions 9 days old, disk encrypted, Secure Boot on, Remote Desktop off, administrator commands asked, administrators 0")]
     public void ADevicesLocksReadAsOneLogsRow(string reading, string message)
         => Assert.Equal(message, ReadDeviceLocks.Message(ReadDeviceLocks.Parse(reading)));
+
+    // The script runs only on Windows, so GitHub's machine is where a mistake in it shows; its firewall is read either way, never dropped as an empty list.
+    [SkippableFact]
+    public async Task TheDeviceLocksScriptRunsOnWindows()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Windows PowerShell and Windows' locks are only on Windows");
+
+        string message = await ReadDeviceLocks.ReadMessageAsync(CancellationToken.None);
+
+        Assert.StartsWith("Device locks: ", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("firewall unknown", message, StringComparison.Ordinal);
+        Assert.DoesNotContain("administrators unknown", message, StringComparison.Ordinal);
+    }
 
     // An unchanged reading is not news: it is sent when it changes and once a day, so Logs is not filled every five minutes.
     [Theory]
@@ -594,6 +652,58 @@ public sealed class ServiceTests
         public Task DeleteRecordAsync(string name, CancellationToken cancellationToken) { Records.Remove(name); return Task.CompletedTask; }
     }
 
+    // A call as Hearth's service makes one: the number eve gave last, signed.
+    private static async Task<System.Text.Json.Nodes.JsonObject> SignedAsync(maas.Data.HearthWork hearth, System.Text.Json.Nodes.JsonObject? body = null)
+    {
+        string number = (await hearth.TakeAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None))!["number"]!.GetValue<string>();
+        return maas.Data.HearthWork.WithSignedNumber(body ?? new System.Text.Json.Nodes.JsonObject(), number);
+    }
+
+    // A token signed ahead for a later day holds no number eve has made since, so it takes no work, leaves no answer and does not make Hearth look
+    // present; the number changing never turns away the real Hearth, nor does a second copy of the function app that has not made the number itself.
+    [Fact]
+    public async Task OnlyANumberEveMadeInTheLastTenMinutesTakesWorkOrLeavesAnAnswer()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        store.Clock = () => now;
+        maas.Data.HearthWork Copy() => new(store, () => now, (wait, token) => Task.CompletedTask);
+        var hearth = Copy();
+        string id = Guid.NewGuid().ToString("N");
+        void Ask() => store.Requests[id] = ($"{{\"id\":\"{id}\"}}", now);
+        async Task<bool> Takes(maas.Data.HearthWork copy, string? number)
+        {
+            Ask();
+            return (await copy.TakeAsync(maas.Data.HearthWork.WithSignedNumber(new System.Text.Json.Nodes.JsonObject(), number), CancellationToken.None))!["work"] is not null;
+        }
+        async Task<bool> Answers(string? number)
+        {
+            var body = new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["answer"] = "text" };
+            return (await hearth.CompleteAsync(maas.Data.HearthWork.WithSignedNumber(body, number), CancellationToken.None))!["kept"] is not null;
+        }
+        string called = store.Records[maas.Data.HearthWork.LastCalledRecord];
+        now += TimeSpan.FromMinutes(5);
+
+        Assert.False(await Takes(hearth, null));
+        Assert.False(await Takes(hearth, Guid.NewGuid().ToString("N")));
+        Assert.False(await Answers(Guid.NewGuid().ToString("N")));
+        Assert.Empty(store.Answers);
+        Assert.Equal(called, store.Records[maas.Data.HearthWork.LastCalledRecord]);
+
+        string first = (await SignedAsync(hearth))["signedNumber"]!.GetValue<string>();
+        Assert.True(await Takes(hearth, first));
+        Assert.True(await Takes(Copy(), first));
+        now += TimeSpan.FromMinutes(9);
+        Assert.True(await Takes(Copy(), first));
+        Assert.True(await Takes(hearth, first));
+        Assert.True(await Answers(first));
+        string second = (await SignedAsync(hearth))["signedNumber"]!.GetValue<string>();
+        Assert.NotEqual(first, second);
+        now += TimeSpan.FromMinutes(5);
+        Assert.False(await Takes(hearth, first));
+        Assert.True(await Takes(hearth, second));
+    }
+
     // Stop holds against everything that could go round it: work already waiting, a new request, a call from Hearth and an answer to work it took
     // before; Start lets it work again with nothing from before still waiting, and each is logged once.
     [Fact]
@@ -622,16 +732,107 @@ public sealed class ServiceTests
         Assert.Equal(0, waits);
 
         store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
-        Assert.Null((await hearth.TakeAsync(nothing, CancellationToken.None))!["work"]);
-        await hearth.CompleteAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = taken, ["answer"] = "late" }, CancellationToken.None);
+        Assert.Null((await hearth.TakeAsync(await SignedAsync(hearth), CancellationToken.None))!["work"]);
+        await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = taken, ["answer"] = "late" }), CancellationToken.None);
         Assert.Empty(store.Answers);
 
         await hearth.StartAsync(asker, CancellationToken.None);
         Assert.Empty(store.Requests);
         store.Requests[waiting] = ($"{{\"id\":\"{waiting}\"}}", now);
-        Assert.Equal(waiting, (await hearth.TakeAsync(nothing, CancellationToken.None))!["work"]!["id"]!.GetValue<string>());
+        Assert.Equal(waiting, (await hearth.TakeAsync(await SignedAsync(hearth), CancellationToken.None))!["work"]!["id"]!.GetValue<string>());
         Assert.Equal(["Hearth stopped by test-person", "Hearth started by test-person"], logged);
     }
+
+    private sealed class HeldAsks : maas.Data.IWaitingAskStore
+    {
+        public readonly Dictionary<string, string> Asks = new();
+        public Task WriteAsync(string id, string ask, CancellationToken cancellationToken) { Asks.Add(id, ask); return Task.CompletedTask; }
+        public Task<IReadOnlyList<(string Id, string Ask)>> ListAsync(CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<(string Id, string Ask)>>(Asks.Select(pair => (pair.Key, pair.Value)).ToList());
+        public Task<string?> TakeAsync(string id, CancellationToken cancellationToken) => Task.FromResult(Asks.Remove(id, out var ask) ? ask : null);
+    }
+
+    private static (maas.Data.OwnerPress Press, HeldAsks Store, List<string> Ran) Press(Func<DateTimeOffset> now)
+    {
+        var store = new HeldAsks();
+        var ran = new List<string>();
+        var work = maas.Data.OwnerPress.Actions.ToDictionary(action => action, action => (Func<System.Text.Json.Nodes.JsonObject, CancellationToken, Task<System.Text.Json.Nodes.JsonNode?>>)((body, _) =>
+        {
+            ran.Add($"{action} {body.ToJsonString()}");
+            return Task.FromResult<System.Text.Json.Nodes.JsonNode?>(new System.Text.Json.Nodes.JsonObject { ["ok"] = true });
+        }));
+        return (new maas.Data.OwnerPress(store, now, work), store, ran);
+    }
+
+    private static System.Text.Json.Nodes.JsonObject Body(string json) => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(json)!;
+
+    // An ask runs nothing until its own person presses yes, then runs once and exactly as it was asked; the same ask twice waits once, and another
+    // person neither sees nor starts it.
+    [Fact]
+    public async Task WhatAChatAsksForRunsOnceAndOnlyByItsOwnPersonsYes()
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 18, 0, 0, TimeSpan.Zero);
+        var (press, store, ran) = Press(() => now);
+        const string asked = """{"id":"be-brief","text":"Be brief","userId":"test-person"}""";
+        var answer = await press.AskAsync("set_instruction", Body(asked), CancellationToken.None);
+        await press.AskAsync("set_instruction", Body(asked), CancellationToken.None);
+
+        Assert.True(answer!["waitingForPress"]!.GetValue<bool>());
+        Assert.Empty(ran);
+        string id = Assert.Single(store.Asks).Key;
+        var listed = Assert.Single((await press.ListAsync(Body("""{"userId":"test-person"}"""), CancellationToken.None))!["asks"]!.AsArray())!;
+        Assert.Equal("Change the instruction be-brief to: Be brief", listed["says"]!.GetValue<string>());
+        Assert.Equal("""{"id":"be-brief","text":"Be brief"}""", listed["input"]!.ToJsonString());
+
+        Assert.Empty((await press.ListAsync(Body("""{"userId":"someone-else"}"""), CancellationToken.None))!["asks"]!.AsArray());
+        await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":true,"userId":"someone-else"}"""), CancellationToken.None);
+        Assert.Empty(ran);
+
+        var yes = Body($$"""{"id":"{{id}}","yes":true,"userId":"test-person"}""");
+        Assert.True((await press.AnswerAsync(yes, CancellationToken.None))!["done"]!.GetValue<bool>());
+        Assert.False((await press.AnswerAsync(yes, CancellationToken.None))!["done"]!.GetValue<bool>());
+        Assert.Equal([$"set_instruction {asked}"], ran);
+    }
+
+    // No drops the ask, and a day drops it unanswered, so neither can be started afterwards.
+    [Theory]
+    [InlineData(false, 0, "turned down")]
+    [InlineData(true, 25, "pressed the day after")]
+    public async Task AnAskTurnedDownOrADayOldStartsNothing(bool yes, int hours, string equivalenceClass)
+    {
+        var now = new DateTimeOffset(2026, 12, 24, 18, 0, 0, TimeSpan.Zero);
+        var (press, store, ran) = Press(() => now);
+        await press.AskAsync("purge_data", Body("""{"kind":"graph","userId":"test-person"}"""), CancellationToken.None);
+        string id = store.Asks.Keys.Single();
+        now += TimeSpan.FromHours(hours);
+        var answer = await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":{{(yes ? "true" : "false")}},"userId":"test-person"}"""), CancellationToken.None);
+
+        Assert.True(!answer!["done"]!.GetValue<bool>() && ran.Count == 0 && store.Asks.Count == 0, equivalenceClass);
+    }
+
+    // A chat gone wrong can neither bury the page in asks nor make one too long to read, and an ask for anything else is no ask.
+    [Fact]
+    public async Task WhatWaitsForAPressIsBounded()
+    {
+        var (press, store, _) = Press(() => DateTimeOffset.UnixEpoch);
+        for (int number = 0; number < maas.Data.OwnerPress.MostWaiting; number++)
+            await press.AskAsync("set_instruction", Body($$"""{"text":"{{number}}","userId":"test-person"}"""), CancellationToken.None);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => press.AskAsync("start_hearth", Body("""{"userId":"test-person"}"""), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => press.AskAsync("set_instruction", Body($$"""{"text":"{{new string('a', maas.Data.OwnerPress.LongestAsk)}}","userId":"test-person"}"""), CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() => press.AskAsync("set_prices", Body("""{"userId":"test-person"}"""), CancellationToken.None));
+        Assert.Equal(maas.Data.OwnerPress.MostWaiting, store.Asks.Count);
+    }
+
+    // The words the page shows are eve's own, made from what would run.
+    [Theory]
+    [InlineData("start_hearth", "{}", "Let Hearth work for eve again")]
+    [InlineData("purge_data", """{"kind":"graph"}""", "Erase Graph for good: the nouns, links and places taken from past turns, and their vectors")]
+    [InlineData("purge_data", """{"kind":"transcripts"}""", "Erase Transcripts from memory: every past turn: what was said and what it ran on. The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back")] // a kind the backup copies is never said to go for good
+    [InlineData("set_instruction", """{"text":"Be brief","for":"Developer 2"}""", "Add an instruction for Developer 2: Be brief")]
+    [InlineData("set_instruction", """{"id":"be-brief","retired":true,"text":"a kinder telling"}""", "Delete the instruction be-brief")]
+    public void AnAskIsSaidInEvesOwnWords(string action, string input, string says)
+        => Assert.Equal(says, maas.Data.OwnerPress.Says(action, Body(input)));
 
     // A Hearth that is not calling in cannot answer, so the asker is told at once, asking and leaving nothing.
     [Theory]
@@ -662,9 +863,10 @@ public sealed class ServiceTests
         var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => Task.CompletedTask);
 
         for (int call = 0; call < 24; call++, now += TimeSpan.FromSeconds(5))
-            await hearth.TakeAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+            await hearth.TakeAsync(await SignedAsync(hearth), CancellationToken.None);
 
-        Assert.Equal(2, store.RecordsWritten);
+        // The third is the number eve made for the two minutes.
+        Assert.Equal(3, store.RecordsWritten);
         Assert.Equal("2026-12-23T18:01:30.0000000+00:00", store.Records[maas.Data.HearthWork.LastCalledRecord]);
     }
 
@@ -680,9 +882,9 @@ public sealed class ServiceTests
         {
             // Hearth's service, calling in while the asker waits.
             now += wait;
-            var taken = await hearth!.TakeAsync(new System.Text.Json.Nodes.JsonObject(), token);
+            var taken = await hearth!.TakeAsync(await SignedAsync(hearth), token);
             if (taken?["work"]?["id"]?.GetValue<string>() is { } id)
-                await hearth.CompleteAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["answer"] = new System.Text.Json.Nodes.JsonObject { ["device"] = "test-device" } }, token);
+                await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["answer"] = new System.Text.Json.Nodes.JsonObject { ["device"] = "test-device" } }), token);
         });
 
         var answer = await hearth.GetStatusAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
@@ -708,6 +910,30 @@ public sealed class ServiceTests
         Assert.Empty(store.Requests);
     }
 
+    // The page that asked is closed while Hearth works: the request goes with it, and Hearth's late answer is kept for nobody.
+    [Fact]
+    public async Task AStatusWhoseAskerLeftLeavesNothingBehind()
+    {
+        var store = new HeldHearthWork();
+        var now = new DateTimeOffset(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        store.Clock = () => now;
+        using var page = new CancellationTokenSource();
+        string? taken = null;
+        maas.Data.HearthWork? hearth = null;
+        hearth = new maas.Data.HearthWork(store, () => now, async (_, token) =>
+        {
+            taken = (await hearth!.TakeAsync(await SignedAsync(hearth), token))!["work"]!["id"]!.GetValue<string>();
+            page.Cancel();
+            token.ThrowIfCancellationRequested();
+        });
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hearth.GetStatusAsync(new System.Text.Json.Nodes.JsonObject(), page.Token));
+        await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = taken, ["answer"] = "late" }), CancellationToken.None);
+
+        Assert.Empty(store.Requests);
+        Assert.Empty(store.Answers);
+    }
+
     // Hearth is handed the oldest request still wanted; one older than a request's life is cleared rather than run.
     [Fact]
     public async Task HearthIsHandedTheOldestRequestStillWanted()
@@ -719,7 +945,7 @@ public sealed class ServiceTests
         store.Requests[wanted] = ($"{{\"id\":\"{wanted}\"}}", now - TimeSpan.FromSeconds(10));
         var hearth = new maas.Data.HearthWork(store, () => now, (wait, token) => Task.CompletedTask);
 
-        var taken = await hearth.TakeAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+        var taken = await hearth.TakeAsync(await SignedAsync(hearth), CancellationToken.None);
 
         Assert.Equal(wanted, taken!["work"]!["id"]!.GetValue<string>());
         Assert.False(store.Requests.ContainsKey(stale));
@@ -846,9 +1072,15 @@ public sealed class ServiceTests
         var check = document.Descendants("validate-jwt").Single();
         Assert.Equal($"{{{{{maas.Deploy.HearthDevice.KeyNamedValueName(context)}}}}}", check.Descendants("key").Single().Attribute("n")!.Value);
         Assert.Equal(maas.Deploy.HearthDevice.RouteUrl(context), check.Descendants("audience").Single().Value);
-        foreach (string claimed in new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Providers.TranscribeClient.ChannelHeader })
+        foreach (string claimed in new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Data.OwnerPress.SignedInFromHeader, maas.Providers.TranscribeClient.ChannelHeader })
             Assert.Equal("delete", document.Descendants("set-header").Single(header => header.Attribute("name")!.Value == claimed).Attribute("exists-action")!.Value);
+        // The number is the checked token's own, over any the caller sends, and a door published before it reads as out of date.
+        var number = document.Descendants("set-header").Single(header => header.Attribute("name")!.Value == maas.Data.HearthWork.SignedNumberHeader);
+        Assert.Equal("override", number.Attribute("exists-action")!.Value);
+        Assert.Contains($"\"{check.Attribute("output-token-variable-name")!.Value}\"", number.Element("value")!.Value, StringComparison.Ordinal);
         Assert.True(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(policy, context));
+        number.Remove();
+        Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(document.ToString(), context));
         Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(maas.Deploy.DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", "00000000-0000-0000-0000-000000000002"), context));
     }
 
@@ -870,7 +1102,6 @@ public sealed class ServiceTests
 
         // A door published before the limit reads as out of date, so a deploy puts it in place.
         limit.Remove();
-        inbound[check].Attribute("output-token-variable-name")!.Remove();
         Assert.False(maas.Deploy.HearthDevice.PolicyRequiresDeviceKey(inbound[check].Document!.ToString(), context));
     }
 
@@ -923,6 +1154,14 @@ public sealed class ServiceTests
         }
         finally { Directory.Delete(folder, recursive: true); }
     }
+
+    // The next token holds the number eve's answer names; an answer that names none leaves Hearth signing the one it has.
+    [Theory]
+    [InlineData("{\"output\":{\"work\":null,\"number\":\"fresh\"}}", "fresh", "eve's answer")]
+    [InlineData("{\"output\":{\"work\":null}}", null, "an eve that gives no number yet")]
+    [InlineData("<html>signed out</html>", null, "an answer that is not eve's")]
+    public void HearthSignsTheNumberEvesAnswerNames(string envelope, string? number, string equivalenceClass)
+        => Assert.True(TakeHearthWork.ReadNumber(envelope) == number, equivalenceClass);
 
     // Hearth reads the request take_hearth_work returns through the invoke envelope, and answers a job it knows and refuses one it does not.
     [Fact]

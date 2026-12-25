@@ -1,0 +1,97 @@
+// Opens every page of the web interface at a phone's width and a desk's, in a real browser with stand-in answers, and prints what a person could not
+// reach: a control past the right edge that nothing scrolls to; then walks a phone's Menu and Queue. The folder holds the files as the gateway serves them.
+const fs = require('node:fs');
+const path = require('node:path');
+const http = require('node:http');
+const { withBrowser } = require('./HeadlessBrowser.cjs');
+
+const folder = process.argv[2];
+const items = ['First thing', 'Second thing'].map((title, index) => ({
+    itemId: 'q-' + index, savedAt: '2026-12-24T12:00:00Z', owner: 'me', subject: 'web-interface', title, description: 'What it means', priority: index, status: 'Open', waitsOn: [] }));
+
+function answer(message) {
+    if (message.method !== 'tools/call') return {};
+    const text = message.params.name === 'get_queue_items' ? JSON.stringify({ you: 'me', items, itemId: 'q-0', history: items.slice(0, 1) }) : null;
+    return text ? { content: [{ type: 'text', text }] } : { isError: true, content: [{ type: 'text', text: 'No stand-in' }] };
+}
+
+const server = http.createServer((request, response) => {
+    if (request.method === 'POST') {
+        let body = '';
+        request.on('data', part => body += part);
+        request.on('end', () => {
+            const message = JSON.parse(body);
+            response.writeHead(200, { 'Content-Type': 'application/json' });
+            response.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: answer(message) }));
+        });
+        return;
+    }
+    const name = path.basename(new URL(request.url, 'http://eve').pathname) || 'page.html';
+    const file = path.join(folder, name);
+    response.writeHead(fs.existsSync(file) ? 200 : 404, { 'Content-Type': name.endsWith('.css') ? 'text/css' : name.endsWith('.js') ? 'text/javascript' : 'text/html; charset=utf-8' });
+    response.end(fs.existsSync(file) ? fs.readFileSync(file) : '');
+});
+
+// Signed in, and the charts, grids and tables borrowed from other sites answered for by something that takes any call.
+const before = `
+    const claims = btoa(JSON.stringify({ name: 'Alex', email: 'alex@example.com', signed_in_from: 'page' }));
+    localStorage.setItem('maas.token', 'x.' + claims + '.x');
+    const anything = new Proxy(function () {}, { get: (target, name) => name === Symbol.toPrimitive ? () => '' : name === Symbol.iterator ? [][Symbol.iterator].bind([]) : name === 'then' ? undefined : anything,
+        set: () => true, has: () => true, apply: () => anything, construct: () => anything });
+    window.Chart = window.GridStack = window.agGrid = anything;`;
+
+// The controls of the page shown that lie past the window's right edge with nothing around them that scrolls sideways.
+const unreachable = `[...document.querySelectorAll('header button, .page:not([hidden]) :is(button, input, select, textarea, a)')].filter(control => {
+    const box = control.getBoundingClientRect();
+    if (!box.width || !box.height || box.right <= innerWidth + 1) return false;
+    for (let around = control.parentElement; around; around = around.parentElement)
+        if (/auto|scroll/.test(getComputedStyle(around).overflowX)) return false;
+    return true;
+}).map(control => control.id || control.textContent.trim() || control.tagName)`;
+
+server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
+    const evaluate = async expression => {
+        const answer = await send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+        if (answer.exceptionDetails) throw new Error(answer.exceptionDetails.exception?.description || answer.exceptionDetails.text);
+        return answer.result.value;
+    };
+    const until = async expression => {
+        for (const deadline = Date.now() + 20000; Date.now() < deadline; await new Promise(resolve => setTimeout(resolve, 50)))
+            if (await evaluate(expression)) return;
+        throw new Error(`Never came true: ${expression}. Links in the side bar: ${await evaluate("document.querySelectorAll('#nav a').length")}. The page threw: ${errors.join('; ') || 'nothing'}`);
+    };
+    const size = width => send('Emulation.setDeviceMetricsOverride', { width, height: 800, deviceScaleFactor: 1, mobile: false });
+    const shows = selector => evaluate(`(element => !!element && element.getClientRects().length > 0)(document.querySelector(${JSON.stringify(selector)}))`);
+    const press = selector => evaluate(`document.querySelector(${JSON.stringify(selector)}).click()`);
+
+    await send('Page.addScriptToEvaluateOnNewDocument', { source: before });
+    await size(1600);
+    await send('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/` });
+    await until("document.readyState === 'complete' && !!document.querySelector('#nav a')");
+
+    const past = [];
+    for (const width of [320, 390, 1600]) {
+        await size(width);
+        for (const id of await evaluate('PAGES.map(page => page.id)')) {
+            await evaluate(`location.hash = ${JSON.stringify(id)}; new Promise(resolve => setTimeout(resolve, 150))`);
+            for (const control of await evaluate(unreachable)) past.push(`${width} ${id}: ${control}`);
+        }
+    }
+    // The side bar's headings against the items beneath them.
+    const fonts = selector => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(element => parseFloat(getComputedStyle(element).fontSize))`);
+    const headings = { smallest: Math.min(...await fonts('#nav .group, #nav a.top')), largestItem: Math.max(...await fonts('#nav a:not(.top)')) };
+    const desk = { menu: await shows('#menuButton'), sideBar: await shows('#nav') };
+
+    await size(390);
+    await evaluate("location.hash = 'queue'");
+    await until("document.querySelector('#queueRows').textContent.includes('First thing')");
+    const seen = async () => ({ sideBar: await shows('#nav'), list: await shows('#queueRows'), details: await shows('#queueDetail') });
+    const phone = [await seen()];
+    await press('#menuButton'); phone.push(await seen());
+    headings.shortestOnAPhone = await evaluate("Math.min(...[...document.querySelectorAll('#nav .group, #nav a.top')].map(heading => heading.getBoundingClientRect().height))");
+    await press('#nav a.pinned'); await until("location.hash === '#dashboard'");
+    await evaluate("location.hash = 'queue'; new Promise(resolve => setTimeout(resolve, 300))"); phone.push(await seen());
+    await evaluate("openQueueDetail('q-0')"); phone.push(await seen());
+    await press('#queueDetailClose'); phone.push(await seen());
+    console.log(JSON.stringify({ past, headings, desk, phone }));
+}).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));

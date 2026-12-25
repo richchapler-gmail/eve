@@ -50,6 +50,9 @@ public sealed record GraphSnapshotNode(
     long Occurrences = 0)
 {
     public GraphRowAuthorship Provenance => Authorship ?? GraphRowAuthorship.Unknown;
+
+    // The words it was said by where they are more than its own, a plural beside its singular.
+    public IReadOnlyList<string> SaidAs { get; init; } = [];
 }
 
 public sealed record GraphSnapshotEdge(
@@ -81,6 +84,12 @@ public sealed record GraphSnapshot(
     public long Relationships { get; init; }
     public long SelfWalks { get; init; }
     public int AddedEndpointNodes { get; init; }
+
+    // The picture chosen for a node, by its id, as the page draws it.
+    public IReadOnlyDictionary<string, string>? Portraits { get; init; }
+
+    // Each node's kind where it was read, by its id; null draws no icon, so a kind that could not be read is never shown as a guess.
+    public IReadOnlyDictionary<string, string>? Kinds { get; init; }
 
     // Ready and Empty are decided here rather than by the caller, so "succeeded with nothing" can
     // never be constructed as Ready with an empty list and then rendered as a blank Ready canvas.
@@ -179,6 +188,15 @@ public static class GraphSnapshotJson
                 meaning = entry.Meaning
             }).ToArray(),
 
+            // Each kind the graph holds with its words and its icon, once, however many nodes are of it.
+            kinds = snapshot.Kinds is not { } read ? [] : GraphKinds.All.Where(kind => snapshot.Nodes.Any(node => GraphKinds.Of(node.Id, read) == kind.Name))
+                .Select(kind => new { name = kind.Name, words = kind.Words, badge = kind.Badge, svg = kind.Svg }).ToArray(),
+
+            // Where every one of them came from, the heading they stand under in the side bar.
+            source = snapshot.Kinds is null ? null : new { name = GraphKinds.Source.Name, words = GraphKinds.Source.Words, svg = GraphKinds.Source.Svg },
+
+            portraits = snapshot.Portraits ?? new Dictionary<string, string>(),
+
             // The match highlight travels the same road, so the page and the host share one colour.
             // Sent on every snapshot rather than with the filter, so the legend is rebuilt from the payload and nothing else.
             matchHighlight = new
@@ -193,7 +211,9 @@ public static class GraphSnapshotJson
             {
                 id = node.Id,
                 label = string.IsNullOrWhiteSpace(node.Label) ? node.Id : node.Label,
+                saidAs = node.SaidAs,
                 type = node.NodeType,
+                kind = snapshot.Kinds is null ? string.Empty : GraphKinds.Of(node.Id, snapshot.Kinds),
                 occurrenceCount = node.OccurrenceCount,
                 turns = node.Turns,
                 occurrences = node.Occurrences,

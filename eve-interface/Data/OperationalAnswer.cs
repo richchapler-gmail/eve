@@ -39,9 +39,9 @@ public static class OperationalAnswer
 
     public static readonly IReadOnlyList<string> TranscriptColumns = ["Timestamp", "Channel", "Prompt", "Response", "Confidence", "Model"];
 
-    public static string ChunksQuery(JsonObject body) => ChunkTiers.PageQuery(Page(body) * Paging.RowsPerPage, Paging.RowsPerPage, Search(body), Tier(body));
+    public static string ChunksQuery(JsonObject body) => ChunkTiers.PageQuery(Page(body) * Paging.RowsPerPage, Paging.RowsPerPage, Search(body), Tier(body), GraphDrawing.Text(body, "sort"));
 
-    public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn", "SourceKeys", "SourceTurnIds", "Reason"];
+    public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn", "SourceKeys", "SourceTurnIds", "Reason", "Lasting"];
 
     public static readonly IReadOnlyList<string> ChunkListColumns = ["SourceKeys", "SourceTurnIds"];
 

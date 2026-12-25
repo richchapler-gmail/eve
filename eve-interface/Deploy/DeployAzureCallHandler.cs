@@ -174,11 +174,16 @@ public sealed class DeployAzureCallHandler : IDeployStep
 
             var resourceGroup = await subscription.GetResourceGroupAsync(context.PermanentResourceGroupName, cancellationToken);
 
-            var storage = await ReadStorageAsync(resourceGroup.Value, context, log, cancellationToken);
+            var home = context.StorageHome();
+            var storageGroup = context.SharesStorage ? await subscription.GetResourceGroupAsync(home.PermanentResourceGroupName, cancellationToken) : resourceGroup;
+            var storage = await ReadStorageAsync(storageGroup.Value, home, log, cancellationToken);
 
             // Before the site, because the app reads its package out of this storage account on start.
             // Policy leaves the account unreachable until the private endpoints exist.
-            var appSubnetId = await DeployCallHandlerNetwork.EnsureAsync(resourceGroup.Value, storage, context, log, cancellationToken);
+            // A copy that shares the account joins the network its endpoint is in, which only the copy they belong to may change.
+            var appSubnetId = context.SharesStorage
+                ? new ResourceIdentifier($"{DeployManifest.ArmIdFor("azure-call-handler-network", context)}/subnets/{DeployCallHandlerNetwork.AppSubnetName}")
+                : await DeployCallHandlerNetwork.EnsureAsync(resourceGroup.Value, storage, context, log, cancellationToken);
 
             var plan = await EnsurePlanAsync(resourceGroup.Value, context, log, cancellationToken);
 
@@ -226,7 +231,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
                     ["Name"] = siteName,
                     ["Host"] = host,
                     ["Storage"] = context.CallHandlerStorageName,
-                    ["Network"] = $"{context.CallHandlerVnetName}, storage reached by private endpoint",
+                    ["Network"] = $"{context.StorageHome().CallHandlerVnetName}, storage reached by private endpoint",
                     ["Plan"] = $"{PlanSkuTier} ({PlanSkuName}), Linux",
                     ["Identity"] = site.Data.Identity?.PrincipalId?.ToString() ?? "none",
                     ["Authentication"] = $"Easy Auth for {functions.ClientId}, a token required",
@@ -351,7 +356,7 @@ public sealed class DeployAzureCallHandler : IDeployStep
 
         log.Step($"Creating Function App {siteName}");
 
-        string packageUri = $"{storage.Data.PrimaryEndpoints?.BlobUri?.ToString().TrimEnd('/')}/{DeploymentContainerName}";
+        string packageUri = $"{storage.Data.PrimaryEndpoints?.BlobUri?.ToString().TrimEnd('/')}/{context.ContainerName(DeploymentContainerName)}";
 
         var data = new WebSiteData(new AzureLocation(context.Location))
         {
@@ -542,6 +547,10 @@ public sealed class DeployAzureCallHandler : IDeployStep
             new() { Name = "AzureWebJobsStorage__credential", Value = "managedidentity" }
         };
 
+        // Leads the app's own containers where the account is another copy's too.
+        if (context.SharesStorage)
+            settings.Add(new AppServiceNameValuePair { Name = maas.Data.StorageContainers.PrefixSetting, Value = context.ContainerPrefix });
+
         // Where the app's own narration goes, because Logs is the one place a query by TranscriptId reads across components.
         // A namespace and an entity, never a key: the handler sends under its own managed identity.
         if (eventHub is not null)
@@ -585,9 +594,9 @@ public sealed class DeployAzureCallHandler : IDeployStep
         // embed_text's model route, a name this deployment always knows, called as the app's identity, which holds Cognitive Services OpenAI User.
         settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.FoundryEmbeddingsUri, Value = EmbeddingFunction.DirectEndpoint(context.FoundryAccountName) });
 
-        // The test copy's group, so get_cost tells its bill from the live one's; the function app does not read appsettings.json, where it is declared.
-        if (context.TestDeployDeclaredResourceGroupName?.Trim() is { Length: > 0 } testGroup)
-            settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.TestResourceGroup, Value = testGroup });
+        // Every test copy's group, by commas, so get_cost tells each bill from the live one's; the function app does not read appsettings.json, where they are declared.
+        if (context.TestCopyGroups() is { Count: > 0 } testGroups)
+            settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.TestResourceGroup, Value = string.Join(",", testGroups.Select(copy => copy.Group)) });
 
         // Where add_user makes an account and the group it puts it in, so the app needs no permission to read the directory for either.
         if (context.DefaultDomain is { Length: > 0 } domain)

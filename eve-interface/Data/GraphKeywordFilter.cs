@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace maas.Data;
 
@@ -46,7 +47,8 @@ public static class GraphKeywordFilter
         {
             if (Matches(node.Label, needle) ||
                 Matches(node.NormalizedKey, needle) ||
-                Matches(node.NodeType, needle))
+                Matches(node.NodeType, needle) ||
+                node.SaidAs.Any(word => Matches(word, needle)))
             {
                 seeds.Add(node.Id);
             }

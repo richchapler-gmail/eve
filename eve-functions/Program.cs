@@ -26,7 +26,9 @@ public static class Program
 
         AddModelFunctions(builder.Services);
 
-        builder.Build().Run();
+        var host = builder.Build();
+        AnswerInvoke.Stopping = host.Services.GetRequiredService<IHostApplicationLifetime>().ApplicationStopping;
+        host.Run();
     }
 
     // What the fnGenerate, enrich_prompt, Transcribe and Prepare functions share: settings, one identity, one HttpClient and a Kusto client that never retries.
@@ -89,6 +91,9 @@ public static class Program
             : null;
         services.AddSingleton(provider => new GetCost(() => CostStore(provider), settings.TestResourceGroup));
 
+        // find_answer reads what was said, the queue and Decisions for a question before it is asked, and weighs what it finds by the one embedder.
+        services.AddSingleton(provider => new FindAnswer(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), new EmbedTexts(embed.EmbedAsync)));
+
         // get_citation reads the caller's own exchange behind a memory, through the same client.
         services.AddSingleton(provider => GetCitation.Over(provider.GetRequiredService<NonRetryingKustoClient>()));
 
@@ -104,7 +109,7 @@ public static class Program
         services.AddSingleton(provider => new GetDataSize(provider.GetRequiredService<DataExplorerCalls>().Command));
         services.AddSingleton(provider => new GetFunctions(provider.GetRequiredService<DataExplorerCalls>().Command));
         DownloadStorage Store(string container) => new(
-            FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), container, credential, http);
+            FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(container, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential, http);
         Func<string, CancellationToken, Task> Jobs(string hub)
         {
             var producer = new Lazy<global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient>(() => new global::Azure.Messaging.EventHubs.Producer.EventHubProducerClient(
@@ -168,13 +173,10 @@ public static class Program
             {
                 try
                 {
-                    var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
+                    return await AskForSummary.RunAsync(provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync, new GenerateArguments(
                         Prompt: text, Interpretation: string.Empty, Context: string.Empty, Model: await SummaryModelAsync(provider, instruction, token).ConfigureAwait(false),
                         MaxTokens: TurnSummary.MaxTokens, Instruction: instruction, Caller: TurnSummary.CallerFor(instruction), Channel: CostChannels.Automated, TurnId: turnId,
                         Thinking: ModelThinking.Low), token).ConfigureAwait(false);
-                    if (!JsonKinds.IsTruthy(output["ok"]))
-                        return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the summary's model call failed");
-                    return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty);
                 }
                 catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
                 {
@@ -248,19 +250,31 @@ public static class Program
             Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME"), settings.DefaultDomain, settings.EveUsersGroupId));
         // Eve Remote's requests and answers wait in the app's own storage account, as the downloads do, in a container of their own.
         services.AddSingleton(provider => new HearthWork(
-            new HearthWorkStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), credential),
+            new HearthWorkStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(HearthWork.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
             () => DateTimeOffset.UtcNow,
             Task.Delay,
+            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
+        // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
+        services.AddSingleton(provider => new OwnerPress(
+            new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(OwnerPress.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
+            () => DateTimeOffset.UtcNow,
+            new Dictionary<string, Func<System.Text.Json.Nodes.JsonObject, CancellationToken, Task<System.Text.Json.Nodes.JsonNode?>>>
+            {
+                [HearthWork.StartFunctionName] = provider.GetRequiredService<HearthWork>().StartAsync,
+                [ConfigureAnswer.SetInstructionFunctionName] = provider.GetRequiredService<ConfigureTools>().SetInstructionAsync,
+                [maas.Purge.PurgeRecordedData.ToolName] = async (body, token) => await provider.GetRequiredService<SharedPurgeEntryPoints>().PurgeDataAsync(body, token).ConfigureAwait(false),
+            },
             message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
         // The photos' pictures wait in the same account, in a private container of their own; their rows go through the records hub as every record does.
         services.AddSingleton(provider => new Photos(
             DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
-            new PhotoStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), credential),
+            new PhotoStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(PhotosTable.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
             new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync));
         services.AddSingleton(provider => new Journal(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Decisions(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ExcludedWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new DictionaryWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
@@ -279,7 +293,8 @@ public static class Program
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
             modelFor: provider.GetRequiredService<JobModelTools>().ForAsync,
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
-            embed: new EmbedTexts(embed.EmbedAsync)));
+            embed: new EmbedTexts(embed.EmbedAsync),
+            readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.

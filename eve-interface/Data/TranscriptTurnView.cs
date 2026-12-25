@@ -14,7 +14,7 @@ public static class TranscriptTurnView
 
     private const int PulledLength = 60;
 
-    public static JsonObject Of(TranscriptExchange exchange, DateTimeOffset now, TimeSpan? usual)
+    public static JsonObject Of(TranscriptExchange exchange, DateTimeOffset now, TimeSpan? usual, IReadOnlyList<Instruction>? instructions = null)
     {
         ArgumentNullException.ThrowIfNull(exchange);
         var vectors = exchange.Vectors;
@@ -46,6 +46,8 @@ public static class TranscriptTurnView
             {
                 ["has"] = hasPacked,
                 ["instructions"] = Strings(hasPacked ? PackedInstructions.Of(sent) : []),
+                ["instructionsFor"] = Strings(hasPacked && instructions is not null
+                    ? InstructionTable.WhoseWhenPacked(PackedInstructions.Of(sent), instructions, exchange.UserId, exchange.PackedPromptAt ?? exchange.Timestamp) : []),
                 ["memories"] = new JsonArray((hasPacked ? PackedMemoryPills.Of(sent) : []).Select(pill => (JsonNode?)new JsonObject
                 {
                     ["kind"] = pill.Kind, ["chunk"] = pill.Chunk, ["tip"] = pill.Tip,

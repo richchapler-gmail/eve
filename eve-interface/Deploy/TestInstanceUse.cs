@@ -2,11 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using maas.Data;
 
 namespace maas.Deploy;
 
-// What a test deploy asks of the test instance after it deploys, as a chat would: a turn recorded, a prompt enriched, the turn read back.
+// What a test deploy asks of the test instance after it deploys, as a chat would: a turn recorded, its fact remembered, the turn read back.
 // A change that deploys and does not answer fails here, before main. decision-a-test-deploy-uses-test-not-only-deploys-it
 public static class TestInstanceUse
 {
@@ -18,16 +19,164 @@ public static class TestInstanceUse
     // One plain fact said on every deploy, so refine_chunks has Bronze to rechunk and, said twice, a subject to distill.
     public const string Response = "The harbor lamp is green.";
 
-    public sealed record Call(string Function, JsonObject Body);
+    // A second fact no earlier try has said, a ship named by the minute from three lists, so only today's memory can answer for it; named alike, an
+    // older try's Silver answered with recall broken. decision-a-try-asks-for-the-fact-it-told
+    public static string Ship(DateTimeOffset said)
+    {
+        // Stepped by a prime, so two tries near in time share no word.
+        long at = said.ToUnixTimeSeconds() / 60 * 7919 % (Manners.Length * Animals.Length * Ports.Length);
+        return $"{Manners[at / (Animals.Length * Ports.Length)]} {Animals[at / Ports.Length % Animals.Length]} of {Ports[at % Ports.Length]}";
+    }
 
-    // In the order a chat makes them. send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
-    public static IReadOnlyList<Call> Calls()
-        =>
-        [
-            new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 }),
-            new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Prompt }),
-            new("get_transcript_turn", new JsonObject { ["userId"] = UserId })
-        ];
+    private static readonly string[] Manners = ["Brave", "Gentle", "Patient", "Merry", "Quiet", "Proud", "Humble", "Clever", "Loyal", "Sleepy", "Curious", "Stubborn", "Cheerful", "Restless", "Graceful", "Honest", "Lucky", "Wandering", "Faithful", "Bashful"];
+    private static readonly string[] Animals = ["Otter", "Heron", "Badger", "Falcon", "Tortoise", "Dolphin", "Raven", "Walrus", "Lynx", "Pelican", "Hedgehog", "Salmon", "Beaver", "Sparrow", "Moose", "Lobster", "Camel", "Gazelle", "Panther", "Octopus"];
+    private static readonly string[] Ports = ["Lisbon", "Dover", "Bergen", "Naples", "Halifax", "Osaka", "Cardiff", "Marseille", "Tangier", "Riga", "Valencia", "Galway", "Athens", "Hobart", "Savannah", "Mumbai", "Antwerp", "Seattle", "Odessa", "Durban"];
+
+    public const string ShipLamp = "amber";
+
+    public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
+
+    // send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
+    public static Call Say(string ship) => new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = $"{Response} The lamp aboard the ship {ship} is {ShipLamp}.", ["confidence"] = 100 });
+
+    public static string Question(string ship) => $"What colour is the lamp aboard the ship {ship}?";
+
+    public static Call Remember(string ship) => new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Question(ship) });
+
+    // Counts the chunks that hold the fact, which stands in Bronze alone until the learning run reads it.
+    public static string LandedQuery(string ship)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Chunk contains {KustoText.Quote(ship)} | count";
+
+    // What the copy wrote down in place of the fact, read when it never landed, so a failed try says whether it was reworded, left out or lost.
+    public static string WrittenQuery(DateTimeOffset said)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= datetime({said.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
+
+    // Kept in Logs, since a telling that passes on the second time would else hide how often the first is lost, on the live eve too.
+    public static string ToldAgainLine(string prefix, string ship, bool landed, IEnumerable<string> written)
+        => $"{prefix} was told of the {ship} once more, since no chunk held it: "
+            + (landed ? "then it was written down" : "still not written down") + $"; its chunks since: {OneLine(string.Join(" | ", written))}";
+
+    // A chunk is a model's wording and now and then leaves the ship's name out, so a fact not landed by TellAgainAfter is told once more before the wait
+    // runs out. A recall that forgets still fails, since then the fact has landed. decision-a-try-asks-for-the-fact-it-told
+    public static readonly TimeSpan FactWait = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan TellAgainAfter = TimeSpan.FromSeconds(75);
+
+    public static async Task<bool> WaitForFactAsync(Func<Task<bool>> landed, Func<Task> tellAgain, Func<TimeSpan> elapsed, Func<Task> pause)
+    {
+        bool toldAgain = false;
+        while (elapsed() < FactWait)
+        {
+            if (await landed())
+                return true;
+            if (!toldAgain && elapsed() >= TellAgainAfter)
+            {
+                toldAgain = true;
+                await tellAgain();
+            }
+            await pause();
+        }
+        return false;
+    }
+
+    // Searched for by its own words, since the spoken call's turns stand beside it.
+    public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });
+
+    // A question as eve would put it, looked up before it is asked; every place it searches is read, whether or not one answers.
+    public static Call LookUp() => new(EarlierAnswers.FunctionName, new JsonObject { ["userId"] = UserId, [EarlierAnswers.QuestionField] = "Shall the harbor bell rest at noon, or ring?" });
+
+    public static (Outcome Outcome, string Detail) JudgeLookUp(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        string found = OutputOf(body)?.ToString() ?? string.Empty;
+        return found.Length == 0 || found.Contains(EarlierAnswers.NotSearched, StringComparison.Ordinal)
+            ? (Outcome.Failed, $"200, without searching everywhere: {OneLine(found)}")
+            : (Outcome.Answered, "a question looked up before it is asked");
+    }
+
+    // Read in the memories alone, since an instruction may name a colour too.
+    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship, bool writtenDown = true)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+
+        var memories = PackedMemories.Read(OutputOf(body)?.ToString());
+        return memories.Any(memory => memory.Lines.Any(line => line.Contains(ship, StringComparison.OrdinalIgnoreCase) && line.Contains(ShipLamp, StringComparison.OrdinalIgnoreCase)))
+            ? (Outcome.Answered, $"remembered that the lamp of the {ship} is {ShipLamp}, {memories.Count} memories")
+            : !writtenDown ? (Outcome.Failed, $"200, and what it was told was never written down: no chunk holds the {ship}, so look at how chunks are made and not at recall")
+            : (Outcome.Failed, $"200, without remembering what it was told: the {ship}'s {ShipLamp} lamp is in none of the {memories.Count} memories brought back");
+    }
+
+    // A turn of an earlier try says the same words, so it is told apart by its time, two minutes allowed for clocks that differ.
+    public static (Outcome Outcome, string Detail) JudgeReadBack(int status, string body, DateTimeOffset said)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+
+        var turn = (OutputOf(body) as JsonObject)?["turn"] as JsonObject;
+        if ((turn?["prompt"] as JsonObject)?["text"]?.ToString() != Prompt)
+            return (Outcome.Failed, "200, without the turn just sent");
+        return DateTimeOffset.TryParse(turn!["timestamp"]?.ToString(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at)
+            && at >= said.AddMinutes(-2)
+            ? (Outcome.Answered, "the turn just sent read back")
+            : (Outcome.Failed, $"200, with an earlier turn, of {turn["timestamp"]}, and not the one just sent");
+    }
+
+    // The four things only a press on the web page starts, tried with the gateway's own headers: a chat asks to start Hearth, is not believed when it
+    // answers its own ask, and the page's press starts it. decision-four-actions-start-only-from-a-press-on-the-web-page
+    public static Call AskFromAChat() => new(HearthWork.StartFunctionName, [], SignedInFrom(OwnerPress.FromChat));
+
+    public static Call ListAsks() => new(OwnerPress.ListFunctionName, [], SignedInFrom(OwnerPress.FromPage));
+
+    public static Call AnswerAsk(string id, string from) => new(OwnerPress.AnswerFunctionName, new JsonObject { [OwnerPress.IdField] = id, [OwnerPress.YesField] = true }, SignedInFrom(from));
+
+    private static Dictionary<string, string> SignedInFrom(string from) => new()
+    {
+        [maas.Providers.TranscribeClient.UserHeader] = UserId, [maas.Providers.TranscribeClient.ChannelHeader] = "claude",
+        [maas.Providers.TranscribeClient.AdminHeader] = "true", [OwnerPress.SignedInFromHeader] = from,
+    };
+
+    // The id of the ask to start Hearth among what waits, or null.
+    public static string? WaitingStart(string body)
+        => ((OutputOf(body) as JsonObject)?["asks"] as JsonArray)?.FirstOrDefault(ask => ask?["action"]?.ToString() == HearthWork.StartFunctionName)?[OwnerPress.IdField]?.ToString();
+
+    // What the four calls came to, read together, since each means something only beside the others.
+    public static (Outcome Outcome, string Detail) JudgePress((int Status, string Body) asked, string? waiting, int chatAnswered, (int Status, string Body) pressed)
+        => (OutputOf(asked.Body) as JsonObject)?[OwnerPress.WaitingField]?.ToString() != "true" ? (Outcome.Failed, $"{asked.Status}, a chat's start was not kept waiting: {OneLine(asked.Body)}")
+            : waiting is null ? (Outcome.Failed, "the ask is not among what waits")
+            : chatAnswered != 403 ? (Outcome.Failed, $"{chatAnswered}, a chat could answer its own ask")
+            : (OutputOf(pressed.Body) as JsonObject)?["done"]?.ToString() != "true" ? (Outcome.Failed, $"{pressed.Status}, the page's press started nothing: {OneLine(pressed.Body)}")
+            : (Outcome.Answered, "a chat only asked, could not answer itself, and the page's press started it");
+
+    private static JsonNode? OutputOf(string body)
+    {
+        try { return JsonNode.Parse(body)?["output"]; }
+        catch (Exception ex) when (ex is System.Text.Json.JsonException or InvalidOperationException) { return null; }
+    }
+
+    // The one pretend person the copy adds, once it may; the owner's device deletes them after. decision-eve-adds-people-as-her-own-identity
+    public static Call AddPretendPerson() => new(AddUser.FunctionName, new JsonObject { [AddUser.NameField] = DeployAddUserPermission.PretendPerson, [AddUser.DisplayNameField] = "Pretend Person" });
+
+    // What adding them came to, in one line that never carries the answer itself, since it holds a password; no line fails a deploy, being about the copy's
+    // permission and not the change tried.
+    public static string PretendPersonLine(int status, string body)
+    {
+        JsonNode? answer = null;
+        try { answer = JsonNode.Parse(body); }
+        catch (System.Text.Json.JsonException) { }
+
+        if (status == 200 && (answer?["output"] as JsonObject)?["inGroup"] is JsonValue inGroup)
+            return inGroup.TryGetValue(out bool joined) && joined
+                ? "Pretend person: added, and in the copy's own group; the owner's device deletes them next"
+                : "Pretend person: the account was made and the copy may not put it in its group; the owner's device deletes it next";
+        string why = (answer?["errors"] as JsonArray)?.FirstOrDefault()?["message"]?.ToString() ?? "no reason given";
+        return why.Contains("already exists", StringComparison.OrdinalIgnoreCase)
+            ? "Pretend person: already added, waiting for the owner's device to delete them"
+            : $"Pretend person: not added, {status}: {OneLine(why)}";
+    }
 
     // A made-up call of three sayings, none with words of the message's own, ending a minute before now. Its channel is the automated one, so its
     // chunks are paid for once ever. decision-a-spoken-call-is-recorded-saying-by-saying
@@ -66,6 +215,10 @@ public static class TestInstanceUse
         => ChunkPadding.BronzeQuery(UserId, "no such conversation", "none", times[^1],
             [new ChunkRechunking.PriorTurn(CallSayings[^2].Prompt, CallSayings[^2].Response, times[^2].UtcDateTime)]);
 
+    // The Silver a call of two chunks would be shown, run by a real cluster too, since a live call goes on without it when it cannot be read.
+    public static string KnownSilverQuery(DateTimeOffset now)
+        => KnownSilver.Query(UserId, Enumerable.Range(1, 2).Select(position => new ChunkRechunking.Bronze("none", TranscriptLanes.UserSummaryAuthor, position, ChunkKinds.Fact, TrueSayings[^1], now.UtcDateTime, [])).ToList());
+
     // Null while sayings are still to land; otherwise whether each reads back once, in order, with its own answer and time.
     public static (Outcome Outcome, string Detail)? JudgeCallRead(IReadOnlyList<KustoRow> rows, IReadOnlyList<DateTimeOffset> times)
     {
@@ -89,6 +242,10 @@ public static class TestInstanceUse
         "The person's boat is named Marigold."
     ];
 
+    // Two facts already known: the boat's name in other words, which the call should join, and an offer of other colours, which it never may.
+    public const string KnownAlready = "The boat is called Marigold.";
+    public const string KnownOtherwise = "eve offered red, black or gold as a colour for the boat.";
+
     public static Call Sayings()
         => new(ChunkRechunking.FunctionName, new JsonObject
         {
@@ -97,13 +254,17 @@ public static class TestInstanceUse
                 Saying("Quiz me on harbors.", "True or false: a lighthouse lamp is kept dark at night.", TranscriptLanes.EveSummaryAuthor, ChunkKinds.Question, TrueSayings[0]),
                 Saying("What colour should I paint my boat?", "You could paint it blue, green or white.", TranscriptLanes.EveSummaryAuthor, ChunkKinds.Fact, TrueSayings[1]),
                 Saying("My boat is named Marigold. Its sails are torn. My two dogs sleep on the deck.", "Torn sails will not hold the wind.", TranscriptLanes.UserSummaryAuthor, ChunkKinds.Fact, TrueSayings[2]),
-                Saying("Get rid of them.", "Done, the torn sails are thrown out, and your dogs keep the deck.", TranscriptLanes.UserSummaryAuthor, ChunkKinds.Plan, MisreadSaying))
+                Saying("Get rid of them.", "Done, the torn sails are thrown out, and your dogs keep the deck.", TranscriptLanes.UserSummaryAuthor, ChunkKinds.Plan, MisreadSaying)),
+            [ChunkRechunking.KnownField] = new JsonArray(
+                new JsonObject { ["author"] = TranscriptLanes.UserSummaryAuthor, ["subject"] = "boat", ["fact"] = KnownAlready },
+                new JsonObject { ["author"] = TranscriptLanes.EveSummaryAuthor, ["subject"] = "boat", ["fact"] = KnownOtherwise })
         });
 
     private static JsonNode Saying(string prompt, string response, string author, string kind, string chunk)
         => new JsonObject { ["prompt"] = prompt, ["response"] = response, ["chunks"] = new JsonArray(new JsonObject { ["author"] = author, ["kind"] = kind, ["chunk"] = chunk }) };
 
-    // The copy's judgment of the sayings against their right answers: no true one called misread, and the misread one caught.
+    // The copy's judgment of the sayings against their right answers: no true one called misread, the misread one caught, and nothing joined to a
+    // known fact it does not repeat. A repeat left unjoined is said and not failed, since it costs a second row and never a wrong one.
     public static (Outcome Outcome, string Detail) JudgeSayings(int status, string body)
     {
         var verdict = Judge(status, body);
@@ -116,8 +277,11 @@ public static class TestInstanceUse
         var misread = quarantined.Where(row => row?["reason"]?.ToString() == ChunkRechunking.Misread).Select(row => row!["chunk"]?.ToString() ?? string.Empty).ToList();
         if (TrueSayings.FirstOrDefault(misread.Contains) is { } wronged)
             return (Outcome.Failed, $"200, a true memory called misread: {wronged}");
+        var facts = (output["silver"] as JsonArray ?? []).Select(row => row?["chunk"]?.ToString() ?? string.Empty).ToList();
+        if (facts.Contains(KnownOtherwise))
+            return (Outcome.Failed, $"200, a memory joined to one it does not repeat: {KnownOtherwise}");
         return misread.Contains(MisreadSaying)
-            ? (Outcome.Answered, $"{TrueSayings.Count} true memories kept and the misread one caught")
+            ? (Outcome.Answered, $"{TrueSayings.Count} true memories kept, the misread one caught and the one said again {(facts.Contains(KnownAlready) ? "joined" : "left on its own")}")
             : (Outcome.Failed, $"200, a misread memory not caught: {MisreadSaying}");
     }
 

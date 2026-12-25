@@ -64,6 +64,19 @@ public sealed class PurgeMemoryTests
         Assert.Equal($"shared-purge-{kind}", kind == "transcripts" ? SharedPurgeEntryPoints.PurgeTranscriptsFunctionName : SharedPurgeEntryPoints.PurgeGraphFunctionName);
     }
 
+    // An erase the backup outlives says so in its answer, or the person would take their words for gone.
+    [Theory]
+    [InlineData("transcripts", true)] // a kind the export copies every hour
+    [InlineData("graph", false)] // a kind it does not, so nothing is claimed of it
+    public async Task AnEraseSaysWhatTheBackupStillHolds(string kind, bool kept)
+    {
+        var entryPoints = new SharedPurgeEntryPoints((_, _) => Task.CompletedTask);
+
+        var answer = await entryPoints.PurgeDataAsync(new System.Text.Json.Nodes.JsonObject { ["kind"] = kind, ["everyone"] = true }, CancellationToken.None);
+
+        Assert.Equal(kept, answer["keptInBackup"]?.GetValue<string>().StartsWith("The hourly backup keeps its copy", StringComparison.Ordinal) ?? false);
+    }
+
     // purge_data empties the one kind it is given, by name in any case, and refuses a kind it does not know without sending anything.
     [Theory]
     [InlineData("Graph", "Graph")] // a kind by its name, another case
@@ -219,7 +232,7 @@ public sealed class PurgeMemoryTests
     // ---- one user's rows ---------------------------------------------------------------------------
 
     private static (PurgeMemory Purge, List<string> Sent, List<string> Queries) OneUserPurge(
-        IReadOnlyList<maas.Purge.PurgeGroup> groups, IReadOnlyList<string> turns, IReadOnlyList<string>? orphaned = null)
+        IReadOnlyList<maas.Purge.PurgeGroup> groups, IReadOnlyList<string> turns, IReadOnlyList<string>? orphaned = null, IReadOnlyList<string>? unheld = null)
     {
         var sent = new List<string>();
         var queries = new List<string>();
@@ -229,46 +242,53 @@ public sealed class PurgeMemoryTests
             (query, _) =>
             {
                 queries.Add(query);
-                return Task.FromResult<IReadOnlyList<string>>(query == maas.Purge.PurgeRecordedData.OrphanedNodesQuery ? orphaned ?? [] : turns);
+                return Task.FromResult<IReadOnlyList<string>>(query == maas.Purge.PurgeRecordedData.OrphanedNodesQuery ? orphaned ?? []
+                    : query == maas.Purge.PurgeRecordedData.UnheldTextsQuery ? unheld ?? []
+                    : turns);
             });
         return (purge, sent, queries);
     }
 
-    // Transcripts and Graph for one user read their turns, delete those turns' rows table by table with Transcripts last, then the nouns no one else said.
+    // Transcripts and Graph for one user read their turns, delete those turns' rows table by table with Transcripts last, then the nouns no one else
+    // said, then the texts kept for speed that no turn's nouns hold any more, by hash.
     [Fact]
     public async Task AUsersTranscriptsAndGraphPurgeDeletesTheirTurnsWithTranscriptsLastAndThenTheirNouns()
     {
-        var (purge, sent, queries) = OneUserPurge([maas.Purge.PurgeRecordedData.Transcripts, maas.Purge.PurgeRecordedData.Graph], ["turn-1", "turn-2"], ["dog"]);
+        var (purge, sent, queries) = OneUserPurge([maas.Purge.PurgeRecordedData.Transcripts, maas.Purge.PurgeRecordedData.Graph], ["turn-1", "turn-2"], ["dog"], ["a1b2"]);
 
         var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
         Assert.Empty(outcome.Failures);
-        Assert.Equal([maas.Purge.PurgeRecordedData.UserTurnsQuery("ash"), maas.Purge.PurgeRecordedData.OrphanedNodesQuery], queries);
+        Assert.Equal([maas.Purge.PurgeRecordedData.UserTurnsQuery("ash"), maas.Purge.PurgeRecordedData.OrphanedNodesQuery, maas.Purge.PurgeRecordedData.UnheldTextsQuery], queries);
         Assert.Equal(
             [
                 ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.TranscriptId) in (\"turn-1\", \"turn-2\") or tostring(Record.TurnId) in (\"turn-1\", \"turn-2\")",
+                ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.RecordKind) == 'packedprompt' and tostring(Record.UserId) == \"ash\"",
                 ".delete table TurnConfigurations records <| TurnConfigurations | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table Chunks records <| Chunks | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table SilverChunks records <| SilverChunks | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table SilverQuarantine records <| SilverQuarantine | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
                 ".delete table GoldChunks records <| GoldChunks | where array_length(set_intersect(TranscriptIds, dynamic([\"turn-1\", \"turn-2\"]))) > 0",
+                ".delete table PackedPrompts records <| PackedPrompts | where UserId == \"ash\"",
                 ".delete table Nodes records <| Nodes | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table Edges records <| Edges | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table TranscriptEntities records <| TranscriptEntities | where TranscriptId in (\"turn-1\", \"turn-2\")",
                 ".delete table Transcripts records <| Transcripts | where TranscriptId in (\"turn-1\", \"turn-2\")",
-                ".delete materialized-view NodeFirstAndLastSeen records <| NodeFirstAndLastSeen | where Id in (\"dog\")"
+                ".delete materialized-view NodeFirstAndLastSeen records <| NodeFirstAndLastSeen | where Id in (\"dog\")",
+                ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.RecordKind) == 'entityvector'",
+                ".delete table EntityVectors records <| EntityVectors | where hash_sha256(Entity) in (\"a1b2\")"
             ],
             sent);
     }
 
     // Graph alone for one user prunes the view after its rows go; Transcripts alone leaves the graph and the view as they are.
     [Theory]
-    [InlineData("graph", "Nodes,Edges,TranscriptEntities,NodeFirstAndLastSeen")] // the graph and its entities; the vectors are shared by text, so they stay
-    [InlineData("transcripts", "EventHubRecords,TurnConfigurations,Chunks,SilverChunks,SilverQuarantine,GoldChunks,Transcripts")] // the turns, their chunks, the Silver, quarantined and Gold chunks made from them, and nothing of the graph
+    [InlineData("graph", "Nodes,Edges,TranscriptEntities,NodeFirstAndLastSeen,EventHubRecords,EntityVectors")] // the graph and its entities, then the vectors nothing holds any more
+    [InlineData("transcripts", "EventHubRecords,EventHubRecords,TurnConfigurations,Chunks,SilverChunks,SilverQuarantine,GoldChunks,PackedPrompts,Transcripts,EventHubRecords,EntityVectors")] // the turns, their chunks, the Silver, quarantined and Gold chunks made from them, the prompts packed for them, the sentences kept for speed, and nothing of the graph
     public async Task AUsersGraphAndTranscriptsGoApart(string kind, string tables)
     {
         var group = kind == "graph" ? maas.Purge.PurgeRecordedData.Graph : maas.Purge.PurgeRecordedData.Transcripts;
-        var (purge, sent, _) = OneUserPurge([group], ["turn-1"], ["dog"]);
+        var (purge, sent, _) = OneUserPurge([group], ["turn-1"], ["dog"], ["a1b2"]);
 
         await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
 
@@ -287,17 +307,77 @@ public sealed class PurgeMemoryTests
         Assert.All(sent, command => Assert.EndsWith("TranscriptId in (\"turn-1\")", command));
     }
 
-    // A user with no turns has nothing to lose, so nothing is sent and the view is not searched; Costs is left out because it is refused for one user.
+    // A chat that never called send_event leaves packed prompts, their sentences kept for speed and no turn, so those are erased all the same, and
+    // no noun is searched for; Costs is left out because it is refused for one user.
     [Fact]
-    public async Task AUserWithNoTurnsSendsNothing()
+    public async Task AUserWithNoTurnsStillLosesTheirPackedPromptsAndTheSentencesKeptForSpeed()
     {
         var (purge, sent, queries) = OneUserPurge(maas.Purge.PurgeRecordedData.Groups.Where(group => group.ByUser).ToArray(), []);
 
         var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("nobody"), CancellationToken.None);
 
-        Assert.Empty(sent);
+        Assert.Equal(
+            [
+                ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.RecordKind) == 'packedprompt' and tostring(Record.UserId) == \"nobody\"",
+                ".delete table PackedPrompts records <| PackedPrompts | where UserId == \"nobody\"",
+                ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.RecordKind) == 'entityvector'"
+            ],
+            sent);
         Assert.Empty(outcome.Failures);
-        Assert.Single(queries);
+        Assert.DoesNotContain(maas.Purge.PurgeRecordedData.OrphanedNodesQuery, queries);
+    }
+
+    // A trial purges its made-up users after every run and the next run asks the same questions, so their sentences stay rather than being embedded again.
+    [Fact]
+    public async Task ATrialsPurgeLeavesTheSentencesKeptForSpeed()
+    {
+        var (purge, sent, queries) = OneUserPurge(PurgeMemory.Groups, ["turn-1"], [], ["a1b2"]);
+
+        await purge.PurgeAsync(maas.Purge.PurgeWhose.UsersStartingWith("tr-1a2b"), CancellationToken.None);
+
+        Assert.DoesNotContain(maas.Purge.PurgeRecordedData.UnheldTextsQuery, queries);
+        Assert.DoesNotContain(sent, command => command.Contains("EntityVectors", StringComparison.Ordinal) || command.Contains("entityvector", StringComparison.Ordinal));
+    }
+
+    // Packed prompts go by the person alone, so each choice of whose must take its own and never the rest.
+    [Theory]
+    [InlineData(false, true, "UserId startswith \"ash\"")] // a trial's users, by the start of their id
+    [InlineData(true, false, "isnotempty(UserId) and UserId != \"ash\"")] // everyone but one user, whose prompts stay
+    public void PackedPromptsGoByWhoseTheyAre(bool except, bool startsWith, string predicate)
+        => Assert.Equal(predicate, maas.Purge.PurgeRecordedData.PersonPredicate(maas.Data.EveTables.PackedPrompts, new maas.Purge.PurgeWhose("ash", except, startsWith)));
+
+    // A table a purge for fewer than everyone cannot reach is a failure by its name, never skipped, or the page would say erased of rows that stay.
+    [Theory]
+    [InlineData(false)] // one user's rows
+    [InlineData(true)] // everyone's but one user's
+    public async Task AChosenTableThatCannotBeReachedIsAFailureByName(bool except)
+    {
+        var (purge, _, _) = OneUserPurge([new maas.Purge.PurgeGroup("New", "a kind added without saying whose its rows are", ["NewTable"])], ["turn-1"]);
+
+        var outcome = await purge.PurgeAsync(new maas.Purge.PurgeWhose("ash", except), CancellationToken.None);
+
+        Assert.Equal("NewTable: nothing says whose its rows are, so none of them were erased", Assert.Single(outcome.Failures));
+    }
+
+    // A read that fails is said, or a purge that found nothing to erase would look like one that erased everything.
+    [Theory]
+    [InlineData("turns", "reading ash's turns: unreachable")] // the turns cannot be read, so nothing is sent
+    [InlineData("nouns", "finding the nouns only ash said: unreachable")] // the rows went, and the nouns left behind cannot be read
+    [InlineData("sentences", "finding the sentences kept for speed: unreachable")] // the rows went, and the sentences left behind cannot be read
+    public async Task AReadThatFailsIsSaidRatherThanAnsweredClean(string unreadable, string failure)
+    {
+        var sent = new List<string>();
+        var purge = new PurgeMemory(
+            (command, _) => { sent.Add(command); return Task.CompletedTask; },
+            [maas.Purge.PurgeRecordedData.Graph],
+            (query, _) => unreadable == (query == maas.Purge.PurgeRecordedData.OrphanedNodesQuery ? "nouns" : query == maas.Purge.PurgeRecordedData.UnheldTextsQuery ? "sentences" : "turns")
+                ? throw new InvalidOperationException("unreachable")
+                : Task.FromResult<IReadOnlyList<string>>(["turn-1"]));
+
+        var outcome = await purge.PurgeAsync(maas.Purge.PurgeWhose.Only("ash"), CancellationToken.None);
+
+        Assert.Equal(failure, Assert.Single(outcome.Failures));
+        Assert.Equal(unreadable != "turns", sent.Count > 0);
     }
 
     // A command names at most TurnsPerCommand turns, so a long history is split rather than sent as one oversized command.
@@ -376,7 +456,8 @@ public sealed class PurgeMemoryTests
                 ".delete table Nodes records <| Nodes | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",
                 ".delete table Edges records <| Edges | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",
                 ".delete table TranscriptEntities records <| TranscriptEntities | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",
-                ".delete table Logs records <| Logs | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")"
+                ".delete table Logs records <| Logs | where isnotempty(TranscriptId) and TranscriptId !in (\"mine\")",
+                ".delete table EventHubRecords records <| EventHubRecords | where tostring(Record.RecordKind) == 'entityvector'"
             ],
             sent);
     }
@@ -418,30 +499,6 @@ public sealed class PurgeMemoryTests
 
         Assert.NotEmpty(sent);
         Assert.All(sent, command => Assert.StartsWith(".delete ", command));
-    }
-
-    // The Purge page lists each user by name with their transcript count, and by id when the transcripts recorded no name.
-    [Fact]
-    public void ThePurgePageListsEachUserByNameOrId()
-    {
-        var rows = maas.Data.KustoTable.Read("""
-            {"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"UserId"},{"ColumnName":"Transcripts"},{"ColumnName":"Name"}],
-            "Rows":[["oid-1",12,"Alex"],["test-user-1",1,""],["",3,"Nobody"]]}]}
-            """);
-
-        Assert.Equal(["Alex (12 transcripts)", "test-user-1 (1 transcript)"], maas.Purge.PurgeUser.Read(rows).Select(user => user.Label));
-    }
-
-    // A person recorded with no name, or with their id as one, takes the name Entra holds; a recorded name and an id Entra did not answer for stay.
-    [Theory]
-    [InlineData("11110002-0000-4000-8000-000000000002", "", "Alex Doe (adoe@contoso.onmicrosoft.com) (5 transcripts)")] // recorded without a name
-    [InlineData("11110002-0000-4000-8000-000000000002", "11110002-0000-4000-8000-000000000002", "Alex Doe (adoe@contoso.onmicrosoft.com) (5 transcripts)")] // its id as its name
-    [InlineData("11110002-0000-4000-8000-000000000002", "Alex", "Alex (5 transcripts)")] // a recorded name wins
-    [InlineData("eve-run-000000000001", "", "eve-run-000000000001 (5 transcripts)")] // no name from Entra
-    public void APersonIsListedByTheNameEntraHolds(string userId, string recorded, string label)
-    {
-        var names = new System.Collections.Generic.Dictionary<string, string> { ["11110002-0000-4000-8000-000000000002"] = "Alex Doe (adoe@contoso.onmicrosoft.com)" };
-        Assert.Equal(label, Assert.Single(maas.Purge.PurgeUser.Named([new maas.Purge.PurgeUser(userId, recorded, 5)], names)).Label);
     }
 
     // A turn summarized again is read from its last summarizing alone, since every rewrite carries the turn's own time as Created.

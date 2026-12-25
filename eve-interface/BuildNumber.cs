@@ -20,12 +20,12 @@ public static class BuildNumber
 
     // The last releases, newest first, each headed by its build number and date with its changes as bullets, read from the two marked logs
     // git gave when the app was built: "@M" a manifest change, with its Version line in the diff under it, and "@C" each commit and its
-    // subject; a release is the commits from one manifest change back to the one before. A change to the build's notes alone is nothing to
+    // subject, its message beneath it where the log holds one; a release is the commits from one manifest change back to the one before. A change to the build's notes alone is nothing to
     // try and is left out. Empty when the build was made without git.
     public static IReadOnlyList<WhatsNewRelease> WhatsNew(string? log)
     {
         var builds = new List<(string Hash, DateTimeOffset? At, string Build)>();
-        var commits = new List<(string Hash, string Subject)>();
+        var commits = new List<(string Hash, string Subject, string? About)>();
         foreach (string raw in (log ?? string.Empty).Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
             string line = raw.TrimEnd('\r');
@@ -33,7 +33,9 @@ public static class BuildNumber
             if (line.StartsWith("@M", StringComparison.Ordinal) && parts.Length >= 3)
                 builds.Add((parts[1].Trim(), DateTimeOffset.TryParse(parts[2].Trim(), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var at) ? at : null, string.Empty));
             else if (line.StartsWith("@C", StringComparison.Ordinal) && parts.Length >= 3)
-                commits.Add((parts[1].Trim(), string.Join("\t", parts.Skip(2)).Trim()));
+                commits.Add((parts[1].Trim(), string.Join("\t", parts.Skip(2)).Trim(), null));
+            else if (commits.Count > 0)
+                commits[^1] = commits[^1] with { About = ChangeNote.AboutOf(line) ?? commits[^1].About };
             else if (builds.Count > 0 && builds[^1].Build.Length == 0 && line.StartsWith('+')
                 && VersionLine.Match(line) is { Success: true } version)
                 builds[^1] = builds[^1] with { Build = version.Groups[1].Value };
@@ -46,12 +48,14 @@ public static class BuildNumber
             int until = index + 1 < builds.Count ? commits.FindIndex(commit => commit.Hash == builds[index + 1].Hash) : commits.Count;
             if (from < 0 || until < 0 || until < from)
                 break;
-            var subjects = commits.Skip(from).Take(until - from).Select(commit => commit.Subject)
-                .Where(subject => subject.Length > 0 && !subject.StartsWith("BACKLOG", StringComparison.Ordinal) && !GitComplaint(subject))
+            var shown = commits.Skip(from).Take(until - from)
+                .Where(commit => commit.Subject.Length > 0 && !commit.Subject.StartsWith("BACKLOG", StringComparison.Ordinal) && !GitComplaint(commit.Subject))
                 .Take(WhatsNewCount).ToArray();
-            var changes = subjects.Select(subject => "• " + PullRequestTag.Replace(BuildTag.Replace(subject, string.Empty), string.Empty)).ToArray();
-            var pullRequests = subjects.Select(subject => PullRequestTag.Match(subject)).Where(tag => tag.Success).Select(tag => tag.Groups[1].Value).Distinct();
-            releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].At, changes) { PullRequests = string.Join(", ", pullRequests) });
+            var titles = shown.Select(commit => PullRequestTag.Replace(BuildTag.Replace(commit.Subject, string.Empty), string.Empty)).ToArray();
+            var changes = titles.Select(title => "• " + title).ToArray();
+            var notes = shown.Zip(titles, (commit, title) => ChangeNote.Read(title, commit.About)).ToArray();
+            var pullRequests = shown.Select(commit => PullRequestTag.Match(commit.Subject)).Where(tag => tag.Success).Select(tag => tag.Groups[1].Value).Distinct();
+            releases.Add(new WhatsNewRelease(builds[index].Build.Length > 0 ? builds[index].Build : "unknown build", builds[index].At, changes) { PullRequests = string.Join(", ", pullRequests), Notes = notes });
         }
         return releases;
     }
@@ -72,6 +76,9 @@ public sealed record WhatsNewRelease(string Build, DateTimeOffset? At, IReadOnly
 {
     // The pull requests it came from, "#561", shown once beside the build rather than in each change; empty when no change names one.
     public string PullRequests { get; init; } = "";
+
+    // The same changes, each with who made it and what it is about, for its icon.
+    public IReadOnlyList<ChangeNote> Notes { get; init; } = [];
 
     public string Heading => PullRequests.Length == 0 ? $"Build {Build}" : $"Build {Build} · {PullRequests}";
 

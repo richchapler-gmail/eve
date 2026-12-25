@@ -31,7 +31,7 @@ public static class PurgeRecordedData
             EveTables.SilverChunks,
             EveTables.SilverQuarantine,
             EveTables.GoldChunks,
-            // Keyed by person and words, not by turn, so a purge for everyone empties it and a purge for one person does not reach it yet.
+            // Says whose each row is and no turn, so one person's go by PersonPredicate.
             EveTables.PackedPrompts
         ]);
 
@@ -73,8 +73,11 @@ public static class PurgeRecordedData
     // In the order they are emptied, Transcripts first so the landing table goes before anything it could route to.
     public static readonly IReadOnlyList<PurgeGroup> Groups = [Transcripts, Graph, Logs, Costs, Rejected, Scheduled];
 
-    // One user's other rows are found through their Transcripts rows, so Transcripts goes last.
-    public static readonly IReadOnlyList<PurgeGroup> UserGroups = [Graph, Logs, Costs, Transcripts];
+    // Said wherever a kind the backup copies is erased: the export only ever adds, so its copy outlives the erase. Null for a kind it does not copy.
+    public static string? KeptInBackup(PurgeGroup group)
+        => group.Tables.Any(EveTables.ExportedTables.Contains)
+            ? "The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back"
+            : null;
 
     // Every table a box can empty.
     public static IReadOnlyList<string> PurgeableTables => Groups.SelectMany(group => group.Tables).ToArray();
@@ -98,7 +101,7 @@ public static class PurgeRecordedData
     // Written by a person on the Testing tab or on Enrich's Instructions page, or by a run started there; a purge isolates one run from the next, so the cases, the measurements and the instructions must outlive it.
     // decision-test-telemetry-survives-the-purge
     // ContestedQuestions among them, because a contest is a person's judgment of the benchmark and no run should erase it.
-    public static readonly IReadOnlyList<string> AuthoredTables = [EveTables.Evaluations, EveTables.Runs, EveTables.Reports, EveTables.Trials, EveTables.TrialSteps, EveTables.Judgments, EveTables.Instructions, EveTables.AssistantNames, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.QueueItems, EveTables.Journal, EveTables.Decisions, EveTables.Thumbs, EveTables.Photos];
+    public static readonly IReadOnlyList<string> AuthoredTables = [EveTables.Evaluations, EveTables.Runs, EveTables.Reports, EveTables.Trials, EveTables.TrialSteps, EveTables.Judgments, EveTables.Instructions, EveTables.AssistantNames, EveTables.DictionaryWords, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.QueueItems, EveTables.Journal, EveTables.Decisions, EveTables.Thumbs, EveTables.Photos];
 
     // A benchmark's questions made ready by Stage, and the summaries of their turns kept once, master data no purge box empties; Purge on
     // Benchmarks takes a set's with its questions. decision-a-benchmark-is-staged-once-and-copied-on-demand
@@ -111,8 +114,12 @@ public static class PurgeRecordedData
     // The view over Nodes keeps its own materialized rows, so the graph would still show the old nouns without this.
     public const string NodesView = EveTables.NodeFirstAndLastSeen;
 
+    // Vectors kept by the text alone, which no row says anyone's of, so a purge for fewer than everyone takes them by UnheldTextsQuery instead.
+    public static readonly IReadOnlyList<string> SharedTables = [EveTables.EntityVectors];
+
+    // A group Groups does not list comes last rather than being left out, so nothing chosen is skipped in silence.
     public static IReadOnlyList<string> TablesToClear(IReadOnlyCollection<PurgeGroup> chosen)
-        => Groups.Where(chosen.Contains).SelectMany(group => group.Tables).ToArray();
+        => Groups.Where(chosen.Contains).Concat(chosen.Except(Groups)).SelectMany(group => group.Tables).ToArray();
 
     // Data Explorer refuses .clear table data on a materialized view's source with a 400, so Nodes drops its extents instead.
     public static string ClearCommand(string table)
@@ -151,11 +158,6 @@ public static class PurgeRecordedData
     public const string OrphanedNodesQuery =
         $"{NodesView} | project Id | join kind=leftanti ({EveTables.Nodes} | summarize by NodeId) on $left.Id == $right.NodeId";
 
-    // Every person who has spoken, most recent first, for the Governance page's choice of whose rows go.
-    public const string UsersQuery =
-        $"{EveTables.Transcripts} | extend UserId = {TranscriptUser.Id}, UserDisplayName = tostring(Payload.UserDisplayName)" +
-        " | where isnotempty(UserId) | summarize Transcripts = count(), Name = take_any(UserDisplayName), Last = max(Timestamp) by UserId | order by Last desc";
-
     // The predicate that picks a set of turns' rows from a table; null for a table whose rows belong to no turn.
     public static string? TurnPredicate(string table, string quotedIds) => table switch
     {
@@ -183,48 +185,82 @@ public static class PurgeRecordedData
         };
     }
 
+    // The rows a table keeps by person rather than by turn: PackedPrompts, and the same records in the Event Hub's landing table, which holds
+    // them a day; null for every other table.
+    public static string? PersonPredicate(string table, PurgeWhose whose)
+    {
+        ArgumentNullException.ThrowIfNull(whose);
+        string user = KustoText.Quote(whose.UserId ?? string.Empty);
+        string IsTheirs(string column)
+            => whose.Except ? $"isnotempty({column}) and {column} != {user}"
+                : whose.StartsWith ? $"{column} startswith {user}"
+                : $"{column} == {user}";
+        return table switch
+        {
+            EveTables.PackedPrompts => IsTheirs("UserId"),
+            EveTables.EventHubRecords => $"tostring(Record.{SendEvent.RecordKindField}) == '{SendEvent.PackedPromptKind}' and {IsTheirs("tostring(Record.UserId)")}",
+            _ => null
+        };
+    }
+
+    private static IEnumerable<(string Description, string Command)> PersonCommands(string table, PurgeWhose whose)
+        => PersonPredicate(table, whose) is { } predicate
+            ? [($"deleting the packed prompts from {table}", $".delete table {table} records <| {table} | where {predicate}")]
+            : [];
+
+    // Each chosen table a purge for fewer than everyone cannot reach, said by name, so rows that stay are never reported as gone.
+    public static IReadOnlyList<string> UnreachedTables(IReadOnlyCollection<PurgeGroup> chosen, PurgeWhose whose)
+        => TablesToClear(chosen)
+            .Where(table => !SharedTables.Contains(table) && TurnPredicate(table, string.Empty) is null && PersonPredicate(table, whose) is null)
+            .Select(table => $"{table}: nothing says whose its rows are, so none of them were erased")
+            .ToArray();
+
     // Everyone's rows but one user's: one command a table, keeping that user's turns by name.
-    public static IReadOnlyList<(string Description, string Command)> ExceptUserCommands(IReadOnlyCollection<PurgeGroup> chosen, IReadOnlyList<string> keptTurnIds)
+    public static IReadOnlyList<(string Description, string Command)> ExceptUserCommands(IReadOnlyCollection<PurgeGroup> chosen, PurgeWhose whose, IReadOnlyList<string> keptTurnIds)
     {
         ArgumentNullException.ThrowIfNull(keptTurnIds);
-        return TranscriptsLast(TablesToClear(chosen))
-            .Select(table => (Table: table, Predicate: OtherTurnsPredicate(table, keptTurnIds)))
-            .Where(item => item.Predicate is not null)
-            .Select(item => ($"deleting every turn but {keptTurnIds.Count} kept from {item.Table}", $".delete table {item.Table} records <| {item.Table} | where {item.Predicate}"))
+        var commands = new List<(string, string)>();
+        foreach (string table in TranscriptsLast(TablesToClear(chosen)))
+        {
+            if (OtherTurnsPredicate(table, keptTurnIds) is { } predicate)
+                commands.Add(($"deleting every turn but {keptTurnIds.Count} kept from {table}", $".delete table {table} records <| {table} | where {predicate}"));
+            commands.AddRange(PersonCommands(table, whose));
+        }
+
+        return commands;
+    }
+
+    // The cached texts no turn's nouns or places hold, as their hashes, so no command and no Logs row carries the words: every sentence and piece
+    // of one, whoever typed it, since a piece is kept with its spelling corrected and so cannot be found by the prompt it came from.
+    // decision-an-erase-empties-the-cache-of-every-text-the-graph-does-not-hold
+    public const string UnheldTextsQuery =
+        $"{EveTables.EntityVectors} | distinct Entity | join kind=leftanti ({EveTables.TranscriptEntities} | distinct Entity) on Entity | project Id = hash_sha256(Entity)";
+
+    // The landing table's copies go whole, since each was routed as it landed.
+    public static IReadOnlyList<(string Description, string Command)> UnheldTextCommands(IReadOnlyList<string> hashes)
+        => hashes.Chunk(TurnsPerCommand)
+            .Select(chunk => ($"deleting {chunk.Length} text(s) kept for speed from {EveTables.EntityVectors}",
+                $".delete table {EveTables.EntityVectors} records <| {EveTables.EntityVectors} | where hash_sha256(Entity) in ({QuotedList(chunk)})"))
+            .Prepend(($"deleting the texts kept for speed from {EveTables.EventHubRecords}",
+                $".delete table {EveTables.EventHubRecords} records <| {EveTables.EventHubRecords} | where tostring(Record.{SendEvent.RecordKindField}) == '{SendEvent.EntityVectorKind}'"))
             .ToArray();
-    }
-
-    // ---- how many rows a purge would take -----------------------------------------------------------------.
-
-    // One row a table, TableName and Records, of the rows a purge for these users would take: every row for everyone, else the rows of the
-    // turns turnsQuery names, or with except every turn's rows but theirs. A table with nothing to take may be missing, and reads as none.
-    public static string CountsQuery(string? turnsQuery, bool except)
-    {
-        if (turnsQuery is null)
-            return string.Join(" | union ", PurgeableTables.Select((table, index) =>
-                (index == 0 ? "" : "(") + $"{table} | summarize Records = count() | extend TableName = '{table}'" + (index == 0 ? "" : ")")));
-        var counts = PurgeableTables
-            .Where(table => Groups.First(group => group.Tables.Contains(table)).ByUser)
-            .Select(table => (Table: table, Predicate: except
-                ? $"{OtherTurnsPredicate(table, [])} and not({TurnPredicate(table, "turns")})"
-                : TurnPredicate(table, "turns")))
-            .Where(item => item.Predicate is not null)
-            .Select(item => $"({item.Table} | where {item.Predicate} | summarize Records = count() | extend TableName = '{item.Table}')");
-        return $"let turns = {turnsQuery} | project Id; union " + string.Join(", ", counts);
-    }
 
     // Transcripts goes last, so a purge stopped part way still finds the user's turns when it is run again.
     private static IEnumerable<string> TranscriptsLast(IReadOnlyList<string> tables)
         => tables.Where(table => table != EveTables.Transcripts).Concat(tables.Where(table => table == EveTables.Transcripts));
 
-    public static IReadOnlyList<(string Description, string Command)> UserCommands(IReadOnlyCollection<PurgeGroup> chosen, IReadOnlyList<string> turnIds)
+    public static IReadOnlyList<(string Description, string Command)> UserCommands(IReadOnlyCollection<PurgeGroup> chosen, PurgeWhose whose, IReadOnlyList<string> turnIds)
     {
         ArgumentNullException.ThrowIfNull(turnIds);
         var commands = new List<(string, string)>();
         foreach (string table in TranscriptsLast(TablesToClear(chosen)))
+        {
             foreach (var chunk in turnIds.Chunk(TurnsPerCommand))
                 if (TurnPredicate(table, QuotedList(chunk)) is { } predicate)
                     commands.Add(($"deleting {chunk.Length} turn(s) from {table}", $".delete table {table} records <| {table} | where {predicate}"));
+            commands.AddRange(PersonCommands(table, whose));
+        }
+
         return commands;
     }
 
@@ -389,7 +425,8 @@ public static class PurgeRecordedData
     private static string QuotedList(IEnumerable<string> values) => string.Join(", ", values.Select(KustoText.Quote));
 
     // One user's rows, or everyone's but one user's: that user's turns are read, then every chosen table loses the rows the choice names,
-    // then the view loses the nouns no remaining Nodes row holds. A user with no turns has nothing of their own to lose, so nothing is sent.
+    // then the view loses the nouns no remaining Nodes row holds. A user with no turns may still have packed prompts, a chat that never
+    // called send_event, so those are asked for whatever the turns say.
     public static async Task<IReadOnlyList<string>> RunForUserAsync(
         Func<string, string, CancellationToken, Task> execute,
         Func<string, CancellationToken, Task<IReadOnlyList<string>>> readIds,
@@ -417,7 +454,8 @@ public static class PurgeRecordedData
         }
 
         bool anythingGoes = whose.Except || turnIds.Count > 0;
-        var commands = whose.Except ? ExceptUserCommands(chosen, turnIds) : UserCommands(chosen, turnIds);
+        var commands = whose.Except ? ExceptUserCommands(chosen, whose, turnIds) : UserCommands(chosen, whose, turnIds);
+        failures.AddRange(UnreachedTables(chosen, whose));
         await SendEachAsync(execute, commands, failures, cancellationToken).ConfigureAwait(false);
 
         if (chosen.Contains(Graph) && anythingGoes)
@@ -430,6 +468,20 @@ public static class PurgeRecordedData
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 failures.Add($"finding the nouns only {userId} said: {ex.Message}");
+            }
+        }
+
+        // After the rows, so a noun only this user said is no longer held. A trial's users typed a benchmark's words, asked again every run, so theirs stay.
+        if (!whose.StartsWith && (chosen.Contains(Transcripts) || chosen.Contains(Graph)))
+        {
+            try
+            {
+                var unheld = await readIds(UnheldTextsQuery, cancellationToken).ConfigureAwait(false);
+                await SendEachAsync(execute, UnheldTextCommands(unheld), failures, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                failures.Add($"finding the sentences kept for speed: {ex.Message}");
             }
         }
 
@@ -482,23 +534,6 @@ public sealed record PurgeWhose(string? UserId, bool Except, bool StartsWith = f
     public static PurgeWhose UsersStartingWith(string prefix) => new(prefix, false, StartsWith: true);
 
     public bool IsEveryone => string.IsNullOrWhiteSpace(UserId);
-}
-
-// One person the Governance page can empty the rows of: who, as the transcripts record them, and how many turns they have.
-public sealed record PurgeUser(string UserId, string Name, int Transcripts)
-{
-    public static IReadOnlyList<PurgeUser> Read(IReadOnlyList<KustoRow> rows)
-        => rows.Select(row => new PurgeUser(row.Text("UserId") ?? string.Empty, row.Text("Name") ?? string.Empty, row.Int("Transcripts")))
-            .Where(user => user.UserId.Length > 0)
-            .ToArray();
-
-    // The name when there is one, else the id, so a user recorded without a name is still choosable.
-    public string Label => $"{(Name.Length > 0 ? Name : UserId)} ({Transcripts} transcript{(Transcripts == 1 ? "" : "s")})";
-
-    // A person recorded without a name takes the one Entra holds, so a list reads "Alex Doe (adoe@…)" rather than an
-    // object id.
-    public static IReadOnlyList<PurgeUser> Named(IReadOnlyList<PurgeUser> users, IReadOnlyDictionary<string, string> names)
-        => users.Select(user => (user.Name.Length == 0 || user.Name == user.UserId) && names.TryGetValue(user.UserId, out var name) ? user with { Name = name } : user).ToArray();
 }
 
 // One box on the Data page: what it is called, what is lost with it, and the tables it empties.

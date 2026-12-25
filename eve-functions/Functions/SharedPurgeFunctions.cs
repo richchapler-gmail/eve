@@ -9,16 +9,19 @@ using maas.Providers;
 namespace maas.Functions;
 
 // The shared purge functions' HTTP entry points, one per kind of record, called by the desktop as the signed-in person, and purge_data, the
-// MCP tool over all four.
+// MCP tool over all four, which a press on the web page starts and a chat only asks for;
+// it erases the asking person's own rows and refuses a call that names anyone else's.
 public sealed class SharedPurgeFunctions
 {
     private readonly SharedPurgeEntryPoints _entryPoints;
+    private readonly maas.Data.OwnerPress _press;
     private readonly FunctionSettings _settings;
     private readonly ILogger<SharedPurgeFunctions> _log;
 
-    public SharedPurgeFunctions(SharedPurgeEntryPoints entryPoints, FunctionSettings settings, ILogger<SharedPurgeFunctions> log)
+    public SharedPurgeFunctions(SharedPurgeEntryPoints entryPoints, maas.Data.OwnerPress press, FunctionSettings settings, ILogger<SharedPurgeFunctions> log)
     {
         _entryPoints = entryPoints;
+        _press = press;
         _settings = settings;
         _log = log;
     }
@@ -27,8 +30,7 @@ public sealed class SharedPurgeFunctions
     public Task<IActionResult> PurgeDataAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = FunctionAppRoutes.FunctionsItem + "/" + maas.Purge.PurgeRecordedData.ToolName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, maas.Purge.PurgeRecordedData.ToolName,
-            async (body, token) => await _entryPoints.PurgeDataAsync(body, token).ConfigureAwait(false), context.CancellationToken, adminOnly: true);
+        => AnswerHttpInvoke.RunPressedAsync(request, _settings, _log, _press, maas.Purge.PurgeRecordedData.ToolName, context.CancellationToken);
 
     [Function(SharedPurgeEntryPoints.PurgeTranscriptsFunctionName)]
     [Description("Private: empties what was said, for one person or for everyone.")]

@@ -28,6 +28,11 @@ public static class EveOAuth
                 $"foreach (string admin in \"{{{{{AdminsName(context)}}}}}\".Split(',')) {{ if (person.Length > 0 && admin.Trim() == person) {{ return \"true\"; }} }}",
                 "return \"false\";"));
 
+    // Where the sign-in that made this token began, eve's web page or a chat; a token from before the claim counts as a chat's.
+    // decision-four-actions-start-only-from-a-press-on-the-web-page
+    public static string SignedInFromExpression(string tokenVariable)
+        => Expression($"((Jwt)context.Variables[{Quote(tokenVariable)}]).Claims.GetValueOrDefault({Quote(maas.Data.OwnerPress.SignedInFromClaim)}, {Quote(maas.Data.OwnerPress.FromChat)})");
+
     // A comma list of object ids refused a token and refused at the door; "none" while nobody is.
     public const string NobodyBlocked = "none";
 
@@ -189,6 +194,8 @@ public static class EveOAuth
                 "held[\"n\"] = (string)profile[\"n\"] ?? \"\";",
                 "held[\"e\"] = (string)profile[\"e\"] ?? \"\";",
                 "held[\"c\"] = (string)flow[\"c\"];",
+                // Read from the address the code is sent to, inside the signed state, so a chat's sign-in cannot say it is the page's.
+                $"held[\"f\"] = (string)flow[\"r\"] == {Quote(WebInterface.Url(context))} ? {Quote(maas.Data.OwnerPress.FromPage)} : {Quote(maas.Data.OwnerPress.FromChat)};",
                 $"held[\"x\"] = {Now} + {CodeSeconds};",
                 Sign(context, "held.ToString(Newtonsoft.Json.Formatting.None)", "signedCode"),
                 "string redirect = (string)flow[\"r\"];",
@@ -227,6 +234,8 @@ public static class EveOAuth
                 "claims[\"oid\"] = person;",
                 "claims[\"name\"] = (string)held[\"n\"] ?? \"\";",
                 "claims[\"email\"] = (string)held[\"e\"] ?? \"\";",
+                $"string from = (string)held[\"f\"] ?? {Quote(maas.Data.OwnerPress.FromChat)};",
+                $"claims[{Quote(maas.Data.OwnerPress.SignedInFromClaim)}] = from;",
                 $"claims[\"groups\"] = new JArray({Quote(usersGroupId)});",
                 $"claims[\"scp\"] = {Quote(Scope(context))};",
                 "claims[\"iat\"] = now;",
@@ -239,6 +248,7 @@ public static class EveOAuth
                 "refresh[\"o\"] = person;",
                 "refresh[\"n\"] = (string)held[\"n\"] ?? \"\";",
                 "refresh[\"e\"] = (string)held[\"e\"] ?? \"\";",
+                "refresh[\"f\"] = from;",
                 $"refresh[\"x\"] = now + {RefreshTokenDays * 86400L};",
                 Sign(context, "refresh.ToString(Newtonsoft.Json.Formatting.None)", "signedRefresh"),
                 "JObject answer = new JObject();",

@@ -14,7 +14,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
   name: '${serviceName}/${restApiName}/${purgeDataName}'
   properties: {
     displayName: 'purge_data'
-    description: 'One kind of recorded data emptied for whom the body names.'
+    description: 'One kind of the asking person\'s recorded data emptied.'
     method: 'POST'
     urlTemplate: '/purge_data/invoke'
     request: {
@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${purgeDataName}'
   properties: {
     displayName: 'purge_data'
-    description: 'Empties one kind of eve\'s recorded data, transcripts, graph, logs or costs, or deletes what the graph\'s capture rule now rejects or the turns scheduled runs once recorded, for one person, everyone but one, every trial user or everyone; it cannot be undone. Only an admin may call it. Call it only when the person explicitly asks to purge that data, naming the kind and whose.'
+    description: 'Empties one kind of the asking person\'s own recorded data, transcripts, graph, logs or costs, never anyone else\'s, or deletes what the graph\'s capture rule now rejects or the turns scheduled runs once recorded; it cannot be undone. Erased transcripts stay in eve\'s hourly backup until somebody removes them there, so never say they are gone for good. From a chat it only asks: nothing is erased until the person presses Yes at the top of eve\'s web page, so tell them it waits there. Only an admin may call it. Call it only when the person explicitly asks to purge that data, naming the kind.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, purgeDataName)
   }
   dependsOn: [

@@ -1,4 +1,4 @@
-# Joins the finished change at the front of the line with the others that keep apart from it, on main as it is, once the change before it is live, tries
+# Joins the finished change at the front of the line with the others that merge with it, on main as it is, while the change before it goes live, tries
 # them once and moves main to what was tried, so what is tried is what goes live. A change to a workflow is leveled on its own branch instead:
 # decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together and
 # decision-github-levels-a-branch-whose-only-conflict-is-the-version
@@ -18,6 +18,7 @@ on:
   workflow_run:
     workflows: ['build and test', 'deploy eve']
     types: [completed]
+  # Neither starts it for a run its own token began, so a try starts it as it ends and main's own is seen through by the look that began it.
   # For a quiet hour alone, since GitHub starts few of a schedule's runs: platform-github-starts-few-of-a-quarter-hour-schedules-runs
   schedule:
     - cron: '7,22,37,52 * * * *'
@@ -28,7 +29,7 @@ on:
         required: false
         default: ''
       join:
-        description: The pull requests to try as one, by number with spaces between, which may then change the same files; each must be set to merge itself
+        description: The pull requests to try as one, by number with spaces between; each must be set to merge itself
         required: false
         default: ''
 
@@ -51,7 +52,8 @@ concurrency:
 jobs:
   level-branches:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # A look takes seconds; one that puts a change live stays with main's build and deploy until they end.
+    timeout-minutes: 35
     outputs:
       error: ${{ steps.line.outputs.error }}
     env:

@@ -17,26 +17,26 @@ public static class InstructionTable
     // decision-an-instruction-is-for-everyone-or-one-person
     public const string Everyone = "all";
 
-    // Eve's own by role: her workers share one set, and each worker and manager may have some of its own, by the name its queue items carry.
+    // Eve's own by role: her developers share one set and her testers another, and each of them and each manager may have some of its own, by the name its queue items carry.
     // decision-an-instruction-may-be-for-one-of-eves-own
-    public const string Workers = "Workers";
+    public static IReadOnlyList<string> Groups { get; } = [AgentNames.Developers, AgentNames.Testers];
 
-    // Whom a name given stands for, as it is stored: Workers, one of eve's own or a person's sign-in id; null when it is none of them.
+    // Whom a name given stands for, as it is stored: Developers, Testers, one of eve's own or a person's sign-in id; null when it is none of them.
     public static string? Named(string given)
     {
         string said = string.Join(' ', given.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         // As it was written first, since DevOps Manager is spelled its own way.
         foreach (string name in new[] { said, CultureInfo.InvariantCulture.TextInfo.ToTitleCase(said.ToLowerInvariant()) })
-            if (name == Workers || name != QueueTable.Eve && QueueTable.IsEves(name)) return name;
+            if (AgentNames.Current(name) is var now && (Groups.Contains(now) || now != QueueTable.Eve && QueueTable.IsEves(now))) return now;
         return Guid.TryParseExact(given.Trim(), "D", out var person) ? person.ToString("D") : null;
     }
 
-    // What one of eve's own reads when it wakes: its own instructions, and a worker's the workers' too. Everyone's are left out, since they say how
+    // What one of eve's own reads when it wakes: its own instructions, and those its kind shares. Everyone's are left out, since they say how
     // an answer to a person reads.
     public static IReadOnlyList<Instruction> For(IReadOnlyList<Instruction> instructions, string name)
-        => instructions.Where(instruction => string.Equals(instruction.For, name, StringComparison.OrdinalIgnoreCase) || instruction.For == Workers && QueueTable.IsWorker(name)).ToArray();
+        => instructions.Where(instruction => string.Equals(instruction.For, name, StringComparison.OrdinalIgnoreCase) || instruction.For == AgentNames.GroupOf(name)).ToArray();
 
-    // Every name an instruction may be for: the workers together, then each of eve's own that has had a queue item in its name.
+    // Every name an instruction may be for: the developers together, the testers together, then each of eve's own that has had a queue item in its name.
     public static string AgentsQuery { get; } =
         $"{EveTables.QueueItems} | where Owner matches regex {KustoText.Quote(QueueTable.AgentPattern)} | distinct Owner | order by Owner asc";
 
@@ -47,6 +47,24 @@ public static class InstructionTable
     // get_instructions' body: the latest version of every instruction still in force, in the order they were first written, the order they are packed.
     public static string InForceBody { get; } =
         $"{EveTables.Instructions} | summarize arg_max(Version, *), CreatedAt = min(SavedAt) by Id | where Retired != true | order by CreatedAt asc, Id asc | project Id, Version, SavedAt, SavedBy, Text, Retired, CreatedAt, For";
+
+    // Every version ever saved but the retirements, so a turn's packed instructions can be told whom each was for when it was packed.
+    public static string EveryVersionQuery { get; } = $"{EveTables.Instructions} | where Retired != true | project Id, Version, SavedAt, SavedBy, Text, Retired, For";
+
+    public const string Asker = "me";
+
+    // Whom each packed instruction was for at that moment, by its words: all, me for the person asked, one of eve's own by name, or blank where no
+    // version saved by then has those words. The one that names the assistant is nobody's to write, so it is everyone's.
+    public static IReadOnlyList<string> WhoseWhenPacked(IReadOnlyList<string> packed, IReadOnlyList<Instruction> versions, string userId, DateTimeOffset packedAt)
+    {
+        var saved = versions.Where(version => version.SavedAt <= packedAt && (version.For == userId || !Guid.TryParse(version.For, out _)))
+            .GroupBy(version => Words(version.Text), StringComparer.Ordinal)
+            .ToDictionary(same => same.Key, same => same.MaxBy(version => version.SavedAt)!.For, StringComparer.Ordinal);
+        return packed.Select((text, index) => saved.TryGetValue(Words(text), out string? whose) ? whose == userId ? Asker : whose
+            : index == 0 && text.StartsWith(AssistantNames.InstructionStart, StringComparison.Ordinal) ? Everyone : string.Empty).ToArray();
+    }
+
+    private static string Words(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 
     public static string HighestVersionQuery(string id)
         => $"{EveTables.Instructions} | where Id == {KustoText.Quote(id)} | summarize Version = max(Version)";
@@ -73,7 +91,7 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
                 row.Text("SavedBy") ?? string.Empty,
                 row.Text("Text") ?? string.Empty,
                 string.Equals(row.Text("Retired"), "true", StringComparison.OrdinalIgnoreCase),
-                row.Text("For") is { Length: > 0 } scope ? scope : Everyone))
+                row.Text("For") is { Length: > 0 } scope ? AgentNames.Current(scope) : Everyone))
             .Where(instruction => instruction.Id.Length > 0 && !instruction.Retired && instruction.Text.Trim().Length > 0)
             .ToArray();
 

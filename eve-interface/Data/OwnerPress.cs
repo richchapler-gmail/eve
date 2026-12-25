@@ -1,0 +1,193 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace maas.Data;
+
+// Where what a chat asked for waits for a person's press: one record an ask, by id.
+public interface IWaitingAskStore
+{
+    Task WriteAsync(string id, string ask, CancellationToken cancellationToken);
+
+    Task<IReadOnlyList<(string Id, string Ask)>> ListAsync(CancellationToken cancellationToken);
+
+    // The ask and its removal in one, so one press runs it once however often it is pressed; null when it is gone.
+    Task<string?> TakeAsync(string id, CancellationToken cancellationToken);
+}
+
+// The few actions a chat may ask for and only a press on eve's own web page starts, since every chat and developer is signed in as the person.
+// decision-four-actions-start-only-from-a-press-on-the-web-page
+public sealed class OwnerPress
+{
+    public const string ListFunctionName = "get_waiting_asks";
+    public const string AnswerFunctionName = "answer_waiting_ask";
+    public const string ContainerName = "waiting-asks";
+
+    // The header the gateway sets on every call, over anything the caller sent, to where its signed token says the sign-in began.
+    public const string SignedInFromHeader = "Eve-Signed-In-From";
+    public const string SignedInFromClaim = "signed_in_from";
+    public const string FromPage = "page";
+    public const string FromChat = "chat";
+
+    public const string IdField = "id";
+    public const string YesField = "yes";
+    public const string WaitingField = "waitingForPress";
+    public const string UserIdField = "userId";
+
+    // An ask left a day is dropped, so a press never starts something long forgotten; the count and length bound what a chat gone wrong can pile up.
+    public static readonly TimeSpan AskLife = TimeSpan.FromDays(1);
+    public const int MostWaiting = 10;
+    public const int LongestAsk = 20_000;
+
+    // Hearth's command tool, once there is one, is a line here and starts only from a press too.
+    public static IReadOnlyList<string> Actions { get; } = [HearthWork.StartFunctionName, ConfigureAnswer.SetInstructionFunctionName, maas.Purge.PurgeRecordedData.ToolName];
+
+    private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    private readonly IWaitingAskStore _store;
+    private readonly Func<DateTimeOffset> _now;
+    private readonly IReadOnlyDictionary<string, Func<JsonObject, CancellationToken, Task<JsonNode?>>> _work;
+    private readonly Action<string>? _log;
+
+    public OwnerPress(IWaitingAskStore store, Func<DateTimeOffset> now, IReadOnlyDictionary<string, Func<JsonObject, CancellationToken, Task<JsonNode?>>> work, Action<string>? log = null)
+    {
+        _store = store;
+        _now = now;
+        _work = work;
+        _log = log;
+    }
+
+    public Func<JsonObject, CancellationToken, Task<JsonNode?>> WorkOf(string action)
+        => _work.TryGetValue(action, out var work) ? work : throw new ArgumentException($"{action} is not one of the actions a press starts.");
+
+    // What a chat gets in place of the action: the ask kept, and the words that say who can start it. The same ask twice waits once.
+    public async Task<JsonNode?> AskAsync(string action, JsonObject body, CancellationToken cancellationToken)
+    {
+        _ = WorkOf(action);
+        string user = TextOf(body, UserIdField) ?? throw new ArgumentException("An ask names the person whose press it waits for.");
+        string input = body.ToJsonString(Readable);
+        if (input.Length > LongestAsk)
+            throw new ArgumentException($"Nothing was done: an ask holds at most {LongestAsk} characters, so a person can read all of it before pressing.");
+
+        var waiting = await WaitingForAsync(user, cancellationToken).ConfigureAwait(false);
+        string says = Says(action, body);
+        if (!waiting.Any(ask => ask.Action == action && ask.Input.ToJsonString(Readable) == input))
+        {
+            if (waiting.Count >= MostWaiting)
+                throw new InvalidOperationException($"Nothing was done: {MostWaiting} asks already wait for a press on eve's web page, and no more are kept until some are answered.");
+            string id = Guid.NewGuid().ToString("N");
+            var ask = new JsonObject { [IdField] = id, ["action"] = action, ["askedAt"] = _now().ToString("O"), ["input"] = JsonNode.Parse(input) };
+            await _store.WriteAsync(id, ask.ToJsonString(Readable), cancellationToken).ConfigureAwait(false);
+            _log?.Invoke($"{action} asked for by {user}'s chat, waiting for a press on the web page");
+        }
+        return new JsonObject
+        {
+            [WaitingField] = true,
+            ["done"] = false,
+            ["ask"] = says,
+            ["message"] = "Not done yet. A chat can ask for this and only the person can start it: it waits at the top of eve's web page, under Waiting for Your Yes, for one day. Tell them so, and do not try another way.",
+        };
+    }
+
+    // MCP tool: get_waiting_asks, what waits for the asking person's press, oldest first, in words and exactly as it would run.
+    public async Task<JsonNode?> ListAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var waiting = TextOf(body, UserIdField) is { } user ? await WaitingForAsync(user, cancellationToken).ConfigureAwait(false) : [];
+        return new JsonObject
+        {
+            ["asks"] = new JsonArray(waiting.Select(ask => (JsonNode?)new JsonObject
+            {
+                [IdField] = ask.Id, ["action"] = ask.Action, ["says"] = Says(ask.Action, ask.Input), ["undone"] = CanBeUndone(ask.Action),
+                ["askedAt"] = ask.AskedAt.ToString("O"), ["input"] = WithoutUser(ask.Input),
+            }).ToArray()),
+        };
+    }
+
+    // MCP tool, from the web page alone: answer_waiting_ask, yes runs the ask exactly as it was kept, no drops it.
+    public async Task<JsonNode?> AnswerAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string? user = TextOf(body, UserIdField), id = TextOf(body, IdField);
+        if (body[YesField] is not JsonValue answer || !answer.TryGetValue(out bool yes))
+            throw new ArgumentException($"{YesField} is true to start it or false to drop it.");
+        if (user is null || (await WaitingForAsync(user, cancellationToken).ConfigureAwait(false)).FirstOrDefault(each => each.Id == id) is not { } ask
+            || await _store.TakeAsync(ask.Id, cancellationToken).ConfigureAwait(false) is null)
+            return new JsonObject { ["done"] = false, ["message"] = "That is no longer waiting: it was answered already, or a day passed." };
+
+        _log?.Invoke($"{ask.Action} {(yes ? "started" : "turned down")} by {user}'s press on the web page");
+        return yes
+            ? new JsonObject { ["done"] = true, ["answer"] = (await WorkOf(ask.Action)(ask.Input, cancellationToken).ConfigureAwait(false))?.DeepClone() }
+            : new JsonObject { ["done"] = false, ["message"] = "Dropped, and nothing was changed." };
+    }
+
+    // An erasing cannot be taken back; the others can, by Stop or by the instruction's earlier version.
+    public static bool CanBeUndone(string action) => action != maas.Purge.PurgeRecordedData.ToolName;
+
+    // The ask in plain words, made here from what would run, so a chat's own telling of it never reaches the page.
+    public static string Says(string action, JsonObject input)
+    {
+        string? id = TextOf(input, IdField), text = TextOf(input, "text"), whom = TextOf(input, "for");
+        bool retired = input["retired"] is JsonValue flag && flag.TryGetValue(out bool given) && given;
+        return action switch
+        {
+            HearthWork.StartFunctionName => "Let Hearth work for eve again",
+            maas.Purge.PurgeRecordedData.ToolName => maas.Purge.PurgeRecordedData.GroupNamed(TextOf(input, "kind")) is { } group ? SaysErase(group) : "Erase a kind of record eve does not have",
+            ConfigureAnswer.SetInstructionFunctionName when retired => $"Delete the instruction {id ?? "it does not name"}",
+            ConfigureAnswer.SetInstructionFunctionName when id is not null => $"Change the instruction {id}{Whom(whom)}{(text is null ? "" : $" to: {text}")}",
+            ConfigureAnswer.SetInstructionFunctionName => $"Add an instruction{Whom(whom)}: {text ?? "with no words"}",
+            _ => action,
+        };
+    }
+
+    private static string SaysErase(maas.Purge.PurgeGroup group)
+        => maas.Purge.PurgeRecordedData.KeptInBackup(group) is { } kept
+            ? $"Erase {group.Label} from memory: {group.Loses}. {kept}"
+            : $"Erase {group.Label} for good: {group.Loses}";
+
+    private static string Whom(string? whom) => whom is null ? "" : $" for {(whom == "me" ? "you alone" : whom == "all" ? "everyone" : whom)}";
+
+    private sealed record Ask(string Id, string Action, DateTimeOffset AskedAt, JsonObject Input);
+
+    // Read by the person who asked alone; an ask past its day, or no longer readable, is cleared on the way.
+    private async Task<IReadOnlyList<Ask>> WaitingForAsync(string user, CancellationToken cancellationToken)
+    {
+        var waiting = new List<Ask>();
+        foreach (var (id, text) in await _store.ListAsync(cancellationToken).ConfigureAwait(false))
+        {
+            var ask = Read(id, text);
+            if (ask is null || _now() - ask.AskedAt > AskLife)
+                await _store.TakeAsync(id, cancellationToken).ConfigureAwait(false);
+            else if (TextOf(ask.Input, UserIdField) == user)
+                waiting.Add(ask);
+        }
+        return waiting.OrderBy(ask => ask.AskedAt).ToList();
+    }
+
+    private static Ask? Read(string id, string text)
+    {
+        try
+        {
+            return JsonNode.Parse(text) is JsonObject kept && kept["input"] is JsonObject input && TextOf(kept, "action") is { } action && Actions.Contains(action)
+                && DateTimeOffset.TryParse(TextOf(kept, "askedAt"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.RoundtripKind, out var asked)
+                ? new Ask(id, action, asked, (JsonObject)input.DeepClone()) : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static JsonObject WithoutUser(JsonObject input)
+    {
+        var shown = (JsonObject)input.DeepClone();
+        shown.Remove(UserIdField);
+        return shown;
+    }
+
+    private static string? TextOf(JsonObject body, string field)
+        => body[field] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text : null;
+}

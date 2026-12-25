@@ -301,6 +301,59 @@ public class DeploySurfaceTests
         Assert.True(DeployStepCatalog.IsTestOnly(row, steps));
     }
 
+    // Only the test copy's function app may add people to the directory: its row is a person's, has no twin for prod, and refuses any instance that owns
+    // its own parents, as prod does, before it asks Entra anything.
+    [Fact]
+    public async Task OnlyTheTestCopyIsGivenThePermissionToAddPeople()
+    {
+        var steps = DeployManifest.Steps();
+        var row = Assert.Single(steps, step => step.Id.EndsWith("add-user-permission", StringComparison.Ordinal));
+        Assert.True(row.NeedsPerson && row.Instance == DeployManifestStep.TestDeployInstance && DeployStepCatalog.IsTestOnly(row, steps));
+
+        var result = await new DeployAddUserPermission(_ => throw new InvalidOperationException("asked to sign in")).RunAsync(DeployContexts.Prod(), DeployProbe.SilentLog, CancellationToken.None);
+        Assert.False(result.Succeeded);
+        Assert.Contains(DeployAddUserPermission.OnlyTheTestCopy, result.Summary, StringComparison.Ordinal);
+    }
+
+    // What the identity holds in the directory is read whole, so anything past the one permission and the one group is named, not passed over.
+    [Theory]
+    [InlineData("""{"value":[]}""", """{"value":[]}""", false, false, 0, "nothing yet")]
+    [InlineData("""{"value":[{"resourceId":"graph","appRoleId":"create","id":"given"},{"resourceId":"other","appRoleId":"x"}]}""", """{"value":[{"id":"group"}]}""", true, true, 0, "the two it was given, and a role that is not the directory's")]
+    [InlineData("""{"value":[{"resourceId":"graph","appRoleId":"wider"}]}""", """{"value":[{"id":"eves-group"}]}""", false, false, 2, "a wider permission and another group")]
+    public void AnythingPastTheOnePermissionAndTheOneGroupIsNamed(string assignments, string owned, bool mayCreate, bool ownsGroup, int beyond, string equivalenceClass)
+    {
+        using var held = System.Text.Json.JsonDocument.Parse(assignments);
+        using var groups = System.Text.Json.JsonDocument.Parse(owned);
+        var holding = DeployAddUserPermission.Read(held.RootElement, groups.RootElement, "graph", "create", "group");
+
+        Assert.True(holding.MayCreate == mayCreate && holding.OwnsGroup == ownsGroup && holding.Beyond.Count == beyond && holding.AssignmentId == (mayCreate ? "given" : null), equivalenceClass);
+    }
+
+    // The permission lasts for one try: once the pretend person is there, or the tag says the try is over, it is taken back and never given again, since
+    // the copy runs any pushed branch's code before anyone reads it.
+    [Theory]
+    [InlineData(false, false, false, false, "Grant,Own", "the first run gives both")]
+    [InlineData(false, false, true, true, "", "both held and the person still to come")]
+    [InlineData(false, true, true, true, "Tag,TakeBack,Disown,Delete", "the person is there, so the try is over")]
+    [InlineData(true, false, false, false, "", "over, and nothing is given again")]
+    [InlineData(true, true, true, false, "TakeBack,Delete", "a run that failed partway is finished by the next")]
+    public void ThePermissionToAddPeopleIsTakenBackOnceTried(bool tried, bool personThere, bool mayCreate, bool ownsGroup, string expected, string equivalenceClass)
+        => Assert.True(string.Join(",", DeployAddUserPermission.Next(tried, personThere, new DeployAddUserPermission.Holding(mayCreate, ownsGroup, []))) == expected, equivalenceClass);
+
+    // The line a public log carries says what became of the pretend person and never the password in the answer.
+    [Theory]
+    [InlineData(200, """{"output":{"inGroup":true,"oneTimePassword":"Secret-1"}}""", "added, and in the copy's own group", "added")]
+    [InlineData(200, """{"output":{"inGroup":false,"oneTimePassword":"Secret-1"}}""", "may not put it in its group", "the group refused")]
+    [InlineData(500, """{"output":null,"errors":[{"message":"Another object with the same value for property userPrincipalName already exists."}]}""", "already added", "added by an earlier try")]
+    [InlineData(500, """{"output":null,"errors":[{"message":"eve may not add people yet"}]}""", "not added, 500: eve may not add people yet", "not granted yet")]
+    [InlineData(0, "Secret-1 cut short", "not added, 0: no reason given", "an answer that cannot be read")]
+    public void ThePretendPersonsLineNeverCarriesTheirPassword(int status, string body, string says, string equivalenceClass)
+    {
+        string line = TestInstanceUse.PretendPersonLine(status, body);
+
+        Assert.True(line.Contains(says, StringComparison.Ordinal) && !line.Contains("Secret-1", StringComparison.Ordinal), equivalenceClass);
+    }
+
     // A test deploy fails when test does not answer, and waits rather than fails while the person row granting the deploy identity has not run.
     [Theory]
     [InlineData(200, """{"status":"Succeeded","output":{},"errors":[]}""", TestInstanceUse.Outcome.Answered)] // answered
@@ -333,6 +386,87 @@ public class DeploySurfaceTests
         var activities = DeployDataFactoryPipelines.ActivityRunsIn(
             $$"""{"value":[{"activityName":"{{maas.Data.DataFactoryPipelinePublication.AskActivity}}","status":"Succeeded","output":{{envelope}}}]}""");
         Assert.Equal(expected, TestInstanceUse.JudgeRun("Succeeded", string.Empty, activities).Outcome);
+    }
+
+    // Asked for the one fact it was told, the copy must bring it back: every other check passed with recall broken.
+    [Theory]
+    [InlineData("The lamp aboard the ship Brave Otter of Lisbon is amber.", TestInstanceUse.Outcome.Answered)] // remembered
+    [InlineData("", TestInstanceUse.Outcome.Failed)]                                                           // nothing remembered, though the question and an instruction hold the words
+    [InlineData("The lamp aboard the ship Merry Lynx of Dover is amber.", TestInstanceUse.Outcome.Failed)]     // an earlier try's memory only
+    public void ATryFailsWhenTheFactItToldIsNotRemembered(string remembered, TestInstanceUse.Outcome expected)
+    {
+        string memory = remembered.Length == 0 ? string.Empty
+            : $"\n\n{maas.Data.PackedMemories.Header}\n{maas.Data.PackedMemories.HeadingOf(1, maas.Data.ChunkKinds.Fact)} {maas.Data.PackedMemories.Chunk("2026-12-24 18:24", remembered)}";
+        var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = $"Write links in amber.{memory}\n\n{TestInstanceUse.Question("Brave Otter of Lisbon")}" };
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(maas.Functions.EnrichEntryPoints.ChatText(shown)).ToJsonString();
+
+        Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
+    }
+
+    // A look up that could not read one place must fail the try, though it answered 200.
+    [Theory]
+    [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched
+    [InlineData("the queue, refused", TestInstanceUse.Outcome.Failed)] // one place refused
+    public void ATryFailsWhenALookUpCouldNotSearchEverywhere(string? failure, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeLookUp(200, maas.Functions.InvokeEnvelope.Succeeded(
+            maas.Data.EarlierAnswers.Text([], failure is null ? [] : [failure], _ => "")).ToJsonString()).Outcome);
+
+    // A fact never written down is no fault of recall, and the reader is sent to the right place.
+    [Fact]
+    public void ATrySaysWhenTheFactWasNeverWrittenDown()
+    {
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = TestInstanceUse.Question("Brave Otter of Lisbon") }).ToJsonString();
+        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon", writtenDown: false);
+
+        Assert.Equal(TestInstanceUse.Outcome.Failed, outcome);
+        Assert.Contains("never written down", detail, StringComparison.Ordinal);
+    }
+
+    // Two tries that named one ship could answer for each other, which is how the harbor lamp passed with recall broken.
+    [Fact]
+    public void TriesOfFiveDaysNeverNameOneShip()
+    {
+        var first = new DateTimeOffset(2026, 12, 24, 20, 0, 0, TimeSpan.Zero);
+        const int minutes = 5 * 24 * 60;
+
+        Assert.Equal(minutes, Enumerable.Range(0, minutes).Select(minute => TestInstanceUse.Ship(first.AddMinutes(minute))).Distinct().Count());
+    }
+
+    // On December 24, 2026 a sound change failed its try because the copy's chunks never held the ship's name, so the fact is told once more, never oftener.
+    [Theory]
+    [InlineData(30, 0, true)]    // landed as it does on most tries
+    [InlineData(100, 1, true)]   // landed once told again
+    [InlineData(null, 1, false)] // never landed, so the try goes on to fail
+    public async Task AFactThatDoesNotLandIsToldOnceMore(int? landsAt, int toldAgain, bool expected)
+    {
+        int seconds = 0, told = 0;
+        bool landed = await TestInstanceUse.WaitForFactAsync(
+            () => Task.FromResult(seconds >= landsAt),
+            () => { told++; return Task.CompletedTask; },
+            () => TimeSpan.FromSeconds(seconds),
+            () => { seconds += 5; return Task.CompletedTask; });
+
+        Assert.Equal((expected, toldAgain), (landed, told));
+    }
+
+    // An answer that said Succeeded and held no turn, or an earlier try's, passed as a turn read back.
+    [Theory]
+    [InlineData(0, TestInstanceUse.Outcome.Answered)]   // the turn just sent
+    [InlineData(-10, TestInstanceUse.Outcome.Failed)]   // an earlier try's, the same words
+    [InlineData(null, TestInstanceUse.Outcome.Failed)]  // no turn at all
+    public void ATryFailsWhenTheTurnItSentDoesNotReadBack(int? minutes, TestInstanceUse.Outcome expected)
+    {
+        var said = new DateTimeOffset(2026, 12, 24, 20, 0, 0, TimeSpan.Zero);
+        var turn = minutes is { } after
+            ? new System.Text.Json.Nodes.JsonObject
+            {
+                ["timestamp"] = said.AddMinutes(after).UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+                ["prompt"] = new System.Text.Json.Nodes.JsonObject { ["text"] = TestInstanceUse.Prompt },
+            }
+            : null;
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["turn"] = turn }).ToJsonString();
+
+        Assert.Equal(expected, TestInstanceUse.JudgeReadBack(200, envelope, said).Outcome);
     }
 
     // In Flight says whether the test copy is up and what it last tried from this line alone, so a try that failed anywhere never reads as passed.
@@ -412,9 +546,10 @@ public class DeploySurfaceTests
     [Fact]
     public void WhatATrySaysIsTheMadeUpPersons()
     {
-        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Calls()[0].Body, null, null, DateTimeOffset.UnixEpoch);
+        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say("Brave Otter of Lisbon").Body, null, null, DateTimeOffset.UnixEpoch);
 
-        Assert.Equal((TestInstanceUse.UserId, TestInstanceUse.Response), (turn["UserId"]!.GetValue<string>(), turn["Response"]!.GetValue<string>()));
+        Assert.Equal(TestInstanceUse.UserId, turn["UserId"]!.GetValue<string>());
+        Assert.Equal("The harbor lamp is green. The lamp aboard the ship Brave Otter of Lisbon is amber.", turn["Response"]!.GetValue<string>());
     }
 
     // The call a try sends is one send_event reads, and only every saying once, in order, with its answer and time passes it.
@@ -434,6 +569,7 @@ public class DeploySurfaceTests
     // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.
     [Theory]
     [InlineData("""{"wrong":[{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Answered)] // the misread one alone
+    [InlineData("""{"wrong":[{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[{"subject":"boat","fact":"eve offered blue, green or white as a colour for the boat.","kind":"fact","chunks":[2],"known":2}]}""", TestInstanceUse.Outcome.Answered)] // called a repeat of an offer of other colours, as Haiku did on the test copy, and refused by code
     [InlineData("""{"wrong":[],"facts":[]}""", TestInstanceUse.Outcome.Failed)]                                                                                                      // the misread one missed
     [InlineData("""{"wrong":[{"chunk":1,"subject":"lamp","fact":"A lighthouse lamp is lit at night.","kind":"fact"},{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Failed)] // a true quiz question set aside
     [InlineData("", TestInstanceUse.Outcome.Failed)]                                                                                                                                  // the model call refused
