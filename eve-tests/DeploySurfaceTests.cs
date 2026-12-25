@@ -403,7 +403,6 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
     }
 
-<<<<<<< HEAD
     // The search of twice anyone's memories fails a try for each way it failed the live eve on December 24, 2026, and for the slowness that came before.
     [Theory]
     [InlineData(4000, null, true, TestInstanceUse.Outcome.Answered)]                    // searched in time
@@ -421,7 +420,7 @@ public class DeploySurfaceTests
 
         Assert.Equal(expected, TestInstanceUse.JudgeSearch(200, maas.Functions.InvokeEnvelope.Succeeded(record).ToJsonString()).Outcome);
     }
-=======
+
     // A look up that could not read one place must fail the try, though it answered 200.
     [Theory]
     [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched
@@ -429,7 +428,6 @@ public class DeploySurfaceTests
     public void ATryFailsWhenALookUpCouldNotSearchEverywhere(string? failure, TestInstanceUse.Outcome expected)
         => Assert.Equal(expected, TestInstanceUse.JudgeLookUp(200, maas.Functions.InvokeEnvelope.Succeeded(
             maas.Data.EarlierAnswers.Text([], failure is null ? [] : [failure], _ => "")).ToJsonString()).Outcome);
->>>>>>> origin/main
 
     // A fact never written down is no fault of recall, and the reader is sent to the right place.
     [Fact]
