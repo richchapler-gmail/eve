@@ -124,3 +124,19 @@ jobs:
           name: eve-tests
           path: TestResults/*.trx
           if-no-files-found: ignore
+
+  # A build that ends after its own try moves the line, as start-the-line in deploy-eve.yml does for a try that ends last; the later of the two finds both
+  # marks: platform-github-wakes-no-workflow-for-a-run-its-own-token-started
+  # A job of its own, so the one that runs a branch's code cannot start workflows.
+  start-the-line:
+    needs: build-and-test
+    if: always() && github.event_name == 'workflow_dispatch' && github.ref != 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: look at the line
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/level-branches.yml/dispatches" -f ref=main
