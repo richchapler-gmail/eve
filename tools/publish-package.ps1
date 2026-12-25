@@ -225,9 +225,9 @@ $packageUri = ([Uri]$package).AbsoluteUri
 "@ | Set-Content -Path $appInstaller -Encoding utf8
 Write-Host "packaged build $($identity.Version): $package" -ForegroundColor Green
 
-# A push that landed during the build is packaged too, or each Update lands one push behind; once only, since one time limit covers every build here.
-# The second run reads $packagedAgain from this one's scope. decision-an-update-packages-a-newer-push-once
-if ($Pull -and $git -and -not $packagedAgain) {
+# Following main, one build and done: main can move faster than builds, and the next look takes the newer one. Following the newest push, a push
+# that landed during the build is packaged too, once, so Update does not land behind it. decision-an-update-of-main-packages-one-build
+if ($Pull -and $git -and $Track -ne 'main' -and -not $packagedAgain) {
 	$ErrorActionPreference = 'Continue'
 	& $git -C $root fetch --quiet --prune origin '+refs/heads/*:refs/remotes/origin/*'
 	$newer = if ($LASTEXITCODE -eq 0) { [int](& $git -C $root rev-list --count 'HEAD..@{u}') } else { 0 }
