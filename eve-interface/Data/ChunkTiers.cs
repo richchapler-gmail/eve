@@ -123,7 +123,7 @@ public static class ChunkTiers
         string filter = search.Trim().Length == 0 ? string.Empty : $"\n| where Chunk contains {KustoText.Quote(search.Trim())}";
         if (tier is Bronze or Silver or Gold)
             filter += $"\n| where Tier == '{tier}'";
-        return $"{(tier == Gold ? GoldWithSilver(userId) : Union(userId))}{filter}\n| order by {OrderOf(sort, tier)}LastTurn desc, Tier asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
+        return $"{(tier == Gold ? GoldWithSilver(userId) : Union(userId))}{filter}\n| order by {OrderOf(sort, tier)}LastTurn desc, Tier asc, tostring(SourceTurnIds[0]) asc, Who asc, Kind asc, Chunk asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
     // Every tier's count, quarantined facts left out, and, as the funnel's first stage, every turn's, counted as TranscriptPageQuery groups a turn, by ExchangeId.

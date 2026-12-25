@@ -16,6 +16,20 @@ using maas.Functions;
 
 namespace maas.Tests;
 
+// A page's order ends in columns that tell any two rows apart, so rows of one turn keep their places between pages.
+public sealed class ChunkPageOrderTests
+{
+    [Theory]
+    [InlineData("")]
+    [InlineData(ChunkTiers.MostSaid)]
+    public void EveryPageOrderEndsInColumnsThatTellRowsApart(string sort)
+    {
+        string query = ChunkTiers.PageQuery(0, 50, "", ChunkTiers.Everyone, sort);
+
+        Assert.Contains("LastTurn desc, Tier asc, tostring(SourceTurnIds[0]) asc, Who asc, Kind asc, Chunk asc", query, StringComparison.Ordinal);
+    }
+}
+
 // A command names its linked service on the activity, so the read-back reads a blank one as missing.
 public sealed class ConnectionCheckDriftTests
 {
