@@ -532,6 +532,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerEventHubConnection.cs" Link="Deploy\DeployDataExplorerEventHubConnection.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerExport.cs" Link="Deploy\DeployDataExplorerExport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTestCopyLimits.cs" Link="Deploy\DeployTestCopyLimits.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTestCopyLexicons.cs" Link="Deploy\DeployTestCopyLexicons.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployPretendMemories.cs" Link="Deploy\DeployPretendMemories.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\BackupComparison.cs" Link="Deploy\BackupComparison.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerSchema.cs" Link="Deploy\DeployDataExplorerSchema.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerSchemaScript.cs" Link="Deploy\DataExplorerSchemaScript.cs" />

@@ -327,6 +327,131 @@ public sealed class DataExplorerGrantTests
         Assert.DoesNotContain(DeployAzureDataExplorer.DatabaseName(prod), DeployTestCopyLimits.Databases(prod));
     }
 
+    // A batch made twice would double the made-up memories, and one passed over would leave a try searching fewer than it says.
+    // decision-a-try-searches-twice-as-much-memory-as-anyone-has
+    [Theory]
+    [InlineData(0, 10, 0, "nothing made yet")]
+    [InlineData(9_000, 9, 9_000, "a run that stopped between two batches")]
+    [InlineData(10_000, 9, 10_000, "rows made when a batch was another size")]
+    [InlineData(90_000, 0, 0, "all made")]
+    [InlineData(90_005, 0, 0, "more than asked for")]
+    public void MadeUpMemoriesGoOnFromWhereTheyLeftOff(long held, int batches, long first, string equivalenceClass)
+    {
+        var bronze = DeployPretendMemories.Parts.Single(part => part.Table == maas.Data.EveTables.Chunks);
+
+        var appends = DeployPretendMemories.Appends(bronze, held);
+
+        Assert.True(batches == appends.Count, equivalenceClass);
+        if (batches > 0)
+            Assert.Contains($"range I from {first} to ", appends[0], StringComparison.Ordinal);
+    }
+
+    // The made-up person stands in for whoever has most memories, so the live eve's deploy must say when somebody passes them.
+    [Theory]
+    [InlineData(90_000, 0)] // as many
+    [InlineData(90_001, 1)] // more
+    public void SomebodyWithMoreMemoriesThanTheMadeUpPersonIsSaid(long held, int said)
+    {
+        var row = maas.Data.KustoTable.Read($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Table","ColumnType":"string"},{"ColumnName":"Held","ColumnType":"long"}],"Rows":[["{{maas.Data.EveTables.Chunks}}",{{held}}]]}]}""");
+
+        Assert.Equal(said, DeployPretendMemories.Outgrown(row).Count);
+    }
+
+    // A copy with other lexicons reads a question's words otherwise than the live eve, and one emptied by a live eve that holds none would lose what it had.
+    // decision-main-gives-every-copy-its-lexicons
+    [Theory]
+    [InlineData("5,4,3,2,1", "0,0,0,0,0", "Words_Treebank,Words_Brown,Words_WordNet,Words_Wiktionary,Locations_GeoNames", "a copy never given any")]
+    [InlineData("5,4,3,2,1", "5,4,3,2,1", "", "a copy that holds the same")]
+    [InlineData("5,4,3,2,1", "5,4,9,2,1", "Words_WordNet", "one lexicon loaded again since")]
+    [InlineData("5,4,3,2,1", "5,4", "", "a new copy whose own deploy has yet to make three tables")]
+    [InlineData("5,0,3,2,1", "5,4,3,2,1", "", "one the live eve has not loaded")]
+    public void ACopyIsGivenOnlyTheLexiconsThatDifferFromTheLiveOnes(string live, string copy, string expected, string equivalenceClass)
+        => Assert.True(expected == string.Join(",", DeployTestCopyLexicons.Wanting(Lexicons(live), Lexicons(copy))), equivalenceClass);
+
+    // A copy the live eve's deploy has not reached must not fail its try, or the change that fills it could never be tried; half a set is a fault.
+    [Theory]
+    [InlineData("0,0,0,0,0", true, false, "none yet")]
+    [InlineData("5,4,3,2,1", true, true, "all five")]
+    [InlineData("5,4,0,2,1", false, false, "one missing")]
+    public void ACopyWithPartOfTheLexiconsFailsItsTry(string held, bool succeeded, bool whole, string equivalenceClass)
+    {
+        Assert.True(succeeded == DeployTestCopyLexicons.JudgeCopy(Lexicons(held)).Succeeded, equivalenceClass);
+        Assert.True(whole == DeployTestCopyLexicons.HeldWhole(Lexicons(held)), equivalenceClass);
+    }
+
+    // A copy can put a function of its own under a table's name, and a query naming it would run with the live eve's rights, so she sends a copy nothing but
+    // a look at its catalog and the filling. decision-main-gives-every-copy-its-lexicons
+    [Fact]
+    public async System.Threading.Tasks.Task ACopyIsNeverSentAQuery()
+    {
+        var sent = new List<string>();
+        var held = new Dictionary<string, long> { ["Words_Treebank"] = 5, ["Words_WordNet"] = 0, ["Turns"] = 90 };
+        var copy = new DeployTestCopyLexicons.Copy("evetest02dedb", command =>
+        {
+            sent.Add(command);
+            string rows = string.Join(",", held.Select(row => $"[\"{row.Key}\",{row.Value}]"));
+            return System.Threading.Tasks.Task.FromResult($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"TableName"},{"ColumnName":"TotalRowCount"}],"Rows":[{{rows}}]}]}""");
+        }, (_, command) =>
+        {
+            sent.Add(command);
+            held["Words_WordNet"] = 3;
+            return System.Threading.Tasks.Task.CompletedTask;
+        });
+
+        var (given, still) = await DeployTestCopyLexicons.FillAsync(copy, "evededb", Lexicons("5,4,3,2,1"));
+
+        Assert.Equal((1, 0), (given, still.Count));
+        Assert.Equal([DeployTestCopyLexicons.CopyHeldCommand, DeployTestCopyLexicons.CopyCommand("Words_WordNet", "evededb"), DeployTestCopyLexicons.CopyHeldCommand], sent);
+        Assert.All(sent, command => Assert.StartsWith(".", command, StringComparison.Ordinal));
+    }
+
+    // A branch nobody approved may leave a copy's table in any shape, so a copy that refuses its lexicons is named as an error and neither fails the live
+    // eve's deploy nor keeps the next copy from its own. decision-main-gives-every-copy-its-lexicons
+    [Theory]
+    [InlineData(true, "the copy refuses the filling")]
+    [InlineData(false, "the copy takes it and holds another count afterwards")]
+    public async System.Threading.Tasks.Task ACopyThatCannotBeFilledFailsNothingOfTheLiveEves(bool refuses, string equivalenceClass)
+    {
+        var given = new List<string>();
+        DeployTestCopyLexicons.Copy Copy(string database, Func<bool> takes)
+        {
+            long held = 0;
+            return new(database,
+                _ => System.Threading.Tasks.Task.FromResult($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"TableName"},{"ColumnName":"TotalRowCount"}],"Rows":[["Words_Treebank",{{held}}]]}]}"""),
+                (_, _) =>
+                {
+                    if (takes())
+                    {
+                        held = 5;
+                        given.Add(database);
+                    }
+                    return System.Threading.Tasks.Task.CompletedTask;
+                });
+        }
+        var log = new CapturingLog();
+
+        var result = await DeployTestCopyLexicons.FillEachAsync(
+            [Copy("evetestdedb", () => refuses ? throw new InvalidOperationException("the schemas differ") : false), Copy("evetest02dedb", () => true)], "evededb", Lexicons("5,0,0,0,0"), log, System.Threading.CancellationToken.None);
+
+        Assert.True((true, true, false) == (result.Succeeded, result.WasSkipped, result.AlreadyMatched), equivalenceClass);
+        Assert.Contains("evetestdedb", result.Summary, StringComparison.Ordinal);
+        Assert.Equal(["evetest02dedb"], given);
+        Assert.StartsWith("error: evetestdedb", Assert.Single(log.Lines), StringComparison.Ordinal);
+    }
+
+    private static IReadOnlyDictionary<string, long> Lexicons(string counts)
+        => DeployTestCopyLexicons.ReadHeld($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Table","ColumnType":"string"},{"ColumnName":"Held","ColumnType":"long"}],"Rows":[{{string.Join(",", counts.Split(',').Select((count, index) => $"[\"{DeployTestCopyLexicons.Tables[index]}\",{count}]"))}}]}]}""");
+
+    // The question's own vector and its words' are made up beside the memories, which holds only while it stays one Prompt Chunk naming made-up words.
+    [Fact]
+    public void TheQuestionAskedOfTheMadeUpMemoriesIsOneChunkAndNamesThem()
+    {
+        Assert.Single(maas.Data.ChunkPrompt.Split(DeployPretendMemories.Question));
+        Assert.Single(maas.Data.ChunkPrompt.Split(DeployPretendMemories.WholeQuestion));
+        Assert.Contains(DeployPretendMemories.Asked, DeployPretendMemories.Question, StringComparison.Ordinal);
+        Assert.Equal(DeployPretendMemories.Words, Enumerable.Range(0, DeployPretendMemories.Words).Select(DeployPretendMemories.Word).Distinct().Count());
+    }
+
     // What the cluster gives back is judged limit by limit, since it prints both in JSON of its own; a copy added later is not sorted until written.
     [Theory]
     [InlineData(true, "evetestdedb,evetest02dedb", DeployStepPresenceState.Exists, "the limits and both copies")]
