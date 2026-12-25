@@ -50,8 +50,8 @@ public sealed class DeployPretendMemories : IDeployStep
 
     private static string SubjectKql(string number) => WordKql($"(({number}) * {Stride}) % {Words}");
 
-    // A name said in turns, chunks, Silver and Gold alike, so every part of the search has rows to read; asked with no other word, since one the lexicons
-    // call a noun, as "know" is, halves the score of every memory that holds the name.
+    // A name said in turns, chunks, Silver and Gold alike, so every part of the search has rows to read; asked with no other word, since "What do you know
+    // about" before it brought back nothing that names it on a copy, whose lexicons may hold less than the live eve's.
     public static readonly string Asked = Word(Stride % Words) is var word ? char.ToUpperInvariant(word[0]) + word[1..] : string.Empty;
     public static string Question { get; } = $"{Asked}?";
 
@@ -148,6 +148,10 @@ public sealed class DeployPretendMemories : IDeployStep
         + string.Join(", ", new[] { EveTables.Chunks, EveTables.Transcripts, EveTables.SilverChunks, EveTables.GoldChunks }
             .Select(table => $"({table} | where not(UserId startswith {KustoText.Quote(TrialRequests.TrialIdPrefix)}) | summarize Held = count() by UserId | summarize Held = max(Held) | project Table = \"{table}\", Held)"));
 
+    public static string LexiconsQuery { get; } = "union "
+        + string.Join(", ", new[] { EveTables.LexiconTreebank, EveTables.LexiconBrown, EveTables.LexiconWordNet, EveTables.LexiconWiktionary }
+            .Select(table => $"({table} | count | project Table = \"{table}\", Held = Count)"));
+
     // Which of them somebody now holds more of than the made-up person, so a try no longer searches as much as the live eve does.
     public static IReadOnlyList<string> Outgrown(IReadOnlyList<KustoRow> held)
         => held.Select(row => (Table: row.Text("Table") ?? string.Empty, Held: long.TryParse(row.Text("Held"), NumberStyles.Integer, CultureInfo.InvariantCulture, out long rows) ? rows : 0))
@@ -203,6 +207,10 @@ public sealed class DeployPretendMemories : IDeployStep
                     ? "Only a test copy holds made-up memories, and nobody has more than its person does"
                     : $"Only a test copy holds made-up memories, and somebody now has more than its person does, so raise it: {string.Join(", ", outgrown)}");
             }
+
+            // The lexicons say which words of a question name something, so a copy that holds fewer reads the same question differently.
+            foreach (var row in KustoTable.Read(await kusto.QueryAsync(LexiconsQuery, cancellationToken)))
+                log.Detail($"{row.Text("Table")} holds {row.Text("Held")} rows");
 
             int made = 0;
             foreach (var part in Parts)
