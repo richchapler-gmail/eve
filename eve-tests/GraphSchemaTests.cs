@@ -1914,7 +1914,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var context = DeployContexts.Create();
         IEnumerable<string> supplied = row switch
         {
-            "role" => DeployTestCopyRole.TemplateParameters().Keys,
+            "role" => DeployTestCopyRole.TemplateParameters(DeployTestCopyRole.Database).Keys,
             "copy" => DeployGitHubDeployIdentity.TemplateParameters(DeployContexts.TestCopy(), "repo:owner@1/repository@2:ref:refs/heads/main").Keys,
             "gateway" => DeployAzureApiManagement.TemplateParameters(context).Keys,
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunc.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa").Keys,

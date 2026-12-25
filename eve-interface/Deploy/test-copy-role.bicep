@@ -1,17 +1,17 @@
-// What a test copy's identity may do in the live eve's own group: keep the record of a deployment there, which writes nothing by itself, and start
-// the shared cluster. Every resource such a deployment names is still checked against the identity's other roles.
+// A custom role a test copy's identity holds, named and listed by DeployTestCopyRole, since no built-in one stops where it must.
 // decision-each-test-copy-signs-in-as-itself
 metadata description = 'A custom role that may be given on this resource group alone.'
 
 param roleId string
 param roleName string
+param roleDescription string
 param actions array
 
 resource role 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   name: roleId
   properties: {
     roleName: roleName
-    description: 'Lets a test copy of eve record its deployments under the parents it shares, and start their cluster.'
+    description: roleDescription
     type: 'CustomRole'
     permissions: [
       {

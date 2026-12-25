@@ -455,8 +455,9 @@ public static class DeployManifest
         string name = Resolve(Text(element, "name"), context);
         string type = Text(element, "type");
 
-        // Every resource is in the instance's own group, but for the shared parents and what sits under them, which are in theirs.
-        string group = IsUnderParents(type) ? context.ParentResourceGroupName : context.PermanentResourceGroupName;
+        // Every resource is in the instance's own group, but for the shared parents and what sits under them, which are in theirs, and the identity a
+        // copy deploys as, which must live where that copy may not write it. decision-each-test-copy-signs-in-as-itself
+        string group = IsUnderParents(type) || id == DeployGitHubDeployIdentity.StepId ? context.ParentResourceGroupName : context.PermanentResourceGroupName;
         return $"/subscriptions/{context.SubscriptionId}/resourceGroups/{group}/providers/{type}/{name}";
     }
 

@@ -401,25 +401,28 @@ public sealed class DataExplorerGrantTests
 
         string[] writes =
         [
-            $"Contributor {own}", $"Role Based Access Control Administrator {own}", $"Contributor {database}", $"Admin {database}",
+            $"Contributor {own}", $"Role Based Access Control Administrator {own}", $"{DeployTestCopyRole.Database.Name} {database}", $"Admin {database}",
             $"Contributor {hub}records", $"Contributor {hub}lexicon-jobs", $"Contributor {hub}benchmark-jobs",
             $"Contributor {DeployManifest.ArmIdFor("azure-call-handler-storage", context)}", $"Contributor {DeployManifest.ArmIdFor("azure-call-handler-network", context)}",
-            $"{DeployTestCopyRole.RoleName} /subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/everg",
+            $"{DeployTestCopyRole.SharedGroup.Name} /subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/everg",
             $"Functions.Invoke {DeployManifest.ArmIdFor("azure-application-registration", context)}"
         ];
         Assert.True(writes.Order(StringComparer.Ordinal).SequenceEqual(held.Where(grant => grant.Role != "Reader").Select(grant => $"{grant.Role} {grant.Scope}").Order(StringComparer.Ordinal)), equivalenceClass);
         Assert.Equal(held.Length, DeployManifest.Resources(context).SelectMany(resource => resource.Grants).Count(grant => grant.Principal == RoleAssignmentGrantee.TestCopyKey));
+
+        // It lives where it holds the small role alone, or Contributor on its own group would let it add a trust to itself that outlives the try.
+        Assert.Equal($"/subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/everg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{prefix}id", DeployGitHubDeployIdentity.IdentityResourceId(context));
     }
 
-    // Each copy's identity is made and granted by a person's own rows, on the copy and never on prod, and the custom role once for all of them.
+    // Each copy's identity is made and granted by a person's own rows, on the copy and never on prod, and the custom roles once for all of them.
     [Fact]
     public void EveryCopyGetsItsOwnIdentityFromAPersonsRows()
     {
         var declared = DeployManifest.Steps();
-        var rows = declared.Where(step => step.Id is DeployGitHubDeployIdentity.TestCopyStepId or DeployTestCopyRole.StepId || step.RoleAssignment?.Grantee == RoleAssignmentGrantee.TestCopyKey).ToArray();
+        var rows = declared.Where(step => step.Id is DeployGitHubDeployIdentity.TestCopyStepId or DeployTestCopyRole.SharedGroupStepId or DeployTestCopyRole.DatabaseStepId || step.RoleAssignment?.Grantee == RoleAssignmentGrantee.TestCopyKey).ToArray();
 
-        Assert.Equal(5, rows.Length);
-        Assert.All(rows, row => Assert.True(row.NeedsPerson && DeployStepCatalog.IsTestOnly(row, declared) && row.EachCopy == (row.Id != DeployTestCopyRole.StepId), row.Id));
+        Assert.Equal(6, rows.Length);
+        Assert.All(rows, row => Assert.True(row.NeedsPerson && DeployStepCatalog.IsTestOnly(row, declared) && row.EachCopy == (row.Id is not (DeployTestCopyRole.SharedGroupStepId or DeployTestCopyRole.DatabaseStepId)), row.Id));
         Assert.Contains(DeployManifest.StepsWithCopies(["test02"]), row => row.Step.Id == "test02-deploy-own-identity");
     }
 
@@ -430,8 +433,8 @@ public sealed class DataExplorerGrantTests
     [InlineData("", "\"x/read\"", false, "a data action, which it has none of")]
     public void TheTestCopyRoleIsReadWhole(string more, string data, bool matches, string equivalenceClass)
     {
-        string actions = string.Join(",", DeployTestCopyRole.Actions.Select(action => $"\"{action}\""));
-        Assert.True(matches == DeployTestCopyRole.Matches($"{{\"properties\":{{\"permissions\":[{{\"actions\":[{actions}{more}],\"dataActions\":[{data}]}}]}}}}"), equivalenceClass);
+        string actions = string.Join(",", DeployTestCopyRole.SharedGroup.Actions.Select(action => $"\"{action}\""));
+        Assert.True(matches == DeployTestCopyRole.Matches(DeployTestCopyRole.SharedGroup, $"{{\"properties\":{{\"permissions\":[{{\"actions\":[{actions}{more}],\"dataActions\":[{data}]}}]}}}}"), equivalenceClass);
     }
 
     // The grant on the whole parent goes only once every narrower one was already held, so the app never waits minutes on a role just made.

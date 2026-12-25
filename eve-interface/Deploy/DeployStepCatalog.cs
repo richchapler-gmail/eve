@@ -65,7 +65,8 @@ public static class DeployStepCatalog
             ["azure-event-hub"] = () => new DeployAzureEventHub(credential),
             [DeployGitHubDeployIdentity.StepId] = () => new DeployGitHubDeployIdentity(credential),
             [DeployGitHubDeployIdentity.TestCopyStepId] = () => new DeployGitHubDeployIdentity(credential),
-            [DeployTestCopyRole.StepId] = () => new DeployTestCopyRole(credential),
+            [DeployTestCopyRole.SharedGroupStepId] = () => new DeployTestCopyRole(credential, DeployTestCopyRole.SharedGroupStepId, DeployTestCopyRole.SharedGroup),
+            [DeployTestCopyRole.DatabaseStepId] = () => new DeployTestCopyRole(credential, DeployTestCopyRole.DatabaseStepId, DeployTestCopyRole.Database),
             [DeployGitHubDeployResourceGroup.StepId] = () => new DeployGitHubDeployResourceGroup(credential, services.SignedInObjectId),
 
             // The instance GitHub deploys gets what only a person may make; nothing of its is saved as the caller's own.
@@ -144,7 +145,7 @@ public static class DeployStepCatalog
     // A test instance's row with no GitHub Deploy twin works on test alone, as the deploy identity's invoke role, which prod's registration must never hold.
     public static bool IsTestOnly(DeployManifestStep step, IReadOnlyList<DeployManifestStep> declared)
         => step.Instance == DeployManifestStep.TestDeployInstance
-           && (step.RoleAssignment is not null || step.Id is DeployAddUserPermission.StepId or DeployGitHubDeployIdentity.TestCopyStepId or DeployTestCopyRole.StepId)
+           && (step.RoleAssignment is not null || step.Id is DeployAddUserPermission.StepId or DeployGitHubDeployIdentity.TestCopyStepId or DeployTestCopyRole.SharedGroupStepId or DeployTestCopyRole.DatabaseStepId)
            && declared.All(candidate => candidate.Id != TwinId(step));
 
     private static string TwinId(DeployManifestStep step) => step.Id.Replace("test-deploy", "github-deploy", StringComparison.Ordinal);

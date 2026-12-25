@@ -1321,6 +1321,45 @@ public sealed class DeployNamingAndCascadeTests
         static Task<HttpResponseMessage> Answer(HttpStatusCode status, string body) => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
     }
 
+    // A connection reads every hub as the cluster, so the live eve's deploy writes each copy's and a copy's own run writes none.
+    // decision-main-makes-every-copys-data-connection
+    [Theory]
+    [InlineData("live", "none", true, "eve,evetest", "the live eve, whose copies have none yet")]
+    [InlineData("live", "refused", true, "eve", "the live eve, still hers when a copy's is refused")]
+    [InlineData("live", "no database", true, "eve", "the live eve, before a copy's first try has made its database")]
+    [InlineData("copy", "none", false, "", "a copy without one, which would keep nothing it is told")]
+    [InlineData("copy", "other", true, "", "a copy whose connection differs, which main puts right")]
+    public async Task OnlyTheLiveEveWritesADataConnection(string runs, string copyHas, bool succeeds, string written, string equivalenceClass)
+    {
+        var writes = new List<string>();
+        var azure = new ScriptedHandler(request =>
+        {
+            string uri = request.RequestUri!.AbsoluteUri;
+            bool copys = uri.Contains("evetest", StringComparison.Ordinal);
+            if (request.Method == HttpMethod.Put)
+            {
+                if (copys && copyHas == "refused")
+                    return Answer(HttpStatusCode.Forbidden, "{\"error\":{\"code\":\"AuthorizationFailed\",\"message\":\"refused\"}}");
+                writes.Add(copys ? "evetest" : "eve");
+                return Answer(HttpStatusCode.Created, "{\"properties\":{\"provisioningState\":\"Accepted\"}}");
+            }
+            if (uri.Contains("/dataConnections/", StringComparison.Ordinal))
+                return copys && copyHas == "other" ? Answer(HttpStatusCode.OK, "{\"properties\":{\"consumerGroup\":\"another\"}}") : Answer(HttpStatusCode.NotFound, "{}");
+            if (uri.Contains("/databases/", StringComparison.Ordinal) && copyHas == "no database")
+                return Answer(HttpStatusCode.NotFound, "{}");
+            return Answer(HttpStatusCode.OK, "{\"properties\":{\"provisioningState\":\"Succeeded\"}}");
+        });
+        DeployArm.Drill.Value = (azure, new SkippingClock());
+
+        var result = await new DeployDataExplorerEventHubConnection(_ => new DrillCredential())
+            .RunAsync(runs == "live" ? DeployContexts.Prod() : DeployContexts.TestCopy(), new CapturingLog(), CancellationToken.None);
+
+        Assert.True(result.Succeeded == succeeds, $"{equivalenceClass}: {result.Summary}");
+        Assert.True(written == string.Join(",", writes.Order(StringComparer.Ordinal)), $"{equivalenceClass}: {string.Join(",", writes)}");
+
+        static Task<HttpResponseMessage> Answer(HttpStatusCode status, string body) => Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+    }
+
     private sealed class DrillCredential : global::Azure.Core.TokenCredential
     {
         public override global::Azure.Core.AccessToken GetToken(global::Azure.Core.TokenRequestContext requestContext, CancellationToken cancellationToken) => new("drill", DateTimeOffset.MaxValue);

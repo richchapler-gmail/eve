@@ -234,11 +234,17 @@ public class DeploySurfaceTests
 
     // A copy's identity trusts the test environment and nobody else, or main's rights and a branch's would meet in one identity again.
     [Theory]
-    [InlineData("repo:o@1/r@2:environment:test", true, "the test environment alone")]
-    [InlineData("repo:o@1/r@2:environment:test repo:o@1/r@2:ref:refs/heads/main", false, "main as well")]
-    [InlineData("repo:o@1/r@2:ref:refs/heads/main", false, "main in its place")]
-    public void ATestCopysIdentityTrustsTheTestEnvironmentAlone(string trusted, bool asDeclared, string equivalenceClass)
-        => Assert.True(asDeclared == DeployGitHubDeployIdentity.TrustsAsDeclared(DeployContexts.TestCopy(), trusted.Split(' ').ToHashSet(), "repo:o@1/r@2:ref:refs/heads/main"), equivalenceClass);
+    [InlineData(TestTrust, true, "the test environment alone")]
+    [InlineData(TestTrust + "," + MainTrust, false, "main as well")]
+    [InlineData(MainTrust, false, "main in its place")]
+    [InlineData(TestTrust + ",{\"properties\":{\"issuer\":\"https://elsewhere.example\",\"subject\":\"repo:o@1/r@2:environment:test\"}}", false, "the same subject as another issuer names it")]
+    [InlineData(TestTrust + ",{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"claimsMatchingExpression\":{\"value\":\"claims['sub'] matches 'repo:x/*'\"}}}", false, "one that matches by an expression and names no subject")]
+    [InlineData("", false, "nobody, as when the list could not be read")]
+    public void ATestCopysIdentityTrustsTheTestEnvironmentAlone(string credentials, bool asDeclared, string equivalenceClass)
+        => Assert.True(asDeclared == DeployGitHubDeployIdentity.TrustsAsDeclared(DeployContexts.TestCopy(), $"{{\"value\":[{credentials}]}}", "repo:o@1/r@2:ref:refs/heads/main"), equivalenceClass);
+
+    private const string TestTrust = "{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"repo:o@1/r@2:environment:test\"}}";
+    private const string MainTrust = "{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"repo:o@1/r@2:ref:refs/heads/main\"}}";
 
     // GitHub's run reads the directory ids off its group's tags, so a tag missing, stale, or for an id the directory lacks keeps the row from confirming.
     [Theory]

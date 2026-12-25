@@ -12,18 +12,18 @@ using maas.Diagnostics;
 
 namespace maas.Deploy;
 
-// The one custom role a test copy's identity holds in the live eve's group, since every built-in role that may record a deployment there may also
-// write what the deployment names. Made once by the person, for every copy. decision-each-test-copy-signs-in-as-itself
+// One custom role: its name, what it is for, and every action it gives.
+public sealed record TestCopyRole(string Name, string Description, IReadOnlyList<string> Actions);
+
+// A custom role a test copy's identity holds, since every built-in role that gives what a try needs gives more. Each is made once by the person, for
+// every copy. decision-each-test-copy-signs-in-as-itself
 public sealed class DeployTestCopyRole : IDeployStep
 {
-    public const string StepId = "test-deploy-role-definition";
-    public const string RoleName = "eve Test Copy";
+    public const string SharedGroupStepId = "test-deploy-role-definition";
+    public const string DatabaseStepId = "test-deploy-database-role-definition";
 
-    private const string TemplateResource = "eve.Deploy.test-copy-role.json";
-    private const string ApiVersion = "2022-04-01";
-
-    // No delete and no cancel, which would let a try stop a deploy of the live eve.
-    public static IReadOnlyList<string> Actions { get; } =
+    // In the live eve's group. No delete and no cancel, which would let a try stop a deploy of the live eve.
+    public static TestCopyRole SharedGroup { get; } = new("eve Test Copy", "Lets a test copy of eve record its deployments under the parents it shares, and start their cluster.",
     [
         "Microsoft.Resources/subscriptions/resourceGroups/read",
         "Microsoft.Resources/deployments/read",
@@ -32,26 +32,44 @@ public sealed class DeployTestCopyRole : IDeployStep
         "Microsoft.Resources/deployments/operations/read",
         "Microsoft.Resources/deployments/operationstatuses/read",
         "Microsoft.Kusto/clusters/start/action"
-    ];
+    ]);
 
+    // On its own database. No data connection, by either of the names Azure has for one, since a connection reads every hub as the cluster, and no
+    // script, since one may ask to run on the whole cluster; the schema is written as the database's admin instead.
+    public static TestCopyRole Database { get; } = new("eve Test Copy Database", "Lets a test copy of eve write its own Data Explorer database, and no data connection or script on it.",
+    [
+        "Microsoft.Kusto/clusters/databases/read",
+        "Microsoft.Kusto/clusters/databases/write"
+    ]);
+
+    private const string TemplateResource = "eve.Deploy.test-copy-role.json";
+    private const string ApiVersion = "2022-04-01";
+
+    private readonly TestCopyRole _role;
     private readonly Func<string, TokenCredential> _credentialFactory;
 
-    public DeployTestCopyRole(Func<string, TokenCredential> credentialFactory) => _credentialFactory = credentialFactory;
-
-    public string Id => StepId;
-
-    public string? ExpectedName(DeployContext context) => RoleName;
-
-    public static Dictionary<string, JsonNode?> TemplateParameters() => new()
+    public DeployTestCopyRole(Func<string, TokenCredential> credentialFactory, string id, TestCopyRole role)
     {
-        ["roleId"] = DeployManifest.RoleId(RoleName),
-        ["roleName"] = RoleName,
-        ["actions"] = new JsonArray(Actions.Select(action => (JsonNode?)JsonValue.Create(action)).ToArray())
+        _credentialFactory = credentialFactory;
+        Id = id;
+        _role = role;
+    }
+
+    public string Id { get; }
+
+    public string? ExpectedName(DeployContext context) => _role.Name;
+
+    public static Dictionary<string, JsonNode?> TemplateParameters(TestCopyRole role) => new()
+    {
+        ["roleId"] = DeployManifest.RoleId(role.Name),
+        ["roleName"] = role.Name,
+        ["roleDescription"] = role.Description,
+        ["actions"] = new JsonArray(role.Actions.Select(action => (JsonNode?)JsonValue.Create(action)).ToArray())
     };
 
     // The actions the live role gives, from ARM's {"properties":{"permissions":[{"actions":[…]}]}}, with any refusal or data action named too, so a
     // role widened by hand never reads as this one.
-    public static bool Matches(string body)
+    public static bool Matches(TestCopyRole role, string body)
     {
         using var document = JsonDocument.Parse(body);
         if (!document.RootElement.TryGetProperty("properties", out var properties) || !properties.TryGetProperty("permissions", out var permissions))
@@ -59,11 +77,11 @@ public sealed class DeployTestCopyRole : IDeployStep
         string[] Listed(string name) => permissions.EnumerateArray()
             .SelectMany(permission => permission.TryGetProperty(name, out var list) && list.ValueKind == JsonValueKind.Array ? list.EnumerateArray().Select(item => item.GetString() ?? string.Empty) : [])
             .ToArray();
-        return Listed("dataActions").Length == 0 && Listed("actions").ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(Actions);
+        return Listed("dataActions").Length == 0 && Listed("actions").ToHashSet(StringComparer.OrdinalIgnoreCase).SetEquals(role.Actions);
     }
 
-    private static string RoleUri(DeployContext context)
-        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.ParentResourceGroupName}/providers/Microsoft.Authorization/roleDefinitions/{DeployManifest.RoleId(RoleName)}?api-version={ApiVersion}";
+    private string RoleUri(DeployContext context)
+        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.ParentResourceGroupName}/providers/Microsoft.Authorization/roleDefinitions/{DeployManifest.RoleId(_role.Name)}?api-version={ApiVersion}";
 
     public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
         => DeployProbe.GuardAsync(async () =>
@@ -74,10 +92,10 @@ public sealed class DeployTestCopyRole : IDeployStep
             string body = await response.Content.ReadAsStringAsync(cancellationToken);
             string evidence = $"GET roleDefinitions -> {(int)response.StatusCode}";
             if (response.StatusCode == HttpStatusCode.NotFound)
-                return DeployStepPresence.Missing(RoleName).Showing(evidence);
+                return DeployStepPresence.Missing(_role.Name).Showing(evidence);
             if (!response.IsSuccessStatusCode)
-                return DeployStepPresence.Unknown($"{RoleName} could not be read: {(int)response.StatusCode} {DeployArm.Trim(body)}").Showing(evidence);
-            return (Matches(body) ? DeployStepPresence.Exists($"{RoleName}, {Actions.Count} actions") : DeployStepPresence.Differs($"{RoleName} gives other actions than declared")).Showing(evidence);
+                return DeployStepPresence.Unknown($"{_role.Name} could not be read: {(int)response.StatusCode} {DeployArm.Trim(body)}").Showing(evidence);
+            return (Matches(_role, body) ? DeployStepPresence.Exists($"{_role.Name}, {_role.Actions.Count} actions") : DeployStepPresence.Differs($"{_role.Name} gives other actions than declared")).Showing(evidence);
         });
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
@@ -89,29 +107,29 @@ public sealed class DeployTestCopyRole : IDeployStep
             using var http = await DeployArmCredential.CreateClientAsync(_credentialFactory(context.TenantId), TimeSpan.FromMinutes(2), cancellationToken);
             using (var existing = await http.GetAsync(RoleUri(context), cancellationToken))
             {
-                if (existing.IsSuccessStatusCode && Matches(await existing.Content.ReadAsStringAsync(cancellationToken)))
+                if (existing.IsSuccessStatusCode && Matches(_role, await existing.Content.ReadAsStringAsync(cancellationToken)))
                 {
-                    string matched = $"{RoleName} already gives its {Actions.Count} actions";
+                    string matched = $"{_role.Name} already gives its {_role.Actions.Count} actions";
                     log.Success(matched);
                     return DeployStepResult.SkippedAsAlreadyMatched(matched);
                 }
             }
 
-            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters());
-            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, "test-copy-role", body, TimeSpan.FromMinutes(5), log, cancellationToken);
+            var body = ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), TemplateParameters(_role));
+            await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, Id, body, TimeSpan.FromMinutes(5), log, cancellationToken);
 
-            string summary = $"{RoleName} gives {Actions.Count} actions, on {context.ParentResourceGroupName} alone";
+            string summary = $"{_role.Name} gives {_role.Actions.Count} actions, on {context.ParentResourceGroupName} alone";
             log.Success(summary);
-            return DeployStepResult.Ok(summary, new Dictionary<string, string> { ["Name"] = RoleName });
+            return DeployStepResult.Ok(summary, new Dictionary<string, string> { ["Name"] = _role.Name });
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            log.Error($"{RoleName} was cancelled.");
+            log.Error($"{_role.Name} was cancelled.");
             return DeployStepResult.Failed("Cancelled");
         }
         catch (Exception ex) when (!FailureChain.IsConnectionFailure(ex))
         {
-            log.Error($"{RoleName} failed: {FailureChain.Describe(ex)}");
+            log.Error($"{_role.Name} failed: {FailureChain.Describe(ex)}");
             return DeployStepResult.Failed(FailureChain.Describe(ex));
         }
     }
