@@ -93,6 +93,20 @@ public static class Chunks
             .DistinctBy(line => ChunkRechunking.Said(line.Text))
             .ToArray();
 
+    // A chunk of an answer as it is kept, which says whose claim it is, "Eve says the ship sails at noon", and the claim alone, which its vector is made
+    // from, since an opening every one of her chunks shares only draws them together. decision-eves-side-is-said-by-eve
+    public static (string Kept, string Claim) SaidByEve(string text)
+    {
+        const System.Text.RegularExpressions.RegexOptions Plain = System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant;
+        string claim = System.Text.RegularExpressions.Regex.Replace(text, @"^(the answer|eve) (says|said)( that)?,?\s+", string.Empty, Plain);
+        // What she did other than say it is hers already.
+        string did = System.Text.RegularExpressions.Regex.Replace(claim, @"^the answer(?= (asks|asked|thinks|suggests|recommends|plans|offers|wants|agrees)\b)", "Eve", Plain);
+        if (System.Text.RegularExpressions.Regex.IsMatch(did, @"^eve\b(?!['\u2019])", Plain))
+            return ("Eve" + did[3..], "Eve" + did[3..]);
+        string joined = System.Text.RegularExpressions.Regex.Replace(claim, @"^(The|A|An|This|That|These|Those|It|There|No|Each|Every|All|Some)(?= )", first => first.Value.ToLowerInvariant());
+        return ("Eve says " + joined, claim);
+    }
+
     // The chunks' words alone, as a one-line summary shows them.
     public static IReadOnlyList<string> Of(string? summary) => Lines(summary).Select(line => line.Text).ToArray();
 

@@ -472,6 +472,48 @@ public sealed class TranscribeFunctionTests
         }
     }
 
+    // Too many asks at once is waited out twice whatever it says of itself; any other refusal keeps its one more ask, or none.
+    [Theory]
+    [InlineData("busy,busy,ok", 3, true, "refused twice, then answered")]
+    [InlineData("busy,busy,busy,ok", 3, false, "refused every time")]
+    [InlineData("again,again,ok", 2, false, "another failure worth one more ask")]
+    [InlineData("never,ok", 1, false, "a failure a second ask would only repeat")]
+    public async Task A_summary_waits_out_too_many_asks_at_once(string replies, int asked, bool answered, string equivalenceClass)
+    {
+        var left = new Queue<string>(replies.Split(','));
+        int asks = 0;
+        var (summary, error) = await AskForSummary.RunAsync((_, _) =>
+        {
+            asks++;
+            string reply = left.Dequeue();
+            return Task.FromResult(reply == "ok" ? new JsonObject { ["ok"] = true, ["response"] = "fact: Rex barks" } : new JsonObject
+            {
+                ["ok"] = false,
+                ["failure"] = new JsonObject { ["retryable"] = reply == "again", ["message"] = reply == "busy" ? "Number of Concurrent Requests across all models has exceeded the limit" : reply },
+            });
+        }, GenerateFunctionTests.Arguments(), CancellationToken.None, TimeSpan.Zero);
+
+        Assert.True((asks, summary.Length > 0, error.Length > 0) == (asked, answered, !answered), $"{equivalenceClass}: {asks}, {summary}, {error}");
+    }
+
+    // What eve said is kept as her claim, and found by the claim alone, or every chunk of hers would sit nearer the next for its opening.
+    [Theory]
+    [InlineData("the answer says the lamp is amber", "Eve says the lamp is amber", "the lamp is amber", "as the model writes it though told not to")]
+    [InlineData("The lamp is amber.", "Eve says the lamp is amber.", "The lamp is amber.", "the claim alone, as it is told to")]
+    [InlineData("Rex is a beagle", "Eve says Rex is a beagle", "Rex is a beagle", "a name keeps its capital")]
+    [InlineData("The answer asked whether Rex barks", "Eve asked whether Rex barks", "Eve asked whether Rex barks", "something she did other than say it")]
+    [InlineData("Eve says that Rex barks", "Eve says Rex barks", "Rex barks", "already hers")]
+    [InlineData("Eve's lamp is amber", "Eve says Eve's lamp is amber", "Eve's lamp is amber", "a thing of hers, which is still a claim")]
+    public async Task What_eve_said_is_kept_as_hers_and_found_by_the_claim(string line, string kept, string claim, string equivalenceClass)
+    {
+        Assert.True(maas.Data.Chunks.SaidByEve(line) == (kept, claim), $"{equivalenceClass}: {maas.Data.Chunks.SaidByEve(line)}");
+
+        var host = Host();
+        var hers = await host.EntryPoints.EmbedChunksAsync("t-1", "u-1", maas.Data.TranscriptLanes.EveSummaryAuthor, line, DateTimeOffset.UnixEpoch, CancellationToken.None);
+        var theirs = await host.EntryPoints.EmbedChunksAsync("t-1", "u-1", maas.Data.TranscriptLanes.UserSummaryAuthor, line, DateTimeOffset.UnixEpoch, CancellationToken.None);
+        Assert.Equal((kept, line), (Assert.Single(hers.Chunks).Chunk, Assert.Single(theirs.Chunks).Chunk));
+    }
+
     // Chunks made and then refused by the hub are lost as surely as chunks never made, and are said the same way.
     [Fact]
     public async Task Embed_turn_says_when_its_chunks_could_not_be_sent()
@@ -1452,7 +1494,7 @@ public sealed class TranscribeFunctionTests
             ("NONE", "", 500_000L, 500_000L),
             ("", "overloaded", 0L, 0L)], 1200);
 
-        Assert.Equal(new[] { "Speaking: Alex\nBlu is a husky.", "Speaking: Eve\nNoted: Blu is a husky." }, pieces);
+        Assert.Equal(new[] { "Speaking: Alex\nBlu is a husky.", "Speaking: the answer\nNoted: Blu is a husky." }, pieces);
         Assert.Equal((2, 1, "overloaded", "preference"), (answered.Chunks.Count, answered.NoneAnswers, answered.Error, answered.Chunks[1].Kind));
         // a million tokens in and a million out at a dollar a million each
         Assert.Equal(2m, maas.Data.ChunkingComparison.Cost(rates, "claude-haiku-5-5", DateTimeOffset.UnixEpoch.AddDays(1), answered.InputTokens, answered.OutputTokens));

@@ -413,7 +413,7 @@ public sealed class TranscribeEntryPoints
         // are dated when they were sent; the transcript keeps the time it was said.
         var dated = sent ?? said;
         // Who spoke each side: the person by the name they signed in with, read from their own turns when this one does not carry it, and the
-        // answer by Eve.
+        // answer as the answer, since a model wrote it and its chunks are claims; whose claims is written on them after.
         string person = JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"])?.Trim() is { Length: > 0 } named ? named
             : await PersonNameAsync(userId, cancellationToken).ConfigureAwait(false);
         var speakers = new Dictionary<string, string>
@@ -554,17 +554,18 @@ public sealed class TranscribeEntryPoints
     // embed_chunks, private, no route and no tool: each chunk of one speaker's summary with its own vector, in one embed_text call; a
     // chunk embed_text refuses is left out, and a call that fails makes none and says why.
     public async Task<(IReadOnlyList<ChunkRecord> Chunks, string Error)> EmbedChunksAsync(
-        string turnId, string userId, string author, string summary, DateTimeOffset said, CancellationToken cancellationToken)
+        string turnId, string userId, string author, string summary, DateTimeOffset saidAt, CancellationToken cancellationToken)
     {
         var chunks = Chunks.Lines(summary);
         if (chunks.Count == 0)
             return ([], string.Empty);
         try
         {
-            var vectors = await Embed(chunks.Select(chunk => chunk.Text).ToArray(), cancellationToken).ConfigureAwait(false);
-            var made = chunks.Select((chunk, index) => (Chunk: chunk, Index: index, Vector: index < vectors.Count ? vectors[index].Vector : null))
+            var said = chunks.Select(chunk => author == TranscriptLanes.EveSummaryAuthor ? Chunks.SaidByEve(chunk.Text) : (Kept: chunk.Text, Claim: chunk.Text)).ToArray();
+            var vectors = await Embed(said.Select(words => words.Claim).ToArray(), cancellationToken).ConfigureAwait(false);
+            var made = chunks.Select((chunk, index) => (Chunk: chunk with { Text = said[index].Kept }, Index: index, Vector: index < vectors.Count ? vectors[index].Vector : null))
                 .Where(item => item.Vector is { Count: > 0 })
-                .Select(item => new ChunkRecord(turnId, userId, author, item.Index + 1, item.Chunk.Text, item.Vector!, said, item.Chunk.Kind))
+                .Select(item => new ChunkRecord(turnId, userId, author, item.Index + 1, item.Chunk.Text, item.Vector!, saidAt, item.Chunk.Kind))
                 .ToArray();
             return (made, made.Length < chunks.Count ? $"{chunks.Count - made.Length} of {chunks.Count} chunks got no vector" : string.Empty);
         }
