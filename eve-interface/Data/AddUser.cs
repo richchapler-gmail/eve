@@ -36,15 +36,17 @@ public sealed class AddUser
     private readonly string? _siteName;
     private readonly string? _domain;
     private readonly string? _groupId;
+    private readonly Action<string>? _log;
 
     // The domain and the group's id come from Deploy All's settings, since asking Entra for either would need a permission to read the directory.
-    public AddUser(Func<CancellationToken, Task<string>> token, HttpClient http, string? siteName, string? domain, string? groupId)
+    public AddUser(Func<CancellationToken, Task<string>> token, HttpClient http, string? siteName, string? domain, string? groupId, Action<string>? log = null)
     {
         _token = token;
         _http = http;
         _siteName = siteName;
         _domain = domain;
         _groupId = groupId;
+        _log = log;
     }
 
     // The account's name before the @, lowercase, as Entra takes a mail nickname; null when it cannot be one.
@@ -121,10 +123,14 @@ public sealed class AddUser
             using var _ = await GraphAsync(HttpMethod.Post, $"groups/{_groupId}/members/$ref", token,
                 new JsonObject { ["@odata.id"] = $"{GraphBaseUri}/directoryObjects/{userId}" }, NotOwner, cancellationToken);
         }
-        catch (Exception error) when (error is InvalidOperationException or HttpRequestException or TaskCanceledException)
+        catch (Exception error) when (error is InvalidOperationException or HttpRequestException or TaskCanceledException or JsonException)
         {
             refused = error.Message;
         }
+
+        // Who let somebody in, kept in Logs by the account's id; never its password.
+        string asker = body[OwnerPress.UserIdField] is JsonValue asking && asking.TryGetValue(out string? person) && !string.IsNullOrWhiteSpace(person) ? person : "eve's own identity";
+        _log?.Invoke($"{FunctionName}: {asker} added the account {userId}, {(refused is null ? "in" : "not in")} {group}");
 
         return new JsonObject
         {

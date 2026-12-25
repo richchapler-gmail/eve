@@ -57,6 +57,7 @@
     <Compile Include="..\eve-service\SendStartToLogs.cs" Link="Service\SendStartToLogs.cs" />
     <Compile Include="..\eve-service\ReadDeviceLocks.cs" Link="Service\ReadDeviceLocks.cs" />
     <Compile Include="..\eve-service\ReadHearthName.cs" Link="Service\ReadHearthName.cs" />
+    <Compile Include="..\eve-service\MakeHearthShortcut.cs" Link="Service\MakeHearthShortcut.cs" />
     <Compile Include="..\eve-service\RunPowerShell.cs" Link="Service\RunPowerShell.cs" />
     <Compile Include="..\eve-service\SendReading.cs" Link="Service\SendReading.cs" />
     <Compile Include="..\eve-service\DeviceKey.cs" Link="Service\DeviceKey.cs" />

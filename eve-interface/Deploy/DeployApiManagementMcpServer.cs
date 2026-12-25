@@ -275,6 +275,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserHeader}\" exists-action=\"override\"><value>@(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"oid\", \"\"))</value></set-header>"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.UserNameHeader}\" exists-action=\"override\"><value>@(System.Uri.EscapeDataString(((Jwt)context.Variables[\"{TokenVariable}\"]).Claims.GetValueOrDefault(\"name\", \"\")))</value></set-header>"
             + $"<set-header name=\"{maas.Providers.TranscribeClient.AdminHeader}\" exists-action=\"override\"><value>{EveOAuth.AdminExpression(context, TokenVariable)}</value></set-header>"
+            + $"<set-header name=\"{maas.Providers.TranscribeClient.AgentHeader}\" exists-action=\"override\"><value>{EveOAuth.AgentExpression(context, TokenVariable)}</value></set-header>"
             + $"<set-header name=\"{maas.Data.OwnerPress.SignedInFromHeader}\" exists-action=\"override\"><value>{EveOAuth.SignedInFromExpression(TokenVariable)}</value></set-header>"
             + $"<set-header name=\"{ForwardedTokenHeader}\" exists-action=\"delete\" />"
             + $"<{IdentityPolicy} resource=\"{ApplicationApiExposure.IdentifierUri(clientId)}\" />"
@@ -344,6 +345,11 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     public static bool PolicyNamesAdmins(string? policyBody, DeployContext context)
         => policyBody is not null && policyBody.Contains(maas.Providers.TranscribeClient.AdminHeader, StringComparison.Ordinal)
             && policyBody.Contains(EveOAuth.AdminsName(context), StringComparison.Ordinal);
+
+    // The REST API's policy must say which of eve's own is calling, or a developer's account is treated as a person's.
+    public static bool PolicyNamesAgents(string? policyBody, DeployContext context)
+        => policyBody is not null && policyBody.Contains(maas.Providers.TranscribeClient.AgentHeader, StringComparison.Ordinal)
+            && policyBody.Contains(EveOAuth.AgentsName(context), StringComparison.Ordinal);
 
     // Each door reads the blocked list itself, or a blocked person's token opens the one that does not until it runs out.
     public static bool PolicyRefusesTheBlocked(string? policyBody, DeployContext context)
@@ -456,6 +462,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             evidence.Add($"{RestApiName(context)} calls the function app with {IdentityPolicy} and names its channel and person");
             if (!PolicyNamesAdmins(policy.Body, context))
                 return DeployStepPresence.Differs($"{RestApiName(context)} does not say who is an admin, so the lexicon tools would refuse everyone through the gateway").Showing([.. evidence]);
+            if (!PolicyNamesAgents(policy.Body, context))
+                return DeployStepPresence.Differs($"{RestApiName(context)} does not say which developer, tester or manager is calling, so one signed in as itself would be taken for a person").Showing([.. evidence]);
             if (!PolicyRefusesTheBlocked(policy.Body, context))
                 return DeployStepPresence.Differs($"{RestApiName(context)} does not read the blocked list, so a blocked person's sign-in works there until it runs out").Showing([.. evidence]);
             if (!PolicyNamesWhereSignedIn(policy.Body))
@@ -484,7 +492,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
                     return DeployStepPresence.Differs($"{EveOAuth.Issuer(context)} does not answer {operation}, so Claude cannot sign in").Showing([.. evidence]);
             }
 
-            foreach (string namedValue in new[] { EveOAuth.SigningKeyName(context), EveOAuth.BlockedName(context), EveOAuth.AdminsName(context) })
+            foreach (string namedValue in new[] { EveOAuth.SigningKeyName(context), EveOAuth.BlockedName(context), EveOAuth.AdminsName(context), EveOAuth.AgentsName(context) })
             {
                 var held = await GetAsync(NamedValueUri(context, namedValue));
                 if (held.Status != HttpStatusCode.OK)
@@ -606,6 +614,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
             await EnsureNamedValueAsync(http, context, EveOAuth.SigningKeyName(context), EveOAuth.NewSigningKey, secret: true, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.BlockedName(context), () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
             await EnsureNamedValueAsync(http, context, EveOAuth.AdminsName(context), () => FirstAdmins(_signedInObjectId()), secret: false, log, cancellationToken);
+            await EnsureNamedValueAsync(http, context, EveOAuth.AgentsName(context), () => EveOAuth.NobodyBlocked, secret: false, log, cancellationToken);
             // Before the republish check, since the owner can name Hearth's key while the template does not change, and the policy names it.
             await HearthDevice.EnsureKeyAsync(http, context, log, cancellationToken);
 

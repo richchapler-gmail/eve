@@ -42,7 +42,7 @@ public sealed class KustoStore
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException(KustoRequest.Refusal((int)response.StatusCode, "a query", null, body));
 
-        return body;
+        return KustoTable.Finished(body);
     }
 
     public async Task ExecuteCommandAsync(string command, CancellationToken cancellationToken)
@@ -81,7 +81,7 @@ public sealed class KustoStore
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException(KustoRequest.Refusal((int)response.StatusCode, "a command", null, body));
 
-        return body;
+        return KustoTable.Finished(body);
     }
 
     private async Task DiagnoseAsync(string command, string payload, string clientRequestId, CancellationToken cancellationToken)

@@ -45,7 +45,7 @@ public sealed class OwnerPress
     public const int LongestAsk = 20_000;
 
     // Hearth's command tool, once there is one, is a line here and starts only from a press too.
-    public static IReadOnlyList<string> Actions { get; } = [HearthWork.StartFunctionName, ConfigureAnswer.SetInstructionFunctionName, maas.Purge.PurgeRecordedData.ToolName];
+    public static IReadOnlyList<string> Actions { get; } = [HearthWork.StartFunctionName, ConfigureAnswer.SetInstructionFunctionName, maas.Purge.PurgeRecordedData.ToolName, AddUser.FunctionName];
 
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -124,7 +124,7 @@ public sealed class OwnerPress
             : new JsonObject { ["done"] = false, ["message"] = "Dropped, and nothing was changed." };
     }
 
-    // An erasing cannot be taken back; the others can, by Stop or by the instruction's earlier version.
+    // An erasing cannot be taken back; the others can, by Stop, by the instruction's earlier version or by taking the person out.
     public static bool CanBeUndone(string action) => action != maas.Purge.PurgeRecordedData.ToolName;
 
     // The ask in plain words, made here from what would run, so a chat's own telling of it never reaches the page.
@@ -139,9 +139,15 @@ public sealed class OwnerPress
             ConfigureAnswer.SetInstructionFunctionName when retired => $"Delete the instruction {id ?? "it does not name"}",
             ConfigureAnswer.SetInstructionFunctionName when id is not null => $"Change the instruction {id}{Whom(whom)}{(text is null ? "" : $" to: {text}")}",
             ConfigureAnswer.SetInstructionFunctionName => $"Add an instruction{Whom(whom)}: {text ?? "with no words"}",
+            AddUser.FunctionName => SaysAdd(AddUser.AccountName(TextOf(input, AddUser.NameField)), TextOf(input, AddUser.DisplayNameField)),
             _ => action,
         };
     }
+
+    // The name shown for them is a chat's to choose, so it stands in quotation marks after what is really given.
+    private static string SaysAdd(string? account, string? shownAs)
+        => account is null ? "Add a person to eve under a name no account can have"
+            : $"Let a new person sign in to eve, as the account {account}{(shownAs is null ? "" : $", shown as \"{shownAs.Trim()}\"")}";
 
     private static string SaysErase(maas.Purge.PurgeGroup group)
         => maas.Purge.PurgeRecordedData.KeptInBackup(group) is { } kept

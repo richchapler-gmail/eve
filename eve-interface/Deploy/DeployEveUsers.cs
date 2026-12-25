@@ -77,6 +77,12 @@ public sealed class DeployEveUsers : IDeployStep
                 && !string.Equals(member.Id, signedInObjectId, StringComparison.OrdinalIgnoreCase))
             .ToArray();
 
+    // Members nobody declared who stay in for their mark alone, named at every run so one nobody remembers is seen.
+    public static IReadOnlyList<Person> KeptByMark(IReadOnlyList<string> declared, IReadOnlyList<Person> members, string? signedInObjectId, string group)
+        => members.Where(member => string.Equals(member.MadeFor, group, StringComparison.Ordinal) && !declared.Any(member.Answers)
+                && !string.Equals(member.Id, signedInObjectId, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+
     // The person deploying is often also declared by address, and Graph refuses adding a member twice in one group, so each account is added once.
     public static List<(string Label, string ObjectId)> OncePerAccount(IEnumerable<(string Label, string ObjectId)> toAdd)
         => toAdd.DistinctBy(item => item.ObjectId, StringComparer.OrdinalIgnoreCase).ToList();
@@ -347,6 +353,7 @@ public sealed class DeployEveUsers : IDeployStep
                 using var _ = await DeployAzureApplicationRegistration.SendAsync(HttpMethod.Delete, $"groups/{groupId}/members/{extra.Id}/$ref", token, null, cancellationToken);
             }
 
+            var kept = KeptByMark(DeployManifest.MembersFor(Id), members, _signedInObjectId(), name).Select(person => $"{person.UserPrincipalName ?? person.Mail ?? "no address"} ({person.Id})").ToArray();
             await ReportSignInsAsync(token, DeployManifest.MembersFor(Id), log, cancellationToken);
 
             if (absent.Count > 0)
@@ -356,7 +363,7 @@ public sealed class DeployEveUsers : IDeployStep
                 return DeployStepResult.Failed(refused);
             }
 
-            string summary = $"{name} holds {LogDetail.Plural(members.Count + toAdd.Count - extras.Count, "member")}; {(toAdd.Count == 0 ? "nobody was missing" : "added " + string.Join(", ", toAdd.Select(item => item.Label)))}";
+            string summary = $"{name} holds {LogDetail.Plural(members.Count + toAdd.Count - extras.Count, "member")}; {(toAdd.Count == 0 ? "nobody was missing" : "added " + string.Join(", ", toAdd.Select(item => item.Label)))}{(kept.Length == 0 ? "" : $"; in it only because add_user made them: {string.Join(", ", kept)}")}";
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string>
             {

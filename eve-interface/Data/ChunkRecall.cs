@@ -145,7 +145,7 @@ public static class ChunkRecall
             "| order by array_length(TranscriptIds) desc, LastSaid desc",
             $"| serialize Position = toint({GoldPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
-            $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = ChunkKeys;",
+            $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = ChunkKeys, TurnIds = TranscriptIds;",
             // A recalled Gold row stands for the Silver and Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
             "let UnderGold = toscalar(Gold | mv-expand BronzeKey = Evidence to typeof(string) | summarize make_set(BronzeKey));",
             // A subject's current Silver joins by name as Gold does, unless a recalled Gold row already holds all its Bronze.
@@ -162,7 +162,7 @@ public static class ChunkRecall
             "| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0",
             "| order by array_length(TranscriptIds) desc, ValidFrom desc",
             $"| serialize Position = toint({SilverPositions} + row_number())",
-            $"| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity, Terms, Evidence = BronzeKeys{(chunked ? $", PromptSimilarities = pack_array({Columns()})" : string.Empty)};",
+            $"| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity, Terms, Evidence = BronzeKeys, TurnIds = TranscriptIds{(chunked ? $", PromptSimilarities = pack_array({Columns()})" : string.Empty)};",
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
             // A Bronze chunk is unrefined while no Re-Chunk, this reading's or an earlier one's, has read past it and no Silver row stands on it: it alone carries the turns before its own.
             $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId startswith '{ChunkRechunking.ReadThroughPrefix}' | summarize max(ValidFrom)), datetime(1900-01-01));",
@@ -200,6 +200,7 @@ public static class ChunkRecall
             {
                 Unrefined = string.Equals(row["Unrefined"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase),
                 PromptSimilarities = List(row["PromptSimilarities"]).Select(Number).ToArray(),
+                TurnIds = List(row["TurnIds"]).Select(id => id?.ToString() ?? string.Empty).Where(id => id.Length > 0).ToArray(),
             })
             .Where(chunk => chunk.Chunk.Length > 0).ToArray();
 
