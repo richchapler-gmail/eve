@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1947 · The team, and a request's road, drawn
+
+Queue item q-dea0c6c6a0, asked for by the owner. Two pages, first in eveDiagram.drawio and so first on the Diagrams page: the team, who answers to whom and when each one looks, and a request's road, the eight steps from what the owner says to what he sees, with what only he can say yes to beside it. The words are the Documentation Manager's, checked against the live scheduled tasks, and every phrase he gave is on the pages, compared by script. What has no job yet is dashed and says so. The road has eve's yes before the try, since the line takes only a change set to merge itself. Each page is 900 wide, names at 20 and the line beneath at 15, and says when it was last checked. Diagram check: both pages are new and stand for scheduled tasks, not code; tools/level-branches.sh and CLAUDE.md agree with the road. Deploy All: publishes nothing; the page reads the drawing from main.
+Substrate: Azure unchanged; Data Explorer unchanged; code unchanged; tests unchanged; the diagram two pages more.
+
 ### 2026-12-24 · Build 1.2026.1224.1817 · A stranger's pull request never reaches the queue, and a model can't dress up an approval
 
 Queue item q-07bd7da64a, the Security Manager's two conditions on the entry for build 1.2026.1224.1734, on its branch before it went live. The list of open pull requests written to Logs, which find_bottlenecks puts on the queue in eve's name, holds only those from a branch of this repository; anybody may open one from a copy, with a title of their own choosing. The words of approval are taken out of a model's answer whatever parts them, bold marks, a dash or an underscore, where only spaces were caught.
