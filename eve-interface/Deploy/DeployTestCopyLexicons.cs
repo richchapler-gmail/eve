@@ -10,14 +10,15 @@ using maas.Diagnostics;
 
 namespace maas.Deploy;
 
-// The live eve's four lexicons in each test copy's database, so a question's words are read there as she reads them. Her own deploy writes them, since a
+// The live eve's four lexicons and her places in each test copy's database, so a question's words are read there as she reads them. Her own deploy writes them, since a
 // copy may read nothing of hers. decision-main-gives-every-copy-its-lexicons
 public sealed class DeployTestCopyLexicons : IDeployStep
 {
     public const string StepId = "data-explorer-test-copy-lexicons";
     private const string Name = "Test Copy Lexicons";
 
-    public static readonly IReadOnlyList<string> Tables = [EveTables.LexiconTreebank, EveTables.LexiconBrown, EveTables.LexiconWordNet, EveTables.LexiconWiktionary];
+    // Named one by one, never by a pattern, so no table of what anybody said can ever join them.
+    public static readonly IReadOnlyList<string> Tables = [EveTables.LexiconTreebank, EveTables.LexiconBrown, EveTables.LexiconWordNet, EveTables.LexiconWiktionary, EveTables.LexiconGeoNames];
 
     // A table a new copy has yet to make is left out of the answer rather than failing it.
     public static string HeldQuery { get; } = "union isfuzzy=true "
@@ -35,7 +36,7 @@ public sealed class DeployTestCopyLexicons : IDeployStep
 
     // Whole or not at all, so a try under way never reads half a lexicon.
     public static string CopyCommand(string table, string liveDatabase)
-        => $".set-or-replace {table} <| database(\"{liveDatabase}\").{table} | project Word, Tag, Count";
+        => $".set-or-replace {table} <| database(\"{liveDatabase}\").{table} | project {(table == EveTables.LexiconGeoNames ? "Name, Location, Level, Country, Continent" : "Word, Tag, Count")}";
 
     // What a copy's own deploy says. None at all is a copy the live eve's deploy has not reached; some without the others is a copy gone wrong.
     public static DeployStepResult JudgeCopy(IReadOnlyDictionary<string, long> held)

@@ -360,19 +360,19 @@ public sealed class DataExplorerGrantTests
     // A copy with other lexicons reads a question's words otherwise than the live eve, and one emptied by a live eve that holds none would lose what it had.
     // decision-main-gives-every-copy-its-lexicons
     [Theory]
-    [InlineData("5,4,3,2", "0,0,0,0", "Words_Treebank,Words_Brown,Words_WordNet,Words_Wiktionary", "a copy never given any")]
-    [InlineData("5,4,3,2", "5,4,3,2", "", "a copy that holds the same")]
-    [InlineData("5,4,3,2", "5,4,9,2", "Words_WordNet", "one lexicon loaded again since")]
-    [InlineData("5,4,3,2", "5,4", "", "a new copy whose own deploy has yet to make two tables")]
-    [InlineData("5,0,3,2", "5,4,3,2", "", "one the live eve has not loaded")]
+    [InlineData("5,4,3,2,1", "0,0,0,0,0", "Words_Treebank,Words_Brown,Words_WordNet,Words_Wiktionary,Locations_GeoNames", "a copy never given any")]
+    [InlineData("5,4,3,2,1", "5,4,3,2,1", "", "a copy that holds the same")]
+    [InlineData("5,4,3,2,1", "5,4,9,2,1", "Words_WordNet", "one lexicon loaded again since")]
+    [InlineData("5,4,3,2,1", "5,4", "", "a new copy whose own deploy has yet to make three tables")]
+    [InlineData("5,0,3,2,1", "5,4,3,2,1", "", "one the live eve has not loaded")]
     public void ACopyIsGivenOnlyTheLexiconsThatDifferFromTheLiveOnes(string live, string copy, string expected, string equivalenceClass)
         => Assert.True(expected == string.Join(",", DeployTestCopyLexicons.Wanting(Lexicons(live), Lexicons(copy))), equivalenceClass);
 
     // A copy the live eve's deploy has not reached must not fail its try, or the change that fills it could never be tried; half a set is a fault.
     [Theory]
-    [InlineData("0,0,0,0", true, false, "none yet")]
-    [InlineData("5,4,3,2", true, true, "all four")]
-    [InlineData("5,4,0,2", false, false, "one missing")]
+    [InlineData("0,0,0,0,0", true, false, "none yet")]
+    [InlineData("5,4,3,2,1", true, true, "all five")]
+    [InlineData("5,4,0,2,1", false, false, "one missing")]
     public void ACopyWithPartOfTheLexiconsFailsItsTry(string held, bool succeeded, bool whole, string equivalenceClass)
     {
         Assert.True(succeeded == DeployTestCopyLexicons.JudgeCopy(Lexicons(held)).Succeeded, equivalenceClass);
