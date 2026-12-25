@@ -291,6 +291,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerAsks.cs" Link="Functions\Functions\ManagerAsks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerJobs.cs" Link="Functions\Functions\ManagerJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerLooks.cs" Link="Functions\Functions\ManagerLooks.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmailReports.cs" Link="Functions\Functions\EmailReports.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerWakes.cs" Link="Functions\Functions\ManagerWakes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerFigures.cs" Link="Functions\Functions\ManagerFigures.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRepository.cs" Link="Functions\Functions\ReadRepository.cs" />
@@ -517,6 +518,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentTemplate.cs" Link="Deploy\RoleAssignmentTemplate.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployAnthropicKeys.cs" Link="Deploy\DeployGitHubDeployAnthropicKeys.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployHearthKey.cs" Link="Deploy\DeployHearthKey.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureCommunicationServices.cs" Link="Deploy\DeployAzureCommunicationServices.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureCallHandler.cs" Link="Deploy\DeployAzureCallHandler.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureCallHandlerStorage.cs" Link="Deploy\DeployAzureCallHandlerStorage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployCallHandlerNetwork.cs" Link="Deploy\DeployCallHandlerNetwork.cs" />
@@ -670,6 +672,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\WhereWeAre.cs" Link="Data\WhereWeAre.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EarlierAnswers.cs" Link="Data\EarlierAnswers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ScheduledRun.cs" Link="Data\ScheduledRun.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JobReport.cs" Link="Data\JobReport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ErrorTriage.cs" Link="Data\ErrorTriage.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\McpAnswer.cs" Link="Data\McpAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\LookFirst.cs" Link="Data\LookFirst.cs" />

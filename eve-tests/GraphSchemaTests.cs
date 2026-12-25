@@ -3041,6 +3041,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
     }
 
+    // A run reads as its report says it went, and what the owner reads leaves out the first line and the items touched, which are the team's.
+    [Theory]
+    [InlineData("**Developer 3 · 4:20 AM · Mixed**\\n\\n* **Did**: It works.\\n* **Next**: More.\\n\\nItems touched:\\n- q-1234567890 Done", "Mixed|Did: It works. Next: More.", "the form of today")]
+    [InlineData("**4:20 AM · Friday, December 25**\\n\\n* **Now live**: It works.\\n\\nItems: q-1234567890 Done", "Worked|Now live: It works.", "a report from before, with no word for how it went")]
+    [InlineData("**Developer 3 · 4:20 AM · Good**\\n\\n* **Nothing to do**: All is taken.", "Idle|Nothing to do: All is taken.", "a run with nothing to do")]
+    [InlineData("Five old items are closed.", "Worked|Five old items are closed.", "plain words alone")]
+    public async Task ARunOnActivityReadsAsItsReportSaysItWent(string report, string expected, string equivalenceClass)
+        => Assert.True(await RunWebInterfaceAsync($"(run => `${{run.Outcome}}|${{run.Response}}`)(activityRun(\"\", \"Developer 3\", \"{report}\"))") == System.Text.Json.JsonSerializer.Serialize(expected), equivalenceClass);
+
     // A browser that kept its side bar before Self has the pages about eve moved out of Manage once, whatever it had put elsewhere left there, and an
     // order made since is left alone.
     [Theory]

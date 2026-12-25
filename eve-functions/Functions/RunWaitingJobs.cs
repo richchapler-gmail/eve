@@ -70,6 +70,8 @@ public sealed class RunWaitingJobs
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readCosts;
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readLogs;
     private readonly Func<string, string?> _stepUp;
+    private readonly Func<CancellationToken, Task<JsonNode?>>? _emailReports;
+    private readonly Func<LogCapture, CancellationToken, Task>? _fileReport;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
@@ -81,8 +83,11 @@ public sealed class RunWaitingJobs
         Func<CancellationToken, Task<CostRateTable>> rates, Action<string> info, Action<string> error, Func<DateTimeOffset>? now = null,
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null, Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? gather = null,
         IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null,
-        Func<string, string?>? stepUp = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null)
+        Func<string, string?>? stepUp = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null,
+        Func<CancellationToken, Task<JsonNode?>>? emailReports = null, Func<LogCapture, CancellationToken, Task>? fileReport = null)
     {
+        _emailReports = emailReports;
+        _fileReport = fileReport;
         _startWork = startWork;
         _stepUp = stepUp ?? (_ => null);
         _looks = looks ?? [];
@@ -127,12 +132,18 @@ public sealed class RunWaitingJobs
         public string Answer { get; init; } = "";
         // What a look leaves beside its note: its item's Progress, and the items it adds, counted as each is saved so none is added twice.
         public string Progress { get; init; } = "";
+        // How it went, for the owner: one word, then a header and a sentence each. Empty where the model said nothing of it.
+        public string Went { get; init; } = "";
+        public IReadOnlyList<ReportLine> Report { get; init; } = [];
+        public bool GivenUp { get; init; }
         public IReadOnlyList<ProposedItem> Items { get; init; } = [];
         public int ItemsSaved { get; init; }
         // The newest of what woke a look, from which the next one goes on.
         public DateTimeOffset UpTo { get; init; }
         public bool Done { get; init; }
     }
+
+    public sealed record ReportLine(string Header, string Sentence);
 
     public sealed record ProposedItem(string Title, string Description, bool Pressing);
 
@@ -208,14 +219,31 @@ public sealed class RunWaitingJobs
                 _error($"{FunctionName}: whether the {job.Name} has something to look at could not be read: {ExceptionText.Of(exception)}");
             }
         }
+        // Beside the work and past its own trouble, so mail never holds up a job.
+        var emailing = EmailAsync(cancellationToken);
         // The asks first in line, since somebody waits on those.
         var did = await SideBySideAsync([.. asked, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
+        if (await emailing.ConfigureAwait(false) is { } emailed)
+            answer["emailed"] = emailed;
         JsonArray Told(IEnumerable<string?> some) => new(some.OfType<string>().Select(one => (JsonNode)JsonValue.Create(one)).ToArray());
         if (Told(did.Take(asked.Count)) is { Count: > 0 } askedDid)
             answer["did"] = askedDid;
         if (Told(did.Skip(asked.Count)) is { Count: > 0 } looked)
             answer["looked"] = looked;
         return answer;
+    }
+
+    private async Task<JsonNode?> EmailAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            return _emailReports is null ? null : await _emailReports(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{EmailReports.FunctionName}: the reports waiting to be emailed could not be read: {ExceptionText.Of(exception)}");
+            return null;
+        }
     }
 
     // Each piece of work on its own, a few at once and the rest as those end; what each came to, in the order given, null for one this tick had no time for.
@@ -263,7 +291,7 @@ public sealed class RunWaitingJobs
     private Work AskedWork(ManagerAsk ask) => new(ManagerJobs.Security, ask.Id, ask.Pull, $"reading of #{ask.Pull}", "verdict",
         "Your verdict is one of \"yes\", \"yes with changes\" or \"no\". Reply again with the one JSON object.",
         (reading, repository, token) => OpenAsync(ask, reading, repository, token),
-        (reading, said) => Verdict(ask, reading, said) is { } answer ? reading with { Answer = answer } : null,
+        (reading, said) => Verdict(ask, reading, said) is { } answer ? Reported(reading, said) with { Answer = answer } : null,
         reason => NotRead(ask, reason),
         async (reading, _, token) => Refused(await _setItem(new JsonObject
         {
@@ -387,7 +415,7 @@ public sealed class RunWaitingJobs
                 reading = Missed(work, reading);
             _error($"{FunctionName}: the {work.Job.Name}'s {work.Named} failed: {reason}");
             if (reading.Failures >= MostFailures)
-                reading = reading with { Answer = work.NotRead($"it failed {MostFailures} times, the last with: {reason}") };
+                reading = reading with { GivenUp = true, Answer = work.NotRead($"it failed {MostFailures} times, the last with: {reason}") };
         }
 
         reading = reading with { ReadingMs = reading.ReadingMs + (long)(clock.Elapsed - began).TotalMilliseconds };
@@ -423,8 +451,52 @@ public sealed class RunWaitingJobs
             return "answered, not yet written";
         }
         _info($"{FunctionName}: the {work.Job.Name}'s {work.Named} is answered. {Measure(reading)}");
+        await FileReportAsync(work, reading, cancellationToken).ConfigureAwait(false);
         return "answered";
     }
+
+    // The last step of every piece of work: how it went, filed in Logs as every job's report is, from where it is emailed. It came with the answer, so it
+    // cost no call; work given up on, or a model that said nothing of it, is told in fixed words. A report that cannot be filed undoes nothing.
+    private async Task FileReportAsync(Work work, Reading reading, CancellationToken cancellationToken)
+    {
+        if (_fileReport is null)
+            return;
+        IReadOnlyList<ReportLine> lines = reading.GivenUp ? [new(JobReport.DidNotWork, $"I couldn't finish my {(work.Pull > 0 ? "check of a finished change" : "look")}, and why is on your list.")]
+            : reading.Report.Count > 0 ? reading.Report
+            : [new(JobReport.Did, work.Pull > 0 ? "I checked a finished change, and what I think of it is on your list." : reading.Progress is { Length: > 0 } progress ? progress : "I looked, and what I found is on your list.")];
+        string went = reading.GivenUp ? JobReport.Bad : reading.Went is { Length: > 0 } said ? said : JobReport.Good;
+        string text = JobReport.Write(work.Job.Name, ManagerJobs.Local(_now()), went, lines.Select(line => (line.Header, line.Sentence)), $"- {work.Job.Name}'s {work.Named}, on {work.Job.ItemId}{(reading.Items.Count > 0 ? $", {reading.Items.Count} new items" : "")}. {Measure(reading)}");
+        try
+        {
+            await _fileReport(ScheduledRun.LogRow($"{ScheduledRun.Prefix}: {work.Job.Name}) {work.Named}", text, CostChannels.Automated, _now()), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{FunctionName}: the {work.Job.Name}'s report could not be filed: {ExceptionText.Of(exception)}");
+        }
+    }
+
+    // What a reply says of how it went, each header one of the report's own and each sentence one line, so nothing a model read can shape the email.
+    public static Reading Reported(Reading reading, JsonObject said)
+    {
+        string went = (JsonKinds.StringOrNull(said["went"]) ?? "").Trim();
+        return reading with
+        {
+            Went = JobReport.Outcomes.FirstOrDefault(each => each.Equals(went, StringComparison.OrdinalIgnoreCase)) ?? "",
+            Report = (said["report"] as JsonObject ?? []).Where(line => JobReport.Headers.Contains(line.Key, StringComparer.Ordinal))
+                .Select(line => new ReportLine(line.Key, JsonKinds.Truncate(Regex.Replace(ItemIds.Replace(JsonKinds.StringOrNull(line.Value) ?? "", "").Replace("*", "", StringComparison.Ordinal), @"\s+", " ").Trim(), MostReportSentence)))
+                .Where(line => line.Sentence.Length > 0).OrderBy(line => Array.IndexOf(JobReport.Headers, line.Header)).ToList(),
+        };
+    }
+
+    private const int MostReportSentence = 300;
+    private static readonly Regex ItemIds = new(@"\s*\(?\bq-[0-9a-f]{6,}\b\)?", RegexOptions.CultureInvariant);
+
+    // Asked of every job in the same words, beside its answer, so it costs no call of its own.
+    public const string HowToReport = """
+        "went": "Good", "Mixed" or "Bad", "report": {"Did": "what this run got done, in one sentence", "Didn't Work": "what went wrong or could not be done", "Next": "what happens next", "From You": "what only the owner's own hands can do"}
+        """;
+    public const string ReportRules = "\"went\" and \"report\" are emailed to the owner, so write them as you would tell somebody who has never seen the code, one sentence each: no pull request, build, item number, file, function or tool name. Bad news is said as plainly as good. Leave out any of the four that does not apply, and never ask him to approve finished work.";
 
     // The first thing the model is sent: its grounding, as the repository's main holds it, and the change with the item it was asked on.
     private async Task<Reading> OpenAsync(ManagerAsk ask, Reading reading, ReadRepository repository, CancellationToken cancellationToken)
@@ -432,7 +504,7 @@ public sealed class RunWaitingJobs
         var history = QueueTable.Read(await _query(QueueTable.HistoryQuery(ask.ItemId), cancellationToken).ConfigureAwait(false));
         reading = reading with { AskedAt = ManagerAsks.FirstAsked(ask, history) };
         if (await _modelFor(ManagerJobs.Security, ask.Family, cancellationToken).ConfigureAwait(false) is not { Length: > 0 } model)
-            return reading with { Answer = NotRead(ask, $"I know no model called {ask.Family}.") };
+            return reading with { GivenUp = true, Answer = NotRead(ask, $"I know no model called {ask.Family}.") };
         string grounding = await repository.FileAsync(ManagerJobs.Security.GroundingPath, "main", cancellationToken).ConfigureAwait(false);
         var pull = await repository.PullRequestAsync(ask.Pull, cancellationToken).ConfigureAwait(false);
         string? gathered = await GatheredAsync(ask, pull.Commit, cancellationToken).ConfigureAwait(false);
@@ -488,7 +560,7 @@ public sealed class RunWaitingJobs
     {
         // The calls spent, each model above is asked once for its answer from what was read, so the work still ends.
         if (reading.Calls >= MostCalls && reading.ModelCalls > 0)
-            return SteppedUp(work, reading) ?? reading with { Answer = work.NotRead(string.Create(CultureInfo.InvariantCulture, $"no {work.EndsWith} came in {reading.Calls} calls to the model.")) };
+            return SteppedUp(work, reading) ?? reading with { GivenUp = true, Answer = work.NotRead(string.Create(CultureInfo.InvariantCulture, $"no {work.EndsWith} came in {reading.Calls} calls to the model.")) };
 
         bool last = reading.Calls >= MostCalls - 1;
         string prompt = last ? reading.Next + "\n\nThis is your last reply: give your answer now, and say in notRead what you did not read." : reading.Next;
@@ -583,7 +655,8 @@ public sealed class RunWaitingJobs
         Reply with one JSON object and nothing else, one of these two:
         1. To read more: {"read": [ ... ]}, at most {{MostReadsAReply}} at a time, each one of
            {{HowToAsk(ManagerJobs.Security)}}
-        2. When you know: {"verdict": "yes" or "yes with changes" or "no", "why": "two or three plain sentences", "findings": [{"rule": "S6", "where": "file:line", "wayIn": "who, starting with what, does what, and ends with what", "fix": "the smallest one"}], "notRead": "what you did not read or could not check, or empty"}
+        2. When you know: {"verdict": "yes" or "yes with changes" or "no", "why": "two or three plain sentences", "findings": [{"rule": "S6", "where": "file:line", "wayIn": "who, starting with what, does what, and ends with what", "fix": "the smallest one"}], "notRead": "what you did not read or could not check, or empty", {{HowToReport.Trim()}}}
+        {{ReportRules}}
         Read the code a claim rests on before you repeat the claim: a description says what was meant, the code says what was done. Read what calls the changed code and what checks who is asking. You have {{MostCalls}} replies in all, so ask for several things at once. "yes with changes" means it may go live once those findings are met. A finding needs a way in; at most five, the worst first, and none is a good answer when there are none.
         """;
 

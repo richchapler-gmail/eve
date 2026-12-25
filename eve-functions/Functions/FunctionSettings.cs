@@ -28,6 +28,10 @@ public sealed record FunctionSettings(
     public const string DefaultDomainSetting = "MAAS_DEFAULT_DOMAIN";
     public const string EveUsersGroupIdSetting = "MAAS_EVE_USERS_GROUP_ID";
 
+    public const string EmailEndpointSetting = "MAAS_EMAIL_ENDPOINT";
+    public const string EmailSenderSetting = "MAAS_EMAIL_SENDER";
+    public const string EmailRecipientSetting = "MAAS_EMAIL_RECIPIENT";
+
     // The host's own storage account, which the lexicon tools keep their files and queue in.
     public const string StorageAccountSetting = "AzureWebJobsStorage__accountName";
 
@@ -65,6 +69,11 @@ public sealed record FunctionSettings(
     public string? DefaultDomain { get; init; }
     public string? EveUsersGroupId { get; init; }
 
+    // Where reports are emailed through, from and to; null on a test copy and until the mail service is made, and then none is sent.
+    public string? EmailEndpoint { get; init; }
+    public string? EmailSender { get; init; }
+    public string? EmailRecipient { get; init; }
+
     public static FunctionSettings Read(Func<string, string?> lookup)
     {
         ArgumentNullException.ThrowIfNull(lookup);
@@ -88,6 +97,9 @@ public sealed record FunctionSettings(
             TestResourceGroup = Value(TestResourceGroupSetting),
             DefaultDomain = Value(DefaultDomainSetting),
             EveUsersGroupId = Value(EveUsersGroupIdSetting),
+            EmailEndpoint = Value(EmailEndpointSetting)?.TrimEnd('/'),
+            EmailSender = Value(EmailSenderSetting),
+            EmailRecipient = Value(EmailRecipientSetting),
             BaselineModel = Value(BaselineModelSetting),
             CallHandlerSource = Value(CallHandlerSourceSetting),
             SummarizeModel = Value(SummarizeModelSetting),
