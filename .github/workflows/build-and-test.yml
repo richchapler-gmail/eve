@@ -43,6 +43,8 @@ jobs:
           bash tools/check-wait-for-test-instance.sh
           bash tools/check-level-branches.sh
           bash tools/check-mark-ready-to-merge.sh
+          python3 tools/check-query-reader.py
+          python3 tools/check-queries.py
 
   # Named built on a push to a branch, since main's rule asks for build-and-test: a pushed commit is not tried, so it cannot go live, set to merge itself
   # or not. mark-ready-to-merge.sh gives that name to a commit both built and tried.
