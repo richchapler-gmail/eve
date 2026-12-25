@@ -18,10 +18,13 @@ public sealed class QueueItems
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
     private readonly Func<CancellationToken, Task<string>> _askModel;
+    private readonly Action<string> _warn;
 
     public QueueItems(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
-        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null, Func<CancellationToken, Task<string>>? askModel = null)
+        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null, Func<CancellationToken, Task<string>>? askModel = null,
+        Action<string>? warn = null)
     {
+        _warn = warn ?? (_ => { });
         _askModel = askModel ?? (_ => Task.FromResult(QueueAsks.Model));
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
@@ -181,7 +184,7 @@ public sealed class QueueItems
         if (body["items"] is JsonArray many)
         {
             if (agent && many.OfType<JsonObject>().Any(one => QueueTable.AgentApprovalRefusal(one, null) is not null))
-                return new JsonObject { ["saved"] = false, ["message"] = QueueTable.AgentsDoNotApprove };
+                return RefusedYes(savedBy, null, QueueTable.AgentsDoNotApprove);
             var (added, manyRefusal) = QueueTable.AddMany(many, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
             if (added is null)
                 return new JsonObject { ["saved"] = false, ["message"] = manyRefusal };
@@ -201,7 +204,7 @@ public sealed class QueueItems
         }
 
         if (agent && QueueTable.AgentApprovalRefusal(body, latest) is { } notTheirs)
-            return new JsonObject { ["saved"] = false, ["message"] = notTheirs };
+            return RefusedYes(savedBy, latest, notTheirs);
         var (item, refusal) = QueueTable.Change(body, latest, savedBy, _now(), () => "q-" + Guid.NewGuid().ToString("N")[..10], person);
         if (item is null)
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
@@ -216,6 +219,13 @@ public sealed class QueueItems
         if (freed.Count > 0)
             answer["freed"] = new JsonArray(freed.Select(each => (JsonNode)new JsonObject { ["itemId"] = each.ItemId, ["title"] = each.Title, ["owner"] = QueueTable.OwnerFor(each.Owner, person) }).ToArray());
         return answer;
+    }
+
+    // A yes somebody who may not give one tried to write: said in Logs by who and where, never in the words it sent, which would put them in front of a reader.
+    private JsonObject RefusedYes(string agent, QueueItem? latest, string refusal)
+    {
+        _warn($"{QueueTable.SetFunctionName} refused an approval written by {agent} on {latest?.ItemId ?? "a new item"}");
+        return new JsonObject { ["saved"] = false, ["message"] = refusal };
     }
 
     // Whose queue is being read: the person asking, or for a developer, a tester or a manager the person it works for, since "you" and Owner are never the developer.

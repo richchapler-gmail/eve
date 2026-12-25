@@ -69,6 +69,7 @@
     <Compile Include="..\eve-service\ReadApprovals.cs" Link="Service\ReadApprovals.cs" />
     <Compile Include="..\eve-service\UpdateDesktop.cs" Link="Service\UpdateDesktop.cs" />
     <Compile Include="..\eve-service\ServiceStateFile.cs" Link="Service\ServiceStateFile.cs" />
+    <Compile Include="..\eve-service\InstalledFiles.cs" Link="Service\InstalledFiles.cs" />
     <Compile Include="..\eve-interface\Service\EveServiceInstall.cs" Link="Service\EveServiceInstall.cs" />
   </ItemGroup>
 
