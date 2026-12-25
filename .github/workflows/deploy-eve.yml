@@ -47,7 +47,7 @@ jobs:
       # A run narrowed to some rows, or aimed at another instance, is about those alone.
       WRITES: ${{ secrets.AZURE_CLIENT_ID != '' && inputs.only == '' && inputs.prefix == '' }}
       EVE_DEPLOY_WRITES_FRONT_DOOR: 'true'
-      EVE_DEPLOY_ONLY: api-management-mcp-server
+      EVE_DEPLOY_ONLY: api-management-mcp-server,api-management-job-server
       TZ: America/Chicago
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
