@@ -44,6 +44,7 @@ public static class ReadyWork
     private const RegexOptions Plain = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     private static readonly Regex ItemName = new("^q-[0-9a-f]{4,32}$", RegexOptions.CultureInvariant);
     private static readonly Regex Careful = new(@"\bsign(?:s|ed|ing)?[- ]?ins?\b|\bpermissions?\b|\broles?\b|\bdelet|\berase|\bpurge|\bgateway\b|\bsecurity\b|\bsecrets?\b|\bkey vault\b", Plain);
+    private static readonly Regex Sniffed = new(@"^[\W_]*Sniffed by:? +(?!(?:Developer|Tester|Worker) [0-9])\p{L}", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex Urgent = new("^(?:.*-)?(?:security|errors?|stabilization|scheduled-jobs|hearth)(?:-.*)?$", RegexOptions.CultureInvariant);
 
     public static bool IsCareful(string words) => Careful.IsMatch(words);
@@ -92,10 +93,14 @@ public static class ReadyWork
         return (null, why);
     }
 
-    // Marked ready, or approved and never started; anything else a Progress says is where the work stands, so an item given back is not started again
-    // until somebody marks it.
+    // Marked ready and holding a yes, or approved and never started; anything else a Progress says is where the work stands, so an item given back is not
+    // started again until somebody marks it.
     public static bool IsReady(QueueItem item)
-        => item.Progress.Trim() is var progress && (progress.Length == 0 ? item.Approved : ReadyMark.IsMatch(progress));
+        => item.Progress.Trim() is var progress && (progress.Length == 0 ? item.Approved : ReadyMark.IsMatch(progress) && HoldsAYes(item));
+
+    // The owner's approval, or a line saying eve or a manager found it worth doing, since the mark alone is anybody's to write and a developer builds no
+    // idea of its own.
+    private static bool HoldsAYes(QueueItem item) => item.Approved || Sniffed.IsMatch(item.Comment);
 
     // Haiku, or the model its mark names, and one step dearer for every two starts it has had, or null when they are all used up. By count alone, and never
     // by what the work is: decision-jobs-start-on-sonnet-and-earn-anything-dearer

@@ -267,7 +267,8 @@ public sealed class ManagerJobTests
 
     // An item is started only when somebody marked it, so one that stopped part way is never started over and over.
     [Theory]
-    [InlineData("Ready to start: a page", false, true, "marked ready")]
+    [InlineData("Ready to start: a page", true, true, "marked ready and approved")]
+    [InlineData("Ready to start: a page", false, false, "marked ready with nobody's yes")]
     [InlineData("", true, true, "approved and never started")]
     [InlineData("", false, false, "never started and approved by nobody")]
     [InlineData("Live since noon. Left: the phone", true, false, "part done, waiting to be marked")]
@@ -275,11 +276,20 @@ public sealed class ManagerJobTests
     public void OnlyWhatIsMarkedReadyIsStarted(string progress, bool approved, bool started, string equivalenceClass)
         => Assert.True(started == (ReadyWork.Developer([Work("q-0001", progress, approved: approved)], [], [], ReadyWork.Models, Now).Start is not null), equivalenceClass);
 
+    // A mark is anybody's to write, so a developer's own idea wants the yes of eve or a manager beside it, and its own is none.
+    [Theory]
+    [InlineData("Noted.\n\nSniffed by the Developer Manager: worth it", true, "a manager's yes")]
+    [InlineData("Sniffed by eve: worth it", true, "eve's")]
+    [InlineData("Sniffed by Developer 3: worth it", false, "its own")]
+    [InlineData("This was never Sniffed by eve", false, "words in the middle of a line")]
+    public void AMarkedItemNobodySaidYesToIsNotStarted(string comment, bool started, string equivalenceClass)
+        => Assert.True(started == ReadyWork.IsReady(Work("q-0001", "Ready", comment: comment)), equivalenceClass);
+
     // Each has a name no other run is using, and no more work at once than the limit.
     [Fact]
     public void ADeveloperIsGivenAFreeNameUntilTheLimitIsAtWork()
     {
-        var ready = Work("q-0001", "Ready to start");
+        var ready = Work("q-0001", "Ready to start", approved: true);
         QueueItem Claim(int number) => Work($"q-010{number}", $"Building: a thing. Developer {number}", owner: $"Developer {number}");
 
         Assert.Equal("Developer 3", ReadyWork.Developer([ready, Claim(1), Claim(2)], [], [], ReadyWork.Models, Now).Start!.Name);
@@ -306,7 +316,7 @@ public sealed class ManagerJobTests
     {
         var changes = Enumerable.Range(1, finished).Select(number => Change(number, 5)).Append(Change(90, 5, "build and test passed, draft")).ToList();
 
-        Assert.True(started == (ReadyWork.Developer([Work("q-0001", "Ready", subject)], changes, [], ReadyWork.Models, Now).Start is not null), equivalenceClass);
+        Assert.True(started == (ReadyWork.Developer([Work("q-0001", "Ready", subject, approved: true)], changes, [], ReadyWork.Models, Now).Start is not null), equivalenceClass);
     }
 
     // The cheapest model first whatever the work is, a step dearer for every two starts, and dearer from the start only where the mark says so.
@@ -324,7 +334,7 @@ public sealed class ManagerJobTests
     // An item that failed twice on Haiku is not sent to Haiku a third time because Sonnet has no task yet.
     [Fact]
     public void AModelWithNoTaskIsNeverReplacedByALesserOne()
-        => Assert.Null(ReadyWork.Developer([Work("q-0001", "Ready for Sonnet")], [], [], ["Haiku"], Now).Start);
+        => Assert.Contains("wants Sonnet", ReadyWork.Developer([Work("q-0001", "Ready for Sonnet", approved: true)], [], [], ["Haiku"], Now).Why, StringComparison.Ordinal);
 
     // Five together or half an hour, a change to the locks alone, and none that is given already, a draft or approved.
     [Fact]
@@ -410,7 +420,7 @@ public sealed class ManagerJobTests
                 {
                     Queries++;
                     return Task.FromResult<IReadOnlyList<KustoRow>>(query.StartsWith(EveTables.Logs, StringComparison.Ordinal) ? []
-                        : Job.Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Progress"], "q-0001", Start.ToString("O"), "Eve", "web-interface", "A page", "Open", "Ready to start"));
+                        : Job.Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Progress", "Approved"], "q-0001", Start.ToString("O"), "Eve", "web-interface", "A page", "Open", "Ready to start", true));
                 },
                 (body, _) => { Written.Add(body); return Task.FromResult<JsonNode?>(new JsonObject { ["saved"] = true }); },
                 new Shelf(), new HttpClient(this), Said.Add, Said.Add, () => Time);
