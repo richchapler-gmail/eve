@@ -108,6 +108,7 @@ public static class Program
         // get_data_size reads the cluster's own statistics through that command call.
         services.AddSingleton(provider => new GetDataSize(provider.GetRequiredService<DataExplorerCalls>().Command));
         services.AddSingleton(provider => new GetFunctions(provider.GetRequiredService<DataExplorerCalls>().Command));
+        services.AddSingleton(provider => new ValidateQuery(provider.GetRequiredService<DataExplorerCalls>().Command));
         DownloadStorage Store(string container) => new(
             FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(container, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential, http);
         Func<string, CancellationToken, Task> Jobs(string hub)
