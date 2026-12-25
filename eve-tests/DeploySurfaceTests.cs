@@ -232,6 +232,20 @@ public class DeploySurfaceTests
     public void TheGitHubDeployIdentityTrustsBySubjectWhateverTheCredentialsName(string list, bool both)
         => Assert.Equal(both, DeployGitHubDeployIdentity.TrustsBoth(DeployGitHubDeployIdentity.TrustedSubjects(list), "repo:o@1/r@2:ref:refs/heads/main"));
 
+    // A copy's identity trusts the test environment and nobody else, or main's rights and a branch's would meet in one identity again.
+    [Theory]
+    [InlineData(TestTrust, true, "the test environment alone")]
+    [InlineData(TestTrust + "," + MainTrust, false, "main as well")]
+    [InlineData(MainTrust, false, "main in its place")]
+    [InlineData(TestTrust + ",{\"properties\":{\"issuer\":\"https://elsewhere.example\",\"subject\":\"repo:o@1/r@2:environment:test\"}}", false, "the same subject as another issuer names it")]
+    [InlineData(TestTrust + ",{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"claimsMatchingExpression\":{\"value\":\"claims['sub'] matches 'repo:x/*'\"}}}", false, "one that matches by an expression and names no subject")]
+    [InlineData("", false, "nobody, as when the list could not be read")]
+    public void ATestCopysIdentityTrustsTheTestEnvironmentAlone(string credentials, bool asDeclared, string equivalenceClass)
+        => Assert.True(asDeclared == DeployGitHubDeployIdentity.TrustsAsDeclared(DeployContexts.TestCopy(), $"{{\"value\":[{credentials}]}}", "repo:o@1/r@2:ref:refs/heads/main"), equivalenceClass);
+
+    private const string TestTrust = "{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"repo:o@1/r@2:environment:test\"}}";
+    private const string MainTrust = "{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"repo:o@1/r@2:ref:refs/heads/main\"}}";
+
     // GitHub's run reads the directory ids off its group's tags, so a tag missing, stale, or for an id the directory lacks keeps the row from confirming.
     [Theory]
     [InlineData("app", "group", "app", "group", "")] // both carried
@@ -275,7 +289,7 @@ public class DeploySurfaceTests
         Assert.Empty(owners);
     }
 
-    // The function app is reached only by those holding its invoke role: you, the Data Factory, the API Management gateway, and on test alone the GitHub deploy identity.
+    // The function app is reached only by those holding its invoke role: you, the Data Factory, the API Management gateway, and on a test copy alone the GitHub deploy identity and the copy's own.
     [Fact]
     public void TheInvokeRoleIsAssignedToYouTheDataFactoryTheGatewayAndOnTestTheDeployIdentity()
     {
@@ -285,7 +299,7 @@ public class DeploySurfaceTests
             .OrderBy(principal => principal, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(["api-management-identity", "data-factory-identity", "github-deploy-identity", "signed-in-user"], holders);
+        Assert.Equal(["api-management-identity", "data-factory-identity", "github-deploy-identity", "signed-in-user", "test-copy-identity"], holders);
     }
 
     // A branch's test deploy calls test as GitHub's identity, which main's deploy also signs in as, so only a test row may grant it the invoke role:

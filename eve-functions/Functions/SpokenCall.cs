@@ -54,6 +54,14 @@ public static class SpokenCall
         return ordered;
     }
 
+    // How many sayings a chat ran together as one prompt, " / " between them, and 0 for a prompt that is one thing; each but the last must end a
+    // sentence, so a path or a choice typed with a slash is never taken for a talk.
+    public static int RunTogether(string? prompt)
+    {
+        string[] parts = (prompt ?? string.Empty).Split(" / ", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 1 && parts.SkipLast(1).All(part => part.TrimEnd('"', '\'', '\u201D', '\u2019', ')') is { Length: > 0 } said && said[^1] is '.' or '?' or '!') ? parts.Length : 0;
+    }
+
     // The tool takes the list as JSON text, since the gateway's tools show a chat no list of objects; a caller of the route may send the list itself.
     private static JsonArray? Entries(JsonNode? call)
     {

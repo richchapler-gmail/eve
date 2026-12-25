@@ -138,5 +138,9 @@ public sealed record KustoReply(int Status, JsonNode? Body, string Text)
 
     // This reply when the cluster finished it; one it gave up on throws with its words, so a failed read never looks like nothing found.
     public KustoReply Finished()
-        => Unfinished is { } said ? throw new InvalidOperationException($"Data Explorer did not finish the query: {said}") : this;
+    {
+        if (IsSuccess)
+            KustoTable.Finished(Text);
+        return this;
+    }
 }

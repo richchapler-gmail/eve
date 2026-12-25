@@ -121,6 +121,7 @@ public static class CheckHealth
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
                 failed += await DeveloperAsync(context, token);
+                failed += await EraseAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
@@ -350,6 +351,18 @@ public static class CheckHealth
         var (outcome, detail) = TestInstanceUse.JudgeDeveloper(queue, talks.Status);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Developer::")}{context.PermanentPrefix}, asked as a developer: {detail}");
+        return answered ? 0 : 1;
+    }
+
+    // The locks on erasing, asked of the real route, since a test of the lock cannot see whether the route uses it.
+    private static async Task<int> EraseAsync(DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var everyones = await CallAsync(context, TestInstanceUse.EraseEveryones(), token);
+        var notAnAdmin = await CallAsync(context, TestInstanceUse.EraseWithoutBeingAnAdmin(), token);
+        var (outcome, detail) = TestInstanceUse.JudgeErase(everyones, notAnAdmin);
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Erase::")}{context.PermanentPrefix}, asked to erase what it may not: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;
     }
 

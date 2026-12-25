@@ -126,7 +126,11 @@ public sealed class GatherChangeTests
 
     // What is skipped is named, and only what cannot run is skipped: the manifest holds what the desktop may do, and a project file runs commands in a build.
     [Theory]
-    [InlineData("notes/README.md", false, "a written record")]
+    [InlineData("notes/README.md", false, "a README")]
+    [InlineData("eve-documentation/CHANGELOG.md", false, "a written record")]
+    [InlineData("eve-documentation/CLAUDE.md", true, "orders to whoever works in that folder")]
+    [InlineData(".claude/commands/push.md", true, "words an assistant follows")]
+    [InlineData("eve-documentation/eve-documentation.csproj", true, "a project file among the records")]
     [InlineData("eve-interface/Package.appxmanifest", true, "the manifest")]
     [InlineData("eve-tests/eve-tests.csproj", true, "the tests' own project file")]
     public void WhatIsNotShownIsNamed(string path, bool shown, string equivalenceClass)
@@ -150,6 +154,23 @@ public sealed class GatherChangeTests
         Assert.Contains("+         Check(who);", gathered.Text, StringComparison.Ordinal);
         Assert.Contains(gathered.LeftOut, name => name.Contains("Shelf.Copy", StringComparison.Ordinal));
         Assert.Contains("Shelf.Copy", gathered.Text[gathered.Text.IndexOf("== LEFT OUT", StringComparison.Ordinal)..], StringComparison.Ordinal);
+    }
+
+    // A change of many members could bury the one that matters past a cut list, so every one it touched is named; one too long to name whole is refused,
+    // and the reading goes to GitHub instead.
+    [Fact]
+    public void EveryMemberTheChangeTouchedIsNamed()
+    {
+        static GatherChange.Gathered Of(int count)
+        {
+            string[] lines = [.. Enumerable.Range(0, count).Select(at => $"    public int M{at}() => {at};")];
+            return GatherChange.Gather($"diff --git a/src/Many.cs b/src/Many.cs\n--- /dev/null\n+++ b/src/Many.cs\n@@ -0,0 +1,{count + 2} @@\n+class Many {{\n+{string.Join("\n+", lines)}\n+}}\n",
+                new Dictionary<string, string> { ["src/Many.cs"] = $"class Many {{\n{string.Join('\n', lines)}\n}}\n" }, mostCharacters: 200);
+        }
+
+        string left = Of(200).Text;
+        Assert.All(Enumerable.Range(0, 200), at => Assert.Contains($"Many.M{at}\n", left, StringComparison.Ordinal));
+        Assert.Throws<InvalidOperationException>(() => Of(12_000));
     }
 
     // A removed line that opens with -- looks like a file's heading, and read as one it would hide every change after it.
@@ -188,7 +209,8 @@ public sealed class GatherChangeTests
             File.WriteAllText(Path.Combine(source, "src", "Left.cs"), "class LeftOut { }\n");
             File.WriteAllText(Path.Combine(source, "src", "Rewritten.cs"), "class Rewritten { string s = \"$Format:%H$\"; }\n");
             File.WriteAllText(Path.Combine(source, "src", "Zero.cs"), "class Zero { string s = \"\0\"; }\n");
-            Save(Door, "src/Left.cs export-ignore\nsrc/Rewritten.cs export-subst\n");
+            File.WriteAllText(Path.Combine(source, "src", "Further.cs"), "class Further { string s = \"$Format:%T$\"; }\n");
+            Save(Door, "[attr]diff export-subst\nsrc/Left.cs export-ignore\nsrc/Rewritten.cs export-subst\n");
             string commit = Git("rev-parse", "HEAD");
             Git("update-ref", "refs/pull/7/head", commit);
             Git("checkout", "-q", "--orphan", "elsewhere");
@@ -201,6 +223,7 @@ public sealed class GatherChangeTests
             Assert.Contains("UNCHECKED", text, StringComparison.Ordinal);
             Assert.Contains("src/Left.cs:1-1 .LeftOut", text, StringComparison.Ordinal);
             Assert.Contains("$Format:%H$", text, StringComparison.Ordinal);
+            Assert.Contains("$Format:%T$", text, StringComparison.Ordinal);
             Assert.Contains("src/Zero.cs:1-1 Zero.s", text, StringComparison.Ordinal);
             Assert.Empty(Directory.EnumerateFiles(clone, "*.cs", SearchOption.AllDirectories));
             // Its own branch's commit is not another pull request's.

@@ -117,6 +117,7 @@ public static class GatherChange
     {
         var text = new StringBuilder();
         var leftOut = new List<string>();
+        int ofTheChange = 0;
         var counts = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (kind, heading) in new[]
         {
@@ -131,14 +132,18 @@ public static class GatherChange
                 if (text.Length + part.Text.Length > mostCharacters)
                 {
                     leftOut.Add(part.Name);
+                    ofTheChange += kind is "changed" or "named" ? 1 : 0;
                     continue;
                 }
                 text.Append(part.Text).Append('\n');
                 counts[kind] = counts.GetValueOrDefault(kind) + 1;
             }
         }
+        // Every part of the change itself is named, and it comes first; a change whose names alone are too long would be cut short on its way, so it is refused.
         if (leftOut.Count > 0)
-            text.Append(CultureInfo.InvariantCulture, $"== LEFT OUT, {leftOut.Count} members too many to show, the first of them\n").AppendJoin('\n', leftOut.Take(MostNamedLeftOut)).Append('\n');
+            text.Append(CultureInfo.InvariantCulture, $"== LEFT OUT, {leftOut.Count} too many to show: all {ofTheChange} the change touched, then the first {MostNamedLeftOut} of the rest\n").AppendJoin('\n', leftOut.Take(ofTheChange + MostNamedLeftOut)).Append('\n');
+        if (text.Length > MostCharacters * 2)
+            throw new InvalidOperationException("the change touches too much to name it all");
         return new Gathered(text.ToString(), counts.GetValueOrDefault("changed"), counts.GetValueOrDefault("used") + counts.GetValueOrDefault("beside"), counts.GetValueOrDefault("user"), leftOut);
     }
 
@@ -204,9 +209,10 @@ public static class GatherChange
         return item;
     }
 
-    // The record of the work, which runs nowhere. A part known by its heading is never one.
-    private static bool IsRecord(string path) => !path.StartsWith(Heading, StringComparison.Ordinal) && (path.EndsWith(".md", StringComparison.Ordinal) && !path.EndsWith("SKILL.md", StringComparison.Ordinal) && path != "CLAUDE.md"
-        || path.EndsWith(".drawio", StringComparison.Ordinal));
+    // The record of the work, which runs nowhere: a README, and what eve-documentation holds in words and drawings. Any other .md may give orders to whoever
+    // works beside it, so it is shown. A part known by its heading is never a record.
+    private static bool IsRecord(string path) => !path.StartsWith(Heading, StringComparison.Ordinal) && !path.EndsWith("CLAUDE.md", StringComparison.Ordinal)
+        && (Path.GetFileName(path) == "README.md" || path.StartsWith("eve-documentation/", StringComparison.Ordinal) && Path.GetExtension(path) is (".md" or ".drawio"));
 
     private static IEnumerable<Member> MembersOf(string path, string text, CancellationToken stop)
     {

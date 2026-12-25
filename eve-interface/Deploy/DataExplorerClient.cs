@@ -109,7 +109,8 @@ public sealed class DataExplorerClient
         if ((int)response.StatusCode >= 400)
             return null;
 
-        return await response.Content.ReadAsStringAsync(cancellationToken);
+        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+        return KustoTable.Unfinished(body) is null ? body : null;
     }
 
     public async Task<string> ShowAsync(string command, CancellationToken cancellationToken)
@@ -118,7 +119,7 @@ public sealed class DataExplorerClient
         string body = await response.Content.ReadAsStringAsync(cancellationToken);
         if ((int)response.StatusCode >= 400)
             throw new InvalidOperationException(KustoRequest.Refusal((int)response.StatusCode, "a command", command, body));
-        return body;
+        return KustoTable.Finished(body);
     }
 
     public async Task<string> QueryAsync(string query, CancellationToken cancellationToken)
@@ -129,7 +130,7 @@ public sealed class DataExplorerClient
         if ((int)response.StatusCode >= 400)
             throw new InvalidOperationException(KustoRequest.Refusal((int)response.StatusCode, "a query", query, body));
 
-        return body;
+        return KustoTable.Finished(body);
     }
 
     // Absent and unreadable are kept apart because absence licenses a create, and a create from a refused read would run `.create table` over a table holding rows.

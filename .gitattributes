@@ -80,6 +80,9 @@ prompt-contracts/*.json text eol=crlf
 ###############################################################################
 eve-documentation/CHANGELOG.md merge=union
 
+# Two changes that each pass a query meet in this list; a query passes by any line that holds it as it stands.
+tools/queries-passed.tsv merge=union text eol=lf
+
 ###############################################################################
 # A shell script is read by bash on GitHub's Windows runner too, where a checkout
 # that ended its lines with CRLF would leave it unreadable.

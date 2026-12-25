@@ -16,9 +16,9 @@ public sealed class ReadChange(string clone, string source)
     public const int MostCharactersOfDiff = 8_000_000;
     // One name for whichever change was read last, so the clone keeps none of them.
     private const string Read = "refs/gathered";
-    // Outranks a change's own .gitattributes, which could leave a file out of the archive, rewrite its lines, start a filter or hide C# as binary.
-    // `platform-git-archive-obeys-the-attributes-of-the-commit-it-reads`
-    private const string Attributes = "* -export-ignore -export-subst -filter -ident -working-tree-encoding -text\n*.cs diff\n";
+    // Outranks a change's own .gitattributes, which could leave a file out of the archive, rewrite its lines, start a filter or hide C# as binary. The
+    // forbidding line stays last, since git reads it first and a change may give "diff" a further meaning. `platform-git-archive-obeys-the-attributes-of-the-commit-it-reads`
+    private const string Attributes = "*.cs diff\n* -export-ignore -export-subst -filter -ident -working-tree-encoding -text\n";
 
     // Hearth's own repository, which the asker cannot name.
     public static ReadChange Of(string repository, string installFolder) => new(Path.Combine(installFolder, "changes.git"), $"https://github.com/{repository}.git");

@@ -42,8 +42,13 @@ public static class QueueTable
     // The words a comment opens with when it records the owner's yes, the one mark every run and the Queue read as approved.
     public const string ApprovalPrefix = "Approved by the owner";
 
+    // The words his own press on the panel's Yes or No opens with, which answer_approval alone writes: decision-a-pressed-answer-is-written-by-the-press-alone
+    public const string PressedPrefix = "Pressed by the owner";
+    public const string PressedYesPrefix = PressedPrefix + ": Yes";
+
     // Read as the latest query's countif reads it, Kusto's startswith ignoring case, so a save answers approved as the next read will.
-    public static bool CarriesApproval(string? comment) => comment?.StartsWith(ApprovalPrefix, StringComparison.OrdinalIgnoreCase) == true;
+    public static bool CarriesApproval(string? comment)
+        => comment?.StartsWith(ApprovalPrefix, StringComparison.OrdinalIgnoreCase) == true || comment?.StartsWith(PressedYesPrefix, StringComparison.OrdinalIgnoreCase) == true;
 
     // An item's latest row from its history, approved when any row's comment carries the mark, since the history query returns no Approved.
     public static QueueItem? Latest(IReadOnlyList<QueueItem> history)
@@ -136,7 +141,7 @@ public static class QueueTable
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
         string before = asOf is { } moment ? $" | where SavedAt <= {KustoText.Time(moment)}" : string.Empty;
-        return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
+        return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)} or Comment startswith {KustoText.Quote(PressedYesPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
     // What's Next: the items eve takes up next, or one name's own, open, not in flight, with nothing open beneath them and nothing they wait on still
@@ -255,23 +260,32 @@ public static class QueueTable
         catch (System.Text.Json.JsonException) { return []; }
     }
 
-    // A run claims an item by writing "Building on branch X"; refused while another branch's work on it was written within ClaimHours, so one
-    // thing is not built twice. Any other Progress goes through, an empty one releasing the item: incident-two-workers-claimed-one-item-seconds-apart
+    // A run claims an item with a Progress that says it is at work and a note that opens with its name, refused while another's work on it was written
+    // within ClaimHours, so one thing is not built twice. The one who has it, eve and a manager go through, and so does any other Progress, an empty one
+    // releasing the item: decision-a-claim-is-known-by-the-name-its-note-opens-with
     public const int ClaimHours = 2;
-    private const string ClaimPrefix = "Building on branch ";
-    private static readonly string[] ClaimedWords = ["Building", "Testing", "Fixing", "Merging"];
 
-    public static string? ClaimRefusal(string? progress, QueueItem? latest, DateTimeOffset now)
+    private static readonly System.Text.RegularExpressions.Regex Opener = new($@"^({AgentNames.NumberedPattern})\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex AnyName = new($@"\b({AgentNames.NumberedPattern})\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    // The numbered name a text holds last, as it is now, or null.
+    private static string? NameIn(System.Text.RegularExpressions.Regex names, string text)
+        => names.Matches(text) is { Count: > 0 } found ? AgentNames.Current(found[^1].Groups[1].Value) : null;
+
+    public static string? ClaimRefusal(string? progress, string note, string? owner, QueueItem? latest, DateTimeOffset now)
     {
-        if (latest is null || progress is null || !progress.StartsWith(ClaimPrefix, StringComparison.OrdinalIgnoreCase))
+        if (latest is null || progress is null || !IsInFlight(progress) || latest.Recurrence.Length > 0 || IsSettled(latest.Status) || !IsEves(latest.Owner))
             return null;
-        string branch = progress[ClaimPrefix.Length..].Split([' ', ',', ':', ';', '.'], 2)[0];
-        bool claimed = latest.Status is not ("Done" or "Dropped") && now - latest.SavedAt < TimeSpan.FromHours(ClaimHours)
-            && ClaimedWords.Any(word => latest.Progress.StartsWith(word, StringComparison.OrdinalIgnoreCase))
-            && !(branch.Length > 0 && latest.Progress.Contains(branch, StringComparison.OrdinalIgnoreCase));
-        return claimed
-            ? $"Not saved: another run has this item, \"{latest.Progress}\", written {latest.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}. Take the next one."
-            : null;
+        // A note that opens otherwise is eve's or a manager's, who may change an item somebody has.
+        string? claimer = NameIn(Opener, note) ?? (note.Length > 0 ? null : owner is not null && AgentNames.IsNumbered(owner) ? owner : NameIn(AnyName, progress));
+        if (claimer is null)
+            return note.Length > 0 || owner is not null ? null : "Not saved: a claim says whose it is. Send it again with an addComment that opens with your name, such as Developer 1.";
+        if (!IsInFlight(latest.Progress) || now - latest.SavedAt >= TimeSpan.FromHours(ClaimHours))
+            return null;
+        string? holder = AgentNames.IsNumbered(latest.Owner) ? AgentNames.Current(latest.Owner) : NameIn(AnyName, latest.Progress);
+        return holder == claimer
+            ? null
+            : $"Not saved: {holder ?? "another run"} has this item, \"{latest.Progress}\", written {latest.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}. Take the next one.";
     }
 
     // Whose queue a run's Progress moves an item to: whoever its note opens with while work is under way, and back to eve's when a developer's or tester's own
@@ -303,11 +317,11 @@ public static class QueueTable
         string? owner = Field("owner")?.Trim() is { Length: > 0 } ownerNamed ? OwnerFor(ownerNamed, person) : null;
         if (owner is not null && !Owners.Contains(owner, StringComparer.Ordinal) && !IsEves(owner) && owner != person && owner != latest?.Owner)
             return (null, "Not saved: owner is Eve, a developer, tester or manager by name, such as Developer 1 or Cost Manager, or the person asking, named as Owner or by their sign-in.");
-        if (ClaimRefusal(Field("progress")?.Trim(), latest, now) is { } taken)
-            return (null, taken);
         // Left out, the comment stays as every other field does, or a word of Progress would hide each note, and the owner's yes, from whoever reads next.
         string? sent = Field("comment")?.Trim();
         string comment = sent ?? latest?.Comment ?? "";
+        if (OpensALineWith(sent, latest?.Comment, PressedPrefix) || OpensALineWith(Field("addComment"), null, PressedPrefix))
+            return (null, $"Not saved: \"{PressedPrefix}\" is written only by the owner's own press. A yes said in a chat opens with \"{ApprovalPrefix}:\".");
         if (Field("addComment")?.Trim() is { Length: > 0 } note)
         {
             if (sent is { Length: > 0 })
@@ -317,6 +331,10 @@ public static class QueueTable
                 return (null, "Not saved: an approval is sent as comment, never added.");
             comment = latest is { Comment.Length: > 0 } ? latest.Comment + "\n\n" + note : note;
         }
+        // The whole comment sent again holds the older notes first, so only what it adds is read for a name.
+        string said = Field("addComment")?.Trim() ?? (latest is { Comment.Length: > 0 } && sent?.StartsWith(latest.Comment, StringComparison.Ordinal) == true ? sent[latest.Comment.Length..].Trim() : sent ?? "");
+        if (ClaimRefusal(Field("progress")?.Trim(), said, owner, latest, now) is { } taken)
+            return (null, taken);
         string? subject = Field("subject") is { } named && SubjectFor(named) is { Length: > 0 } words ? words : null;
         if (latest is null && string.IsNullOrEmpty(subject))
             return (null, "Not saved: a new item needs a subject, such as web-interface.");
@@ -370,13 +388,41 @@ public static class QueueTable
             ["words"] = Words(item),
         };
 
+    // answer_approval: the owner's own yes or no on one of those questions, kept on the question alone as the words he was shown.
+    public const string AnswerApprovalFunctionName = "answer_approval";
+    public const string AlreadyAnswered = "Not saved: this question is not waiting on you any more.";
+    public const string Reworded = "Not saved: the question changed after you read it. Read it again, then answer.";
+
+    // The question's row with his answer on it, or why it is not saved. Each check is made here and none is passed over because a field was left out,
+    // since a yes must be to the words on his screen. What stands beneath "For the developers:" is never shown to him, so it is never recorded as approved.
+    public static (QueueItem? Item, string? Refusal) Answer(JsonObject body, QueueItem? latest, string person, DateTimeOffset now)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        string? Field(string name) => body[name] is JsonValue value && value.TryGetValue(out string? text) ? text : null;
+        if (Field("answer") is not ("Yes" or "No"))
+            return (null, "Not saved: answer is Yes or No.");
+        if (latest is null || Approvals([latest], person).Count == 0)
+            return (null, AlreadyAnswered);
+        if (!DateTimeOffset.TryParse(Field("readAt"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var read))
+            return (null, "Not saved: readAt is the savedAt the question was read with.");
+        if (read.ToUnixTimeSeconds() != latest.SavedAt.ToUnixTimeSeconds() || Field("question") != latest.Title || Field("words") != Words(latest))
+            return (null, Reworded);
+        string record = $"{PressedPrefix}: {Field("answer")}, {now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}, to these words and no others:\n{latest.Title}\n{Words(latest)}".TrimEnd();
+        return (latest with
+        {
+            SavedAt = now, SavedBy = person, Status = "Done", WaitingOn = "", Progress = "", Approved = CarriesApproval(record),
+            Comment = latest.Comment.Length > 0 ? record + "\n\n" + latest.Comment : record,
+        }, null);
+    }
+
     private static string Words(QueueItem item) => AgentNames.ForThePerson(item.Description);
 
     public static bool IsSettled(string status) => status is "Done" or "Dropped";
 
     // What one item's end frees: each open item that waited on it and on nothing else still undone. A Waiting one becomes Open, so eve takes it up,
     // with what it waited on kept in its comment for her to judge; Blocked waits on the owner himself, so only he ends it.
-    public static IReadOnlyList<QueueItem> Freed(IReadOnlyList<QueueItem> latest, QueueItem ended, string savedBy, DateTimeOffset now)
+    // how says how it ended where Done alone would mislead, as a question answered No.
+    public static IReadOnlyList<QueueItem> Freed(IReadOnlyList<QueueItem> latest, QueueItem ended, string savedBy, DateTimeOffset now, string? how = null)
     {
         var unsettled = latest.Where(item => !IsSettled(item.Status) && item.ItemId != ended.ItemId).ToList();
         var undone = unsettled.Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
@@ -384,7 +430,7 @@ public static class QueueTable
             .Select(item => item.Status != "Waiting" ? item : item with
             {
                 SavedAt = now, SavedBy = savedBy, Status = "Open", WaitingOn = "",
-                Comment = $"Free to take up: {ended.Title} ({ended.ItemId}) is {ended.Status}."
+                Comment = $"Free to take up: {ended.Title} ({ended.ItemId}) is {how ?? ended.Status}."
                     + (item.WaitingOn.Length > 0 ? $" It said it waited on: {item.WaitingOn}" : "") + (item.Comment.Length > 0 ? "\n\n" + item.Comment : ""),
             }).ToList();
     }
