@@ -2970,6 +2970,42 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             await RunWebInterfaceAsync($"jobsOf({items}, new Date(\"2026-12-24T15:20:00Z\")).map(job => `${{job.name}} ${{job.next.toISOString().slice(11, 16)}}`)"));
     }
 
+    // A browser that kept its side bar before Self has the pages about eve moved out of Manage once, whatever it had put elsewhere left there, and an
+    // order made since is left alone.
+    [Theory]
+    [InlineData("""{ sections: [{ name: "", items: ["queue", "logs"] }, { name: "Memory", items: ["memory"] }, { name: "Manage", items: ["settings", "cost", "activity", "interface"] }] }""", "",
+        "Self:activity,cost", "Manage:settings,interface", "an order kept before")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Self", items: ["activity"] }, { name: "Memory", items: ["memory"] }, { name: "Manage", items: ["settings", "cost"] }] }""", "1",
+        "Self:activity", "Manage:settings,cost", "an order made since")]
+    public async Task PagesAboutEveMoveToSelfOnce(string kept, string moved, string self, string manage, string equivalenceClass)
+    {
+        string sections = await RunWebInterfaceAsync($$"""
+            (() => {
+              const held = { "maas.nav": JSON.stringify({{kept}}), "maas.nav.settingsFirst": "1", "maas.nav.memoryFirst": "1", "maas.nav.self": "{{moved}}" };
+              globalThis.localStorage = { getItem: key => held[key] ?? null, setItem: (key, value) => { held[key] = value; } };
+              const named = {{kept}}.sections.flatMap(section => section.items);
+              const read = () => navArrangement().sections.map(section => section.name + ":" + section.items.filter(id => named.includes(id)).join(",")).join("|");
+              const first = read();
+              return first === read() ? first : "changed when read again";
+            })()
+            """);
+
+        Assert.True(sections.Contains(self + "|", StringComparison.Ordinal) && sections.Contains(manage, StringComparison.Ordinal), $"{equivalenceClass}: {sections}");
+    }
+
+    // An entry of the journal is never changed, so a corrected one still shows, saying so, and what a person or a model wrote in it is text and never markup.
+    [Fact]
+    public async Task TheJournalShowsACorrectedEntryAndItsCorrection()
+    {
+        const string entries = """[{ entryId: "j-2", writtenAt: "2026-12-25T07:33:15Z", kind: "Thought", text: "Not quite <b>right</b>", topics: ["journal"], corrects: "j-1" }, { entryId: "j-1", writtenAt: "2026-12-25T07:32:34Z", kind: "Thought", text: "First", topics: [], corrects: "" }]""";
+        string html = await RunWebInterfaceAsync($"journalHtml({entries})");
+
+        Assert.Contains("corrects the entry of", html, StringComparison.Ordinal);
+        Assert.Contains("corrected ", html, StringComparison.Ordinal);
+        Assert.Contains("First", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("<b>right", html, StringComparison.Ordinal);
+    }
+
     // A manager's bubble holds the sentence it said at today's scrum, or what it wrote itself today; yesterday's words never read as today's, whichever
     // place they stand in, and only a sentence marked so says it needs the person.
     [Theory]
@@ -2987,12 +3023,12 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
     }
 
-    // Memory comes first in the side bar and Queue after it: as it comes, and once for a browser that kept an order of its own, whose other groups
+    // Memory comes first in the side bar: as it comes, and once for a browser that kept an order of its own, whose other groups
     // stay where they were put; an order made after that is left alone.
     [Theory]
-    [InlineData("null", "", "|Memory|queue|Evaluate|Manage", "nothing kept")]
-    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Manage", items: ["cost"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: ["sources"] }] }""", "", "|Memory|queue|Manage|Evaluate", "an order kept before")]
-    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: [] }, { name: "Manage", items: [] }] }""", "1", "queue|Memory|Evaluate|Manage", "an order made since")]
+    [InlineData("null", "", "|Memory|Self|queue|Evaluate|Manage", "nothing kept")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Manage", items: ["cost"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: ["sources"] }] }""", "", "|Memory|Self|queue|Manage|Evaluate", "an order kept before")]
+    [InlineData("""{ sections: [{ name: "", items: ["queue"] }, { name: "Memory", items: ["memory"] }, { name: "Evaluate", items: [] }, { name: "Manage", items: [] }] }""", "1", "queue|Memory|Self|Evaluate|Manage", "an order made since")]
     public async Task MemoryLeadsTheSideBar(string kept, string moved, string expected, string equivalenceClass)
     {
         string order = await RunWebInterfaceAsync($$"""
@@ -3385,7 +3421,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "Refresh</button>"));
         var slots = System.Text.RegularExpressions.Regex.Matches(page, "<span data-refresh=\"(\\w+)\" data-what=\"[^\"]+\"></span>").Select(match => match.Groups[1].Value).ToList();
-        Assert.Equal(17, slots.Distinct().Count());
+        Assert.Equal(18, slots.Distinct().Count());
         Assert.All(slots, id => Assert.Contains($"$(\"{id}\").onclick = ", page, StringComparison.Ordinal));
         Assert.DoesNotMatch(@"<span data-refresh=[^>]*></span>\s*<button(?! class=""std (accent|small at-right)"")", page);
         Assert.DoesNotMatch(@"textContent = [^;\n]*error\.message", page);
@@ -3453,18 +3489,18 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(names, words => words[^1].All(char.IsDigit));
     }
 
-    // Activity sits under Manage and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
+    // Activity sits under Self and reads eve's scheduled runs from Logs through get_logs, the MCP tool, so the page and a chat see the same runs.
     [Fact]
     public void TheActivityPageIsUnderManageAndReadsScheduledRuns()
     {
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("<section id=\"page-activity\"", page, StringComparison.Ordinal);
-        Assert.Contains("{ group: \"Manage\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Self\", name: \"Activity\", id: \"activity\", load: loadActivity }", page, StringComparison.Ordinal);
         Assert.Contains("callTool(\"get_logs\", Object.assign({ range: \"Last 7 Days\", types: \"scheduled\"", page, StringComparison.Ordinal);
     }
 
-    // Managers sits under Manage and reads its managers, their reports and the daily scrum from the queue through get_queue_items alone, so what the
+    // Managers sits under Self and reads its managers, their reports and the daily scrum from the queue through get_queue_items alone, so what the
     // page shows is what each manager wrote and a chat reads the same.
     [Fact]
     public void TheManagersPageIsUnderManageAndReadsTheQueueAlone()
@@ -3472,7 +3508,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("<section id=\"page-managers\"", page, StringComparison.Ordinal);
-        Assert.Contains("{ group: \"Manage\", name: \"Managers\", id: \"managers\", load: loadManagers }", page, StringComparison.Ordinal);
+        Assert.Contains("{ group: \"Self\", name: \"Managers\", id: \"managers\", load: loadManagers }", page, StringComparison.Ordinal);
         Assert.Contains("[\"Open\", \"Waiting\"].map(status => callTool(\"get_queue_items\", { owner: \"Eve\", status: status }))", page, StringComparison.Ordinal);
     }
 
