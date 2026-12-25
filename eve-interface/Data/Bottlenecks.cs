@@ -41,7 +41,7 @@ public static class Bottlenecks
     public const string PullRequestsOpen = "Pull requests open";
     public const string Draft = "draft";
     public const string InLine = "in line";
-    private const string Passed = "passed";
+    public const string Passed = "passed";
 
     private static readonly Regex Change = new(@"^#(?<number>\d+) (?<state>[^:]*): (?<title>.*)$", RegexOptions.Compiled);
     private static readonly Regex Named = new(@"#(?<number>\d+)\b", RegexOptions.Compiled);
