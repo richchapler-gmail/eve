@@ -47,7 +47,7 @@ public static class KustoTable
             return null;
         using var document = JsonDocument.Parse(responseText);
         if (document.RootElement.ValueKind != JsonValueKind.Array)
-            return null;
+            return UnfinishedV1(document.RootElement);
         foreach (var frame in document.RootElement.EnumerateArray())
         {
             if (frame.ValueKind != JsonValueKind.Object || !frame.TryGetProperty("HasErrors", out var hasErrors) || hasErrors.ValueKind != JsonValueKind.True)
@@ -57,10 +57,33 @@ public static class KustoTable
             // The reason alone: whole, the wrapping took the room Logs gives it and cut off which limit was passed.
             var reasons = errors.ValueKind == JsonValueKind.Array ? errors.EnumerateArray().Select(KustoRequest.ReasonIn).OfType<string>().Distinct().ToList() : [];
             string said = reasons.Count > 0 ? string.Join("; ", reasons) : errors.GetRawText();
-            return said.Length <= 600 ? said : said[..600];
+            return Cut(said);
         }
         return null;
     }
+
+    // v1 has no last frame: where the rows stop, it puts {"Exceptions":[...]} in place of a row.
+    private static string? UnfinishedV1(JsonElement root)
+    {
+        if (root.ValueKind != JsonValueKind.Object || !root.TryGetProperty("Tables", out var tables) || tables.ValueKind != JsonValueKind.Array)
+            return null;
+        foreach (var table in tables.EnumerateArray())
+        {
+            if (table.ValueKind != JsonValueKind.Object || !table.TryGetProperty("Rows", out var rows) || rows.ValueKind != JsonValueKind.Array)
+                continue;
+            foreach (var row in rows.EnumerateArray())
+                if (row.ValueKind == JsonValueKind.Object && row.TryGetProperty("Exceptions", out var exceptions))
+                    return Cut(exceptions.GetRawText());
+        }
+        return null;
+    }
+
+    private static string Cut(string said) => said.Length <= 600 ? said : said[..600];
+
+    // The response when the cluster finished it; one it gave up on throws with its words, so a failed read never looks like nothing found.
+    // decision-a-failed-read-is-not-an-empty-result
+    public static string Finished(string responseText)
+        => Unfinished(responseText) is { } said ? throw new InvalidOperationException($"Data Explorer did not finish the query: {said}") : responseText;
 
     // The same rows as JSON objects keyed by column name, for the functions whose results carry the rows on as JSON.
     public static IReadOnlyList<JsonObject> ReadObjects(string responseText)

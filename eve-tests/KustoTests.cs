@@ -378,6 +378,10 @@ public sealed class KustoTableLifetimeTests
     [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":true}]""", "no reason given")] // given up on, no reason sent
     [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":false}]""", null)] // finished
     [InlineData("", null)] // no text
+    [InlineData("""{"Tables":[{"TableName":"Table_0","Columns":[],"Rows":[{"Exceptions":["low memory"]}]}]}""", """["low memory"]""")] // v1, given up on with no rows
+    [InlineData("""{"Tables":[{"TableName":"Table_0","Columns":[],"Rows":[["a"],{"Exceptions":["low memory"]}]}]}""", """["low memory"]""")] // v1, given up on after some rows
+    [InlineData("""{"Tables":[{"TableName":"Table_0","Columns":[],"Rows":[["Exceptions"],[{"Exceptions":["said in a cell"]}]]}]}""", null)] // v1, finished, the word only in its cells
+    [InlineData("""{"Tables":[]}""", null)] // v1, finished with no table
     public void AQueryTheClusterGaveUpOnSaysWhy(string responseText, string? expected)
         => Assert.Equal(expected, KustoTable.Unfinished(responseText));
 
@@ -385,6 +389,7 @@ public sealed class KustoTableLifetimeTests
     [Theory]
     [InlineData(200, """[{"FrameType":"DataSetCompletion","HasErrors":true,"OneApiErrors":[{"error":{"message":"low memory"}}]}]""", "low memory")] // given up on
     [InlineData(200, """[{"FrameType":"DataSetCompletion","HasErrors":false}]""", null)] // finished
+    [InlineData(200, """{"Tables":[{"Rows":[{"Exceptions":["low memory"]}]}]}""", "low memory")] // given up on, as v1 says it
     [InlineData(400, """[{"FrameType":"DataSetCompletion","HasErrors":true}]""", null)] // refused outright, which its caller reports
     public void AReplyTheClusterGaveUpOnFailsWithItsWords(int status, string responseText, string? said)
     {
