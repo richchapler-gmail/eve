@@ -95,7 +95,7 @@ public sealed class OwnerPress
             [WaitingField] = true,
             ["done"] = false,
             ["ask"] = says,
-            ["message"] = "Not done yet. A chat can ask for this and only the person can start it: it waits on the Dashboard of eve's web page, under Waiting for Your Yes, for one day. Tell them so, and do not try another way.",
+            ["message"] = "Not done yet. A chat can ask for this and only the person can start it: it waits on the Dashboard of eve's web page, under Pending Approval, for one day. Tell them so, and do not try another way.",
         };
     }
 
@@ -133,7 +133,7 @@ public sealed class OwnerPress
         _log?.Invoke($"{ask.Action} {(yes ? "started" : "turned down")} by {user}'s press on the web page");
         return yes
             ? new JsonObject { ["done"] = true, ["answer"] = (await WorkOf(ask.Action)(ask.Input, cancellationToken).ConfigureAwait(false))?.DeepClone() }
-            : new JsonObject { ["done"] = false, ["message"] = "Dropped, and nothing was changed." };
+            : new JsonObject { ["done"] = false, ["dropped"] = true, ["message"] = "Dropped, and nothing was changed." };
     }
 
     // The yes-or-no questions on the queue, the same ones the panel by the clock lists, so everything that waits for a yes is in one box. Each is named

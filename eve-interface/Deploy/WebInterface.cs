@@ -2126,11 +2126,11 @@ async function loadFunctions() {
   });
 }
 
-// Waiting for Your Yes, a widget of the Dashboard: what a chat asked for that only a press here starts, and each yes-or-no question on the queue, a line each in eve's own words, which pressed
+// Pending Approval, a widget of the Dashboard: what a chat asked for that only a press here starts, and each yes-or-no question on the queue, a line each in eve's own words, which pressed
 // expands to exactly what would run; read as the Dashboard is and each time it is looked at again. What cannot be undone takes a second press.
 // askSaid outlasts a look at another tab, since a new person's one-time password is shown here once and kept nowhere.
 let waitingAsks = [], asksOpen = new Set(), askArmed = null, askBusy = false, asksRead = 0, askSaid = "";
-// Yes to All leaves out what cannot be taken back and who may sign in, since each of those is worth a press of its own.
+// Approve All leaves out what cannot be taken back and who may sign in, since each of those is worth a press of its own.
 const askInAll = ask => ask.undone && ask.action !== "__ADDUSER__";
 
 async function loadWaitingAsks() {
@@ -2155,13 +2155,13 @@ function drawWaitingAsks(says) {
   const box = $("waitingAsks"), status = $("waitingAsksStatus");
   if (!box) return;
   const all = waitingAsks.filter(askInAll), held = askBusy ? " disabled" : "";
-  status.innerHTML = all.length > 1 ? `<button class="std small accent"${held}>Yes to All</button>` : "";
+  status.innerHTML = all.length > 1 ? `<button class="std small accent"${held}>Approve All</button>` : "";
   if (all.length > 1) status.querySelector("button").onclick = () => answerWaitingAsks(all, true);
   box.innerHTML = waitingAsks.map(ask => `<div data-ask="${escapeText(ask.id)}"><div class="ask-line"><span class="says" title="${escapeText(ask.says)}">${escapeText(ask.says)}</span>`
-      + `<button class="std small accent" data-yes${held}>${askArmed === ask.id ? "Press again, this cannot be undone" : "Yes"}</button><button class="std small" data-no${held}>No</button></div>`
+      + `<button class="std small accent" data-yes${held}>${askArmed === ask.id ? "Press again, this cannot be undone" : "Approve"}</button><button class="std small" data-no${held}>No</button></div>`
       + `<div class="ask-exact"${asksOpen.has(ask.id) ? "" : " hidden"}><div>${escapeText(ask.says)}</div><div data-now></div>`
       + (ask.action === "question" ? `<div class="says-words">${escapeText(ask.input.words)}</div>` : `<div>Asked in a chat ${escapeText(stamp(ask.askedAt))}, exactly as it would run:</div><pre>${escapeText(ask.action + " " + JSON.stringify(ask.input, null, 2))}</pre>`) + "</div></div>").join("")
-    + (says ? `<div class="widget-line">${escapeText(says)}</div>` : waitingAsks.length ? "" : `<div class="note">Nothing waits for your yes.</div>`);
+    + (says ? `<div class="widget-line">${escapeText(says)}</div>` : waitingAsks.length ? "" : `<div class="note">Nothing is pending.</div>`);
   box.querySelectorAll("[data-ask]").forEach(line => {
     const ask = waitingAsks.find(each => each.id === line.dataset.ask), exact = line.querySelector(".ask-exact");
     line.querySelector(".says").onclick = () => { exact.hidden = !exact.hidden; if (exact.hidden) asksOpen.delete(ask.id); else asksOpen.add(ask.id); };
@@ -2181,12 +2181,12 @@ async function nameAskedInstructions() {
   } catch (error) { /* the id and the exact ask are there without it */ }
 }
 
-// One ask answered, and what came of it in words.
+// One ask answered, and what the person still has to know: why it was not done, or a new person's password. One that went through only leaves the list.
 async function answerWaitingAsk(ask, yes) {
   try {
     const answer = await callTool("answer_waiting_ask", { id: ask.id, yes: yes });
     const said = answer.answer || {}, failures = said.failures || [];
-    const says = answer.message ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : said.oneTimePassword ? personAdded(said).join(" | ") : `Done: ${ask.says}`;
+    const says = answer.dropped ? "" : !answer.done ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : said.oneTimePassword ? personAdded(said).join(" | ") : "";
     askSaid = said.oneTimePassword ? says : askSaid;
     return says;
   } catch (error) { return `${ask.says} failed: ${error.message}`; }
@@ -2200,7 +2200,7 @@ async function answerWaitingAsks(asks, yes) {
   for (const ask of asks) told.push(await answerWaitingAsk(ask, yes));
   askBusy = false;
   await loadWaitingAsks();
-  const says = told.join(" | ");
+  const says = told.filter(Boolean).join(" | ");
   drawWaitingAsks(says === askSaid || !askSaid ? says : `${says} | ${askSaid}`);
 }
 
@@ -4232,7 +4232,7 @@ function readDashboardCost() {
 // The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
-  { id: "waitingAsks", title: "Waiting for Your Yes", about: "Every yes I am waiting on, and what only your press starts", body: "fill scroll", position: { w: 12, h: 2 }, top: true, draw: loadWaitingAsks },
+  { id: "waitingAsks", title: "Pending Approval", about: "Every yes I am waiting on, and what only your press starts", body: "fill scroll", position: { w: 12, h: 2 }, top: true, draw: loadWaitingAsks },
   { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
@@ -4276,7 +4276,7 @@ const DASHBOARD_DEFAULT = ["waitingAsks", "dashboardNext", "dashboardInFlight", 
 const NEW_WIDGET_SIZE = { w: 4, h: 2 };
 let dashboardAdded = null;
 
-// A dashboard chosen before Waiting for Your Yes was a widget is given it once, and one taken off after that stays off.
+// A dashboard chosen before Pending Approval was a widget is given it once, and one taken off after that stays off.
 function withWaitingAsks(chosen) {
   if (localStorage.getItem("eve.dashboard.waitingAsks")) return chosen;
   const given = chosen.includes("waitingAsks") ? chosen : ["waitingAsks", ...chosen];

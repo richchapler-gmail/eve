@@ -803,7 +803,7 @@ public sealed class ServiceTests
     private static System.Text.Json.Nodes.JsonObject Body(string json) => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(json)!;
 
     // A question on the queue waits in the same box: answered in the words on the screen, once, and one reworded since is not. What touches a lock or a
-    // deletion is left out of Yes to All, as an erasing is.
+    // deletion is left out of Approve All, as an erasing is.
     [Fact]
     public async Task AQuestionOnTheQueueIsAnsweredFromTheSameBox()
     {
