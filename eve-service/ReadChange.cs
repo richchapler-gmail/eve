@@ -57,7 +57,8 @@ public sealed class ReadChange(string clone, string source)
                         continue;
                     if ((left -= entry.Length) < 0)
                         throw new InvalidOperationException($"the code is over {MostBytes / 1_000_000} MB");
-                    using var reader = new StreamReader(entry.DataStream, Encoding.UTF8);
+                    // Left open, since .NET 8's reader looks at the last entry's stream again before it moves on.
+                    using var reader = new StreamReader(entry.DataStream, Encoding.UTF8, leaveOpen: true);
                     files[entry.Name] = await reader.ReadToEndAsync(cancellationToken);
                 }
             await git.StandardOutput.BaseStream.CopyToAsync(Stream.Null, cancellationToken);
