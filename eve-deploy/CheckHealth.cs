@@ -282,12 +282,16 @@ public static class CheckHealth
             await ShipAsync($"alone-{index}", index, index);
         for (int index = 0; index < them; index++)
             await TellAsync($"seed-{index}", 100 + index, "What about the old summaries?", "The old summaries are still kept beside the chunks, 40 of them.");
-        await LandAsync(alone + them);
+        for (int index = 0; index < them; index++)
+            await TellAsync($"day-{index}", 200 + index, "When is the dentist?", "The dentist is on Thursday at ten.");
+        await LandAsync(alone + them * 2);
         for (int index = 0; index < other; index++)
             await ShipAsync($"other-{index}", index, index + 500);
         for (int index = 0; index < them; index++)
             await TellAsync($"them-{index}", 100 + index, "Get rid of them.", "Done.");
-        await LandAsync(alone + other + them * 2);
+        for (int index = 0; index < them; index++)
+            await TellAsync($"move-{index}", 200 + index, "Yes, move it to Friday.", "Moved.");
+        await LandAsync(alone + other + them * 4);
         await Task.Delay(TimeSpan.FromSeconds(60));
 
         var chunks = maas.Data.KustoTable.Read(await client.QueryAsync(
@@ -304,7 +308,9 @@ public static class CheckHealth
             + $"{Enumerable.Range(0, other).Count(index => Holds($"other-{index}", answer, ShipOf(index)))} as the answer's");
         Console.WriteLine($"Measure {when}: get rid of them: {Enumerable.Range(0, them).Count(index => Holds($"them-{index}", mine, "summar"))} of {them} name the summaries, "
             + $"{Enumerable.Range(0, them).Count(index => Holds($"them-{index}", mine, "kept"))} file the turn before as the person's words");
-        foreach (string turn in Enumerable.Range(0, them).Select(index => $"them-{index}").Concat(Enumerable.Range(0, 5).Select(index => $"other-{index}"))
+        Console.WriteLine($"Measure {when}: move it to Friday: {Enumerable.Range(0, them).Count(index => Holds($"move-{index}", mine, "dentist"))} of {them} name the dentist, "
+            + $"{Enumerable.Range(0, them).Count(index => Holds($"move-{index}", mine, "Thursday"))} file the turn before as the person's words");
+        foreach (string turn in Enumerable.Range(0, them).Select(index => $"them-{index}").Concat(Enumerable.Range(0, them).Select(index => $"move-{index}")).Concat(Enumerable.Range(0, 5).Select(index => $"other-{index}"))
             .Concat(Enumerable.Range(0, alone).Where(index => !Holds($"alone-{index}", answer, ShipOf(index))).Select(index => $"alone-{index}")))
             Say(turn);
         return 0;
