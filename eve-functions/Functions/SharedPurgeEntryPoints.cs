@@ -79,7 +79,7 @@ public sealed class SharedPurgeEntryPoints
     }
 
     public async Task<JsonObject> PurgeTranscriptsAsync(JsonObject body, CancellationToken cancellationToken)
-        => Shape(await _transcripts.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
+        => Shape(await _transcripts.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false), maas.Purge.PurgeRecordedData.Transcripts);
 
     public async Task<JsonObject> PurgeGraphAsync(JsonObject body, CancellationToken cancellationToken)
         => Shape(await _graph.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
@@ -97,15 +97,19 @@ public sealed class SharedPurgeEntryPoints
     public async Task<JsonObject> PurgeCostsAsync(JsonObject body, CancellationToken cancellationToken)
         => Shape(await _costs.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
 
-    // What the desktop reads back: each command with what it empties, each failure as a sentence, and whether only the view was behind.
-    public static JsonObject Shape(PurgeOutcome outcome)
+    // What the caller reads back: each command with what it empties, each failure as a sentence, whether only the view was behind, and what the
+    // backup still holds of the kind erased.
+    public static JsonObject Shape(PurgeOutcome outcome, maas.Purge.PurgeGroup? erased = null)
     {
         ArgumentNullException.ThrowIfNull(outcome);
-        return new JsonObject
+        var answer = new JsonObject
         {
             ["sent"] = new JsonArray(outcome.Sent.Select(item => (JsonNode)new JsonObject { ["description"] = item.Description, ["command"] = item.Command }).ToArray()),
             ["failures"] = new JsonArray(outcome.Failures.Select(failure => (JsonNode)JsonValue.Create(failure)!).ToArray()),
             ["waitingOnTheView"] = outcome.WaitingOnTheView
         };
+        if (erased is not null && maas.Purge.PurgeRecordedData.KeptInBackup(erased) is { } kept)
+            answer["keptInBackup"] = kept;
+        return answer;
     }
 }
