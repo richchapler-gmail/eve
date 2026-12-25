@@ -431,6 +431,62 @@ public sealed class TranscribeFunctionTests
         Assert.NotEmpty(fact["Embedding"]!.AsArray());
     }
 
+    // A memory that could not be made is asked for once more where that may help, and said at ERROR where it still fails, since the turn itself answers
+    // ok; joined to fnGenerate over a scripted Anthropic, so the drill is the failure it is for.
+    [Theory]
+    [InlineData(new[] { 529, 200 }, 2, 1, null)]                                  // busy once, then answered
+    [InlineData(new[] { 529, 529 }, 2, 0, "the prompt: overloaded_error")]        // busy twice
+    [InlineData(new[] { 429 }, 1, 0, "the prompt: rate_limit_error")]             // a refusal a second ask would only repeat
+    [InlineData(new[] { 0 }, 1, 0, null)]                                         // nothing worth keeping, which is no failure
+    public async Task Embed_turn_asks_again_and_says_what_it_did_not_remember(int[] answers, int asked, int chunks, string? said)
+    {
+        var anthropic = new FunctionHttpScript();
+        foreach (int status in answers)
+            anthropic.Reply(status is 0 ? 200 : status, status switch
+            {
+                0 => GenerateFunctionTests.OkBody("NONE"),
+                200 => GenerateFunctionTests.OkBody("fact: Alex's father is Harold"),
+                529 => GenerateFunctionTests.ErrorBody("overloaded_error", "overloaded_error"),
+                _ => GenerateFunctionTests.ErrorBody("rate_limit_error", "rate_limit_error"),
+            });
+        var generate = GenerateFunctionTests.Host(anthropic).EntryPoints;
+        var host = Host(summarize: (turnId, text, token) => AskForSummary.RunAsync(generate.GenerateAsync,
+            GenerateFunctionTests.Arguments() with { Prompt = text }, token, TimeSpan.Zero));
+
+        var result = await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "my father is Harold", ["response"] = "" }, "claude", CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        Assert.Equal(asked, anthropic.Sent.Count);
+        var sent = host.Sent.Select(record => JsonNode.Parse(record)!).ToArray();
+        Assert.Equal(chunks, sent.Count(record => record["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind));
+        var error = sent.SingleOrDefault(record => record["Level"]?.GetValue<string>() == maas.Data.LogLevels.Error);
+        Assert.Equal(said is not null, error is not null);
+        if (error is not null)
+        {
+            string message = error["Message"]!.GetValue<string>();
+            Assert.Contains(said!, message, StringComparison.Ordinal);
+            Assert.DoesNotContain("Harold", message, StringComparison.Ordinal);
+            Assert.EndsWith("Turn " + result["turnId"]!.GetValue<string>(), message, StringComparison.Ordinal);
+            // The turn's id is left out of the cause, or every lost turn would be an item of its own.
+            Assert.DoesNotContain("Turn ", maas.Data.ErrorTriage.Cause(message), StringComparison.Ordinal);
+        }
+    }
+
+    // Chunks made and then refused by the hub are lost as surely as chunks never made, and are said the same way.
+    [Fact]
+    public async Task Embed_turn_says_when_its_chunks_could_not_be_sent()
+    {
+        var host = Host(sendFailure: new InvalidOperationException("the hub was busy"), failsToSend: record => JsonNode.Parse(record)!["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind,
+            summarize: (_, _, _) => Task.FromResult(("fact: Alex's father is Harold", string.Empty)));
+
+        var result = await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "my father is Harold", ["response"] = "" }, "claude", CancellationToken.None);
+
+        Assert.True(result["ok"]!.GetValue<bool>());
+        var error = Assert.Single(host.Sent.Select(record => JsonNode.Parse(record)!), record => record["Level"]?.GetValue<string>() == maas.Data.LogLevels.Error);
+        Assert.Contains("its chunks were not sent: ", error["Message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("the hub was busy", error["Message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     // embed_turn restates the whole turn in one line, a summary chunk at Position 0 beside the person's own, told both sides; a model that
     // finds nothing to keep makes none.
     [Theory]
@@ -471,11 +527,31 @@ public sealed class TranscribeFunctionTests
         Assert.All(asked, text => Assert.StartsWith(maas.Data.ChunkPadding.Heading
             + "\n  person: What about the old summaries? | eve: The old summaries are still kept beside the chunks.\n\n", text, StringComparison.Ordinal));
         Assert.Contains(asked, text => text.EndsWith("\nGet rid of them.", StringComparison.Ordinal));
+        // The new words begin after a line of their own, since a short message had the turn before filed as its own words.
+        // Only the person's side is told a short order is worth keeping.
+        Assert.EndsWith("\nGet rid of them.", Assert.Single(asked, text => text.Contains(maas.Data.ChunkPadding.OrdersAreKept, StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.All(asked, text => Assert.DoesNotContain("old summaries are still kept", text.Split(maas.Data.ChunkPadding.SaidNow)[1], StringComparison.Ordinal));
         Assert.Equal("Speaking: Alex\nyes", maas.Data.ChunkPadding.Padded("Speaking: Alex\nyes", maas.Data.ChunkPadding.Block([])));
         string query = maas.Data.ChunkPadding.BronzeQuery("person-1", "claude-person-1-20261222", "t-2", DateTimeOffset.Parse("2026-12-22T10:05:00Z"));
         Assert.Contains("ConversationId == \"claude-person-1-20261222\"", query, StringComparison.Ordinal);
         Assert.Contains("| where Place <= Count", query, StringComparison.Ordinal);
         Assert.DoesNotContain("ConversationId", maas.Data.ChunkPadding.BronzeQuery("person-1", "", "t-2", DateTimeOffset.UnixEpoch), StringComparison.Ordinal);
+    }
+
+    // A turn whose words before could not be read is still chunked, and Logs says so without the query, which can hold what was said.
+    [Fact]
+    public async Task A_turn_chunked_without_what_was_said_before_it_says_so_in_logs()
+    {
+        const string refused = "{\"error\":{\"message\":\"Request is throttled: Transcripts | where Prompt == 'Harold'\"}}";
+        var host = Host(kusto: new FunctionHttpScript().Reply(429, refused).Reply(429, refused).Reply(429, refused),
+            summarize: (_, text, _) => Task.FromResult((text.Contains(maas.Data.ChunkPadding.SaidNow, StringComparison.Ordinal) ? string.Empty : "fact: Harold rests", string.Empty)));
+
+        await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["UserId"] = "person-1", ["prompt"] = "Let him rest.", ["response"] = "Resting." }, "claude", CancellationToken.None);
+
+        var sent = host.Sent.Select(record => JsonNode.Parse(record)!).ToArray();
+        Assert.Contains(sent, record => record["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind);
+        var warned = Assert.Single(sent, record => record["Level"]?.GetValue<string>() == maas.Data.LogLevels.Warn);
+        Assert.Equal("Chunked a turn without what was said before it, which could not be read: Azure Data Explorer answered 429", warned["Message"]!.GetValue<string>());
     }
 
     // embed_turn reads every record on the hub, so it acts only on a turn record and never on its own Transcripts rows, which would loop.
@@ -599,6 +675,26 @@ public sealed class TranscribeFunctionTests
         Assert.False(result["ok"]!.GetValue<bool>(), equivalenceClass);
         Assert.Contains(says, result["failure"]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Empty(host.Sent);
+    }
+
+    // A chat that runs a talk together as one prompt is told so on the spot, and its turn is kept as sent; anything else typed with a slash is not a talk.
+    [Theory]
+    [InlineData("Is the lamp lit? / Yes. / Leave it", 3, "three sayings, the last cut short")]
+    [InlineData("He said \"now.\" / All right.", 2, "a saying that ends in a quotation mark")]
+    [InlineData("Is the lamp lit?", 0, "one saying")]
+    [InlineData("the page is under Settings / Users", 0, "a path typed with a slash")]
+    [InlineData("Read https://example.com/a. Then stop.", 0, "a slash with no space around it")]
+    [InlineData("", 0, "no words")]
+    public async Task A_talk_run_together_is_kept_and_the_chat_is_told(string prompt, int sayings, string equivalenceClass)
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.SendEventAsync(CallBody("", prompt, "Done."), "claude", "4c2b6e1a", CancellationToken.None);
+
+        string shown = TranscribeEntryPoints.Shown(result, false).ToString();
+        Assert.StartsWith("Sent turn ", shown, StringComparison.Ordinal);
+        Assert.True(shown.Contains($"ran {sayings} sayings together", StringComparison.Ordinal) == sayings > 0 && shown.Contains("together", StringComparison.Ordinal) == sayings > 0, equivalenceClass);
+        Assert.Equal(prompt, JsonNode.Parse(Assert.Single(host.Sent))!["Turn"]!["Prompt"]?.GetValue<string>() ?? string.Empty);
     }
 
     // An empty list is a chat with no call to send, which records its turn as if the list were left out.
@@ -1294,6 +1390,7 @@ public sealed class TranscribeFunctionTests
         FunctionHttpScript? hub = null,
         ScopeEchoCredential? credential = null,
         Exception? sendFailure = null,
+        Func<string, bool>? failsToSend = null,
         ScriptedFoundry? foundry = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null)
@@ -1317,7 +1414,7 @@ public sealed class TranscribeFunctionTests
             (bytes, _) =>
             {
                 host!.SentBytes.Add(bytes);
-                return sendFailure is null ? Task.CompletedTask : Task.FromException(sendFailure);
+                return sendFailure is null || failsToSend?.Invoke(Encoding.UTF8.GetString(bytes)) == false ? Task.CompletedTask : Task.FromException(sendFailure);
             },
             foundry.Embed(credential),
             summarize: summarize,

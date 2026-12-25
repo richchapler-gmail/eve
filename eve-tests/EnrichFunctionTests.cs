@@ -1097,6 +1097,20 @@ public sealed class EnrichFunctionTests
         Assert.Equal("Failed to resolve column", result["failure"]!["detail"]!.GetValue<string>());
     }
 
+    // The search of the memories stopped halfway is named for that search, not for the words' step every read's failure is made under.
+    [Fact]
+    public async Task A_stopped_memory_search_names_itself_and_the_limit_it_passed()
+    {
+        var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
+        var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
+            query.Contains("union Bronze, Silver, Gold", StringComparison.Ordinal)
+                ? throw new EnrichFailure(EnrichPrompt.StepQuery, "Data Explorer did not finish the query.", "Runaway query (E_RUNAWAY_QUERY)")
+                : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
+
+        var enrich = result["steps"]!.AsArray().OfType<JsonObject>().Single(step => step["name"]!.GetValue<string>() == EnrichPrompt.StepEnrich);
+        Assert.Equal("query chunks: Data Explorer did not finish the query. Runaway query (E_RUNAWAY_QUERY)", enrich["chunksError"]!.GetValue<string>());
+    }
+
     // An embed failure outranks an fnPack failure even when both happen, because the embedding is read first.
     [Fact]
     public async Task An_embed_failure_is_reported_before_an_fnpack_failure()
@@ -1509,6 +1523,73 @@ public sealed class EnrichFunctionTests
         Assert.Contains("you: asked t1\neve: answered t1\n", prompt, StringComparison.Ordinal);
         Assert.Contains("Blu is a husky.\n\n", prompt, StringComparison.Ordinal);
         Assert.DoesNotContain("Transcript", prompt, StringComparison.Ordinal);
+    }
+
+    // An answer eve took back is a mistake kept beside the truth, so only the later turn counts; the same word said twice with two different answers is two sayings.
+    [Theory]
+    [InlineData(11, "Who is he?", "I tried to wake him up just now, but it was blocked.", "first", "nearly the same answer 11 seconds later")]
+    [InlineData(60, "Who is he?", "I tried to wake him up just now, but it was blocked.", "first", "the last second it still counts")]
+    [InlineData(61, "Who is he?", "I tried to wake him up just now, but it was blocked.", "", "a second too late")]
+    [InlineData(11, "Who is she?", "I tried to wake him up just now, but it was blocked.", "", "another prompt")]
+    [InlineData(11, "Who is he?", "Queued behind two other changes.", "", "the same words again, answered with something else")]
+    [InlineData(11, "Who is he?", "", "", "an answer that holds no words")]
+    public void Only_an_answer_given_again_within_a_minute_replaces_the_one_before(int seconds, string prompt, string response, string replaced, string equivalenceClass)
+    {
+        var at = new DateTimeOffset(2026, 12, 24, 22, 48, 11, TimeSpan.Zero);
+
+        var found = maas.Data.ReplacedTurns.Among([("second", at.AddSeconds(seconds), prompt, response), ("first", at, "Who is he?", "I just woke him up.")]);
+
+        Assert.True(string.Join(",", found) == replaced, equivalenceClass);
+    }
+
+    // The whole of enrich_prompt: a memory that stands on the answer taken back alone is not packed, whatever its tier, one that stands on both turns is, and
+    // the turns before a chunk walk past the replaced one.
+    [Fact]
+    public async Task An_answer_taken_back_is_not_recalled()
+    {
+        const string asked = "Did you wake him up?";
+        var kusto = new ScriptedKusto
+        {
+            Said =
+            [
+                SaidRow("t0", "2026-12-24T22:40:00Z", "Who reads the locks?", "The reader does."),
+                SaidRow("t1", "2026-12-24T22:48:11Z", asked, "I just woke him up."),
+                SaidRow("t2", "2026-12-24T22:48:22Z", asked, "I tried to wake him up just now, but it was blocked."),
+            ],
+        };
+        static JsonObject Pile(string turn, int position, string chunk, bool unrefined, params string[] turns) => new()
+        {
+            ["TurnId"] = turn, ["Position"] = position, ["Created"] = "2026-12-24T22:48:11Z", ["Chunk"] = chunk, ["Kind"] = "fact", ["PromptSimilarity"] = 0.9, ["Unrefined"] = unrefined,
+            ["TurnIds"] = turns.Length == 0 ? null : new JsonArray(turns.Select(id => (JsonNode?)id).ToArray()),
+        };
+        Task<IReadOnlyList<JsonObject>> Query(string query, CancellationToken token) => !query.StartsWith("let PromptVector", StringComparison.Ordinal) ? kusto.QueryAsync(query, token)
+            : Task.FromResult<IReadOnlyList<JsonObject>>(
+            [
+                Pile("t1", 1001, "The reader was woken up.", false),
+                Pile("t2", 1001, "Waking the reader was blocked.", true),
+                Pile("t1", maas.Data.ChunkRecall.SilverPositions + 1, "The reader is awake.", false, "t1"),
+                Pile("t1", maas.Data.ChunkRecall.SilverPositions + 2, "The reader sleeps.", false, "t2", "t1"),
+            ]);
+
+        var result = await EnrichPrompt.EnrichCoreAsync("Is the reader awake?", null, Query, "current", userId: User, embed: kusto.EmbedAsync);
+
+        string packed = result["enrichedPrompt"]!.GetValue<string>();
+        Assert.Contains("Waking the reader was blocked.", packed, StringComparison.Ordinal);
+        Assert.Contains("The reader sleeps.", packed, StringComparison.Ordinal);
+        Assert.Contains("The reader does.", packed, StringComparison.Ordinal);
+        Assert.DoesNotContain("The reader was woken up.", packed, StringComparison.Ordinal);
+        Assert.DoesNotContain("The reader is awake.", packed, StringComparison.Ordinal);
+        Assert.DoesNotContain("I just woke him up.", packed, StringComparison.Ordinal);
+    }
+
+    // The turn after a replaced one names it as the turn before; the walk goes on from what the replaced one followed rather than stopping there.
+    [Fact]
+    public void The_turns_before_walk_past_a_replaced_turn()
+    {
+        maas.Data.SaidTurn Turn(string id, string previous) => new(id, null, string.Empty, "c", previous, id, id, true);
+        var said = maas.Data.ReplacedTurns.Without([Turn("t0", ""), Turn("t1", "t0"), Turn("t2", "t1"), Turn("t3", "t2")], new HashSet<string> { "t1", "t2" });
+
+        Assert.Equal([("t0", 1)], maas.Data.RankTurns.WalkBack("t3", said.ToDictionary(turn => turn.TurnId, StringComparer.Ordinal), 2));
     }
 
     // A word that named a recalled Gold or Silver row weighs in the chunks' Word Score; a word that only reached a Bronze chunk is already a prompt noun or nothing.
@@ -2639,8 +2720,9 @@ internal sealed class RoutedKustoScript : HttpMessageHandler
 {
     private readonly List<(Func<string, bool> Match, Func<HttpResponseMessage> Answer)> _routes = [];
     private readonly object _gate = new();
+    private readonly SentRequests _sent = new();
 
-    public List<FunctionHttpRequest> Sent { get; } = [];
+    public IReadOnlyList<FunctionHttpRequest> Sent => _sent.All;
 
     public IEnumerable<string> Csl => Sent.Select(request => JsonNode.Parse(request.Body)!["csl"]!.GetValue<string>());
 
@@ -2689,7 +2771,7 @@ internal sealed class RoutedKustoScript : HttpMessageHandler
         Func<HttpResponseMessage>? answer;
         lock (_gate)
         {
-            Sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
+            _sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
             answer = _routes.FirstOrDefault(route => route.Match(csl)).Answer;
         }
 
@@ -2707,7 +2789,6 @@ internal sealed class ScriptedFoundry : HttpMessageHandler
     private readonly Func<string, double[]?> _vector;
     private readonly int _status;
     private readonly Exception? _fault;
-    private readonly object _gate = new();
 
     public ScriptedFoundry(Func<string, double[]?>? vector = null, int status = 200, Exception? fault = null)
     {
@@ -2716,7 +2797,9 @@ internal sealed class ScriptedFoundry : HttpMessageHandler
         _fault = fault;
     }
 
-    public List<FunctionHttpRequest> Sent { get; } = [];
+    private readonly SentRequests _sent = new();
+
+    public IReadOnlyList<FunctionHttpRequest> Sent => _sent.All;
 
     public IEnumerable<string> Inputs => Sent.SelectMany(request => JsonNode.Parse(request.Body)!["input"]!.AsArray().Select(input => input!.GetValue<string>()));
 
@@ -2726,8 +2809,7 @@ internal sealed class ScriptedFoundry : HttpMessageHandler
     {
         string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var headers = request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase);
-        lock (_gate)
-            Sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
+        _sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
         if (_fault is not null)
             throw _fault;
         if (_status != 200)

@@ -73,6 +73,12 @@ public static class PurgeRecordedData
     // In the order they are emptied, Transcripts first so the landing table goes before anything it could route to.
     public static readonly IReadOnlyList<PurgeGroup> Groups = [Transcripts, Graph, Logs, Costs, Rejected, Scheduled];
 
+    // Said wherever a kind the backup copies is erased: the export only ever adds, so its copy outlives the erase. Null for a kind it does not copy.
+    public static string? KeptInBackup(PurgeGroup group)
+        => group.Tables.Any(EveTables.ExportedTables.Contains)
+            ? "The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back"
+            : null;
+
     // Every table a box can empty.
     public static IReadOnlyList<string> PurgeableTables => Groups.SelectMany(group => group.Tables).ToArray();
 
@@ -108,7 +114,7 @@ public static class PurgeRecordedData
     // The view over Nodes keeps its own materialized rows, so the graph would still show the old nouns without this.
     public const string NodesView = EveTables.NodeFirstAndLastSeen;
 
-    // Vectors kept by the text alone, which no row says anyone's of, so a purge for fewer than everyone leaves them on purpose.
+    // Vectors kept by the text alone, which no row says anyone's of, so a purge for fewer than everyone takes them by UnheldTextsQuery instead.
     public static readonly IReadOnlyList<string> SharedTables = [EveTables.EntityVectors];
 
     // A group Groups does not list comes last rather than being left out, so nothing chosen is skipped in silence.
@@ -223,6 +229,21 @@ public static class PurgeRecordedData
 
         return commands;
     }
+
+    // The cached texts no turn's nouns or places hold, as their hashes, so no command and no Logs row carries the words: every sentence and piece
+    // of one, whoever typed it, since a piece is kept with its spelling corrected and so cannot be found by the prompt it came from.
+    // decision-an-erase-empties-the-cache-of-every-text-the-graph-does-not-hold
+    public const string UnheldTextsQuery =
+        $"{EveTables.EntityVectors} | distinct Entity | join kind=leftanti ({EveTables.TranscriptEntities} | distinct Entity) on Entity | project Id = hash_sha256(Entity)";
+
+    // The landing table's copies go whole, since each was routed as it landed.
+    public static IReadOnlyList<(string Description, string Command)> UnheldTextCommands(IReadOnlyList<string> hashes)
+        => hashes.Chunk(TurnsPerCommand)
+            .Select(chunk => ($"deleting {chunk.Length} text(s) kept for speed from {EveTables.EntityVectors}",
+                $".delete table {EveTables.EntityVectors} records <| {EveTables.EntityVectors} | where hash_sha256(Entity) in ({QuotedList(chunk)})"))
+            .Prepend(($"deleting the texts kept for speed from {EveTables.EventHubRecords}",
+                $".delete table {EveTables.EventHubRecords} records <| {EveTables.EventHubRecords} | where tostring(Record.{SendEvent.RecordKindField}) == '{SendEvent.EntityVectorKind}'"))
+            .ToArray();
 
     // Transcripts goes last, so a purge stopped part way still finds the user's turns when it is run again.
     private static IEnumerable<string> TranscriptsLast(IReadOnlyList<string> tables)
@@ -447,6 +468,20 @@ public static class PurgeRecordedData
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
                 failures.Add($"finding the nouns only {userId} said: {ex.Message}");
+            }
+        }
+
+        // After the rows, so a noun only this user said is no longer held. A trial's users typed a benchmark's words, asked again every run, so theirs stay.
+        if (!whose.StartsWith && (chosen.Contains(Transcripts) || chosen.Contains(Graph)))
+        {
+            try
+            {
+                var unheld = await readIds(UnheldTextsQuery, cancellationToken).ConfigureAwait(false);
+                await SendEachAsync(execute, UnheldTextCommands(unheld), failures, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                failures.Add($"finding the sentences kept for speed: {ex.Message}");
             }
         }
 
