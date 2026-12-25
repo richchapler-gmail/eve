@@ -633,7 +633,11 @@ public sealed class TranscribeEntryPoints
         {
             return new JsonObject { ["ok"] = false, ["turnId"] = string.Empty, ["failure"] = new JsonObject { ["step"] = "build", ["message"] = error.Message } };
         }
-        return await SendTurnAsync(body, channel, user, embedEntities: true, cancellationToken, userName).ConfigureAwait(false);
+        var record = await SendTurnAsync(body, channel, user, embedEntities: true, cancellationToken, userName).ConfigureAwait(false);
+        var alone = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
+        if (SpokenCall.RunTogether(JsonKinds.StringOrNull(alone["Prompt"]) ?? JsonKinds.StringOrNull(alone["prompt"])) is > 0 and var together)
+            record["runTogether"] = together;
+        return record;
     }
 
     // The prompt of a scheduled run's report, read from the turn as CompleteTurn reads it, or null for anyone else's turn.
@@ -681,7 +685,11 @@ public sealed class TranscribeEntryPoints
         // How much of a call was kept is said, so the chat can tell the person.
         if (JsonKinds.TryReadInteger(record["sayings"], out long sayings))
             return JsonValue.Create($"Sent {sayings} {(sayings == 1 ? "saying" : "sayings")} of the call, each a turn of its own{(JsonKinds.StringOrNull(record["turnId"]) is { Length: > 0 } own ? $", and turn {own}" : string.Empty)}, in {record["totalMs"]} ms; each is embedded as it lands.");
-        return JsonValue.Create($"Sent turn {JsonKinds.StringOrNull(record["turnId"])} in {record["totalMs"]} ms; it is embedded as it lands.");
+        // The chat that ran a talk together is told while it can still do better with the next one; the turn is kept either way.
+        string together = JsonKinds.TryReadInteger(record["runTogether"], out long held)
+            ? $" Its prompt ran {held} sayings together, so what was answered to each is lost. This turn is kept, so do not send it again; from the next message on, send each thing said out loud in call, with what was answered and when, and only the newest message as prompt."
+            : string.Empty;
+        return JsonValue.Create($"Sent turn {JsonKinds.StringOrNull(record["turnId"])} in {record["totalMs"]} ms; it is embedded as it lands.{together}");
     }
 
     // Over a route a caller takes only kind transcript, so a model can send no other record; the person is the gateway's, never the body's.

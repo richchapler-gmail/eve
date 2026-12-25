@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1835 · A chat that runs your talk together is told to send it one saying at a time
+
+Queue item q-ccbd689a6c, following build 1.2026.1224.935, which gave send_event its call list. Chats are offered the list and don't use it: of the newest fifty turns holding " / ", 48 are several sayings run together as one prompt, and each has one answer, so a yes in one has lost its question. Two things never told the chat so. The prompt field's words now say one message only, and that things said out loud go in call; and send_event's one line, answering a prompt that ran sayings together, says how many it held, that the turn is kept and not to be sent again, and to use call from the next message on. SpokenCall.RunTogether finds them: parts set apart by " / ", each but the last ending a sentence, so a path typed with slashes is not a talk. The turn is recorded exactly as before, and nothing is refused. Whether a chat then does it is not known until the owner's next talk. Diagram check: the send_event box draws what is recorded, which is unchanged. Back out: revert.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests six cases more.
+
 ### 2026-12-24 · Build 1.2026.1224.1740 · Spend shows what each test copy costs, on a line of its own
 
 ### 2026-12-24 · Build 1.2026.1224.1628 · What a test copy may use of the shared Data Explorer is limited

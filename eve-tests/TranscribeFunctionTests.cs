@@ -601,6 +601,26 @@ public sealed class TranscribeFunctionTests
         Assert.Empty(host.Sent);
     }
 
+    // A chat that runs a talk together as one prompt is told so on the spot, and its turn is kept as sent; anything else typed with a slash is not a talk.
+    [Theory]
+    [InlineData("Is the lamp lit? / Yes. / Leave it", 3, "three sayings, the last cut short")]
+    [InlineData("He said \"now.\" / All right.", 2, "a saying that ends in a quotation mark")]
+    [InlineData("Is the lamp lit?", 0, "one saying")]
+    [InlineData("the page is under Settings / Users", 0, "a path typed with a slash")]
+    [InlineData("Read https://example.com/a. Then stop.", 0, "a slash with no space around it")]
+    [InlineData("", 0, "no words")]
+    public async Task A_talk_run_together_is_kept_and_the_chat_is_told(string prompt, int sayings, string equivalenceClass)
+    {
+        var host = Host();
+
+        var result = await host.EntryPoints.SendEventAsync(CallBody("", prompt, "Done."), "claude", "4c2b6e1a", CancellationToken.None);
+
+        string shown = TranscribeEntryPoints.Shown(result, false).ToString();
+        Assert.StartsWith("Sent turn ", shown, StringComparison.Ordinal);
+        Assert.True(shown.Contains($"ran {sayings} sayings together", StringComparison.Ordinal) == sayings > 0 && shown.Contains("together", StringComparison.Ordinal) == sayings > 0, equivalenceClass);
+        Assert.Equal(prompt, JsonNode.Parse(Assert.Single(host.Sent))!["Turn"]!["Prompt"]?.GetValue<string>() ?? string.Empty);
+    }
+
     // An empty list is a chat with no call to send, which records its turn as if the list were left out.
     [Fact]
     public async Task An_empty_call_records_the_turn_alone()
