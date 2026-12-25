@@ -20,10 +20,9 @@ this_minute() { TZ=America/Chicago date +%Y%m%d%H%M; }
 build_at() { echo "1.${1:0:4}.$((10#${1:4:4})).$((10#${1:8:4}))"; }
 # stamp <build>: the manifest on its input with that build.
 stamp() { sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$1\"\1/"; }
-# The changelog's union join keeps both entries but not the blank line between them.
-space_changelog() {
-  awk 'NR > 1 && /^### / && previous != "" { print "" } { print; previous = $0 }' "$changelog" > "$scratch" && cp "$scratch" "$changelog"
-}
+# join_changelog <onto> <change>: the changelog of the first with the entries the second adds, whole, since git's union can lose an entry's words. Run from
+# a copy made at the start, since checking out a branch replaces this folder: decision-changelog-entries-are-joined-whole
+join_changelog() { python3 "$changelog_joiner" "$1" "$2"; git add "$changelog"; }
 
 # Whether a check has passed on a commit, as its own check or as the status a run started by hand posts.
 has_passed() {
@@ -253,7 +252,7 @@ join_group() {
     fi
     # The last commit alone moves the build number, so What's New shows the group as one build with a line for each change.
     git checkout --quiet HEAD -- "$manifest"
-    space_changelog; git add "$changelog"
+    join_changelog HEAD "$commit"
     if git diff --cached --quiet; then
       if [ "$stacked" = 0 ]; then send_back "$number" "$commit" "main already holds it"; else echo "#$number $branch: not joined, one on its way already holds it"; fi
       continue

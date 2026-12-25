@@ -115,7 +115,7 @@ public sealed class DeployDataFactoryTrialPipeline : IDeployStep
                     $"No application registration named {context.ApplicationRegistrationName} was found, so the trial's functions have no token audience Easy Auth would accept. Deploy the Azure Application Registration step.");
 
             var settings = Settings(context, host, clientId);
-            string content = DataFactoryPipelinePublication.BuildTrialContent(settings);
+            string content = DeployDataFactoryPipelines.WithDefinitionMark(DataFactoryPipelinePublication.BuildTrialContent(settings));
 
             log.Detail($"trial pipeline built: {LogDetail.Plural(content.Length, "char")}, running steps through {settings.RunStepUrl} as the factory's identity for {settings.AuthenticationResource}");
 
@@ -130,7 +130,7 @@ public sealed class DeployDataFactoryTrialPipeline : IDeployStep
                 DeployAzureDataFactory.PipelineParameters(context, pipelineName, JsonNode.Parse(content)!["properties"]!.DeepClone()));
             await ArmTemplateDeployment.DeployAsync(http, context, $"{context.DataFactoryName}-pipeline-trial", body, TimeSpan.FromMinutes(15), log, cancellationToken);
 
-            await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);
+            await ProveAsync(http, factoryId, pipelineName, content, definitionChanged, log, cancellationToken);
 
             var verified = await DeployDataFactoryPipelines.VerifyAsync(http, StepId, factoryId, pipelineName, null, content, context, log, cancellationToken);
 
@@ -162,13 +162,10 @@ public sealed class DeployDataFactoryTrialPipeline : IDeployStep
     }
 
     // One pipeline run for a trial id nothing names: its one advance call answers done, so the factory's token, the route and the loop are proven and nothing is played.
-    private static async Task ProveAsync(HttpClient http, string factoryId, string pipelineName, bool definitionChanged, IDeployStepLog log, CancellationToken cancellationToken)
+    private static async Task ProveAsync(HttpClient http, string factoryId, string pipelineName, string content, bool definitionChanged, IDeployStepLog log, CancellationToken cancellationToken)
     {
-        if (!definitionChanged && await DeployDataFactoryPipelines.AnyRunSucceededAsync(http, factoryId, pipelineName, log, cancellationToken))
-        {
-            log.Detail("proven from history: the definition is unchanged and a previous run of it succeeded; not starting another run");
+        if (!definitionChanged && await DeployDataFactoryPipelines.ProvenByHistoryAsync(http, factoryId, pipelineName, content, log, cancellationToken))
             return;
-        }
 
         log.Detail($"proving the pipeline: running it once for {ProvingRunId}, which no Trials row names, so evaluate-start-trial and evaluate-run-step answer done and nothing is played");
 
@@ -177,7 +174,7 @@ public sealed class DeployDataFactoryTrialPipeline : IDeployStep
 
         if (status is null)
         {
-            log.Detail($"run {runId} was still going after {DeployDataFactoryPipelines.ProofWindow.TotalMinutes:0} minute(s), so it is unproven by this run; read it in the factory's monitor");
+            DeployDataFactoryPipelines.WarnStillGoing(log, pipelineName, runId);
             return;
         }
 

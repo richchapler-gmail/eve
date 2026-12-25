@@ -38,7 +38,7 @@ public sealed class Decisions
     // Written straight to the table, not through the records hub, since a change is read back at once as the decision's latest row.
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
     {
-        string savedBy = Text(body, NameAskingUser.UserIdField) ?? "eve";
+        string savedBy = NameAskingUser.SavedBy(body);
         Decision? latest = null;
         if (Text(body, "decisionId") is { } decisionId)
             latest = DecisionsTable.Read(await _query(DecisionsTable.HistoryQuery(decisionId), cancellationToken).ConfigureAwait(false)).LastOrDefault();

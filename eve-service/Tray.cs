@@ -20,7 +20,8 @@ public sealed class Tray : ApplicationContext
         _signIn = signIn;
         _stop = stop;
         _panel = new TrayPanel(new TrayPanel.Actions(() => OpenWebInterface(), () => OpenWebInterface("/#settings"), RunJobs.RunNow, CopyError, async () => await SignInAsync(), Exit,
-            () => approvals?.RunAsync(CancellationToken.None) ?? Task.CompletedTask), repository);
+            () => approvals?.RunAsync(CancellationToken.None) ?? Task.CompletedTask,
+            (shown, yes) => approvals?.AnswerAsync(shown, yes, CancellationToken.None) ?? Task.FromResult<string?>("Not saved: eve's sign-in is not set on this device")), repository);
         _icon = new NotifyIcon { Icon = LoadIcon(), Text = "eve", Visible = true };
         _icon.MouseClick += (_, _) => { if (_panel.Visible) _panel.Hide(); else if (DateTimeOffset.Now - _panel.Hidden > TimeSpan.FromMilliseconds(400)) _panel.ShowBesideTray(); };
         // Hovered, the icon says the build and whether it is current, read as the pointer arrives rather than on a timer.
