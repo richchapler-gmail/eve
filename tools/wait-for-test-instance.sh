@@ -89,9 +89,10 @@ while true; do
 
   # Every other unfinished run on a branch, but one created more than three hours before this one.
   others=$(awk -F '\t' -v own="$own_run" -v oldest="$oldest_counted" '$3 != "completed" && $1 != own && $2 > oldest' <<< "$runs")
-  # Those of this run's own kind that came before it, by hand or about to go live; a tie on the second goes to the lower run id.
+  # Those of this run's own kind that came before it, by hand or about to go live; a tie on the second goes to the lower run id. Nobody
+  # else in line reaches awk as one blank line, which is nobody.
   ahead=$(awk -F '\t' -v own="$own_run" -v created="$own_created" -v starter="$own_starter" -v line="$the_line" \
-    '($5 == line) == (starter == line) && ($2 < created || ($2 == created && $1 + 0 < own + 0)) { print $1 " " $6 }' <<< "$others" | sort -u)
+    '$1 != "" && ($5 == line) == (starter == line) && ($2 < created || ($2 == created && $1 + 0 < own + 0)) { print $1 " " $6 }' <<< "$others" | sort -u)
   [ -z "$runs" ] && ahead="0 unread"
 
   # As many ahead of its own kind as there are copies take them all, so nobody is asked where they are until fewer are.

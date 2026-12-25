@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1953 · A change with the line to itself is tried at once
+
+Queue item q-d89c54afe7, the Error Manager's finding. Before a try, wait-for-test-instance.sh lists the runs ahead of it. With no other run at all, awk was handed one blank line and, for a run started by hand where one copy is named, read it as somebody ahead: the run waited behind nobody, up to six minutes, until another run joined the line. It came in with build 1.2026.1224.1413, which told runs by hand from those about to go live. The blank line is now passed over. Every case kept a later run in the answers, so none ever asked for an empty line; two now do, with one copy and with two, and the first failed on the script as it was. Every branch runs main's script, so none needs this brought in. Deploy All: publishes nothing. Back out: revert. Diagram check: no box draws the line's script.
+Substrate: Azure unchanged; Data Explorer unchanged; code one condition more; C# tests unchanged, two script cases more.
+
 ### 2026-12-24 · Build 1.2026.1224.2050 · If I start setting aside too many of your memories, I notice within the hour
 
 Queue item q-73366f698b. On the morning of December 24 true memories were called misread and left out of recall for 1 hour 48 minutes, and nothing said so; a try on a copy does not catch it. refine_chunks now ends each quarter hour's run by counting, for each person, the Bronze chunks Re-Chunk answered for in the last hour and how many it called misread, and more than 10 in a hundred, of at least 100 chunks, is an error in Logs, which triage_errors puts on the queue as one item whatever the count. No model call and no new clock. Measured first, from the live eve's Silver: 26 of about 160 that morning, against 12 of 704 chunks sampled from fourteen later hours, the worst of those hours 3 of 58. One call alone reached 3 of 23, which is why the hour is judged and not the call.
