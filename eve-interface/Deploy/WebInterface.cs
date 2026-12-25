@@ -542,7 +542,7 @@ window.addEventListener("message", event => {
   .graph-frequent { flex: none; margin-top: var(--gap-medium); } .graph-frequent .bars { max-height: calc(180px * var(--magnification)); overflow-y: auto; }
   .graph-kinds { flex: none; display: flex; flex-direction: column; gap: var(--gap-small); }
   .graph-kinds label.checkbox { font-size: var(--font-label); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
-  .graph-kinds label.checkbox + label.checkbox { margin-left: var(--gap-large); } .graph-kinds label.off { opacity: .5; }
+  .graph-kinds label.checkbox + label.checkbox { margin-left: var(--gap-large); }
   .graph-kinds .count { margin-left: auto; font-variant-numeric: tabular-nums; } .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
@@ -3806,8 +3806,8 @@ async function loadGraph() {
   finally { $("graphGo").disabled = false; }
 }
 
-// The kinds of node beside the graph, each a switch with how many of what is drawn are of it, and above them where they all came from, which
-// shows or hides the lot. What is hidden stays hidden through a search, since the two narrow the same graph.
+// Where the graph's nodes came from, beside it, each source a switch with how many of what is drawn are its own; what a node is, a noun or a name,
+// is on the node's own badge. What is hidden stays hidden through a search, since the two narrow the same graph.
 const graphHiddenKinds = new Set();
 let graphAnswer = null;
 
@@ -3824,31 +3824,15 @@ function graphStatusWords(answer, hidden) {
   return shown < every ? answer.status.replace(/^[\d,]+ nodes?/, `${shown.toLocaleString("en-US")} of ${every.toLocaleString("en-US")} nodes`) : answer.status;
 }
 
-// One kind alone, or every kind again where it already was alone.
-function graphKindAlone(names, hidden, name) {
-  const others = names.filter(each => each !== name), alone = !hidden.has(name) && others.every(each => hidden.has(each));
-  return new Set(alone ? [] : others);
-}
-
 function drawGraphKinds() {
-  const snapshot = graphAnswer.snapshot, kinds = snapshot.kinds || [], names = kinds.map(kind => kind.name), counts = graphKindCounts(graphAnswer), box = $("graphKinds");
-  const icon = kind => `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(kind.svg)}">`;
-  const count = number => `<span class="count">${number.toLocaleString("en-US")}</span>`;
-  const off = names.filter(name => graphHiddenKinds.has(name)).length;
-  box.hidden = !kinds.length;
-  box.innerHTML = !kinds.length ? "" : `<div class="panel-title">Nodes</div>` + checkboxPrimitive({ label: snapshot.source.name, checked: !off ? true : off < names.length ? "partial" : false, before: icon(snapshot.source),
-      after: count(names.reduce((sum, name) => sum + (counts[name] || 0), 0)), title: "Show every kind, or none", data: { every: "" } })
-    + kinds.map(kind => checkboxPrimitive({ label: kind.name, checked: !graphHiddenKinds.has(kind.name), before: icon(kind), className: graphHiddenKinds.has(kind.name) ? "off" : "",
-      after: `<span class="pill sub-pill">${escapeText(kind.badge)}</span>` + count(counts[kind.name] || 0), title: `Show or hide ${kind.words}. Press it with Ctrl, or hold it, to show it alone`, data: { kind: kind.name } })).join("");
+  const snapshot = graphAnswer.snapshot, names = (snapshot.kinds || []).map(kind => kind.name), counts = graphKindCounts(graphAnswer), box = $("graphKinds");
+  box.hidden = !names.length;
+  box.innerHTML = !names.length ? "" : `<div class="panel-title">Nodes</div>` + checkboxPrimitive({ label: snapshot.source.name, checked: !names.every(name => graphHiddenKinds.has(name)),
+    before: `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(snapshot.source.svg)}">`,
+    after: `<span class="count">${names.reduce((sum, name) => sum + (counts[name] || 0), 0).toLocaleString("en-US")}</span>`, title: `Show or hide what is ${snapshot.source.words}`, data: { every: "" } });
+  if (!names.length) return;
   settleCheckboxes(box);
-  const show = hidden => { graphHiddenKinds.clear(); hidden.forEach(name => graphHiddenKinds.add(name)); showGraphKinds(); };
-  box.querySelector("[data-every]").onchange = event => show(event.target.checked ? [] : names);
-  box.querySelectorAll("[data-kind]").forEach(control => {
-    const name = control.dataset.kind, label = control.closest("label"), alone = () => show(graphKindAlone(names, graphHiddenKinds, name));
-    control.onchange = () => show(names.filter(each => each === name ? !control.checked : graphHiddenKinds.has(each)));
-    label.onclick = event => { if (event.ctrlKey || event.metaKey) { event.preventDefault(); alone(); } };
-    onHold(label, alone);
-  });
+  box.querySelector("[data-every]").onchange = event => { graphHiddenKinds.clear(); if (!event.target.checked) names.forEach(name => graphHiddenKinds.add(name)); showGraphKinds(); };
 }
 
 // What the switches say, drawn on what was already read: the nodes left stay where they are.
@@ -3857,20 +3841,6 @@ function showGraphKinds() {
   if (graphReady) $("graphFrame").contentWindow.postMessage({ kind: "kinds", hidden: [...graphHiddenKinds] }, "*");
   drawGraphKinds();
   drawMostFrequent();
-}
-
-// A finger held on something for half a second, for what a mouse does with Ctrl; the press that ends it does nothing more.
-const HOLD_MILLISECONDS = 500;
-function onHold(element, act) {
-  let timer = null;
-  const stop = () => clearTimeout(timer);
-  element.addEventListener("pointerdown", event => {
-    if (event.pointerType !== "touch") return;
-    stop();
-    timer = setTimeout(() => { document.addEventListener("click", ended => { ended.preventDefault(); ended.stopPropagation(); }, { capture: true, once: true }); act(); }, HOLD_MILLISECONDS);
-  });
-  ["pointerup", "pointercancel", "pointerleave"].forEach(kind => element.addEventListener(kind, stop));
-  element.addEventListener("contextmenu", event => event.preventDefault());
 }
 
 // The nodes the most turns made, most first, of the kinds shown. A bar pressed searches for its node, as typing it into Search and pressing Go would.

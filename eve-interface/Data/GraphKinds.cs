@@ -19,8 +19,8 @@ public static class GraphKinds
     public const string Location = "Location";
     public const string Name = "Name";
 
-    // Where eve got a node, the heading its kinds stand under in the side bar.
-    public const string Conversation = "Conversation";
+    // Where eve got a node, which is what the side bar shows and hides.
+    public const string Conversation = "Conversations";
 
     // The node eve is said by, as Nodes keeps it, lowercased: a name like any other, whatever a lexicon calls the word.
     private const string EveNode = "eve";

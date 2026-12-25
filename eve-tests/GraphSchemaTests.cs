@@ -3450,7 +3450,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains($"<label class=\\\"checkbox\\\" title=\\\"{words}\\\">", drawn);
     }
 
-    // The switches beside the graph: what is drawn of what, with a search and a hidden kind both narrowing it, and a kind alone, then all again.
+    // The switches beside the graph: what is drawn of what, with a search and a hidden kind both narrowing it.
     [Theory]
     [InlineData("null", "[]", "4 nodes, 3 edges", "nothing narrowed")]
     [InlineData("null", "[\"Name\"]", "3 of 4 nodes, 3 edges", "a kind hidden")]
@@ -3464,12 +3464,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
     }
 
-    [Theory]
-    [InlineData("[]", "[\"Noun\",\"Location\"]")]                    // pressed with Ctrl, every other kind goes
-    [InlineData("[\"Name\"]", "[\"Noun\",\"Location\"]")]           // one that was hidden is shown alone
-    [InlineData("[\"Noun\",\"Location\"]", "[]")]                    // already alone, they all come back
-    public async Task AKindIsShownAloneAndThenWithTheRest(string hidden, string expected)
-        => Assert.Equal(expected, await RunWebInterfaceAsync($"[...graphKindAlone([\"Noun\", \"Location\", \"Name\"], new Set({hidden}), \"Name\")]"));
+    // Each day's bar stands in its own order, its biggest at the bottom, and a part keeps its color wherever in the bar it lands.
+    [Fact]
+    public async Task EachBarIsInItsOwnOrder()
+        => Assert.Equal("[[\"Azure\",9,\"Anthropic\",7],[\"Anthropic\",1,\"Azure\",2]]", await RunWebInterfaceAsync(
+            "rankedBars([{ name: \"Anthropic\", values: [1, 7] }, { name: \"Azure\", values: [9, 2] }], [\"Mon\", \"Tue\"]).map(place => [place.names[0], place.data[0], place.names[1], place.data[1]])"));
 
     // A copied memory is whole and can be found again: its words uncut, why it was kept out, and its keys, a few of many.
     [Fact]
