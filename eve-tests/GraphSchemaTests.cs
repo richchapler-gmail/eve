@@ -975,6 +975,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(string.Join(", ", held.Select(one => one.Holder)) == holder, $"{equivalenceClass}: {string.Join(", ", held)}");
     }
 
+    // What the first live look got wrong, on 2026-12-24: changes eve had approved told as unread, one change told once for each item naming it, and every
+    // heading of the owner's own list told as a question he had not answered.
+    [Fact]
+    public void AHoldupSaysWhatIsApprovedTellsAChangeOnceAndLeavesTheOwnersOwnListAlone()
+    {
+        var now = DateTimeOffset.Parse("2026-12-25T01:33:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        QueueItem Item(string id, int hours, string owner, string progress, string subject = "stability", string parent = "")
+            => new(id, now.AddHours(-hours), "eve", owner, subject, id, "", 1, "Open", "", "", ParentId: parent) { Progress = progress };
+        QueueItem[] items = [
+            Item("q-approved", 3, "Eve", "Approved by me, not yet in line: the rulebook. #1"),
+            Item("q-part-live", 2, "Eve", "First piece live. The daily count is approved, not yet in line. #2"),
+            Item("q-live", 4, "Eve", "Approved by me, not yet in line: gone live since. #3"),
+            Item("q-again", 2, "Eve", "Finished, waiting for eve's approval: a second item on one change. #4"),
+            Item("q-unread", 5, "Eve", "Finished, waiting for eve's approval, not yet approved by me: icons. #4"),
+            Item("q-claimed", 1, "Developer 4", "Fixing: brought up to date. #5"),
+            Item("q-count", 5, "Eve", "Twenty-two changes are read and approved by me"),
+            Item("q-heading", 200, "person-1", ""),
+            Item("q-errand", 200, "person-1", "", parent: "q-heading"),
+            Item("q-asked-for", 9, "Eve", "Live: the first part"),
+            Item("q-question", 6, "person-1", "", QueueTable.ApprovalsSubject, "q-asked-for"),
+        ];
+        OpenChange[] changes = [new(1, "one", "build and test passed", now), new(2, "two", "build and test passed, draft", now), new(4, "four", "build and test passed", now), new(5, "five", "build and test passed", now.AddHours(-1))];
+
+        var held = Bottlenecks.Find(items, [], changes, now);
+
+        Assert.Equal(new[] { ("The Owner", "q-question", false), ("eve", "q-unread", false), ("eve", "q-approved", true), ("eve", "q-part-live", true) }, held.Select(one => (one.Holder, one.Key, one.Approved)));
+        string told = Bottlenecks.Describe(Bottlenecks.Eve, held.Where(one => one.Holder == Bottlenecks.Eve).ToList());
+        Assert.StartsWith("I am holding up 3 things, 2 approved and waiting to be put in line.", told, StringComparison.Ordinal);
+        Assert.Contains("- Approved, not in line: q-approved (q-approved)", told, StringComparison.Ordinal);
+    }
+
     // A change no item speaks for is still held: finished and not in line by eve, in line too long by the line; a draft is its developer's own. Its time
     // runs from the first row that gave it its state, and a build run again while in line starts nothing over.
     [Fact]
