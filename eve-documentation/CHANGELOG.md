@@ -2,6 +2,13 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-24 · Build 1.2026.1224.1821 · A short order is kept with what it points to, and what was said before is not filed as the person's words
+
+Queue item q-c30fb3d6ef, its second part, a mend of Bronze Padding (q-349b252a27). The turn before is set ahead of new words so "them" can say what it means, and is never to be chunked itself. Told to the test copy, neither held for a short message: eve's sentence of the turn before was filed as the person's own words in 6 of 20 turns, and "Get rid of them." and "Yes, move it to Friday." were kept 1 and 5 times of 10. `ChunkPadding.SaidNow` is a line the new words begin after, which also says a short order is worth keeping, named by what it points to: now 0 of 20, 9 of 10 and 10 of 10 (run 51692974678, the same turns told before the deploy and after). A turn whose words before cannot be read is chunked without them as it was, and now leaves a WARN row in Logs saying so.
+Found: once in ten, an answer of only "Moved." still had the turn before filed as the answer's. Lines misfiled since December 23, 8:35 AM Central, are left as they are; how to find them is in the pull request.
+Deploy All: publishes the function app. Diagram check: the Transcribe box says embed_turn sets the transcripts before ahead of the words and never chunks them, which the code now does better.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 9 lines more; tests one case more and one widened.
+
 ### 2026-12-24 · Build 1.2026.1224.1740 · Spend shows what each test copy costs, on a line of its own
 
 ### 2026-12-24 · Build 1.2026.1224.1628 · What a test copy may use of the shared Data Explorer is limited
