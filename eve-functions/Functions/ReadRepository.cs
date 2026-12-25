@@ -57,9 +57,10 @@ public sealed class ReadRepository
         => (JsonNode.Parse(await GetAsync($"{Api}{_repository}/git/trees/{Commit(commit)}?recursive=1", "application/vnd.github+json", cancellationToken).ConfigureAwait(false))?["tree"] as JsonArray ?? [])
             .Where(entry => JsonKinds.StringOrNull(entry?["type"]) == "blob").Select(entry => JsonKinds.StringOrNull(entry!["path"]) ?? string.Empty).ToList();
 
+    // A name git puts in quotation marks is not read as a path, so that file goes by its heading, as it does in what Hearth gathers.
     public static IReadOnlyList<(string Path, string Changes)> PerFile(string diff)
         => Regex.Split(diff.Replace("\r\n", "\n", StringComparison.Ordinal), "(?m)^(?=diff --git )").Where(part => part.StartsWith("diff --git ", StringComparison.Ordinal))
-            .Select(part => (Regex.Match(part, @"^diff --git a/.+? b/(?<path>.+)$", RegexOptions.Multiline).Groups["path"].Value, part)).ToList();
+            .Select(part => (Regex.Match(part, @"\Adiff --git a/.+? b/(?<path>.+)$", RegexOptions.Multiline) is { Success: true } named ? named.Groups["path"].Value : part.Split('\n')[0], part)).ToList();
 
     private static string Commit(string commit) => CommitName.IsMatch(commit) ? commit : throw new ArgumentException($"\"{commit}\" is not a commit.");
 

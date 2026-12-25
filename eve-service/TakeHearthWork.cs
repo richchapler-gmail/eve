@@ -46,13 +46,18 @@ public static class TakeHearthWork
         catch (Exception exception) when (exception is System.Text.Json.JsonException or InvalidOperationException) { return null; }
     }
 
-    // What Hearth says to one request: the status job's reading, or a refusal naming the job it does not know, so eve hears why.
-    public static async Task<JsonNode> AnswerAsync(JsonObject work, Func<CancellationToken, Task<JsonObject>> status, CancellationToken cancellationToken)
+    // What Hearth says to one request: the status job's reading, a change gathered, or a refusal naming the job it does not know, so eve hears why.
+    public static async Task<JsonNode> AnswerAsync(JsonObject work, Func<CancellationToken, Task<JsonObject>> status, CancellationToken cancellationToken,
+        Func<int, string, CancellationToken, Task<string>>? gather = null)
     {
         string? job = work[HearthWork.JobField]?.GetValue<string>();
-        return job == HearthWork.StatusJob
-            ? await status(cancellationToken)
-            : new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob}" };
+        if (job == HearthWork.StatusJob)
+            return await status(cancellationToken);
+        if (job != HearthWork.GatherChangeJob || gather is null)
+            return new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob} and {HearthWork.GatherChangeJob}" };
+        // Said to eve rather than thrown, since Hearth writes nothing to Logs itself and eve would only see that no answer came.
+        try { return new JsonObject { [HearthWork.GatheredField] = await gather(work[HearthWork.PullField]?.GetValue<int>() ?? 0, work[HearthWork.CommitField]?.GetValue<string>() ?? "", cancellationToken) }; }
+        catch (Exception exception) when (exception is not OperationCanceledException) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
     }
 
     // The status job: which machine, which build and what update it sees, how long since it started, its locks read now, and every job whose
