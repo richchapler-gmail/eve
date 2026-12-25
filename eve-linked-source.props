@@ -228,6 +228,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PriceAnswer.cs" Link="Cost\PriceAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DataSize.cs" Link="Cost\DataSize.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\FunctionList.cs" Link="Cost\FunctionList.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueryRules.cs" Link="Cost\QueryRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CostTree.cs" Link="Cost\CostTree.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\GenerateClient.cs" Link="Providers\GenerateClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\FunctionAppRoutes.cs" Link="Providers\FunctionAppRoutes.cs" />
@@ -503,6 +504,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\ArmTemplateDeployment.cs" Link="Deploy\ArmTemplateDeployment.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureEventHub.cs" Link="Deploy\DeployAzureEventHub.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployIdentity.cs" Link="Deploy\DeployGitHubDeployIdentity.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTestCopyRole.cs" Link="Deploy\DeployTestCopyRole.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployResourceGroup.cs" Link="Deploy\DeployGitHubDeployResourceGroup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployInstanceStep.cs" Link="Deploy\DeployInstanceStep.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentTemplate.cs" Link="Deploy\RoleAssignmentTemplate.cs" />
@@ -544,6 +546,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRecall.cs" Link="Deploy\ChunkRecall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkPrompt.cs" Link="Deploy\ChunkPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallList.cs" Link="Deploy\RecallList.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ReplacedTurns.cs" Link="Deploy\ReplacedTurns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AskedFor.cs" Link="Deploy\AskedFor.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NameWords.cs" Link="Deploy\NameWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackOutcome.cs" Link="Deploy\PackOutcome.cs" />
@@ -655,6 +658,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RunsTable.cs" Link="Testing\RunsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueTable.cs" Link="Data\QueueTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalProof.cs" Link="Data\ApprovalProof.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueAsks.cs" Link="Data\QueueAsks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\WhereWeAre.cs" Link="Data\WhereWeAre.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EarlierAnswers.cs" Link="Data\EarlierAnswers.cs" />
@@ -723,6 +727,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DictionaryWords.cs" Link="Functions\Functions\DictionaryWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JobModelTools.cs" Link="Functions\Functions\JobModelTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ValidateQuery.cs" Link="Functions\Functions\ValidateQuery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Assets\Graph\index.html" LogicalName="eve.Graph.index.html" />

@@ -30,5 +30,9 @@ public static class ApprovalList
         catch (JsonException) { return null; }
     }
 
+    // His answer as answer_approval reads it, with the very words he was shown, so a question reworded since is not answered by it.
+    public static string Answer(Approval shown, bool yes)
+        => new JsonObject { ["itemId"] = shown.ItemId, ["readAt"] = shown.SavedAt, ["question"] = shown.Question, ["words"] = shown.Words, ["answer"] = yes ? "Yes" : "No" }.ToJsonString();
+
     private static string Text(JsonObject question, string name) => question[name]?.ToString() ?? string.Empty;
 }

@@ -285,7 +285,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{"priority":2}""", true, true, "a change to one field")]
     [InlineData("""{"status":"Finished"}""", true, false, "a status it does not know")]
     [InlineData("""{"status":"Blocked","waitingOn":"a sign-in only the owner can give"}""", true, true, "blocked on the owner alone")]
-    [InlineData("""{"progress":"Building #420"}""", true, true, "where it stands now and nothing else")]
+    [InlineData("""{"progress":"Waiting on your test #420"}""", true, true, "where it stands now and nothing else")]
     [InlineData("""{"position":2.5}""", true, true, "the owner's drag order and nothing else")]
     [InlineData("""{"title":"Kept"}""", true, false, "a change that changes nothing")]
     [InlineData("""{"owner":"someone"}""", true, false, "an owner it does not know")]
@@ -336,26 +336,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // Two runs that both read an item as free cannot both claim it: the second is told which work has it, and every other change still goes through.
+    // Claims are in developers' words of today: the guard once knew only a branch's name, which they had stopped writing, and refused nobody all day.
     [Theory]
-    [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231735", false, "a claim over another branch's, seconds later")]
-    [InlineData("Testing #9, build 1.2", 60, "Open", "Building on branch 202612231735", false, "a claim over an open pull request being tested")]
-    [InlineData("Building on branch 202612231734", 121, "Open", "Building on branch 202612231735", true, "a claim over one left for more than two hours")]
-    [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231734, tests next", true, "the same branch saying more")]
-    [InlineData("Building on branch 202612231734", 1, "Open", "Building #9, build 1.2", true, "the pull request opened")]
-    [InlineData("Building on branch 202612231734", 1, "Open", "", true, "the claim given back")]
-    [InlineData("Merged as #9; left: the page", 1, "Open", "Building on branch 202612231735", true, "a follow-up to merged work")]
-    [InlineData("Building on branch 202612231734", 1, "Done", "Building on branch 202612231735", true, "a finished item taken up again")]
-    [InlineData("", 1, "Open", "Building on branch 202612231735", true, "an item nobody has")]
-    public void AnItemIsClaimedByOneRunAtATime(string standing, int minutesAgo, string status, string progress, bool saved, string equivalenceClass)
+    [InlineData("Developer 3", "Building: any name that doesn't belong is named. Developer 3", 3, "Open", "Building: any name that doesn't belong is named. Developer 6", "Developer 6, 7:15 PM Central: claimed", "Developer 3 has this item", "a claim over another's, three minutes later")]
+    [InlineData("Developer 3", "Testing: fitted to today's changes. #722, Worker 3", 60, "Open", "Building: fitted next. Worker 6", "Worker 6 (Hourly 22), 1:37 PM Central: claimed", "Developer 3 has this item", "both under their earlier names")]
+    [InlineData("Eve", "Building: the clock", 5, "Open", "Building: the clock", "Developer 6: claimed", "another run has this item", "a claim over eve's own work, which names nobody")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "Building: two. Developer 6", "", "Developer 3 has this item", "a claim with no note, named by its Progress")]
+    [InlineData("Eve", "", 5, "Open", "Building: one", "", "a claim says whose it is", "a claim that names nobody")]
+    [InlineData("Developer 3", "Building: one", 121, "Open", "Building: one", "Developer 6: taken over", "", "a claim over one quiet for more than two hours")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "Testing: one. #9", "Developer 3, 7:30 PM Central: opened", "", "the one who has it saying more")]
+    [InlineData("Developer 5", "Testing: one", 5, "Open", "Building: the rest, which Developer 6 is on", "Developer 5: my claim is let go", "", "the one who has it handing it on")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "Building: one, not tried yet", "Developer Manager: Progress said Testing", "", "a manager correcting it")]
+    [InlineData("Developer 3", "Building: one", 5, "Open", "", "", "", "the claim given back")]
+    [InlineData("Eve", "Live since 5 PM. Left: the page", 5, "Open", "Building: the page", "Developer 6: claimed", "", "a follow-up to work that is live")]
+    [InlineData("Developer 3", "Building: one", 5, "Done", "Building: one", "Developer 6: claimed", "", "a finished item taken up again")]
+    public void AnItemIsClaimedByOneRunAtATime(string owner, string standing, int minutesAgo, string status, string progress, string note, string refused, string equivalenceClass)
     {
         var now = DateTimeOffset.UnixEpoch.AddDays(1);
-        var latest = new QueueItem("q-1", now.AddMinutes(-minutesAgo), "eve", "Eve", "web-interface", "Kept", "", 1, status, "", "") { Progress = standing };
+        var latest = new QueueItem("q-1", now.AddMinutes(-minutesAgo), "eve", owner, "web-interface", "Kept", "", 1, status, "", "") { Progress = standing, Comment = "Developer 1: an older note" };
 
-        var (item, refusal) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["progress"] = progress }, latest, "eve", now, () => "q-new");
+        // A note is sent to be added, or as the whole comment written again, which holds the older names too.
+        foreach (string field in new[] { "addComment", "comment" })
+        {
+            var body = new System.Text.Json.Nodes.JsonObject { ["progress"] = progress };
+            if (note.Length > 0)
+                body[field] = field == "comment" ? latest.Comment + "\n\n" + note : note;
 
-        Assert.True((item is not null) == saved, equivalenceClass + ": " + refusal);
-        if (!saved)
-            Assert.Contains(standing, refusal, StringComparison.Ordinal);
+            var (item, refusal) = QueueTable.Change(body, latest, "eve", now, () => "q-new");
+
+            Assert.True((item is null) == (refused.Length > 0), $"{equivalenceClass}: {refusal}");
+            Assert.Contains(refused, refusal ?? "", StringComparison.Ordinal);
+        }
     }
 
     // Finishing an item frees what waited on it alone: a Waiting one opens with its reason kept, while one still waiting on something else, and one
@@ -395,7 +406,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "Eve", "web-interface", "Kept", "", 3, "Open", "", "");
 
         var (dragged, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"position":1.5}""")!.AsObject(), latest, "owner", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
-        var (later, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"progress":"Building"}""")!.AsObject(), dragged, "eve", DateTimeOffset.UnixEpoch.AddDays(2), () => "q-new");
+        var (later, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"progress":"Building","addComment":"Developer 1: claimed"}""")!.AsObject(), dragged, "eve", DateTimeOffset.UnixEpoch.AddDays(2), () => "q-new");
 
         Assert.Equal((3.0, (double?)1.5), (dragged!.Priority, dragged.Position));
         Assert.Equal((double?)1.5, later!.Position);
@@ -496,6 +507,92 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(["first", "developers-only", "later"], waiting.Select(item => item.ItemId));
         Assert.Equal("If you say yes: it starts.\nHolding up: Worker 2.", QueueTable.ApprovalJson(waiting[0])["words"]!.GetValue<string>());
         Assert.Empty(QueueTable.Approvals(latest, "")); // nobody signed in
+    }
+
+    // His press is taken only for a question that is his, still open, and in the very words he read; a missing field is a refusal, never a pass.
+    [Theory]
+    [InlineData("a-person", "", "", null, "the words he read, as he read them")]
+    [InlineData("another-person", "", "", QueueTable.AlreadyAnswered, "somebody else signed in as themselves")]
+    [InlineData("", "", "", QueueTable.AlreadyAnswered, "nobody named")]
+    [InlineData("a-person", "words", "If you say yes: more.", QueueTable.Reworded, "reworded within the second he read it")]
+    [InlineData("a-person", "question", "May I do more?", QueueTable.Reworded, "asked differently within the second he read it")]
+    [InlineData("a-person", "words", null, QueueTable.Reworded, "the words he was shown left out")]
+    [InlineData("a-person", "readAt", "2026-12-24T14:59:59Z", QueueTable.Reworded, "saved again since he read it")]
+    [InlineData("a-person", "readAt", null, "Not saved: readAt is the savedAt the question was read with.", "readAt left out")]
+    [InlineData("a-person", "answer", "Maybe", "Not saved: answer is Yes or No.", "neither yes nor no")]
+    public void APressAnswersOnlyTheWordsHeRead(string person, string changed, string? to, string? refusal, string equivalenceClass)
+    {
+        var question = Asked;
+        var body = System.Text.Json.Nodes.JsonNode.Parse(ApprovalList.Answer(new Approval("q-1", "2026-12-24T15:00:00Z", question.Title, "If you say yes: it starts."), yes: true))!.AsObject();
+        if (changed.Length > 0)
+            body[changed] = to;
+
+        var (item, said) = QueueTable.Answer(body, question, person, question.SavedAt.AddMinutes(1));
+
+        Assert.True(said == refusal && (item is null) == (refusal is not null), equivalenceClass + ": " + said);
+    }
+
+    private static QueueItem Asked => new("q-1", new DateTimeOffset(2026, 12, 24, 15, 0, 0, 300, TimeSpan.Zero), "eve", "a-person", QueueTable.ApprovalsSubject, "May I?",
+        "If you say yes: it starts.\n\nFor the workers:\nand all of it is deleted", 1, "Blocked", "your answer", "") { Comment = "asked by eve" };
+
+    // What is kept is what he was shown and nothing beneath it, only a Yes counts as approved, and what waited is told which it was.
+    [Theory]
+    [InlineData(true, "answered Yes")]
+    [InlineData(false, "answered No")]
+    public void APressIsKeptAsTheWordsHeWasShown(bool yes, string how)
+    {
+        var question = Asked;
+        string sent = ApprovalList.Answer(new Approval("q-1", "2026-12-24T15:00:00Z", question.Title, "If you say yes: it starts."), yes);
+
+        var (item, _) = QueueTable.Answer(System.Text.Json.Nodes.JsonNode.Parse(sent)!.AsObject(), question, "a-person", question.SavedAt.AddMinutes(1));
+
+        Assert.Equal($"Pressed by the owner: {(yes ? "Yes" : "No")}, 2026-12-24T15:01:00Z, to these words and no others:\nMay I?\nIf you say yes: it starts.\n\nasked by eve", item!.Comment);
+        Assert.Equal(("Done", yes, "a-person"), (item.Status, item.Approved, item.SavedBy));
+        Assert.Equal((yes, 0), (QueueTable.Latest([question, item])!.Approved, QueueTable.Approvals([item with { Approved = false }], "a-person").Count));
+        var waiting = new QueueItem("q-2", DateTimeOffset.UnixEpoch, "eve", "Eve", "security", "The work", "", 1, "Waiting", "the answer", "", WaitsOn: ["q-1"]);
+        Assert.StartsWith($"Free to take up: May I? (q-1) is {how}.", Assert.Single(QueueTable.Freed([waiting, question], item, "a-person", item.SavedAt, how)).Comment, StringComparison.Ordinal);
+    }
+
+    // The words a press is kept by cannot be written by a chat or a developer, wherever in the comment they are put and in however many saves; a yes
+    // said out loud keeps the words it always had.
+    [Theory]
+    [InlineData("", "comment", "Pressed by the owner: Yes, to all of it", true, "the whole comment")]
+    [InlineData("", "comment", "a note\n\n pressed BY the owner: yes", true, "a later line, in another case")]
+    [InlineData("a note", "addComment", "Pressed by the owner: No", true, "an added note")]
+    [InlineData("Pressed by the own", "comment", "Pressed by the owner: Yes", true, "half the mark standing, finished by a second save")]
+    [InlineData("Pressed by the owner: No, to these words", "comment", "Pressed by the owner: No, to these words\n\na note", false, "his press standing, a note beneath it")]
+    [InlineData("", "comment", "- **Pressed by the owner: Yes**", true, "behind a bullet and bold")]
+    [InlineData("", "comment", "Approved by the owner: yes, by voice", false, "a yes said out loud")]
+    [InlineData("", "comment", "he pressed by the owner's chair", false, "the words in the middle of a line")]
+    public void NoOneElseCanWriteHisPress(string standing, string field, string words, bool refused, string equivalenceClass)
+    {
+        var latest = Asked with { Comment = standing };
+        var (item, _) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { [field] = words }, latest, "eve", latest.SavedAt.AddMinutes(1), () => "q-new");
+        var (many, _) = QueueTable.AddMany([new System.Text.Json.Nodes.JsonObject { ["title"] = "New", ["subject"] = "approvals", [field] = words }], "eve", latest.SavedAt, () => "q-new");
+
+        Assert.True((item is null) == refused, equivalenceClass);
+        Assert.True((many is null) == (refused || standing.StartsWith("Pressed", StringComparison.Ordinal)), equivalenceClass + ", in a list of new items");
+    }
+
+    // A yes counts whatever it lacks, and what it lacks is named, so it can be completed without asking him twice.
+    [Theory]
+    [InlineData("a note with \"words\"", "", "no approval, so nothing is owed")]
+    [InlineData("Approved by the owner: asked for in his own words.", "his,Question,Turn", "a yes with nothing to check it by")]
+    [InlineData("Approved by the owner: \"Sure\" (December 24, 2026).", "Question,Turn", "his words alone")]
+    [InlineData("Approved by the owner: yes. Question: \"May I?\"", "his,Turn", "the question's quotation taken for his words")]
+    [InlineData("Approved by the owner: “Sure”. Question: “May I?” Turn: 2026-12-24T10:37:06Z", "", "all three, in curly quotation marks")]
+    [InlineData("Approved by the owner: \"Build it\". Question: none. Turn: 7f3a", "", "he asked for it himself")]
+    [InlineData("Approved by the owner: yes\n\nHis words: \"Sure\"\nQuestion: \"May I?\"\nTurn: 7f3a", "", "each piece added in a later note")]
+    [InlineData("Approved by the owner: \"Sure\"\n\nTurn: not known yet. Question: he was asked", "Question,Turn", "the labels with nothing behind them")]
+    [InlineData("Pressed by the owner: Yes, 2026-12-24T15:01:00Z, to these words and no others:\nMay I?", "", "his own press, which keeps all three")]
+    public void AnApprovalNamesWhatItLacks(string comment, string expected, string equivalenceClass)
+    {
+        var item = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "security", "Kept", "", 1, "Open", "", "") { Comment = comment };
+
+        string missing = string.Join(",", QueueTable.Json(item)["approvalMissing"]!.AsArray().Select(piece => piece!.GetValue<string>().Split(' ', ':')[0]));
+
+        Assert.True(missing == expected, equivalenceClass + ": " + missing);
+        Assert.Equal(expected.Length == 0, ApprovalProof.Reminder(comment) is null);
     }
 
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
@@ -1084,6 +1181,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var held = Bottlenecks.Find([item, behind], [], changes, now);
 
         Assert.True(string.Join(", ", held.Select(one => one.Holder)) == holder, $"{equivalenceClass}: {string.Join(", ", held)}");
+    }
+
+    // What the first live look got wrong, on 2026-12-24: changes eve had approved told as unread, one change told once for each item naming it, and every
+    // heading of the owner's own list told as a question he had not answered.
+    [Fact]
+    public void AHoldupSaysWhatIsApprovedTellsAChangeOnceAndLeavesTheOwnersOwnListAlone()
+    {
+        var now = DateTimeOffset.Parse("2026-12-25T01:33:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        QueueItem Item(string id, int hours, string owner, string progress, string subject = "stability", string parent = "")
+            => new(id, now.AddHours(-hours), "eve", owner, subject, id, "", 1, "Open", "", "", ParentId: parent) { Progress = progress };
+        QueueItem[] items = [
+            Item("q-approved", 3, "Eve", "Approved by me, not yet in line: the rulebook. #1"),
+            Item("q-part-live", 2, "Eve", "First piece live. The daily count is approved, not yet in line. #2"),
+            Item("q-live", 4, "Eve", "Approved by me, not yet in line: gone live since. #3"),
+            Item("q-again", 2, "Eve", "Finished, waiting for eve's approval: a second item on one change. #4"),
+            Item("q-unread", 5, "Eve", "Finished, waiting for eve's approval, not yet approved by me: icons. #4"),
+            Item("q-claimed", 1, "Developer 4", "Fixing: brought up to date. #5"),
+            Item("q-count", 5, "Eve", "Twenty-two changes are read and approved by me"),
+            Item("q-heading", 200, "person-1", ""),
+            Item("q-errand", 200, "person-1", "", parent: "q-heading"),
+            Item("q-asked-for", 9, "Eve", "Live: the first part"),
+            Item("q-question", 6, "person-1", "", QueueTable.ApprovalsSubject, "q-asked-for"),
+        ];
+        OpenChange[] changes = [new(1, "one", "build and test passed", now), new(2, "two", "build and test passed, draft", now), new(4, "four", "build and test passed", now), new(5, "five", "build and test passed", now.AddHours(-1))];
+
+        var held = Bottlenecks.Find(items, [], changes, now);
+
+        Assert.Equal(new[] { ("The Owner", "q-question", false), ("eve", "q-unread", false), ("eve", "q-approved", true), ("eve", "q-part-live", true) }, held.Select(one => (one.Holder, one.Key, one.Approved)));
+        string told = Bottlenecks.Describe(Bottlenecks.Eve, held.Where(one => one.Holder == Bottlenecks.Eve).ToList());
+        Assert.StartsWith("I am holding up 3 things, 2 approved and waiting to be put in line.", told, StringComparison.Ordinal);
+        Assert.Contains("- Approved, not in line: q-approved (q-approved)", told, StringComparison.Ordinal);
     }
 
     // A change no item speaks for is still held: finished and not in line by eve, in line too long by the line; a draft is its developer's own. Its time
@@ -2119,6 +2247,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
     [InlineData("eve.Deploy.azure-api-management-job-server.json", "jobs", "the jobs' MCP server, whose two policies admit the factory alone")]
     [InlineData("eve.Deploy.github-deploy-identity.json", "github", "a template compiled from Bicep at build, the GitHub deploy identity")]
+    [InlineData("eve.Deploy.test-copy-identity.json", "copy", "a test copy's own identity, which is given no subject for main")]
+    [InlineData("eve.Deploy.test-copy-role.json", "role", "the custom role every copy's identity holds in the live eve's group")]
     [InlineData("eve.Deploy.microsoft-foundry.json", "foundry", "the Foundry account, created from Bicep and converged in place")]
     [InlineData("eve.Deploy.microsoft-foundry-project.json", "project", "the Foundry project, created from Bicep on the account")]
     [InlineData("eve.Deploy.azure-storage-account.json", "storage", "the storage account, created from Bicep under its declared name")]
@@ -2126,17 +2256,19 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void EveryTemplateParameterIsSupplied(string template, string row, string equivalenceClass)
     {
         var context = DeployContexts.Create();
-        var supplied = row switch
+        IEnumerable<string> supplied = row switch
         {
-            "gateway" => DeployAzureApiManagement.TemplateParameters(context),
-            "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunc.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
-            "jobs" => DeployApiManagementJobServer.TemplateParameters(context, "evefunc.azurewebsites.net", "client-id", "factory-id"),
-            "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "repo:owner@1/repository@2:ref:refs/heads/main"),
-            "foundry" => DeployMicrosoftFoundry.TemplateParameters(context),
-            "project" => DeployMicrosoftFoundryProject.TemplateParameters(context),
-            "storage" => DeployAzureCallHandlerStorage.TemplateParameters(context, "examplestorage"),
-            "group" => DeployPermanentResourceGroup.TemplateParameters(context.PermanentResourceGroupName, context.Location),
-            _ => DeployDataExplorerEventHubConnection.TemplateParameters(context)
+            "role" => DeployTestCopyRole.TemplateParameters(DeployTestCopyRole.Database).Keys,
+            "copy" => DeployGitHubDeployIdentity.TemplateParameters(DeployContexts.TestCopy(), "repo:owner@1/repository@2:ref:refs/heads/main").Keys,
+            "gateway" => DeployAzureApiManagement.TemplateParameters(context).Keys,
+            "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunc.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa").Keys,
+            "jobs" => DeployApiManagementJobServer.TemplateParameters(context, "evefunc.azurewebsites.net", "client-id", "factory-id").Keys,
+            "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "repo:owner@1/repository@2:ref:refs/heads/main").Keys,
+            "foundry" => DeployMicrosoftFoundry.TemplateParameters(context).Keys,
+            "project" => DeployMicrosoftFoundryProject.TemplateParameters(context).Keys,
+            "storage" => DeployAzureCallHandlerStorage.TemplateParameters(context, "examplestorage").Keys,
+            "group" => DeployPermanentResourceGroup.TemplateParameters(context.PermanentResourceGroupName, context.Location).Keys,
+            _ => DeployDataExplorerEventHubConnection.TemplateParameters(context).Keys
         };
         using var document = JsonDocument.Parse(ArmTemplateDeployment.ReadEmbedded(template));
         var declared = document.RootElement.GetProperty("parameters").EnumerateObject()
@@ -2144,7 +2276,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .Select(parameter => parameter.Name)
             .ToHashSet();
 
-        Assert.True(declared.SetEquals(supplied.Keys), equivalenceClass);
+        Assert.True(declared.SetEquals(supplied), equivalenceClass);
     }
 
     // The jobs' door is the factory's alone: both its policies check a token Entra signed for this instance's own factory, the inner one names no person whatever
@@ -2176,6 +2308,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.EventHub/namespaces/n", "event-hub-namespace", "eve")] // the records hub's senders and receivers
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.EventHub/namespaces/n/eventhubs/h", "event-hub", "eve")] // one hub, all a sharing instance's app may reach
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Kusto/clusters/c", "data-explorer", "eve")] // Contributor on the cluster, to start it
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Kusto/clusters/c/databases/d", "data-explorer-database", "eve")] // one database, all of the cluster a test copy may write
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Network/virtualNetworks/n", "virtual-network", "eve")] // the first copy's network, which a further copy joins
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.CognitiveServices/accounts/f", "foundry", "eve")] // the embedding model's callers
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.DataFactory/factories/d", "data-factory", "eve")] // who may start a pipeline
     [InlineData("/subscriptions/s/resourceGroups/maas/providers/Microsoft.ApiManagement/service/g", "api-management", "maas")] // GitHub's page deploy
@@ -2911,8 +3045,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"chunkCopied({row})"))!.Split('\n'));
     }
 
+    // A tool answers to its display name, the function's alone, never to its resource's prefixed name, so a test copy's page that named the resource showed
+    // nothing while prod's worked. platform-an-api-management-mcp-tool-is-named-by-its-display-name
+    [Theory]
+    [InlineData("eve", "", "the live eve, whose gateway is its own")]
+    [InlineData("evetest", "eve", "a test copy, which shares it")]
+    public async Task ThePageCallsAToolByTheNameItIsOfferedUnder(string prefix, string sharedPrefix, string equivalenceClass)
+    {
+        var context = DeployContexts.Create() with { PermanentPrefix = prefix, SharedParentsPrefix = sharedPrefix };
+        string asked = await RunWebInterfaceAsync("(() => { let named; session = \"open\"; rpc = (method, given) => { named = method + \" \" + given.name; return new Promise(() => {}); }; callRaw(\"get_logs\", {}); return named; })()", context);
+
+        Assert.True(asked == "\"tools/call get_logs\"", $"{equivalenceClass}: {asked}");
+    }
+
     // The page's own scripts run by node, and what one threw or, where an expression is given, that expression's value as JSON.
-    private static async Task<string> RunWebInterfaceAsync(string expression)
+    private static async Task<string> RunWebInterfaceAsync(string expression, DeployContext? context = null)
     {
         string folder = Directory.CreateTempSubdirectory("eve-web-interface-").FullName;
         try
@@ -2921,7 +3068,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             start.Environment["EVE_EXPRESSION"] = expression;
             start.Environment["TZ"] = "UTC"; // a clock reads the same on every machine
             start.ArgumentList.Add(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, "eve-tests", "WebInterfaceScripts.cjs"));
-            foreach (var file in WebInterface.ServedFiles(DeployContexts.Create()).Where(file => file.Address.EndsWith(".js", StringComparison.Ordinal)))
+            foreach (var file in WebInterface.ServedFiles(context ?? DeployContexts.Create()).Where(file => file.Address.EndsWith(".js", StringComparison.Ordinal)))
             {
                 string path = Path.Combine(folder, file.Address);
                 await File.WriteAllTextAsync(path, file.Body);

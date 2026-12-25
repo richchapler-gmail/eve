@@ -93,6 +93,15 @@ public sealed class DeployApiManagementJobServer : IDeployStep
     {
         context.Validate();
         string name = JobServer.Name(context);
+
+        // As the chats' server is: a try never writes on the shared gateway. decision-main-writes-every-copys-front-door
+        if (!context.WritesFrontDoor)
+        {
+            string left = $"{name} is left as main last wrote it; main's deploy writes it on the copy before the live eve's";
+            log.Detail(left);
+            return DeployStepResult.Skipped(left);
+        }
+
         try
         {
             var credential = _credentialFactory(context.TenantId);

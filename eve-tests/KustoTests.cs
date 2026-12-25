@@ -378,6 +378,10 @@ public sealed class KustoTableLifetimeTests
     [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":true}]""", "no reason given")] // given up on, no reason sent
     [InlineData("""[{"FrameType":"DataSetCompletion","HasErrors":false}]""", null)] // finished
     [InlineData("", null)] // no text
+    [InlineData("""{"Tables":[{"TableName":"Table_0","Columns":[],"Rows":[{"Exceptions":["low memory"]}]}]}""", """["low memory"]""")] // v1, given up on with no rows
+    [InlineData("""{"Tables":[{"TableName":"Table_0","Columns":[],"Rows":[["a"],{"Exceptions":["low memory"]}]}]}""", """["low memory"]""")] // v1, given up on after some rows
+    [InlineData("""{"Tables":[{"TableName":"Table_0","Columns":[],"Rows":[["Exceptions"],[{"Exceptions":["said in a cell"]}]]}]}""", null)] // v1, finished, the word only in its cells
+    [InlineData("""{"Tables":[]}""", null)] // v1, finished with no table
     public void AQueryTheClusterGaveUpOnSaysWhy(string responseText, string? expected)
         => Assert.Equal(expected, KustoTable.Unfinished(responseText));
 
@@ -385,6 +389,7 @@ public sealed class KustoTableLifetimeTests
     [Theory]
     [InlineData(200, """[{"FrameType":"DataSetCompletion","HasErrors":true,"OneApiErrors":[{"error":{"message":"low memory"}}]}]""", "low memory")] // given up on
     [InlineData(200, """[{"FrameType":"DataSetCompletion","HasErrors":false}]""", null)] // finished
+    [InlineData(200, """{"Tables":[{"Rows":[{"Exceptions":["low memory"]}]}]}""", "low memory")] // given up on, as v1 says it
     [InlineData(400, """[{"FrameType":"DataSetCompletion","HasErrors":true}]""", null)] // refused outright, which its caller reports
     public void AReplyTheClusterGaveUpOnFailsWithItsWords(int status, string responseText, string? said)
     {
@@ -653,4 +658,73 @@ public sealed class DataExplorerCopyTests
     [InlineData("[{\"Source\":\"A\",\"IsEnabled\":false}]", "[{\"Source\":\"A\",\"IsEnabled\":true}]")] // a policy left off is turned on
     public void EveryPolicyLeftOffIsTurnedOn(string? policy, string? expected)
         => Assert.Equal(expected, maas.Deploy.DataExplorerCopy.Enabled(policy));
+}
+
+// validate_query judges a query from its text and from Data Explorer's plan of it. A rule missed lets a slow query through; one seen where there is none
+// has a good query rewritten for nothing, so both sides are here.
+public sealed class QueryRulesTests
+{
+    [Theory]
+    [InlineData("let held = toscalar(Chunks | summarize make_set(Id)); Turns | where Id in (held) | take 5", "K1 Breaks 1", "a whole list looked in for every row")]
+    [InlineData("let Refined = toscalar(CurrentSilver | mv-expand BronzeKey = BronzeKeys to typeof(string) | summarize make_set(BronzeKey)); Bronze | extend Unrefined = not(set_has_element(Refined, Key)) | take 5", "K1 Breaks 1", "the line that stopped the search of memory on December 24")]
+    [InlineData("let held = toscalar(Chunks | top 9 by At | summarize make_set(Id)); Turns | where Id in (held) | take 5", "", "a list kept short")]
+    [InlineData("let newest = toscalar(Turns | summarize max(At)); Turns | where At == newest", "", "one value, not a list")]
+    [InlineData("Turns\n| join (Nodes | take 9) on Id\n| take 5", "K7 Breaks 2", "a join that does not say its kind, on its own line")]
+    [InlineData("Turns | join hint.strategy=broadcast kind=leftouter (Nodes) on Id | take 5", "", "a join's kind after a hint")]
+    [InlineData("let a = Turns | where At > ago(1d); a | union a | take 5", "K4 Look 1", "a costly name used twice")]
+    [InlineData("let a = materialize(Turns | where At > ago(1d)); a | union a | take 5", "", "a costly name kept")]
+    [InlineData("let a = Turns | where At > ago(1d); a | take 5", "", "a costly name used once")]
+    [InlineData("Turns | extend one = 1 | join kind=inner (Nodes | extend one = 1) on one | take 5", "K8 Look 1,K8 Look 1", "everything paired with everything")]
+    [InlineData("Turns | where tolower(Name) == 'blu' | take 5", "K9 Look 1", "the case changed on every row")]
+    [InlineData("Turns | where Name contains 'blu' | take 5", "K9 Look 1", "part of a word looked for")]
+    [InlineData("search 'blu' | take 5", "K9 Look 1", "every column searched")]
+    [InlineData("Turns | where Name has 'blu'", "K14 Look 1", "no end")]
+    [InlineData("Turns // join (Nodes) contains\n| where Name == \"a join (b) \\\" contains\" or Name == @'c:\\ contains' | take 5", "", "words inside a comment and strings")]
+    public void EachRuleIsSeenWhereItIsBrokenAndNowhereElse(string query, string expected, string equivalenceClass)
+        => Assert.True(expected == string.Join(",", QueryRules.Read(query).Select(each => $"{each.Rule} {(each.Breaks ? "Breaks" : "Look")} {each.Line}")), equivalenceClass);
+
+    // Only a query of this database's own is sent to the cluster, since what a chat was fooled into passing on would run there as the function app.
+    [Theory]
+    [InlineData(".drop table Turns", "a command")]
+    [InlineData("// a note\n.drop table Turns", "a command beneath a comment")]
+    [InlineData("print 1 <| .drop table Turns", "a command given a query")]
+    [InlineData("externaldata(a: string) ['https://example.com']", "outside data")]
+    [InlineData("evaluate http_request('https://example.com')", "a call out")]
+    [InlineData("cluster('other').database('b').Turns | take 1", "another cluster")]
+    [InlineData("", "nothing")]
+    public async Task WhatIsNotAQueryOfThisDatabaseIsNeverSent(string query, string equivalenceClass)
+    {
+        int sent = 0;
+        var answer = await new ValidateQuery((_, _) => { sent++; return Task.FromResult(""); }).ValidateAsync(new() { ["query"] = query }, default);
+
+        Assert.True(sent == 0 && !(bool)answer!["passed"]! && answer["notChecked"] is not null, equivalenceClass);
+    }
+
+    // A pass needs both readings: a plan that names an error, or none given, is never a pass, however clean the text.
+    [Theory]
+    [InlineData("""[["QueryText","text","x"],["RelopTree","json","{}"],["QueryPlan","json","{\"TotalRowCount\":4200}"]]""", true, null, 4200L, "a plan made")]
+    [InlineData("""[["QueryText","text","x"],["Error","text","Semantic error: 'Nme' is not a column\nat 1"]]""", false, "Semantic error: 'Nme' is not a column", null, "a name that is not there")]
+    [InlineData("[]", false, null, null, "no plan given")]
+    public async Task APassNeedsDataExplorersReadingToo(string rows, bool passed, string? error, long? held, string equivalenceClass)
+    {
+        string? sent = null;
+        var answer = await new ValidateQuery((command, _) =>
+        {
+            sent = command;
+            return Task.FromResult("{\"Tables\":[{\"TableName\":\"T\",\"Columns\":[{\"ColumnName\":\"ResultType\"},{\"ColumnName\":\"Format\"},{\"ColumnName\":\"Content\"}],\"Rows\":" + rows + "}]}");
+        }).ValidateAsync(new() { ["query"] = "Turns | take 5" }, default);
+
+        Assert.Equal(".show queryplan <| Turns | take 5", sent);
+        Assert.True((bool)answer!["passed"]! == passed && (string?)answer["error"] == error && (long?)answer["rowsHeld"] == held, equivalenceClass);
+    }
+
+    // A stopped or busy cluster leaves the rules read from the text standing, and says why the other half is missing.
+    [Fact]
+    public async Task ARefusalOfThePlanKeepsWhatTheTextShowed()
+    {
+        var answer = await new ValidateQuery((_, _) => throw new InvalidOperationException("Azure Data Explorer refused it (400): no")).ValidateAsync(new() { ["query"] = "A | join (B) on Id | take 5" }, default);
+
+        Assert.Equal("Azure Data Explorer refused it (400): no", (string?)answer!["notChecked"]);
+        Assert.Equal("K7", (string?)Assert.Single(answer["findings"]!.AsArray())!["rule"]);
+    }
 }

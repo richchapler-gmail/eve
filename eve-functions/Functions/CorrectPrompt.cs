@@ -77,7 +77,7 @@ public static class CorrectPrompt
         // The dictionary where it is already built, or null; asking never waits.
         public SymSpell? Ready => _load is { IsCompletedSuccessfully: true } load ? load.Result : null;
 
-        // The load, shared by every prompt that arrives while it runs and ended by none of them; one that failed or read no words is tried again.
+        // The load, shared by every prompt that arrives while it runs and ended by none of them, so it may outlast the answer that began it; one that failed or read no words is tried again.
         public Task<SymSpell?> LoadAsync(EnrichPrompt.QueryRows kusto)
         {
             lock (_gate)
