@@ -100,7 +100,7 @@ public static class TestInstanceUse
 
     // What the search of memory is called among enrich_prompt's steps, and the longest it may take there on half a processor.
     public const string SearchStep = "query chunks";
-    public const int LongestSearch = 20_000;
+    public const int LongestSearch = 5_000;
 
     // Fails when the search broke, brought back nothing about what was asked, or took too long, each of which the live eve would meet later.
     // decision-a-try-searches-twice-as-much-memory-as-anyone-has
