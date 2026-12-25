@@ -12,17 +12,20 @@ using maas.Providers;
 
 namespace maas.Deploy;
 
-// The wake pipeline in Data Factory and its trigger every fifteen minutes: prepare_conversation called as the factory's identity, which starts
-// Data Explorer when it has stopped itself. decision-data-factory-keeps-data-explorer-awake
+// The wake pipeline in Data Factory and its trigger every five minutes: run_waiting_jobs called as the factory's identity, which starts Data Explorer
+// when it has stopped itself, then runs what waits; on the quarter hour it starts the errors and medallion pipelines, which have no clock of their own.
+// decision-data-factory-keeps-data-explorer-awake, decision-one-clock-for-each-interval-and-every-job-looks-first
 public sealed class DeployDataFactoryWakePipeline : DeployDataFactoryFunctionCallPipeline
 {
     public const string StepId = "data-factory-wake-pipeline";
 
     public const string PipelineDescription =
-        "Keeps Data Explorer awake: calls prepare_conversation in the function app as the factory's identity, which starts the cluster when it is stopped and answers at once when it runs. "
+        "Keeps Data Explorer awake and runs what waits: calls run_waiting_jobs in the function app as the factory's identity, which starts the cluster when it is stopped, "
+        + "then names whoever holds work up and does a slice of any reading a manager was asked for on the queue, with no model when nothing waits. "
+        + "On the quarter hour it also starts the errors and medallion pipelines, waiting for neither. "
         + "A Dev cluster stops itself when idle and Azure withdraws its host name, so every tool fails until something starts it.";
 
-    public const string WakeTriggerDescription = "Every fifteen minutes, so a cluster that stopped itself is starting again within a quarter hour. Created started; a person may stop it and a deploy starts it again.";
+    public const string WakeTriggerDescription = "Every five minutes, so what waits on the queue is taken up, and a cluster that stopped itself is starting again, within five minutes. Created started; a person may stop it and a deploy starts it again.";
 
     public DeployDataFactoryWakePipeline(Func<string, TokenCredential> credentialFactory)
         : base(credentialFactory)
@@ -33,7 +36,7 @@ public sealed class DeployDataFactoryWakePipeline : DeployDataFactoryFunctionCal
 
     protected override string Job => "wake";
 
-    protected override string Purpose => "keeping Data Explorer awake every fifteen minutes";
+    protected override string Purpose => "keeping Data Explorer awake and running what waits every five minutes";
 
     protected override string TriggerDescription => WakeTriggerDescription;
 
@@ -43,16 +46,21 @@ public sealed class DeployDataFactoryWakePipeline : DeployDataFactoryFunctionCal
 
     public static string TriggerName(DeployContext context) => $"{context.PermanentPrefix}trigger_wake";
 
-    public static string PrepareUrl(string functionAppHost)
-        => FunctionAppRoutes.InvokeUri(functionAppHost, FunctionAppRoutes.PrepareItem, "prepare_conversation");
+    public const string RunWaitingJobsName = "run_waiting_jobs";
+
+    public static string RunUrl(string functionAppHost) => FunctionAppRoutes.FunctionUri(functionAppHost, RunWaitingJobsName);
 
     public static DataFactoryWakeSettings Settings(DeployContext context, string functionAppHost, string clientId)
         => new(
             References(context),
             PipelineDescription,
-            PrepareUrl(functionAppHost),
+            RunUrl(functionAppHost),
             ApplicationApiExposure.IdentifierUri(clientId),
-            DeployDataFactoryPipelines.HttpRequestTimeout);
+            DeployDataFactoryPipelines.HttpRequestTimeout,
+            DeployDataFactoryErrorsPipeline.PipelineName(context),
+            DeployDataFactoryMedallionPipeline.PipelineName(context),
+            // Named by GitHub's deploy and never in a tracked file; without it the clock still wakes, and a reading says it was given none.
+            Environment.GetEnvironmentVariable("GITHUB_REPOSITORY") ?? string.Empty);
 
     // The recurrence the manifest declares; an existing trigger keeps its start so a redeploy does not move it.
     public static Dictionary<string, JsonNode?> TriggerParameters(DataFactoryTrigger? existing, DateTimeOffset now) => new()
@@ -67,7 +75,7 @@ public sealed class DeployDataFactoryWakePipeline : DeployDataFactoryFunctionCal
     protected override (string Content, string Calls) Build(DeployContext context, string functionAppHost, string clientId)
     {
         var settings = Settings(context, functionAppHost, clientId);
-        return (DataFactoryPipelinePublication.BuildWakeContent(settings), settings.PrepareUrl);
+        return (DataFactoryPipelinePublication.BuildWakeContent(settings), settings.RunUrl);
     }
 
     protected override Dictionary<string, JsonNode?> Recurrence(DataFactoryTrigger? existing, DateTimeOffset now) => TriggerParameters(existing, now);
