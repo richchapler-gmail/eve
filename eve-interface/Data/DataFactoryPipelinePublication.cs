@@ -124,6 +124,9 @@ public static class DataFactoryPipelinePublication
     public const int CostReadRetryCount = 4;
     public const int CostReadRetryIntervalSeconds = 300;
 
+    // One, since a test copy whose grant is missing is refused every time and each try more would hold the run five minutes.
+    public const int TestCopyCostReadRetryCount = 1;
+
     // True only when the key read itself failed; the check runs only once the Anthropic branch stopped, so false means it stopped after the key was read.
     public static string AdminKeyReadFailedExpression
         => $"@equals(activity('{ReadAdminKeyActivity}').Status, '{FailedCondition}')";
@@ -147,7 +150,7 @@ public static class DataFactoryPipelinePublication
             writer.WriteStartArray("activities");
 
             WriteWebCall(writer, QueryAzureCostsActivity, null, "POST", costs.CostQueryUrl, [("Content-Type", "application/json")],
-                body => WriteAzureCostQuery(body), costs.ManagementResource, secureInput: false, secureOutput: false, costs);
+                body => WriteAzureCostQuery(body), costs.ManagementResource, secureInput: false, secureOutput: false, costs, CostReadRetryCount);
             WriteIfCondition(writer, CheckAzureCostsActivity, QueryAzureCostsActivity, CostCaptureCommands.AzureCostsFitOnePageExpression(QueryAzureCostsActivity),
                 inner => WriteCommand(inner, AppendAzureCostsActivity, costs.AppendAzureCostsCommand, costs.References, null, SucceededCondition),
                 inner => WriteFail(inner, FailAzureCostsActivity, null, SucceededCondition,
@@ -159,7 +162,7 @@ public static class DataFactoryPipelinePublication
                 null, costs.KeyVaultResource, secureInput: false, secureOutput: true, costs);
             WriteWebCall(writer, QueryAnthropicCostsActivity, ReadAdminKeyActivity, "GET", costs.AnthropicCostReportUrl,
                 [("x-api-key", $"@{{activity('{ReadAdminKeyActivity}').output.value}}"), ("anthropic-version", costs.AnthropicVersion)],
-                null, null, secureInput: true, secureOutput: false, costs);
+                null, null, secureInput: true, secureOutput: false, costs, CostReadRetryCount);
             WriteIfCondition(writer, CheckAnthropicCostsActivity, QueryAnthropicCostsActivity, CostCaptureCommands.AnthropicCostsFitOnePageExpression(QueryAnthropicCostsActivity),
                 inner => WriteCommand(inner, AppendAnthropicCostsActivity, costs.AppendAnthropicCostsCommand, costs.References, null, SucceededCondition),
                 inner => WriteFail(inner, FailAnthropicCostsActivity, null, SucceededCondition,
@@ -178,20 +181,18 @@ public static class DataFactoryPipelinePublication
                     AnthropicCostsQueryFailedError),
                 SkippedCondition);
 
+            // After the instance's own read, whatever it came to, so the copies never spend the query quota it needs.
             foreach (var copy in costs.TestCopies)
             {
-                WriteWebCall(writer, copy.ReadActivity, null, "POST", copy.CostQueryUrl, [("Content-Type", "application/json")],
-                    body => WriteAzureCostQuery(body), costs.ManagementResource, secureInput: false, secureOutput: false, costs);
+                WriteWebCall(writer, copy.ReadActivity, QueryAzureCostsActivity, "POST", copy.CostQueryUrl, [("Content-Type", "application/json")],
+                    body => WriteAzureCostQuery(body), costs.ManagementResource, secureInput: false, secureOutput: false, costs, TestCopyCostReadRetryCount, CompletedCondition);
                 WriteIfCondition(writer, copy.CheckActivity, copy.ReadActivity, CostCaptureCommands.AzureCostsFitOnePageExpression(copy.ReadActivity),
                     inner => WriteCommand(inner, copy.AppendActivity, copy.AppendCommand, costs.References, null, SucceededCondition),
                     inner => WriteFail(inner, copy.FailActivity, null, SucceededCondition,
                         $"Azure Cost Management returned more than one page for {copy.Copy}'s group, so nothing of it was appended rather than part of the window. "
                         + "Run the pipeline again with a smaller windowDays.",
                         TestAzureCostsMorePagesError));
-                WriteSetVariable(writer, copy.SkipActivity, copy.SkippedVariable,
-                    $"The Azure costs of {copy.Copy} were not read, so the Cost page leaves them out this run: the factory needs Cost Management Reader on its group, "
-                    + $"granted by the person row {copy.GrantRow}. Cost Management said: @{{activity('{copy.ReadActivity}').error.message}}",
-                    copy.CheckActivity, SkippedCondition);
+                WriteCommand(writer, copy.SkipActivity, copy.TellSkippedCommand, costs.References, copy.CheckActivity, SkippedCondition);
             }
 
             writer.WriteEndArray();
@@ -206,12 +207,6 @@ public static class DataFactoryPipelinePublication
             writer.WriteStartObject(AnthropicCostsSkippedVariable);
             writer.WriteString("type", "String");
             writer.WriteEndObject();
-            foreach (var copy in costs.TestCopies)
-            {
-                writer.WriteStartObject(copy.SkippedVariable);
-                writer.WriteString("type", "String");
-                writer.WriteEndObject();
-            }
             writer.WriteEndObject();
 
             writer.WriteEndObject();
@@ -435,9 +430,17 @@ public static class DataFactoryPipelinePublication
     public const string StartErrorsActivity = "Start the errors job";
     public const string StartMedallionActivity = "Start the medallion job";
 
+    // Data Factory's clock can fire a second early, and its minute then reads as the one before, so the minute is read this much further on.
+    public const int EarlyTickMinutes = 1;
+    public const int QuarterHourMinutes = 15;
+    public const int TickMinutes = 5;
+
     // The first tick of each quarter hour, on the schedule alone: a deploy's proving run and a rerun start no other job.
-    public const string QuarterHourCondition =
-        "@and(equals(pipeline().TriggerType, 'ScheduleTrigger'), less(mod(int(formatDateTime(pipeline().TriggerTime, 'mm')), 15), 5))";
+    public static string QuarterHourCondition
+        => $"@and(equals(pipeline().TriggerType, 'ScheduleTrigger'), less(mod(int(formatDateTime(addMinutes(pipeline().TriggerTime, {EarlyTickMinutes}), 'mm')), {QuarterHourMinutes}), {TickMinutes}))";
+
+    // The sum QuarterHourCondition has Data Factory do, from the same minutes, so a test can do it.
+    public static bool StartsQuarterHour(DateTimeOffset tick) => tick.AddMinutes(EarlyTickMinutes).Minute % QuarterHourMinutes < TickMinutes;
 
     // Two may start, so the second can look, find the first still at work and stop, where one alone would have it wait its turn and run late.
     public const int LookingConcurrency = 2;
@@ -938,7 +941,7 @@ public static class DataFactoryPipelinePublication
         writer.WriteEndObject();
     }
 
-    // Retry is zero: a refused call is read again in full by tomorrow's run, whose window covers today's.
+    // Only a cost read is tried again; any other refused call is read again in full by tomorrow's run, whose window covers today's.
     private static void WriteWebCall(
         Utf8JsonWriter writer,
         string name,
@@ -950,14 +953,15 @@ public static class DataFactoryPipelinePublication
         string? managedIdentityResource,
         bool secureInput,
         bool secureOutput,
-        DataFactoryCostsSettings costs)
+        DataFactoryCostsSettings costs,
+        int retry = 0,
+        string condition = SucceededCondition)
     {
         writer.WriteStartObject();
         writer.WriteString("name", name);
         writer.WriteString("type", WebActivityType);
-        WriteDependsOn(writer, dependsOn, SucceededCondition);
-        WritePolicy(writer, costs.References.ActivityTimeout, name.StartsWith("Query ", StringComparison.Ordinal) ? CostReadRetryCount : 0,
-            secureInput, secureOutput, CostReadRetryIntervalSeconds);
+        WriteDependsOn(writer, dependsOn, condition);
+        WritePolicy(writer, costs.References.ActivityTimeout, retry, secureInput, secureOutput, CostReadRetryIntervalSeconds);
 
         writer.WriteStartObject("typeProperties");
         writer.WriteString("method", method);
@@ -1378,8 +1382,8 @@ public sealed record DataFactoryCostsSettings(
     int DefaultWindowDays,
     IReadOnlyList<DataFactoryTestCopyCosts> TestCopies);
 
-// One test copy's group, read beside the instance's own. Its read's name does not start with "Query ", so it is not retried: until its grant is made
-// the read is refused, and a refusal is skipped rather than holding the run twenty minutes or failing it.
+// One test copy's group, read after the instance's own and tried once more. A read refused both times, as until its grant is made, is told to Logs
+// and skipped rather than failing the run.
 public sealed record DataFactoryTestCopyCosts(string? Name, string CostQueryUrl)
 {
     private string Short => Name ?? "test copy";
@@ -1392,7 +1396,8 @@ public sealed record DataFactoryTestCopyCosts(string? Name, string CostQueryUrl)
     public string AppendActivity => $"Append {Short} costs";
     public string FailActivity => $"Fail on more {Short} cost pages";
     public string SkipActivity => $"Skip {Short} costs it cannot read";
-    public string SkippedVariable => $"{Name ?? "test"}CostsSkippedReason";
+    public string TellSkippedCommand => CostCaptureCommands.TellSkippedCosts(EveTables.Logs, SkipActivity, ReadActivity,
+        $"The Azure costs of {Copy} were not read, so the Cost page leaves them out this run. If it says so each night, the factory lacks Cost Management Reader on its group, which the person row {GrantRow} grants.");
     public string AppendCommand => CostCaptureCommands.AppendAzureCosts(EveTables.AzureCosts, ReadActivity);
     public string GrantRow => $"{(Name is null ? "Test" : char.ToUpperInvariant(Name[0]) + Name[1..])} Deploy Role Assignment Data Factory Resource Group";
 
