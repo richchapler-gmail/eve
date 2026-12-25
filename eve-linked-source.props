@@ -521,6 +521,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployAzureApiManagement.cs" Link="Deploy\DeployAzureApiManagement.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployApiManagementMcpServer.cs" Link="Deploy\DeployApiManagementMcpServer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\TestInstanceUse.cs" Link="Deploy\TestInstanceUse.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\LivePrompts.cs" Link="Deploy\LivePrompts.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\EveOAuth.cs" Link="Deploy\EveOAuth.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\HearthDevice.cs" Link="Deploy\HearthDevice.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\WebInterface.cs" Link="Deploy\WebInterface.cs" />
