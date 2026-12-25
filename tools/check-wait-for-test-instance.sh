@@ -63,6 +63,7 @@ answers() {
 }
 
 answers; check "nobody ahead and the build passed takes the turn" "free" no
+answers; runs "$own" > "$work/answers/runs.json"; check "with no other run at all the turn is taken" "test is free" no
 answers; runs "$own" "$ahead" > "$work/answers/runs.1.json"; check "a run ahead is waited for, then the turn is taken" "free" no
 answers; runs "$own" "$ahead" > "$work/answers/runs.json"; check "a run ahead that never ends fails the step, named" "still behind theirs" no
 answers; rm "$work/answers/runs.json"; check "a line GitHub does not answer is never read as free" "still behind unread" no
@@ -95,6 +96,7 @@ check "two about to go live go in the order they came" "still behind theirs" no
 
 # With more than one copy of eve, each takes one nobody is on, and the lock in deploy-eve.yml keeps apart two that choose the same one at once.
 copies="test test02"
+answers; runs "$own" > "$work/answers/runs.json"; check "with two copies and no other run at all the first is taken" "test is free" no
 answers; check "with both copies free the first is taken" "test is free" no
 expect_copy() { local said; said=$(sed -n 's/^copy=//p' "$work/output"); if [ "$said" = "$2" ]; then echo "passed: $1"; else echo "FAILED: $1: \"$said\", not \"$2\""; failures=$((failures + 1)); fi; }
 expect_copy "and named for the try to use" test
