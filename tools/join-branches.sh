@@ -6,22 +6,23 @@
 
 # More than this and a failure costs more tries to split than the joining saved.
 largest_group=5
+# Why one goes alone that is also tried with nothing on the other copies, since it may change what the copies share.
+big_change="a big change"
+sign_in_change="sign-in or permissions"
+# Whether nothing else may be tried beside it: a big change, and one to sign-in or the gateway, which every copy shares with the live eve.
+goes_with_nothing_beside() { [ "$1" = "$big_change" ] || [ "$1" = "$sign_in_change" ]; }
 
 # The version every change stamps, blanked, so two manifests can be compared for anything else.
 without_version() { sed -E 's/Version="1\.[0-9.]+"( \/>)/Version=""\1/'; }
 
-# version.year.monthday.hhmm in Central, no part starting with a zero: platform-a-package-version-part-has-no-leading-zero
-build_now() {
-  local year monthday minute
-  read -r year monthday minute <<< "$(TZ=America/Chicago date '+%Y %m%d %H%M')"
-  echo "1.$year.$((10#$monthday)).$((10#$minute))"
-}
+this_minute() { TZ=America/Chicago date +%Y%m%d%H%M; }
+# build_at <YYYYMMDDhhmm>: version.year.monthday.hhmm, no part starting with a zero: platform-a-package-version-part-has-no-leading-zero
+build_at() { echo "1.${1:0:4}.$((10#${1:4:4})).$((10#${1:8:4}))"; }
 # stamp <build>: the manifest on its input with that build.
 stamp() { sed -E "s/Version=\"1\.[0-9.]+\"( \/>)/Version=\"$1\"\1/"; }
-# The changelog's union join keeps both entries but not the blank line between them.
-space_changelog() {
-  awk 'NR > 1 && /^### / && previous != "" { print "" } { print; previous = $0 }' "$changelog" > "$scratch" && cp "$scratch" "$changelog"
-}
+# join_changelog <onto> <change>: the changelog of the first with the entries the second adds, whole, since git's union can lose an entry's words. Run from
+# a copy made at the start, since checking out a branch replaces this folder: decision-changelog-entries-are-joined-whole
+join_changelog() { python3 "$changelog_joiner" "$1" "$2"; git add "$changelog"; }
 
 # Whether a check has passed on a commit, as its own check or as the status a run started by hand posts.
 has_passed() {
@@ -41,14 +42,18 @@ is_building() {
   [ -n "$running" ]
 }
 
-# Main with a change merged into it, as a tree nobody checks out, so a change is read by what it would alter in main as it stands: one built on another
-# that has gone live since is not taken for that other one too. Left with its conflicts when it has any, which joining it then settles or sends back.
+# The copies of eve a change may be tried on, by name: the first, and each in main's own testCopies. One that cannot be read leaves the first alone.
+# decision-finished-changes-take-whichever-copy-is-free
+copies_of_eve() { { echo test; git show origin/main:appsettings.json 2>/dev/null | jq -r '.testCopies[]? | select(test("^test[0-9]{2}$"))' 2>/dev/null || true; } | awk '!seen[$0]++'; }
+
+# What the next change is joined on, join_base, with the change merged into it, as a tree nobody checks out, so a change is read by what it would alter
+# there: one built on another that has gone live since is not taken for that other one too. Left with its conflicts, which joining then settles.
 merged_tree() {
   local tree
-  tree=$(git merge-tree --write-tree --name-only --no-messages origin/main "$1") || [ $? = 1 ] || return 1
+  tree=$(git merge-tree --write-tree --name-only --no-messages "$join_base" "$1") || [ $? = 1 ] || return 1
   echo "${tree%%$'\n'*}"
 }
-changed_files() { local tree; tree=$(merged_tree "$1") && git diff --name-only origin/main "$tree"; }
+changed_files() { local tree; tree=$(merged_tree "$1") && git diff --name-only "$join_base" "$tree"; }
 
 # A change to a workflow keeps its own branch, since GitHub lets no workflow push one merged into something new:
 # platform-githubs-own-token-cannot-push-a-workflow-file-merged-into-something-new
@@ -66,28 +71,36 @@ send_back() {
 goes_alone() {
   local number="$1" commit="$2" files tree columns words
   words=$(gh api "repos/$repository/pulls/$number" --jq '(.body // "") | ltrimstr("\ufeff")') || { echo "its description could not be read"; return; }
-  if grep -q '⚠️' <<< "${words:0:200}"; then echo "a big change"; return; fi
+  if grep -q '⚠️' <<< "${words:0:200}"; then echo "$big_change"; return; fi
+  tree=$(merged_tree "$commit") && files=$(git diff --name-only "$join_base" "$tree") || { echo "its files could not be read"; return; }
+  # Before the other reasons, since it alone also keeps the other copies clear.
+  if grep -E '^eve-interface/Deploy/' <<< "$files" | grep -v '/azure-api-management-schema-' \
+    | grep -qE 'deploy-manifest\.json|OAuth|Access|Role|Identity|ApiManagement|api-management|EveUsers|Registration'; then echo "$sign_in_change"; return; fi
   if grep -qi '^try alone' <<< "$words"; then echo "its worker asked"; return; fi
-  tree=$(merged_tree "$commit") && files=$(git diff --name-only origin/main "$tree") || { echo "its files could not be read"; return; }
   if grep -qE '^\.github/|^tools/(join|level|mark|wait)-|[Hh]earth' <<< "$files"; then echo "Hearth or the line itself"; return; fi
   # It is built onto Hearth and the laptop, and the test copy cannot try it, so it neither waits for the others' try nor hides behind it.
   if ! grep -vxF "$manifest" <<< "$files" | grep -qvE '^(eve-service|eve-tests|eve-documentation)/|\.md$' && grep -q '^eve-service/' <<< "$files"; then echo "only the program on the owner's machines"; return; fi
-  if grep -E '^eve-interface/Deploy/' <<< "$files" | grep -v '/azure-api-management-schema-' \
-    | grep -qE 'deploy-manifest\.json|OAuth|Access|Role|Identity|ApiManagement|api-management|EveUsers|Registration'; then echo "sign-in or permissions"; return; fi
-  columns=$(git diff origin/main "$tree" -- 'eve-interface/Deploy/*.kql' 'eve-interface/Deploy/*Schema*.cs' eve-interface/Deploy/DataExplorerTables.cs \
+  columns=$(git diff "$join_base" "$tree" -- 'eve-interface/Deploy/*.kql' 'eve-interface/Deploy/*Schema*.cs' eve-interface/Deploy/DataExplorerTables.cs \
     | grep -E '^[+-][^+-]' | grep -E '\.(create|alter|drop|rename)[a-z-]* (table|column)|: ?(string|long|int|real|bool|datetime|timespan|dynamic|guid)\b') || true
   if [ -n "$columns" ]; then echo "a table's columns"; fi
 }
 
-# The joined branches of the last day that are not on main, newest first, as "branch commit parent-on-main".
+# The joined branches of the last day that are not on main, newest first, as "branch commit base". The base is main's commit it was made from, or the
+# joined branch still on its way that it was put on top of, so what it holds beyond its base is its own changes.
 joined_branches() {
-  local branch commit main_tip
+  local branch commit main_tip listed other under base
   main_tip=$(git rev-parse origin/main)
-  git for-each-ref --sort=-committerdate --format='%(refname:lstrip=3) %(objectname) %(committerdate:unix)' 'refs/remotes/origin/20*-joined' \
+  listed=$(git for-each-ref --sort=-committerdate --format='%(refname:lstrip=3) %(objectname) %(committerdate:unix)' 'refs/remotes/origin/20*-joined' \
     | awk -v oldest="$(( $(date +%s) - 86400 ))" '$3 > oldest { print $1, $2 }' \
-    | while read -r branch commit; do
-        git merge-base --is-ancestor "$commit" "$main_tip" || echo "$branch $commit $(git merge-base "$commit" "$main_tip")"
-      done
+    | while read -r branch commit; do git merge-base --is-ancestor "$commit" "$main_tip" || echo "$branch $commit"; done)
+  while read -r branch commit; do
+    [ -n "$branch" ] || continue
+    base=$(git merge-base "$commit" "$main_tip")
+    while read -r under other; do
+      if [ "$other" != "$commit" ] && git merge-base --is-ancestor "$other" "$commit" && git merge-base --is-ancestor "$base" "$other"; then base="$other"; fi
+    done <<< "$listed"
+    echo "$branch $commit $base"
+  done <<< "$listed"
 }
 # Whether main refused a joined branch in the last day, when joining more would only waste their tries.
 main_refuses() {
@@ -100,15 +113,20 @@ main_refuses() {
 # The changes a joined branch holds, as "number commit", in the order they were joined.
 members_of() { git log --reverse --format='%(trailers:key=Joined-change,valueonly)' "$2..$1" | grep -E '^[0-9]+ [0-9a-f]{40}$' || true; }
 
-# What the newest joined branch cut from main as it stands is doing: joined_state is tried, going, or nothing when the line moves on without it.
+# What the joined branches on their way are doing, from the one next to go live up: each is made on the one before it, so when that one goes live the next
+# is still exactly what was tried. joined_state is the first one's, tried, going, or nothing when the line moves on without it. join_base is what the next
+# is joined on, on_their_way how many are still being tried, going the lines of those, stacked how many there are, and in_line the changes they hold.
+# held says why nothing is put on top. Only the first is judged: one above it may have failed for what is beneath it, so it waits to be the first itself.
 look_at_joined() {
-  local branch commit base number member age members failed
-  joined_state=""
-  while read -r branch commit base <&4; do
-    [ "$base" = "$(git rev-parse origin/main)" ] || continue
+  local branch commit base number member age members failed line listed
+  joined_state=""; join_base=$(git rev-parse origin/main); on_their_way=0; stacked=0; going=""; in_line=""; held=""
+  listed=$(joined_branches)
+  while line=$(awk -v base="$join_base" '$3 == base { print; exit }' <<< "$listed") && [ -n "$line" ]; do
+    read -r branch commit base <<< "$line"
     members=$(members_of "$commit" "$base")
     failed=$(failed_checks "$commit")
     if [ -n "$failed" ]; then
+      if [ "$stacked" -gt 0 ]; then held="$branch failed, and is judged once what is beneath it is live"; return; fi
       # Alone and failed, so it is the one that broke; two or more are split by choose_group.
       if [ "$(grep -c . <<< "$members")" = 1 ]; then send_back $members "tried alone on main as it is, failed $failed" "https://github.com/$repository/commit/$commit"; fi
       return
@@ -117,14 +135,23 @@ look_at_joined() {
     while read -r number member; do
       if ! grep -qE "^$number [^ ]+ $member$" <<< "$pulls"; then echo "$branch: #$number has changed since it was joined, so the group is let go"; return; fi
     done <<< "$members"
-    joined_branch="$branch"; joined_commit="$commit"; joined_base="$base"
-    if has_passed "$commit" build-and-test && has_passed "$commit" tried-on-test; then joined_state=tried; return; fi
-    age=$(( $(date +%s) - $(git log -1 --format=%ct "$commit") ))
-    if [ "$age" -lt "$on_its_way_seconds" ]; then joined_state=going; echo "$branch: on its way, so the rest wait"
-    elif [ "$(grep -c . <<< "$members")" = 1 ]; then send_back $members "its try never finished, $((age / 60)) minutes" "https://github.com/$repository/commit/$commit"
-    else echo "::warning::$branch: not tried after $((age / 60)) minutes, so its changes are split"; fi
-    return
-  done 4<<< "$(joined_branches)"
+    if has_passed "$commit" build-and-test && has_passed "$commit" tried-on-test; then
+      if [ "$stacked" = 0 ]; then joined_state=tried; fi
+    else
+      age=$(( $(date +%s) - $(git log -1 --format=%ct "$commit") ))
+      if [ "$age" -ge "$on_its_way_seconds" ]; then
+        if [ "$stacked" -gt 0 ]; then held="$branch is not tried after $((age / 60)) minutes"
+        elif [ "$(grep -c . <<< "$members")" = 1 ]; then send_back $members "its try never finished, $((age / 60)) minutes" "https://github.com/$repository/commit/$commit"
+        else echo "::warning::$branch: not tried after $((age / 60)) minutes, so its changes are split"; fi
+        return
+      fi
+      if [ "$stacked" = 0 ]; then joined_state=going; fi
+      on_their_way=$((on_their_way + 1)); going="$going$branch $commit"$'\n'
+    fi
+    if [ "$stacked" = 0 ]; then joined_branch="$branch"; joined_commit="$commit"; joined_base="$base"; fi
+    stacked=$((stacked + 1)); join_base="$commit"; in_line="$in_line$members"$'\n'
+    if git log --format='%(trailers:key=Nothing-beside,valueonly)' "$base..$commit" | grep -q .; then held="$branch is tried with nothing beside it"; return; fi
+  done
 }
 
 # Main's rule can read a check as pending for seconds after the check itself reads as passed, so main is asked again before that counts as a refusal.
@@ -158,19 +185,21 @@ land_joined() {
 }
 
 # Cuts a group already known to fail, or never finished, to its first half, until no such group is inside it; the array group holds "number branch commit".
+# One that failed on top of a joined branch that never went live says nothing about its own changes.
 split_known_failures() {
   local branch commit base number member members size again=yes line
   while [ "$again" = yes ]; do
     again=no
     while read -r branch commit base <&4; do
       [ -z "$branch" ] && continue
+      if [ "$base" != "$join_base" ] && ! git merge-base --is-ancestor "$base" origin/main; then continue; fi
       members=$(members_of "$commit" "$base")
       size=$(grep -c . <<< "$members") || continue
       [ "$size" -ge 2 ] || continue
       while read -r number member; do
         printf '%s\n' "${group[@]}" | grep -qE "^$number [^ ]+ $member$" || continue 2
       done <<< "$members"
-      [ -n "$(failed_checks "$commit")" ] || { [ "$base" = "$(git rev-parse origin/main)" ] \
+      [ -n "$(failed_checks "$commit")" ] || { [ "$base" = "$join_base" ] \
         && [ $(( $(date +%s) - $(git log -1 --format=%ct "$commit") )) -ge "$on_its_way_seconds" ]; } || continue
       echo "$branch failed with $(cut -d ' ' -f 1 <<< "$members" | sed 's/^/#/' | paste -sd, - | sed 's/,/, /g'), so half of them are tried"
       line=$(printf '%s\n' "${group[@]}")
@@ -185,9 +214,9 @@ split_known_failures() {
 choose_group() {
   local front="$1" named="$2" number branch commit reason behind=""
   read -r number branch commit <<< "$front"
-  group=("$front")
+  group=("$front"); alone=""
   reason=$(goes_alone "$number" "$commit")
-  if [ -n "$reason" ]; then echo "#$number $branch: goes alone, $reason"; return; fi
+  if [ -n "$reason" ]; then alone="$reason"; echo "#$number $branch: goes alone, $reason"; return; fi
   while read -r number branch commit <&5; do
     [ "${#group[@]}" -lt "$largest_group" ] || break
     if [ -z "$behind" ]; then [ "$number" = "${front%% *}" ] && behind=yes; continue; fi
@@ -202,11 +231,14 @@ choose_group() {
   split_known_failures
 }
 
-# Builds the joined branch from the array group and starts its build and its try. joined_count is how many went in; with none nothing is pushed.
+# Builds the joined branch from the array group, on join_base, and starts its build and its try. joined_count is how many went in; with none nothing is pushed.
 join_group() {
-  local build name line number branch commit title sentence about conflicts words
-  build=$(build_now); name="$(TZ=America/Chicago date +%Y%m%d%H%M)-joined"; joined_count=0
-  git checkout --quiet --detach origin/main
+  local minute build name line number branch commit title sentence about conflicts words
+  joined_count=0
+  # Two started in one look are a minute apart, since each is a build of its own and named for its minute.
+  while minute=$(this_minute); name="$minute-joined"; git rev-parse --quiet --verify "refs/remotes/origin/$name" > /dev/null; do sleep "${LOOK_AT_MINUTE_SECONDS:-5}"; done
+  build=$(build_at "$minute")
+  git checkout --quiet --detach "$join_base"
   for line in "${group[@]}"; do
     read -r number branch commit <<< "$line"
     git merge --squash --quiet "$commit" > /dev/null 2>&1 || true
@@ -214,22 +246,26 @@ join_group() {
     if [ -n "$conflicts" ] || ! cmp --silent <(git show "HEAD:$manifest" | without_version) <(git show "$commit:$manifest" | without_version); then
       git reset --quiet --hard
       words="it conflicts in $(echo ${conflicts:-the manifest} | tr '\n' ' ')"
-      # In conflict with main itself, it waits on its worker; with one joined before it, on nothing but its turn.
-      if [ "$joined_count" = 0 ]; then send_back "$number" "$commit" "$words"; else echo "#$number $branch: not joined, $words"; fi
+      # In conflict with main itself, it waits on its worker; with one joined before it or still on its way, on nothing but its turn.
+      if [ "$joined_count" = 0 ] && [ "$stacked" = 0 ]; then send_back "$number" "$commit" "$words"; else echo "#$number $branch: not joined, $words"; fi
       continue
     fi
     # The last commit alone moves the build number, so What's New shows the group as one build with a line for each change.
     git checkout --quiet HEAD -- "$manifest"
-    space_changelog; git add "$changelog"
-    if git diff --cached --quiet; then send_back "$number" "$commit" "main already holds it"; continue; fi
+    join_changelog HEAD "$commit"
+    if git diff --cached --quiet; then
+      if [ "$stacked" = 0 ]; then send_back "$number" "$commit" "main already holds it"; else echo "#$number $branch: not joined, one on its way already holds it"; fi
+      continue
+    fi
     title=$(gh api "repos/$repository/pulls/$number" --jq .title | sed -E "s/ *\(build 1\.[0-9.]+\)//")
     # What the change does for the person, its description's first line, goes beneath the title, and with it what it is about and who made it, since
     # What's New is read from the merged message alone. A mark that would keep main from deploying never goes with it.
     sentence=$(gh api "repos/$repository/pulls/$number" --jq '(.body // "") | ltrimstr("\ufeff")' | tr -d '\r' | grep -vEi '^[[:space:]]*($|⚠️|go first|try alone)|\[(skip|no) ci\]|\[ci skip\]' | head -1 || true)
     [ -z "$sentence" ] || sentence="$sentence"$'\n\n'
-    about=$(git log --format=%B "origin/main..$commit" | sed -nE "s/^[[:space:]]*((About|By): [A-Za-z0-9' ]*[A-Za-z0-9])[[:space:]]*\$/\\1/p" | awk -F: '!seen[$1]++' || true)
+    about=$(git log --format=%B "$join_base..$commit" | sed -nE "s/^[[:space:]]*((About|By): [A-Za-z0-9' ]*[A-Za-z0-9])[[:space:]]*\$/\\1/p" | awk -F: '!seen[$1]++' || true)
     [ -z "$about" ] || about="$about"$'\n\n'
     printf '%s (build %s) (#%s)\n\n%s%sJoined-change: %s %s\n' "$title" "$build" "$number" "$sentence" "$about" "$number" "$commit" > "$scratch"
+    if goes_with_nothing_beside "$alone"; then echo "Nothing-beside: $alone" >> "$scratch"; fi
     git commit --quiet -F "$scratch"
     joined_count=$((joined_count + 1))
   done

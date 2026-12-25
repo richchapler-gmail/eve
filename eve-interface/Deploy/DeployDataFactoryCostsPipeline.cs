@@ -19,7 +19,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
     public const string StepId = "data-factory-costs-pipeline";
 
     public const string PipelineDescription =
-        "Captures cost daily: Azure's from Cost Management for the eve resource group, and the test copy's group beside it, into AzureCosts, and Anthropic's from its cost report into AnthropicCosts, "
+        "Captures cost daily: Azure's from Cost Management for the eve resource group, and each test copy's group beside it, into AzureCosts, and Anthropic's from its cost report into AnthropicCosts, "
         + "each re-reading a trailing window of whole days. The two branches are independent, so one failing never stops the other, "
         + "and an admin key that cannot be read skips Anthropic's branch without failing the run.";
 
@@ -59,30 +59,23 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
 
     public string? ExpectedName(DeployContext context) => PipelineName(context);
 
-    public static string CostQueryUrl(DeployContext context)
-        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{context.PermanentResourceGroupName}"
+    public static string CostQueryUrl(DeployContext context) => CostQueryUrl(context, context.PermanentResourceGroupName);
+
+    private static string CostQueryUrl(DeployContext context, string group)
+        => $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{group}"
            + $"/providers/Microsoft.CostManagement/query?api-version={CostManagementApiVersion}";
 
-    // The test copy's group, read by the instance that runs schedules, since the test copy runs none; null where there is no other group to read.
+    // Each test copy's group, read by the instance that runs schedules, since a test copy runs none; empty where there is no other group to read.
     // decision-prods-factory-reads-the-test-copys-cost
-    public static string? TestCostQueryUrl(DeployContext context)
-        => context.RunsSchedules
-           && context.TestDeployDeclaredResourceGroupName is { Length: > 0 } testGroup
-           && !testGroup.Trim().Equals(context.PermanentResourceGroupName, StringComparison.OrdinalIgnoreCase)
-            ? $"{DeployArm.BaseUri}/subscriptions/{context.SubscriptionId}/resourceGroups/{testGroup.Trim()}"
-              + $"/providers/Microsoft.CostManagement/query?api-version={CostManagementApiVersion}"
-            : null;
+    public static IReadOnlyList<DataFactoryTestCopyCosts> TestCopies(DeployContext context)
+        => !context.RunsSchedules ? []
+            : [.. context.TestCopyGroups()
+                .Where(copy => !copy.Group.Equals(context.PermanentResourceGroupName, StringComparison.OrdinalIgnoreCase))
+                .Select(copy => new DataFactoryTestCopyCosts(copy.Name, CostQueryUrl(context, copy.Group)))];
 
-    // The test copy's activities as the manifest's activity.names continues with them, since only the instance that reads its group builds them.
+    // The test copies' activities as the manifest's activity.names continues with them, since only the instance that reads their groups builds them.
     public static string TestCopyActivityNames(DeployContext context)
-        => TestCostQueryUrl(context) is null
-            ? string.Empty
-            : ", " + string.Join(", ",
-                DataFactoryPipelinePublication.ReadTestAzureCostsActivity,
-                DataFactoryPipelinePublication.CheckTestAzureCostsActivity,
-                DataFactoryPipelinePublication.AppendTestAzureCostsActivity,
-                DataFactoryPipelinePublication.FailTestAzureCostsActivity,
-                DataFactoryPipelinePublication.SkipTestAzureCostsActivity);
+        => string.Concat(TestCopies(context).SelectMany(copy => copy.Activities).Select(name => $", {name}"));
 
     public static string AdminKeySecretUrl(DeployContext context)
         => $"{context.KeyVaultUri}secrets/{DeployAnthropicAdminKey.SecretNameFor(context.PermanentPrefix)}?api-version={KeyVaultApiVersion}";
@@ -109,8 +102,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             CostCaptureCommands.AppendAzureCosts(EveTables.AzureCosts, DataFactoryPipelinePublication.QueryAzureCostsActivity),
             CostCaptureCommands.AppendAnthropicCosts(EveTables.AnthropicCosts, DataFactoryPipelinePublication.QueryAnthropicCostsActivity),
             CostCaptureCommands.DefaultWindowDays,
-            TestCostQueryUrl(context),
-            CostCaptureCommands.AppendAzureCosts(EveTables.AzureCosts, DataFactoryPipelinePublication.ReadTestAzureCostsActivity));
+            TestCopies(context));
 
     // ---- what the destination holds -----------------------------------------------------------------
 
@@ -154,7 +146,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
             string factoryId = DeployDataFactoryPipelines.FactoryId(context);
             await DeployDataFactoryPipelines.RequireFactoryAsync(http, credential, context, cancellationToken);
 
-            string content = DataFactoryPipelinePublication.BuildCostsContent(Settings(context));
+            string content = DeployDataFactoryPipelines.WithDefinitionMark(DataFactoryPipelinePublication.BuildCostsContent(Settings(context)));
             log.Detail($"costs pipeline built: {LogDetail.Plural(content.Length, "char")}, Azure from {CostQueryUrl(context)} and Anthropic from {AnthropicCostReportAddress}, a {CostCaptureCommands.DefaultWindowDays}-day window by default");
 
             string? existing = await DeployDataFactoryPipelines.ReadAsync(http, DeployDataFactoryPipelines.PipelineUri(factoryId, pipelineName), cancellationToken);
@@ -164,7 +156,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
                 http, factoryId, pipelineName, triggerName, content, $"{context.DataFactoryName}-pipeline-costs", context, log, cancellationToken);
 
             bool? adminKeySet = await DeployAnthropicAdminKey.IsSetAsync(http, context, cancellationToken);
-            await ProveAsync(http, factoryId, pipelineName, definitionChanged, adminKeySet == false, log, cancellationToken);
+            await ProveAsync(http, factoryId, pipelineName, content, definitionChanged, adminKeySet == false, log, cancellationToken);
 
             var verified = await DeployDataFactoryPipelines.VerifyAsync(http, StepId, factoryId, pipelineName, null, content, context, log, cancellationToken);
 
@@ -205,16 +197,14 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
         HttpClient http,
         string factoryId,
         string pipelineName,
+        string content,
         bool definitionChanged,
         bool adminKeyUnset,
         IDeployStepLog log,
         CancellationToken cancellationToken)
     {
-        if (!definitionChanged && await DeployDataFactoryPipelines.AnyRunSucceededAsync(http, factoryId, pipelineName, log, cancellationToken))
-        {
-            log.Detail("proven from history: the definition is unchanged and a previous run of it succeeded; not starting another run");
+        if (!definitionChanged && await DeployDataFactoryPipelines.ProvenByHistoryAsync(http, factoryId, pipelineName, content, log, cancellationToken))
             return;
-        }
 
         log.Detail($"proving the pipeline: running it once with its defaults, which asks Cost Management for the last {CostCaptureCommands.DefaultWindowDays} days once and appends them to {EveTables.AzureCosts}"
                    + (adminKeyUnset ? ", and expects the Anthropic branch to be skipped because the Anthropic Admin Key row is unset" : $", and asks Anthropic for the same window into {EveTables.AnthropicCosts}"));
@@ -223,7 +213,7 @@ public sealed class DeployDataFactoryCostsPipeline : IDeployStep
 
         if (status is null)
         {
-            log.Detail($"run {runId} was still going after {DeployDataFactoryPipelines.ProofWindow.TotalMinutes:0} minute(s), so it is unproven by this run; read it in the factory's monitor");
+            DeployDataFactoryPipelines.WarnStillGoing(log, pipelineName, runId);
             return;
         }
 
@@ -262,18 +252,20 @@ public static class CostCaptureProof
             return new(null, [$"run {runId} was cancelled, so the pipeline is unproven by this run; continuing"]);
 
         var failed = activities.Where(activity => activity.Status == "Failed").ToArray();
+        // Logs keep a line's first 200 characters, so what failed and why comes first, and a check that failed only for what is inside it comes last.
         string failures = failed.Length == 0
             ? message
-            : string.Join(" | ", failed.Select(activity => $"{activity.Name}: {activity.Error ?? "no message"}"));
+            : string.Join(" | ", failed.OrderBy(activity => activity.Error?.Contains("inner activity failed", StringComparison.OrdinalIgnoreCase) == true ? 1 : 0)
+                .Select(activity => $"{activity.Name}: {activity.Error ?? "no message"}"));
 
         if (!Succeeded(activities, DataFactoryPipelinePublication.AppendAzureCostsActivity))
-            return new($"The costs pipeline ran and did not append Azure costs, so it is not proven. Run {runId}: {failures}", []);
+            return new($"{failures}. The costs pipeline ran and did not append Azure costs, so it is not proven. Run {runId}", []);
 
         // The unset key's read is the one failure the definition absorbs, so a run that still reports Failed over it alone means the skip did not hold.
         if (adminKeyUnset && failed.Length > 0 && failed.All(activity => activity.Name == DataFactoryPipelinePublication.ReadAdminKeyActivity))
             return new($"The costs pipeline appended Azure costs and still reported Failed over the unset admin key alone; the Anthropic branch should have been skipped. Run {runId}: {failures}", []);
 
-        return new($"The costs pipeline ran and FAILED, so it is not proven. Run {runId}: {failures}", []);
+        return new($"{failures}. The costs pipeline ran and FAILED, so it is not proven. Run {runId}", []);
     }
 
     private static bool Succeeded(IReadOnlyList<DataFactoryActivityRun> activities, string name)

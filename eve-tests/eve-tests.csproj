@@ -57,6 +57,7 @@
     <Compile Include="..\eve-service\SendStartToLogs.cs" Link="Service\SendStartToLogs.cs" />
     <Compile Include="..\eve-service\ReadDeviceLocks.cs" Link="Service\ReadDeviceLocks.cs" />
     <Compile Include="..\eve-service\ReadHearthName.cs" Link="Service\ReadHearthName.cs" />
+    <Compile Include="..\eve-service\MakeHearthShortcut.cs" Link="Service\MakeHearthShortcut.cs" />
     <Compile Include="..\eve-service\RunPowerShell.cs" Link="Service\RunPowerShell.cs" />
     <Compile Include="..\eve-service\SendReading.cs" Link="Service\SendReading.cs" />
     <Compile Include="..\eve-service\DeviceKey.cs" Link="Service\DeviceKey.cs" />
@@ -69,6 +70,13 @@
     <Compile Include="..\eve-service\UpdateDesktop.cs" Link="Service\UpdateDesktop.cs" />
     <Compile Include="..\eve-service\ServiceStateFile.cs" Link="Service\ServiceStateFile.cs" />
     <Compile Include="..\eve-interface\Service\EveServiceInstall.cs" Link="Service\EveServiceInstall.cs" />
+  </ItemGroup>
+
+  <!-- What Hearth picks from a change for its reader, with the package it reads C# by. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <Compile Include="..\eve-service\GatherChange.cs" Link="Service\GatherChange.cs" />
+    <Compile Include="..\eve-service\ReadChange.cs" Link="Service\ReadChange.cs" />
   </ItemGroup>
 
   <ItemGroup>

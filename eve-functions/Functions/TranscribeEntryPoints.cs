@@ -296,6 +296,9 @@ public sealed class TranscribeEntryPoints
 
         if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } chunksError)
             summarized.Add(("ChunksError", chunksError));
+        // The turn is recorded and answers ok, so without this row a memory never made is known to nobody.
+        if (NotRemembered(summarized, JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty) is { } lost)
+            await WriteTimingsAsync(row, channel, lost, 0, cancellationToken, maas.Data.LogLevels.Error).ConfigureAwait(false);
 
         var steps = TranscribeTurn.StepTimings(built, responseEmbedded, summariesDone, clock.ElapsedMilliseconds);
         steps["embedPromptMs"] = promptEmbedded - responseEmbedded;
@@ -430,7 +433,7 @@ public sealed class TranscribeEntryPoints
             string error = string.Empty;
             foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1]))
             {
-                (string pieceReply, string pieceError) = await AskAsync(_summarize, TurnSummary.Instruction, row, turnId, ChunkPadding.Padded(piece, padding), cancellationToken).ConfigureAwait(false);
+                (string pieceReply, string pieceError) = await AskAsync(_summarize, TurnSummary.Instruction, row, turnId, ChunkPadding.Padded(piece, padding, saidByPerson: side.Item1 == "Prompt"), cancellationToken).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)
                     error = pieceError;
                 if (TurnSummary.Clean(pieceReply).Length > 0)
@@ -473,6 +476,9 @@ public sealed class TranscribeEntryPoints
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
+            // Only up to where the cluster's own answer begins, since that can hold the query, and the query a call's own words.
+            string why = exception is TranscribeRecordError ? exception.Message.Split('{', '[')[0].TrimEnd(' ', ':') : exception.GetType().Name;
+            await WriteTimingsAsync(row, ChannelOf(row), $"Chunked a turn without what was said before it, which could not be read: {why}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
             return string.Empty;
         }
     }
@@ -590,6 +596,23 @@ public sealed class TranscribeEntryPoints
         }
     }
 
+    // Which part of a turn was not turned into memory, and why; null when all of it was, a side that holds nothing worth keeping included. The turn's
+    // id stands on a line of its own, since triage_errors groups by the first, and what was said is never in it.
+    public static string? NotRemembered(IReadOnlyList<(string Column, JsonNode? Value)> outcome, string turnId)
+    {
+        var reasons = outcome.Where(column => column.Column.EndsWith("Error", StringComparison.Ordinal))
+            .Select(column => $"{WhatFailed(column.Column)}: {JsonKinds.StringOrNull(column.Value)}").ToArray();
+        return reasons.Length == 0 ? null : $"Did not remember all of a turn, {string.Join("; ", reasons)}\nTurn {turnId}";
+    }
+
+    private static string WhatFailed(string column) => column switch
+    {
+        "PromptSummaryError" => "the prompt",
+        "ResponseSummaryError" => "the response",
+        "ChunksError" => "its chunks were not sent",
+        _ => "its summary",
+    };
+
     // What the summaries came to, for the record send_event's detail shows: each side's length and any reason it is empty.
     private static JsonObject SummaryOutcome(List<(string Column, JsonNode? Value)> columns)
     {
@@ -633,7 +656,11 @@ public sealed class TranscribeEntryPoints
         {
             return new JsonObject { ["ok"] = false, ["turnId"] = string.Empty, ["failure"] = new JsonObject { ["step"] = "build", ["message"] = error.Message } };
         }
-        return await SendTurnAsync(body, channel, user, embedEntities: true, cancellationToken, userName).ConfigureAwait(false);
+        var record = await SendTurnAsync(body, channel, user, embedEntities: true, cancellationToken, userName).ConfigureAwait(false);
+        var alone = body["turn"] is null ? body : TranscribeTurn.ReadTurn(body["turn"]);
+        if (SpokenCall.RunTogether(JsonKinds.StringOrNull(alone["Prompt"]) ?? JsonKinds.StringOrNull(alone["prompt"])) is > 0 and var together)
+            record["runTogether"] = together;
+        return record;
     }
 
     // The prompt of a scheduled run's report, read from the turn as CompleteTurn reads it, or null for anyone else's turn.
@@ -681,7 +708,11 @@ public sealed class TranscribeEntryPoints
         // How much of a call was kept is said, so the chat can tell the person.
         if (JsonKinds.TryReadInteger(record["sayings"], out long sayings))
             return JsonValue.Create($"Sent {sayings} {(sayings == 1 ? "saying" : "sayings")} of the call, each a turn of its own{(JsonKinds.StringOrNull(record["turnId"]) is { Length: > 0 } own ? $", and turn {own}" : string.Empty)}, in {record["totalMs"]} ms; each is embedded as it lands.");
-        return JsonValue.Create($"Sent turn {JsonKinds.StringOrNull(record["turnId"])} in {record["totalMs"]} ms; it is embedded as it lands.");
+        // The chat that ran a talk together is told while it can still do better with the next one; the turn is kept either way.
+        string together = JsonKinds.TryReadInteger(record["runTogether"], out long held)
+            ? $" Its prompt ran {held} sayings together, so what was answered to each is lost. This turn is kept, so do not send it again; from the next message on, send each thing said out loud in call, with what was answered and when, and only the newest message as prompt."
+            : string.Empty;
+        return JsonValue.Create($"Sent turn {JsonKinds.StringOrNull(record["turnId"])} in {record["totalMs"]} ms; it is embedded as it lands.{together}");
     }
 
     // Over a route a caller takes only kind transcript, so a model can send no other record; the person is the gateway's, never the body's.

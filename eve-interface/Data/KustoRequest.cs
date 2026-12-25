@@ -29,7 +29,7 @@ public static class KustoRequest
             string requestJson = JsonSerializer.Serialize(new { db = database, csl });
             using var response = await SendAsync(SharedClient, cached, endpoint, requestJson, cancellationToken).ConfigureAwait(false);
             string text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-            return new KustoAnswer((int)response.StatusCode, response.ReasonPhrase, text);
+            return new KustoAnswer((int)response.StatusCode, response.ReasonPhrase, response.IsSuccessStatusCode ? KustoTable.Finished(text) : text);
         };
     }
 
@@ -50,28 +50,35 @@ public static class KustoRequest
     public static string Refusal(int status, string asked, string? csl, string body)
         => $"{Reason(body)} (Data Explorer answered {status}, {asked}).{(csl is null ? string.Empty : $" csl={csl}")} response={body}";
 
-    // error.@message is the reason; error.message says only "Request is invalid and cannot be executed".
     private static string Reason(string body)
     {
-        string reason = body;
         try
         {
             using var document = JsonDocument.Parse(body);
-            if (document.RootElement.ValueKind == JsonValueKind.Object && document.RootElement.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
-                foreach (string name in (string[])["@message", "message"])
-                    if (error.TryGetProperty(name, out var said) && said.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(said.GetString()))
-                    {
-                        reason = said.GetString()!;
-                        break;
-                    }
+            return ReasonIn(document.RootElement) ?? OneLine(body);
         }
         catch (JsonException)
         {
             // A gateway's or a proxy's answer is not JSON, so its own words are the reason.
+            return OneLine(body);
         }
+    }
 
+    // Data Explorer's own reason out of one error it answered with, on one line, or null when it gives none. error.@message is the reason;
+    // error.message says only "Request is invalid and cannot be executed".
+    public static string? ReasonIn(JsonElement answered)
+    {
+        if (answered.ValueKind == JsonValueKind.Object && answered.TryGetProperty("error", out var error) && error.ValueKind == JsonValueKind.Object)
+            foreach (string name in (string[])["@message", "message"])
+                if (error.TryGetProperty(name, out var said) && said.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(said.GetString()))
+                    return OneLine(said.GetString()!);
+        return null;
+    }
+
+    private static string OneLine(string words)
+    {
         const string preamble = "Request is invalid and cannot be processed: ";
-        reason = string.Join(' ', reason.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        string reason = string.Join(' ', words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         if (reason.StartsWith(preamble, StringComparison.Ordinal))
             reason = reason[preamble.Length..];
         return reason.Length == 0 ? "No reason given" : reason.TrimEnd('.');

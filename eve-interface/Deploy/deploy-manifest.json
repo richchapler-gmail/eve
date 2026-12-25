@@ -38,6 +38,7 @@
     "{location}": "DeployContext.Location",
     "{subscriptionId}": "DeployContext.SubscriptionId",
     "{gitHubDeployGroup}": "DeployContext.GitHubDeployResourceGroupName, the group of the instance GitHub deploys",
+    "{parentGroup}": "DeployContext.ParentResourceGroupName, the group the shared gateway, namespace and cluster live in",
     "{permanentGroup}": "DeployContext.PermanentResourceGroupName",
     "{signedInUser}": "the interactively signed-in user, as a UPN",
     "{storageAccountName}": "the storage account a person created and declared, because its name is unique across all of Azure and cannot be composed",
@@ -69,7 +70,9 @@
     "Data Factory Contributor": { "id": "673868aa-7521-48a0-acc6-0f60742d39f5", "resolveByName": false },
     "Role Based Access Control Administrator": { "id": "f58310d9-a9f6-439a-9e8d-f62e7b41a168", "resolveByName": false },
     "API Management Service Contributor": { "id": "312a565d-c81f-4fd8-895a-4e21e48d571c", "resolveByName": false },
-    "Website Contributor": { "id": "de139f84-1756-47ae-9be6-808fbbbabcd7", "resolveByName": true }
+    "Website Contributor": { "id": "de139f84-1756-47ae-9be6-808fbbbabcd7", "resolveByName": true },
+    "eve Test Copy": { "id": "26442b3b-be57-4c6f-b420-5fcdff4110c0", "resolveByName": false },
+    "eve Test Copy Database": { "id": "50435764-7d1c-446a-aa2d-d73c6691d019", "resolveByName": false }
   },
 
   "defaultFamily": "Sonnet",
@@ -87,7 +90,7 @@
   "steps": [
     {"$comment": "Every row of the Deploy tab, in the order the tree draws them under their parent. Title, resource type, description and the AlsoRequires and RequiredBy edges are declared here and nowhere else; the code under each id only does the work. A generate entry stands for rows built from data (tables, functions, models). A roleAssignment entry is run by DeployRoleAssignment for that grantee and resource, granting what the resources below declare under its id."},
     {"id": "azure-application-registration", "needsPerson": true, "title": "Azure Application Registration", "parent": null, "resourceType": "App Registration (Eve)", "description": "Creates or reuses the permanent Entra application registration and its service principal, and exposes the API the function app accepts: api://{client id}, the user_impersonation scope pre-authorized for the desktop's sign-in, and the Functions.Invoke app role. It holds no secret.", "requiredBy": ["Call Handler"], "placement": "tenant"},
-    {"id": "azure-eve-users", "needsPerson": true, "title": "Eve Users", "parent": null, "resourceType": "Security Group (Eve Users)", "description": "Creates or reuses the security group of the people who may use Eve MCP and adds you and each person declared under its resource, creating in this tenant each one marked create that Entra does not hold, with a password nobody is shown; any other declared person missing fails the row, since the tenant refuses guest invitations. Eve MCP refuses a token that does not carry the group, so being in the tenant is not enough. Members it does not declare are left alone; taking someone out of the group closes the door to them.", "requiredBy": ["API Management MCP Server"]},
+    {"id": "azure-eve-users", "needsPerson": true, "title": "Eve Users", "parent": null, "resourceType": "Security Group (Eve Users)", "description": "Creates or reuses the security group of the people who may use Eve MCP and adds you and each person declared under its resource, creating in this tenant each one marked create that Entra does not hold, with a password nobody is shown; any other declared person missing fails the row, since the tenant refuses guest invitations. Eve MCP refuses a token that does not carry the group, so being in the tenant is not enough. A member neither declared nor made for the group by add_user is taken out; taking someone out of the group closes the door to them.", "requiredBy": ["API Management MCP Server"]},
     {"id": "eve-desktop-package", "needsPerson": true, "title": "Desktop Package", "parent": null, "resourceType": "MSIX Package (Eve Desktop)", "description": "Builds maas.msix from this clone with tools/publish-package.ps1 whenever the build number in Package.appxmanifest differs from the one maas.appinstaller names, both in maas-packages beside the clone, so the installed eve updates itself the next time it opens. Signs with the package publisher's certificate the script makes and trusts the first time it is run by hand; it never makes or trusts one itself. Nothing in Azure."},
     {"id": "azure-permanent-resource-group", "title": "Azure Resource Group", "parent": null, "resourceType": "Resource Group (Eve)", "description": "Creates or reuses the fixed-name resource group holding every resource eve deploys."},
     {"id": "azure-key-vault", "title": "Key Vault", "parent": "azure-permanent-resource-group", "resourceType": "Key Vault (Eve)", "description": "Reconciles the permanent Key Vault holding the Anthropic key, which the function app reads as its own managed identity, and the Anthropic admin key, which the costs pipeline reads as the Data Factory's. Who may read or write them is granted by the Role Assignment rows.", "requiredBy": ["Call Handler"]},
@@ -103,8 +106,9 @@
     {"id": "data-explorer-model-rates", "title": "Model Rates", "parent": "azure-data-explorer", "resourceType": "Table Rows (Rates)", "description": "Makes the Rates table hold, for every model in models, a row at the price Configure's Models group holds for it, or the manifest's list price where nothing was edited, dated by that price's Last updated. Appends only when the latest live row for the model has a different price; never updates or deletes, so a past call keeps the price in force when it ran. A live row the catalog does not name is reported, not touched.", "alsoRequires": ["Rates"]},
     {"id": "role-assignment-data-explorer-foundry", "title": "Role Assignment Data Explorer Foundry", "parent": "azure-data-explorer", "resourceType": "Role Assignment (Data Explorer)", "description": "Grants the Data Explorer's managed identity the roles this manifest declares on Foundry under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Explorer", "Microsoft Foundry"], "roleAssignment": {"grantee": "data-explorer-identity", "resource": "Foundry"}},
     {"id": "role-assignment-data-explorer-event-hub", "title": "Role Assignment Data Explorer Event Hub", "parent": "azure-data-explorer", "resourceType": "Role Assignment (Data Explorer)", "description": "Grants the Data Explorer's managed identity the roles this manifest declares on Event Hub under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Explorer", "Azure Event Hub"], "requiredBy": ["Data Explorer Event Hub Connection"], "roleAssignment": {"grantee": "data-explorer-identity", "resource": "Event Hub"}},
-    {"id": "data-explorer-event-hub-connection", "title": "Data Explorer Event Hub Connection", "parent": "azure-data-explorer", "resourceType": "Data Connection", "description": "Creates the data connection that reads the records hub through its own consumer group into EventHubRecords, as the cluster's identity, which Role Assignment Data Explorer Event Hub grants.", "alsoRequires": ["Azure Event Hub", "EventHubRecords"]},
+    {"id": "data-explorer-event-hub-connection", "title": "Data Explorer Event Hub Connection", "parent": "azure-data-explorer", "resourceType": "Data Connection", "description": "Creates the data connection that reads the records hub through its own consumer group into EventHubRecords, as the cluster's identity, which Role Assignment Data Explorer Event Hub grants. The live eve's deploy writes each test copy's too, once its database is there; a copy's own run only checks it.", "alsoRequires": ["Azure Event Hub", "EventHubRecords"]},
     {"id": "role-assignment-data-explorer-storage", "title": "Role Assignment Data Explorer Storage", "parent": "azure-data-explorer", "resourceType": "Role Assignment (Data Explorer)", "description": "Grants the Data Explorer's managed identity the roles this manifest declares on Storage under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Explorer", "Storage Account"], "requiredBy": ["Data Explorer Export"], "roleAssignment": {"grantee": "data-explorer-identity", "resource": "Storage"}},
+    {"id": "data-explorer-test-copy-limits", "title": "Data Explorer Test Copy Limits", "parent": "azure-data-explorer", "resourceType": "Workload Group", "description": "Limits how much of the shared cluster the test copies may use, a workload group with a cap on memory, processor and requests at once and the rule that sorts every request to a copy's database into it, so nothing a branch tries can slow the live eve. Only her own deploy writes it; a copy's says what the copies used."},
     {"id": "data-explorer-export", "title": "Data Explorer Export", "parent": "azure-data-explorer", "resourceType": "Continuous Export", "description": "Gives the cluster a managed private endpoint to the storage account's blob, approves it on the account, turns on blob soft delete, makes the private export container, and has each kept table export its rows every hour as Parquet into a folder of its own there, as the cluster's identity.", "alsoRequires": ["Role Assignment Data Explorer Storage", "QueueItems", "Journal", "Transcripts", "Evaluations", "Runs", "Instructions", "AssistantNames", "ContestedQuestions", "ExcludedWords", "Rates", "Decisions", "Thumbs", "Photos"]},
     {"id": "azure-data-factory", "title": "Azure Data Factory", "parent": "azure-permanent-resource-group", "resourceType": "Data Factory (Costs and Trials)", "description": "Creates the Data Factory the cost capture and the trial pipeline run in, with a system-assigned identity, and the Azure Data Explorer linked service and dataset its pipelines reach the database through as that identity, from Bicep.", "alsoRequires": ["Azure Data Explorer"]},
     {"id": "role-assignment-data-factory-data-explorer", "title": "Role Assignment Data Factory Data Explorer", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Data Explorer under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory", "Azure Data Explorer"], "requiredBy": ["Data Factory Costs Pipeline", "Data Factory Trial Pipeline", "Data Factory Nightly Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Data Explorer"}},
@@ -115,9 +119,9 @@
     {"id": "role-assignment-data-factory-data-factory", "title": "Role Assignment Data Factory Data Factory", "parent": "azure-data-factory", "resourceType": "Role Assignment (Data Factory)", "description": "Grants the Data Factory's managed identity the roles this manifest declares on Data Factory under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory"], "requiredBy": ["Data Factory Errors Pipeline"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Data Factory"}},
     {"id": "data-factory-costs-pipeline", "title": "Data Factory Costs Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Costs)", "description": "Deploys the costs pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. Two independent branches: Azure's cost from Cost Management for the resource group into AzureCosts, and Anthropic's cost report, read with the admin key from the Key Vault, into AnthropicCosts. Proved by one real capture of the last week, which costs one Cost Management query.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Resource Group", "Role Assignment Data Factory Key Vault", "AzureCosts", "AnthropicCosts"]},
     {"id": "data-factory-trial-pipeline", "title": "Data Factory Trial Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Trial)", "description": "Deploys the trial pipeline into the Data Factory from Bicep, with no trigger: the Evaluations tab starts one run of it per trial. An Until loop calls evaluate-start-trial in the function app as the factory's identity until the trial is ready, then a second calls evaluate-run-step, which performs the trial's next step, or finishes it and hands on the next, and says how long to wait, until it says the trial is done. Proved by one run for a run id no Trials row names, which plays nothing.", "alsoRequires": ["Role Assignment Data Factory Data Explorer", "Role Assignment Data Factory Call Handler", "Call Handler Code", "Runs", "Trials", "TrialSteps", "Judgments"]},
-    {"id": "data-factory-wake-pipeline", "title": "Data Factory Wake Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Wake)", "description": "Deploys the wake pipeline and its trigger every fifteen minutes into the Data Factory from Bicep. One web call, as the factory's identity: prepare_conversation in the function app, which starts Data Explorer when it has stopped itself and answers at once when it runs. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
-    {"id": "data-factory-errors-pipeline", "title": "Data Factory Errors Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Errors)", "description": "Deploys the errors pipeline and its trigger every fifteen minutes into the Data Factory from Bicep. One web call, as the factory's identity: triage_errors in the function app, which reads Logs' ERROR rows of the last two hours, groups them by cause and puts each cause on one queue item at the top of Priority. When that call fails, the factory restarts the function app through ARM and calls triage_errors again with the reason, so the restart is a cause on the queue too. When Data Explorer does not answer, triage_errors waits half a minute and asks again, then answers that it waits on Data Explorer, so a function app that answered is not restarted. Beside it, the factory reads its own runs that failed in the last quarter hour and reruns each schedule's first run once, from its start; main's failed GitHub runs are rerun by GitHub's own rerun failed on main workflow. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Role Assignment Data Factory Function App", "Role Assignment Data Factory Data Factory", "Call Handler Code"]},
-    {"id": "data-factory-medallion-pipeline", "title": "Data Factory Medallion Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Medallion)", "description": "Deploys the medallion pipeline and its quarter-hourly trigger into the Data Factory from Bicep. One web call, as the factory's identity: refine_chunks in the function app, which rechunks each person's Bronze to Silver in the order it was said, then distills to Gold a handful of subjects, those whose Silver is newer than their Gold first, then those with no Gold yet, busiest first, within a budget the call outlives, and answers with how much Bronze is left. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
+    {"id": "data-factory-wake-pipeline", "title": "Data Factory Wake Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Wake)", "description": "Deploys the wake pipeline and its trigger every five minutes into the Data Factory from Bicep. One web call, as the factory's identity: run_waiting_jobs in the function app, which starts Data Explorer when it has stopped itself, then runs what waits for a manager whose job lives there. Beside it, on the quarter hour, the errors and medallion pipelines are started and not waited for. Proved by one real call. The trigger is started after every write, a stopped one included, and the row reads DIFFERS while it is stopped.", "alsoRequires": ["Data Factory Errors Pipeline", "Data Factory Medallion Pipeline", "Role Assignment Data Factory Call Handler", "Call Handler Code"]},
+    {"id": "data-factory-errors-pipeline", "title": "Data Factory Errors Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Errors)", "description": "Deploys the errors pipeline into the Data Factory from Bicep. One web call, as the factory's identity: triage_errors in the function app, which reads Logs' ERROR rows of the last two hours, groups them by cause and puts each cause on one queue item at the top of Priority. When that call fails, the factory restarts the function app through ARM and calls triage_errors again with the reason, so the restart is a cause on the queue too. When Data Explorer does not answer, triage_errors waits half a minute and asks again, then answers that it waits on Data Explorer, so a function app that answered is not restarted. Beside it, the factory reads its own runs that failed in the last quarter hour and reruns each schedule's first run once, from its start; main's failed GitHub runs are rerun by GitHub's own rerun failed on main workflow. Proved by one real call. It has no trigger: the wake pipeline, the five-minute clock, starts it each quarter hour, and this row deletes the trigger it once had.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Role Assignment Data Factory Function App", "Role Assignment Data Factory Data Factory", "Call Handler Code"]},
+    {"id": "data-factory-medallion-pipeline", "title": "Data Factory Medallion Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Medallion)", "description": "Deploys the medallion pipeline into the Data Factory from Bicep. One MCP tool call, through the gateway as the factory's identity: refine_chunks, which rechunks each person's Bronze to Silver in the order it was said, then distills to Gold a handful of subjects, those whose Silver is newer than their Gold first, then those with no Gold yet, busiest first, within a budget the call outlives, and answers with how much Bronze is left. Proved by one real call. It has no trigger: the wake pipeline, the five-minute clock, starts it each quarter hour, and this row deletes the trigger it once had.", "alsoRequires": ["API Management Job Server", "Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-redo-pipeline", "title": "Data Factory Redo Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Redo)", "description": "Deploys the redo pipeline into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. One web call, as the factory's identity: redo_outdated_turns in the function app, which summarizes again the newest turns an older summary rule summarized, at most a night's budget. Proved by one real call, except while RedoTurns.Paused, when the nightly pipeline leaves it out and no call is made.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-ask-pipeline", "title": "Data Factory Ask Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Ask)", "description": "Deploys the ask pipeline into the Data Factory from Bicep, with no trigger: each deploy runs it once its rows are done and fails when eve does not answer. One web call, as the factory's identity: enrich_prompt in the function app, as a made-up person, keeping nothing but its Logs row. Proved by one real call.", "alsoRequires": ["Role Assignment Data Factory Call Handler", "Call Handler Code"]},
     {"id": "data-factory-deploy-pipeline", "title": "Data Factory Deploy Pipeline", "parent": "azure-data-factory", "resourceType": "Data Factory Pipeline (Deploy)", "description": "Deploys Validate eve, the deploy pipeline, into the Data Factory from Bicep, run each night by the nightly pipeline, and deletes the daily trigger it once had. Two web calls: the GitHub token read from the vault as the factory's identity, then GitHub's deploy eve workflow started on main with it. Not proved by a run, since a run starts a deploy.", "alsoRequires": ["Role Assignment Data Factory Key Vault"]},
@@ -125,13 +129,14 @@
     {"id": "role-assignment-you-data-factory", "title": "Role Assignment You Data Factory", "parent": "azure-data-factory", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Data Factory under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Factory"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Data Factory"}},
     {"id": "azure-api-management", "title": "Azure API Management", "parent": "azure-permanent-resource-group", "resourceType": "API Management Service", "description": "Creates the API Management gateway, Developer tier, the cheapest that carries API Management's MCP server features, from Bicep, with a system-assigned identity it calls the function app as. A new one takes 30 to 40 minutes to create and activate."},
     {"id": "role-assignment-api-management-call-handler", "needsPerson": true, "title": "Role Assignment API Management Call Handler", "parent": "azure-api-management", "resourceType": "Role Assignment (API Management)", "description": "Grants the API Management gateway's managed identity the roles this manifest declares on Call Handler under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Application Registration"], "requiredBy": ["API Management MCP Server"], "roleAssignment": {"grantee": "api-management-identity", "resource": "Call Handler"}},
-    {"id": "api-management-mcp-server", "title": "API Management MCP Server", "parent": "azure-api-management", "resourceType": "MCP Server", "description": "Deploys Eve Functions, the function app's enrich_prompt and send_event as REST operations the gateway calls as its own identity, naming the channel claude, and Eve MCP, an MCP server named eve offering each as a tool of the same name, from Bicep, one file per API, policy, schema, tool and operation. No subscription key.", "alsoRequires": ["Call Handler Code", "Azure Application Registration", "Eve Users"]},
+    {"id": "api-management-mcp-server", "title": "API Management MCP Server", "parent": "azure-api-management", "resourceType": "MCP Server", "description": "Deploys Eve Functions, the function app's enrich_prompt and send_event as REST operations the gateway calls as its own identity, naming the channel claude, and Eve MCP, an MCP server named eve offering each as a tool of the same name, from Bicep, one file per API, policy, schema, tool and operation. No subscription key. On a test copy it writes nothing, since main's deploy writes every copy's.", "alsoRequires": ["Call Handler Code", "Azure Application Registration", "Eve Users"]},
+    {"id": "api-management-job-server", "title": "API Management Job Server", "parent": "azure-api-management", "resourceType": "MCP Server (Jobs)", "description": "Deploys Eve Jobs, an MCP server on the gateway offering eve's scheduled jobs as tools, from Bicep: refine_chunks today. It admits this instance's Data Factory by its own identity and nobody else, a person included, and calls the function app as the gateway, naming no one. A chat's server is another and offers none of these. On a test copy it writes nothing, since main's deploy writes every copy's.", "alsoRequires": ["Call Handler Code", "Azure Application Registration", "Azure Data Factory", "Role Assignment API Management Call Handler"]},
     {"id": "hearth-key", "needsPerson": true, "title": "Hearth Key", "parent": "azure-api-management", "resourceType": "Named Value (Hearth)", "description": "Puts the key of the certificate the owner names in trustedDeviceCertificate, in his own clone's appsettings.local.json, on the gateway's device door as {permanentPrefix}-device-key-n, so Hearth's service is let in and nothing else is. With none named the door keeps the key it holds."},
     {"id": "github-deploy-identity", "needsPerson": true, "title": "GitHub Deploy Identity", "parent": "azure-permanent-resource-group", "resourceType": "Managed Identity (GitHub)", "description": "Creates the managed identity GitHub signs in as to run the steps that have moved off the desktop, from Bicep, trusting only this clone's GitHub repository's main branch and its test environment through federated credentials, so no password is stored. Its client id goes into the GitHub secret AZURE_CLIENT_ID, which only a person can set."},
     {"id": "role-assignment-github-deploy-api-management", "needsPerson": true, "title": "Role Assignment GitHub Deploy API Management", "parent": "github-deploy-identity", "resourceType": "Role Assignment (GitHub Deploy)", "description": "Grants the GitHub deploy identity the roles this manifest declares on API Management under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure API Management"], "roleAssignment": {"grantee": "github-deploy-identity", "resource": "API Management"}},
     {"id": "role-assignment-github-deploy-data-explorer", "needsPerson": true, "title": "Role Assignment GitHub Deploy Data Explorer", "parent": "github-deploy-identity", "resourceType": "Role Assignment (GitHub Deploy)", "description": "Grants the GitHub deploy identity the roles this manifest declares on Data Explorer under this row's id, read-only on this desktop's database, so GitHub's copy into its instance can read the rows it copies; granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Data Explorer"], "roleAssignment": {"grantee": "github-deploy-identity", "resource": "Data Explorer"}},
     {"id": "github-deploy-application-registration", "needsPerson": true, "title": "GitHub Deploy Application Registration", "parent": "github-deploy-identity", "instance": "gitHubDeploy", "resourceType": "App Registration (GitHub Deploy)", "description": "The Azure Application Registration row's work for the instance GitHub deploys, run here as you, since GitHub's identity may not write the directory: the registration its function app accepts tokens for, exposing the same API and Claude's connector redirects, with its own gateway's callback."},
-    {"id": "github-deploy-eve-users", "needsPerson": true, "title": "GitHub Deploy Eve Users", "parent": "github-deploy-identity", "instance": "gitHubDeploy", "resourceType": "Security Group (GitHub Deploy)", "description": "The Eve Users row's work for the instance GitHub deploys, run here as you: the security group its gateway admits, holding the people eveUsers declares and you."},
+    {"id": "github-deploy-eve-users", "needsPerson": true, "title": "GitHub Deploy Eve Users", "parent": "github-deploy-identity", "instance": "gitHubDeploy", "resourceType": "Security Group (GitHub Deploy)", "description": "The Eve Users row's work for the instance GitHub deploys, run here as you: the security group its gateway admits, holding the people eveUsers declares, those add_user made for it and you; anyone else in it is taken out."},
     {"id": "github-deploy-resource-group", "needsPerson": true, "title": "GitHub Deploy Resource Group", "parent": "github-deploy-identity", "resourceType": "Resource Group (GitHub Deploy)", "description": "Creates the empty resource group GitHub deploys its instance into, named from gitHubDeploy's prefix in appsettings.json, and tags it with that instance's application client id, Eve Users group id and the tenant's default domain, which GitHub's run reads in place of the directory it may not read.", "alsoRequires": ["GitHub Deploy Application Registration", "GitHub Deploy Eve Users"]},
     {"id": "role-assignment-github-deploy-resource-group", "needsPerson": true, "title": "Role Assignment GitHub Deploy Resource Group", "parent": "github-deploy-resource-group", "resourceType": "Role Assignment (GitHub Deploy)", "description": "Grants the GitHub deploy identity the roles this manifest declares on Resource Group under this row's id, on the GitHub deploy's group alone, granting only what is missing, and confirms each one.", "roleAssignment": {"grantee": "github-deploy-identity", "resource": "Resource Group"}},
     {"id": "github-deploy-key-vault", "needsPerson": true, "title": "GitHub Deploy Key Vault", "parent": "github-deploy-resource-group", "instance": "gitHubDeploy", "resourceType": "Key Vault (GitHub Deploy)", "description": "The Key Vault row's work for the instance GitHub deploys, run here as you, because the policy exemption it writes before the vault is linked to the management group the tenant's policy is assigned at, where only you hold a role: the exemption, then the vault."},
@@ -140,6 +145,7 @@
     {"id": "github-deploy-role-assignment-api-management-call-handler", "needsPerson": true, "title": "GitHub Deploy Role Assignment API Management Call Handler", "parent": "github-deploy-resource-group", "instance": "gitHubDeploy", "resourceType": "Role Assignment (API Management)", "description": "The Role Assignment API Management Call Handler row's work for the instance GitHub deploys, run here as you, since only a person may write the directory: its gateway's identity holds the invoke role on its registration. Fails until GitHub's deploy has made the gateway.", "alsoRequires": ["GitHub Deploy Application Registration"], "roleAssignment": {"grantee": "api-management-identity", "resource": "Call Handler"}},
     {"id": "github-deploy-role-assignment-data-factory-call-handler", "needsPerson": true, "title": "GitHub Deploy Role Assignment Data Factory Call Handler", "parent": "github-deploy-resource-group", "instance": "gitHubDeploy", "resourceType": "Role Assignment (Data Factory)", "description": "The Role Assignment Data Factory Call Handler row's work for the instance GitHub deploys, run here as you: its factory's identity holds the invoke role on its registration. Fails until GitHub's deploy has made the factory.", "alsoRequires": ["GitHub Deploy Application Registration"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Call Handler"}},
     {"id": "github-deploy-role-assignment-you-call-handler", "needsPerson": true, "title": "GitHub Deploy Role Assignment You Call Handler", "parent": "github-deploy-resource-group", "instance": "gitHubDeploy", "resourceType": "Role Assignment (You)", "description": "The Role Assignment You Call Handler row's work for the instance GitHub deploys, run here as you: you hold the invoke role on its registration, so this desktop can call its functions once pointed at it.", "alsoRequires": ["GitHub Deploy Application Registration"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Call Handler"}},
+    {"id": "github-deploy-add-user-permission", "needsPerson": true, "title": "GitHub Deploy Add User Permission", "parent": "github-deploy-resource-group", "instance": "gitHubDeploy", "resourceType": "Entra Permission (GitHub Deploy)", "description": "The function app of the instance GitHub deploys may make an account, with Microsoft Graph's User.Create, and owns that instance's Eve Users, so add_user can add a person and put them in that one group. It can read, change, delete and reset the password of nobody. The row fails if that identity holds anything more in the directory, and until the instance's first deploy has made it.", "alsoRequires": ["GitHub Deploy Eve Users"]},
     {"id": "test-deploy-application-registration", "needsPerson": true, "title": "Test Deploy Application Registration", "parent": "github-deploy-identity", "instance": "testDeploy", "eachCopy": true, "resourceType": "App Registration (Test Deploy)", "description": "GitHub Deploy Application Registration's work for the test instance a dated branch deploys to, named from testDeploy in appsettings.json, run here as you."},
     {"id": "test-deploy-eve-users", "needsPerson": true, "title": "Test Deploy Eve Users", "parent": "github-deploy-identity", "instance": "testDeploy", "eachCopy": true, "resourceType": "Security Group (Test Deploy)", "description": "GitHub Deploy Eve Users' work for the test instance, run here as you: the group its routes on the shared gateway admit."},
     {"id": "test-deploy-resource-group", "needsPerson": true, "title": "Test Deploy Resource Group", "parent": "github-deploy-identity", "instance": "testDeploy", "eachCopy": true, "resourceType": "Resource Group (Test Deploy)", "description": "GitHub Deploy Resource Group's work for the test instance: its empty group, tagged with its client id, Eve Users group id and the tenant's default domain.", "alsoRequires": ["Test Deploy Application Registration", "Test Deploy Eve Users"]},
@@ -151,8 +157,14 @@
     {"id": "test-deploy-role-assignment-data-factory-call-handler", "needsPerson": true, "title": "Test Deploy Role Assignment Data Factory Call Handler", "parent": "test-deploy-resource-group", "instance": "testDeploy", "eachCopy": true, "resourceType": "Role Assignment (Data Factory)", "description": "The test instance's factory holds the invoke role on its registration. Fails until the test instance's first deploy.", "alsoRequires": ["Test Deploy Application Registration"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Call Handler"}},
     {"id": "test-deploy-role-assignment-you-call-handler", "needsPerson": true, "title": "Test Deploy Role Assignment You Call Handler", "parent": "test-deploy-resource-group", "instance": "testDeploy", "eachCopy": true, "resourceType": "Role Assignment (You)", "description": "You hold the invoke role on the test instance's registration.", "alsoRequires": ["Test Deploy Application Registration"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Call Handler"}},
     {"id": "test-deploy-role-assignment-github-deploy-call-handler", "needsPerson": true, "title": "Test Deploy Role Assignment GitHub Deploy Call Handler", "parent": "test-deploy-resource-group", "instance": "testDeploy", "eachCopy": true, "resourceType": "Role Assignment (GitHub Deploy)", "description": "The GitHub deploy identity holds the invoke role on the test instance's registration alone, never prod's, so a branch's test deploy can ask test what a chat asks and fail when it does not answer. It has no GitHub Deploy twin on purpose.", "alsoRequires": ["Test Deploy Application Registration"], "roleAssignment": {"grantee": "github-deploy-identity", "resource": "Call Handler"}},
-    {"id": "test-deploy-role-assignment-data-factory-resource-group", "needsPerson": true, "title": "Test Deploy Role Assignment Data Factory Resource Group", "parent": "test-deploy-resource-group", "instance": "testDeploy", "resourceType": "Role Assignment (Data Factory)", "description": "Prod's factory, the one that runs the costs pipeline, holds Cost Management Reader on the test instance's group, so the test copy's daily cost reaches AzureCosts and the Cost page beside prod's; the test copy runs no schedule of its own. It has no GitHub Deploy twin on purpose.", "alsoRequires": ["Azure Data Factory"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Resource Group"}},
-    {"id": "test-deploy-add-user-permission", "needsPerson": true, "title": "Test Deploy Add User Permission", "parent": "test-deploy-resource-group", "instance": "testDeploy", "resourceType": "Entra Permission (Test Deploy)", "description": "The test instance's function app may make an account, with Microsoft Graph's User.Create, and owns the test instance's own users group, so add_user can be tried there; once the one pretend person it adds is there they are deleted, both are taken away and neither is given again. It fails if that identity holds anything more in the directory. It has no GitHub Deploy twin on purpose: the live instance is a yes of its own. Fails until the test instance's first deploy.", "alsoRequires": ["Test Deploy Eve Users"]},
+    {"id": "test-deploy-role-assignment-data-factory-resource-group", "needsPerson": true, "title": "Test Deploy Role Assignment Data Factory Resource Group", "parent": "test-deploy-resource-group", "instance": "testDeploy", "eachCopy": true, "resourceType": "Role Assignment (Data Factory)", "description": "Prod's factory, the one that runs the costs pipeline, holds Cost Management Reader on the test instance's group, so the test copy's daily cost reaches AzureCosts and the Cost page beside prod's; the test copy runs no schedule of its own. It has no GitHub Deploy twin on purpose.", "alsoRequires": ["Azure Data Factory"], "roleAssignment": {"grantee": "data-factory-identity", "resource": "Resource Group"}},
+    {"id": "test-deploy-role-definition", "needsPerson": true, "title": "Test Deploy Role Definition", "parent": "test-deploy-resource-group", "instance": "testDeploy", "resourceType": "Role Definition (Test Deploy)", "description": "The one custom role every test copy's identity holds in the live eve's group: it records a deployment there and starts the shared cluster, and no built-in role does only that. Made once, run here as you, since only you may define a role. It has no GitHub Deploy twin on purpose.", "alsoRequires": ["Test Deploy Resource Group"]},
+    {"id": "test-deploy-database-role-definition", "needsPerson": true, "title": "Test Deploy Database Role Definition", "parent": "test-deploy-resource-group", "instance": "testDeploy", "resourceType": "Role Definition (Test Deploy)", "description": "The one custom role every test copy's identity holds on its own database: it reads and writes the database and leaves out its data connections and its scripts, which Contributor would give. Made once, run here as you, since only you may define a role. It has no GitHub Deploy twin on purpose.", "alsoRequires": ["Test Deploy Resource Group"]},
+    {"id": "test-deploy-own-identity", "needsPerson": true, "title": "Test Deploy Own Identity", "parent": "test-deploy-resource-group", "instance": "testDeploy", "eachCopy": true, "resourceType": "Managed Identity (Test Deploy)", "description": "The managed identity this test copy's tries are to sign in as, trusting only the repository's test environment, so a branch nobody has approved never holds the live eve's rights. It lives in the live eve's group, where it may not write itself, and the row fails while anything else is trusted. Nothing signs in as it until its client id is a secret of GitHub's environment test, which only you can set. It has no GitHub Deploy twin on purpose.", "alsoRequires": ["Test Deploy Resource Group"]},
+    {"id": "test-deploy-role-assignment-test-copy-resource-group", "needsPerson": true, "title": "Test Deploy Role Assignment Test Copy Resource Group", "parent": "test-deploy-resource-group", "instance": "testDeploy", "eachCopy": true, "resourceType": "Role Assignment (Test Copy)", "description": "The test copy's own identity holds, on its own copy's group alone, the two roles a deploy needs there.", "alsoRequires": ["Test Deploy Own Identity"], "roleAssignment": {"grantee": "test-copy-identity", "resource": "Resource Group"}},
+    {"id": "test-deploy-role-assignment-test-copy-shared-resources", "needsPerson": true, "title": "Test Deploy Role Assignment Test Copy Shared Resources", "parent": "test-deploy-resource-group", "instance": "testDeploy", "eachCopy": true, "resourceType": "Role Assignment (Test Copy)", "description": "The test copy's own identity holds only its own part of what it shares: its database, its three hubs, and the first copy's storage and network. It reads the gateway, the namespace and the cluster and writes none of them. Fails until the copy's first deploy has made its database and hubs.", "alsoRequires": ["Test Deploy Own Identity", "Test Deploy Role Definition", "Test Deploy Database Role Definition"], "roleAssignment": {"grantee": "test-copy-identity", "resource": "Shared Resources"}},
+    {"id": "test-deploy-role-assignment-test-copy-call-handler", "needsPerson": true, "title": "Test Deploy Role Assignment Test Copy Call Handler", "parent": "test-deploy-resource-group", "instance": "testDeploy", "eachCopy": true, "resourceType": "Role Assignment (Test Copy)", "description": "The test copy's own identity holds the invoke role on its own copy's registration, never the live eve's.", "alsoRequires": ["Test Deploy Own Identity", "Test Deploy Application Registration"], "roleAssignment": {"grantee": "test-copy-identity", "resource": "Call Handler"}},
+    {"id": "test-deploy-add-user-permission", "needsPerson": true, "title": "Test Deploy Add User Permission", "parent": "test-deploy-resource-group", "instance": "testDeploy", "resourceType": "Entra Permission (Test Deploy)", "description": "The test instance's function app may make an account, with Microsoft Graph's User.Create, and owns the test instance's own users group, so add_user can be tried there; once the one pretend person it adds is there they are deleted, both are taken away and neither is given again. It fails if that identity holds anything more in the directory. The live instance's row keeps both. Fails until the test instance's first deploy.", "alsoRequires": ["Test Deploy Eve Users"]},
     {"id": "azure-event-hub", "title": "Azure Event Hub", "parent": "azure-permanent-resource-group", "resourceType": "Event Hubs Namespace", "description": "Creates the Event Hubs namespace, the records hub every channel sends transcript and log records to, Azure Data Explorer's dataexplorer consumer group, the lexicon-jobs hub the lexicon tools send their steps to and the benchmark-jobs hub the benchmark tools send theirs to, each resource from its own Bicep file, with key authentication disabled. Who may send and receive is granted by the Role Assignment rows."},
     {"id": "role-assignment-you-event-hub", "title": "Role Assignment You Event Hub", "parent": "azure-event-hub", "resourceType": "Role Assignment (You)", "description": "Grants you, the signed-in person, the roles this manifest declares on Event Hub under this row's id, granting only what is missing, and confirms each one.", "alsoRequires": ["Azure Event Hub"], "roleAssignment": {"grantee": "signed-in-user", "resource": "Event Hub"}},
     {"id": "microsoft-foundry", "title": "Microsoft Foundry", "parent": "azure-permanent-resource-group", "resourceType": "Foundry Account (Eve)", "description": "Creates or reuses the permanent Foundry account that hosts the project and the model deployments."},
@@ -232,6 +244,7 @@
         }
       ],
       "grants": [
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Functions.Invoke", "scope": "self", "mechanism": "app-role", "grantedBy": "role-assignment-test-copy-call-handler", "reason": "a try asks its own copy what a chat asks, so a change that deploys and does not answer fails before main; its own copy's registration alone"},
         {"principal": "signed-in-user", "principalForm": "object-id", "role": "Functions.Invoke", "scope": "self", "mechanism": "app-role", "grantedBy": "role-assignment-you-call-handler", "reason": "the desktop calls the function app's routes as you, and the function app refuses any token that does not carry this app role, so a person is admitted by assignment rather than by holding a secret"},
         {"principal": "data-factory-identity", "principalForm": "object-id", "role": "Functions.Invoke", "scope": "self", "mechanism": "app-role", "grantedBy": "role-assignment-data-factory-call-handler", "reason": "the trial pipeline's Web activities call the evaluate functions as the factory's managed identity, and the function app refuses a token without this app role"},
         {"principal": "api-management-identity", "principalForm": "object-id", "role": "Functions.Invoke", "scope": "self", "mechanism": "app-role", "grantedBy": "role-assignment-api-management-call-handler", "reason": "the MCP server's tools reach the function app through the gateway, which asks for a token as its managed identity, and the function app refuses a token without this app role"},
@@ -489,6 +502,10 @@
         { "path": "properties.minimumTlsVersion", "kind": "guard", "expected": "1.2", "azureDefault": "1.2", "reason": "older TLS is refused everywhere else in Eve" }
       ],
       "grants": [
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Reader", "scope": "self", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a try checks the namespace it shares and writes nothing on it"},
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Contributor", "scope": "{resource:azure-event-hub}/eventhubs/{permanentPrefix}-records", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a try writes its copy's own hub and its consumer groups, and no other copy's nor the live eve's"},
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Contributor", "scope": "{resource:azure-event-hub}/eventhubs/{permanentPrefix}-lexicon-jobs", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a try writes its copy's own hub and its consumer groups, and no other copy's nor the live eve's"},
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Contributor", "scope": "{resource:azure-event-hub}/eventhubs/{permanentPrefix}-benchmark-jobs", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a try writes its copy's own hub and its consumer groups, and no other copy's nor the live eve's"},
         {"principal": "signed-in-user", "principalForm": "object-id", "role": "Azure Event Hubs Data Sender", "scope": "self", "grantedBy": "role-assignment-you-event-hub", "reason": "the desktop app sends its log records as you, with no key; the function app sends as its own identity, granted separately"},
         {"principal": "data-explorer-identity", "principalForm": "object-id", "role": "Azure Event Hubs Data Receiver", "scope": "self", "grantedBy": "role-assignment-data-explorer-event-hub", "reason": "the data connection reads the hub as the cluster's system-assigned identity, and without this it fetches nothing and says so only in its own metrics"}
       ]
@@ -513,6 +530,7 @@
         { "path": "identity.type", "kind": "required", "expected": "SystemAssigned", "azureDefault": null, "reason": "the gateway calls the function app as this identity, which holds Functions.Invoke; without it every call through the MCP server is refused 401 by the function app" }
       ],
       "grants": [
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Reader", "scope": "self", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a try reads its copy's front door to say what differs and writes nothing there, since whoever may write one policy on a gateway acts as that gateway"},
         {"principal": "github-deploy-identity", "principalForm": "object-id", "role": "API Management Service Contributor", "scope": "self", "grantedBy": "role-assignment-github-deploy-api-management", "reason": "GitHub puts the web interface page's policy to the gateway as this identity on every merge that changes it, and without this the put is refused 403; it holds no role anywhere else"}
       ]
     },
@@ -527,6 +545,20 @@
         "Eve MCP, an MCP server whose tools are operations of Eve Functions, the function app's routes as a REST API in the gateway, from azure-api-management-mcp-server.json.",
         "Eve Functions carries an authentication-managed-identity policy for the application registration's audience, so the function app sees the gateway's own token, which Role Assignment API Management Call Handler gives Functions.Invoke.",
         "MCP servers need management API version 2025-09-01-preview or later. Endpoint: https://{permanentPrefix}apim.azure-api.net/{permanentPrefix}-mcp/mcp."
+      ],
+      "settings": [],
+      "grants": []
+    },
+    {
+      "id": "api-management-job-server",
+      "name": "{parentPrefix}apim/{permanentPrefix}-jobs-mcp",
+      "type": "Microsoft.ApiManagement/service/apis",
+      "apiVersion": "2025-09-01-preview",
+      "lifetime": "permanent",
+      "costTieOff": "shared",
+      "$comment": [
+        "Eve Jobs, an MCP server whose tools are eve's scheduled jobs, for her own Data Factory alone: decision-the-factory-schedules-and-anything-with-a-model-goes-through-mcp.",
+        "Both its policies check an Entra token for the application registration's audience whose object id is this instance's factory. The function app then sees the gateway's own identity and no person."
       ],
       "settings": [],
       "grants": []
@@ -560,6 +592,11 @@
       ],
       "settings": [],
       "grants": [
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Contributor", "scope": "/subscriptions/{subscriptionId}/resourceGroups/{gitHubDeployGroup}", "grantedBy": "role-assignment-test-copy-resource-group", "reason": "a try creates and updates every resource of its own copy in this group, and without this each create is refused 403; its own copy's group and no other"},
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Role Based Access Control Administrator", "scope": "/subscriptions/{subscriptionId}/resourceGroups/{gitHubDeployGroup}", "grantedBy": "role-assignment-test-copy-resource-group", "reason": "a try grants its copy's identities their roles on each other, which Contributor cannot write; held on its own copy's group alone"},
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "eve Test Copy", "scope": "/subscriptions/{subscriptionId}/resourceGroups/{parentGroup}", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a template under a shared parent is recorded in the parents' group, and a stopped cluster is started; the role writes nothing else there, and what a template names is checked against the other grants"},
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Contributor", "scope": "{resource:azure-call-handler-storage}", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a copy keeps its containers in the first copy's storage account, which for a further copy is outside its own group"},
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Contributor", "scope": "{resource:azure-call-handler-network}", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a copy's app joins the first copy's network, which for a further copy is outside its own group"},
         { "principal": "github-deploy-identity", "principalForm": "object-id", "role": "Contributor", "scope": "/subscriptions/{subscriptionId}/resourceGroups/{gitHubDeployGroup}", "grantedBy": "role-assignment-github-deploy-resource-group", "reason": "GitHub's run creates and updates every resource of its instance in this group, and without this each create is refused 403" },
         { "principal": "github-deploy-identity", "principalForm": "object-id", "role": "Role Based Access Control Administrator", "scope": "/subscriptions/{subscriptionId}/resourceGroups/{gitHubDeployGroup}", "grantedBy": "role-assignment-github-deploy-resource-group", "reason": "GitHub's run grants its instance's identities their roles on each other, which Contributor cannot write, and without this every Role Assignment row of that run fails; held on this group alone" }
       ]
@@ -627,6 +664,9 @@
         }
       ],
       "grants": [
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Reader", "scope": "self", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a try checks the cluster it shares and writes nothing on it"},
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "eve Test Copy Database", "scope": "{resource:azure-data-explorer}/databases/{permanentPrefix}dedb", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a try writes its copy's own database and no other; its data connection is main's to write, since a connection reads every hub as the cluster"},
+        {"principal": "test-copy-identity", "principalForm": "object-id", "role": "Admin", "scope": "{resource:azure-data-explorer}/databases/{permanentPrefix}dedb", "mechanism": "data-explorer-cluster", "grantedBy": "role-assignment-test-copy-shared-resources", "reason": "a try declares its copy's tables and functions; admin of this one database, where the live eve's deploy is admin of all"},
         {"principal": "signed-in-user", "principalForm": "object-id", "role": "AllDatabasesAdmin", "scope": "self", "mechanism": "data-explorer-cluster", "grantedBy": "role-assignment-you-data-explorer", "reason": "the deploy creates every table and function as you, and the desktop reads Logs, Transcripts, the graph and Costs as you; one cluster-wide role covers both"},
         {"principal": "call-handler-identity", "principalForm": "object-id", "role": "viewers", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-call-handler-data-explorer", "reason": "Enrich recalls turns and reads Heuristics as the function app's own identity, and a new identity inherits no database access"},
         {"principal": "call-handler-identity", "principalForm": "object-id", "role": "ingestors", "scope": "self", "mechanism": "kusto", "grantedBy": "role-assignment-call-handler-data-explorer", "reason": "Process writes every Costs row and the functions write Logs as the function app's own identity; ingestors grants ingestion without query, so both roles are required"},
@@ -806,25 +846,25 @@
       "costTieOff": "shared",
       "$comment": [
         "KEEPING DATA EXPLORER AWAKE, in the Data Factory: decision-data-factory-keeps-data-explorer-awake.",
-        "One WebActivity: prepare_conversation in the function app, called as the factory's identity, which starts the cluster when it is stopped.",
-        "Its trigger, {permanentPrefix}trigger_wake, runs it every fifteen minutes; the deploy starts it after every write, a stopped one included. One run at a time."
+        "One WebActivity: run_waiting_jobs in the function app, called as the factory's identity, which starts the cluster when it is stopped, then runs what waits for a manager whose job lives there.",
+        "Its trigger, {permanentPrefix}trigger_wake, runs it every five minutes; the deploy starts it after every write, a stopped one included. Beside it, on the quarter hour, it starts the errors and medallion pipelines and waits for neither: decision-one-clock-for-each-interval-and-every-job-looks-first. One run at a time."
       ],
       "settings": [
         {
           "path": "activity.names",
           "kind": "required",
-          "expected": "Start Data Explorer if stopped",
+          "expected": "Wake Data Explorer and run what waits, Is a quarter hour due, Start the errors job, Start the medallion job",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because this is the declaration of what the wake consists of; an activity added beside it runs every quarter hour with nothing asking for it"
+          "reason": "necessary because this is the declaration of what the wake consists of; an activity added beside it runs every five minutes with nothing asking for it"
         },
         {
           "path": "activity.type",
           "kind": "required",
-          "expected": "WebActivity",
+          "expected": "WebActivity, IfCondition, ExecutePipeline",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because the wake is one call to the function that starts the cluster; a Data Explorer command in its place could not run against a stopped cluster"
+          "reason": "necessary because the clock is one call to the function that starts the cluster and runs what waits, and a condition that starts the quarter hour's two pipelines, which the factory does itself so the errors job starts even when the function app does not answer; a Data Explorer command in its place could not run against a stopped cluster"
         },
         {
           "path": "activity.authentication",
@@ -848,15 +888,15 @@
           "expected": "Minute",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because a cluster that stopped itself should be starting again within a quarter hour, which an hourly trigger cannot promise"
+          "reason": "necessary because a cluster that stopped itself should be starting again, and work asked of a manager taken up, within minutes, which an hourly trigger cannot promise"
         },
         {
           "path": "trigger.interval",
           "kind": "required",
-          "expected": "15",
+          "expected": "5",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because every fifteen minutes bounds how long eve is without memory after the cluster stops itself, at the price of 96 small calls a day"
+          "reason": "necessary because the owner asked for five minutes, which bounds how long work waits to be taken up and how long eve is without memory after the cluster stops itself, at the price of 288 small calls a day"
         },
         {
           "path": "trigger.timeZone",
@@ -890,7 +930,7 @@
         "When it fails, the function app is restarted through ARM as the factory's identity (Website Contributor on the app alone), then triage_errors is called again with why, retried a minute apart while the app starts cold.",
         "Beside it, the factory's runs that failed in the last quarter hour are read through ARM, and each schedule's first run that no rerun has followed is rerun once from its start, since a secret read before the failure is not kept for the rerun (Data Factory Contributor on the factory alone); a rerun, a child of the nightly, a run a person started and this pipeline's own are not. A rerun that failed too is told to triage_errors, one call each, since it reads Logs alone and would never see it.",
         "Main's failed GitHub runs are not this pipeline's: GitHub's rerun failed on main workflow reruns each first failed attempt once when it finishes, at no cost to the factory.",
-        "Its trigger, {permanentPrefix}trigger_errors, runs it every fifteen minutes; the deploy starts it after every write, a stopped one included. One run at a time."
+        "No trigger of its own: {permanentPrefix}pipeline_wake, the five-minute clock, starts it each quarter hour, and the deploy deletes the {permanentPrefix}trigger_errors it once had. Two may run at once, so the later one can look, find the earlier still at work and stop."
       ],
       "settings": [
         {
@@ -916,46 +956,6 @@
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because the function app's Easy Auth and ARM accept only the factory's identity"
-        },
-        {
-          "path": "trigger.type",
-          "kind": "required",
-          "expected": "ScheduleTrigger",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because only a schedule trigger runs the errors job on a clock; a tumbling-window trigger would run every missed window at once after a pause"
-        },
-        {
-          "path": "trigger.frequency",
-          "kind": "required",
-          "expected": "Minute",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because an error should be on the queue within a quarter hour, which an hourly trigger cannot promise"
-        },
-        {
-          "path": "trigger.interval",
-          "kind": "required",
-          "expected": "15",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because every fifteen minutes bounds how long an error waits before a worker sees it, at the price of 96 small calls a day and no model call"
-        },
-        {
-          "path": "trigger.timeZone",
-          "kind": "required",
-          "expected": "UTC",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the factory requires the Z suffix on a UTC start, and a local zone would skip or repeat an hour twice a year"
-        },
-        {
-          "path": "trigger.pipeline",
-          "kind": "required",
-          "expected": "{permanentPrefix}pipeline_errors",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because this trigger must run the errors job and only it"
         }
       ],
       "grants": []
@@ -969,14 +969,14 @@
       "costTieOff": "shared",
       "$comment": [
         "REFINING MEMORY ON A SCHEDULE, in the Data Factory: decision-the-medallion-runs-on-a-schedule-until-it-catches-up.",
-        "One WebActivity: refine_chunks in the function app, called as the factory's identity, which rechunks Bronze to Silver and distills Silver to Gold for every person with Bronze, within its budget.",
-        "Its trigger, {permanentPrefix}trigger_medallion, runs it every quarter hour; the deploy starts it after every write, a stopped one included. One run at a time."
+        "One MCP tool call: refine_chunks on Eve Jobs, called as the factory's identity, the session opened first and an error answered with a 200 made a failure, which rechunks Bronze to Silver and distills Silver to Gold for every person with Bronze, within its budget.",
+        "No trigger of its own: {permanentPrefix}pipeline_wake, the five-minute clock, starts it each quarter hour, and the deploy deletes the {permanentPrefix}trigger_medallion it once had. Two may run at once, so the later one can look, find the earlier still at work and stop."
       ],
       "settings": [
         {
           "path": "activity.names",
           "kind": "required",
-          "expected": "Rechunk and distill the memory",
+          "expected": "Open MCP, Rechunk and distill the memory, Say why the call was refused, Did the tool answer, Say what the tool answered",
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because this is the declaration of what the medallion consists of; an activity added beside it runs every quarter hour with nothing asking for it"
@@ -984,7 +984,7 @@
         {
           "path": "activity.type",
           "kind": "required",
-          "expected": "WebActivity",
+          "expected": "WebActivity, Fail, IfCondition",
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because Re-Chunk and Distill call a model and write through the Event Hub, which only the function app does; the factory only asks"
@@ -995,47 +995,7 @@
           "expected": "MSI",
           "azureDefault": null,
           "converge": true,
-          "reason": "necessary because the function app's Easy Auth accepts only a token, and the factory's identity is the one granted the caller role"
-        },
-        {
-          "path": "trigger.type",
-          "kind": "required",
-          "expected": "ScheduleTrigger",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because only a schedule trigger runs the medallion on a clock; a tumbling-window trigger would run every missed window at once after a pause, each paying for model calls"
-        },
-        {
-          "path": "trigger.frequency",
-          "kind": "required",
-          "expected": "Minute",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because an hourly run cleared about as much Bronze as a day adds, so the backlog never ended"
-        },
-        {
-          "path": "trigger.interval",
-          "kind": "required",
-          "expected": "15",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because a run reads at most two calls' worth of Bronze and ends within four minutes, so a run each quarter hour outpaces what a day adds and never meets the one before it"
-        },
-        {
-          "path": "trigger.timeZone",
-          "kind": "required",
-          "expected": "UTC",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because the factory requires the Z suffix on a UTC start, and a local zone would skip or repeat an hour twice a year"
-        },
-        {
-          "path": "trigger.pipeline",
-          "kind": "required",
-          "expected": "{permanentPrefix}pipeline_medallion",
-          "azureDefault": null,
-          "converge": true,
-          "reason": "necessary because this trigger must run the medallion and only the medallion"
+          "reason": "necessary because the gateway's job server admits only a token of the factory's own identity"
         }
       ],
       "grants": []

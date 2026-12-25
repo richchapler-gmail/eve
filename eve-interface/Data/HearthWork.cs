@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -43,6 +44,11 @@ public sealed class HearthWork
     public const string CompleteFunctionName = "complete_hearth_work";
     public const string ContainerName = "hearth-work";
     public const string StatusJob = "status";
+    public const string GatherChangeJob = "gather_change";
+    public const string PullField = "pull";
+    public const string CommitField = "commit";
+    public const string GatheredField = "gathered";
+    public const string FailedField = "failed";
     public const string IdField = "id";
     public const string JobField = "job";
     public const string AskedAtField = "askedAt";
@@ -54,6 +60,13 @@ public sealed class HearthWork
 
     public const string StoppedRecord = "stopped";
     public const string LastCalledRecord = "last-called";
+    public const string NumberRecord = "number";
+
+    // The number eve gives Hearth in each answer, the one Hearth signed into its token, and the header the gateway hands that one on in.
+    // `decision-hearth-signs-a-number-eve-makes-fresh`
+    public const string NumberField = "number";
+    public const string SignedNumberField = "signedNumber";
+    public const string SignedNumberHeader = "Eve-Device-Number";
 
     // The one machine whose key the gateway's device door trusts, named as Hearth's rebuild names it (tools/hearth/autounattend.xml).
     public const string DeviceName = "Hearth";
@@ -75,6 +88,10 @@ public sealed class HearthWork
 
     // How long a chat waits for Hearth, and how long an unanswered request stays: past that the asker has given up, so Hearth is not handed it.
     public static readonly TimeSpan AnswerWait = TimeSpan.FromSeconds(30);
+    // Longer than Hearth gives itself to gather a change, with the seconds until it next calls.
+    public static readonly TimeSpan GatherWait = TimeSpan.FromSeconds(50);
+    // About 45,000 tokens, enough for the largest changes read so far with what they use beside them.
+    public const int MostCharactersGathered = 160_000;
     public static readonly TimeSpan RequestLife = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan AnswerCheck = TimeSpan.FromSeconds(1);
 
@@ -82,10 +99,14 @@ public sealed class HearthWork
     public static readonly TimeSpan CallKept = TimeSpan.FromMinutes(1);
     public static readonly TimeSpan CallsExpected = TimeSpan.FromMinutes(3);
 
+    // How long a number is the newest; it is taken as long again after that, so a token signed just before the change still works.
+    public static readonly TimeSpan NumberLife = TimeSpan.FromMinutes(5);
+
     private readonly IHearthWorkStore _store;
     private readonly Func<DateTimeOffset> _now;
     private readonly Func<TimeSpan, CancellationToken, Task> _delay;
     private readonly Action<string>? _log;
+    private Numbers? _numbers;
 
     public HearthWork(IHearthWorkStore store, Func<DateTimeOffset> now, Func<TimeSpan, CancellationToken, Task> delay, Action<string>? log = null)
     {
@@ -144,6 +165,20 @@ public sealed class HearthWork
     // MCP tool: get_hearth_status asks Hearth how it is and waits for its answer, or says plainly that it did not come; at once when Hearth
     // is stopped or not calling in, since then no answer can.
     public async Task<JsonNode?> GetStatusAsync(JsonObject body, CancellationToken cancellationToken)
+        => await AskAsync(new JsonObject { [JobField] = StatusJob }, AnswerWait, cancellationToken).ConfigureAwait(false);
+
+    // Private, run by run_waiting_jobs: what Hearth picked from its own copy of the code for one pull request at one commit, or why there is none, so
+    // the asker reads GitHub itself instead.
+    public async Task<(string? Text, string Reason)> GatherChangeAsync(int pull, string commit, CancellationToken cancellationToken)
+    {
+        var said = await AskAsync(new JsonObject { [JobField] = GatherChangeJob, [PullField] = pull, [CommitField] = commit }, GatherWait, cancellationToken).ConfigureAwait(false);
+        var answer = said[AnswerField] as JsonObject;
+        if ((answer?[GatheredField] as JsonValue)?.TryGetValue(out string? text) == true && text.Length > 0)
+            return (text.Length <= MostCharactersGathered * 2 ? text : text[..(MostCharactersGathered * 2)], "");
+        return (null, (answer?[FailedField] ?? answer?["refused"] ?? said["reason"])?.ToString() ?? "Hearth's answer held no change");
+    }
+
+    private async Task<JsonObject> AskAsync(JsonObject request, TimeSpan wait, CancellationToken cancellationToken)
     {
         string id = Guid.NewGuid().ToString("N");
         DateTimeOffset asked = _now();
@@ -153,14 +188,15 @@ public sealed class HearthWork
         if (lastCalled is null)
             return NoAnswer(asked, null, null, "Hearth has never called in: its service is not installed, or the door does not trust its key yet");
         if (!CalledWithin(lastCalled, asked, CallsExpected))
-            return NoAnswer(asked, null, lastCalled, "Hearth has stopped calling in: it may be off, asleep or offline");
+            return NoAnswer(asked, null, lastCalled, "Hearth has stopped calling in: it may be off, asleep or offline, or still updating to a build that signs eve's number");
 
-        var request = new JsonObject { [IdField] = id, [JobField] = StatusJob, [AskedAtField] = asked.ToString("O") };
+        request[IdField] = id;
+        request[AskedAtField] = asked.ToString("O");
         await _store.WriteRequestAsync(id, request.ToJsonString(), cancellationToken).ConfigureAwait(false);
 
         try
         {
-            while (_now() - asked < AnswerWait)
+            while (_now() - asked < wait)
             {
                 if (await _store.TakeAnswerAsync(id, cancellationToken).ConfigureAwait(false) is { } answer)
                     return new JsonObject { ["answered"] = true, ["askedAt"] = asked.ToString("O"), [StoppedField] = false, [LastCalledField] = lastCalled, [AnswerField] = ParseOrText(answer) };
@@ -177,22 +213,69 @@ public sealed class HearthWork
         // Left for Hearth would be answered to no one, so the request goes with the wait.
         await _store.DeleteRequestAsync(id, cancellationToken).ConfigureAwait(false);
         return NoAnswer(asked, await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false), lastCalled,
-            $"Hearth did not answer in {AnswerWait.TotalSeconds:0} seconds: it may be off, asleep or offline, or was stopped while asked");
+            $"Hearth did not answer in {wait.TotalSeconds:0} seconds: it may be off, asleep or offline, or was stopped while asked");
     }
 
     private static bool CalledWithin(string lastCalled, DateTimeOffset now, TimeSpan span)
         => DateTimeOffset.TryParse(lastCalled, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var called) && now - called < span;
 
+    private sealed record Numbers(string Newest, string? Before, DateTimeOffset MadeAt);
+
+    // The signed number as the gateway read it from the checked token, over anything the caller's own body claims.
+    public static JsonObject WithSignedNumber(JsonObject body, string? signed)
+    {
+        body[SignedNumberField] = signed;
+        return body;
+    }
+
+    // Kept in the store for every copy of the function app, and in memory while it is the newest, since Hearth calls every five seconds.
+    private async Task<Numbers> NumbersAsync(bool readAgain, CancellationToken cancellationToken)
+    {
+        DateTimeOffset now = _now();
+        if (!readAgain && _numbers is { } known && now - known.MadeAt < NumberLife)
+            return known;
+        var kept = ReadNumbers(await _store.ReadRecordAsync(NumberRecord, cancellationToken).ConfigureAwait(false));
+        if (kept is null || now - kept.MadeAt >= NumberLife)
+        {
+            string? before = kept is not null && now - kept.MadeAt < NumberLife * 2 ? kept.Newest : null;
+            kept = new Numbers(Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant(), before, now);
+            await _store.WriteRecordAsync(NumberRecord, $"{kept.Newest} {kept.Before ?? "-"} {kept.MadeAt:O}", cancellationToken).ConfigureAwait(false);
+        }
+        return _numbers = kept;
+    }
+
+    private static Numbers? ReadNumbers(string? record)
+        => record?.Split(' ') is [{ Length: 32 } newest, var before, var made]
+            && DateTimeOffset.TryParse(made, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var madeAt)
+            ? new Numbers(newest, before == "-" ? null : before, madeAt) : null;
+
+    // Whether the token was signed after eve made its number, and the number to sign next. One not known here is looked for once more in the store,
+    // since another copy of the function app may have made it.
+    private async Task<(bool Fresh, string Next)> CheckNumberAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string? signed = body[SignedNumberField]?.GetValue<string>();
+        var numbers = await NumbersAsync(readAgain: false, cancellationToken).ConfigureAwait(false);
+        if (!Holds(numbers))
+            numbers = await NumbersAsync(readAgain: true, cancellationToken).ConfigureAwait(false);
+        return (Holds(numbers), numbers.Newest);
+
+        bool Holds(Numbers known) => !string.IsNullOrEmpty(signed) && (signed == known.Newest || signed == known.Before);
+    }
+
     // Private, run by Hearth's service through the gateway's device route: the oldest request still wanted, or none; a stale one is cleared on the
-    // way. While Hearth is stopped it is handed none, and its call is still kept, so eve can say it is there.
+    // way. While Hearth is stopped it is handed none, and its call is still kept, so eve can say it is there. A token signed ahead of time holds
+    // no number of eve's, so it is handed nothing and counts as no call; it still hears a stop, and the number a real Hearth needs to sign.
     public async Task<JsonNode?> TakeAsync(JsonObject body, CancellationToken cancellationToken)
     {
         DateTimeOffset now = _now();
+        var (fresh, number) = await CheckNumberAsync(body, cancellationToken).ConfigureAwait(false);
         string? lastCalled = await _store.ReadRecordAsync(LastCalledRecord, cancellationToken).ConfigureAwait(false);
-        if (lastCalled is null || !CalledWithin(lastCalled, now, CallKept))
+        if (fresh && (lastCalled is null || !CalledWithin(lastCalled, now, CallKept)))
             await _store.WriteRecordAsync(LastCalledRecord, now.ToString("O"), cancellationToken).ConfigureAwait(false);
         if (await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false) is not null)
-            return new JsonObject { [WorkField] = null, [StoppedField] = true };
+            return new JsonObject { [WorkField] = null, [StoppedField] = true, [NumberField] = number };
+        if (!fresh)
+            return new JsonObject { [WorkField] = null, [NumberField] = number };
 
         foreach (var (id, request, written) in await _store.ListRequestsAsync(cancellationToken).ConfigureAwait(false))
         {
@@ -201,12 +284,13 @@ public sealed class HearthWork
                 await _store.DeleteRequestAsync(id, cancellationToken).ConfigureAwait(false);
                 continue;
             }
-            return new JsonObject { [WorkField] = JsonNode.Parse(request) };
+            return new JsonObject { [WorkField] = JsonNode.Parse(request), [NumberField] = number };
         }
-        return new JsonObject { [WorkField] = null };
+        return new JsonObject { [WorkField] = null, [NumberField] = number };
     }
 
-    // Private, run by Hearth's service through the gateway's device route: its answer to one request, kept for the asker; an id eve never made is refused.
+    // Private, run by Hearth's service through the gateway's device route: its answer to one request, kept for the asker; an id eve never made is refused, and
+    // so is an answer whose token holds no number of eve's.
     public async Task<JsonNode?> CompleteAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string? id = body[IdField]?.GetValue<string>();
@@ -216,6 +300,8 @@ public sealed class HearthWork
         // An answer to work taken before the stop is not heard either.
         if (await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false) is not null)
             return new JsonObject { ["kept"] = null, [StoppedField] = true };
+        if (await CheckNumberAsync(body, cancellationToken).ConfigureAwait(false) is { Fresh: false } stale)
+            return new JsonObject { ["kept"] = null, [NumberField] = stale.Next };
 
         // The request goes when its asker does, and an answer kept for nobody is never taken away.
         if (!(await _store.ListRequestsAsync(cancellationToken).ConfigureAwait(false)).Any(request => request.Id == id))

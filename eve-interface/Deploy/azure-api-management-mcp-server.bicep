@@ -1165,6 +1165,29 @@ module toolGetFunctions 'azure-api-management-tool-get-functions.bicep' = {
   ]
 }
 
+module schemaValidateQuery 'azure-api-management-schema-validate-query.bicep' = {
+  name: '${namePrefix}-mcp-schema-validate-query'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolGetFunctions
+  ]
+}
+
+module toolValidateQuery 'azure-api-management-tool-validate-query.bicep' = {
+  name: '${namePrefix}-mcp-tool-validate-query'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaValidateQuery
+  ]
+}
+
 module toolStopHearth 'azure-api-management-tool-stop-hearth.bicep' = {
   name: '${namePrefix}-mcp-tool-stop-hearth'
   params: {
@@ -1174,7 +1197,7 @@ module toolStopHearth 'azure-api-management-tool-stop-hearth.bicep' = {
   }
   dependsOn: [
     toolGetHearthStatus
-    toolGetFunctions
+    toolValidateQuery
   ]
 }
 
@@ -1251,6 +1274,52 @@ module toolSetModel 'azure-api-management-tool-set-model.bicep' = {
   ]
 }
 
+module schemaFindAnswer 'azure-api-management-schema-find-answer.bicep' = {
+  name: '${namePrefix}-mcp-schema-find-answer'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSetModel
+  ]
+}
+
+module toolFindAnswer 'azure-api-management-tool-find-answer.bicep' = {
+  name: '${namePrefix}-mcp-tool-find-answer'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaFindAnswer
+  ]
+}
+
+module schemaGetQuestionsAsked 'azure-api-management-schema-get-questions-asked.bicep' = {
+  name: '${namePrefix}-mcp-schema-get-questions-asked'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    toolSetModel
+  ]
+}
+
+module toolGetQuestionsAsked 'azure-api-management-tool-get-questions-asked.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-questions-asked'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaGetQuestionsAsked
+  ]
+}
+
 module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   name: '${namePrefix}-mcp-policy-mcp-server'
   params: {
@@ -1262,6 +1331,8 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolEnrichPrompt
     toolReadLogs
     toolGetCitation
+    toolFindAnswer
+    toolGetQuestionsAsked
     toolDownloadLexicon
     toolStageLexicon
     toolImportLexicon
@@ -1316,6 +1387,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolSetPortrait
     toolGetDataSize
     toolGetFunctions
+    toolValidateQuery
     toolStopHearth
     toolStartHearth
     toolGetWaitingAsks

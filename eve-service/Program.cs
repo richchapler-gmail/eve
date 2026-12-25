@@ -44,6 +44,7 @@ if (planned.Contains(DeviceJobs.SendStart))
     builder.Services.AddSingleton<IServiceJob>(new SendReading(DeviceJobs.ReadDeviceLocks, ReadDeviceLocks.ReadMessageAsync, TimeSpan.Zero, SendInfo, () => DateTimeOffset.UtcNow));
     // Hourly, since a name nobody answers to takes some seconds to be given up on.
     builder.Services.AddSingleton<IServiceJob>(new SendReading(DeviceJobs.ReadHearthName, ReadHearthName.ReadMessageAsync, TimeSpan.FromHours(1), SendInfo, () => DateTimeOffset.UtcNow));
+    builder.Services.AddSingleton<IServiceJob>(new MakeHearthShortcut(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), installFolder));
 }
 if (planned.Contains(DeviceJobs.MakeDeviceKey))
     builder.Services.AddSingleton<IServiceJob>(new MakeDeviceKey(certificatePath, () => DateTimeOffset.UtcNow));
@@ -51,18 +52,18 @@ HearthStop? hearthStop = planned.Contains(DeviceJobs.PollHearthWork) ? new Heart
 // Eve Remote: Hearth alone calls out for eve's requests, through the door beside the web interface it is given.
 if (planned.Contains(DeviceJobs.PollHearthWork))
 {
-    // One signing a few minutes rather than one a poll, since each is a call into the TPM; the token lives five.
-    (string Token, DateTimeOffset Until)? held = null;
-    string? Token(string audience)
+    // One signing a few minutes rather than one a poll, since each is a call into the TPM; the token lives five, and a new number from eve needs a new one.
+    (string Token, string Number, DateTimeOffset Until)? held = null;
+    string? Token(string audience, string number)
     {
         var now = DateTimeOffset.UtcNow;
-        if (held is { } kept && kept.Until > now)
+        if (held is { } kept && kept.Until > now && kept.Number == number)
             return kept.Token;
         if (!File.Exists(certificatePath))
             return null;
         using var key = DeviceKey.OpenOrCreate(new System.Security.Cryptography.CngProvider(DeviceKey.PlatformProvider));
-        string made = DeviceKey.Token(key, File.ReadAllBytes(certificatePath), audience, now, Guid.NewGuid().ToString("N"));
-        held = (made, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
+        string made = DeviceKey.Token(key, File.ReadAllBytes(certificatePath), audience, now, number);
+        held = (made, number, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
         return made;
     }
     // Hearth sends nothing to Logs, so its start and its failures travel in the status answer.
@@ -70,6 +71,7 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
         => TakeHearthWork.Status(Environment.MachineName, runningBuild, TimeSpan.FromMilliseconds(Environment.TickCount64), await ReadDeviceLocks.ReadMessageAsync(cancellationToken),
             ServiceState.Available, ServiceState.Jobs());
     builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, hearthStop!,
+        repository is null ? null : ReadChange.Of(repository, installFolder).GatherAsync,
         provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
 }
 // Last in the pass, since an update ends this copy once the new one is built.

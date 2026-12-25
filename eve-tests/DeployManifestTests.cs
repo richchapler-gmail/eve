@@ -295,6 +295,29 @@ public sealed class DataExplorerGrantTests
         Assert.All(DeployAccess.GrantsFrom("role-assignment-call-handler-event-hub", prod), grant => Assert.Equal((DeployAzureEventHub.NamespaceResourceId(prod), null), (grant.Scope, grant.InPlaceOf)));
     }
 
+    // Whoever may write one policy on the shared gateway acts as that gateway, so a branch's try leaves its copy's front door alone, not even signing
+    // in for it. Every row beneath the gateway that a workflow runs is asked, so a new one fails here until it asks WritesFrontDoor too; its id then
+    // also joins EVE_DEPLOY_ONLY in deploy-eve.yml, or no copy ever gets it. decision-main-writes-every-copys-front-door
+    [Theory]
+    [InlineData(true, false, false)]   // a branch trying itself on a copy
+    [InlineData(true, true, true)]     // main writing a copy's front door
+    [InlineData(false, false, true)]   // the live eve writing its own
+    public async Task OnlyMainWritesAFrontDoorOnTheSharedGateway(bool copy, bool asMain, bool signsIn)
+    {
+        bool signedIn = false;
+        var context = (copy ? DeployContexts.TestCopy() : DeployContexts.Prod()) with { MainWritesFrontDoor = asMain };
+        var catalog = DeployStepCatalog.Build(new DeployStepServices(_ => { signedIn = true; throw new InvalidOperationException("signed in"); }, () => null, () => context, () => []));
+        var frontDoor = catalog.Where(entry => entry.Declared is { Parent: "azure-api-management", NeedsPerson: false }).SelectMany(entry => entry.Steps).ToList();
+
+        Assert.NotEmpty(frontDoor);
+        foreach (var step in frontDoor)
+        {
+            signedIn = false;
+            var result = await step.RunAsync(context, new CapturingLog(), CancellationToken.None);
+            Assert.True((signsIn, !signsIn, !signsIn) == (signedIn, result.Succeeded, result.WasSkipped), step.Id);
+        }
+    }
+
     // A further test copy is one more name in testCopies: its app, vault and database are its own, and it uses the first copy's storage account and
     // network by containers that carry its name, so no two copies ever read each other's code. decision-test-copies-share-one-storage-account
     [Fact]
@@ -314,6 +337,33 @@ public sealed class DataExplorerGrantTests
         Assert.Null(prod.AsTestCopy("test03"));
     }
 
+    // The limit on the shared cluster names every copy's database and never the live eve's, the same list from her deploy and from a copy's try,
+    // or a copy would prove a rule that is not the one written. decision-test-copies-use-a-limited-share-of-data-explorer
+    [Fact]
+    public void TheLimitOnTheSharedClusterHoldsEveryCopyAndNeverTheLiveOne()
+    {
+        var prod = DeployContexts.Prod() with { GitHubDeployPrefix = "eve", TestCopies = ["test02"] };
+        var copy = prod.AsTestCopy("test02")!.ForGitHubDeploy();
+
+        Assert.Equal(["evetestdedb", "evetest02dedb"], DeployTestCopyLimits.Databases(prod.ForGitHubDeploy()));
+        Assert.Equal(DeployTestCopyLimits.Databases(prod.ForGitHubDeploy()), DeployTestCopyLimits.Databases(copy));
+        Assert.DoesNotContain(DeployAzureDataExplorer.DatabaseName(prod), DeployTestCopyLimits.Databases(prod));
+    }
+
+    // What the cluster gives back is judged limit by limit, since it prints both in JSON of its own; a copy added later is not sorted until written.
+    [Theory]
+    [InlineData(true, "evetestdedb,evetest02dedb", DeployStepPresenceState.Exists, "the limits and both copies")]
+    [InlineData(true, "evetestdedb", DeployStepPresenceState.Differs, "a copy the rule does not name, though its name begins like the first's")]
+    [InlineData(false, "evetestdedb,evetest02dedb", DeployStepPresenceState.Differs, "a group whose limits are not these")]
+    [InlineData(null, "", DeployStepPresenceState.Missing, "no group")]
+    public void TheLimitIsReadBackFromTheCluster(bool? limitsHold, string sorted, DeployStepPresenceState expected, string equivalenceClass)
+    {
+        string? group = limitsHold is null ? null : limitsHold.Value ? DeployTestCopyLimits.WorkloadGroupCommand : $"['{DeployTestCopyLimits.WorkloadGroup}'] {{}}";
+        string policy = System.Text.Json.JsonSerializer.Serialize(DeployTestCopyLimits.ClassificationCommand(sorted.Split(',')));
+
+        Assert.True(expected == DeployTestCopyLimits.Judge(group, policy, ["evetestdedb", "evetest02dedb"]).State, equivalenceClass);
+    }
+
     // A further copy gets the rows only the laptop can run, each beside its first's and edged to its own, and never one that is the first copy's alone,
     // such as a permission given for one try.
     [Fact]
@@ -331,7 +381,7 @@ public sealed class DataExplorerGrantTests
         var ids = declared.Concat(added).Select(step => step.Id).ToHashSet();
         var titles = declared.Concat(added).Select(step => step.Title).ToHashSet();
         Assert.All(added, step => Assert.True(ids.Contains(step.Parent!) && step.AlsoRequires.All(titles.Contains), $"{step.Id} waits on a row nobody declares"));
-        Assert.DoesNotContain(added, step => step.Id.Contains("data-factory-resource-group", StringComparison.Ordinal));
+        Assert.DoesNotContain(added, step => step.Id.Contains("add-user-permission", StringComparison.Ordinal));
         Assert.Equal(declared.Select(step => step.Id), DeployManifest.StepsWithCopies([]).Select(row => row.Step.Id));
     }
 
@@ -383,6 +433,59 @@ public sealed class DataExplorerGrantTests
     [InlineData("{}", "", "no list")]
     public void TheTestCopiesAreReadFromOneListOfNames(string declared, string expected, string equivalenceClass)
         => Assert.True(expected == string.Join(",", DeployContextBuilder.TestCopyNames(System.Text.Json.Nodes.JsonNode.Parse(declared)!.AsObject())), equivalenceClass);
+
+    // A branch's code runs as this identity before anyone approves it, so what it may write is listed whole: its own copy, its own part of what it
+    // shares, and nothing on the gateway or on the live eve's group but the record of a deployment. decision-each-test-copy-signs-in-as-itself
+    [Theory]
+    [InlineData(null, "evetest", "the first copy")]
+    [InlineData("test02", "evetest02", "a further copy")]
+    public void ATestCopysOwnIdentityWritesOnlyItsOwnPart(string? copy, string prefix, string equivalenceClass)
+    {
+        var prod = DeployContexts.Prod() with { GitHubDeployPrefix = "eve", TestCopies = ["test02"] };
+        var context = (copy is null ? prod.AsTestDeploy() : prod.AsTestCopy(copy)!).ForGitHubDeploy();
+        var held = DeployManifest.Steps().Where(step => step.RoleAssignment?.Grantee == RoleAssignmentGrantee.TestCopyKey)
+            .SelectMany(step => DeployAccess.Declared(DeployRoleAssignment.IdFor(RoleAssignmentGrantee.TestCopy, step.RoleAssignment!.Resource), context)).ToArray();
+        string own = $"/subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/{prefix}rg";
+        string hub = $"{DeployAzureEventHub.NamespaceResourceId(prod)}/eventhubs/{prefix}-";
+        string database = $"{DeployAzureDataExplorer.ClusterResourceId(prod)}/databases/{prefix}dedb";
+
+        string[] writes =
+        [
+            $"Contributor {own}", $"Role Based Access Control Administrator {own}", $"{DeployTestCopyRole.Database.Name} {database}", $"Admin {database}",
+            $"Contributor {hub}records", $"Contributor {hub}lexicon-jobs", $"Contributor {hub}benchmark-jobs",
+            $"Contributor {DeployManifest.ArmIdFor("azure-call-handler-storage", context)}", $"Contributor {DeployManifest.ArmIdFor("azure-call-handler-network", context)}",
+            $"{DeployTestCopyRole.SharedGroup.Name} /subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/everg",
+            $"Functions.Invoke {DeployManifest.ArmIdFor("azure-application-registration", context)}"
+        ];
+        Assert.True(writes.Order(StringComparer.Ordinal).SequenceEqual(held.Where(grant => grant.Role != "Reader").Select(grant => $"{grant.Role} {grant.Scope}").Order(StringComparer.Ordinal)), equivalenceClass);
+        Assert.Equal(held.Length, DeployManifest.Resources(context).SelectMany(resource => resource.Grants).Count(grant => grant.Principal == RoleAssignmentGrantee.TestCopyKey));
+
+        // It lives where it holds the small role alone, or Contributor on its own group would let it add a trust to itself that outlives the try.
+        Assert.Equal($"/subscriptions/{DeployContexts.SubscriptionId}/resourceGroups/everg/providers/Microsoft.ManagedIdentity/userAssignedIdentities/{prefix}id", DeployGitHubDeployIdentity.IdentityResourceId(context));
+    }
+
+    // Each copy's identity is made and granted by a person's own rows, on the copy and never on prod, and the custom roles once for all of them.
+    [Fact]
+    public void EveryCopyGetsItsOwnIdentityFromAPersonsRows()
+    {
+        var declared = DeployManifest.Steps();
+        var rows = declared.Where(step => step.Id is DeployGitHubDeployIdentity.TestCopyStepId or DeployTestCopyRole.SharedGroupStepId or DeployTestCopyRole.DatabaseStepId || step.RoleAssignment?.Grantee == RoleAssignmentGrantee.TestCopyKey).ToArray();
+
+        Assert.Equal(6, rows.Length);
+        Assert.All(rows, row => Assert.True(row.NeedsPerson && DeployStepCatalog.IsTestOnly(row, declared) && row.EachCopy == (row.Id is not (DeployTestCopyRole.SharedGroupStepId or DeployTestCopyRole.DatabaseStepId)), row.Id));
+        Assert.Contains(DeployManifest.StepsWithCopies(["test02"]), row => row.Step.Id == "test02-deploy-own-identity");
+    }
+
+    // A role widened by hand reads as a different one, so the row writes it back.
+    [Theory]
+    [InlineData("", "", true, "as declared")]
+    [InlineData(",\"Microsoft.Resources/deployments/cancel/action\"", "", false, "an action more, which would stop a deploy of the live eve")]
+    [InlineData("", "\"x/read\"", false, "a data action, which it has none of")]
+    public void TheTestCopyRoleIsReadWhole(string more, string data, bool matches, string equivalenceClass)
+    {
+        string actions = string.Join(",", DeployTestCopyRole.SharedGroup.Actions.Select(action => $"\"{action}\""));
+        Assert.True(matches == DeployTestCopyRole.Matches(DeployTestCopyRole.SharedGroup, $"{{\"properties\":{{\"permissions\":[{{\"actions\":[{actions}{more}],\"dataActions\":[{data}]}}]}}}}"), equivalenceClass);
+    }
 
     // The grant on the whole parent goes only once every narrower one was already held, so the app never waits minutes on a role just made.
     [Theory]

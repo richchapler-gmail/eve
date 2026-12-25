@@ -1,13 +1,11 @@
 using System;
-using System.Collections.Generic;
-using System.Text.Json.Nodes;
 using Azure.Core;
 using maas.Data;
 using maas.Providers;
 
 namespace maas.Deploy;
 
-// The errors pipeline and its trigger every fifteen minutes: triage_errors as the factory's identity puts each cause of Logs' errors on the queue,
+// The errors pipeline, started by the five-minute clock each quarter hour: triage_errors as the factory's identity puts each cause of Logs' errors on the queue,
 // a function app that does not answer is restarted, and a scheduled run that failed is rerun once; main's failed GitHub runs are rerun by GitHub itself.
 public sealed class DeployDataFactoryErrorsPipeline : DeployDataFactoryFunctionCallPipeline
 {
@@ -18,8 +16,6 @@ public sealed class DeployDataFactoryErrorsPipeline : DeployDataFactoryFunctionC
         + "groups them by cause and writes each cause on one queue item at the top of Priority, counting repeats on it and reopening it when a done one comes back. "
         + "When the function app does not answer, restarts it as the factory's identity and calls again, so the restart is on the queue too. "
         + "Beside that, reruns once, from its start, each scheduled run of the factory that failed in the last quarter hour, and puts a rerun that failed too on the queue.";
-
-    public const string ErrorsTriggerDescription = "Every fifteen minutes, so an error is on the queue within a quarter hour. Created started; a person may stop it and a deploy starts it again.";
 
     public DeployDataFactoryErrorsPipeline(Func<string, TokenCredential> credentialFactory)
         : base(credentialFactory)
@@ -32,7 +28,7 @@ public sealed class DeployDataFactoryErrorsPipeline : DeployDataFactoryFunctionC
 
     protected override string Purpose => "putting every error on the queue every fifteen minutes";
 
-    protected override string TriggerDescription => ErrorsTriggerDescription;
+    protected override bool RunByClock => true;
 
     public override string? DeployResultKey => "dataFactoryErrorsPipelineName";
 
@@ -55,21 +51,9 @@ public sealed class DeployDataFactoryErrorsPipeline : DeployDataFactoryFunctionC
     // The function app the pipeline restarts when triage_errors does not answer, as the manifest declares it.
     public const string FunctionAppResourceId = "azure-call-handler";
 
-    // The recurrence the manifest declares; an existing trigger keeps its start so a redeploy does not move it.
-    public static Dictionary<string, JsonNode?> TriggerParameters(DataFactoryTrigger? existing, DateTimeOffset now) => new()
-    {
-        ["frequency"] = DeployManifest.DeclaredValue(StepId, "trigger.frequency"),
-        ["interval"] = int.Parse(DeployManifest.DeclaredValue(StepId, "trigger.interval"), System.Globalization.CultureInfo.InvariantCulture),
-        ["timeZone"] = DeployManifest.DeclaredValue(StepId, "trigger.timeZone"),
-        ["startTime"] = DataFactoryTriggerRules.HourlyStartTime(existing, now),
-        ["endTime"] = DataFactoryTriggerRules.EndTime(now)
-    };
-
     protected override (string Content, string Calls) Build(DeployContext context, string functionAppHost, string clientId)
     {
         var settings = Settings(context, functionAppHost, clientId);
         return (DataFactoryPipelinePublication.BuildErrorsContent(settings), settings.TriageUrl);
     }
-
-    protected override Dictionary<string, JsonNode?> Recurrence(DataFactoryTrigger? existing, DateTimeOffset now) => TriggerParameters(existing, now);
 }

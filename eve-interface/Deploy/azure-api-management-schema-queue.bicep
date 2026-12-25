@@ -41,7 +41,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               burndown: {
                 type: 'integer'
-                description: 'How many days of Burndown to give instead of the list, at most 90: for each day and owner, the items opened, the items completed and the items open at the day\'s end.'
+                description: 'How many days of Burndown to give instead of the list, at most 90: for each day and owner, the items opened, the items completed, the items closed, which is completed or dropped, and the items open at the day\'s end.'
               }
               timeZone: {
                 type: 'string'
@@ -70,11 +70,11 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               comment: {
                 type: 'string'
-                description: 'Something said with this change, kept on its row in the item\'s history: why it is approved, or the whole comment written again. It replaces the comment there; to add a note, use addComment.'
+                description: 'Something said with this change, kept on its row in the item\'s history: why it is approved, or the whole comment written again. It replaces the comment there; to add a note, use addComment. An approval opens "Approved by the owner:" with their words in quotation marks and the date, then Question: with what they were asked in quotation marks, or none when they asked for it, then Turn: with the id or the time of the turn that holds both; one that lacks a piece still counts, and the answer says which.'
               }
               addComment: {
                 type: 'string'
-                description: 'A note added beneath the item\'s comment as it stands at the moment of saving, so nothing another run wrote is lost and nothing already there need be sent; never an approval, which is sent as comment.'
+                description: 'A note added beneath the item\'s comment as it stands at the moment of saving, so nothing another run wrote is lost and nothing already there need be sent; never an approval, which is sent as comment, though a piece it lacks is added so, as Question:, Turn: or His words:.'
               }
               readAt: {
                 type: 'string'

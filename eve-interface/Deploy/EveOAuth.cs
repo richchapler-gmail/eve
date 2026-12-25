@@ -21,6 +21,17 @@ public static class EveOAuth
     // Who may load a lexicon through the MCP tools: object ids, comma-separated, seeded with whoever first deployed it and the owner's to edit in the portal.
     public static string AdminsName(DeployContext context) => $"{context.PermanentPrefix}-oauth-admins";
 
+    // The accounts eve's developers, testers and managers sign in with, each its object id, an equals sign and its name, such as Cost Manager; the owner's to edit in the portal.
+    public static string AgentsName(DeployContext context) => $"{context.PermanentPrefix}-oauth-agents";
+
+    // The name of the developer, tester or manager whose account signed in, read from the token the gateway checked, and nothing for everybody else.
+    // decision-eves-own-sign-in-with-the-least-each-needs
+    public static string AgentExpression(DeployContext context, string tokenVariable)
+        => Expression(Multi(
+                $"string person = ((Jwt)context.Variables[{Quote(tokenVariable)}]).Claims.GetValueOrDefault(\"oid\", \"\");",
+                $"foreach (string agent in \"{{{{{AgentsName(context)}}}}}\".Split(',')) {{ string[] parts = agent.Split('='); if (person.Length > 0 && parts.Length == 2 && parts[0].Trim() == person) {{ return parts[1].Trim(); }} }}",
+                "return \"\";"));
+
     // "true" for a person on the admins list and "false" for anyone else, read from the token the gateway checked.
     public static string AdminExpression(DeployContext context, string tokenVariable)
         => Expression(Multi(

@@ -74,12 +74,17 @@ public static class LogQuery
         string? level = null,
         DateTimeOffset? after = null,
         DateTimeOffset? since = null,
-        string? search = null)
+        string? search = null,
+        IReadOnlyList<string>? onlyTypes = null)
     {
         if (before is not null && after is not null)
             throw new ArgumentException("A log read is either older than a cursor or newer than one, never both.", nameof(after));
 
         var filters = Filters(type, level, since);
+
+        // Before the search, so words in a row the caller may not read cannot be found by searching for them.
+        if (onlyTypes is not null)
+            filters.Add($"| where tolower(Type) in ({string.Join(", ", onlyTypes.Select(value => KustoText.Quote(value.ToLowerInvariant())))})");
 
         // Searched in Kusto before `take`, so a search finds every match in the period, not only those among the newest rows.
         if (!string.IsNullOrWhiteSpace(search))

@@ -232,6 +232,20 @@ public class DeploySurfaceTests
     public void TheGitHubDeployIdentityTrustsBySubjectWhateverTheCredentialsName(string list, bool both)
         => Assert.Equal(both, DeployGitHubDeployIdentity.TrustsBoth(DeployGitHubDeployIdentity.TrustedSubjects(list), "repo:o@1/r@2:ref:refs/heads/main"));
 
+    // A copy's identity trusts the test environment and nobody else, or main's rights and a branch's would meet in one identity again.
+    [Theory]
+    [InlineData(TestTrust, true, "the test environment alone")]
+    [InlineData(TestTrust + "," + MainTrust, false, "main as well")]
+    [InlineData(MainTrust, false, "main in its place")]
+    [InlineData(TestTrust + ",{\"properties\":{\"issuer\":\"https://elsewhere.example\",\"subject\":\"repo:o@1/r@2:environment:test\"}}", false, "the same subject as another issuer names it")]
+    [InlineData(TestTrust + ",{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"claimsMatchingExpression\":{\"value\":\"claims['sub'] matches 'repo:x/*'\"}}}", false, "one that matches by an expression and names no subject")]
+    [InlineData("", false, "nobody, as when the list could not be read")]
+    public void ATestCopysIdentityTrustsTheTestEnvironmentAlone(string credentials, bool asDeclared, string equivalenceClass)
+        => Assert.True(asDeclared == DeployGitHubDeployIdentity.TrustsAsDeclared(DeployContexts.TestCopy(), $"{{\"value\":[{credentials}]}}", "repo:o@1/r@2:ref:refs/heads/main"), equivalenceClass);
+
+    private const string TestTrust = "{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"repo:o@1/r@2:environment:test\"}}";
+    private const string MainTrust = "{\"properties\":{\"issuer\":\"https://token.actions.githubusercontent.com\",\"subject\":\"repo:o@1/r@2:ref:refs/heads/main\"}}";
+
     // GitHub's run reads the directory ids off its group's tags, so a tag missing, stale, or for an id the directory lacks keeps the row from confirming.
     [Theory]
     [InlineData("app", "group", "app", "group", "")] // both carried
@@ -275,7 +289,7 @@ public class DeploySurfaceTests
         Assert.Empty(owners);
     }
 
-    // The function app is reached only by those holding its invoke role: you, the Data Factory, the API Management gateway, and on test alone the GitHub deploy identity.
+    // The function app is reached only by those holding its invoke role: you, the Data Factory, the API Management gateway, and on a test copy alone the GitHub deploy identity and the copy's own.
     [Fact]
     public void TheInvokeRoleIsAssignedToYouTheDataFactoryTheGatewayAndOnTestTheDeployIdentity()
     {
@@ -285,7 +299,7 @@ public class DeploySurfaceTests
             .OrderBy(principal => principal, StringComparer.Ordinal)
             .ToArray();
 
-        Assert.Equal(["api-management-identity", "data-factory-identity", "github-deploy-identity", "signed-in-user"], holders);
+        Assert.Equal(["api-management-identity", "data-factory-identity", "github-deploy-identity", "signed-in-user", "test-copy-identity"], holders);
     }
 
     // A branch's test deploy calls test as GitHub's identity, which main's deploy also signs in as, so only a test row may grant it the invoke role:
@@ -301,18 +315,19 @@ public class DeploySurfaceTests
         Assert.True(DeployStepCatalog.IsTestOnly(row, steps));
     }
 
-    // Only the test copy's function app may add people to the directory: its row is a person's, has no twin for prod, and refuses any instance that owns
-    // its own parents, as prod does, before it asks Entra anything.
+    // The live eve and the first test copy alone may add people to the directory, each by a person's row that works on its own function app, and no further
+    // copy has one. decision-eve-adds-people-as-her-own-identity
     [Fact]
-    public async Task OnlyTheTestCopyIsGivenThePermissionToAddPeople()
+    public void OnlyTheLiveEveAndTheFirstCopyAreGivenThePermissionToAddPeople()
     {
-        var steps = DeployManifest.Steps();
-        var row = Assert.Single(steps, step => step.Id.EndsWith("add-user-permission", StringComparison.Ordinal));
-        Assert.True(row.NeedsPerson && row.Instance == DeployManifestStep.TestDeployInstance && DeployStepCatalog.IsTestOnly(row, steps));
+        var context = DeployContexts.Prod() with { TestCopies = ["test02"] };
+        var rows = DeployStepCatalog.Build(new DeployStepServices(_ => null!, () => null, () => context, () => []))
+            .Where(entry => entry.Declared.Id.EndsWith("add-user-permission", StringComparison.Ordinal)).ToList();
 
-        var result = await new DeployAddUserPermission(_ => throw new InvalidOperationException("asked to sign in")).RunAsync(DeployContexts.Prod(), DeployProbe.SilentLog, CancellationToken.None);
-        Assert.False(result.Succeeded);
-        Assert.Contains(DeployAddUserPermission.OnlyTheTestCopy, result.Summary, StringComparison.Ordinal);
+        Assert.All(rows, row => Assert.True(row.Declared.NeedsPerson));
+        Assert.Equal(
+            [("github-deploy-add-user-permission", context.ForGitHubDeploy().CallHandlerName), ("test-deploy-add-user-permission", context.AsTestDeploy().ForGitHubDeploy().CallHandlerName)],
+            rows.Select(row => (row.Declared.Id, Assert.Single(row.Steps).ExpectedName(context)!)));
     }
 
     // What the identity holds in the directory is read whole, so anything past the one permission and the one group is named, not passed over.
@@ -329,16 +344,18 @@ public class DeploySurfaceTests
         Assert.True(holding.MayCreate == mayCreate && holding.OwnsGroup == ownsGroup && holding.Beyond.Count == beyond && holding.AssignmentId == (mayCreate ? "given" : null), equivalenceClass);
     }
 
-    // The permission lasts for one try: once the pretend person is there, or the tag says the try is over, it is taken back and never given again, since
-    // the copy runs any pushed branch's code before anyone reads it.
+    // On the copy the permission lasts for one try: once the pretend person is there, or the tag says the try is over, it is taken back and never given again, since
+    // the copy runs any pushed branch's code before anyone reads it. The live eve keeps hers, whatever is there.
     [Theory]
-    [InlineData(false, false, false, false, "Grant,Own", "the first run gives both")]
-    [InlineData(false, false, true, true, "", "both held and the person still to come")]
-    [InlineData(false, true, true, true, "Tag,TakeBack,Disown,Delete", "the person is there, so the try is over")]
-    [InlineData(true, false, false, false, "", "over, and nothing is given again")]
-    [InlineData(true, true, true, false, "TakeBack,Delete", "a run that failed partway is finished by the next")]
-    public void ThePermissionToAddPeopleIsTakenBackOnceTried(bool tried, bool personThere, bool mayCreate, bool ownsGroup, string expected, string equivalenceClass)
-        => Assert.True(string.Join(",", DeployAddUserPermission.Next(tried, personThere, new DeployAddUserPermission.Holding(mayCreate, ownsGroup, []))) == expected, equivalenceClass);
+    [InlineData(false, false, false, false, false, "Grant,Own", "the first run gives both")]
+    [InlineData(false, false, false, true, true, "", "both held and the person still to come")]
+    [InlineData(false, false, true, true, true, "Tag,TakeBack,Disown,Delete", "the person is there, so the try is over")]
+    [InlineData(false, true, false, false, false, "", "over, and nothing is given again")]
+    [InlineData(false, true, true, true, false, "TakeBack,Delete", "a run that failed partway is finished by the next")]
+    [InlineData(true, false, false, false, false, "Grant,Own", "the live eve's first run gives both")]
+    [InlineData(true, true, true, true, true, "", "the live eve keeps both and deletes nobody, even a person of the pretend one's name")]
+    public void ThePermissionToAddPeopleIsTakenBackOnceTried(bool lasts, bool tried, bool personThere, bool mayCreate, bool ownsGroup, string expected, string equivalenceClass)
+        => Assert.True(string.Join(",", DeployAddUserPermission.Next(lasts, tried, personThere, new DeployAddUserPermission.Holding(mayCreate, ownsGroup, []))) == expected, equivalenceClass);
 
     // The line a public log carries says what became of the pretend person and never the password in the answer.
     [Theory]
@@ -390,25 +407,43 @@ public class DeploySurfaceTests
 
     // Asked for the one fact it was told, the copy must bring it back: every other check passed with recall broken.
     [Theory]
-    [InlineData("The lamp aboard the ship Brave Otter of Lisbon is amber.", TestInstanceUse.Outcome.Answered)] // remembered
+    [InlineData("The lamp aboard the ship Brave Lisbon Otter is amber.", TestInstanceUse.Outcome.Answered)] // remembered
     [InlineData("", TestInstanceUse.Outcome.Failed)]                                                           // nothing remembered, though the question and an instruction hold the words
     [InlineData("The lamp aboard the ship Merry Lynx of Dover is amber.", TestInstanceUse.Outcome.Failed)]     // an earlier try's memory only
     public void ATryFailsWhenTheFactItToldIsNotRemembered(string remembered, TestInstanceUse.Outcome expected)
     {
         string memory = remembered.Length == 0 ? string.Empty
             : $"\n\n{maas.Data.PackedMemories.Header}\n{maas.Data.PackedMemories.HeadingOf(1, maas.Data.ChunkKinds.Fact)} {maas.Data.PackedMemories.Chunk("2026-12-24 18:24", remembered)}";
-        var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = $"Write links in amber.{memory}\n\n{TestInstanceUse.Question("Brave Otter of Lisbon")}" };
+        var shown = new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = $"Write links in amber.{memory}\n\n{TestInstanceUse.Question("Brave Lisbon Otter")}" };
         string envelope = maas.Functions.InvokeEnvelope.Succeeded(maas.Functions.EnrichEntryPoints.ChatText(shown)).ToJsonString();
 
-        Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon").Outcome);
+        Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter").Outcome);
     }
+
+    // A look up that could not read one place must fail the try, though it answered 200.
+    [Theory]
+    [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched
+    [InlineData("the queue, refused", TestInstanceUse.Outcome.Failed)] // one place refused
+    public void ATryFailsWhenALookUpCouldNotSearchEverywhere(string? failure, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeLookUp(200, maas.Functions.InvokeEnvelope.Succeeded(
+            maas.Data.EarlierAnswers.Text([], failure is null ? [] : [failure], _ => "")).ToJsonString()).Outcome);
+
+    // The call's own questions are the proof the list reads what was asked; one left out, or one searched only in part, must fail the try.
+    [Theory]
+    [InlineData(2, null, TestInstanceUse.Outcome.Answered)]              // both questions, everywhere searched
+    [InlineData(1, null, TestInstanceUse.Outcome.Failed)]                // one left out
+    [InlineData(2, "Decisions, refused", TestInstanceUse.Outcome.Failed)] // one place refused
+    public void ATryFailsWhenTheQuestionsAskedAreNotAllListed(int listed, string? failure, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeQuestionsAsked(200, maas.Functions.InvokeEnvelope.Succeeded(
+            maas.Data.EarlierAnswers.AskedText(TestInstanceUse.CallSayings.Take(listed).Select(saying => new maas.Data.AskedQuestion(DateTimeOffset.UnixEpoch,
+                maas.Data.WhereWeAre.QuestionIn(saying.Response)!, [], failure is null ? [] : [failure])).ToArray(), 0, 1, _ => "")).ToJsonString()).Outcome);
 
     // A fact never written down is no fault of recall, and the reader is sent to the right place.
     [Fact]
     public void ATrySaysWhenTheFactWasNeverWrittenDown()
     {
-        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = TestInstanceUse.Question("Brave Otter of Lisbon") }).ToJsonString();
-        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Otter of Lisbon", writtenDown: false);
+        string envelope = maas.Functions.InvokeEnvelope.Succeeded(new System.Text.Json.Nodes.JsonObject { ["enrichedPrompt"] = TestInstanceUse.Question("Brave Lisbon Otter") }).ToJsonString();
+        var (outcome, detail) = TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter", writtenDown: false);
 
         Assert.Equal(TestInstanceUse.Outcome.Failed, outcome);
         Assert.Contains("never written down", detail, StringComparison.Ordinal);
@@ -470,6 +505,47 @@ public class DeploySurfaceTests
     [InlineData("cancelled", true, 0, "#684 Page", null)]                                                                          // stopped, so nothing was tried
     public void WhatTheTestCopyLastTriedIsOneLine(string rows, bool up, int notAnswering, string change, string? expected)
         => Assert.Equal(expected, TestInstanceUse.TryLine("evetest", rows, up, notAnswering, change));
+
+    // Main's deploy passed twice while real prompts were answered without memory, so what they came to is read: two fail it, one is said, none passes.
+    [Theory]
+    [InlineData(new[] { "INFO", "INFO" }, true, false, "all 2 prompts")]    // all kept it
+    [InlineData(new string[0], true, false, "no prompt was packed")]        // nobody asked, said so and not called healthy memory
+    [InlineData(new[] { "INFO", "WARN" }, true, true, "1 of 2 prompts")]    // one, a warning
+    [InlineData(new[] { "WARN", "INFO", "warn" }, false, true, "2 of 3")]   // two, whatever the case of the level
+    public void ADeployFailsWhenRealPromptsLostTheirMemory(string[] levels, bool passed, bool warned, string said)
+    {
+        string rows = string.Join(",", levels.Select((level, at) => $$"""["2026-12-24T21:0{{9 - at}}:00Z","{{level}}","Packed a prompt in 2661 ms: Runaway query"]"""));
+        var packed = maas.Data.KustoTable.Read($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Timestamp"},{"ColumnName":"Level"},{"ColumnName":"Message"}],"Rows":[{{rows}}]}]}""");
+        Assert.Equal(levels.Length, packed.Count);
+
+        var judged = LivePrompts.Judge(packed, DateTimeOffset.Parse("2026-12-24T20:57:00Z", System.Globalization.CultureInfo.InvariantCulture));
+
+        Assert.Equal((passed, warned), (judged.Passed, judged.Warned));
+        Assert.Contains(said, judged.Detail, StringComparison.Ordinal);
+        if (warned)
+            Assert.Contains("the last at 21:0", judged.Detail, StringComparison.Ordinal);
+    }
+
+    // Each deploy, newest first and this one at the top, is its commit, how it ended and the minutes ago it began and ended.
+    [Theory]
+    [InlineData("b - 4 0|a success 20 16", 30)]                          // an ordinary one: the whole half hour
+    [InlineData("b - 4 0|a failure 20 16", 4)]                           // the cure: from when it began
+    [InlineData("a - 4 0|a failure 10 6|z success 40 36", 30)]           // the same commit run again mends nothing
+    [InlineData("c - 4 0|b success 14 10|a failure 25 21", 10)]          // the one after the cure: from when the cure was live
+    [InlineData("c - 4 0|b failure 14 10|a success 60 56", 4)]           // the cure of a second failure
+    [InlineData("c - 4 0|b cancelled 14 10|a failure 25 21", 4)]         // one stopped on the way is passed over
+    [InlineData("c - 4 0|b success 60 56|a failure 90 86", 30)]          // a cure long ago
+    [InlineData("", 30)]                                                 // the list could not be read
+    public void ACureIsNotFailedForTheFaultItMends(string deploys, int minutes)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        string When(string ago) => now.AddMinutes(-int.Parse(ago, System.Globalization.CultureInfo.InvariantCulture)).ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", System.Globalization.CultureInfo.InvariantCulture);
+        var runs = deploys.Split('|', StringSplitOptions.RemoveEmptyEntries).Select((deploy, at) => (Parts: deploy.Split(' '), Id: 100 - at));
+        string json = $$"""{"workflow_runs":[{{string.Join(",", runs.Select(run =>
+            $$"""{"id":{{run.Id}},"head_sha":"{{run.Parts[0]}}","conclusion":{{(run.Parts[1] == "-" ? "null" : $"\"{run.Parts[1]}\"")}},"run_started_at":"{{When(run.Parts[2])}}","updated_at":"{{When(run.Parts[3])}}"}"""))}}]}""";
+
+        Assert.Equal(now.AddMinutes(-minutes), LivePrompts.Since(LivePrompts.ReadDeploys(json), 100, now));
+    }
 
     // A run that ended badly, one still going and one whose answer is missing are each no answer.
     [Theory]
@@ -538,10 +614,10 @@ public class DeploySurfaceTests
     [Fact]
     public void WhatATrySaysIsTheMadeUpPersons()
     {
-        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say("Brave Otter of Lisbon").Body, null, null, DateTimeOffset.UnixEpoch);
+        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say("Brave Lisbon Otter").Body, null, null, DateTimeOffset.UnixEpoch);
 
         Assert.Equal(TestInstanceUse.UserId, turn["UserId"]!.GetValue<string>());
-        Assert.Equal("The harbor lamp is green. The lamp aboard the ship Brave Otter of Lisbon is amber.", turn["Response"]!.GetValue<string>());
+        Assert.Equal("The harbor lamp is green. The lamp aboard the ship Brave Lisbon Otter is amber.", turn["Response"]!.GetValue<string>());
     }
 
     // The call a try sends is one send_event reads, and only every saying once, in order, with its answer and time passes it.

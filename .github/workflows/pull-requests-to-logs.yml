@@ -33,17 +33,18 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       # Each open pull request with its head commit's latest build and test: passed, failed, running, or not run when that push built nothing.
+      # Only from a branch here: anybody may open one from a copy, and its title would reach Logs and the queue as eve's own words.
       - name: list the open pull requests
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
         run: |
           echo '[]' > "$RUNNER_TEMP/open.json"
-          gh api "repos/$REPOSITORY/pulls?state=open&per_page=100" --jq '.[] | {number, title, sha: .head.sha}' | jq -c . | while read -r pull; do
+          gh api "repos/$REPOSITORY/pulls?state=open&per_page=100" --jq '.[] | select(.head.repo.full_name == .base.repo.full_name) | {number, title, sha: .head.sha, state: (if .draft then ", draft" elif .auto_merge then ", in line" else "" end)}' | jq -c . | while read -r pull; do
             sha=$(jq -r .sha <<< "$pull")
             check=$(gh api "repos/$REPOSITORY/actions/workflows/build-and-test.yml/runs?head_sha=$sha&per_page=1" \
               --jq '.workflow_runs[0] | if . == null then "not run" elif .status != "completed" then "running" else ({"success": "passed", "failure": "failed"}[.conclusion] // .conclusion) end')
-            jq --argjson pull "$pull" --arg check "build and test $check" '. + [{number: $pull.number, title: $pull.title, check: $check}]' "$RUNNER_TEMP/open.json" > "$RUNNER_TEMP/next.json"
+            jq --argjson pull "$pull" --arg check "build and test $check" '. + [{number: $pull.number, title: $pull.title, check: ($check + $pull.state)}]' "$RUNNER_TEMP/open.json" > "$RUNNER_TEMP/next.json"
             mv "$RUNNER_TEMP/next.json" "$RUNNER_TEMP/open.json"
           done
           cat "$RUNNER_TEMP/open.json"
@@ -55,5 +56,6 @@ jobs:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      # Also looks whether Data Factory's clock still ticks: decision-a-stopped-clock-is-told-from-outside-it
       - name: write the list to Logs
         run: dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- pull-requests "$RUNNER_TEMP/open.json"

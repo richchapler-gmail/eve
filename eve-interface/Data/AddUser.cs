@@ -20,6 +20,10 @@ public sealed class AddUser
     public const string DisplayNameField = "displayName";
     public const string GroupSuffix = "users";
     public const string FunctionAppSuffix = "func";
+
+    // Where an account says which group add_user made it for. Under User.Create it can be written only as an account is made, so nobody already in the
+    // directory can be given it, and Deploy All leaves in the group whoever carries it. decision-people-add-user-made-stay-in-eve-users
+    public const string MadeForField = "employeeType";
     public const string NotGranted = "eve may not add people yet: her identity needs one Microsoft Graph permission, User.Create, which only the owner can grant";
     public const string NotOwner = "eve may not change who is in Eve Users: her identity has to be made an owner of that group, which only the owner can do";
     public const string NotDeployed = "eve does not know her directory yet: the owner's device writes it beside her resource group, and her next update after that hands it to her";
@@ -32,15 +36,17 @@ public sealed class AddUser
     private readonly string? _siteName;
     private readonly string? _domain;
     private readonly string? _groupId;
+    private readonly Action<string>? _log;
 
     // The domain and the group's id come from Deploy All's settings, since asking Entra for either would need a permission to read the directory.
-    public AddUser(Func<CancellationToken, Task<string>> token, HttpClient http, string? siteName, string? domain, string? groupId)
+    public AddUser(Func<CancellationToken, Task<string>> token, HttpClient http, string? siteName, string? domain, string? groupId, Action<string>? log = null)
     {
         _token = token;
         _http = http;
         _siteName = siteName;
         _domain = domain;
         _groupId = groupId;
+        _log = log;
     }
 
     // The account's name before the @, lowercase, as Entra takes a mail nickname; null when it cannot be one.
@@ -69,13 +75,14 @@ public sealed class AddUser
         return text.ToString();
     }
 
-    public static JsonObject UserBody(string accountName, string displayName, string domain, string password)
+    public static JsonObject UserBody(string accountName, string displayName, string domain, string password, string group)
         => new()
         {
             ["accountEnabled"] = true,
             ["displayName"] = displayName,
             ["mailNickname"] = accountName,
             ["userPrincipalName"] = $"{accountName}@{domain}",
+            [MadeForField] = group,
             ["passwordProfile"] = new JsonObject { ["forceChangePasswordNextSignIn"] = true, ["password"] = password }
         };
 
@@ -106,7 +113,7 @@ public sealed class AddUser
 
         string token = await _token(cancellationToken);
         string password = OneTimePassword();
-        using var made = await GraphAsync(HttpMethod.Post, "users", token, UserBody(accountName, displayName, _domain, password), NotGranted, cancellationToken);
+        using var made = await GraphAsync(HttpMethod.Post, "users", token, UserBody(accountName, displayName, _domain, password, group), NotGranted, cancellationToken);
         string userId = made.RootElement.GetProperty("id").GetString()!;
 
         // Once the account is made its password must reach the caller, so a group that refuses it is said beside the password, never thrown over it.
@@ -116,10 +123,14 @@ public sealed class AddUser
             using var _ = await GraphAsync(HttpMethod.Post, $"groups/{_groupId}/members/$ref", token,
                 new JsonObject { ["@odata.id"] = $"{GraphBaseUri}/directoryObjects/{userId}" }, NotOwner, cancellationToken);
         }
-        catch (Exception error) when (error is InvalidOperationException or HttpRequestException or TaskCanceledException)
+        catch (Exception error) when (error is InvalidOperationException or HttpRequestException or TaskCanceledException or JsonException)
         {
             refused = error.Message;
         }
+
+        // Who let somebody in, kept in Logs by the account's id; never its password.
+        string asker = body[OwnerPress.UserIdField] is JsonValue asking && asking.TryGetValue(out string? person) && !string.IsNullOrWhiteSpace(person) ? person : "eve's own identity";
+        _log?.Invoke($"{FunctionName}: {asker} added the account {userId}, {(refused is null ? "in" : "not in")} {group}");
 
         return new JsonObject
         {

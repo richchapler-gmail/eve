@@ -30,14 +30,18 @@ public sealed class OperationalTools
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
 
+    private readonly Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>> _readRuns;
+
     public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
         Func<DateTimeOffset>? now = null, Func<CancellationToken, Task<JsonNode?>>? readNightly = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error)>>? distill = null, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendRecords = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error)>>? rechunk = null,
         Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null,
         Func<ModelJob, CancellationToken, Task<string>>? modelFor = null, Func<Task<string?>>? clusterState = null, EmbedTexts? embed = null,
-        Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? readPortraits = null)
+        Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? readPortraits = null,
+        Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null)
     {
+        _readRuns = readRuns ?? (static _ => Task.FromResult<(IReadOnlyList<JobRun>, string?)>(([], null)));
         _embed = embed ?? ((texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding(null, "no embedding model is known to the function app")).ToList()));
         _readPortraits = readPortraits ?? ((_, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()));
         _clusterState = clusterState ?? (static () => Task.FromResult<string?>(null));
@@ -230,9 +234,13 @@ public sealed class OperationalTools
 
     // Private, run by Data Factory's medallion pipeline: for the person named, or everyone with Bronze when the factory names no one, Re-Chunk in turn
     // order until its budget, then Distill the subjects with new Silver, so the medallion runs and catches up without anyone asking.
-    public Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
-        => ChunkRefining.SkipWhenStoppedAsync(() => RefineAsync(body, cancellationToken), _clusterState,
-            line => AnswerInvoke.FailureLog?.Info(line, LogTypes.Function));
+    public async Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (await LookFirst.StoppedByAsync(body, _readRuns, _now, (message, _) => { AnswerInvoke.FailureLog?.Error(message, QuietJobs.LogsType); return Task.CompletedTask; }, cancellationToken).ConfigureAwait(false) is { } stopped)
+            return new JsonObject { ["message"] = stopped };
+        return await ChunkRefining.SkipWhenStoppedAsync(() => RefineAsync(body, cancellationToken), _clusterState,
+            line => AnswerInvoke.FailureLog?.Info(line, LogTypes.Function)).ConfigureAwait(false);
+    }
 
     private async Task<JsonNode?> RefineAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -291,6 +299,10 @@ public sealed class OperationalTools
 
             long personLeft = (await _query(ChunkRefining.BronzeLeftQuery(userId), cancellationToken).ConfigureAwait(false))
                 .Select(row => (long)row.Int("Count")).FirstOrDefault();
+            // This run's own rows are still on their way through Event Hub, so the next run counts them.
+            foreach (var hour in await _query(ChunkRefining.MisreadLastHourQuery(userId), cancellationToken).ConfigureAwait(false))
+                if (ChunkRefining.TooManySetAside(userId, hour.Int("Misread"), hour.Int("Answered")) is { } setAside)
+                    AnswerInvoke.FailureLog?.Error(setAside, LogTypes.Function);
             calls += personCalls;
             read += personRead;
             left += personLeft;
@@ -350,13 +362,24 @@ public sealed class OperationalTools
             DateTime said = (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime;
             if (row.Text("Row") == "own")
                 own[row.Text("TranscriptId") ?? string.Empty] = new ChunkRechunking.OwnTurn(said, row.Text("ExchangeId") ?? string.Empty);
-            else
+            else if (turns.All(turn => turn.ExchangeId.Length == 0 || turn.ExchangeId != row.Text("ExchangeId")))
                 turns.Add(new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, said, row.Text("ExchangeId") ?? string.Empty));
         }
-        var chunks = ChunkRechunking.WithTurnsAround(read, own, turns, before, after);
+        // An answer taken back makes no Silver, and the prompt said once with it counts once. decision-an-answer-taken-back-is-left-out-when-memory-is-read
+        var replaced = ReplacedTurns.Among(turns.Select(turn => (turn.ExchangeId, (DateTimeOffset?)new DateTimeOffset(turn.Said, TimeSpan.Zero), turn.Prompt, turn.Response)));
+        turns.RemoveAll(turn => replaced.Contains(turn.ExchangeId));
+        var chunks = ChunkRechunking.WithTurnsAround(read.Where(chunk => !(own.TryGetValue(chunk.TranscriptId, out var turn) && replaced.Contains(turn.ExchangeId))).ToList(),
+            own, turns, before, after);
+        string leftOut = chunks.Count < read.Count ? $", {read.Count - chunks.Count} left out, their answer taken back" : string.Empty;
 
         DateTime rechunked = _now().UtcDateTime;
         string model = await _modelFor(JobModels.Rechunk, cancellationToken).ConfigureAwait(false);
+        if (chunks.Count == 0)
+        {
+            if (subject.Length == 0)
+                await _sendRecords([SendEvent.Encode(ChunkRechunking.ReadThrough(userId, read, rechunked, model), SendEvent.SilverChunkKind)], cancellationToken).ConfigureAwait(false);
+            return new JsonObject { ["read"] = read.Count, ["silver"] = new JsonArray(), ["message"] = $"Re-Chunk: {read.Count} Bronze read{leftOut}" };
+        }
         var (known, unread) = await KnownAsync(userId, chunks, cancellationToken).ConfigureAwait(false);
         var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, rechunked, model, (instruction, prompt, token) => _rechunk(model, instruction, prompt, token), cancellationToken, known).ConfigureAwait(false);
         if (made is not { } outcome)
@@ -374,12 +397,12 @@ public sealed class OperationalTools
         // A subject's turns are read out of order, so they leave the read-through mark where the next call in order expects it.
         var records = written.Concat(ended).Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind))
             .Concat(outcome.Quarantine.Concat(borneOut).Select(row => SendEvent.Encode(row, SendEvent.SilverQuarantineKind)))
-            .Concat(subject.Length > 0 ? Array.Empty<byte[]>() : new[] { SendEvent.Encode(ChunkRechunking.ReadThrough(userId, chunks, rechunked, model), SendEvent.SilverChunkKind) })
+            .Concat(subject.Length > 0 ? Array.Empty<byte[]>() : new[] { SendEvent.Encode(ChunkRechunking.ReadThrough(userId, read, rechunked, model), SendEvent.SilverChunkKind) })
             .ToList();
         await _sendRecords(records, cancellationToken).ConfigureAwait(false);
         return new JsonObject
         {
-            ["read"] = chunks.Count,
+            ["read"] = read.Count,
             ["silver"] = new JsonArray(written.Select(row => (JsonNode)new JsonObject
             {
                 ["subject"] = row.Subject,
@@ -390,7 +413,7 @@ public sealed class OperationalTools
             }).ToArray()),
             ["quarantined"] = QuarantinedRows(outcome),
             ["passed"] = outcome.Passed.Count,
-            ["message"] = $"Re-Chunk: {chunks.Count} Bronze read, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined"
+            ["message"] = $"Re-Chunk: {read.Count} Bronze read{leftOut}, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined"
                 + (misread.Count > 0 ? $", {misread.Count} of them misread chunks" : string.Empty)
                 + (borneOut.Count > 0 ? $", {borneOut.Count} chunks once called misread borne out" : string.Empty)
                 + (ended.Count > 0 ? $", {ended.Count} earlier Silver ended" : string.Empty)

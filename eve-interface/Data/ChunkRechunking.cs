@@ -205,7 +205,8 @@ public static class ChunkRechunking
             before > 0 ? $"  (Exchanges | where Timestamp < Earliest | top {before.ToString(CultureInfo.InvariantCulture)} by Timestamp desc | project Row = 'turn', TranscriptId = '', ExchangeId, Timestamp, Prompt, Response)," : "",
             after > 0 ? $"  (Exchanges | where Timestamp > Newest | top {after.ToString(CultureInfo.InvariantCulture)} by Timestamp asc | project Row = 'turn', TranscriptId = '', ExchangeId, Timestamp, Prompt, Response)," : "",
             // A chunk's own exchange is asked for by name, since its row can stand a moment outside the range its transcript gives.
-            "  (Exchanges | where Timestamp between (Earliest .. Newest) or ExchangeId in ((Own | project ExchangeId)) | project Row = 'turn', TranscriptId = '', ExchangeId, Timestamp, Prompt, Response)",
+            // Read a minute past the newest too, since the answer that replaces a turn's comes after it.
+            $"  (Exchanges | where Timestamp between (Earliest .. Newest + {ReplacedTurns.WithinSeconds.ToString(CultureInfo.InvariantCulture)}s) or ExchangeId in ((Own | project ExchangeId)) | project Row = 'turn', TranscriptId = '', ExchangeId, Timestamp, Prompt, Response)",
         }.Where(line => line.Length > 0));
 
     // Each Silver fact's current version, its newest Rechunked, for the ids a call made, so Revise can reopen what Silver already holds.

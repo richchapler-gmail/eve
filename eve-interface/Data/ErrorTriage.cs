@@ -16,7 +16,7 @@ public sealed record ErrorRow(DateTimeOffset Timestamp, string Type, string Sour
 // Data Explorer answered a status a later ask may not get, so a caller can wait it out; still the refusal every other caller catches.
 public sealed class DataExplorerUnavailableException(string message) : InvalidOperationException(message);
 
-// MCP tool: run by Data Factory's errors pipeline every quarter hour and by the Logs page's Test box: triage_errors reads Logs' ERROR rows, and the jobs that left no row, and puts each cause on one "Error in"
+// MCP tool: run by Data Factory's errors pipeline every quarter hour and by the Logs page's Test box: triage_errors reads Logs' ERROR rows, the jobs that left no row and a memory search grown slow, and puts each cause on one "Error in"
 // queue item at the top of Priority, so a developer takes it first and an error is handled, not only written down.
 public static class ErrorTriage
 {
@@ -117,7 +117,8 @@ public static class ErrorTriage
     public static Func<ErrorRow, string> Titles(IReadOnlyList<ErrorRow> rows)
     {
         var stops = rows.Where(MetTheStop).Select(row => row.Timestamp).ToList();
-        return row => MetTheStop(row)
+        return row => row.Message.StartsWith(SlowSearchOpening, StringComparison.Ordinal) ? SlowSearchTitle
+            : MetTheStop(row)
                       || (row.Message.Contains(DataExplorerTimeout, StringComparison.Ordinal) && stops.Any(stop => (stop - row.Timestamp).Duration() <= StopReach))
             ? DataExplorerStoppedTitle
             : Title(row);
@@ -126,28 +127,85 @@ public static class ErrorTriage
     public static bool MetTheStop(ErrorRow row)
         => maas.Diagnostics.DataExplorerStoppedFailure.MessageMatches(row.Message) || maas.Diagnostics.DataExplorerStoppedFailure.NamesStop(row.Message);
 
+    // The search of memory slowed for eleven hours before Data Explorer stopped it, and only failures were read; a search that is only slow is a cause too.
+    public const string SlowSearchOpening = "My memory search is slow";
+    public const string SlowSearchTitle = TitlePrefix + "my memory search: slow, and slower may stop it";
+    public const string SearchStep = "query chunks";
+    // A prompt that names nothing remembered skips most of the search and answers under the first figure, so it is left out or it hides the slow ones.
+    public const int SearchedMilliseconds = 700;
+    public const int SlowMilliseconds = 2000;
+    public const int FewestSearches = 5;
+    private static readonly Regex SearchTime = new($@"\b{SearchStep} (?<ms>\d+) ms", RegexOptions.Compiled);
+
+    public static string SearchTimesQuery(DateTimeOffset now)
+        => string.Join("\n",
+            $"{EveTables.Logs}",
+            $"| where Timestamp > {KustoText.Time(now - Window)}",
+            $"| where Message startswith {KustoText.Quote(PackedPromptRow)} and Message contains {KustoText.Quote(SearchStep)}",
+            "| project Timestamp, Type, Source, Message",
+            "| order by Timestamp desc",
+            $"| take {MostRows}");
+
+    // One row when the middle search is slow. Dated to the two hours its newest slow search fell in, so it counts once in each and an item set Done
+    // is not reopened by searches from before its fix.
+    public static ErrorRow? SlowSearch(IReadOnlyList<ErrorRow> packed)
+    {
+        var searches = packed.Select(row => (Row: row, Found: SearchTime.Match(row.Message))).Where(each => each.Found.Success)
+            .Select(each => (each.Row, Ms: int.Parse(each.Found.Groups["ms"].Value, CultureInfo.InvariantCulture)))
+            .Where(each => each.Ms > SearchedMilliseconds).OrderBy(each => each.Ms).ToList();
+        if (searches.Count < FewestSearches || searches[searches.Count / 2].Ms <= SlowMilliseconds)
+            return null;
+        var newest = searches.Where(each => each.Ms > SlowMilliseconds).MaxBy(each => each.Row.Timestamp).Row;
+        return new ErrorRow(new DateTimeOffset(newest.Timestamp.UtcTicks - newest.Timestamp.UtcTicks % Window.Ticks, TimeSpan.Zero), newest.Type, newest.Source,
+            $"{SlowSearchOpening}: {searches.Count} searches in two hours, the middle one {searches[searches.Count / 2].Ms} ms and the slowest {searches[^1].Ms} ms, where {SlowMilliseconds} ms is slow");
+    }
+
+    // The count's own line and the cause's, found wherever they stand in the description, so a developer's words above and below them are kept.
+    private const string CountOpening = "Logs' ERROR rows of this cause, seen ";
+    private const string CauseOpening = "Cause: ";
+    private static readonly Regex CountLine = new($"^{CountOpening}.*$", RegexOptions.Compiled | RegexOptions.Multiline);
+    private static readonly Regex CauseLine = new($"^{CauseOpening}(?<cause>{TitlePrefix}.*)$", RegexOptions.Compiled | RegexOptions.Multiline);
+
+    // The cause an item counts: its Cause line, so a clearer title keeps its place, or its title when it was made before the line was written.
+    public static string? CauseOf(QueueItem item)
+        => CauseLine.Match(item.Description) is { Success: true } found ? found.Groups["cause"].Value.Trim()
+            : item.Title.StartsWith(TitlePrefix, StringComparison.Ordinal) ? item.Title : null;
+
+    private static readonly Regex ItemId = new(@"\bq-[0-9a-f]{10}\b", RegexOptions.Compiled);
+
+    // Settled, or Waiting only for proof. One Waiting on an item still open stays, or one cause is handed to two developers; Blocked is the owner's to end.
+    private static bool ThoughtMended(QueueItem item, IReadOnlySet<string> open)
+        => QueueTable.IsSettled(item.Status)
+           || (item.Status == "Waiting" && !item.WaitsOnIds.Concat(ItemId.Matches(item.WaitingOn).Select(named => named.Value)).Any(open.Contains));
+
+    private static string CountedIn(QueueItem item)
+        => CountLine.Match(item.Description) is { Success: true } found ? found.Value : item.Description;
+
     // When the item last counted a row, from its description, or when it was saved if the description does not say.
     public static DateTimeOffset LastSeenOf(QueueItem item)
-        => LastSeen.Match(item.Description) is { Success: true } found
+        => LastSeen.Match(CountedIn(item)) is { Success: true } found
            && DateTimeOffset.TryParse(found.Groups["when"].Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when)
             ? when
             : item.SavedAt;
 
     // Each cause with rows its item has not counted yet becomes one change: a new item at the top of Priority, an open one counted again,
-    // or a done one reopened at the top, since the error came back.
+    // or a mended one reopened at the top, since the error came back.
     public static IReadOnlyList<JsonObject> Changes(IReadOnlyList<ErrorRow> rows, IReadOnlyList<QueueItem> latest, DateTimeOffset now)
     {
         rows = rows.Where(row => !FollowsAnotherFailure(row)).ToList();
-        var byTitle = latest.Where(item => item.Subject == Subject && item.Title.StartsWith(TitlePrefix, StringComparison.Ordinal))
-            .GroupBy(item => item.Title, StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group.OrderByDescending(item => item.SavedAt).First(), StringComparer.Ordinal);
+        // Two items may name one cause, as a retitled one and its double did; the newest open one counts it.
+        var byCause = latest.Where(item => item.Subject == Subject && CauseOf(item) is not null)
+            .GroupBy(item => CauseOf(item)!, StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.OrderBy(item => QueueTable.IsSettled(item.Status)).ThenByDescending(item => item.SavedAt).First(), StringComparer.Ordinal);
         double top = latest.Where(item => item.Status is not ("Done" or "Dropped") && item.Recurrence.Length == 0)
             .Select(item => item.Priority).DefaultIfEmpty(0).Min() - 0.001;
+
+        var open = latest.Where(item => !QueueTable.IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
 
         var changes = new List<JsonObject>();
         foreach (var cause in rows.GroupBy(Titles(rows), StringComparer.Ordinal))
         {
-            byTitle.TryGetValue(cause.Key, out var item);
+            byCause.TryGetValue(cause.Key, out var item);
             // Last seen is written to the second, so a row is compared to the second too, or the row it was stamped from counts again every run.
             var unseen = cause.Where(row => item is null || ToTheSecond(row.Timestamp) > LastSeenOf(item)).OrderBy(row => row.Timestamp).ToList();
             if (unseen.Count == 0)
@@ -158,7 +216,7 @@ public static class ErrorTriage
             string sources = string.Join(", ", unseen.Select(row => row.Source).Where(source => source.Length > 0).Distinct(StringComparer.Ordinal).Take(3));
             var change = new JsonObject
             {
-                ["description"] = Describe(cause.Key, before + unseen.Count, item is null ? unseen[0].Timestamp : FirstSeenOf(item) ?? unseen[0].Timestamp, last, sources),
+                ["description"] = Describe(item?.Description ?? "", cause.Key, before + unseen.Count, item is null ? unseen[0].Timestamp : FirstSeenOf(item) ?? unseen[0].Timestamp, last, sources),
                 // Added on an open item, since the notes of whoever is working on it are there.
                 [item is null ? "comment" : "addComment"] = $"{FunctionName}: {unseen.Count} more since {Stamp(item is null ? unseen[0].Timestamp : LastSeenOf(item))}, last {Stamp(last.Timestamp)}{(sources.Length > 0 ? ", from " + sources : "")}",
             };
@@ -171,9 +229,10 @@ public static class ErrorTriage
             else
             {
                 change["itemId"] = item.ItemId;
-                if (item.Status is "Done" or "Dropped")
+                if (ThoughtMended(item, open))
                 {
                     change["status"] = "Open";
+                    change["waitingOn"] = "";
                     change["priority"] = top;
                     change["progress"] = "";
                 }
@@ -187,15 +246,20 @@ public static class ErrorTriage
     private static readonly Regex FirstSeen = new(@"first seen (?<when>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z)", RegexOptions.Compiled);
 
     private static int CountOf(QueueItem item)
-        => CountPattern.Match(item.Description) is { Success: true } found && int.TryParse(found.Groups["count"].Value, CultureInfo.InvariantCulture, out int count) ? count : 0;
+        => CountPattern.Match(CountedIn(item)) is { Success: true } found && int.TryParse(found.Groups["count"].Value, CultureInfo.InvariantCulture, out int count) ? count : 0;
 
     private static DateTimeOffset? FirstSeenOf(QueueItem item)
-        => FirstSeen.Match(item.Description) is { Success: true } found
+        => FirstSeen.Match(CountedIn(item)) is { Success: true } found
            && DateTimeOffset.TryParse(found.Groups["when"].Value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var when) ? when : null;
 
-    private static string Describe(string title, int count, DateTimeOffset first, ErrorRow last, string sources)
-        => $"Logs' ERROR rows of this cause, seen {count} {(count == 1 ? "time" : "times")}, first seen {Stamp(first)}, last seen {Stamp(last.Timestamp)}"
+    private static string Describe(string standing, string cause, int count, DateTimeOffset first, ErrorRow last, string sources)
+    {
+        string counted = $"{CountOpening}{count} {(count == 1 ? "time" : "times")}, first seen {Stamp(first)}, last seen {Stamp(last.Timestamp)}"
            + $"{(sources.Length > 0 ? ", from " + sources : "")}. The latest reads: {First(last.Message)}. Fix the cause, then set this item Done; if it comes back, triage_errors reopens it.";
+        // Replaced by a function, since a message may hold a $ that a replacement text would read as a group.
+        string described = CountLine.IsMatch(standing) ? CountLine.Replace(standing, _ => counted, 1) : $"{standing.TrimEnd()}\n\n{counted}".TrimStart();
+        return CauseLine.IsMatch(described) ? described : CountLine.Replace(described, found => $"{found.Value}\n{CauseOpening}{cause}", 1);
+    }
 
     private static string First(string message)
     {
@@ -208,7 +272,7 @@ public static class ErrorTriage
     private static string Stamp(DateTimeOffset when) => when.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 }
 
-// triage_errors' run: Logs' ERROR rows in the window, the scheduled jobs that wrote nothing, and the errors items' latest rows read, each change appended as a new row of its item.
+// triage_errors' run: Logs' ERROR rows in the window, the scheduled jobs that wrote nothing, how long memory searches took, and the errors items' latest rows read, each change appended as a new row of its item.
 public sealed class TriageErrors
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
@@ -239,6 +303,12 @@ public sealed class TriageErrors
         DateTimeOffset now = _now();
         var failedRerun = ErrorTriage.FailedRerun(body, now);
         var told = new[] { failedRerun, ErrorTriage.Restart(body, now) }.OfType<ErrorRow>().ToList();
+        // Only the quarter hour's own call looks: one that tells of a restart or a failed rerun is a step of a run that already did.
+        if (told.Count == 0 && _readRuns is not null && await LookFirst.StoppedByAsync(body, _readRuns, _now, StuckAsync, cancellationToken).ConfigureAwait(false) is { } stopped)
+            return new JsonObject { ["read"] = 0, ["changed"] = 0, ["message"] = stopped };
+
+        Task StuckAsync(string message, CancellationToken token)
+            => _writeLogs([ErrorTriage.LogRow(new ErrorRow(now, QuietJobs.LogsType, ErrorTriage.FunctionName, message))], token);
         if (told.Count > 0 && await WroteToLogsAsync(told, cancellationToken).ConfigureAwait(false))
             told.Clear();
 
@@ -273,7 +343,7 @@ public sealed class TriageErrors
         }
     }
 
-    // The scheduled jobs that ran and left no line, and those that never started. Filed at once and never written to Logs, which is what may not be working;
+    // The scheduled jobs that ran and left no line, those that never started, and a stopped clock. Filed at once and never written to Logs, which is what may not be working;
     // runs that cannot be read are an error of their own, or this would fall silent too.
     private async Task<(IReadOnlyList<ErrorRow> Rows, int ScheduledRuns)> SilentJobsAsync(IReadOnlyList<ErrorRow> errors, DateTimeOffset now, CancellationToken cancellationToken)
     {
@@ -295,7 +365,7 @@ public sealed class TriageErrors
         if (runs.Count == 0)
             return ([], 0);
         var lines = ErrorTriage.Read(await _query(QuietJobs.LinesQuery(now), cancellationToken).ConfigureAwait(false));
-        return ([.. QuietJobs.Unstarted(runs, now), .. QuietJobs.Silent(runs, lines, errors, now)], runs.Count(run => run.Scheduled));
+        return ([.. QuietJobs.Stops(runs, now), .. QuietJobs.Unstarted(runs, now), .. QuietJobs.Silent(runs, lines, errors, now)], runs.Count(run => run.Scheduled));
     }
 
     // False when Event Hub refused the rows, so they are put on the queue directly instead of being lost.
@@ -324,6 +394,8 @@ public sealed class TriageErrors
         {
             (var silent, scheduledRuns) = await SilentJobsAsync(rows, now, cancellationToken).ConfigureAwait(false);
             rows = [.. rows, .. silent];
+            if (ErrorTriage.SlowSearch(ErrorTriage.Read(await _query(ErrorTriage.SearchTimesQuery(now), cancellationToken).ConfigureAwait(false))) is { } slow)
+                rows = [.. rows, slow];
         }
         if (rows.Count == 0)
             return new JsonObject { ["read"] = 0, ["changed"] = 0, ["scheduledRuns"] = scheduledRuns, ["message"] = "Errors: none in the last two hours" };
