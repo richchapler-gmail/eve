@@ -327,6 +327,45 @@ public sealed class DataExplorerGrantTests
         Assert.DoesNotContain(DeployAzureDataExplorer.DatabaseName(prod), DeployTestCopyLimits.Databases(prod));
     }
 
+    // A batch made twice would double the made-up memories, and one passed over would leave a try searching fewer than it says.
+    // decision-a-try-searches-twice-as-much-memory-as-anyone-has
+    [Theory]
+    [InlineData(0, 10, 0, "nothing made yet")]
+    [InlineData(9_000, 9, 9_000, "a run that stopped between two batches")]
+    [InlineData(10_000, 9, 10_000, "rows made when a batch was another size")]
+    [InlineData(90_000, 0, 0, "all made")]
+    [InlineData(90_005, 0, 0, "more than asked for")]
+    public void MadeUpMemoriesGoOnFromWhereTheyLeftOff(long held, int batches, long first, string equivalenceClass)
+    {
+        var bronze = DeployPretendMemories.Parts.Single(part => part.Table == maas.Data.EveTables.Chunks);
+
+        var appends = DeployPretendMemories.Appends(bronze, held);
+
+        Assert.True(batches == appends.Count, equivalenceClass);
+        if (batches > 0)
+            Assert.Contains($"range I from {first} to ", appends[0], StringComparison.Ordinal);
+    }
+
+    // The made-up person stands in for whoever has most memories, so the live eve's deploy must say when somebody passes them.
+    [Theory]
+    [InlineData(90_000, 0)] // as many
+    [InlineData(90_001, 1)] // more
+    public void SomebodyWithMoreMemoriesThanTheMadeUpPersonIsSaid(long held, int said)
+    {
+        var row = maas.Data.KustoTable.Read($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Table","ColumnType":"string"},{"ColumnName":"Held","ColumnType":"long"}],"Rows":[["{{maas.Data.EveTables.Chunks}}",{{held}}]]}]}""");
+
+        Assert.Equal(said, DeployPretendMemories.Outgrown(row).Count);
+    }
+
+    // The question's own vector and its words' are made up beside the memories, which holds only while it stays one Prompt Chunk naming made-up words.
+    [Fact]
+    public void TheQuestionAskedOfTheMadeUpMemoriesIsOneChunkAndNamesThem()
+    {
+        Assert.Single(maas.Data.ChunkPrompt.Split(DeployPretendMemories.Question));
+        Assert.Contains(DeployPretendMemories.Asked, DeployPretendMemories.Question, StringComparison.Ordinal);
+        Assert.Equal(DeployPretendMemories.Words, Enumerable.Range(0, DeployPretendMemories.Words).Select(DeployPretendMemories.Word).Distinct().Count());
+    }
+
     // What the cluster gives back is judged limit by limit, since it prints both in JSON of its own; a copy added later is not sorted until written.
     [Theory]
     [InlineData(true, "evetestdedb,evetest02dedb", DeployStepPresenceState.Exists, "the limits and both copies")]
