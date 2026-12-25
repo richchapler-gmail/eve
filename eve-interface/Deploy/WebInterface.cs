@@ -267,7 +267,7 @@ window.addEventListener("message", event => {
           /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
           --corner-radius: 6px; --footer: 28px;
           /* A badge inside a pill sits this far from the pill's top, bottom and right edge alike, on every pill. */
-          --pill-inset: 3px; --drop-mark: #2f6fb4;
+          --pill-inset: 3px; --drop-mark: #2f6fb4; --slider-track: #8296b0; --slider-knob: #4d8fd6;
           /* Every box, control and pill on a panel is outlined by this one thin line in the Foreground colour, so outlines change together. */
           --foreground: #c8d6e8; --outline-weight: .5px; --outline: var(--outline-weight) solid var(--foreground);
           /* Every gap between elements is one of three, small the default, each a multiple of Spacing: Tight 0.75, Normal 1, Roomy 1.25. */
@@ -292,9 +292,13 @@ window.addEventListener("message", event => {
   .corner { display: flex; align-items: flex-end; gap: var(--gap-large); font-size: var(--font-label); color: var(--ink-quiet); }
   .corner .who { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.2; }
   .corner button.person { font-size: var(--font-control); color: var(--ink-strong); }
-  /* The page's foot holds Dark or Light and Zoom at its centre, out of the way of who is signed in; both as tall as a small button. */
+  /* The page's foot holds Dark or Light and Zoom at its centre, out of the way of who is signed in. */
   footer.page-foot { height: var(--footer); box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: var(--gap-large); border-top: 1px solid var(--line); }
-  footer.page-foot label.slider > span:first-child { color: var(--ink-quiet); } footer.page-foot .slider-box { height: 22px; box-sizing: border-box; }
+  footer.page-foot label.slider > span:first-child { color: var(--ink-quiet); font-size: var(--font-caption); }
+  /* Dark or Light is one switch: one line around both halves, each half its own theme's look whichever is on, and the one on in bold. */
+  #colourSteps { box-sizing: border-box; height: 18px; border: 1px solid var(--slider-track); border-radius: var(--corner-radius); overflow: hidden; }
+  #colourSteps button { justify-content: center; min-width: 40px; height: 100%; padding: 0 var(--gap-small); border: 0; border-radius: 0; font-size: var(--font-caption); line-height: 1; font-weight: 400; }
+  #colourSteps button[data-colours=dark] { background: #0f1b2d; color: #e8eef6; } #colourSteps button[data-colours=light] { background: #fff; color: #0f1720; } #colourSteps button.down { font-weight: 700; }
   .popover.menu { width: auto; padding: var(--gap-medium) var(--gap-large); }
   .popover.menu .dim { color: var(--panel-quiet); font-size: var(--font-control); } .corrected-word { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
   .popover.menu button.link { color: var(--panel-ink); font-size: var(--font-control); }
@@ -330,11 +334,15 @@ window.addEventListener("message", event => {
   /* The Filter Primitive, drawn by filterPrimitive alone: its name beside its control on the bar's one line, so it lines up with the buttons
      next to it. A dropdown that chooses rather than narrows takes the same look. */
   label.filter, label.dropdown { display: inline-flex; align-items: center; gap: var(--gap-small); } label.filter > span, label.dropdown > span { font-size: var(--font-body); color: var(--panel-quiet); }
-  /* The Slider Primitive, drawn by sliderPrimitive alone: its name, then a control's own box holding the track and what it is set to, so it
-     stands beside a dropdown as another of them. */
+  /* The Slider Primitive, drawn by sliderPrimitive alone: its name, a thin track with a small round knob, and what it is set to. The track and knob are
+     drawn here for Chromium and Firefox alike, and the slider is as tall as a control though they are thin, so a finger finds it. */
   label.slider { display: inline-flex; align-items: center; gap: var(--gap-small); } label.slider > span:first-child { font-size: var(--font-body); color: var(--panel-quiet); }
-  .slider-box { display: inline-flex; align-items: center; gap: var(--gap-medium); background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 3px var(--gap-small); font-size: var(--font-compact-control); }
-  .slider-box input[type=range] { margin: 0; padding: 0; height: 14px; background: none; border: 0; accent-color: var(--button); cursor: pointer; }
+  .slider-box { display: inline-flex; align-items: center; gap: var(--gap-small); color: inherit; font-size: var(--font-compact-control); }
+  .slider-box input[type=range] { -webkit-appearance: none; appearance: none; margin: 0; padding: 0; height: 22px; background: none; border: 0; cursor: pointer; touch-action: pan-y; }
+  .slider-box input[type=range]::-webkit-slider-runnable-track { height: 3px; background: var(--slider-track); }
+  .slider-box input[type=range]::-moz-range-track { height: 3px; background: var(--slider-track); }
+  .slider-box input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; box-sizing: border-box; width: 10px; height: 10px; margin-top: -3.5px; border: 0; border-radius: 50%; background: var(--slider-knob); }
+  .slider-box input[type=range]::-moz-range-thumb { box-sizing: border-box; width: 10px; height: 10px; border: 0; border-radius: 50%; background: var(--slider-knob); }
   .slider-value { min-width: 2.6em; white-space: nowrap; } label.slider.wide, label.slider.wide .slider-box { display: flex; flex: 1; } label.slider.wide input[type=range] { flex: 1; min-width: 0; }
   /* The Checkbox Primitive, drawn by checkboxPrimitive alone: one box, one gap and one label size wherever something is checked. */
   label.checkbox { display: inline-flex; align-items: center; gap: var(--gap-small); font-size: var(--font-body); cursor: pointer; }
@@ -4601,7 +4609,7 @@ function openInterfaceTab(tab) {
     const shown = $("interfaceView");
     shown.innerHTML = section("Choose", "one of a list, what it is set to read in its control", filterPrimitive({ label: "Example", kind: "choose", choices: ["all", "one", "another"] }))
       + section("Search", "narrows as you type, its cross clears it", filterPrimitive({ kind: "search" }))
-      + section("Slider", "its name, its track and what it is set to, in a dropdown's own box", sliderPrimitive({ id: "primitivesSlider", label: "Example", least: 0, most: 10, step: 1, value: 5, shown: "5" }))
+      + section("Slider", "its name, a thin track and what it is set to", sliderPrimitive({ id: "primitivesSlider", label: "Example", least: 0, most: 10, step: 1, value: 5, shown: "5" }))
       + section("Checkbox", "yes or no, and partial where a box stands for several or means either", checkboxPrimitive({ id: "primitivesCheckbox", label: "Two", checked: true }) + checkboxPrimitive({ id: "primitivesThree", label: "Three", three: true, checked: "partial" }))
       + `<div class="panel"><div class="panel-title">Heading: a table's column narrowed from its heading, pressed to open a list or a search</div><div id="primitivesHeader"></div></div>`
       + `<div class="panel"><div class="panel-title">What it is set to</div><div class="note" id="primitivesFilterSet">Nothing chosen yet</div></div>`;
