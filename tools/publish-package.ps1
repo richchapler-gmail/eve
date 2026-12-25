@@ -225,15 +225,16 @@ $packageUri = ([Uri]$package).AbsoluteUri
 "@ | Set-Content -Path $appInstaller -Encoding utf8
 Write-Host "packaged build $($identity.Version): $package" -ForegroundColor Green
 
-# A build takes minutes and a push can land during it, so the branch is read again and a newer push is pulled and packaged before anything
-# installs; otherwise each Update lands one push behind and the next walks forward one build at a time.
-if ($Pull -and $git) {
+# A push that landed during the build is packaged too, or each Update lands one push behind; once only, since one time limit covers every build here.
+# The second run reads $packagedAgain from this one's scope. decision-an-update-packages-a-newer-push-once
+if ($Pull -and $git -and -not $packagedAgain) {
 	$ErrorActionPreference = 'Continue'
 	& $git -C $root fetch --quiet --prune origin '+refs/heads/*:refs/remotes/origin/*'
 	$newer = if ($LASTEXITCODE -eq 0) { [int](& $git -C $root rev-list --count 'HEAD..@{u}') } else { 0 }
 	$ErrorActionPreference = 'Stop'
 	if ($newer -gt 0) {
 		Write-Host "$newer newer commit(s) arrived during the build; packaging the newest" -ForegroundColor Cyan
+		$packagedAgain = $true
 		& $PSCommandPath @PSBoundParameters
 		exit $LASTEXITCODE
 	}

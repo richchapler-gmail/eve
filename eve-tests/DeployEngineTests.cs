@@ -983,6 +983,13 @@ public sealed class DesktopPackageTests
     public void A_failed_update_says_why(string output, string expected, string equivalenceClass)
         => Assert.True(DesktopPackage.LastLine(output) == expected, equivalenceClass);
 
+    // An update stopped at its limit once said only that, so nobody could tell what it had been doing for twenty minutes.
+    [Theory]
+    [InlineData(20, "pulled 2 commit(s)\nbuild the package", "publish-package.ps1 did not finish within 20 minutes and was stopped, the last it said: build the package", "stopped in a build")]
+    [InlineData(1, "", "publish-package.ps1 did not finish within a minute and was stopped.", "stopped before it said anything")]
+    public void An_update_stopped_at_its_limit_says_what_it_was_doing(int minutes, string output, string expected, string equivalenceClass)
+        => Assert.True(DesktopPackage.StoppedAtItsLimit(TimeSpan.FromMinutes(minutes), output) == expected, equivalenceClass);
+
     // A pull the script held back is what Update says, never "eve is current" over it.
     [Theory]
     [InlineData("The clone has uncommitted changes (appsettings.json), so 2 newer commit(s) were not pulled.", true, "uncommitted changes")]
