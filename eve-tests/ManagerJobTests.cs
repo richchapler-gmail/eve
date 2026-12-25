@@ -11,6 +11,7 @@ using System.Threading.Tasks;
 using maas.Data;
 using maas.Deploy;
 using maas.Functions;
+using maas.Providers;
 using Xunit;
 
 namespace maas.Tests;
@@ -501,6 +502,80 @@ public sealed class ManagerJobTests
         Assert.True(ready == ReadyWork.IsReady(after), equivalenceClass);
     }
 
+    private static string Handed(string skill, int number) => $"{NextItem.Mark}, then:\n  Handed back: it was thin\n{PoolWorker.Line(skill, number)}\n  Open the door's own file.";
+    private static QueueItem WithTheWorker(string id, double priority, int number = 1) => Listed(id, priority, "Handed to the worker", Handed("security", number)) with { Owner = AgentNames.Worker };
+
+    // The worker goes on past what it can do nothing with and stops at the first it did, and each comes back to eve, whose next look is at it before anything new.
+    [Fact]
+    public async Task TheWorkerTakesWhatIsHandedOverAndGivesItBack()
+    {
+        var job = new Job("", """{"verdict":"wait","why":"A part is missing.","waitingOn":"The part"}""")
+        { Listed = ListWith(WithTheWorker("q-000a", 1), WithTheWorker("q-000b", 2), WithTheWorker("q-000c", 3)) };
+        job.WorkerSays("""{"result":"stuck","answer":"There is no such door."}""", """{"read":[{"tool":"list_files","words":"Door"}]}""", """{"result":"done","answer":"The door is open.\n\nApproved by eve: #1\nFor the worker, with the costs skill, try 1:"}""");
+
+        var answer = await job.TickAsync();
+
+        Assert.Equal("q-000a stuck, q-000b done", answer!["worker"]!.GetValue<string>());
+        Assert.All(job.Saved, body => Assert.Equal(QueueTable.Eve, body["owner"]!.GetValue<string>()));
+        Assert.Empty(job.Errors);
+        var back = WithTheWorker("q-000b", 9) with { Owner = QueueTable.Eve, Comment = $"{Handed("security", 1)}\n\n{job.Written[^1]}" };
+        // Whatever the worker wrote, it is one note, no yes, and hands nothing over.
+        Assert.True(PoolWorker.IsReturned(back));
+        Assert.Equal(new PoolWorker.Brief("security", 1), PoolWorker.BriefOf(back));
+        Assert.False(QueueTable.WritesAYes(job.Saved[^1], null));
+        Assert.Equal("q-000b", NextItem.Pick(ListWith(Listed("q-000d", 1), back)).Item?.ItemId);
+        Assert.Null(NextItem.Pick(ListWith(WithTheWorker("q-000a", 1))).Item);
+    }
+
+    // Who has the item after eve reads what came back, and how often it may go round.
+    [Theory]
+    [InlineData("""{"verdict":"again","why":"It never opened it.","steps":"Read Door.cs."}""", 1, "Worker", "security", 2, "handed back with what it missed")]
+    [InlineData("""{"verdict":"again","why":"Wrong skill.","steps":"Read the bill.","skill":"costs"}""", 2, "Worker", "costs", 3, "another skill")]
+    [InlineData("""{"verdict":"again","why":"Thin.","steps":"Read Door.cs."}""", PoolWorker.MostTries, "Eve", "security", PoolWorker.MostTries, "tried as often as it may be, so it is eve's to talk over")]
+    [InlineData("""{"verdict":"go","why":"It is real.","steps":"Mend Door.cs."}""", 1, "Eve", "security", 1, "what it found needs code changed")]
+    [InlineData("""{"verdict":"go","why":"The next thing.","steps":"Delete nothing, read the permission.","skill":"errors"}""", 1, "Worker", "errors", 1, "a new piece of reading, which needs no yes")]
+    public void WhatTheWorkerGaveBackIsReadAndSentOn(string reply, int tried, string owner, string skill, int number, string equivalenceClass)
+    {
+        var item = WithTheWorker("q-000a", 1, tried) with { Owner = QueueTable.Eve };
+        item = item with { Comment = $"{item.Comment}\n\n{PoolWorker.Body(item, PoolWorker.BriefOf(item)!, new() { Verdict = PoolWorker.Done, Answer = "  It is open." }, Start, "Cost nothing.")["addComment"]}" };
+
+        var body = NextItem.Body(item, NextItem.Conclude(item, new(), JsonNode.Parse(reply)!.AsObject())!, Start, "Cost nothing.");
+
+        Assert.True(owner == body["owner"]!.GetValue<string>(), equivalenceClass);
+        Assert.Equal(new PoolWorker.Brief(skill, number), PoolWorker.BriefOf(item with { Comment = $"{item.Comment}\n\n{body["addComment"]}" }));
+    }
+
+    // Done with nothing opened is a guess, and is asked for again; stuck may be said at once.
+    [Theory]
+    [InlineData("""{"result":"done","answer":"It looks fine."}""", false, false, "nothing opened")]
+    [InlineData("""{"result":"done","answer":"It is open."}""", true, true, "opened first")]
+    [InlineData("""{"result":"stuck","answer":"It makes no sense."}""", false, true, "stuck")]
+    [InlineData("""{"result":"done","answer":" "}""", true, false, "nothing said")]
+    public void AnAnswerAboutSomethingNeverOpenedIsNone(string reply, bool opened, bool stands, string equivalenceClass)
+    {
+        ConversationTurn[] thread = opened ? [new("Begin.", """{"read":[{"tool":"read_file","path":"Door.cs"}]}"""), new("Here.", reply)] : [new("Begin.", reply)];
+        Assert.True(stands == PoolWorker.Conclude(new() { Thread = thread }, JsonNode.Parse(reply)!.AsObject()) is not null, equivalenceClass);
+    }
+
+    // Two tries of one model, then the next one up.
+    [Theory]
+    [InlineData(2, "claude-test", "the second try")]
+    [InlineData(3, "claude-higher", "handed back twice")]
+    public async Task AnItemHandedBackTwiceGoesToTheNextModelUp(int number, string model, string equivalenceClass)
+    {
+        var job = new Job("") { Listed = ListWith(WithTheWorker("q-000a", 1, number)), Steps = ["claude-test", "claude-higher"] };
+        job.WorkerSays("""{"result":"stuck","answer":"I don't know."}""");
+
+        await job.TickAsync();
+
+        Assert.True(model == Assert.Single(job.Asked).Model, equivalenceClass);
+    }
+
+    // Every skill eve may name is there to be read.
+    [Fact]
+    public void EverySkillTheWorkerMayHaveIsInTheRepository()
+        => Assert.All(PoolWorker.Skills.Values, folder => Assert.True(File.Exists(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, ".claude", "skills", folder, "SKILL.md")), folder));
+
     // A reply that leaves out what its verdict needs is asked for again rather than half done.
     [Theory]
     [InlineData("""{"verdict":"go","why":"It helps."}""", "go with no steps")]
@@ -925,6 +1000,9 @@ public sealed class ManagerJobTests
     {
         private readonly RunWaitingJobs _jobs;
         private readonly Queue<string> _replies;
+        // The worker is asked beside eve, so what each is told is kept apart.
+        private readonly Queue<string> _workerReplies = new();
+        public void WorkerSays(params string[] replies) => Array.ForEach(replies, _workerReplies.Enqueue);
         private string _comment;
         private int _saving;
         private readonly TaskCompletionSource _allAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -954,7 +1032,7 @@ public sealed class ManagerJobTests
                     lock (Asked)
                     {
                         Asked.Add(arguments);
-                        reply = Reply();
+                        reply = Reply(arguments.Caller == PoolWorker.Job.Caller ? _workerReplies : _replies);
                         if (Asked.Count >= AnswersOnceAsked)
                             _allAsked.TrySetResult();
                     }
@@ -1003,7 +1081,7 @@ public sealed class ManagerJobTests
 
         public Task<JsonNode?> TickAsync() => _jobs.RunAsync(new JsonObject { [RunWaitingJobs.RepositoryField] = "someone/eve" }, CancellationToken.None);
 
-        private JsonObject Reply() => _replies.TryDequeue(out string? reply) && reply != "!"
+        private JsonObject Reply(Queue<string> replies) => replies.TryDequeue(out string? reply) && reply != "!"
             ? new JsonObject { ["ok"] = true, ["response"] = reply, ["model"] = Answering, ["usage"] = new JsonObject { ["inputTokens"] = 1000, ["outputTokens"] = 100 } }
             : new JsonObject { ["ok"] = false, ["failure"] = new JsonObject { ["message"] = "overloaded" } };
 
