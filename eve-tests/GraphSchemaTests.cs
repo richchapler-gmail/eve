@@ -482,6 +482,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Empty(QueueTable.Approvals(latest, "")); // nobody signed in
     }
 
+    // A yes counts whatever it lacks, and what it lacks is named, so it can be completed without asking him twice.
+    [Theory]
+    [InlineData("a note with \"words\"", "", "no approval, so nothing is owed")]
+    [InlineData("Approved by the owner: asked for in his own words.", "his,Question,Turn", "a yes with nothing to check it by")]
+    [InlineData("Approved by the owner: \"Sure\" (December 24, 2026).", "Question,Turn", "his words alone")]
+    [InlineData("Approved by the owner: yes. Question: \"May I?\"", "his,Turn", "the question's quotation taken for his words")]
+    [InlineData("Approved by the owner: “Sure”. Question: “May I?” Turn: 2026-12-24T10:37:06Z", "", "all three, in curly quotation marks")]
+    [InlineData("Approved by the owner: \"Build it\". Question: none. Turn: 7f3a", "", "he asked for it himself")]
+    [InlineData("Approved by the owner: yes\n\nHis words: \"Sure\"\nQuestion: \"May I?\"\nTurn: 7f3a", "", "each piece added in a later note")]
+    [InlineData("Approved by the owner: \"Sure\"\n\nTurn: not known yet. Question: he was asked", "Question,Turn", "the labels with nothing behind them")]
+    public void AnApprovalNamesWhatItLacks(string comment, string expected, string equivalenceClass)
+    {
+        var item = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "security", "Kept", "", 1, "Open", "", "") { Comment = comment };
+
+        string missing = string.Join(",", QueueTable.Json(item)["approvalMissing"]!.AsArray().Select(piece => piece!.GetValue<string>().Split(' ', ':')[0]));
+
+        Assert.True(missing == expected, equivalenceClass + ": " + missing);
+        Assert.Equal(expected.Length == 0, ApprovalProof.Reminder(comment) is null);
+    }
+
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
     // approval is refused as one, since only a comment that starts with it counts.
     [Theory]

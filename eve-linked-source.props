@@ -653,6 +653,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RunsTable.cs" Link="Testing\RunsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueTable.cs" Link="Data\QueueTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalProof.cs" Link="Data\ApprovalProof.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueAsks.cs" Link="Data\QueueAsks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\WhereWeAre.cs" Link="Data\WhereWeAre.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EarlierAnswers.cs" Link="Data\EarlierAnswers.cs" />
