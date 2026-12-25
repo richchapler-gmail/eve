@@ -93,15 +93,17 @@ public static class QueueTable
     // already there only by leaving that field whole. decision-eves-own-sign-in-with-the-least-each-needs
     public const string AgentsDoNotApprove = "Not saved: a yes is written by the owner or by eve, and a developer, a tester or a manager is neither. Say what is ready for approval in other words, and send a note as addComment.";
 
-    public static string? AgentApprovalRefusal(JsonObject body, QueueItem? latest)
+    public static string? AgentApprovalRefusal(JsonObject body, QueueItem? latest) => WritesAYes(body, latest is null ? null : Json(latest)) ? AgentsDoNotApprove : null;
+
+    // Whether any field sent, one value or a list, opens a line with the owner's yes or eve's that the same field did not already hold.
+    public static bool WritesAYes(JsonObject body, JsonNode? standing)
     {
         ArgumentNullException.ThrowIfNull(body);
-        var standing = latest is null ? null : Json(latest);
         // A note is read beneath the comment it is added to, or two notes could make one mark between them.
         string? comment = standing?["comment"]?.ToString().Trim();
         return body.Any(field => (field.Value is JsonArray list ? list.Select(each => each?.ToString()) : [field.Value?.ToString()])
             .Any(sent => OpensALineWith(sent?.Trim(), standing?[field.Key]?.ToString().Trim(), ApprovalPrefix, EveApprovalPrefix)
-                || (field.Key == "addComment" && OpensALineWith($"{comment}\n\n{sent?.Trim()}", comment, ApprovalPrefix, EveApprovalPrefix)))) ? AgentsDoNotApprove : null;
+                || (field.Key == "addComment" && OpensALineWith($"{comment}\n\n{sent?.Trim()}", comment, ApprovalPrefix, EveApprovalPrefix))));
     }
 
     // The latest row holding the last comment its history has, what an added note goes beneath, since a save with no comment once left its own row blank.
@@ -118,7 +120,7 @@ public static class QueueTable
         if (!DateTimeOffset.TryParse(given, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var read))
             return "Not saved: readAt is the item's savedAt as it was read, such as 2026-12-21T15:00:00Z.";
         return latest.SavedAt.ToUnixTimeSeconds() > read.ToUnixTimeSeconds()
-            ? $"Not saved: the item was saved again at {latest.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}, after it was read. Read item, then send the note as addComment, or the whole comment with the new readAt."
+            ? $"Not saved: the item was saved again at {Moment(latest.SavedAt)}, after it was read. Read item, then send the note as addComment, or the whole comment with the new readAt."
             : null;
     }
 
@@ -284,8 +286,8 @@ public static class QueueTable
     }
 
     // A run claims an item with a Progress that says it is at work and a note that opens with its name, refused while another's work on it was written
-    // within ClaimHours, so one thing is not built twice. The one who has it, eve and a manager go through, and so does any other Progress, an empty one
-    // releasing the item: decision-a-claim-is-known-by-the-name-its-note-opens-with
+    // within ClaimHours, so one thing is not built twice. The one who has it goes through; eve, a manager and any other Progress are WipeRefusal's:
+    // decision-a-claim-is-known-by-the-name-its-note-opens-with
     public const int ClaimHours = 2;
 
     private static readonly System.Text.RegularExpressions.Regex Opener = new($@"^({AgentNames.NumberedPattern})\b", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
@@ -303,13 +305,30 @@ public static class QueueTable
         string? claimer = NameIn(Opener, note) ?? (note.Length > 0 ? null : owner is not null && AgentNames.IsNumbered(owner) ? owner : NameIn(AnyName, progress));
         if (claimer is null)
             return note.Length > 0 || owner is not null ? null : "Not saved: a claim says whose it is. Send it again with an addComment that opens with your name, such as Developer 1.";
-        if (!IsInFlight(latest.Progress) || now - latest.SavedAt >= TimeSpan.FromHours(ClaimHours))
-            return null;
-        string? holder = AgentNames.IsNumbered(latest.Owner) ? AgentNames.Current(latest.Owner) : NameIn(AnyName, latest.Progress);
-        return holder == claimer
-            ? null
-            : $"Not saved: {holder ?? "another run"} has this item, \"{latest.Progress}\", written {latest.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}. Take the next one.";
+        return !IsClaimed(latest, now) || Holder(latest) == claimer ? null : HeldBy(latest) + " Take the next one.";
     }
+
+    // Why a save that would take a claim's name off its item is not made: somebody other than its holder changes the Progress or the owner without having
+    // read the claim, which readAt, the claim's own savedAt, shows. A note alone always goes through, and so does a change to work that names nobody.
+    public static string? WipeRefusal(string? progress, string note, string? owner, string? readAt, QueueItem? latest, DateTimeOffset now)
+    {
+        if (latest is null || !((progress is not null && progress != latest.Progress) || (owner is not null && owner != latest.Owner))
+            || latest.Recurrence.Length > 0 || IsSettled(latest.Status) || !IsEves(latest.Owner) || !IsClaimed(latest, now) || Holder(latest) is not { } holder)
+            return null;
+        if ((note.Length > 0 ? NameIn(Opener, note) : NameIn(AnyName, progress ?? "")) == holder)
+            return null;
+        if (DateTimeOffset.TryParse(readAt, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var read) && read.ToUnixTimeSeconds() == latest.SavedAt.ToUnixTimeSeconds())
+            return null;
+        return HeldBy(latest) + $" To add a note, send addComment without progress or owner. To change it all the same, send this again with readAt {Moment(latest.SavedAt)}. {holder} itself opens addComment with its name.";
+    }
+
+    private static bool IsClaimed(QueueItem latest, DateTimeOffset now) => IsInFlight(latest.Progress) && now - latest.SavedAt < TimeSpan.FromHours(ClaimHours);
+
+    private static string? Holder(QueueItem latest) => AgentNames.IsNumbered(latest.Owner) ? AgentNames.Current(latest.Owner) : NameIn(AnyName, latest.Progress);
+
+    private static string HeldBy(QueueItem latest) => $"Not saved: {Holder(latest) ?? "another run"} has this item, \"{latest.Progress}\", written {Moment(latest.SavedAt)}.";
+
+    private static string Moment(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
     // Whose queue a run's Progress moves an item to: whoever its note opens with while work is under way, and back to eve's when a developer's or tester's own
     // work on it stops short of done. Null leaves it: a recurring item is its owner's standing job, and a person's item is only passed on by name.
@@ -356,7 +375,7 @@ public static class QueueTable
         }
         // The whole comment sent again holds the older notes first, so only what it adds is read for a name.
         string said = Field("addComment")?.Trim() ?? (latest is { Comment.Length: > 0 } && sent?.StartsWith(latest.Comment, StringComparison.Ordinal) == true ? sent[latest.Comment.Length..].Trim() : sent ?? "");
-        if (ClaimRefusal(Field("progress")?.Trim(), said, owner, latest, now) is { } taken)
+        if ((ClaimRefusal(Field("progress")?.Trim(), said, owner, latest, now) ?? WipeRefusal(Field("progress")?.Trim(), said, owner, Field("readAt"), latest, now)) is { } taken)
             return (null, taken);
         string? subject = Field("subject") is { } named && SubjectFor(named) is { Length: > 0 } words ? words : null;
         if (latest is null && string.IsNullOrEmpty(subject))
@@ -406,7 +425,7 @@ public static class QueueTable
         => new()
         {
             ["itemId"] = item.ItemId,
-            ["savedAt"] = item.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            ["savedAt"] = Moment(item.SavedAt),
             ["question"] = item.Title,
             ["words"] = Words(item),
         };
@@ -430,7 +449,7 @@ public static class QueueTable
             return (null, "Not saved: readAt is the savedAt the question was read with.");
         if (read.ToUnixTimeSeconds() != latest.SavedAt.ToUnixTimeSeconds() || Field("question") != latest.Title || Field("words") != Words(latest))
             return (null, Reworded);
-        string record = $"{PressedPrefix}: {Field("answer")}, {now.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}, to these words and no others:\n{latest.Title}\n{Words(latest)}".TrimEnd();
+        string record = $"{PressedPrefix}: {Field("answer")}, {Moment(now)}, to these words and no others:\n{latest.Title}\n{Words(latest)}".TrimEnd();
         return (latest with
         {
             SavedAt = now, SavedBy = person, Status = "Done", WaitingOn = "", Progress = "", Approved = CarriesApproval(record),
@@ -529,7 +548,7 @@ public static class QueueTable
         => new()
         {
             ["itemId"] = item.ItemId,
-            ["savedAt"] = item.SavedAt.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
+            ["savedAt"] = Moment(item.SavedAt),
             ["savedBy"] = item.SavedBy,
             ["owner"] = item.Owner,
             ["subject"] = item.Subject,
