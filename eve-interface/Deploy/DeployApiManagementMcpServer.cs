@@ -261,7 +261,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         ["toolNamePrefix"] = ToolNamePrefix(context)
     };
 
-    // A tool's name is unique across one gateway, so an instance sharing another's leads its tools with its prefix; one with its own keeps the function's name.
+    // A tool's resource is unique across one gateway, so an instance sharing another's leads it with its prefix; whoever calls the tool names the function alone.
     // platform-api-management-refuses-two-mcp-tools-of-one-name
     public static string ToolNamePrefix(DeployContext context) => context.SharesParents ? context.PermanentPrefix + "_" : "";
 
