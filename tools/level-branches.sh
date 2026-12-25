@@ -2,10 +2,11 @@
 # Puts finished changes live, each in the very form it was tried. A pull request set to merge itself is finished; the lowest-numbered with no failed
 # check is the front, or one whose description has a line that opens "Go first", and it is joined on main as it is with up to four behind it, tried
 # once and moved to main whole: join-branches.sh.
-# Nobody moves up while a try is on its way or after a failed deploy of main, and nothing goes live until main's newest deploy has ended well; the next is
-# tried meanwhile. A change on main that nothing deploys is deployed by this.
+# With more than one copy of eve to try on, the next is joined on top of the one on its way and tried beside it, so it is still what was tried when that
+# one is live. Nobody moves up while every copy is taken or after a failed deploy of main, and nothing goes live until main's newest deploy has ended well;
+# the next is tried meanwhile. A change on main that nothing deploys is deployed by this.
 # A change to a workflow goes on its own branch instead, brought up to date with main here. Run in a full clone, whose working tree it changes.
-# decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together
+# decision-finished-changes-go-live-one-at-a-time, decision-finished-changes-are-tried-and-go-live-together, decision-finished-changes-take-whichever-copy-is-free
 # Usage: level-branches.sh <owner/repo> [the one pull request to level, whatever the line holds] [the numbers to join, by spaces]
 set -euo pipefail
 shopt -s inherit_errexit
@@ -165,7 +166,7 @@ level() {
     fi
     stage=3
   fi
-  build=$(build_now)
+  build=$(build_at "$(this_minute)")
   git show ":$stage:$manifest" | stamp "$build" > "$manifest"
   space_changelog
   git add "$manifest" "$changelog"
@@ -198,9 +199,11 @@ move_up() {
     failed=$(failed_checks "$commit")
     if [ -n "$failed" ]; then echo "::warning::#$number $branch: stepped over, failed $failed"; continue; fi
     if [[ "$sent_back" == *"$commit"* ]]; then continue; fi
+    if { [ -n "$refused" ] || changes_a_workflow "$commit"; } && [ "$stacked" -gt 0 ]; then echo "#$number $branch: waits until what is on its way is live, and the rest behind it"; return; fi
     if [ -z "$refused" ] && ! changes_a_workflow "$commit"; then
       if is_building "$commit"; then echo "#$number $branch: its build has not finished, so the next moves up"; continue; fi
       choose_group "$number $branch $commit" "$named"
+      if goes_with_nothing_beside "$alone" && [ "$stacked" -gt 0 ]; then echo "#$number $branch: waits until what is on its way is live, and the rest behind it"; return; fi
       join_group
       [ "$joined_count" -ge 1 ] && return
       continue
@@ -217,11 +220,36 @@ move_up() {
   done 3<<< "$pulls"
 }
 
+# Whether another change may start now, which says why when none may: a copy of eve is free, and no more wait to go live than there are copies.
+has_room() {
+  local copies
+  copies=$(copies_of_eve | grep -c .)
+  if [ -n "$held" ]; then echo "Nobody moves up: $held"; return 1; fi
+  if [ "$on_their_way" -ge "$copies" ]; then echo "$(sed '/^$/d; s/ .*//' <<< "$going" | paste -sd, - | sed 's/,/, /g'): on its way, so the rest wait"; return 1; fi
+  if [ "$stacked" -gt "$copies" ]; then echo "$stacked wait to go live, so the rest wait"; return 1; fi
+}
+
+# Puts a change, or a group, on each copy of eve that is free, looking at the line afresh after each; its caller has looked at it.
+fill_copies() {
+  local branch commit finished="$pulls" joined_count=0
+  while read -r branch commit; do [ -z "$commit" ] || try_again_if_shared "$branch" "$commit"; done <<< "$going"
+  while has_room; do
+    pulls=$(awk 'NR == FNR { taken[$1]; next } !($1 in taken)' <(echo "$in_line") - <<< "$finished")
+    [ -n "$pulls" ] || return 0
+    joined_count=0
+    move_up
+    pulls="$finished"
+    [ "$joined_count" -ge 1 ] || return 0
+    look_at_joined
+  done
+}
+
 # Read whole before it runs, since checking out a branch replaces this file.
 main() {
   repository="$1"
   scratch=$(mktemp)
-  local one_pull="${2:-}" named="${3:-}" pulls reason landed started group joined_state joined_branch joined_commit joined_base joined_count sent_back=""
+  local one_pull="${2:-}" named="${3:-}" pulls reason landed started group alone="" joined_state joined_branch joined_commit joined_base joined_count sent_back=""
+  local join_base on_their_way stacked going in_line held
   git fetch --quiet origin
 
   if [ -n "$one_pull" ]; then
@@ -249,25 +277,24 @@ main() {
   if [ -n "$reason" ]; then echo "Nobody moves up: $reason"; return; fi
 
   look_at_joined
-  if [ "$joined_state" = tried ]; then
-    if [ "$main_is" = deploying ]; then echo "$joined_branch: passed, and waits until main's deploy has ended"; return; fi
+  if [ "$joined_state" = tried ] && [ "$main_is" = deploying ]; then echo "$joined_branch: passed, and waits until main's deploy has ended"
+  elif [ "$joined_state" = tried ]; then
     land_joined
     [ "$(git rev-parse origin/main)" = "$joined_commit" ] || return 0
-    # The next is on the test copy while this one goes live, which takes main about four minutes.
+    # The next is on a test copy while this one goes live, which takes main about four minutes.
     landed=$(members_of "$joined_commit" "$joined_base")
     pulls=$(awk 'NR == FNR { landed[$1]; next } !($1 in landed)' <(echo "$landed") - <<< "$pulls")
     main_is=deploying
     # Its own failure must not leave main unwatched. Apart from the test of it, since one tested where it runs would go on past an error.
     if [ -n "$pulls" ]; then
-      set +e; ( set -e; move_up ); started=$?; set -e
+      set +e; ( set -e; look_at_joined; fill_copies ); started=$?; set -e
       [ "$started" = 0 ] || echo "::warning::The next in line could not be started; the look after main's deploy tries again"
     fi
     see_main_through "$joined_commit"
     return
   fi
-  if [ "$joined_state" = going ]; then try_again_if_shared "$joined_branch" "$joined_commit"; return; fi
 
-  move_up
+  fill_copies
 }
 
 main "$@"; exit

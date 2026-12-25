@@ -296,6 +296,9 @@ public sealed class TranscribeEntryPoints
 
         if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } chunksError)
             summarized.Add(("ChunksError", chunksError));
+        // The turn is recorded and answers ok, so without this row a memory never made is known to nobody.
+        if (NotRemembered(summarized, JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty) is { } lost)
+            await WriteTimingsAsync(row, channel, lost, 0, cancellationToken, maas.Data.LogLevels.Error).ConfigureAwait(false);
 
         var steps = TranscribeTurn.StepTimings(built, responseEmbedded, summariesDone, clock.ElapsedMilliseconds);
         steps["embedPromptMs"] = promptEmbedded - responseEmbedded;
@@ -589,6 +592,23 @@ public sealed class TranscribeEntryPoints
             return ExceptionText.Of(exception);
         }
     }
+
+    // Which part of a turn was not turned into memory, and why; null when all of it was, a side that holds nothing worth keeping included. The turn's
+    // id stands on a line of its own, since triage_errors groups by the first, and what was said is never in it.
+    public static string? NotRemembered(IReadOnlyList<(string Column, JsonNode? Value)> outcome, string turnId)
+    {
+        var reasons = outcome.Where(column => column.Column.EndsWith("Error", StringComparison.Ordinal))
+            .Select(column => $"{WhatFailed(column.Column)}: {JsonKinds.StringOrNull(column.Value)}").ToArray();
+        return reasons.Length == 0 ? null : $"Did not remember all of a turn, {string.Join("; ", reasons)}\nTurn {turnId}";
+    }
+
+    private static string WhatFailed(string column) => column switch
+    {
+        "PromptSummaryError" => "the prompt",
+        "ResponseSummaryError" => "the response",
+        "ChunksError" => "its chunks were not sent",
+        _ => "its summary",
+    };
 
     // What the summaries came to, for the record send_event's detail shows: each side's length and any reason it is empty.
     private static JsonObject SummaryOutcome(List<(string Column, JsonNode? Value)> columns)

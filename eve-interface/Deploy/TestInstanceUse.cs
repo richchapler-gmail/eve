@@ -81,6 +81,20 @@ public static class TestInstanceUse
     // Searched for by its own words, since the spoken call's turns stand beside it.
     public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });
 
+    // A question as eve would put it, looked up before it is asked; every place it searches is read, whether or not one answers.
+    public static Call LookUp() => new(EarlierAnswers.FunctionName, new JsonObject { ["userId"] = UserId, [EarlierAnswers.QuestionField] = "Shall the harbor bell rest at noon, or ring?" });
+
+    public static (Outcome Outcome, string Detail) JudgeLookUp(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        string found = OutputOf(body)?.ToString() ?? string.Empty;
+        return found.Length == 0 || found.Contains(EarlierAnswers.NotSearched, StringComparison.Ordinal)
+            ? (Outcome.Failed, $"200, without searching everywhere: {OneLine(found)}")
+            : (Outcome.Answered, "a question looked up before it is asked");
+    }
+
     // Read in the memories alone, since an instruction may name a colour too.
     public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship, bool writtenDown = true)
     {
@@ -365,7 +379,7 @@ public static class TestInstanceUse
             return ((Outcome.Failed, $"{status}: {OneLine(message)}"), null);
 
         return activities.FirstOrDefault(activity => activity.Name == activityName)?.Output is { } output
-            ? (Judge(200, output), output)
+            ? McpAnswer.Text(output) is { } answered ? (Judge(200, answered), answered) : (Judge(200, output), output)
             : ((Outcome.Failed, "a run whose answer could not be read"), null);
     }
 

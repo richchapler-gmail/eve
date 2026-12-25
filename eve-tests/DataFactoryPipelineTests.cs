@@ -12,6 +12,7 @@ using Azure.Core;
 using Xunit;
 using maas.Data;
 using maas.Deploy;
+using maas.Functions;
 
 namespace maas.Tests;
 
@@ -1513,11 +1514,9 @@ internal static class DataFactoryPipelineDefinitions
                 DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(context, host, clientId)),
                 Trigger(DeployDataFactoryWakePipeline.PipelineName(context), DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
             new(DeployDataFactoryErrorsPipeline.StepId, DeployDataFactoryErrorsPipeline.PipelineName(context),
-                DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(context, host, clientId)),
-                Trigger(DeployDataFactoryErrorsPipeline.PipelineName(context), DeployDataFactoryErrorsPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
+                DataFactoryPipelinePublication.BuildErrorsContent(DeployDataFactoryErrorsPipeline.Settings(context, host, clientId)), null),
             new(DeployDataFactoryMedallionPipeline.StepId, DeployDataFactoryMedallionPipeline.PipelineName(context),
-                DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, host, clientId)),
-                Trigger(DeployDataFactoryMedallionPipeline.PipelineName(context), DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.UnixEpoch))),
+                DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, host, clientId)), null),
             new(DeployDataFactoryRedoPipeline.StepId, DeployDataFactoryRedoPipeline.PipelineName(context),
                 DataFactoryPipelinePublication.BuildRedoContent(DeployDataFactoryRedoPipeline.Settings(context, host, clientId)), null),
             new(DeployDataFactoryAskPipeline.StepId, DeployDataFactoryAskPipeline.PipelineName(context),
@@ -1796,17 +1795,26 @@ public sealed class ProvingRunGuardTests
             .ToArray();
     }
 
-    // The wake is one call to prepare_conversation as the factory's identity, every fifteen minutes, so a cluster that stopped itself starts again
-    // without a page or a chat having to ask.
+    // The one five-minute clock: a call to run_waiting_jobs as the factory's identity, and beside it, depending on nothing, the quarter hour's two pipelines
+    // started and not waited for, so a function app that does not answer still has the errors job start and one long job holds up no other.
     [Fact]
-    public void TheWakeCallsPrepareAsTheFactoryEveryFifteenMinutes()
+    public void TheClockRunsWhatWaitsEveryFiveMinutesAndStartsTheQuarterHoursJobsBesideIt()
     {
         string content = DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
-        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
-        Assert.Equal((DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
-        Assert.Contains("https://evefunc.azurewebsites.net/api/prepare/functions/prepare_conversation/invoke", content, StringComparison.Ordinal);
+        Assert.Equal(
+            new[] { DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.QuarterHourActivity, DataFactoryPipelinePublication.StartErrorsActivity, DataFactoryPipelinePublication.StartMedallionActivity },
+            DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
+        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/run_waiting_jobs/invoke", content, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(content);
+        var activities = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray().ToArray();
+        Assert.All(activities, activity => Assert.Equal(0, activity.GetProperty("dependsOn").GetArrayLength()));
+        var started = activities[1].GetProperty("typeProperties").GetProperty("ifTrueActivities").EnumerateArray().Select(activity => activity.GetProperty("typeProperties")).ToArray();
+        Assert.Equal(new[] { DeployDataFactoryErrorsPipeline.PipelineName(DeployContexts.Create()), DeployDataFactoryMedallionPipeline.PipelineName(DeployContexts.Create()) },
+            started.Select(job => job.GetProperty("pipeline").GetProperty("referenceName").GetString()));
+        Assert.All(started, job => Assert.False(job.GetProperty("waitOnCompletion").GetBoolean()));
         var parameters = DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        Assert.Equal(("Minute", 5), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        Assert.Equal(RunWaitingJobs.FunctionName, DeployDataFactoryWakePipeline.RunWaitingJobsName);
     }
 
     // The errors job calls triage_errors as the factory's identity every fifteen minutes; only when that call fails is the function app restarted
@@ -1836,8 +1844,6 @@ public sealed class ProvingRunGuardTests
         Assert.Contains($"https://management.azure.com{factory}/pipelines/@{{item().pipelineName}}/createRun?api-version=2018-06-01&referencePipelineRunId=@{{item().runId}}&isRecovery=true", values);
         Assert.Contains(DataFactoryPipelinePublication.FirstScheduledRunCondition, values);
         Assert.Contains(DataFactoryPipelinePublication.FailedRerunCondition, values);
-        var parameters = DeployDataFactoryErrorsPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
         Assert.Equal(15, DataFactoryPipelinePublication.ErrorsWindowMinutes);
     }
 
@@ -1855,17 +1861,35 @@ public sealed class ProvingRunGuardTests
         Assert.DoesNotContain(values, value => value.Contains("vault.azure.net", StringComparison.Ordinal) || value.Contains("api.github.com", StringComparison.Ordinal));
     }
 
-    // The medallion is one call to refine_chunks as the factory's identity every quarter hour, so memory is refined without anyone asking.
+    // The medallion is one MCP tool call: the session opened, refine_chunks called in it through Eve Jobs as the factory's identity, and a failure made of an
+    // error, which MCP answers with a 200; no function's own route is called.
     [Fact]
-    public void TheMedallionCallsRefineChunksAsTheFactoryEveryQuarterHour()
+    public void TheMedallionCallsRefineChunksAsAnMcpTool()
     {
-        string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
-        var activity = Assert.Single(DataFactoryPipelinePublication.ActivitiesIn(content));
-        Assert.Equal((DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.WebActivityType, "MSI"), (activity.Name, activity.Type, activity.Authentication));
-        Assert.Contains("https://evefunc.azurewebsites.net/api/functions/refine_chunks/invoke", content, StringComparison.Ordinal);
-        var parameters = DeployDataFactoryMedallionPipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));
-        Assert.Equal(("Minute", 15), (parameters["frequency"]!.GetValue<string>(), parameters["interval"]!.GetValue<int>()));
+        var context = DeployContexts.Create();
+        string content = DataFactoryPipelinePublication.BuildMedallionContent(DeployDataFactoryMedallionPipeline.Settings(context, "evefunc.azurewebsites.net", "client-id"));
+        Assert.Equal(
+            new[] { DataFactoryPipelinePublication.OpenMcpActivity, DataFactoryPipelinePublication.RefineActivity, DataFactoryPipelinePublication.RefusedMcpActivity, DataFactoryPipelinePublication.CheckMcpActivity, DataFactoryPipelinePublication.FailMcpActivity },
+            DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
+        Assert.DoesNotContain("evefunc.azurewebsites.net", content, StringComparison.Ordinal);
+        using var document = JsonDocument.Parse(content);
+        var call = document.RootElement.GetProperty("properties").GetProperty("activities")[1].GetProperty("typeProperties");
+        Assert.Equal((JobServer.Endpoint(context), "tools/call", "refine_chunks"),
+            (call.GetProperty("url").GetString(), call.GetProperty("body").GetProperty("method").GetString(), call.GetProperty("body").GetProperty("params").GetProperty("name").GetString()));
+        Assert.Equal("application/json, text/event-stream", call.GetProperty("headers").GetProperty("Accept").GetString());
+        Assert.False(call.GetProperty("headers").TryGetProperty("Mcp-Session-Id", out _));
     }
+
+    // A tool's answer is read as the gateway sends it, JSON or an event, and an error is no answer, or a job that failed would read as done.
+    [Theory]
+    [InlineData("""{"jsonrpc":"2.0","id":2,"result":{"content":[{"type":"text","text":"{\"status\":\"Succeeded\"}"}]},"ADFWebActivityResponseHeaders":{}}""", """{"status":"Succeeded"}""")] // as JSON
+    [InlineData("""{"Response":"event: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"}],\"isError\":false}}\n\n"}""", "done")] // as a server-sent event
+    [InlineData("""{"jsonrpc":"2.0","id":2,"result":{"isError":true,"content":[{"type":"text","text":"500"}]}}""", null)] // the tool failed
+    [InlineData("""{"jsonrpc":"2.0","id":2,"error":{"code":-32602,"message":"unknown tool"}}""", null)] // MCP refused
+    [InlineData("""{"status":"Succeeded","output":{}}""", null)] // not MCP at all
+    [InlineData(null, null)] // nothing read
+    public void AnMcpAnswerIsReadHoweverTheGatewaySentIt(string? output, string? text)
+        => Assert.Equal(text, McpAnswer.Text(output));
 
     // The redo is one call to redo_outdated_turns as the factory's identity, nightly before the deploy, with the night's budget in its body.
     [Fact]

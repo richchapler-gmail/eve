@@ -24,10 +24,7 @@ public sealed class DeployDataExplorerExport : IDeployStep
     public const int DeleteRetentionDays = 14;
     public const string ExportInterval = "1h";
 
-    // What a person or eve wrote and a purge keeps, the tables a loss would cost most.
-    public static IReadOnlyList<string> ExportedTables { get; } =
-        [EveTables.QueueItems, EveTables.Journal, EveTables.Decisions, EveTables.Transcripts, EveTables.Evaluations, EveTables.Runs, EveTables.Instructions,
-         EveTables.AssistantNames, EveTables.DictionaryWords, EveTables.ContestedQuestions, EveTables.ExcludedWords, EveTables.Rates, EveTables.Thumbs, EveTables.Photos];
+    public static IReadOnlyList<string> ExportedTables => EveTables.ExportedTables;
 
     private const string StorageApiVersion = "2023-05-01";
 
