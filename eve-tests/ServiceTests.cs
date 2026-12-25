@@ -103,13 +103,14 @@ public sealed class ServiceTests
 
     // Two deploys' narration once filled the newest thousand rows of Logs, burying everything else; a row that failed or ran twice still tells all of it.
     [Theory]
-    [InlineData(false, new[] { "refused" })]                    // a row that went well keeps only what it called an error
-    [InlineData(true, new[] { "writing", "refused", "done" })]  // a row whose story is needed keeps every line, in order
+    [InlineData(false, new[] { "refused", "unproven" })]                    // a row that went well keeps only what it called an error or a warning
+    [InlineData(true, new[] { "writing", "refused", "unproven", "done" })]  // a row whose story is needed keeps every line, in order
     public void ADeployRowsStoryReachesLogsOnlyWhereItIsNeeded(bool whole, string[] expected)
         => Assert.Equal(expected, maas.DeployFromGitHub.DeployAll.ForLogs(
             [
                 maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Info, "writing"),
                 maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Error, "refused"),
+                maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Warn, "unproven"),
                 maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Info, "done")
             ], whole).Select(entry => entry.Message));
 

@@ -1578,12 +1578,36 @@ public sealed class GenerateFunctionTests
     }
 }
 
+// What a scripted transport was sent, read as a copy, since a call eve leaves running can still be adding while a test reads.
+internal sealed class SentRequests
+{
+    private readonly object _gate = new();
+    private readonly List<FunctionHttpRequest> _requests = [];
+
+    public IReadOnlyList<FunctionHttpRequest> All
+    {
+        get
+        {
+            lock (_gate)
+                return [.. _requests];
+        }
+    }
+
+    public void Add(FunctionHttpRequest request)
+    {
+        lock (_gate)
+            _requests.Add(request);
+    }
+}
+
 // A scripted transport for the function cores: every request is recorded, and each one takes the next scripted answer.
 internal sealed class FunctionHttpScript : HttpMessageHandler
 {
     private readonly Queue<Func<HttpResponseMessage>> _answers = new();
 
-    public List<FunctionHttpRequest> Sent { get; } = [];
+    private readonly SentRequests _sent = new();
+
+    public IReadOnlyList<FunctionHttpRequest> Sent => _sent.All;
 
     public FunctionHttpScript Reply(int status, string body)
     {
@@ -1602,7 +1626,7 @@ internal sealed class FunctionHttpScript : HttpMessageHandler
         string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var headers = request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase);
 
-        Sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
+        _sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
 
         if (_answers.Count == 0)
             throw new InvalidOperationException("The code sent more requests than the test scripted.");
