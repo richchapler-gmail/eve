@@ -3033,7 +3033,7 @@ function openConfigureTab(tab) {
 // Purge: the kinds ticked, emptied for the person signed in alone, one purge_data call each, Transcripts last since the other rows are found
 // through them. Costs are everyone's, so they are not offered here. The first press arms it, the second runs it.
 const PURGE_KINDS = [["graph", "Graph", "the nouns, links and locations taken from your past transcripts"], ["logs", "Logs", "the record of what went wrong in them"],
-  ["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on"]];
+  ["transcripts", "Transcripts", "every past prompt and response: what was said and what it ran on. The hourly backup keeps its copy"]];
 let purgeArmed = false;
 
 function drawPurge() {
@@ -3054,7 +3054,7 @@ async function runPurge() {
     $("purgeStatus").textContent = `Purging ${kind}`;
     try {
       const answer = await callTool("purge_data", { kind: kind });
-      said.push(escapeText(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}`));
+      said.push(escapeText(`${kind}: ${(answer.failures || []).length ? (answer.failures || []).join(", ") : (answer.sent || []).length + " emptied"}${answer.keptInBackup ? `. ${answer.keptInBackup}` : ""}`));
     } catch (error) { said.push(failedWords(`${kind}: may not be emptied, press Purge again`, error)); }
   }
   $("purgeStatus").innerHTML = said.join(" | ");
