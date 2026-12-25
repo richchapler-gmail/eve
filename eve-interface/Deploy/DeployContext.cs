@@ -120,6 +120,13 @@ public sealed record DeployContext(
 
     public bool SharesParents => !string.IsNullOrWhiteSpace(SharedParentsPrefix);
 
+    // Set only by main's own deploy, which writes a test copy's front door for it.
+    public bool MainWritesFrontDoor { get; init; }
+
+    // Whoever may write one policy on a gateway acts as that gateway, so a copy never writes its own APIs, tools, policies or named values on the
+    // shared one. decision-main-writes-every-copys-front-door
+    public bool WritesFrontDoor => !SharesParents || MainWritesFrontDoor;
+
     // A test instance starts no trigger, so it runs no job and costs nothing until a person asks it something.
     public bool RunsSchedules => !SharesParents;
 

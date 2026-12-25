@@ -295,6 +295,29 @@ public sealed class DataExplorerGrantTests
         Assert.All(DeployAccess.GrantsFrom("role-assignment-call-handler-event-hub", prod), grant => Assert.Equal((DeployAzureEventHub.NamespaceResourceId(prod), null), (grant.Scope, grant.InPlaceOf)));
     }
 
+    // Whoever may write one policy on the shared gateway acts as that gateway, so a branch's try leaves its copy's front door alone, not even signing
+    // in for it. Every row beneath the gateway that a workflow runs is asked, so a new one fails here until it asks WritesFrontDoor too; its id then
+    // also joins EVE_DEPLOY_ONLY in deploy-eve.yml, or no copy ever gets it. decision-main-writes-every-copys-front-door
+    [Theory]
+    [InlineData(true, false, false)]   // a branch trying itself on a copy
+    [InlineData(true, true, true)]     // main writing a copy's front door
+    [InlineData(false, false, true)]   // the live eve writing its own
+    public async Task OnlyMainWritesAFrontDoorOnTheSharedGateway(bool copy, bool asMain, bool signsIn)
+    {
+        bool signedIn = false;
+        var context = (copy ? DeployContexts.TestCopy() : DeployContexts.Prod()) with { MainWritesFrontDoor = asMain };
+        var catalog = DeployStepCatalog.Build(new DeployStepServices(_ => { signedIn = true; throw new InvalidOperationException("signed in"); }, () => null, () => context, () => []));
+        var frontDoor = catalog.Where(entry => entry.Declared is { Parent: "azure-api-management", NeedsPerson: false }).SelectMany(entry => entry.Steps).ToList();
+
+        Assert.NotEmpty(frontDoor);
+        foreach (var step in frontDoor)
+        {
+            signedIn = false;
+            var result = await step.RunAsync(context, new CapturingLog(), CancellationToken.None);
+            Assert.True((signsIn, !signsIn, !signsIn) == (signedIn, result.Succeeded, result.WasSkipped), step.Id);
+        }
+    }
+
     // A further test copy is one more name in testCopies: its app, vault and database are its own, and it uses the first copy's storage account and
     // network by containers that carry its name, so no two copies ever read each other's code. decision-test-copies-share-one-storage-account
     [Fact]
