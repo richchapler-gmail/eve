@@ -52,7 +52,7 @@ public sealed class HearthWorkFunctions
     public Task<IActionResult> TakeAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.TakeFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.TakeFunctionName, _work.TakeAsync, context.CancellationToken, adminOnly: false);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.TakeFunctionName, (body, token) => _work.TakeAsync(Signed(request, body), token), context.CancellationToken, adminOnly: false);
 
     // complete_hearth_work, private, run by Hearth's service: its answer to one request.
     [Function(HearthWork.CompleteFunctionName)]
@@ -60,5 +60,8 @@ public sealed class HearthWorkFunctions
     public Task<IActionResult> CompleteAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.CompleteFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.CompleteFunctionName, _work.CompleteAsync, context.CancellationToken, adminOnly: false);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.CompleteFunctionName, (body, token) => _work.CompleteAsync(Signed(request, body), token), context.CancellationToken, adminOnly: false);
+
+    private static System.Text.Json.Nodes.JsonObject Signed(HttpRequest request, System.Text.Json.Nodes.JsonObject body)
+        => HearthWork.WithSignedNumber(body, request.Headers[HearthWork.SignedNumberHeader].ToString());
 }

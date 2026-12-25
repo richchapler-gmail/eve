@@ -19,6 +19,7 @@ public static class JobServer
     // The jobs offered, by the function each is; a tool's name on the gateway leads with the instance's prefix.
     public static IReadOnlyList<string> Tools { get; } = [ChunkRefining.FunctionName];
 
+    // The tool's resource on the gateway; a caller names the function alone. platform-an-api-management-mcp-tool-is-named-by-its-display-name
     public static string ToolName(DeployContext context, string function) => $"{context.PermanentPrefix}_{function}";
 
     private const string TokenVariable = "factoryToken";

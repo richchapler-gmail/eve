@@ -197,6 +197,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                     retried.Add(activity.GetProperty("name").GetString()!);
                     Assert.Equal(DataFactoryPipelinePublication.CostReadRetryIntervalSeconds, activity.GetProperty("policy").GetProperty("retryIntervalInSeconds").GetInt32());
                 }
+                // An append is the answer already read, so it is sent again when Data Explorer, which takes one at a time, turns it away.
+                if (activity.GetProperty("name").GetString()!.StartsWith("Append ", StringComparison.Ordinal))
+                    Assert.Equal(DataFactoryPipelinePublication.LogWriteRetryCount, activity.GetProperty("policy").GetProperty("retry").GetInt32());
                 if (activity.TryGetProperty("typeProperties", out var properties))
                     foreach (string branch in new[] { "ifTrueActivities", "ifFalseActivities" })
                         if (properties.TryGetProperty(branch, out var inner))
@@ -212,16 +215,18 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // run before the grant is made still captures prod; the test copy itself, which shares parents, reads nothing more.
     [Theory]
     [InlineData(null, false)]          // no test copy declared: one Azure read
-    [InlineData("evetestrg", true)]    // a test copy beside prod: its group read too
+    [InlineData("evetestrg", true)]    // a test copy beside prod: its group read too, and each further copy's
     [InlineData("everg", false)]       // the test group named as prod's own: not read twice
-    public void TheCostsPipelineReadsTheTestCopysGroupBesideItsOwn(string? testGroup, bool reads)
+    public void TheCostsPipelineReadsEachTestCopysGroupBesideItsOwn(string? testGroup, bool reads)
     {
-        var context = DeployContexts.Create() with { DeclaredResourceGroupName = "everg", TestDeployDeclaredResourceGroupName = testGroup };
+        var context = DeployContexts.Create() with { DeclaredResourceGroupName = "everg", GitHubDeployPrefix = "eve", TestDeployDeclaredResourceGroupName = testGroup, TestCopies = reads ? ["test02"] : [] };
         string content = DataFactoryPipelinePublication.BuildCostsContent(DeployDataFactoryCostsPipeline.Settings(context));
         var names = DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name).ToArray();
 
-        Assert.Equal(reads, names.Contains(DataFactoryPipelinePublication.ReadTestAzureCostsActivity));
+        Assert.Equal(reads, names.Contains("Read Azure costs of the test copy"));
+        Assert.Equal(reads, names.Contains("Read Azure costs of test02"));
         Assert.Equal(reads, content.Contains("/resourceGroups/evetestrg/providers/Microsoft.CostManagement/query", StringComparison.Ordinal));
+        Assert.Equal(reads, content.Contains("/resourceGroups/evetest02rg/providers/Microsoft.CostManagement/query", StringComparison.Ordinal));
 
         // The manifest's declaration follows the same context, or prod's deploy reports the pipeline it just wrote as not verifying.
         var verdict = PermanentResourceCheck.Evaluate(
@@ -233,14 +238,17 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             return;
 
         using var document = JsonDocument.Parse(content);
-        var skip = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
-            .Single(activity => activity.GetProperty("name").GetString() == DataFactoryPipelinePublication.SkipTestAzureCostsActivity);
-        var edge = skip.GetProperty("dependsOn")[0];
-        Assert.Equal(DataFactoryPipelinePublication.CheckTestAzureCostsActivity, edge.GetProperty("activity").GetString());
-        Assert.Equal(DataFactoryPipelinePublication.SkippedCondition, edge.GetProperty("dependencyConditions")[0].GetString());
+        foreach (string copy in new[] { "test copy", "test02" })
+        {
+            var skip = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+                .Single(activity => activity.GetProperty("name").GetString() == $"Skip {copy} costs it cannot read");
+            var edge = skip.GetProperty("dependsOn")[0];
+            Assert.Equal($"Check {copy} costs fit one page", edge.GetProperty("activity").GetString());
+            Assert.Equal(DataFactoryPipelinePublication.SkippedCondition, edge.GetProperty("dependencyConditions")[0].GetString());
+        }
 
         var testCopy = context.AsTestDeploy().ForGitHubDeploy();
-        Assert.Null(DeployDataFactoryCostsPipeline.TestCostQueryUrl(testCopy));
+        Assert.Empty(DeployDataFactoryCostsPipeline.TestCopies(testCopy));
     }
 
     // The costs trigger is started after every write, so it is stopped for the write only when the factory would refuse to update it running.
@@ -1626,6 +1634,16 @@ public sealed class ProvingRunGuardTests
         Assert.True(fails || verdict.Lines.Count > 0, "a run that passes says what it proved");
     }
 
+    // Logs keep the start of a line, so a check that failed only for what is inside it never stands before the activity that says why.
+    [Fact]
+    public void AFailedCaptureOpensWithTheActivityThatSaysWhy()
+    {
+        DataFactoryActivityRun[] runs = [new("Append Azure costs", "Succeeded", null), new("Check Anthropic costs fit one page", "Failed", "Activity failed because an inner activity failed"),
+            new("Append Anthropic costs", "Failed", "aborted due to throttling")];
+
+        Assert.StartsWith("Append Anthropic costs: aborted due to throttling", CostCaptureProof.Judge("run-1", "Failed", "", runs, false).Failure, StringComparison.Ordinal);
+    }
+
     // The factory's activity runs are read by name, status and error message, and an unreadable answer proves no branch.
     [Fact]
     public void ActivityRunsAreReadByNameStatusAndError()
@@ -1856,7 +1874,7 @@ public sealed class ProvingRunGuardTests
         Assert.DoesNotContain("evefunc.azurewebsites.net", content, StringComparison.Ordinal);
         using var document = JsonDocument.Parse(content);
         var call = document.RootElement.GetProperty("properties").GetProperty("activities")[1].GetProperty("typeProperties");
-        Assert.Equal((JobServer.Endpoint(context), "tools/call", JobServer.ToolName(context, "refine_chunks")),
+        Assert.Equal((JobServer.Endpoint(context), "tools/call", "refine_chunks"),
             (call.GetProperty("url").GetString(), call.GetProperty("body").GetProperty("method").GetString(), call.GetProperty("body").GetProperty("params").GetProperty("name").GetString()));
         Assert.Equal("application/json, text/event-stream", call.GetProperty("headers").GetProperty("Accept").GetString());
         Assert.False(call.GetProperty("headers").TryGetProperty("Mcp-Session-Id", out _));

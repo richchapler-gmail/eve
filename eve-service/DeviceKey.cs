@@ -46,8 +46,9 @@ public static class DeviceKey
         => Convert.ToHexString(SHA1.HashData(publicCertificate));
 
     // A short-lived signed token, RS256, naming the certificate by its x5t; the gateway checks its signature against the certificate it was given,
-    // so a token taken in transit is worthless after five minutes and a new one cannot be made off the machine.
-    public static string Token(RSA key, byte[] publicCertificate, string audience, DateTimeOffset now, string nonce)
+    // so a token taken in transit is worthless after five minutes and a new one cannot be made off the machine. number is the one eve gave last, so
+    // nobody can sign tokens ahead for a later day.
+    public static string Token(RSA key, byte[] publicCertificate, string audience, DateTimeOffset now, string number)
     {
         string header = Encode(JsonSerializer.SerializeToUtf8Bytes(new Dictionary<string, string>
         {
@@ -62,7 +63,7 @@ public static class DeviceKey
             ["iat"] = issued,
             ["nbf"] = issued,
             ["exp"] = issued + (long)TokenLifetime.TotalSeconds,
-            ["jti"] = nonce,
+            ["jti"] = number,
         }));
         byte[] signature = key.SignData(Encoding.ASCII.GetBytes($"{header}.{payload}"), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         return $"{header}.{payload}.{Encode(signature)}";

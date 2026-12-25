@@ -1148,7 +1148,7 @@ public sealed class CostMoneyTests
         Assert.Equal([0m, 2m], services[1]!["amounts"]!.AsArray().Select(amount => amount!.GetValue<decimal>()));
     }
 
-    // get_cost's Azure bill is split by the copy of eve that took it, the test copy's being the one group named, however it is cased, and every other the
+    // get_cost's Azure bill is split by the copy of eve that took it, each test copy's being a group named, however it is cased, and every other the
     // live one's, the group she was billed under before her rename among them; a day a copy was not billed is null, never free. The two are
     // captured seconds apart, and neither hides the other in the split or in the day's total.
     [Fact]
@@ -1158,15 +1158,16 @@ public sealed class CostMoneyTests
         var today = new DateOnly(2026, 3, 11);
         AzureCostRow Row(int day, string group, decimal cost)
             => new(captured.AddSeconds(group == "copy" ? 4 : 0), new DateOnly(2026, 3, day), $"/subscriptions/s/resourcegroups/{group}/providers/microsoft.storage/storageaccounts/files", "m", cost, "USD");
-        var analysis = new CostAnalysis(new CostAnalysisInputs([], CostRateTable.Empty, [Row(10, "before", 9m), Row(11, "live", 8m), Row(11, "before", 1m), Row(11, "copy", 2m)], [], [], []));
+        var analysis = new CostAnalysis(new CostAnalysisInputs([], CostRateTable.Empty, [Row(10, "before", 9m), Row(11, "live", 8m), Row(11, "before", 1m), Row(11, "copy", 2m), Row(11, "copy02rg", 3m)], [], [], []));
 
-        var answer = CostAnswer.Answer(analysis, today, 2, [], testGroup: "COPY");
+        var answer = CostAnswer.Answer(analysis, today, 2, [], testGroup: "COPY,copy02rg");
         var copies = answer["copies"]!.AsArray();
 
-        Assert.Equal([CostCopies.Live, CostCopies.Test], copies.Select(copy => copy!["copy"]!.GetValue<string>()));
+        Assert.Equal([CostCopies.Live, CostCopies.Test, "Test Copy 02"], copies.Select(copy => copy!["copy"]!.GetValue<string>()));
         Assert.Equal([9m, 9m], copies[0]!["amounts"]!.AsArray().Select(amount => amount?.GetValue<decimal>()));
-        Assert.Equal([9m, 11m], answer["days"]!.AsArray().Select(day => day!["azure"]!.GetValue<decimal>()));
+        Assert.Equal([9m, 14m], answer["days"]!.AsArray().Select(day => day!["azure"]!.GetValue<decimal>()));
         Assert.Equal([null, 2m], copies[1]!["amounts"]!.AsArray().Select(amount => amount?.GetValue<decimal>()));
+        Assert.Equal([null, 3m], copies[2]!["amounts"]!.AsArray().Select(amount => amount?.GetValue<decimal>()));
         Assert.Empty(CostAnswer.Answer(analysis, today, 2, [])["copies"]!.AsArray());
     }
 

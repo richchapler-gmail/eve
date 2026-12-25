@@ -36,7 +36,7 @@ public sealed class DeployDataFactoryMedallionPipeline : DeployDataFactoryFuncti
             References(context),
             PipelineDescription,
             JobServer.Endpoint(context),
-            JobServer.ToolName(context, ChunkRefining.FunctionName),
+            ChunkRefining.FunctionName,
             ApplicationApiExposure.IdentifierUri(clientId),
             DeployDataFactoryPipelines.HttpRequestTimeout);
 
