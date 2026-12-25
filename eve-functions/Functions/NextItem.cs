@@ -27,12 +27,12 @@ public static class NextItem
     // Opens every note this writes, and an item whose newest note is one was judged as it stands.
     public const string Mark = "eve, taking the next item on Data Factory's clock";
 
-    public const string Go = "go", Split = "split", Wait = "wait", Finished = "finished", No = "no", ForEve = "eve";
-    private static readonly string[] Verdicts = [Go, Split, Wait, Finished, No, ForEve];
+    public const string Go = "go", Split = "split", Wait = "wait", Finished = "finished", No = "no", ForEve = "eve", Again = "again";
+    private static readonly string[] Verdicts = [Go, Split, Wait, Finished, No, ForEve, Again];
     private const int MostLine = 300;
 
     // Work came of it, so the tick is done; any other verdict sends it on to the next item.
-    public static bool SetsMoving(string verdict) => verdict is Go or Split;
+    public static bool SetsMoving(string verdict) => verdict is Go or Split or Again;
 
     private static readonly Regex PullNumber = new(@"#(?<number>[1-9][0-9]{0,6})\b", RegexOptions.CultureInvariant);
 
@@ -55,16 +55,19 @@ public static class NextItem
         string priorities = string.Join("\n", QueueTable.Epics(latest).Select((epic, place) => string.Create(CultureInfo.InvariantCulture, $"{place + 1}. {epic.Title}. {epic.Progress}")));
         if (priorities.Length == 0)
             return (null, "", "no epic is on the list");
-        var next = QueueTable.Next(latest, int.MaxValue).Where(item => item.ItemId != Job.ItemId).ToList();
+        var next = QueueTable.Next(latest, int.MaxValue).Where(item => item.ItemId != Job.ItemId && item.Owner != AgentNames.Worker).ToList();
+        // What the worker gave back comes before anything new, or it is done over while its answer waits.
+        if (next.FirstOrDefault(item => PoolWorker.IsReturned(item) && taken?.Contains(item.ItemId) != true) is { } returned)
+            return (returned, priorities, "");
         // Counted over the whole list, since pieces cut in order wait on one another and only the first of them is next.
-        int ready = next.Concat(latest.Where(item => !QueueTable.IsSettled(item.Status) && item.Progress.Trim().Length > 0)).DistinctBy(item => item.ItemId).Count(ReadyWork.IsReady);
+        int ready = next.Concat(latest.Where(item => !QueueTable.IsSettled(item.Status) && item.Progress.Trim().Length > 0)).DistinctBy(item => item.ItemId).Count(item => ReadyWork.IsReady(item) || item.Owner == AgentNames.Worker);
         if (ready >= MostReady)
-            return (null, priorities, string.Create(CultureInfo.InvariantCulture, $"{ready} are ready and not begun"));
+            return (null, priorities, string.Create(CultureInfo.InvariantCulture, $"{ready} are ready or with the worker"));
         return next.FirstOrDefault(item => !ReadyWork.IsReady(item) && !IsJudged(item) && taken?.Contains(item.ItemId) != true) is { } found ? (found, priorities, "") : (null, priorities, "nothing is left to judge");
     }
 
     // Judged as it stands: nobody has written beneath the last verdict.
-    public static bool IsJudged(QueueItem item) => item.Comment.Split("\n\n").LastOrDefault(part => part.Trim().Length > 0)?.TrimStart().StartsWith(Mark, StringComparison.Ordinal) == true;
+    public static bool IsJudged(QueueItem item) => PoolWorker.LastNote(item).StartsWith(Mark, StringComparison.Ordinal);
 
     // A change to the item is a new thing to judge, and between ticks an unchanged one goes on where it stood.
     public static string WorkId(QueueItem item) => string.Create(CultureInfo.InvariantCulture, $"next-item-{item.ItemId}-{item.SavedAt.UtcDateTime:yyyyMMddHHmmssfff}");
@@ -79,8 +82,8 @@ public static class NextItem
         1. To look something up: {"read": [ ... ]}, at most {{RunWaitingJobs.MostReadsAReply}} at a time, each one of
            {{string.Join("\n   ", Job.Tools.Select(tool => ManagerJobs.HowToAsk[tool]))}}
            Files are read as they are live, so leave "at" out.
-        2. When you know: {"verdict": "go", "split", "wait", "finished", "no" or "eve", "why": "one plain sentence", "progress": "one plain sentence for the owner saying where it stands now", "waitingOn": "the one thing, for wait and eve", "steps": "for go, what a builder needs", "pieces": [{"title": "Area: Three Words", "summary": "what the owner gains, in one plain sentence", "steps": "what a builder needs"}]}
-           "pieces" is for split alone.
+        2. When you know: {"verdict": "go", "split", "wait", "finished", "no", "eve" or "again", "why": "one plain sentence", "progress": "one plain sentence for the owner saying where it stands now", "waitingOn": "the one thing, for wait and eve", "steps": "for go, what a builder or the worker needs; for again, what the worker missed", "skill": "for go to the worker, one of {{string.Join(", ", PoolWorker.Skills.Keys)}}; left out for a builder", "pieces": [{"title": "Area: Three Words", "summary": "what the owner gains, in one plain sentence", "steps": "what a builder needs"}]}
+           "pieces" is for split alone, and "again" for an item the worker just gave back.
         You have {{MostCalls}} replies in all, so ask for several things at once, and answer in the first when the item says enough.
         """;
 
@@ -91,15 +94,30 @@ public static class NextItem
     public static RunWaitingJobs.Reading? Conclude(QueueItem item, RunWaitingJobs.Reading reading, JsonObject said)
     {
         string Of(JsonObject from, string name) => (JsonKinds.StringOrNull(from[name]) ?? "").Trim();
-        string verdict = Of(said, "verdict").ToLowerInvariant(), why = ManagerLooks.OneLine(Of(said, "why"), MostLine), steps = Of(said, "steps");
+        string verdict = Of(said, "verdict").ToLowerInvariant(), why = ManagerLooks.OneLine(Of(said, "why"), MostLine), steps = Of(said, "steps"), skill = Of(said, "skill").ToLowerInvariant();
         var pieces = (said["pieces"] as JsonArray ?? []).OfType<JsonObject>().Where(piece => Of(piece, "title").Length > 0 && Of(piece, "steps").Length > 0).Take(MostPieces).ToList();
-        if (!Verdicts.Contains(verdict) || why.Length == 0 || (verdict == Go && steps.Length == 0) || (verdict == Split && pieces.Count < 2))
+        if (!Verdicts.Contains(verdict) || why.Length == 0 || (verdict is Go or Again && steps.Length == 0) || (verdict == Split && pieces.Count < 2))
+            return null;
+
+        var brief = PoolWorker.BriefOf(item);
+        int number = 1;
+        if (verdict == Again)
+        {
+            if (!PoolWorker.IsReturned(item) || brief is null)
+                return null;
+            (skill, number) = (skill.Length == 0 ? brief.Skill : skill, brief.Try + 1);
+        }
+        else if (verdict != Go)
+            skill = "";
+        if (skill.Length > 0 && !PoolWorker.Skills.ContainsKey(skill))
             return null;
 
         string waitingOn = ManagerLooks.OneLine(Of(said, "waitingOn"), MostLine);
+        if (number > PoolWorker.MostTries)
+            (verdict, waitingOn) = (ForEve, "the worker has had it as often as it may");
         // By plain tests and never by the model's word: what touches a lock or deletes needs the owner's yes, and what he asked for is not hers to turn down here.
         string work = string.Join("\n", pieces.SelectMany(piece => new[] { Of(piece, "title"), Of(piece, "steps") }).Prepend(steps).Prepend(item.Title));
-        if (!item.Approved && verdict is Go or Split && ReadyWork.IsCareful(work))
+        if (!item.Approved && (verdict == Go && skill.Length == 0 || verdict == Split) && ReadyWork.IsCareful(work))
             (verdict, waitingOn) = (ForEve, "it touches a sign-in, a permission or a deletion, so it isn't started from here");
         else if (item.Approved && verdict == No)
             (verdict, waitingOn) = (ForEve, "you asked for it, so it isn't turned down from here");
@@ -110,7 +128,9 @@ public static class NextItem
             Answer = why,
             Progress = ManagerLooks.OneLine(Of(said, "progress") is { Length: > 0 } progress ? progress : why, MostLine),
             WaitingOn = waitingOn.Length > 0 ? waitingOn : why,
-            Steps = verdict == Go ? Written(steps) : "",
+            Steps = verdict is Go or Again ? Written(steps) : "",
+            Skill = verdict is Go or Again ? skill : "",
+            Try = number,
             Items = verdict != Split ? [] : pieces.Select(piece => new RunWaitingJobs.ProposedItem(ManagerLooks.OneLine(Of(piece, "title"), 100),
                 $"{ManagerLooks.OneLine(Of(piece, "summary") is { Length: > 0 } summary ? summary : Of(piece, "title"), MostLine)}\n\nFor the workers:\n{Written(Of(piece, "steps"))}", false)).ToList(),
         };
@@ -129,6 +149,8 @@ public static class NextItem
     {
         string said = reading.Verdict switch
         {
+            Go when reading.Skill.Length > 0 => $"Sniffed by eve: yes, {reading.Answer}\n{PoolWorker.Line(reading.Skill, reading.Try)}\n{reading.Steps}",
+            Again => $"  Handed back: {reading.Answer}\n{PoolWorker.Line(reading.Skill, reading.Try)}\n{reading.Steps}",
             Go => $"Sniffed by eve: yes, {reading.Answer}\n  For the builder:\n{reading.Steps}",
             Split => $"Sniffed by eve: yes, {reading.Answer}\n  Cut into {reading.Items.Count.ToString(CultureInfo.InvariantCulture)} pieces beneath this one.",
             "" => reading.Answer,
@@ -137,6 +159,12 @@ public static class NextItem
         var body = new JsonObject { ["itemId"] = item.ItemId, ["owner"] = QueueTable.Eve, ["addComment"] = $"{Heading(now)}\n{said}\n  {measure}", [NameAskingUser.UserIdField] = "eve" };
         switch (reading.Verdict)
         {
+            case Go when reading.Skill.Length > 0:
+                (body["owner"], body["progress"]) = (AgentNames.Worker, $"Handed to the worker: {reading.Progress}");
+                break;
+            case Again:
+                (body["owner"], body["progress"]) = (AgentNames.Worker, $"Handed back to the worker: {reading.Progress}");
+                break;
             case Go:
                 body["progress"] = $"{ReadyWork.Ready} for Sonnet: {reading.Progress}";
                 break;
