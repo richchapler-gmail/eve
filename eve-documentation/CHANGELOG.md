@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1425 · The Code page answers
+
+The Code page went live at 10:42 this morning and has said "could not be read" since. The index beneath it was whole, 5,925 pieces: the function that reads it was built asking the host for something the host cannot give, so every call ended before its first line and wrote no error. It now asks for a type the host knows, as every other function does. A test reads every entry point for the same fault; this was the only one.
+Substrate: Azure unchanged; Data Explorer unchanged; code 8 lines more; tests one case more.
+
 ### 2026-12-25 · Build 1.2026.1225.1317 · Memory: Read Not Packed
 
 Queue item q-4b27aca73b. Reads the lines under Not packed back into a list of each memory's score, text and why, so later code can show the memories that nearly came back. Nothing shows them yet; the Transcript page and the Packed Prompt report are unchanged.

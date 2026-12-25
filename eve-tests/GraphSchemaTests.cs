@@ -3353,6 +3353,33 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(first.Length == 0 || card!["calledBy"]!.ToJsonString() == "[\"House.Enter\"]");
     }
 
+    // The host builds each entry point itself from the types it was given, and a bare Func is none of them, so one that asks for it answers every call
+    // with nothing and writes no error, as find_code did on its first day. Read from the built function app, which test.ps1 builds first.
+    [SkippableFact]
+    public void EveryEntryPointAsksOnlyForWhatTheHostCanGive()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !Directory.Exists(Path.Combine(root.FullName, "eve-functions")))
+            root = root.Parent;
+        string bin = Path.Combine(root?.FullName ?? "", "eve-functions", "bin");
+        var built = Directory.Exists(bin) ? Directory.GetFiles(bin, "eve-functions.dll", SearchOption.AllDirectories).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault() : null;
+        Skip.If(built is null, "The function app is not built here.");
+        string runtime = Path.GetDirectoryName(typeof(object).Assembly.Location)!;
+        string[] folders = [Path.GetDirectoryName(built)!, runtime.Replace("Microsoft.NETCore.App", "Microsoft.AspNetCore.App", StringComparison.Ordinal)];
+        var app = new System.Runtime.Loader.AssemblyLoadContext("eve-functions", isCollectible: true);
+        app.Resolving += (context, name) => folders.Select(folder => Path.Combine(folder, name.Name + ".dll")).FirstOrDefault(File.Exists) is { } file ? context.LoadFromAssemblyPath(file) : null;
+
+        var entryPoints = app.LoadFromAssemblyPath(built!).GetTypes()
+            .Where(type => type.GetMethods().Any(method => method.CustomAttributes.Any(attribute => attribute.AttributeType.Name == "FunctionAttribute"))).ToList();
+        var asked = entryPoints.SelectMany(type => type.GetConstructors().SelectMany(constructor => constructor.GetParameters())
+            .Where(parameter => !parameter.HasDefaultValue && (typeof(Delegate).IsAssignableFrom(parameter.ParameterType) || parameter.ParameterType.IsPrimitive || parameter.ParameterType == typeof(string)))
+            .Select(parameter => $"{type.Name} asks for {parameter.Name}")).ToList();
+        app.Unload();
+
+        Assert.NotEmpty(entryPoints);
+        Assert.Empty(asked);
+    }
+
     // Where an item stands is said without what only a machine reads: a pipeline's run id and UTC time, and a run's name and pull request at the end.
     [Theory]
     [InlineData("Last run YEAR-12-24 07:47 UTC: Succeeded, run d15d03f5-98d1-4922-b85f-d35f403779fb", "Ran Dec 24 7:47 AM", "a job that worked")]
