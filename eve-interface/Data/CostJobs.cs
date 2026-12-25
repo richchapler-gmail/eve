@@ -27,7 +27,11 @@ public static class CostJobs
         [ChunkDistilling.Caller] = "Distill Chunks",
         [ChunkRechunking.Caller] = "Re-Chunk",
         [ChunkingComparison.Caller] = "Compare Chunking",
-        [QueueAsks.Caller] = "Queue Manager"
+        [QueueAsks.Caller] = "Queue Manager",
+        // The managers whose jobs run on the factory's clock, by the name ManagerJob.Caller gives each.
+        ["security-manager"] = "Security Manager",
+        ["cost-manager"] = "Cost Manager",
+        ["error-manager"] = "Error Manager",
     };
 
     // A caller with no name here is shown as it is stored, so a new job is never hidden, only unnamed.

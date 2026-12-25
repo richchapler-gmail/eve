@@ -1,0 +1,80 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using maas.Data;
+
+namespace maas.Functions;
+
+// One manager whose job runs on the factory's clock, as a row: its name, its own queue item, where its words are kept, when it is due and what it
+// may read. A manager is added here and nowhere else. decision-a-manager-is-a-row-and-one-loop-runs-them-all
+public sealed record ManagerJob(string Name, string ItemId, string Subject, ModelJob Model, IReadOnlyList<string> Tools)
+{
+    // Names it in storage and on its Costs rows, and is its folder under .claude/skills.
+    public string Caller { get; } = Name.ToLowerInvariant().Replace(' ', '-').Replace("'", "", StringComparison.Ordinal);
+    public string GroundingPath => $".claude/skills/{Caller}/SKILL.md";
+    // The scheduled task's own words, whole, beside the grounding; a manager that only answers asks has none.
+    public string InstructionsPath => $".claude/skills/{Caller}/INSTRUCTIONS.md";
+
+    // The Central times of day it looks by itself; none for one that is only asked.
+    public IReadOnlyList<TimeOnly> DueAt { get; init; } = [];
+    // What happening wakes it between those times; null for one that nothing does.
+    public ManagerWake? Wake { get; init; }
+    // How many items one look may add, and the place one gets when it says the matter is pressing.
+    public int MostItems { get; init; } = 4;
+    public double PressingPriority { get; init; } = 1000;
+
+    // The latest time it was due, by which one look is known from the next.
+    public DateTime? LastDue(DateTimeOffset now)
+    {
+        var local = ManagerJobs.Local(now);
+        return DueAt.Count == 0 ? null : DueAt.SelectMany(time => new[] { local.Date + time.ToTimeSpan(), local.Date.AddDays(-1) + time.ToTimeSpan() }).Where(due => due <= local).Max();
+    }
+
+    public string LookId(DateTime due) => $"{Caller}-{due.ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture)}";
+
+    // Where the last look it was woken for left off, and the look that goes on from there, so every tick finds the same one until it is done.
+    public string WokenId => $"{Caller}-woken";
+    public string WokenLookId(DateTimeOffset after) => $"{WokenId}-{after.UtcDateTime.ToString("yyyyMMdd-HHmmss-fffffff", CultureInfo.InvariantCulture)}";
+}
+
+public static class ManagerJobs
+{
+    public const string ReadChanges = "read_changes", ReadFile = "read_file", ListFiles = "list_files", ReadItem = "read_item";
+    public const string ListItems = "list_items", ListCommits = "list_commits", ReadCosts = "read_costs", ReadLogs = "read_logs", ReadPull = "read_pull";
+    public const string ListFailedRuns = "list_failed_runs", ReadFailedRun = "read_failed_run";
+
+    // How a model asks for each, and the whole of what a manager here can do: every one reads.
+    public static IReadOnlyDictionary<string, string> HowToAsk { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [ReadChanges] = """{"tool": "read_changes", "path": "a changed file"}""",
+        [ReadFile] = """{"tool": "read_file", "path": "a file", "from": 1, "to": 200, "at": "pull" or "main"}, "pull" being the change as it stands and "main" what is live; lines come back numbered""",
+        [ListFiles] = """{"tool": "list_files", "words": "part of a path", "at": "pull" or "main"}""",
+        [ReadItem] = """{"tool": "read_item", "itemId": "q-..."}""",
+        [ListItems] = """{"tool": "list_items", "words": "words a title or description holds", "status": "Open"}, a line for each queue item, the first 60; leave status out for every status, closed ones too""",
+        [ListCommits] = """{"tool": "list_commits", "count": 30}, what went live last, newest first; the number after # is its pull request""",
+        [ReadPull] = """{"tool": "read_pull", "pull": 796}, what one pull request changed, the files too long to show named""",
+        [ReadCosts] = """{"tool": "read_costs", "days": 14}, what each UTC day cost by service, by model job and by copy of eve, with the month so far, the turns each day, and the last complete day already compared with the seven before it""",
+        [ReadLogs] = """{"tool": "read_logs", "type": "deploy", "level": "ERROR", "search": "words", "minutes": 1440, "limit": 50}, leaving out what you do not need""",
+        [ListFailedRuns] = """{"tool": "list_failed_runs", "count": 20}, the runs of GitHub's builds, tries and deploys that failed last, newest first, each with its number, name, branch, commit and time""",
+        [ReadFailedRun] = """{"tool": "read_failed_run", "run": 51724824221}, one run's jobs, the steps that failed and, for the first five failed jobs, what GitHub marked as the failure; its whole log cannot be read here""",
+    };
+
+    public static ManagerJob Security { get; } = new(ManagerAsks.SecurityManager, "q-a3ff699d40", "security", JobModels.SecurityManager, [ReadChanges, ReadFile, ListFiles, ReadItem]);
+
+    public static ManagerJob Cost { get; } = new("Cost Manager", "q-ef3a1e0e5a", "memory-cost", JobModels.ManagerReviews, [ReadCosts, ReadLogs, ListItems, ReadItem, ListCommits, ReadPull, ReadFile, ListFiles])
+    {
+        DueAt = [new TimeOnly(5, 30)], PressingPriority = -0.5,
+    };
+
+    public static ManagerJob Error { get; } = new("Error Manager", "q-565c485ce7", "stabilization", JobModels.ManagerReviews, [ReadLogs, ListItems, ReadItem, ListFailedRuns, ReadFailedRun, ListCommits, ReadPull, ReadFile, ListFiles])
+    {
+        Wake = ManagerWakes.NewErrors,
+    };
+
+    public static IReadOnlyList<ManagerJob> All { get; } = [Security, Error, Cost];
+
+    private static readonly TimeZoneInfo Central = TimeZoneInfo.FindSystemTimeZoneById(DisplayTimeZoneSettings.DefaultZone);
+
+    public static DateTime Local(DateTimeOffset moment) => TimeZoneInfo.ConvertTime(moment, Central).DateTime;
+}
