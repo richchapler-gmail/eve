@@ -38,6 +38,11 @@ static async Task<int> RunAsync(string[] args)
     // pull-requests writes the open pull requests and each one's build and test to Logs as Type test, for In Flight.
     if (args is ["pull-requests", string listPath])
         return await PullRequestReport.RunAsync(listPath);
+    // proposed-changes reads the changes the worker wrote out of Logs, a file each; apply-change puts one into the checkout named, with no sign-in at all.
+    if (args is ["proposed-changes", string proposedFolder])
+        return await ProposedChanges.ReadAsync(proposedFolder);
+    if (args is ["apply-change", string changePath, string checkout])
+        return ProposedChanges.Apply(changePath, checkout);
     // service-failure writes one eve-service job's failure to Logs as Type service, run by the service on the device it failed on.
     if (args is ["service-failure", string failure])
         return await SendServiceRow.RunAsync(failure);
@@ -87,6 +92,8 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy line-failure \"<reason>\"");
     Console.Error.WriteLine("eve-deploy service-info \"eve-service started: <detail>\"");
     Console.Error.WriteLine("eve-deploy pull-requests <list as json>");
+    Console.Error.WriteLine("eve-deploy proposed-changes <folder>");
+    Console.Error.WriteLine("eve-deploy apply-change <change as json> <checkout>");
     Console.Error.WriteLine("eve-deploy update-desktop");
     Console.Error.WriteLine("eve-deploy approvals");
     Console.Error.WriteLine("eve-deploy answer-approval <answer as json>");
