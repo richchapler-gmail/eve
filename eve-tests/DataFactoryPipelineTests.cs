@@ -2007,6 +2007,29 @@ public sealed class ProvingRunGuardTests
         Assert.Equal(RunWaitingJobs.FunctionName, DeployDataFactoryWakePipeline.RunWaitingJobsName);
     }
 
+    // The live eve alone starts the workflow that puts an approved change live, after what counts the presses, with the vault's token kept out of the run's
+    // record; a copy holds a copy of the queue, and its clock must start nothing.
+    [Theory]
+    [InlineData(false, "owner/repository", true)] // the live eve
+    [InlineData(true, "owner/repository", false)] // a test copy
+    [InlineData(false, "", false)] // a deploy that was given no repository
+    public void TheClockStartsWhatPutsAnApprovedChangeLive(bool copy, string repository, bool starts)
+    {
+        var context = copy ? DeployContexts.Create() with { SharedParentsPrefix = "eve" } : DeployContexts.Create();
+        using var document = JsonDocument.Parse(DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(context, "evefunc.azurewebsites.net", "client-id", repository)));
+        var looked = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray()
+            .Where(activity => activity.GetProperty("name").GetString() == DataFactoryPipelinePublication.JustApprovedActivity).ToArray();
+
+        Assert.Equal(starts ? 1 : 0, looked.Length);
+        if (!starts)
+            return;
+        Assert.Equal(DataFactoryPipelinePublication.WakeActivity, looked[0].GetProperty("dependsOn")[0].GetProperty("activity").GetString());
+        var inside = looked[0].GetProperty("typeProperties").GetProperty("ifTrueActivities");
+        Assert.True(inside[0].GetProperty("policy").GetProperty("secureOutput").GetBoolean());
+        Assert.True(inside[1].GetProperty("policy").GetProperty("secureInput").GetBoolean());
+        Assert.Equal("https://api.github.com/repos/owner/repository/actions/workflows/put-approved-live.yml/dispatches", inside[1].GetProperty("typeProperties").GetProperty("url").GetString());
+    }
+
     // Data Factory's clock can fire a second early, which once started a quarter hour's jobs twice and could as well have skipped them.
     [Theory]
     [InlineData("03:15:00", true)] // on time on the quarter hour

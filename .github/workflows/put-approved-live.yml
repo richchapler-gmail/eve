@@ -1,0 +1,124 @@
+# Puts what the owner approved, by his own press on eve's page or by the clock, in the line that goes live. One job reads the presses with a sign-in to Azure
+# and can write nothing here; another joins the line and signs in to nothing; so whoever starts this, even with a stolen key, puts nothing live he did not press.
+# decision-a-press-puts-its-pull-request-in-line
+name: put approved live
+
+# Data Factory starts it within five minutes of a press, since GitHub starts few of a schedule's runs; the line's own look picks up one that was missed.
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['level branches']
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: put-approved-live
+  cancel-in-progress: false
+
+jobs:
+  read:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      count: ${{ steps.read.outputs.count }}
+    env: &azure
+      AZURE_SUBSCRIPTION_ID: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
+      EVE_DEPLOY_PREFIX: ${{ vars.EVE_DEPLOY_PREFIX }}
+      DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: read what the owner approved
+        id: read
+        run: |
+          touch "$RUNNER_TEMP/approved.txt"
+          dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- approved-changes "$RUNNER_TEMP/approved.txt"
+          echo "count=$(grep -c . "$RUNNER_TEMP/approved.txt" || true)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        if: steps.read.outputs.count != '0'
+        with:
+          name: approved
+          path: ${{ runner.temp }}/approved.txt
+          retention-days: 1
+
+  join:
+    needs: read
+    if: needs.read.outputs.count != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      checks: read
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/download-artifact@v4
+        with:
+          name: approved
+          path: ${{ runner.temp }}/work
+      - name: put each in line
+        run: bash tools/put-approved-live.sh "$GITHUB_REPOSITORY" "$RUNNER_TEMP/work/approved.txt" "$RUNNER_TEMP/work/told.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: told
+          path: ${{ runner.temp }}/work/told.txt
+          retention-days: 1
+
+  # A yes that could not be acted on is an ERROR, which the errors job puts on the queue, since the question has left the owner's page. Said when a press
+  # started this alone, or it would be said again at every look.
+  tell:
+    needs: join
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    env: *azure
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: main
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 8.0.x
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: told
+          path: ${{ runner.temp }}/work
+      - name: write what was done to Logs
+        run: |
+          while read -r mark said; do
+            case "$mark" in
+              +) level=line-info ;;
+              -) [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || continue; level=line-failure ;;
+              *) continue ;;
+            esac
+            dotnet run --project eve-deploy/eve-deploy.csproj -c Release -- "$level" "$said" < /dev/null
+          done < "$RUNNER_TEMP/work/told.txt"
