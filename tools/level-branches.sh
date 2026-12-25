@@ -168,8 +168,8 @@ level() {
   fi
   build=$(build_at "$(this_minute)")
   git show ":$stage:$manifest" | stamp "$build" > "$manifest"
-  space_changelog
-  git add "$manifest" "$changelog"
+  git add "$manifest"
+  join_changelog origin/main HEAD
   git commit --quiet -m "Merge main into $branch, build $build"
   if ! git push --quiet origin "$branch"; then
     echo "::warning::#$number $branch: the push was refused, the branch moved meanwhile; left for its run"; outcome=left; return
@@ -248,6 +248,7 @@ fill_copies() {
 main() {
   repository="$1"
   scratch=$(mktemp)
+  changelog_joiner=$(mktemp); cp "$(dirname "${BASH_SOURCE[0]}")/join-changelog.py" "$changelog_joiner"
   local one_pull="${2:-}" named="${3:-}" pulls reason landed started group alone="" joined_state joined_branch joined_commit joined_base joined_count sent_back=""
   local join_base on_their_way stacked going in_line held
   git fetch --quiet origin
