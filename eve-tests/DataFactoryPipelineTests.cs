@@ -1354,6 +1354,18 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("SourceSilver", OperationalAnswer.ChunkColumns);
     }
 
+    // Rows from one turn tie on time, so the words, speaker and kind tell them apart and each page reads the same order.
+    [Theory]
+    [InlineData(ChunkTiers.Everyone, ChunkTiers.MostSaid)]
+    [InlineData(ChunkTiers.Everyone, "")]
+    [InlineData(ChunkTiers.Gold, ChunkTiers.MostSilver)]
+    public void AMemoryPageEndsItsOrderOnColumnsThatTellRowsApart(string tier, string sort)
+    {
+        string page = ChunkTiers.PageQuery(0, 50, "", tier, sort);
+
+        Assert.Contains("LastTurn desc, Tier asc, tostring(SourceTurnIds[0]) asc, Who asc, Kind asc, Chunk asc\n| serialize Row = row_number()", page);
+    }
+
     // Re-Chunk alone says whether a fact lasts, so a Silver row says it and the other tiers leave it blank rather than guess.
     [Fact]
     public void OnlyASilverRowSaysWhetherItsFactLasts()
