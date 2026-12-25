@@ -1072,7 +1072,7 @@ public sealed class ServiceTests
         var check = document.Descendants("validate-jwt").Single();
         Assert.Equal($"{{{{{maas.Deploy.HearthDevice.KeyNamedValueName(context)}}}}}", check.Descendants("key").Single().Attribute("n")!.Value);
         Assert.Equal(maas.Deploy.HearthDevice.RouteUrl(context), check.Descendants("audience").Single().Value);
-        foreach (string claimed in new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Data.OwnerPress.SignedInFromHeader, maas.Providers.TranscribeClient.ChannelHeader })
+        foreach (string claimed in new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Providers.TranscribeClient.AgentHeader, maas.Data.OwnerPress.SignedInFromHeader, maas.Providers.TranscribeClient.ChannelHeader })
             Assert.Equal("delete", document.Descendants("set-header").Single(header => header.Attribute("name")!.Value == claimed).Attribute("exists-action")!.Value);
         // The number is the checked token's own, over any the caller sends, and a door published before it reads as out of date.
         var number = document.Descendants("set-header").Single(header => header.Attribute("name")!.Value == maas.Data.HearthWork.SignedNumberHeader);

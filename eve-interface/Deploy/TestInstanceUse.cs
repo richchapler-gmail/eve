@@ -139,6 +139,16 @@ public static class TestInstanceUse
         [maas.Providers.TranscribeClient.AdminHeader] = "true", [OwnerPress.SignedInFromHeader] = from,
     };
 
+    // One of eve's own, as the gateway names it: it may read the queue and may not read a person's talks, whatever else the headers claim.
+    // decision-eves-own-sign-in-with-the-least-each-needs
+    public static Call ReadAsADeveloper(string function) => new(function, new JsonObject { ["next"] = 1 }, new Dictionary<string, string>(SignedInFrom(OwnerPress.FromPage))
+        { [maas.Providers.TranscribeClient.AgentHeader] = "Developer 1" });
+
+    public static (Outcome Outcome, string Detail) JudgeDeveloper((int Status, string Body) queue, int talks)
+        => queue.Status != 200 || (OutputOf(queue.Body) as JsonObject)?["items"] is not JsonArray ? (Outcome.Failed, $"{queue.Status}, a developer could not read the queue: {OneLine(queue.Body)}")
+            : talks != 403 ? (Outcome.Failed, $"{talks}, a developer was not refused a person's talks")
+            : (Outcome.Answered, "a developer read the queue and was refused a person's talks");
+
     // The id of the ask to start Hearth among what waits, or null.
     public static string? WaitingStart(string body)
         => ((OutputOf(body) as JsonObject)?["asks"] as JsonArray)?.FirstOrDefault(ask => ask?["action"]?.ToString() == HearthWork.StartFunctionName)?[OwnerPress.IdField]?.ToString();
