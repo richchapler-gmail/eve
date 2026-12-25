@@ -951,7 +951,7 @@
         {
           "path": "activity.names",
           "kind": "required",
-          "expected": "Open MCP, Rechunk and distill the memory, Did the tool answer, Say what the tool answered",
+          "expected": "Open MCP, Rechunk and distill the memory, Say why the call was refused, Did the tool answer, Say what the tool answered",
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because this is the declaration of what the medallion consists of; an activity added beside it runs every quarter hour with nothing asking for it"
@@ -959,7 +959,7 @@
         {
           "path": "activity.type",
           "kind": "required",
-          "expected": "WebActivity, IfCondition, Fail",
+          "expected": "WebActivity, Fail, IfCondition",
           "azureDefault": null,
           "converge": true,
           "reason": "necessary because Re-Chunk and Distill call a model and write through the Event Hub, which only the function app does; the factory only asks"
