@@ -51,18 +51,18 @@ HearthStop? hearthStop = planned.Contains(DeviceJobs.PollHearthWork) ? new Heart
 // Eve Remote: Hearth alone calls out for eve's requests, through the door beside the web interface it is given.
 if (planned.Contains(DeviceJobs.PollHearthWork))
 {
-    // One signing a few minutes rather than one a poll, since each is a call into the TPM; the token lives five.
-    (string Token, DateTimeOffset Until)? held = null;
-    string? Token(string audience)
+    // One signing a few minutes rather than one a poll, since each is a call into the TPM; the token lives five, and a new number from eve needs a new one.
+    (string Token, string Number, DateTimeOffset Until)? held = null;
+    string? Token(string audience, string number)
     {
         var now = DateTimeOffset.UtcNow;
-        if (held is { } kept && kept.Until > now)
+        if (held is { } kept && kept.Until > now && kept.Number == number)
             return kept.Token;
         if (!File.Exists(certificatePath))
             return null;
         using var key = DeviceKey.OpenOrCreate(new System.Security.Cryptography.CngProvider(DeviceKey.PlatformProvider));
-        string made = DeviceKey.Token(key, File.ReadAllBytes(certificatePath), audience, now, Guid.NewGuid().ToString("N"));
-        held = (made, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
+        string made = DeviceKey.Token(key, File.ReadAllBytes(certificatePath), audience, now, number);
+        held = (made, number, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
         return made;
     }
     // Hearth sends nothing to Logs, so its start and its failures travel in the status answer.

@@ -11,16 +11,17 @@ public static class CheckNames
     public sealed record Name(string Resource, string Value, string Host);
 
     // Every globally unique name the instance makes, with the address Azure publishes for it once it exists; a test instance makes no parent,
-    // since its cluster, gateway and namespace are prod's and answer in DNS by design.
+    // since its cluster, gateway and namespace are prod's and answer in DNS by design, and a further copy no storage account, which is the first copy's.
     public static IReadOnlyList<Name> For(DeployContext context)
     {
         var names = new List<Name>
         {
             new("Key Vault", context.KeyVaultName, $"{context.KeyVaultName}.vault.azure.net"),
-            new("Storage Account", context.CallHandlerStorageName, $"{context.CallHandlerStorageName}.blob.core.windows.net"),
             new("Function App", context.CallHandlerName, $"{context.CallHandlerName}.azurewebsites.net"),
             new("Foundry", context.FoundryAccountName, $"{context.FoundryAccountName}.cognitiveservices.azure.com")
         };
+        if (!context.SharesStorage)
+            names.Insert(1, new("Storage Account", context.CallHandlerStorageName, $"{context.CallHandlerStorageName}.blob.core.windows.net"));
         if (!context.SharesParents)
         {
             names.Add(new("Data Explorer", DeployAzureDataExplorer.ClusterName(context), $"{DeployAzureDataExplorer.ClusterName(context)}.{context.Location}.kusto.windows.net"));
