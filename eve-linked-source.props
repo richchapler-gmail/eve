@@ -228,6 +228,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PriceAnswer.cs" Link="Cost\PriceAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DataSize.cs" Link="Cost\DataSize.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\FunctionList.cs" Link="Cost\FunctionList.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueryRules.cs" Link="Cost\QueryRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CostTree.cs" Link="Cost\CostTree.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\GenerateClient.cs" Link="Providers\GenerateClient.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Providers\FunctionAppRoutes.cs" Link="Providers\FunctionAppRoutes.cs" />
@@ -728,6 +729,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DictionaryWords.cs" Link="Functions\Functions\DictionaryWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\JobModelTools.cs" Link="Functions\Functions\JobModelTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ValidateQuery.cs" Link="Functions\Functions\ValidateQuery.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EvaluationToolNames.cs" Link="Functions\Functions\EvaluationToolNames.cs" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\deploy-manifest.json" LogicalName="maas.deploy-manifest.json" />
     <EmbeddedResource Include="$(MSBuildThisFileDirectory)eve-interface\Assets\Graph\index.html" LogicalName="eve.Graph.index.html" />
