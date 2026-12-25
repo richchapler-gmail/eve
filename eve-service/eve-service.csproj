@@ -28,6 +28,7 @@
        with its icon. -->
   <ItemGroup>
     <Compile Include="..\eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
+    <Compile Include="..\eve-interface\Data\MemoryFileRules.cs" Link="Data\MemoryFileRules.cs" />
     <Compile Include="..\eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
     <Compile Include="..\eve-interface\FontScale.cs" Link="FontScale.cs" />
     <Compile Include="..\eve-interface\Data\AgentNames.cs" Link="Data\AgentNames.cs" />

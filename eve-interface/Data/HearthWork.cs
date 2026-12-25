@@ -45,6 +45,20 @@ public sealed class HearthWork
     public const string ContainerName = "hearth-work";
     public const string StatusJob = "status";
     public const string GatherChangeJob = "gather_change";
+    public const string ListMemoryFilesFunctionName = "list_memory_files";
+    public const string ReadMemoryFileFunctionName = "read_memory_file";
+    public const string WriteMemoryFileFunctionName = "write_memory_file";
+    // A job goes by its tool's name, so what Hearth refuses reads as what was asked.
+    public const string ListMemoryFilesJob = ListMemoryFilesFunctionName;
+    public const string ReadMemoryFileJob = ReadMemoryFileFunctionName;
+    public const string WriteMemoryFileJob = WriteMemoryFileFunctionName;
+    public const string NameField = "name";
+    public const string VersionField = "version";
+    public const string PartField = "part";
+    public const string PartsField = "parts";
+    public const string TextField = "text";
+    public const string Sha256Field = "sha256";
+    public const string ReplacesField = "replaces";
     public const string PullField = "pull";
     public const string CommitField = "commit";
     public const string GatheredField = "gathered";
@@ -166,6 +180,49 @@ public sealed class HearthWork
     // is stopped or not calling in, since then no answer can.
     public async Task<JsonNode?> GetStatusAsync(JsonObject body, CancellationToken cancellationToken)
         => await AskAsync(new JsonObject { [JobField] = StatusJob }, AnswerWait, cancellationToken).ConfigureAwait(false);
+
+    // MCP tool: list_memory_files, the memory files Hearth holds, each with its size, its sha256 and its earlier versions.
+    // decision-the-memory-files-on-hearth-are-the-ones-that-count
+    public async Task<JsonNode?> ListMemoryFilesAsync(JsonObject body, CancellationToken cancellationToken)
+        => await AskForFileAsync(body, new JsonObject { [JobField] = ListMemoryFilesJob }, "every name", cancellationToken).ConfigureAwait(false);
+
+    // MCP tool: read_memory_file, one part of one memory file as Hearth holds it, or of an earlier version.
+    public async Task<JsonNode?> ReadMemoryFileAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string name = MemoryFileRules.Name(body);
+        int part = MemoryFileRules.Number(body, PartField, 1);
+        return await AskForFileAsync(body, new JsonObject { [JobField] = ReadMemoryFileJob, [NameField] = name, [VersionField] = MemoryFileRules.Text(body, VersionField), [PartField] = part },
+            $"{name} part {part}", cancellationToken).ConfigureAwait(false);
+    }
+
+    // MCP tool: write_memory_file, one part of a memory file, put in place by Hearth once every part is there and together they are what the writer said.
+    public async Task<JsonNode?> WriteMemoryFileAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        string name = MemoryFileRules.Name(body), sha = MemoryFileRules.Sha(body, Sha256Field), replaces = MemoryFileRules.Text(body, ReplacesField);
+        int part = MemoryFileRules.Number(body, PartField, 1), parts = MemoryFileRules.Number(body, PartsField, 1);
+        string text = (body[TextField] as JsonValue)?.TryGetValue(out string? given) == true ? given : "";
+        if (text.Length == 0)
+            throw new ArgumentException($"{TextField} is this part's words; a memory file is never emptied.");
+        if (text.Length > MemoryFileRules.MostCharactersWritten)
+            throw new ArgumentException($"{TextField} is {text.Length:N0} characters and a part holds at most {MemoryFileRules.MostCharactersWritten:N0}; send the file in {PartsField}.");
+        if (part > parts)
+            throw new ArgumentException($"{PartField} is {part} of {parts}.");
+        return await AskForFileAsync(body, new JsonObject
+        {
+            [JobField] = WriteMemoryFileJob, [NameField] = name, [PartField] = part, [PartsField] = parts, [Sha256Field] = sha, [ReplacesField] = replaces, [TextField] = text,
+        }, $"{name} part {part} of {parts}, {text.Length:N0} characters", cancellationToken).ConfigureAwait(false);
+    }
+
+    // Each call told in Logs by its file and size, never its words, with who asked and whether Hearth did it.
+    private async Task<JsonNode?> AskForFileAsync(JsonObject body, JsonObject request, string what, CancellationToken cancellationToken)
+    {
+        string job = request[JobField]!.GetValue<string>();
+        var said = await AskAsync(request, AnswerWait, cancellationToken).ConfigureAwait(false);
+        var answer = said[AnswerField] as JsonObject;
+        string? failed = (answer?[FailedField] ?? answer?["refused"] ?? said["reason"])?.ToString();
+        _log?.Invoke($"{job}: {what}, asked by {Asker(body)}, {(failed is null ? "done" : "not done: " + failed)}");
+        return said;
+    }
 
     // Private, run by run_waiting_jobs: what Hearth picked from its own copy of the code for one pull request at one commit, or why there is none, so
     // the asker reads GitHub itself instead.

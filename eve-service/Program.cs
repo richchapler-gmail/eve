@@ -72,8 +72,11 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
             ServiceState.Available, ServiceState.Jobs());
     builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, hearthStop!,
         repository is null ? null : ReadChange.Of(repository, installFolder).GatherAsync,
+        new KeepMemoryFiles(KeepMemoryFiles.FolderOn(Path.GetPathRoot(installFolder)!), () => DateTimeOffset.UtcNow),
         provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
 }
+if (planned.Contains(DeviceJobs.KeepCode))
+    builder.Services.AddSingleton<IServiceJob>(KeepCode.Of(repository!, Path.GetPathRoot(installFolder)!, hearthStop is null ? null : hearthStop.Held));
 // Last in the pass, since an update ends this copy once the new one is built.
 if (planned.Contains(DeviceJobs.Update))
     builder.Services.AddSingleton<IServiceJob>(new UpdateSelf(repository!, installFolder, hearthStop is null ? null : hearthStop.Held));

@@ -48,13 +48,20 @@ public static class TakeHearthWork
 
     // What Hearth says to one request: the status job's reading, a change gathered, or a refusal naming the job it does not know, so eve hears why.
     public static async Task<JsonNode> AnswerAsync(JsonObject work, Func<CancellationToken, Task<JsonObject>> status, CancellationToken cancellationToken,
-        Func<int, string, CancellationToken, Task<string>>? gather = null)
+        Func<int, string, CancellationToken, Task<string>>? gather = null, KeepMemoryFiles? files = null)
     {
         string? job = work[HearthWork.JobField]?.GetValue<string>();
         if (job == HearthWork.StatusJob)
             return await status(cancellationToken);
+        if (files is not null && job is HearthWork.ListMemoryFilesJob or HearthWork.ReadMemoryFileJob or HearthWork.WriteMemoryFileJob)
+        {
+            try { return files!.Answer(job, work); }
+            // A refusal is in our own words; a fault names its kind alone, since its message can hold a path on Hearth.
+            catch (ArgumentException exception) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException) { return new JsonObject { [HearthWork.FailedField] = $"Hearth could not reach its memory files: {exception.GetType().Name}" }; }
+        }
         if (job != HearthWork.GatherChangeJob || gather is null)
-            return new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob} and {HearthWork.GatherChangeJob}" };
+            return new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob}, {HearthWork.GatherChangeJob} and the memory files' three" };
         // Said to eve rather than thrown, since Hearth writes nothing to Logs itself and eve would only see that no answer came.
         try { return new JsonObject { [HearthWork.GatheredField] = await gather(work[HearthWork.PullField]?.GetValue<int>() ?? 0, work[HearthWork.CommitField]?.GetValue<string>() ?? "", cancellationToken) }; }
         catch (Exception exception) when (exception is not OperationCanceledException) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
