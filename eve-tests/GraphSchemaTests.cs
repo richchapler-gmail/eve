@@ -723,6 +723,90 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
 
+    // An errors item is found by its Cause line and not its title, so a clearer name keeps its place, its count and its reopening, and a developer's words
+    // around the count stay; two items naming one cause, as a retitled one and its double did on December 24, count on the newest open one.
+    [Theory]
+    [InlineData("Open", false, null, "an open item retitled in plain words")]
+    [InlineData("Done", false, "Open", "a done one, reopened when its error comes back")]
+    [InlineData("Open", true, null, "a newer done double beside it, passed over")]
+    public void ARetitledErrorIsCountedOnTheSameItem(string status, bool doubled, string? reopened, string equivalenceClass)
+    {
+        static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}Z", System.Globalization.CultureInfo.InvariantCulture);
+        ErrorRow Row(string time) => new(At(time), "enrich", "eve-functions", "Packed a prompt in 2661 ms: Data Explorer did not finish the query, $1 left.");
+        var made = Assert.Single(ErrorTriage.Changes([Row("21:08:04")], [], At("21:15:00")));
+        string counted = made["description"]!.ToString();
+        QueueItem Item(string id, string saved, string title, string itemStatus, string description)
+            => new(id, At(saved), "eve", "Eve", ErrorTriage.Subject, title, description, 1, itemStatus, "", "");
+        var latest = new System.Collections.Generic.List<QueueItem>
+        {
+            Item("q-first", "21:27:06", "Error: my answers come without my memory", status, $"I answer you without my memory.\n\nFor the developers:\n{counted}\n- Last seen by hand, last seen 2026-12-24T23:00:00Z"),
+        };
+        if (doubled)
+            latest.Add(Item("q-double", "21:40:00", made["title"]!.ToString(), "Done", counted));
+
+        var change = Assert.Single(ErrorTriage.Changes([Row("21:08:04"), Row("21:30:00")], latest, At("21:45:00")));
+
+        Assert.True(change["itemId"]?.ToString() == "q-first" && change["title"] is null && change["status"]?.ToString() == reopened, equivalenceClass);
+        string description = change["description"]!.ToString();
+        Assert.StartsWith("I answer you without my memory.\n\nFor the developers:\nLogs' ERROR rows of this cause, seen 2 times, first seen 2026-12-24T21:08:04Z, last seen 2026-12-24T21:30:00Z", description);
+        Assert.EndsWith($"\nCause: {made["title"]}\n- Last seen by hand, last seen 2026-12-24T23:00:00Z", description);
+    }
+
+    // A mended error waits for proof, where What's Next leaves it out, so its coming back reopens it at the top; one that waits on another open item,
+    // by its list or named in its words, only counts, and so does a Blocked one. Read through QueueTable.Change, so what is saved is what is checked.
+    [Theory]
+    [InlineData("Waiting", "Proof that it stops", "", "Open", "Open", "waiting for proof alone")]
+    [InlineData("Waiting", "The mend", "q-aaaaaaaaaa", "Open", "Waiting", "waiting on an item still open")]
+    [InlineData("Waiting", "The mend, q-aaaaaaaaaa", "", "Open", "Waiting", "waiting on an open item only its words name")]
+    [InlineData("Waiting", "The mend, q-aaaaaaaaaa", "q-aaaaaaaaaa", "Done", "Open", "waiting on an item since done")]
+    [InlineData("Blocked", "A yes from the owner", "", "Open", "Blocked", "blocked, which only the owner ends")]
+    public void AnErrorThatComesBackReopensAnItemThoughtMended(string status, string waitingOn, string waitsOn, string otherStatus, string expected, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var row = new ErrorRow(now.AddMinutes(-5), "test", "github", "Language: 4 found");
+        var item = new QueueItem("q-bbbbbbbbbb", now.AddHours(-1), "eve", "Eve", ErrorTriage.Subject, ErrorTriage.Title(row), "seen 2 times", 7, status, waitingOn, "", "",
+            waitsOn.Length > 0 ? [waitsOn] : []) { Progress = "Live, waiting for proof" };
+        var other = new QueueItem("q-aaaaaaaaaa", now.AddHours(-1), "eve", "Eve", ErrorTriage.Subject, "The mend", "", 3, otherStatus, "", "");
+
+        var (saved, _) = QueueTable.Change(Assert.Single(ErrorTriage.Changes([row], [item, other], now)), item, ErrorTriage.SavedBy, now, () => "q-new");
+
+        Assert.Contains("seen 3 times", saved!.Description);
+        bool reopened = expected == "Open";
+        Assert.True(saved.Status == expected && saved.Priority < 7 == reopened && saved.WaitingOn == (reopened ? "" : waitingOn) && saved.Progress.Length == 0 == reopened, equivalenceClass);
+    }
+
+    // The search of memory slowed for hours on December 24 and then was stopped, and nothing said so while it was only slow. The figures are that day's own.
+    [Theory]
+    [InlineData("3810,3853,3246,3189,3895,3906", true, "the hour before it stopped")]
+    [InlineData("3810,3853,3246,3189,3895,3906,198,201,229,217,283,462,437", true, "the same hour, with prompts that skipped the search hiding it")]
+    [InlineData("1035,1066,1101,1051,1020,980", false, "the quick hours of the night")]
+    [InlineData("3810,3853,3246,3189", false, "too few to judge")]
+    [InlineData("1035,1066,1101,1051,3895,3906", false, "a slow moment among quick ones")]
+    public async System.Threading.Tasks.Task ASearchOfMemoryGrownSlowIsACauseBeforeItStops(string searches, bool slow, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T20:50:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        System.Collections.Generic.IReadOnlyList<KustoRow> packed = searches.Split(',').Select((ms, index) => Packed(now.AddMinutes(-index), $"Packed a prompt in 4230 ms, query chunks {ms} ms, parse prompt 200 ms")).ToList();
+        static KustoRow Packed(DateTimeOffset when, string message) => new(System.Text.Json.JsonSerializer.SerializeToElement(new[] { when.ToString("O"), "enrich", "eve-functions", message }),
+            new System.Collections.Generic.Dictionary<string, int> { ["Timestamp"] = 0, ["Type"] = 1, ["Source"] = 2, ["Message"] = 3 });
+        var triage = new TriageErrors(
+            (query, _) => System.Threading.Tasks.Task.FromResult(query == ErrorTriage.SearchTimesQuery(now) ? packed : Array.Empty<KustoRow>()),
+            (_, _) => System.Threading.Tasks.Task.CompletedTask, (_, _) => System.Threading.Tasks.Task.CompletedTask, () => now);
+
+        var answer = await triage.RunAsync(new System.Text.Json.Nodes.JsonObject(), default);
+
+        Assert.True((answer!["items"]?[0]?["title"]?.ToString() == ErrorTriage.SlowSearchTitle) == slow, equivalenceClass);
+    }
+
+    // A slow search is dated to its two hours, so it counts once in each and an item set Done is not reopened by searches from before its fix.
+    [Fact]
+    public void ASlowSearchCountsOnceInItsTwoHours()
+    {
+        static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}Z", System.Globalization.CultureInfo.InvariantCulture);
+        var rows = Enumerable.Range(0, 6).Select(index => new ErrorRow(At($"13:4{index}:00"), "enrich", "eve-functions", "Packed a prompt in 4230 ms, query chunks 3895 ms")).ToArray();
+
+        Assert.Equal(At("12:00:00"), ErrorTriage.SlowSearch(rows)!.Timestamp);
+    }
+
     // A stopped cluster is one cause: its host-not-found rows, whichever tool or Type wrote them, the deploy rows that read it stopping and the
     // timeouts within ten minutes of either share one title, while a timeout with no stop near it stays a cause of its own.
     [Theory]
