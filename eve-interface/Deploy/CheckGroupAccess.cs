@@ -176,6 +176,32 @@ public sealed class CheckGroupAccess(Func<string, TokenCredential> credentialFac
     {
         try
         {
+            // Scratch, never to go live: whether the two replaced Foundry accounts were used.
+            using (var http = await DeployArmCredential.CreateClientAsync(credentialFactory(context.TenantId), TimeSpan.FromSeconds(60), cancellationToken))
+                foreach (string account in new[] { "eveaif", "eveif", "evef" })
+                {
+                    string id = $"/subscriptions/{context.SubscriptionId}/resourceGroups/everg/providers/Microsoft.CognitiveServices/accounts/{account}";
+                    async Task<(int Status, JsonElement Root)> Ask(string path)
+                    {
+                        using var response = await http.GetAsync($"{DeployArm.BaseUri}{id}{path}", cancellationToken);
+                        string body = await response.Content.ReadAsStringAsync(cancellationToken);
+                        using var document = JsonDocument.Parse(string.IsNullOrWhiteSpace(body) ? "{}" : body);
+                        return ((int)response.StatusCode, document.RootElement.Clone());
+                    }
+                    var (status, _) = await Ask("?api-version=2024-10-01");
+                    var (deployedStatus, deployed) = await Ask("/deployments?api-version=2024-10-01");
+                    string models = deployed.TryGetProperty("value", out var list) ? $"{list.GetArrayLength()} [{string.Join(", ", list.EnumerateArray().Select(item => item.GetProperty("name").GetString()))}]" : "unread";
+                    var said30 = new List<string>();
+                    foreach (string metric in new[] { "TotalCalls", "SuccessfulCalls", "AzureOpenAIRequests", "ModelRequests" })
+                    {
+                        var (metricStatus, metrics) = await Ask($"/providers/Microsoft.Insights/metrics?api-version=2018-01-01&metricnames={metric}&aggregation=Total&interval=P1D&timespan={DateTime.UtcNow.AddDays(-30):yyyy-MM-ddTHH:mm:ssZ}/{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ}");
+                        var totals = metrics.TryGetProperty("value", out var series)
+                            ? series.EnumerateArray().SelectMany(one => one.GetProperty("timeseries").EnumerateArray()).SelectMany(one => one.GetProperty("data").EnumerateArray())
+                                .Select(point => point.TryGetProperty("total", out var total) ? total.GetDouble() : (double?)null).ToArray() : [];
+                        said30.Add($"{metric} {metricStatus}: {totals.Sum() ?? 0} over {totals.Count(total => total is not null)} of {totals.Length} days");
+                    }
+                    log.Success($"OLD ACCOUNT {account}: account {status}; deployments {deployedStatus}: {models}; {string.Join("; ", said30)}");
+                }
             var (mayGoOn, said) = await ReadAsync(context, cancellationToken);
             if (mayGoOn)
                 log.Success(said);
