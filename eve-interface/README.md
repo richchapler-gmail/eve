@@ -1,6 +1,6 @@
 ﻿# eve-interface
 
-`eve-interface` is the WinUI 3 desktop app for eve, on .NET 8, and since 1.2026.1215 it is one window with no pages. It keeps itself up to date on this computer, shows What's New, and installs eve-service, which runs the deploy rows that need the owner. Every page, Memory, Queue, Evaluate and Manage, is on the web interface, reached through eve's MCP tools; deploying is GitHub's and eve-service's: `decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
+`eve-interface` is the WinUI 3 desktop app for eve, on .NET 8, and since 1.2026.1215 it is one window with no pages. It keeps itself up to date on this computer, shows What's New, and makes sure eve-service is there and running, which updates itself and runs the deploy rows that need the owner. Every page, Memory, Queue, Evaluate and Manage, is on the web interface, reached through eve's MCP tools; deploying is GitHub's and eve-service's: `decision-github-and-eve-service-deploy-and-the-desktop-does-not`.
 
 ## The window
 
@@ -9,7 +9,7 @@
 - **What's New**: the releases this build carries, five to a page, each copied whole when pressed, drawn as the web's are
 - **The status bar**: what is running now
 
-The window opens once: opening eve again, from Start or the tray's Open Desktop App and Check for Updates, brings it forward and checks for updates there. It installs eve-service once per build (`Service/EveServiceInstall.cs`). It no longer tests or deploys: GitHub does both on every merge.
+The window opens once: opening eve again, from Start or the tray's Open Desktop App and Check for Updates, brings it forward and checks for updates there. Once per build it makes sure eve-service is there, runs and has this device's settings (`Service/EveServiceInstall.cs`): it installs the service only when it is missing or will not run, since the service's own update is the one that waits for main to pass. It no longer tests or deploys: GitHub does both on every merge.
 
 ## The code here
 
