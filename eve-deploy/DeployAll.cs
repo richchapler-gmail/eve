@@ -327,6 +327,7 @@ public static class DeployAll
 
         return (context with
         {
+            MainWritesFrontDoor = Environment.GetEnvironmentVariable("EVE_DEPLOY_WRITES_FRONT_DOOR") == "true",
             ApplicationClientId = Tag(DeployGitHubDeployResourceGroup.ApplicationClientIdTag),
             EveUsersGroupId = Tag(DeployGitHubDeployResourceGroup.EveUsersGroupIdTag),
             DefaultDomain = Tag(DeployGitHubDeployResourceGroup.DefaultDomainTag),

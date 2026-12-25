@@ -2291,13 +2291,43 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             var parsed = System.Xml.Linq.XDocument.Parse(policy.Replace("&quot;", "'", StringComparison.Ordinal));
             var check = parsed.Descendants("validate-jwt").Single();
             Assert.Equal(("oid", "factory-id"), (check.Descendants("claim").Single().Attribute("name")!.Value, check.Descendants("value").Single().Value));
-            Assert.True(JobServer.PolicyAdmitsOnlyTheFactory(policy, "factory-id"));
-            Assert.False(JobServer.PolicyAdmitsOnlyTheFactory(policy, "another-factory"));
         }
         var taken = System.Xml.Linq.XDocument.Parse(parameters["jobApiPolicy"]).Descendants("set-header").Where(header => header.Attribute("exists-action")!.Value == "delete").Select(header => header.Attribute("name")!.Value).ToList();
         Assert.All(new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Providers.TranscribeClient.ChannelHeader }, header => Assert.Contains(header, taken));
         Assert.All(JobServer.Tools, tool => Assert.DoesNotContain(tool, DeployApiManagementMcpServer.ToolNames));
         Assert.NotEqual(DeployApiManagementMcpServer.Endpoint(context), JobServer.Endpoint(context));
+    }
+
+    // A door changed by hand is written again whatever its own note says, and what still holds every word of the right policy is a change all the same; the
+    // gateway's own way of laying a policy out is not, or every deploy would write it again.
+    [Theory]
+    [InlineData("></inbound>", ">\r\n\t</inbound>", true, "laid out another way")]
+    [InlineData("<inbound>", "<inbound><!-- a note -->", true, "a comment, which does nothing")]
+    [InlineData("<value>factory-id</value>", "<value>factory-id</value><value>stranger-id</value>", false, "a second caller let in")]
+    [InlineData("match=\"all\"", "match=\"any\"", false, "a looser match")]
+    [InlineData("<validate-jwt", "<choose /><validate-jwt", false, "a step put before the check")]
+    [InlineData("CHECK", "ESCAPED", false, "the check turned into plain words")]
+    public async Task AJobsDoorChangedByHandIsWrittenAgain(string from, string to, bool same, string equivalenceClass)
+    {
+        var context = DeployContexts.Create();
+        foreach (string changed in new[] { JobServer.Name(context), JobServer.ApiName(context) })
+        {
+            string? departs = await DeployApiManagementJobServer.PolicyDifferenceAsync((path, _, _) =>
+            {
+                string policy = path.StartsWith(JobServer.Name(context) + "/", StringComparison.Ordinal) ? JobServer.ServerPolicy(context, "client-id", "factory-id") : JobServer.ApiPolicy(context, "client-id", "factory-id");
+                if (path.StartsWith(changed + "/", StringComparison.Ordinal))
+                {
+                    int check = policy.IndexOf("<validate-jwt", StringComparison.Ordinal), end = policy.IndexOf("</validate-jwt>", StringComparison.Ordinal) + "</validate-jwt>".Length;
+                    policy = from == "CHECK" ? policy[..check] + System.Security.SecurityElement.Escape(policy[check..end]) + policy[end..] : policy.Replace(from, to, StringComparison.Ordinal);
+                }
+                return Task.FromResult((System.Net.HttpStatusCode.OK, new System.Text.Json.Nodes.JsonObject { ["properties"] = new System.Text.Json.Nodes.JsonObject { ["value"] = policy } }.ToJsonString()));
+            }, context, "client-id", "factory-id");
+
+            Assert.True(same == departs is null, $"{equivalenceClass}: {departs}");
+            Assert.Equal(same, DeployApiManagementJobServer.WhyWritten("published", "published", departs) is null);
+        }
+        Assert.NotNull(await DeployApiManagementJobServer.PolicyDifferenceAsync((_, _, _) => Task.FromResult((System.Net.HttpStatusCode.NotFound, "")), context, "client-id", "factory-id"));
+        Assert.NotNull(DeployApiManagementJobServer.WhyWritten("an older build", "published", null));
     }
 
     // The jobs' door calls the function app naming nobody, which the function app reads as eve herself, so a job offered there would pass the check that keeps

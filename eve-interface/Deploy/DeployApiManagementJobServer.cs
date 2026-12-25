@@ -12,7 +12,8 @@ using maas.Diagnostics;
 
 namespace maas.Deploy;
 
-// Eve Jobs on the gateway, from azure-api-management-job-server.bicep: written when it changed and left alone when it did not, as the chats' server is.
+// Eve Jobs on the gateway, from azure-api-management-job-server.bicep: written when it changed or its live policies are not the ones it would write, and left
+// alone otherwise.
 // decision-the-factory-schedules-and-anything-with-a-model-goes-through-mcp
 public sealed class DeployApiManagementJobServer : IDeployStep
 {
@@ -28,7 +29,7 @@ public sealed class DeployApiManagementJobServer : IDeployStep
 
     public DeployTarget Target => DeployTarget.Permanent;
 
-    public string? PriorStateRead => "the gateway's note of what was last published, and whether the server exists";
+    public string? PriorStateRead => "the gateway's note of what was last published, both live policies, and whether the server exists";
 
     public string? DeployResultKey => "jobServerEndpoint";
 
@@ -79,27 +80,58 @@ public sealed class DeployApiManagementJobServer : IDeployStep
                     return DeployStepPresence.Differs($"{name} has no {function} tool").Showing([.. evidence]);
 
             string? factory = (await DataFactoryIdentity.ReadAsync(credential, context, cancellationToken)).PrincipalId;
-            foreach (var (api, version) in new[] { (name, DeployApiManagementMcpServer.McpApiVersion), (JobServer.ApiName(context), DeployAzureApiManagement.ApiVersion) })
-            {
-                var policy = await GetAsync($"{api}/policies/policy", version, "&format=rawxml");
-                if (policy.Status != HttpStatusCode.OK || !JobServer.PolicyAdmitsOnlyTheFactory(policy.Body, factory))
-                    return DeployStepPresence.Differs($"{api} does not admit this instance's factory alone").Showing([.. evidence]);
-            }
-
-            return DeployStepPresence.Exists(name).Showing([.. evidence]);
+            string? clientId = await ReadClientIdAsync(credential, context, cancellationToken);
+            if (factory is null || clientId is null)
+                return DeployStepPresence.Unknown($"{(factory is null ? "the factory's identity" : "the application registration")} could not be read, so {name}'s policies were compared with nothing").Showing([.. evidence]);
+            string? departs = await PolicyDifferenceAsync((path, version, more) => GetAsync(path, version, more), context, clientId, factory);
+            return departs is null
+                ? DeployStepPresence.Exists(name).Showing([.. evidence, "both policies are the ones this build writes"])
+                : DeployStepPresence.Differs($"{departs}, so it may admit more than this instance's factory").Showing([.. evidence]);
         });
+
+    private static async Task<string?> ReadClientIdAsync(TokenCredential credential, DeployContext context, CancellationToken cancellationToken)
+        => context.ApplicationClientId ?? await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken);
+
+    // Which live policy departs from the one this build writes, and where; null when both are the same.
+    public static async Task<string?> PolicyDifferenceAsync(Func<string, string, string, Task<(HttpStatusCode Status, string Body)>> read, DeployContext context, string clientId, string factoryPrincipalId)
+    {
+        foreach (var (api, version, written) in new[]
+        {
+            (JobServer.Name(context), DeployApiManagementMcpServer.McpApiVersion, JobServer.ServerPolicy(context, clientId, factoryPrincipalId)),
+            (JobServer.ApiName(context), DeployAzureApiManagement.ApiVersion, JobServer.ApiPolicy(context, clientId, factoryPrincipalId))
+        })
+        {
+            var (status, body) = await read($"{api}/policies/policy", version, "&format=xml");
+            if ((status == HttpStatusCode.OK ? JobServer.PolicyDifference(body, written) : $"no policy, {(int)status}") is { } departs)
+                return $"{api}'s policy is not the one this build writes, at {departs}";
+        }
+        return null;
+    }
+
+    // Why the server is written, or null when it is left alone. The note alone is never enough, since whoever changes a policy by hand leaves it as it was.
+    public static string? WhyWritten(string? lastPublished, string published, string? policyDifference)
+        => lastPublished != published ? "what it serves changed" : policyDifference is not null ? $"{policyDifference}, though nothing was published since: changed by hand" : null;
 
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
         string name = JobServer.Name(context);
+
+        // As the chats' server is: a try never writes on the shared gateway. decision-main-writes-every-copys-front-door
+        if (!context.WritesFrontDoor)
+        {
+            string left = $"{name} is left as main last wrote it; main's deploy writes it on the copy before the live eve's";
+            log.Detail(left);
+            return DeployStepResult.Skipped(left);
+        }
+
         try
         {
             var credential = _credentialFactory(context.TenantId);
             using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromMinutes(2), cancellationToken);
 
             string host = await DeployDataFactoryPipelines.ResolveFunctionAppHostAsync(http, context, log, cancellationToken);
-            string clientId = (context.ApplicationClientId ?? await DeployAzureApplicationRegistration.ResolveApplicationIdAsync(credential, context.ApplicationRegistrationName, cancellationToken))
+            string clientId = await ReadClientIdAsync(credential, context, cancellationToken)
                 ?? throw new InvalidOperationException($"No application registration named {context.ApplicationRegistrationName} was found, so {name} has no audience to check a token for. Deploy the Azure Application Registration step.");
             var identity = await DataFactoryIdentity.ReadAsync(credential, context, cancellationToken, directoryAttempts: 3);
             string factory = identity.PrincipalId ?? throw new InvalidOperationException($"The factory's identity could not be read, so {name} has nobody it may admit: {identity.Detail}");
@@ -107,9 +139,18 @@ public sealed class DeployApiManagementJobServer : IDeployStep
             var parameters = TemplateParameters(context, host, clientId, factory);
             string published = Published(parameters);
             string? last = await DeployApiManagementMcpServer.ReadNamedValueAsync(http, context, PublishedName(context), cancellationToken);
-            if (last == published)
-                log.Detail($"{name} is as last published ({published}), so it is left alone");
+            string? departs = await PolicyDifferenceAsync(async (path, version, more) =>
+            {
+                using var response = await http.GetAsync(DeployApiManagementMcpServer.ApisUri(context, path, version) + more, cancellationToken);
+                return (response.StatusCode, await response.Content.ReadAsStringAsync(cancellationToken));
+            }, context, clientId, factory);
+            string? why = WhyWritten(last, published, departs);
+            if (why is null)
+                log.Detail($"{name} is as last published ({published}) and both its policies are too, so it is left alone");
             else
+            {
+                if (last == published)
+                    log.Warning($"{name} is written again: {why}");
                 await DeployApiManagementMcpServer.WriteBetweenNotesAsync(note => DeployApiManagementMcpServer.WriteNamedValueAsync(http, context, PublishedName(context), note, cancellationToken), published, async () =>
                 {
                     using (var server = await http.GetAsync(DeployApiManagementMcpServer.ApisUri(context, name, DeployApiManagementMcpServer.McpApiVersion), cancellationToken))
@@ -117,6 +158,7 @@ public sealed class DeployApiManagementJobServer : IDeployStep
                     await ArmTemplateDeployment.DeployUnderParentsAsync(http, context, $"{DeployAzureApiManagement.ServiceName(context)}-job-server",
                         ArmTemplateDeployment.Body(ArmTemplateDeployment.ReadEmbedded(TemplateResource), parameters), TimeSpan.FromMinutes(15), log, cancellationToken);
                 });
+            }
 
             string summary = $"{JobServer.Endpoint(context)} offers {string.Join(", ", JobServer.Tools)} to {context.DataFactoryName}'s identity alone";
             log.Success(summary);
