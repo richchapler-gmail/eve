@@ -1600,18 +1600,81 @@ public sealed class ProvingRunGuardTests
 
     // ---- 2. the proving run in the factory ---------------------------------------------------------
 
-    // An unreadable or empty history is no success, so a pipeline with nothing green behind it is run.
+    private const string BuiltPipeline = """{"name":"p","properties":{"description":"one","activities":[]}}""";
+    private static readonly string Marked = DeployDataFactoryPipelines.WithDefinitionMark(BuiltPipeline);
+
+    private static string PastRun(string id, int minute, string status, string content = "", string field = "runDimensions")
+        => $$$"""{"runId":"{{{id}}}","runStart":"2026-12-24T23:{{{minute:00}}}:00Z","status":"{{{status}}}","message":"why","{{{field}}}":{"Definition":"{{{DeployDataFactoryPipelines.DefinitionMark(content.Length > 0 ? content : Marked)}}}"}}""";
+
+    // Each row is what the factory's history holds when an unchanged definition is deployed again, and whether that proves it. The costs pipeline's proving
+    // run of December 24, 2026 outlasted its window, and a success of the definition before it would have passed the next deploy.
+    public static TheoryData<string, bool, string> Histories()
+    {
+        string before = DeployDataFactoryPipelines.WithDefinitionMark(BuiltPipeline.Replace("one", "before"));
+        return new()
+        {
+            { PastRun("a", 1, "Succeeded"), true, "changed, then its run succeeded" },
+            { PastRun("a", 1, "Succeeded", field: "runDimension"), true, "the mark under the name Azure's example gives it" },
+            { PastRun("a", 1, "Succeeded", before) + "," + PastRun("b", 2, "Failed"), false, "changed, then its run failed" },
+            { PastRun("a", 1, "Succeeded", before) + "," + PastRun("b", 2, "InProgress"), false, "changed, then its run is still going" },
+            { PastRun("a", 1, "Succeeded", before), false, "changed, and no run of it ever started" },
+            { PastRun("b", 2, "Failed") + "," + PastRun("a", 1, "Succeeded"), false, "succeeded once, and a newer run failed" },
+            { PastRun("b", 1, "Failed") + "," + PastRun("a", 2, "Succeeded"), true, "failed once, and a newer run succeeded, whatever order they come in" },
+            { PastRun("b", 2, "Cancelled") + "," + PastRun("a", 1, "Succeeded"), true, "a cancelled run says nothing either way" },
+            { """{"runId":"a","runStart":"2026-12-24T23:01:00Z","status":"Succeeded"}""", false, "a run from before runs were marked" },
+        };
+    }
+
     [Theory]
-    [InlineData("{\"value\":[{\"runId\":\"r\",\"status\":\"Succeeded\"}]}", true)] // a succeeded run: proven before
-    [InlineData("{\"value\":[]}", false)] // never run green
-    [InlineData("not json", false)] // an unreadable history is not a success
-    public void OnlyASucceededRunInTheHistoryCountsAsProven(string history, bool proven)
-        => Assert.Equal(proven, DeployDataFactoryPipelines.AnyRunSucceeded(history));
+    [MemberData(nameof(Histories))]
+    public async Task ADefinitionIsProvenByItsOwnNewestEndedRunAlone(string runs, bool proven, string equivalenceClass)
+        => Assert.True(proven == await ProvenAsync(System.Net.HttpStatusCode.OK, $$"""{"value":[{{runs}}]}"""), equivalenceClass);
 
+    // A history that cannot be read proves nothing, so the pipeline is run.
+    [Theory]
+    [InlineData(System.Net.HttpStatusCode.OK, "not json")] // an answer that is no list
+    [InlineData(System.Net.HttpStatusCode.Forbidden, "{}")] // a refusal
+    public async Task AHistoryThatCannotBeReadProvesNothing(System.Net.HttpStatusCode status, string body) => Assert.False(await ProvenAsync(status, body));
 
-    // The history is asked for this pipeline's succeeded runs, with both time bounds the API requires.
+    private static async Task<bool> ProvenAsync(System.Net.HttpStatusCode status, string body)
+    {
+        using var http = new System.Net.Http.HttpClient(new RecordingHandler((_, _) => RecordingHandler.Json(status, body)));
+        return await DeployDataFactoryPipelines.ProvenByHistoryAsync(http, "/factory", "evepipeline_costs", Marked, new WarningLog(), CancellationToken.None);
+    }
+
+    // The mark follows the definition: the same one marks the same, marked twice included, or every deploy would run every pipeline; a changed one differs.
     [Fact]
-    public void TheRunHistoryIsAskedForThisPipelinesSucceededRuns()
+    public void TheMarkFollowsTheDefinition()
+    {
+        string? mark = DeployDataFactoryPipelines.DefinitionMark(Marked);
+        Assert.NotNull(mark);
+        Assert.Equal(mark, DeployDataFactoryPipelines.DefinitionMark(DeployDataFactoryPipelines.WithDefinitionMark(Marked)));
+        Assert.NotEqual(mark, DeployDataFactoryPipelines.DefinitionMark(DeployDataFactoryPipelines.WithDefinitionMark(BuiltPipeline.Replace("one", "two"))));
+        Assert.True(DataFactoryPipelinePublication.Covers(Marked, BuiltPipeline));
+    }
+
+    // A run still going fails nothing and is a warning, the one level besides an error that Logs keep from a row that went well.
+    [Fact]
+    public void ARunStillGoingIsAWarningThatNamesIt()
+    {
+        var log = new WarningLog();
+        DeployDataFactoryPipelines.WarnStillGoing(log, "evepipeline_costs", "run-1");
+        Assert.Contains("run run-1 of evepipeline_costs was still going", Assert.Single(log.Warnings), StringComparison.Ordinal);
+    }
+
+    private sealed class WarningLog : IDeployStepLog
+    {
+        public List<string> Warnings { get; } = [];
+        public void Step(string message) { }
+        public void Detail(string message) { }
+        public void Success(string message) { }
+        public void Error(string message) { }
+        public void Warning(string message) => Warnings.Add(message);
+    }
+
+    // The history is asked for this pipeline's ended runs, newest first since an answer is one page, with both time bounds the API requires.
+    [Fact]
+    public void TheRunHistoryIsAskedForThisPipelinesEndedRunsNewestFirst()
     {
         var now = DateTimeOffset.Parse("2026-10-18T03:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
         var query = DeployDataFactoryPipelines.RunHistoryQuery("evepipeline_costs", now);
@@ -1619,8 +1682,9 @@ public sealed class ProvingRunGuardTests
         Assert.Equal("2026-10-18T03:00:00.0000000Z", query["lastUpdatedBefore"]!.GetValue<string>());
         Assert.Equal("2026-09-18T03:00:00.0000000Z", query["lastUpdatedAfter"]!.GetValue<string>());
 
-        var filters = query["filters"]!.AsArray().Select(filter => $"{filter!["operand"]} {filter["operator"]} {filter["values"]![0]}").ToArray();
-        Assert.Equal(["PipelineName Equals evepipeline_costs", "Status Equals Succeeded"], filters);
+        var filters = query["filters"]!.AsArray().Select(filter => $"{filter!["operand"]} {filter["operator"]} {string.Join(" ", filter["values"]!.AsArray())}").ToArray();
+        Assert.Equal(["PipelineName Equals evepipeline_costs", "Status In Succeeded Failed"], filters);
+        Assert.Equal("""[{"orderBy":"RunStart","order":"DESC"}]""", query["orderBy"]!.ToJsonString());
     }
 
     // ---- 3. the costs pipeline's proving run ---------------------------------------------------------

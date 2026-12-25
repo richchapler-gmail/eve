@@ -2630,8 +2630,9 @@ internal sealed class RoutedKustoScript : HttpMessageHandler
 {
     private readonly List<(Func<string, bool> Match, Func<HttpResponseMessage> Answer)> _routes = [];
     private readonly object _gate = new();
+    private readonly SentRequests _sent = new();
 
-    public List<FunctionHttpRequest> Sent { get; } = [];
+    public IReadOnlyList<FunctionHttpRequest> Sent => _sent.All;
 
     public IEnumerable<string> Csl => Sent.Select(request => JsonNode.Parse(request.Body)!["csl"]!.GetValue<string>());
 
@@ -2680,7 +2681,7 @@ internal sealed class RoutedKustoScript : HttpMessageHandler
         Func<HttpResponseMessage>? answer;
         lock (_gate)
         {
-            Sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
+            _sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
             answer = _routes.FirstOrDefault(route => route.Match(csl)).Answer;
         }
 
@@ -2698,7 +2699,6 @@ internal sealed class ScriptedFoundry : HttpMessageHandler
     private readonly Func<string, double[]?> _vector;
     private readonly int _status;
     private readonly Exception? _fault;
-    private readonly object _gate = new();
 
     public ScriptedFoundry(Func<string, double[]?>? vector = null, int status = 200, Exception? fault = null)
     {
@@ -2707,7 +2707,9 @@ internal sealed class ScriptedFoundry : HttpMessageHandler
         _fault = fault;
     }
 
-    public List<FunctionHttpRequest> Sent { get; } = [];
+    private readonly SentRequests _sent = new();
+
+    public IReadOnlyList<FunctionHttpRequest> Sent => _sent.All;
 
     public IEnumerable<string> Inputs => Sent.SelectMany(request => JsonNode.Parse(request.Body)!["input"]!.AsArray().Select(input => input!.GetValue<string>()));
 
@@ -2717,8 +2719,7 @@ internal sealed class ScriptedFoundry : HttpMessageHandler
     {
         string body = request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
         var headers = request.Headers.ToDictionary(header => header.Key, header => string.Join(",", header.Value), StringComparer.OrdinalIgnoreCase);
-        lock (_gate)
-            Sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
+        _sent.Add(new FunctionHttpRequest(request.Method.Method, request.RequestUri!.ToString(), headers, body));
         if (_fault is not null)
             throw _fault;
         if (_status != 200)
