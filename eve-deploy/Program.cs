@@ -38,6 +38,9 @@ static async Task<int> RunAsync(string[] args)
     // pull-requests writes the open pull requests and each one's build and test to Logs as Type test, for In Flight.
     if (args is ["pull-requests", string listPath])
         return await PullRequestReport.RunAsync(listPath);
+    // try-lines sends what a try on a test copy kept for Logs, run by main once the try has ended.
+    if (args is ["try-lines", string tryLinesPath])
+        return await TryLines.RunAsync(tryLinesPath);
     // service-failure writes one eve-service job's failure to Logs as Type service, run by the service on the device it failed on.
     if (args is ["service-failure", string failure])
         return await SendServiceRow.RunAsync(failure);
@@ -87,6 +90,7 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy line-failure \"<reason>\"");
     Console.Error.WriteLine("eve-deploy service-info \"eve-service started: <detail>\"");
     Console.Error.WriteLine("eve-deploy pull-requests <list as json>");
+    Console.Error.WriteLine("eve-deploy try-lines <the lines a try kept>");
     Console.Error.WriteLine("eve-deploy update-desktop");
     Console.Error.WriteLine("eve-deploy approvals");
     Console.Error.WriteLine("eve-deploy answer-approval <answer as json>");
