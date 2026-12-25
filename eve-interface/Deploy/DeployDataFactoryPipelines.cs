@@ -267,13 +267,13 @@ internal static class DeployDataFactoryPipelines
         await ArmTemplateDeployment.DeployAsync(http, context, deploymentName, pipeline, TimeSpan.FromMinutes(15), log, cancellationToken);
     }
 
-    // A trigger the nightly pipeline replaced: stopped if it runs, since the factory deletes only a stopped trigger, then deleted; none is nothing to do.
+    // A trigger another pipeline's schedule replaced: stopped if it runs, since the factory deletes only a stopped trigger, then deleted; none is nothing to do.
     public static async Task RetireTriggerAsync(HttpClient http, string factoryId, string triggerName, IDeployStepLog log, CancellationToken cancellationToken)
     {
         var trigger = await ReadTriggerAsync(http, factoryId, triggerName, cancellationToken);
         if (trigger is null)
         {
-            log.Detail($"{triggerName} is gone, so the nightly pipeline is this job's only schedule");
+            log.Detail($"{triggerName} is gone, so the pipeline that starts this job is its only schedule");
             return;
         }
 
@@ -285,7 +285,7 @@ internal static class DeployDataFactoryPipelines
             throw new InvalidOperationException(
                 $"The trigger {triggerName} could not be deleted: {(int)response.StatusCode} {response.ReasonPhrase}: "
                 + DeployArm.Trim(await response.Content.ReadAsStringAsync(cancellationToken)));
-        log.Detail($"{triggerName} deleted: the nightly pipeline runs this job now");
+        log.Detail($"{triggerName} deleted: another pipeline's schedule starts this job now");
     }
 
     // A job's probe: its old trigger still there is a difference Deploy removes, since it would run the job a second time each night.

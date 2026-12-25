@@ -118,7 +118,9 @@ public static class QueueTable
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var known = latest.Select(item => item.ItemId).ToHashSet();
         return open.Where(item => !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id))
-                && item.Recurrence.Length == 0 && !IsInFlight(item.Progress))
+                && item.Recurrence.Length == 0 && !IsInFlight(item.Progress)
+                // A holdup is eve's own to clear, never a piece of work for a developer to take.
+                && item.Subject != Bottlenecks.Subject)
             .OrderBy(item => IsEves(item.Owner) ? item.Priority : item.Position ?? item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
             .Take(Math.Max(0, count)).ToList();
     }
