@@ -6,6 +6,20 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-4b27aca73b. Reads the lines under Not packed back into a list of each memory's score, text and why, so later code can show the memories that nearly came back. Nothing shows them yet; the Transcript page and the Packed Prompt report are unchanged.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests as the pull request lists.
+### 2026-12-25 · Build 1.2026.1225.1302 · The worker takes from the list itself
+
+The owner, December 25: "why aren't the workers getting items from the queue instead of from you?" The worker took only what eve's hourly reading had handed to it, two items at noon, and stood idle for 45 minutes in front of two dozen that already held a yes. With nothing handed over it now takes the next six of those itself, in eve's order, and works them from the next tick. What touches sign-ins, permissions or deleting is still eve's to hand over, one already tried is hers to read, and it takes nothing more while ten answers wait to be read. What it writes is still a draft. Its first change to code came back stuck, since a file could be read by line number alone and the test it had to change stood somewhere in 4,600 lines; read_file now finds words too.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 50 lines more; tests six cases more.
+
+### 2026-12-25 · Build 1.2026.1225.1215 · An idea kept from before the fix is saved too
+
+Build 1.2026.1225.1110 made a manager's title fit where its answer is read, but two finished looks were already waiting in storage with the old titles, and were refused again on the new build at 12:11 PM. The title is now made to fit where the idea is saved, so an old one passes as well, and a piece of a split item is held to the same.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines more; tests two cases more.
+
+### 2026-12-25 · Build 1.2026.1225.1137 · The dashboard says how the team is doing
+
+The owner, December 25: "i don't see anything in the interface so i have to ask you". What the worker and the managers did stood on Activity and on queue items alone. The dashboard now has a Team widget: the worker and eve from the hour's report card, then each manager with the line it last wrote, when it ran and when it goes next. One whose finished work the queue refused in the last ten minutes says Stuck and stands first, as two did all this morning with nobody told. It joins a dashboard already arranged once, and one taken off stays off.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 35 lines more; tests two cases more.
 
 ### 2026-12-25 · Build 1.2026.1225.1056 · The worker writes code, as text eve reads before it goes anywhere
 

@@ -172,7 +172,8 @@ public static class NextItem
     // A piece beneath its parent, the worker's from the start, each waiting on the one before since they are cut in order.
     public static JsonObject PieceBody(QueueItem parent, RunWaitingJobs.ProposedItem piece, string before, string why, DateTimeOffset now) => new()
     {
-        ["title"] = piece.Title, ["description"] = piece.Description, ["owner"] = AgentNames.Worker, ["subject"] = parent.Subject, ["priority"] = parent.Priority, ["parentId"] = parent.ItemId, ["waitsOn"] = before.Length == 0 ? new JsonArray() : new JsonArray(before),
+        ["title"] = ShortTitle.Refusal(piece.Title) is null ? piece.Title : ShortTitle.Of(ShortTitle.Read(parent.Title).Header is { Length: > 0 } category ? category : "Automation", piece.Title),
+        ["description"] = piece.Description, ["owner"] = AgentNames.Worker, ["subject"] = parent.Subject, ["priority"] = parent.Priority, ["parentId"] = parent.ItemId, ["waitsOn"] = before.Length == 0 ? new JsonArray() : new JsonArray(before),
         ["progress"] = "Handed to the worker", ["addComment"] = $"{Heading(now)}\nSniffed by eve: yes, a piece of {parent.ItemId}. {why}\n{PoolWorker.Line(PoolWorker.Code, 1)}\n  Make the change this item describes.",
         [NameAskingUser.UserIdField] = "eve",
     };

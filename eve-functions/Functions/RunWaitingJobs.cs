@@ -424,7 +424,10 @@ public sealed class RunWaitingJobs
     // The next piece of work handed over, with the skill it names; tried often enough on one model, it goes to the next one up.
     private async Task<(QueueItem? Item, Work? Work, string Why)> NextWorkAsync(IReadOnlySet<string> taken, Task<IReadOnlyList<KustoRow>> list, CancellationToken cancellationToken)
     {
-        var (item, why) = PoolWorker.Pick(QueueTable.Read(await list.ConfigureAwait(false)), taken);
+        var latest = QueueTable.Read(await list.ConfigureAwait(false));
+        var (item, why) = PoolWorker.Pick(latest, taken);
+        if (item is null && taken.Count == 0 && why == PoolWorker.NothingHanded)
+            return (null, null, await TakeFromTheListAsync(latest, cancellationToken).ConfigureAwait(false));
         if (item is null || PoolWorker.BriefOf(item) is not { } brief)
             return (null, null, why);
         bool code = brief.Skill == PoolWorker.Code;
@@ -454,6 +457,20 @@ public sealed class RunWaitingJobs
             MostCalls = code ? PoolWorker.MostCallsForCode : PoolWorker.MostCalls, MaxTokens = code ? PoolWorker.MaxTokensForCode : MaxTokens,
             Check = code ? async (reading, repository, token) => reading.Change is { } change ? await FitsAsync(change, repository, token).ConfigureAwait(false) : "" : null,
         }, "");
+    }
+
+    // Written on the items now and worked from the next tick, since a piece of work is known by the moment its item was saved.
+    private async Task<string> TakeFromTheListAsync(IReadOnlyList<QueueItem> latest, CancellationToken cancellationToken)
+    {
+        int took = 0;
+        foreach (var item in PoolWorker.TakesItself(latest))
+            if (Refused(await _setItem(PoolWorker.Taken(item, _now()), cancellationToken).ConfigureAwait(false)) is { Length: > 0 } unsaved)
+                _error($"{FunctionName}: the worker could not take {item.ItemId}: {unsaved}");
+            else
+                took++;
+        if (took > 0)
+            _info(string.Create(CultureInfo.InvariantCulture, $"{FunctionName}: the worker took {took} from the list by itself"));
+        return took == 0 ? PoolWorker.NothingHanded : string.Create(CultureInfo.InvariantCulture, $"{took} taken from the list");
     }
 
     // Tried against the files as they are live, so what GitHub is given to open is known to fit them.
@@ -762,7 +779,7 @@ public sealed class RunWaitingJobs
                 result = !job.Tools.Contains(tool, StringComparer.Ordinal) ? "There is no such tool." : tool switch
                 {
                     ManagerJobs.ReadChanges => (await repository.ChangesAsync(work.Pull, cancellationToken).ConfigureAwait(false)).Where(file => file.Path == Field("path")).Select(file => file.Changes).FirstOrDefault() ?? "This pull request does not change that file.",
-                    ManagerJobs.ReadFile => Lines(await repository.FileAsync(Field("path") ?? "", commit, cancellationToken).ConfigureAwait(false), read["from"], read["to"]),
+                    ManagerJobs.ReadFile => Lines(await repository.FileAsync(Field("path") ?? "", commit, cancellationToken).ConfigureAwait(false), read["from"], read["to"], Field("find")),
                     ManagerJobs.FindCode => await FindCodeAsync(Field("words") ?? "", cancellationToken).ConfigureAwait(false),
                     ManagerJobs.ListFiles => string.Join("\n", (await repository.FilesAsync(commit, cancellationToken).ConfigureAwait(false)).Where(path => path.Contains(Field("words") ?? "", StringComparison.OrdinalIgnoreCase)).Take(200)),
                     ManagerJobs.ReadItem => Regex.IsMatch(Field("itemId") ?? "", "^q-[0-9a-f]{4,32}$")
@@ -893,9 +910,18 @@ public sealed class RunWaitingJobs
             + (found.Count > MostItemLines ? string.Create(CultureInfo.InvariantCulture, $"\n{found.Count - MostItemLines} more; narrow the words or the status.") : "");
     }
 
-    private static string Lines(string file, JsonNode? from, JsonNode? to)
+    // Lines by number, or every place some words stand with enough around each to change it, since a file of thousands of lines cannot be read whole.
+    private const int MostPlaces = 8, LinesAbove = 6, LinesBelow = 30;
+    internal static string Lines(string file, JsonNode? from, JsonNode? to, string? find = null)
     {
         var lines = file.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
+        if (!string.IsNullOrWhiteSpace(find))
+        {
+            var places = Enumerable.Range(0, lines.Length).Where(line => lines[line].Contains(find, StringComparison.OrdinalIgnoreCase)).ToList();
+            return places.Count == 0 ? string.Create(CultureInfo.InvariantCulture, $"Those words stand on none of its {lines.Length} lines")
+                : string.Create(CultureInfo.InvariantCulture, $"On {places.Count} of {lines.Length} lines{(places.Count > MostPlaces ? $", the first {MostPlaces} shown" : "")}\n") + string.Join("\n...\n", places.Take(MostPlaces)
+                    .Select(line => string.Join("\n", Enumerable.Range(Math.Max(0, line - LinesAbove), Math.Min(lines.Length, line + LinesBelow + 1) - Math.Max(0, line - LinesAbove)).Select(number => $"{number + 1}: {lines[number]}"))));
+        }
         int first = JsonKinds.TryReadInteger(from, out long start) ? (int)Math.Clamp(start, 1, lines.Length) : 1;
         int last = JsonKinds.TryReadInteger(to, out long end) ? (int)Math.Clamp(end, first, lines.Length) : lines.Length;
         return string.Create(CultureInfo.InvariantCulture, $"Lines {first} to {last} of {lines.Length}\n") + string.Join("\n", Enumerable.Range(first, last - first + 1).Select(number => $"{number}: {lines[number - 1]}"));

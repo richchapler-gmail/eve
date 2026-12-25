@@ -1992,6 +1992,27 @@ function clockRow(name, runs, says, manager) {
     parts: [last ? `Ran ${whenShort(last.When)}` : "No run this week", next ? `Next ${whenShort(next.toISOString())}` : ""] };
 }
 
+// The team as the dashboard shows it: the worker and eve from the hour's report card, then each manager by the line it last wrote. A manager whose finished
+// look the queue refused in the last ten minutes is stuck, says so and stands first.
+const REPORT_CARD = /^Report card, .*?: the worker (.*?); (.*)$/s, REFUSED_LOOK = "look could not be written on the queue";
+const STUCK_MINUTES = 10;
+function teamRows(items, refused, now) {
+  const own = items.find(item => REPORT_CARD.test(item.progress || "")), card = own ? REPORT_CARD.exec(own.progress) : null;
+  const row = (id, icon, title, sentence, savedAt, recurrence, stuck) => {
+    const next = nextRun(recurrence, now);
+    return { id: id, icon: icon, title: title, sentence: stuck ? "Its work is finished, but the queue refused to save it" : sentence, state: stuck ? "failed" : "",
+      parts: [stuck ? "Stuck" : "", savedAt ? `Last ${whenShort(savedAt)}` : "", next ? `Next ${whenShort(next.toISOString())}` : ""] };
+  };
+  const stuck = name => (refused || []).some(log => (log.message || "").includes(`the ${name}'s ${REFUSED_LOOK}`) && now - new Date(log.to) < STUCK_MINUTES * 60000);
+  return (card ? [row(own.itemId, "Automation", "Worker", sentence(card[1]), own.savedAt, "every five minutes"), row(own.itemId, "Queue", "Eve's Hourly Reading", sentence(card[2].replace("handed to it", "handed to the worker")), own.savedAt, own.recurrence)] : [])
+    .concat(managersOf(items).map(manager => row(manager.itemId, manager.name.replace(/ Manager$/, ""), "Manager", manager.latest || manager.purpose, manager.savedAt, manager.recurrence, stuck(manager.name))))
+    .sort((a, b) => (b.state === "failed") - (a.state === "failed"));
+}
+const teamWidget = { empty: "Nobody has worked yet", read: async () => {
+  const [answer, refused] = await Promise.all([callTool("get_queue_items", { owner: "Eve", status: "Open" }), loggedThisWeek("function", REFUSED_LOOK)]);
+  return teamRows(answer.items || [], refused.rows, new Date());
+} };
+
 function drawDataFactory(nightly, managers, runs) {
   const judged = runs.find(run => run.Task === NEXT_ITEM);
   const rows = (nightly.schedules || []).map(scheduleRow).concat(clockRow(NEXT_ITEM, runs, judged ? judged.Response : "Nothing judged yet"), managers.map(manager => clockRow(manager.name, runs, manager.latest || manager.purpose, manager)));
@@ -2004,7 +2025,7 @@ function drawDataFactory(nightly, managers, runs) {
 const MANAGER_NAME = /^__MANAGERNAME__$/;
 function managersOf(items) {
   return items.filter((item, index) => item.status === "Open" && item.recurrence && MANAGER_NAME.test(item.owner || "") && items.findIndex(each => each.owner === item.owner && each.recurrence && each.status === "Open") === index)
-    .map(item => ({ itemId: item.itemId, name: item.owner, purpose: sentence((item.title || "").replace(/^(?:.*?, who |[^:]*: )/, "")), latest: item.progress || "", recurrence: item.recurrence }))
+    .map(item => ({ itemId: item.itemId, name: item.owner, purpose: sentence((item.title || "").replace(/^(?:.*?, who |[^:]*: )/, "")), latest: item.progress || "", savedAt: item.savedAt, recurrence: item.recurrence }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -4240,6 +4261,8 @@ function readDashboardCost() {
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
   { id: "waitingAsks", title: "Pending Approval", about: "Every yes I am waiting on, and what only your press starts", body: "fill scroll", position: { w: 12, h: 2 }, top: true, draw: loadWaitingAsks },
+  { id: "dashboardTeam", title: "Team", about: "The worker, eve and each manager: what each last did, when it goes next, and who is stuck", body: "fill scroll", position: { w: 12, h: 2 }, top: true,
+    draw: async () => drawQueueWidget($("dashboardTeam"), teamWidget) },
   { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },
@@ -4278,26 +4301,28 @@ const DASHBOARD_WIDGETS = [
       $("dashboardBenchmarks").innerHTML = sets.map(set => `<div class="widget-line">${setBadge(set)} ${escapeText(set.title)} <span class="dim">${Number(set.loaded || 0).toLocaleString()} of ${Number(set.published || 0).toLocaleString()} loaded</span></div>`).join("");
     } }
 ];
-const DASHBOARD_DEFAULT = ["waitingAsks", "dashboardNext", "dashboardInFlight", "dashboardCost", "dashboardJobs", "whatsNew"];
+const DASHBOARD_DEFAULT = ["waitingAsks", "dashboardTeam", "dashboardNext", "dashboardInFlight", "dashboardCost", "dashboardJobs", "whatsNew"];
 // A widget added from Add Widget arrives a third of the page wide and two rows high, for the owner to size; the default dashboard keeps its sizes.
 const NEW_WIDGET_SIZE = { w: 4, h: 2 };
 let dashboardAdded = null;
 
-// A dashboard chosen before Pending Approval was a widget is given it once, and one taken off after that stays off.
-function withWaitingAsks(chosen) {
-  if (localStorage.getItem("eve.dashboard.waitingAsks")) return chosen;
-  const given = chosen.includes("waitingAsks") ? chosen : ["waitingAsks", ...chosen];
+// A dashboard chosen before one of these was a widget is given it once, and one taken off after that stays off.
+const GIVEN_ONCE = [["eve.dashboard.waitingAsks", "waitingAsks"], ["eve.dashboard.team", "dashboardTeam"]];
+function withGivenOnce(chosen) {
+  const missing = GIVEN_ONCE.filter(([key]) => !localStorage.getItem(key));
+  if (!missing.length) return chosen;
+  const given = missing.map(([, id]) => id).filter(id => !chosen.includes(id)).concat(chosen);
   saveDashboardChosen(given);
   return given;
 }
 
 function dashboardChosen() {
-  try { const chosen = JSON.parse(localStorage.getItem("maas.dashboard.widgets") || "null"); if (Array.isArray(chosen)) return withWaitingAsks(chosen).filter(id => DASHBOARD_WIDGETS.some(widget => widget.id === id)); }
+  try { const chosen = JSON.parse(localStorage.getItem("maas.dashboard.widgets") || "null"); if (Array.isArray(chosen)) return withGivenOnce(chosen).filter(id => DASHBOARD_WIDGETS.some(widget => widget.id === id)); }
   catch (error) { /* the default stands */ }
   return [...DASHBOARD_DEFAULT];
 }
 
-function saveDashboardChosen(chosen) { try { localStorage.setItem("maas.dashboard.widgets", JSON.stringify(chosen)); localStorage.setItem("eve.dashboard.waitingAsks", "given"); } catch (error) { /* kept for this visit */ } }
+function saveDashboardChosen(chosen) { try { localStorage.setItem("maas.dashboard.widgets", JSON.stringify(chosen)); GIVEN_ONCE.forEach(([key]) => localStorage.setItem(key, "given")); } catch (error) { /* kept for this visit */ } }
 
 function changeDashboard(chosen, added) {
   dashboardAdded = added || null;
