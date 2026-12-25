@@ -98,7 +98,7 @@ public static class ReadyWork
 
     // The owner's approval, or a line where eve or a manager says yes, it is worth doing, since the mark alone is anybody's to write and a developer builds no
     // idea of its own.
-    private static bool HoldsAYes(QueueItem item) => item.Approved || Sniffed.IsMatch(item.Comment);
+    public static bool HoldsAYes(QueueItem item) => item.Approved || Sniffed.IsMatch(item.Comment);
 
     // Haiku, or the model its mark names, and one step dearer for every two starts it has had, or null when they are all used up. By count alone, and never
     // by what the work is: decision-jobs-start-on-sonnet-and-earn-anything-dearer

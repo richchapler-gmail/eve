@@ -25,6 +25,7 @@ public static class PoolWorker
 
     // How many one tick may find it can do nothing with before it stops, how often one item may be tried, and how many tries one model has.
     public const int MostATick = 10;
+    public const int MostItTakes = 6;
     public const int MostTries = 4;
     public const int TriesAModel = 2;
     public const int MostCalls = 8;
@@ -33,6 +34,7 @@ public static class PoolWorker
     public const int MaxTokensForCode = 12_000;
     public const string Code = "code";
 
+    public const string NothingHanded = "nothing is handed over";
     public const string Done = "done", Stuck = "stuck";
     private const string Mark = "The worker, with the ";
     private const int MostAnswer = 6_000;
@@ -60,7 +62,24 @@ public static class PoolWorker
 
     public static (QueueItem? Item, string Why) Pick(IReadOnlyList<QueueItem> latest, IReadOnlySet<string> taken)
         => latest.FirstOrDefault(item => item.ItemId == Job.ItemId) is not { Status: "Open" or "Waiting" } ? (null, "switched off")
-            : QueueTable.Next(latest, int.MaxValue, AgentNames.Worker).FirstOrDefault(item => !taken.Contains(item.ItemId) && BriefOf(item) is not null) is { } found ? (found, "") : (null, "nothing is handed over");
+            : QueueTable.Next(latest, int.MaxValue, AgentNames.Worker).FirstOrDefault(item => !taken.Contains(item.ItemId) && BriefOf(item) is not null) is { } found ? (found, "") : (null, NothingHanded);
+
+    // With nothing handed over, what the worker takes from the list by itself: the next items that already hold a yes and that nobody has tried, in eve's
+    // order. One about sign-ins, permissions or deleting is left for eve to hand over, and so is everything while an hour's reading is already waiting.
+    public static IReadOnlyList<QueueItem> TakesItself(IReadOnlyList<QueueItem> latest)
+    {
+        var next = QueueTable.Next(latest, int.MaxValue);
+        return next.Count(IsReturned) >= NextItem.MostASitting ? []
+            : next.Where(item => item.ItemId != Job.ItemId && item.Owner == QueueTable.Eve && ReadyWork.HoldsAYes(item) && BriefOf(item) is null && !IsReturned(item)
+                && !ReadyWork.IsCareful($"{item.Title} {item.Description}")).Take(MostItTakes).ToList();
+    }
+
+    public static JsonObject Taken(QueueItem item, DateTimeOffset now) => new()
+    {
+        ["itemId"] = item.ItemId, ["owner"] = AgentNames.Worker, ["progress"] = "Handed to the worker",
+        ["addComment"] = $"Taken from the list by the worker, which had nothing else, {ManagerLooks.Moment(now)}:\n{Line(Code, 1)}\n  Make the change this item describes. Where it asks for no change to code, or for more than one small change, say so and stop.",
+        [NameAskingUser.UserIdField] = "eve",
+    };
 
     public static string WorkId(QueueItem item) => string.Create(CultureInfo.InvariantCulture, $"worker-{item.ItemId}-{item.SavedAt.UtcDateTime:yyyyMMddHHmmssfff}");
 

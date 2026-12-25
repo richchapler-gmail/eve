@@ -51,7 +51,7 @@ public static class ManagerJobs
     {
         [ReadChanges] = """{"tool": "read_changes", "path": "a changed file"}""",
         [FindCode] = """{"tool": "find_code", "words": "what the code does, or its name"}, the functions that match best, each with its file and lines, what it says it does, what it calls and who calls it; ask this before read_file, then read only those lines""",
-        [ReadFile] = """{"tool": "read_file", "path": "a file", "from": 1, "to": 200, "at": "pull" or "main"}, "pull" being the change as it stands and "main" what is live; lines come back numbered""",
+        [ReadFile] = """{"tool": "read_file", "path": "a file", "from": 1, "to": 200, "at": "pull" or "main"}, "pull" being the change as it stands and "main" what is live; lines come back numbered; in a long file add "find": "words standing on a line" and leave out from and to, for each place they stand with the lines around it""",
         [ListFiles] = """{"tool": "list_files", "words": "part of a path", "at": "pull" or "main"}""",
         [ReadItem] = """{"tool": "read_item", "itemId": "q-..."}""",
         [ListItems] = """{"tool": "list_items", "words": "words a title or description holds", "status": "Open"}, a line for each queue item, the first 60; leave status out for every status, closed ones too""",
