@@ -139,6 +139,9 @@ public sealed class RunWaitingJobs
         public string WaitingOn { get; init; } = "";
         public string Steps { get; init; } = "";
         public string LastPiece { get; init; } = "";
+        // The skill the worker needs for it, and which try this is.
+        public string Skill { get; init; } = "";
+        public int Try { get; init; } = 1;
         // The newest of what woke a look, from which the next one goes on.
         public DateTimeOffset UpTo { get; init; }
         public bool Done { get; init; }
@@ -231,11 +234,18 @@ public sealed class RunWaitingJobs
                 _error($"{FunctionName}: whether the {job.Name} has something to look at could not be read: {ExceptionText.Of(exception)}");
             }
         }
-        // The asks first in line, since somebody waits on those; eve's own list goes on beside them.
-        var items = _takesNextItem ? TakeItemsAsync(body, clock, cancellationToken) : Task.FromResult<IReadOnlyList<string>>([]);
+        // Read once for eve's first look and the worker's, then again before each that follows, since what came before it changed the list.
+        var list = new Lazy<Task<IReadOnlyList<KustoRow>>>(() => _query(QueueTable.LatestQuery(null, null, null), cancellationToken));
+        Task<IReadOnlyList<KustoRow>> ListAsync(IReadOnlySet<string> taken) => taken.Count == 0 ? list.Value : _query(QueueTable.LatestQuery(null, null, null), cancellationToken);
+        // The asks first in line, since somebody waits on those; eve's own list and the worker's go on beside them.
+        var items = _takesNextItem ? TakeAsync((taken, token) => NextItemAsync(taken, ListAsync(taken), token), NextItem.MostATick, NextItem.SetsMoving, "not judged", body, clock, cancellationToken) : Task.FromResult<IReadOnlyList<string>>([]);
+        var handed = _takesNextItem ? TakeAsync((taken, token) => NextWorkAsync(taken, ListAsync(taken), token), PoolWorker.MostATick, result => result == PoolWorker.Done, "not done", body, clock, cancellationToken) : Task.FromResult<IReadOnlyList<string>>([]);
         var did = await SideBySideAsync([.. asked, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
         if (_takesNextItem)
+        {
             answer["nextItem"] = string.Join(", ", await items.ConfigureAwait(false));
+            answer["worker"] = string.Join(", ", await handed.ConfigureAwait(false));
+        }
         JsonArray Told(IEnumerable<string?> some) => new(some.OfType<string>().Select(one => (JsonNode)JsonValue.Create(one)).ToArray());
         if (Told(did.Take(asked.Count)) is { Count: > 0 } askedDid)
             answer["did"] = askedDid;
@@ -362,17 +372,18 @@ public sealed class RunWaitingJobs
         };
     }
 
-    // eve's own list, one item at a time and on to the next while nothing came of it, until one is set moving or the tick is spent, so an item that can only
-    // wait never costs the list five minutes. What each came to, or why there was none.
-    private async Task<IReadOnlyList<string>> TakeItemsAsync(JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
+    // One item at a time and on to the next while nothing came of it, until something did or the tick is spent, so an item that can only wait never costs
+    // the list five minutes. What each came to, or why there was none. eve takes hers so, and the worker its own.
+    private async Task<IReadOnlyList<string>> TakeAsync(Func<IReadOnlySet<string>, CancellationToken, Task<(QueueItem? Item, Work? Work, string Why)>> next, int most, Func<string, bool> stops, string none,
+        JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
     {
         var did = new List<string>();
         var taken = new HashSet<string>(StringComparer.Ordinal);
         try
         {
-            while (taken.Count < NextItem.MostATick && clock.Elapsed < LastCallBegins)
+            while (taken.Count < most && clock.Elapsed < LastCallBegins)
             {
-                var (item, work, why) = await NextItemAsync(taken, cancellationToken).ConfigureAwait(false);
+                var (item, work, why) = await next(taken, cancellationToken).ConfigureAwait(false);
                 if (item is null || work is null)
                 {
                     did.Add(why);
@@ -386,8 +397,8 @@ public sealed class RunWaitingJobs
                     did.Add($"{item.ItemId} {came}");
                     break;
                 }
-                did.Add($"{item.ItemId} {(reading.Verdict.Length == 0 ? "not judged" : reading.Verdict)}");
-                if (NextItem.SetsMoving(reading.Verdict))
+                did.Add($"{item.ItemId} {(reading.Verdict.Length == 0 ? none : reading.Verdict)}");
+                if (stops(reading.Verdict))
                     break;
             }
         }
@@ -398,15 +409,39 @@ public sealed class RunWaitingJobs
         return did;
     }
 
-    // The one item to look at, past those already taken this tick, or null with why there is none: decision-one-eve-judges-and-everybody-else-does-the-pre-work
-    private async Task<(QueueItem? Item, Work? Work, string Why)> NextItemAsync(IReadOnlySet<string> taken, CancellationToken cancellationToken)
+    // The next piece of work handed over, with the skill it names; tried often enough on one model, it goes to the next one up.
+    private async Task<(QueueItem? Item, Work? Work, string Why)> NextWorkAsync(IReadOnlySet<string> taken, Task<IReadOnlyList<KustoRow>> list, CancellationToken cancellationToken)
     {
-        var reads = await Task.WhenAll(_query(QueueTable.LatestQuery(null, null, null), cancellationToken), _query(Bottlenecks.ChangesQuery(), cancellationToken)).ConfigureAwait(false);
+        var (item, why) = PoolWorker.Pick(QueueTable.Read(await list.ConfigureAwait(false)), taken);
+        if (item is null || PoolWorker.BriefOf(item) is not { } brief)
+            return (null, null, why);
+        return (item, new Work(PoolWorker.Job, PoolWorker.WorkId(item), 0, $"work on {item.ItemId}", "result", "\"result\" is done or stuck, with \"answer\" in words, and done only once you have opened what the task is about. Reply again with one of the two JSON objects.",
+            async (reading, repository, token) =>
+            {
+                string model = await _modelFor(PoolWorker.Job, "", token).ConfigureAwait(false) ?? throw new InvalidOperationException("no model is chosen for it");
+                for (int tries = brief.Try; tries > PoolWorker.TriesAModel; tries -= PoolWorker.TriesAModel)
+                    model = _stepUp(model) ?? model;
+                return reading with
+                {
+                    Model = model, Commit = "main",
+                    Instruction = PoolWorker.Instruction(brief, await repository.FileAsync($".claude/skills/{PoolWorker.Skills[brief.Skill]}/SKILL.md", "main", token).ConfigureAwait(false)),
+                    Next = PoolWorker.Opening(ItemText(item), _now()),
+                };
+            },
+            (reading, said) => PoolWorker.Conclude(reading, said),
+            reason => $"  Not done. {ManagerAsks.Quoted(reason).TrimStart()}",
+            async (reading, _, token) => Refused(await _setItem(PoolWorker.Body(item, brief, reading, _now(), Measure(reading)), token).ConfigureAwait(false)), StaysWithItsModel: true) { MostCalls = PoolWorker.MostCalls }, "");
+    }
+
+    // The one item to look at, past those already taken this tick, or null with why there is none: decision-one-eve-judges-and-everybody-else-does-the-pre-work
+    private async Task<(QueueItem? Item, Work? Work, string Why)> NextItemAsync(IReadOnlySet<string> taken, Task<IReadOnlyList<KustoRow>> list, CancellationToken cancellationToken)
+    {
+        var reads = await Task.WhenAll(list, _query(Bottlenecks.ChangesQuery(), cancellationToken)).ConfigureAwait(false);
         var (item, priorities, why) = NextItem.Pick(QueueTable.Read(reads[0]), taken);
         if (item is null)
             return (null, null, why);
         string changes = NextItem.ChangesNamed(item, Bottlenecks.ReadChanges(reads[1]));
-        return (item, new Work(NextItem.Job, NextItem.WorkId(item), 0, $"look at {item.ItemId}", "verdict", "Your verdict is one of the six, with why, and with steps for go or two or more pieces for split. Reply again with the one JSON object.",
+        return (item, new Work(NextItem.Job, NextItem.WorkId(item), 0, $"look at {item.ItemId}", "verdict", "Your verdict is one of the seven, with why, with steps for go and again, a skill only from the list, and two or more pieces for split. Reply again with the one JSON object.",
             async (reading, repository, token) => reading with
             {
                 Model = await _modelFor(NextItem.Job, "", token).ConfigureAwait(false) ?? throw new InvalidOperationException("no model is chosen for it"),
