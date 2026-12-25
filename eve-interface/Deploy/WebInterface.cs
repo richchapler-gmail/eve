@@ -783,7 +783,7 @@ window.addEventListener("message", event => {
   .white-box { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-medium); }
   .ask-line { display: flex; gap: var(--gap-medium); align-items: center; font-size: var(--font-body); margin: 2px 0; }
   .ask-line .says { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
-  .ask-exact { font-size: var(--font-label); color: var(--panel-quiet); user-select: text; } .ask-exact pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-label); margin: 0; }
+  .says-words { white-space: pre-line; } .ask-exact { font-size: var(--font-label); color: var(--panel-quiet); user-select: text; } .ask-exact pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: var(--font-label); margin: 0; }
   .callout { background: #eef5fc; border: 1px solid #c8ddef; border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); display: flex; align-items: center; gap: var(--gap-medium); }
   .callout .name { width: 190px; flex: none; font-size: var(--font-body); font-weight: 400; color: #000; }
   .callout label.slider { flex: none; } .callout label.slider > span:first-child { width: 190px; color: #000; }
@@ -2126,7 +2126,7 @@ async function loadFunctions() {
   });
 }
 
-// Waiting for Your Yes, a widget of the Dashboard: what a chat asked for that only a press here starts, a line each in eve's own words, which pressed
+// Waiting for Your Yes, a widget of the Dashboard: what a chat asked for that only a press here starts, and each yes-or-no question on the queue, a line each in eve's own words, which pressed
 // expands to exactly what would run; read as the Dashboard is and each time it is looked at again. What cannot be undone takes a second press.
 // askSaid outlasts a look at another tab, since a new person's one-time password is shown here once and kept nowhere.
 let waitingAsks = [], asksOpen = new Set(), askArmed = null, askBusy = false, asksRead = 0, askSaid = "";
@@ -2159,7 +2159,8 @@ function drawWaitingAsks(says) {
   if (all.length > 1) status.querySelector("button").onclick = () => answerWaitingAsks(all, true);
   box.innerHTML = waitingAsks.map(ask => `<div data-ask="${escapeText(ask.id)}"><div class="ask-line"><span class="says" title="${escapeText(ask.says)}">${escapeText(ask.says)}</span>`
       + `<button class="std small accent" data-yes${held}>${askArmed === ask.id ? "Press again, this cannot be undone" : "Yes"}</button><button class="std small" data-no${held}>No</button></div>`
-      + `<div class="ask-exact"${asksOpen.has(ask.id) ? "" : " hidden"}><div>${escapeText(ask.says)}</div><div data-now></div><div>Asked in a chat ${escapeText(stamp(ask.askedAt))}, exactly as it would run:</div><pre>${escapeText(ask.action + " " + JSON.stringify(ask.input, null, 2))}</pre></div></div>`).join("")
+      + `<div class="ask-exact"${asksOpen.has(ask.id) ? "" : " hidden"}><div>${escapeText(ask.says)}</div><div data-now></div>`
+      + (ask.action === "question" ? `<div class="says-words">${escapeText(ask.input.words)}</div>` : `<div>Asked in a chat ${escapeText(stamp(ask.askedAt))}, exactly as it would run:</div><pre>${escapeText(ask.action + " " + JSON.stringify(ask.input, null, 2))}</pre>`) + "</div></div>").join("")
     + (says ? `<div class="widget-line">${escapeText(says)}</div>` : waitingAsks.length ? "" : `<div class="note">Nothing waits for your yes.</div>`);
   box.querySelectorAll("[data-ask]").forEach(line => {
     const ask = waitingAsks.find(each => each.id === line.dataset.ask), exact = line.querySelector(".ask-exact");
@@ -2185,7 +2186,7 @@ async function answerWaitingAsk(ask, yes) {
   try {
     const answer = await callTool("answer_waiting_ask", { id: ask.id, yes: yes });
     const said = answer.answer || {}, failures = said.failures || [];
-    const says = !answer.done ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : said.oneTimePassword ? personAdded(said).join(" | ") : `Done: ${ask.says}`;
+    const says = answer.message ? answer.message : said.saved === false ? said.message : failures.length ? `${ask.says}: ${failures.join(", ")}` : said.oneTimePassword ? personAdded(said).join(" | ") : `Done: ${ask.says}`;
     askSaid = said.oneTimePassword ? says : askSaid;
     return says;
   } catch (error) { return `${ask.says} failed: ${error.message}`; }
@@ -4231,7 +4232,7 @@ function readDashboardCost() {
 // The dashboard: widgets chosen from every page, each placed where the owner last left it; Add Widget lists those not on it yet, and a widget's ✕
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
-  { id: "waitingAsks", title: "Waiting for Your Yes", about: "What a chat asked for that only your press starts", body: "fill scroll", position: { w: 12, h: 2 }, top: true, draw: loadWaitingAsks },
+  { id: "waitingAsks", title: "Waiting for Your Yes", about: "Every yes I am waiting on, and what only your press starts", body: "fill scroll", position: { w: 12, h: 2 }, top: true, draw: loadWaitingAsks },
   { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
   { id: "dashboardJobs", title: "Spend by Job", about: "Each of the last five days' model spend by the job that paid for it, from Spend", body: "chart", position: { w: 8, h: 6 },

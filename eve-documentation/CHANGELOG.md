@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.908 · Every question waits in one box, with Yes to All
+
+On the owner's word of December 25: every yes eve needs goes in Waiting for Your Yes, with one button for all. The yes-or-no questions on the queue, which only the panel by the clock showed, are listed there too, each with what a yes would do. A press is held to the words on the screen and writes the answer on the question; it starts nothing by itself. Yes to All leaves out what touches a sign-in, a permission or a deletion, which take a press of their own.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests one case more.
+
 ### 2026-12-25 · Build 1.2026.1225.724 · A queue item carries its newest note, and its history the rest
 
 On the owner's word of December 25: get what the old team wrote out of the queue. Every note each of them left was carried on its item for good, up to 126,000 characters on one, and a model paid to read them at each look. The five-minute clock now writes any item whose notes have passed 2,000 characters again with its approvals, what proves them, the owner's own words, eve's last approval and the newest note, sixty items a tick until none is left. Nothing is deleted: get_queue_items with an item's id gives its whole history as before. The new row changes the comment alone and is saved a millisecond after the last, so no list that reads when an item moved sees one move. An item saved within the hour, or with a reading asked for and not yet answered, waits. set_queue_item now takes many changes in one call, all saved or none, and items travels as the text of a JSON list, since a chat never offered the list of objects its schema held. Diagram check: no box draws an item's notes. Deploy All: publishes the function app and the queue's schema and tool. Back out: revert; an item's earlier notes are in its history.
