@@ -49,7 +49,8 @@ public static class Program
         // The shared writer for the lines the host writes itself, made as the worker starts and handed to the HTTP edge: made on first use, a new worker
         // wrote no function's failure until one that asks for it had run. incident-a-new-worker-wrote-no-failures-to-logs
         var log = CreateAppLog(settings, credential);
-        AnswerInvoke.FailureLog = log;
+        // A drill, never to be merged: this worker answers and writes no line, so its deploy must fail.
+        AnswerInvoke.FailureLog = null;
 
         services.AddSingleton(settings);
         services.AddSingleton(credential);
