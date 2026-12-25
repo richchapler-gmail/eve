@@ -2048,6 +2048,19 @@ public sealed class EnrichFunctionTests
         Assert.Contains($"1. queue q-1{expected}, 2026-12-23", text, StringComparison.Ordinal);
     }
 
+    // The line written when an item is freed quotes another's words in the name of whoever ended it, so it is known by its opening and never read as an answer.
+    [Fact]
+    public void The_line_that_frees_an_item_is_left_out_of_the_answers()
+    {
+        var waiting = new maas.Data.QueueItem("q-1", DateTimeOffset.UnixEpoch, "Developer 3", "Eve", "harbor", "The lamp", "", 1, "Waiting", "The owner agreed to green", "", "", ["q-2"]);
+        var ended = waiting with { ItemId = "q-2", Title = "The bell", Status = "Done", WaitsOn = [] };
+
+        string line = Assert.Single(maas.Data.QueueTable.Freed([waiting, ended], ended, "eve", DateTimeOffset.UnixEpoch)).Comment;
+
+        Assert.StartsWith(maas.Data.EarlierAnswers.Freed, line, StringComparison.Ordinal);
+        Assert.Contains($"not(Line startswith \"{maas.Data.EarlierAnswers.Freed}\")", maas.Data.EarlierAnswers.QueueQuery(["lamp"]), StringComparison.Ordinal);
+    }
+
     // A day's count reads the same hundreds of lines every day, so only what the cache lacks is embedded, and it is kept for the next count.
     [Theory]
     [InlineData(false, "new", 0)]      // the cache holds one of the two

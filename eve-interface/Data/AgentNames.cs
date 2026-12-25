@@ -17,13 +17,17 @@ public static class AgentNames
     public const string Testers = "Testers";
 
     private static readonly Regex Numbered = new($"^{NumberedPattern}$", RegexOptions.CultureInvariant);
-    private static readonly Regex Former = new(@"\bWorker(?= ([1-9][0-9]?|[Mm]anager)\b)", RegexOptions.CultureInvariant);
+    private const string FormerPattern = @"\bWorker ([1-9][0-9]?|[Mm]anager)\b";
+    private static readonly Regex Former = new(FormerPattern, RegexOptions.CultureInvariant);
     private static readonly Regex ForThem = new(ForThemPattern, RegexOptions.CultureInvariant);
 
     public static bool IsNumbered(string name) => Numbered.IsMatch(name);
 
     // Every name in a text as it is now, "Worker 3: a fix" as "Developer 3: a fix"; a worker with no number, and any other word, stays as written.
-    public static string Current(string text) => text == "Workers" ? Developers : Former.Replace(text, "Developer");
+    public static string Current(string text) => text == "Workers" ? Developers : Former.Replace(text, "Developer $1");
+
+    // The same renaming in Kusto, for a column compared with what a save has since stored under the names of now.
+    public static string CurrentIn(string column) => $"replace_regex({column}, @'{FormerPattern}', @'Developer \\1')";
 
     // The name a row may still hold for one that is called Developer now, or null when it never had another.
     public static string? Earlier(string name)

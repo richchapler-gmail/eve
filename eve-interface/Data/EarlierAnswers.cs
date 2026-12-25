@@ -68,19 +68,20 @@ public static class EarlierAnswers
 
     // The lines of the queue that tell what the owner said or approved, holding the most of the question's words, the item saved last first among equals.
     // Each says who first wrote it and its title, and when: a save carries every earlier line forward in its own name, so the newest row's saver is not it.
+    // What the code composes when an item is freed is left out, since it carries another's words in the name of whoever ended the item.
     public static string QueueQuery(IReadOnlyList<string> words, DateTimeOffset? before = null)
         => string.Join("\n",
             $"let Found = materialize({EveTables.QueueItems}{SavedUntil(before)}",
             "| summarize arg_max(SavedAt, Title, Description, Comment) by ItemId",
-            "| project ItemId, SavedAt, Title, Line = split(strcat(Description, '\\n', Comment), '\\n')",
+            $"| project ItemId, SavedAt, Title = {AgentNames.CurrentIn("Title")}, Line = split(strcat(Description, '\\n', Comment), '\\n')",
             "| mv-expand Line to typeof(string)",
-            "| where Line has 'owner' and strlen(Line) > 20",
+            $"| where Line has 'owner' and strlen(Line) > 20 and not(Line startswith {KustoText.Quote(Freed)})",
             $"| extend Held = {Held("strcat(Title, ' ', Line)", words)}",
             $"| where Held >= {Least(words)}",
             $"| order by Held desc, SavedAt desc | take {MostWritten.ToString(CultureInfo.InvariantCulture)});",
             $"let FirstWritten = materialize({EveTables.QueueItems}{SavedUntil(before)}",
             "| where ItemId in ((Found | project ItemId))",
-            "| project ItemId, SavedAt, SavedBy, Line = split(strcat(Title, '\\n', Description, '\\n', Comment), '\\n')",
+            $"| project ItemId, SavedAt, SavedBy, Line = split(strcat({AgentNames.CurrentIn("Title")}, '\\n', Description, '\\n', Comment), '\\n')",
             "| mv-expand Line to typeof(string)",
             "| where Line in ((Found | project Line)) or Line in ((Found | project Title))",
             "| summarize arg_min(SavedAt, SavedBy) by ItemId, Line);",
@@ -115,6 +116,9 @@ public static class EarlierAnswers
         string line = Writer(savedBy), title = Writer(titleBy);
         return $", written by {line}{Weight(line)}{(title == line || title == TheOwnerOrEve ? string.Empty : $", its title by {title}{Weight(title)}")}";
     }
+
+    // How QueueTable.Freed opens the line it composes.
+    public const string Freed = "Free to take up: ";
 
     public const string TheOwnerOrEve = "the owner or eve";
     public const string Unnamed = "somebody unnamed";
