@@ -1973,13 +1973,18 @@ public sealed class EnrichFunctionTests
     public async Task Each_question_asked_is_looked_up_in_what_stood_before_it()
     {
         var asked = new List<string>();
+        int embeddingCalls = 0;
         var find = new FindAnswer((query, _) =>
         {
             lock (asked) asked.Add(query);
             return Task.FromResult(query.StartsWith("Transcripts", StringComparison.Ordinal)
                 ? AnswerRows("AskedAt,Response", """["2026-12-24T22:00:00Z","The lamp is built. Shall it go green?"],["2026-12-24T21:00:00Z","It is drawn at https://harbor.example/?lamp=1 now."],["2026-12-24T20:00:00Z","Shall the bell ring?"]""")
                 : query.StartsWith("QueueItems", StringComparison.Ordinal) ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said green is fine."]""") : []);
-        }, (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => new TextEmbedding(text.Contains("bell", StringComparison.Ordinal) ? [0, 1] : [1, 0], "")).ToArray()));
+        }, (texts, _) =>
+        {
+            Interlocked.Increment(ref embeddingCalls);
+            return Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => new TextEmbedding(text.Contains("bell", StringComparison.Ordinal) ? [0, 1] : [1, 0], "")).ToArray());
+        });
 
         string text = (await find.AskedAsync(new JsonObject { ["userId"] = "alex", ["timeZone"] = "America/Chicago" }, CancellationToken.None))!.GetValue<string>();
 
@@ -1988,6 +1993,37 @@ public sealed class EnrichFunctionTests
         Assert.Contains("2. 2026-12-24 16:00: The lamp is built. Shall it go green?\n   queue q-1, 2026-12-23 04:00, 1.00: The harbor lamp: The owner said green is fine.", text, StringComparison.Ordinal);
         Assert.Equal(2, asked.Count(query => query.StartsWith("QueueItems | where SavedAt < datetime(2026-12-24T2", StringComparison.Ordinal)));
         Assert.Equal(2, asked.Count(query => query.Contains("and Created < datetime(2026-12-24T2", StringComparison.Ordinal)));
+        Assert.Equal(2, embeddingCalls); // the questions, then the lines, however many questions there are
+    }
+
+    // A line that got no vector was never compared, so it is named as not searched rather than passed over as nothing decided.
+    [Fact]
+    public async Task A_line_that_got_no_vector_is_not_called_nothing_said()
+    {
+        var find = new FindAnswer((query, _) => Task.FromResult(query.StartsWith("QueueItems", StringComparison.Ordinal)
+                ? AnswerRows("Source,Said,Heading,Line", """["queue q-1","2026-12-23T10:00:00Z","The harbor lamp","The owner said green is fine."]""") : []),
+            (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(text => text.StartsWith("The harbor lamp", StringComparison.Ordinal) ? new TextEmbedding(null, "Foundry answered 429") : new TextEmbedding([1, 0], "")).ToArray()));
+
+        string text = (await find.FindAsync(new JsonObject { ["userId"] = "alex", ["question"] = "Shall the harbor lamp go green?" }, CancellationToken.None))!.GetValue<string>();
+
+        Assert.Contains(maas.Data.EarlierAnswers.NotSearched + "some of the queue and Decisions, Foundry answered 429", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(maas.Data.EarlierAnswers.NothingNear, text, StringComparison.Ordinal);
+    }
+
+    // A busy day's lines are cut to what the embedding model can take beside everybody else, every question's best line before any one's second.
+    [Fact]
+    public void A_busy_days_lines_are_cut_to_the_room_there_is_each_questions_best_first()
+    {
+        static string Line(string name) => name.PadRight(maas.Data.EarlierAnswers.MostCharacters, '.');
+        var written = Enumerable.Range(0, 30).Select(question => (IReadOnlyList<string>)Enumerable.Range(0, 50).Select(rank => Line(rank == 0 ? $"best of {question}" : rank == 1 ? "shared" : $"{question} at {rank}")).ToArray()).ToArray();
+
+        var (texts, leftOut) = maas.Data.EarlierAnswers.ToCompare(written);
+
+        Assert.All(Enumerable.Range(0, 30), question => Assert.Contains(Line($"best of {question}"), texts));
+        Assert.Single(texts, Line("shared"));
+        Assert.True(texts.Sum(line => line.Length) <= maas.Data.EarlierAnswers.MostCompared);
+        Assert.Equal(30 + 1 + 30 * 48, texts.Count + leftOut);
+        Assert.Contains($"{leftOut} lines", maas.Data.EarlierAnswers.AskedText([new maas.Data.AskedQuestion(DateTimeOffset.UnixEpoch, "Shall it ring?", [], [])], 0, 24, _ => "", leftOut), StringComparison.Ordinal);
     }
 
     // Words every question holds would bring back whatever is longest, and "approve" must find "approved" and "approval".
