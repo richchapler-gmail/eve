@@ -476,6 +476,31 @@ public sealed class ManagerJobTests
         Assert.Contains("job 7: failure", read, StringComparison.Ordinal);
     }
 
+    // On December 25 GitHub's file host was too busy twice in five minutes, and two managers' first looks stopped over it.
+    [Theory]
+    [InlineData(503, 1, 0, "one", 2, "")] // busy once: asked again at the same address
+    [InlineData(503, 9, 0, "one", 4, "")] // busy throughout: the API gives the file
+    [InlineData(503, 9, 9, null, 6, "GitHub answered 503, asked 3 times")] // both busy: given up, and none of the web page is in what it says
+    [InlineData(404, 9, 0, null, 1, "GitHub answered 404")] // not there: asked once
+    public async Task AFileIsReadThroughABusyGitHub(int status, int rawRefuses, int apiRefuses, string? read, int asks, string says)
+    {
+        var host = new BusyHost(status, rawRefuses, apiRefuses);
+        List<TimeSpan> waits = [];
+        var repository = new ReadRepository(new HttpClient(host), "someone/eve", (wait, _) =>
+        {
+            waits.Add(wait);
+            return Task.CompletedTask;
+        });
+
+        var failure = await Record.ExceptionAsync(async () => Assert.Equal(read, await repository.FileAsync("src/A door.cs", "main", CancellationToken.None)));
+
+        Assert.Equal(says, failure?.Message ?? "");
+        Assert.Equal(asks, host.Asked.Count);
+        Assert.All(waits, wait => Assert.True(wait > TimeSpan.Zero));
+        if (asks > 3)
+            Assert.Equal("https://api.github.com/repos/someone/eve/contents/src/A%20door.cs?ref=main", host.Asked[^1]);
+    }
+
     // A look begun in one tick is gone on with in the next, whatever happened meanwhile, and what happened meanwhile wakes the one after it.
     [Fact]
     public async Task AWokenLookThatFailsGoesOnAndIsGivenUpAloudOnce()
@@ -901,6 +926,20 @@ public sealed class ManagerJobTests
                 Kept[id] = text;
                 return Task.FromResult<string?>(text);
             }
+        }
+    }
+
+    // Each of GitHub's two hosts refusing its first asks with a web page, then giving the file.
+    private sealed class BusyHost(int status, int rawRefuses, int apiRefuses) : HttpMessageHandler
+    {
+        public List<string> Asked { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.Add(request.RequestUri!.AbsoluteUri);
+            int before = Asked.Count(address => new Uri(address).Host == request.RequestUri.Host);
+            bool refused = before <= (request.RequestUri.Host == "api.github.com" ? apiRefuses : rawRefuses);
+            return Task.FromResult(new HttpResponseMessage(refused ? (HttpStatusCode)status : HttpStatusCode.OK) { Content = new StringContent(refused ? "<html>busy</html>" : "one", Encoding.UTF8) });
         }
     }
 
