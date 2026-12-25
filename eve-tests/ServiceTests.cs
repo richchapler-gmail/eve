@@ -823,6 +823,31 @@ public sealed class ServiceTests
 
     private static System.Text.Json.Nodes.JsonObject Body(string json) => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(json)!;
 
+    // A question on the queue waits in the same box: answered in the words on the screen, once, and one reworded since is not. What touches a lock or a
+    // deletion is left out of Approve All, as an erasing is.
+    [Fact]
+    public async Task AQuestionOnTheQueueIsAnsweredFromTheSameBox()
+    {
+        string savedAt = "2026-12-25T15:00:00.0000000Z";
+        var answered = new List<System.Text.Json.Nodes.JsonObject>();
+        var press = new maas.Data.OwnerPress(new HeldAsks(), () => DateTimeOffset.UnixEpoch, new Dictionary<string, Func<System.Text.Json.Nodes.JsonObject, CancellationToken, Task<System.Text.Json.Nodes.JsonNode?>>>(), null,
+            (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonNode?>(Body($$"""{"questions":[{"itemId":"q-000a","savedAt":"{{savedAt}}","question":"Put the new icons live?","words":"They are plain."},{"itemId":"q-000b","savedAt":"{{savedAt}}","question":"Clear out the leftovers?","words":"Delete seven."}]}""")),
+            (body, _) => { answered.Add(body); return Task.FromResult<System.Text.Json.Nodes.JsonNode?>(new System.Text.Json.Nodes.JsonObject { ["saved"] = true }); });
+
+        var asks = (await press.ListAsync(Body("""{"userId":"test-person"}"""), CancellationToken.None))!["asks"]!.AsArray();
+        Assert.Equal([true, false], asks.Select(ask => ask!["undone"]!.GetValue<bool>()));
+        string id = asks[0]!["id"]!.GetValue<string>();
+        savedAt = "2026-12-25T15:01:00.0000000Z";
+        var late = await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":true,"userId":"test-person"}"""), CancellationToken.None);
+        Assert.False(late!["done"]!.GetValue<bool>());
+        Assert.Empty(answered);
+
+        savedAt = "2026-12-25T15:00:00.0000000Z";
+        await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":true,"userId":"test-person"}"""), CancellationToken.None);
+        var saved = Assert.Single(answered);
+        Assert.Equal(("q-000a", "Yes", "They are plain.", "test-person"), (saved["itemId"]!.GetValue<string>(), saved["answer"]!.GetValue<string>(), saved["words"]!.GetValue<string>(), saved["userId"]!.GetValue<string>()));
+    }
+
     // An ask runs nothing until its own person presses yes, then runs once and exactly as it was asked; the same ask twice waits once, and another
     // person neither sees nor starts it.
     [Fact]
