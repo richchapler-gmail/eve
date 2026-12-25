@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.605 · A tick goes on past what can only wait
+
+Queue item q-58675ec3ca, on the owner's question of December 25: an item that could only wait spent the whole five minutes. A tick now goes on to the next item, still one at a time, until one is marked ready or cut into pieces, six have been read or the tick's time is spent, and one still being read is finished before any other is begun. She is also told where each change an item names stands, since one finished and in no line waits on nobody: her first verdict said to wait for one that would never have gone live by itself. Each item costs a reading of its own, so a tick can cost up to six; an item judged is not judged again until its words change. Diagram check: no box draws how many items a tick takes. Deploy All: publishes the function app. Back out: revert, or set q-58675ec3ca to Blocked.
+Substrate: Azure unchanged; Data Explorer one small read more each tick; code about 50 lines more; tests two cases more.
+
 ### 2026-12-25 · Build 1.2026.1225.555 · The owner's priorities are epics, and eve works the tasks beneath them
 
 Queue item q-58675ec3ca, on the owner's word of December 25. His priorities were one sentence on the rules item, which nothing ordered the list by. Each is now an item of subject epic, whose Priority is his order and whose tasks sit beneath it to any depth, and What's Next takes what is broken first, then the first epic's tasks, then the second's, then what sits beneath none, everywhere it is read: the page, a developer's start and the one eve on the clock, who judges each task against the epics. An epic is never taken as work. No column was added to the table. Diagram check: no box draws how What's Next is ordered. Deploy All: publishes the function app. Back out: revert, and the list goes by number alone.

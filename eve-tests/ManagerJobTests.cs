@@ -55,9 +55,9 @@ public sealed class ManagerJobTests
         Assert.Single(ManagerAsks.Waiting(ItemSaying("Ask Security Manager: read #9\n" + quoted)));
     }
 
-    // An empty check is what the clock does nearly every time, so it is two queries, what was asked and what is next, and no model, no GitHub and no storage.
+    // An empty check is what the clock does nearly every time, so it is three queries, what was asked, what is next and which changes are open, and no model, no GitHub and no storage.
     [Fact]
-    public async Task NothingWaitingCostsTwoQueries()
+    public async Task NothingWaitingCostsThreeQueries()
     {
         var job = new Job("Nothing asked here.");
         // The month's spending is looked at once a day, already done here.
@@ -66,7 +66,7 @@ public sealed class ManagerJobTests
         var answer = await job.TickAsync();
 
         Assert.Equal(0, answer!["waiting"]!.GetValue<int>());
-        Assert.Equal((2, 0, 0, 0), (job.Queries.Count, job.Asked.Count, job.GitHub.Count, job.Store.Writes));
+        Assert.Equal((3, 0, 0, 0), (job.Queries.Count, job.Asked.Count, job.GitHub.Count, job.Store.Writes));
     }
 
     // A stopped database is started and nothing more is tried, since every read would fail until it answers.
@@ -445,6 +445,34 @@ public sealed class ManagerJobTests
 
         Assert.Equal(["q-0005", "q-0003", "q-0002", "q-0001", "q-0006"], QueueTable.Next(list, 10).Select(item => item.ItemId));
         Assert.Equal(["Epic: Hearth", "Epic: Automation"], QueueTable.Epics(list).Select(epic => epic.Title));
+    }
+
+    // A verdict that sets nothing moving sends the tick on to the next item, until one is set moving, and no further.
+    [Fact]
+    public async Task ATickGoesOnPastWhatCanOnlyWait()
+    {
+        var job = new Job("", """{"verdict":"wait","why":"A part is missing.","waitingOn":"The part"}""", """{"verdict":"no","why":"Nobody needs it."}""", """{"verdict":"go","why":"It helps.","steps":"Do it."}""")
+        { Listed = ListWith(Listed("q-000a", 1), Listed("q-000b", 2), Listed("q-000c", 3), Listed("q-000d", 4)) };
+
+        var answer = await job.TickAsync();
+
+        Assert.Equal("q-000a wait, q-000b no, q-000c go", answer!["nextItem"]!.GetValue<string>());
+        Assert.Equal(["q-000a", "q-000b", "q-000c"], job.Saved.Select(body => body["itemId"]!.GetValue<string>()));
+        Assert.Empty(job.Errors);
+    }
+
+    // She is told where a change an item names stands, and that one finished in no line is brought by nobody.
+    [Fact]
+    public void AFinishedChangeInNoLineIsToldApart()
+    {
+        OpenChange Change(int number, string state) => new(number, "A page", state, Start);
+        var item = Listed("q-000a", 1, "Mended. #825", "It also needs #831.");
+
+        string told = NextItem.ChangesNamed(item, [Change(825, "build and test passed"), Change(831, "build and test passed, in line"), Change(829, "build and test passed")]);
+
+        Assert.Equal(2, told.Split('\n').Length);
+        Assert.Contains("#825: build and test passed, finished and in no line", told, StringComparison.Ordinal);
+        Assert.EndsWith("#831: build and test passed, in line", told, StringComparison.Ordinal);
     }
 
     // What a verdict does to its item, and what no verdict does by itself.
