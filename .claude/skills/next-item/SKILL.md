@@ -26,7 +26,7 @@ Something the owner asked for in his own words is never "no". If it looks overta
 
 ## Steps a builder can follow
 
-The builder is a smaller model that knows nothing but what you write. Name the file and the member to change, looked up and not guessed. Say what it does now and what it must do instead, what must not change, the test to add and the file that test goes in, and how anybody can see it worked. If you cannot name the place after looking, that is "wait" or "eve", not "go".
+The builder is a smaller model that knows nothing but what you write. Name the file and the member to change, looked up and not guessed: ask find_code first, then read only the lines it names. Say what it does now and what it must do instead, what must not change, the test to add and the file that test goes in, and how anybody can see it worked. If you cannot name the place after looking, that is "wait" or "eve", not "go".
 
 ## How to say it
 

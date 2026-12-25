@@ -136,6 +136,10 @@ public static class EveTables
     // decision-eve-keeps-a-journal-of-her-own
     public const string Journal = "Journal";
 
+    // A card for each type and function of eve's own code, with what it calls, written whole by every deploy and holding nothing a person said.
+    // decision-the-code-index-is-made-from-the-code-at-every-deploy
+    public const string Code = "Code";
+
     // Each photo's words and where its picture is kept, append-only and read latest-row-wins, found by the meaning of its words.
     // decision-a-photo-is-one-row-found-by-its-words
     public const string Photos = "Photos";

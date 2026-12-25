@@ -20,6 +20,11 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- Reads eve's code into her code index. -->
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+  </ItemGroup>
+
   <!-- eve-tests reaches the linked source through this assembly rather than compiling it again. -->
   <ItemGroup>
     <InternalsVisibleTo Include="eve-tests" />

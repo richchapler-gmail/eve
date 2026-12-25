@@ -44,12 +44,13 @@ public static class ManagerJobs
 {
     public const string ReadChanges = "read_changes", ReadFile = "read_file", ListFiles = "list_files", ReadItem = "read_item";
     public const string ListItems = "list_items", ListCommits = "list_commits", ReadCosts = "read_costs", ReadLogs = "read_logs", ReadPull = "read_pull";
-    public const string ListFailedRuns = "list_failed_runs", ReadFailedRun = "read_failed_run";
+    public const string ListFailedRuns = "list_failed_runs", ReadFailedRun = "read_failed_run", FindCode = "find_code";
 
     // How a model asks for each, and the whole of what a manager here can do: every one reads.
     public static IReadOnlyDictionary<string, string> HowToAsk { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         [ReadChanges] = """{"tool": "read_changes", "path": "a changed file"}""",
+        [FindCode] = """{"tool": "find_code", "words": "what the code does, or its name"}, the functions that match best, each with its file and lines, what it says it does, what it calls and who calls it; ask this before read_file, then read only those lines""",
         [ReadFile] = """{"tool": "read_file", "path": "a file", "from": 1, "to": 200, "at": "pull" or "main"}, "pull" being the change as it stands and "main" what is live; lines come back numbered""",
         [ListFiles] = """{"tool": "list_files", "words": "part of a path", "at": "pull" or "main"}""",
         [ReadItem] = """{"tool": "read_item", "itemId": "q-..."}""",
@@ -62,14 +63,14 @@ public static class ManagerJobs
         [ReadFailedRun] = """{"tool": "read_failed_run", "run": 51724824221}, one run's jobs, the steps that failed and, for the first five failed jobs, what GitHub marked as the failure; its whole log cannot be read here""",
     };
 
-    public static ManagerJob Security { get; } = new(ManagerAsks.SecurityManager, "q-a3ff699d40", "security", JobModels.SecurityManager, [ReadChanges, ReadFile, ListFiles, ReadItem]);
+    public static ManagerJob Security { get; } = new(ManagerAsks.SecurityManager, "q-a3ff699d40", "security", JobModels.SecurityManager, [ReadChanges, FindCode, ReadFile, ListFiles, ReadItem]);
 
-    public static ManagerJob Cost { get; } = new("Cost Manager", "q-ef3a1e0e5a", "memory-cost", JobModels.ManagerReviews, [ReadCosts, ReadLogs, ListItems, ReadItem, ListCommits, ReadPull, ReadFile, ListFiles])
+    public static ManagerJob Cost { get; } = new("Cost Manager", "q-ef3a1e0e5a", "memory-cost", JobModels.ManagerReviews, [ReadCosts, ReadLogs, ListItems, ReadItem, ListCommits, ReadPull, FindCode, ReadFile, ListFiles])
     {
         DueAt = [new TimeOnly(5, 30)], PressingPriority = -0.5,
     };
 
-    public static ManagerJob Error { get; } = new("Error Manager", "q-565c485ce7", "stabilization", JobModels.ManagerReviews, [ReadLogs, ListItems, ReadItem, ListFailedRuns, ReadFailedRun, ListCommits, ReadPull, ReadFile, ListFiles])
+    public static ManagerJob Error { get; } = new("Error Manager", "q-565c485ce7", "stabilization", JobModels.ManagerReviews, [ReadLogs, ListItems, ReadItem, ListFailedRuns, ReadFailedRun, ListCommits, ReadPull, FindCode, ReadFile, ListFiles])
     {
         Wake = ManagerWakes.NewErrors,
     };
@@ -77,25 +78,25 @@ public static class ManagerJobs
     // The day's own look over everything that went live, beside the readings asked of it, on the same item and with more to read.
     public static ManagerJob SecurityDaily { get; } = Security with
     {
-        Tools = [ListCommits, ReadPull, ReadFile, ListFiles, ReadLogs, ListItems, ReadItem], DueAt = [new TimeOnly(5, 0)], MostItems = 3, PressingPriority = -2,
+        Tools = [ListCommits, ReadPull, FindCode, ReadFile, ListFiles, ReadLogs, ListItems, ReadItem], DueAt = [new TimeOnly(5, 0)], MostItems = 3, PressingPriority = -2,
     };
 
-    public static ManagerJob DevOps { get; } = new("DevOps Manager", "q-0de7d53658", "stabilization", JobModels.ManagerReviews, [ListCommits, ReadPull, ListFailedRuns, ReadFailedRun, ReadLogs, ListItems, ReadItem, ReadFile, ListFiles])
+    public static ManagerJob DevOps { get; } = new("DevOps Manager", "q-0de7d53658", "stabilization", JobModels.ManagerReviews, [ListCommits, ReadPull, ListFailedRuns, ReadFailedRun, ReadLogs, ListItems, ReadItem, FindCode, ReadFile, ListFiles])
     {
         Folder = "deployment-manager", DueAt = [new TimeOnly(6, 30)], MostItems = 3,
     };
 
-    public static ManagerJob Documentation { get; } = new("Documentation Manager", "q-7d88603fb1", "documentation", JobModels.ManagerReviews, [ListCommits, ReadPull, ReadFile, ListFiles, ListItems, ReadItem])
+    public static ManagerJob Documentation { get; } = new("Documentation Manager", "q-7d88603fb1", "documentation", JobModels.ManagerReviews, [ListCommits, ReadPull, FindCode, ReadFile, ListFiles, ListItems, ReadItem])
     {
         DueAt = [new TimeOnly(7, 30)], MostItems = 3,
     };
 
-    public static ManagerJob Interface { get; } = new("Interface Manager", "q-c4c874be76", "web-interface", JobModels.ManagerReviews, [ListCommits, ReadPull, ReadFile, ListFiles, ListItems, ReadItem])
+    public static ManagerJob Interface { get; } = new("Interface Manager", "q-c4c874be76", "web-interface", JobModels.ManagerReviews, [ListCommits, ReadPull, FindCode, ReadFile, ListFiles, ListItems, ReadItem])
     {
         DueAt = [new TimeOnly(10, 40)], MostItems = 3,
     };
 
-    public static ManagerJob Testing { get; } = new("Testing Manager", "q-631532fa61", "testing", JobModels.ManagerReviews, [ListFailedRuns, ReadFailedRun, ReadLogs, ListCommits, ReadPull, ReadFile, ListFiles, ListItems, ReadItem])
+    public static ManagerJob Testing { get; } = new("Testing Manager", "q-631532fa61", "testing", JobModels.ManagerReviews, [ListFailedRuns, ReadFailedRun, ReadLogs, ListCommits, ReadPull, FindCode, ReadFile, ListFiles, ListItems, ReadItem])
     {
         DueAt = [new TimeOnly(13, 20)], MostItems = 3,
     };
