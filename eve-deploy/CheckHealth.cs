@@ -119,7 +119,7 @@ public static class CheckHealth
                         forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
                     });
                 judging = JudgeSayingsAsync(context, token);
-                foreach (var (label, query) in new[] { ("small", "Transcripts | take 1"),
+                foreach (var (label, query) in new[] { ("small", "Transcripts | take 1"), ("in", "Transcripts | where TranscriptId !in~ ((range Number from 1 to 50000000 step 1 | summarize Hash = max(hash_sha256(tostring(Number))))) | count"), ("count", "let n = toscalar(Transcripts | count); Transcripts | take n"),
                     ("heavy", "let slowest = toscalar(range Number from 1 to 50000000 step 1 | summarize max(hash_sha256(tostring(Number)))); Transcripts | where TranscriptId != slowest | count") })
                 {
                     var planned = System.Diagnostics.Stopwatch.StartNew();
