@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -27,7 +28,7 @@ internal static class DeployDataFactoryPipelines
     public static readonly TimeSpan TriggerSettleWindow = TimeSpan.FromMinutes(2);
     public static readonly TimeSpan TriggerPollInterval = TimeSpan.FromSeconds(5);
 
-    // Runs are kept 45 days; a month back is enough to know whether this definition has ever run green.
+    // Runs are kept 45 days; a month back is enough to find the newest run of this definition.
     private static readonly TimeSpan RunHistoryWindow = TimeSpan.FromDays(30);
 
     // The literals every activity carries: a ceiling on a hang, not an expected duration; the Web call's response limit is ten minutes at most.
@@ -340,33 +341,54 @@ internal static class DeployDataFactoryPipelines
             $"The trigger {triggerName} was asked to {action} and still reads {reading?.RuntimeState ?? "nothing"}.");
     }
 
-    // Proven by running it once with runMode 'proving', so every Lookup and command resolves against Kusto and no model is called.
-    // Any doubt runs the pipeline, so an unreadable history reads as no success.
-    public static bool AnyRunSucceeded(string body)
+    // The run dimension each run carries back, the mark of the definition it ran.
+    public const string DefinitionDimension = "Definition";
+
+    // The definition with its own mark in it, so a run in the history says which definition it proved.
+    // decision-a-pipeline-is-proven-by-its-newest-ended-run-of-this-definition
+    public static string WithDefinitionMark(string content)
+    {
+        var root = JsonNode.Parse(content)!.AsObject();
+        var properties = root["properties"]!.AsObject();
+        properties.Remove("runDimensions");
+        string mark = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(properties.ToJsonString())))[..16].ToLowerInvariant();
+        properties["runDimensions"] = new JsonObject { [DefinitionDimension] = mark };
+        return root.ToJsonString();
+    }
+
+    public static string? DefinitionMark(string content)
+        => JsonNode.Parse(content)?["properties"]?["runDimensions"]?[DefinitionDimension]?.GetValue<string>();
+
+    // How the newest run of this definition to succeed or fail ended; null when none has, or when the history cannot be read, and then the pipeline is run.
+    public static DataFactoryEndedRun? NewestEndedRun(string body, string? definitionMark)
     {
         try
         {
             using var document = JsonDocument.Parse(body);
 
             if (!document.RootElement.TryGetProperty("value", out var runs) || runs.ValueKind != JsonValueKind.Array)
-                return false;
+                return null;
 
-            foreach (var run in runs.EnumerateArray())
-            {
-                if (run.TryGetProperty("status", out var status) && status.ValueKind == JsonValueKind.String
-                    && string.Equals(status.GetString(), "Succeeded", StringComparison.OrdinalIgnoreCase))
-                    return true;
-            }
-
-            return false;
+            return runs.EnumerateArray()
+                .Where(run => run.ValueKind == JsonValueKind.Object && definitionMark is not null && MarkOf(run) == definitionMark
+                    && Text(run, "status") is "Succeeded" or "Failed")
+                .OrderByDescending(run => DateTimeOffset.TryParse(Text(run, "runStart"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var started) ? started : DateTimeOffset.MinValue)
+                .Select(run => new DataFactoryEndedRun(Text(run, "runId") ?? string.Empty, Text(run, "status")!, Text(run, "message") ?? string.Empty))
+                .FirstOrDefault();
         }
         catch (JsonException)
         {
-            return false;
+            return null;
         }
     }
 
-    // The query the history is asked with; both bounds are required by the API.
+    // Azure's reference names the field runDimensions and its example answers runDimension, so either is read.
+    private static string? MarkOf(JsonElement run)
+        => (run.TryGetProperty("runDimensions", out var dimensions) || run.TryGetProperty("runDimension", out dimensions)) && dimensions.ValueKind == JsonValueKind.Object
+            ? Text(dimensions, DefinitionDimension)
+            : null;
+
+    // The query the history is asked with, newest first, since an answer is one page of runs; both bounds are required by the API.
     public static JsonObject RunHistoryQuery(string pipelineName, DateTimeOffset now)
         => new()
         {
@@ -374,7 +396,8 @@ internal static class DeployDataFactoryPipelines
             ["lastUpdatedBefore"] = now.UtcDateTime.ToString("o", CultureInfo.InvariantCulture),
             ["filters"] = new JsonArray(
                 new JsonObject { ["operand"] = "PipelineName", ["operator"] = "Equals", ["values"] = new JsonArray(pipelineName) },
-                new JsonObject { ["operand"] = "Status", ["operator"] = "Equals", ["values"] = new JsonArray("Succeeded") })
+                new JsonObject { ["operand"] = "Status", ["operator"] = "In", ["values"] = new JsonArray("Succeeded", "Failed") }),
+            ["orderBy"] = new JsonArray(new JsonObject { ["orderBy"] = "RunStart", ["order"] = "DESC" })
         };
 
     // Starts one run with the given parameters and waits for it to end; Status is null when it was still going at the end of the window.
@@ -476,10 +499,12 @@ internal static class DeployDataFactoryPipelines
     private static string? Text(JsonElement element, string name)
         => element.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
 
-    internal static async Task<bool> AnyRunSucceededAsync(
+    // Whether the newest run of this definition to end succeeded, so no other is started; a run an earlier deploy left going is read here once it ended.
+    internal static async Task<bool> ProvenByHistoryAsync(
         HttpClient http,
         string factoryId,
         string pipelineName,
+        string content,
         IDeployStepLog log,
         CancellationToken cancellationToken)
     {
@@ -496,7 +521,14 @@ internal static class DeployDataFactoryPipelines
                 return false;
             }
 
-            return AnyRunSucceeded(await response.Content.ReadAsStringAsync(cancellationToken));
+            var newest = NewestEndedRun(await response.Content.ReadAsStringAsync(cancellationToken), DefinitionMark(content));
+            log.Detail(newest switch
+            {
+                null => "no run of this definition has ended yet, so it is proven by running it",
+                { Status: "Succeeded" } => $"proven from history: run {newest.RunId}, the newest of this definition to end, succeeded; not starting another run",
+                _ => $"run {newest.RunId}, the newest of this definition to end, FAILED, so it is run again: {newest.Message}"
+            });
+            return newest?.Status == "Succeeded";
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -508,6 +540,10 @@ internal static class DeployDataFactoryPipelines
             return false;
         }
     }
+
+    // A proving run that outlasts the window fails nothing, since Azure can be slow, but Logs say so and the next deploy reads how it ended.
+    internal static void WarnStillGoing(IDeployStepLog log, string pipelineName, string runId)
+        => log.Warning($"run {runId} of {pipelineName} was still going after {ProofWindow.TotalMinutes:0} minutes, so it is unproven until the next deploy reads how it ended");
 
     private static string? RunIdIn(string body)
     {
@@ -543,6 +579,9 @@ internal static class DeployDataFactoryPipelines
         }
     }
 }
+
+// One past run of a pipeline that ended, as its history holds it.
+public sealed record DataFactoryEndedRun(string RunId, string Status, string Message);
 
 // The trigger's state rules, apart from the I/O so they can be driven without a factory.
 public static class DataFactoryTriggerRules
