@@ -41,8 +41,6 @@ public sealed class RunWaitingJobs
     // decision-jobs-start-on-sonnet-and-earn-anything-dearer
     public const int MostCalls = 12;
     public const int MostFailures = 3;
-    // How often one model may fail a piece of work before the next one up takes it over, by count and never by its own opinion.
-    public const int MissesBeforeStepUp = 2;
     // How many pieces of work one tick has under way at once, each held by its own id in storage.
     public const int MostSideBySide = 4;
     public const int MostReadsAReply = 8;
@@ -463,7 +461,7 @@ public sealed class RunWaitingJobs
     private Reading Missed(Work work, Reading reading)
     {
         reading = reading with { Misses = reading.Misses + 1 };
-        return reading.Misses < MissesBeforeStepUp ? reading : SteppedUp(work, reading) ?? reading;
+        return reading.Misses < JobModels.FailuresOnAStep ? reading : SteppedUp(work, reading) ?? reading;
     }
 
     // The same piece of work with the next model up, or null when none is above it or it was asked of this one by name.

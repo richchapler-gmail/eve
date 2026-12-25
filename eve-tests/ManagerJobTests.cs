@@ -290,6 +290,15 @@ public sealed class ManagerJobTests
         Assert.True(JobModels.StepUp(catalog.FamilyOf(model) is { } family ? catalog.Newest(family).Model : model, catalog) == (above is null ? null : catalog.Newest(above).Model), equivalenceClass);
     }
 
+    // A developer's item goes up by the same steps, more than one at a time when it was started often.
+    [Theory]
+    [InlineData("Haiku", 0, "Haiku", "not yet failed")]
+    [InlineData("Haiku", 2, "Opus", "two steps")]
+    [InlineData("sonnet", 2, null, "past the top")]
+    [InlineData(null, 1, null, "of no kind")]
+    public void AKindSoManyStepsUpIsReadFromOneList(string? family, int steps, string? above, string equivalenceClass)
+        => Assert.True(JobModels.Above(family, steps) == above, equivalenceClass);
+
     // Two asks are read at once: neither model answers until both were asked. Their answers are saved one after the other, so neither note is lost.
     [Fact]
     public async Task TwoPiecesOfWorkAreDoneSideBySideAndSavedInTurn()
