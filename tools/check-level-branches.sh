@@ -24,12 +24,14 @@ case "$2" in
   */deploy-eve.yml/*) file=deploy; if [ -e "$ANSWERS/deploy.next" ]; then jq -r "$4" "$ANSWERS/deploy.json"; mv "$ANSWERS/deploy.next" "$ANSWERS/deploy.json"; exit; fi ;;
   */check-runs*) file=checks.$(basename "$(dirname "$2")") ;;
   */status) file=status.$(basename "$(dirname "$2")") ;;
-  */comments\?*) file=comments.$(basename "$(dirname "$2")") ;;
+  # Every pull request's comments in one answer, as GitHub gives them for the whole repository.
+  */issues/comments\?*) echo "$2" >> "$ANSWERS/comments.asked"; [ ! -e "$ANSWERS/comments.refused" ] || exit 1
+    for said in "$ANSWERS"/comments.*.json; do [ ! -e "$said" ] || jq --arg number "$(basename "$said" .json | cut -d. -f2)" '.[] + {issue_url: "https://api.github.com/repos/owner/repository/issues/\($number)"}' "$said"; done | jq -rs "$4"; exit ;;
   */pulls\?*) file=pulls ;;
   */pulls/*) file=pull.$(basename "$2") ;;
 esac
 if [ ! -e "$ANSWERS/$file.json" ]; then
-  case "$file" in checks.*) jq -r "$4" <<< '{"check_runs":[]}'; exit ;; tries) exit ;; status.*) jq -r "$4" <<< '{"statuses":[]}'; exit ;; comments.*) exit ;; *) exit 1 ;; esac
+  case "$file" in checks.*) jq -r "$4" <<< '{"check_runs":[]}'; exit ;; tries) exit ;; status.*) jq -r "$4" <<< '{"statuses":[]}'; exit ;; *) exit 1 ;; esac
 fi
 jq -r "$4" "$ANSWERS/$file.json"
 GH
@@ -65,7 +67,7 @@ said() { jq -n --arg words "$2" --arg who "${3:-OWNER}" --slurpfile before <(cat
 # pushed <number> <branch>: the same without a word from eve, as a worker's push leaves it.
 pushed() {
   jq -n --argjson number "$1" --arg ref "$2" --arg sha "$(tip "$2")" \
-    '{number: $number, state: "open", draft: false, auto_merge: {}, base: {ref: "main"}, title: "A change (build 1.2026.1224.1)", mergeable: false, head: {ref: $ref, sha: $sha, repo: {full_name: "owner/repository"}}}' > "$work/answers/pull.$1.json"
+    '{number: $number, state: "open", draft: false, auto_merge: {}, created_at: "2026-12-24T0\($number % 10):00:00Z", base: {ref: "main"}, title: "A change (build 1.2026.1224.1)", mergeable: false, head: {ref: $ref, sha: $sha, repo: {full_name: "owner/repository"}}}' > "$work/answers/pull.$1.json"
   jq -s . "$work/answers"/pull.*.json > "$work/answers/pulls.json"
 }
 deploy() { jq -n --arg status "$1" --arg conclusion "$2" --arg sha "$3" '{workflow_runs: [{status: $status, conclusion: $conclusion, head_sha: $sha}]}' > "$work/answers/deploy.json"; }
@@ -299,10 +301,14 @@ answers; in_seed checkout --quiet first-branch; in_seed merge --quiet -X ours -m
 check "her approval holds when main and a build number come in" "2 changes joined" ""
 answers; commit first-branch 1 first.txt "one more"; pushed 7 first-branch; check "a line written after it takes it off" "#7 first-branch: changed since eve approved" ""
 answers; commit first-branch 1 first.txt "one more"; pull 7 first-branch; check "until she approves that too" "2 changes joined" ""
+answers; in_seed checkout --quiet first-branch; printf 'check\nact\n' > "$work/seed/first.txt"; in_seed commit --quiet -am ordered; in_seed push --quiet origin first-branch; pull 7 first-branch
+printf 'act\ncheck\n' > "$work/seed/first.txt"; in_seed commit --quiet -am swapped; in_seed push --quiet origin first-branch; pushed 7 first-branch; check "two of her lines in the other order do too" "#7 first-branch: changed since eve approved" ""
 answers; commit first-branch 1 other.txt one; pushed 7 first-branch; check "a file added after it does as well" "changed since eve approved" ""
 answers; in_seed checkout --quiet first-branch; sed -i 's/ \/>/ Name="other" \/>/' "$work/seed/$manifest"; in_seed commit --quiet -am manifest; in_seed push --quiet origin first-branch; pushed 7 first-branch; check "and a change to the manifest beyond its build number" "changed since eve approved" ""
 answers; said 7 "Not approved by eve: one thing is missing"; check "one she took back waits" "#7 first-branch: finished, and waits for eve's approval" ""
 answers; said 7 "Approved by eve: 0123456789abcdef0123456789abcdef01234567"; check "a commit that is not the branch's own approves nothing" "changed since eve approved 01234567" ""
+answers; check "every approval is read at once" "2 changes joined" ""; expect "in one request, from when the oldest of them was opened" "$(wc -l < "$work/answers/comments.asked") $(grep -o 'since=[^&]*' "$work/answers/comments.asked")" "1 since=2026-12-24T02:00:00Z"
+answers; touch "$work/answers/comments.refused"; check "when GitHub won't say, nobody moves up, and why is said" "Nobody moves up: what eve approved could not be read from GitHub" ""
 
 # The words that make GitHub start nothing are caught on the branch, before they are main's.
 words() { in_seed checkout --quiet -B words "$start"; for said in "$@"; do in_seed commit --quiet --allow-empty -m "$said"; done; (cd "$work/seed" && bash "$tools/check-skip-marks.sh" "$start" > "$work/entry" 2>&1) && echo clean || grep -c '^[0-9a-f]\{7,\} ' "$work/entry"; }
