@@ -315,7 +315,8 @@ public static class Program
                 [AddUser.FunctionName] = provider.GetRequiredService<AddUser>().RunAsync,
                 [maas.Purge.PurgeRecordedData.ToolName] = async (body, token) => await provider.GetRequiredService<SharedPurgeEntryPoints>().PurgeDataAsync(body, token).ConfigureAwait(false),
             },
-            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
+            message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function),
+            provider.GetRequiredService<QueueItems>().GetApprovalsAsync, provider.GetRequiredService<QueueItems>().AnswerApprovalAsync));
         // The photos' pictures wait in the same account, in a private container of their own; their rows go through the records hub as every record does.
         services.AddSingleton(provider => new Photos(
             DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),

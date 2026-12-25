@@ -3524,7 +3524,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
     }
 
-    // Yes to All starts what can be taken back; an erasing and a new person's sign-in each still take a press of their own.
+    // Approve All starts what can be taken back; an erasing and a new person's sign-in each still take a press of their own.
     [Fact]
     public async Task YesToAllLeavesOutWhatIsWorthAPressOfItsOwn()
     {
