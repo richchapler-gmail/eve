@@ -357,11 +357,37 @@ public sealed class DataExplorerGrantTests
         Assert.Equal(said, DeployPretendMemories.Outgrown(row).Count);
     }
 
+    // A copy with other lexicons reads a question's words otherwise than the live eve, and one emptied by a live eve that holds none would lose what it had.
+    // decision-main-gives-every-copy-its-lexicons
+    [Theory]
+    [InlineData("5,4,3,2", "0,0,0,0", "Words_Treebank,Words_Brown,Words_WordNet,Words_Wiktionary", "a copy never given any")]
+    [InlineData("5,4,3,2", "5,4,3,2", "", "a copy that holds the same")]
+    [InlineData("5,4,3,2", "5,4,9,2", "Words_WordNet", "one lexicon loaded again since")]
+    [InlineData("5,4,3,2", "5,4", "", "a new copy whose own deploy has yet to make two tables")]
+    [InlineData("5,0,3,2", "5,4,3,2", "", "one the live eve has not loaded")]
+    public void ACopyIsGivenOnlyTheLexiconsThatDifferFromTheLiveOnes(string live, string copy, string expected, string equivalenceClass)
+        => Assert.True(expected == string.Join(",", DeployTestCopyLexicons.Wanting(Lexicons(live), Lexicons(copy))), equivalenceClass);
+
+    // A copy the live eve's deploy has not reached must not fail its try, or the change that fills it could never be tried; half a set is a fault.
+    [Theory]
+    [InlineData("0,0,0,0", true, false, "none yet")]
+    [InlineData("5,4,3,2", true, true, "all four")]
+    [InlineData("5,4,0,2", false, false, "one missing")]
+    public void ACopyWithPartOfTheLexiconsFailsItsTry(string held, bool succeeded, bool whole, string equivalenceClass)
+    {
+        Assert.True(succeeded == DeployTestCopyLexicons.JudgeCopy(Lexicons(held)).Succeeded, equivalenceClass);
+        Assert.True(whole == DeployTestCopyLexicons.HeldWhole(Lexicons(held)), equivalenceClass);
+    }
+
+    private static IReadOnlyDictionary<string, long> Lexicons(string counts)
+        => DeployTestCopyLexicons.ReadHeld($$"""{"Tables":[{"TableName":"Table_0","Columns":[{"ColumnName":"Table","ColumnType":"string"},{"ColumnName":"Held","ColumnType":"long"}],"Rows":[{{string.Join(",", counts.Split(',').Select((count, index) => $"[\"{DeployTestCopyLexicons.Tables[index]}\",{count}]"))}}]}]}""");
+
     // The question's own vector and its words' are made up beside the memories, which holds only while it stays one Prompt Chunk naming made-up words.
     [Fact]
     public void TheQuestionAskedOfTheMadeUpMemoriesIsOneChunkAndNamesThem()
     {
         Assert.Single(maas.Data.ChunkPrompt.Split(DeployPretendMemories.Question));
+        Assert.Single(maas.Data.ChunkPrompt.Split(DeployPretendMemories.WholeQuestion));
         Assert.Contains(DeployPretendMemories.Asked, DeployPretendMemories.Question, StringComparison.Ordinal);
         Assert.Equal(DeployPretendMemories.Words, Enumerable.Range(0, DeployPretendMemories.Words).Select(DeployPretendMemories.Word).Distinct().Count());
     }

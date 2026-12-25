@@ -51,6 +51,7 @@ public static class DeployStepCatalog
             ["data-explorer-event-hub-connection"] = () => new DeployDataExplorerEventHubConnection(credential),
             [DeployDataExplorerExport.StepId] = () => new DeployDataExplorerExport(credential),
             [DeployTestCopyLimits.StepId] = () => new DeployTestCopyLimits(credential),
+            [DeployTestCopyLexicons.StepId] = () => new DeployTestCopyLexicons(credential),
             [DeployPretendMemories.StepId] = () => new DeployPretendMemories(credential),
             [DeployModelRates.StepId] = () => new DeployModelRates(credential),
             ["azure-data-factory"] = () => new DeployAzureDataFactory(credential),

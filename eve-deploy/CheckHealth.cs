@@ -65,6 +65,8 @@ public static class CheckHealth
         // Every question from here on reads Data Explorer, so one the nightly stop has caught is waited for first.
         await DeployAll.ResumeAsync(credential, context, new HealthLog());
 
+        // Without the lexicons a whole sentence cannot be told from the name in it. decision-main-gives-every-copy-its-lexicons
+        bool lexicons = false;
         try
         {
             var located = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None);
@@ -72,6 +74,7 @@ public static class CheckHealth
                 throw new InvalidOperationException($"{DeployAzureDataExplorer.ClusterName(context)} has no database");
             var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
             string answer = await client.ShowAsync(".show tables | count", CancellationToken.None);
+            lexicons = DeployTestCopyLexicons.HeldWhole(DeployTestCopyLexicons.ReadHeld(await client.QueryAsync(DeployTestCopyLexicons.HeldQuery, CancellationToken.None)));
             string count = System.Text.RegularExpressions.Regex.Match(answer, @"""Rows"":\[\[(\d+)\]\]").Groups[1].Value;
             int declared = DataExplorerTables.Tables().Count;
             bool ok = int.TryParse(count, out int held) && held >= declared;
@@ -142,7 +145,11 @@ public static class CheckHealth
             if (forgot is null)
                 Console.WriteLine($"::error title=Use::{context.PermanentPrefix} could not be asked for what it was told");
             failed += unasked + unread;
-            failed += await AskBackAsync(context, TestInstanceUse.SearchPretendMemories(), TestInstanceUse.JudgeSearch, token);
+            failed += await AskBackAsync(context, TestInstanceUse.SearchPretendMemories(DeployPretendMemories.Question), TestInstanceUse.JudgeSearch, token);
+            if (lexicons)
+                failed += await AskBackAsync(context, TestInstanceUse.SearchPretendMemories(DeployPretendMemories.WholeQuestion), TestInstanceUse.JudgeSearch, token);
+            else
+                Console.WriteLine($"::warning title=Use::{context.PermanentPrefix} holds no lexicons, so its made-up person was asked by name alone");
             Console.WriteLine($"Use: test answered {3 - sayFailed - unasked - unread} of 3");
         }
         failed += await judging;

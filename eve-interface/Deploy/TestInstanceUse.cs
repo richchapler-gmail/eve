@@ -110,7 +110,7 @@ public static class TestInstanceUse
     }
 
     // The made-up person with twice anyone's memories is asked one question, its whole record given back so the search's own time is read.
-    public static Call SearchPretendMemories() => new("enrich_prompt", new JsonObject { ["userId"] = DeployPretendMemories.UserId, ["prompt"] = DeployPretendMemories.Question, ["detail"] = true });
+    public static Call SearchPretendMemories(string question) => new("enrich_prompt", new JsonObject { ["userId"] = DeployPretendMemories.UserId, ["prompt"] = question, ["detail"] = true });
 
     // What the search of memory is called among enrich_prompt's steps, and the longest it may take there on half a processor.
     public const string SearchStep = "query chunks";
