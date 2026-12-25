@@ -2493,7 +2493,7 @@ async function showDecision(row) {
   try {
     const history = ((await callTool("get_decisions", { decisionId: row.decisionId })).history || []).slice().reverse();
     if (decisionOpen !== row.decisionId) return;
-    draw(history.map(each => `<div class="history-row"><span class="when">${escapeText(stamp(each.savedAt))}</span> ${escapeText([each.savedBy, each.status, each.replacedBy && "replaced by " + each.replacedBy].filter(Boolean).join(", "))}</div>`).join(""));
+    draw(history.map(each => `<div class="history-row"><span class="when">${escapeText(stamp(each.savedAt))}</span> ${escapeText([whoName(each.savedBy), each.status, each.replacedBy && "replaced by " + each.replacedBy].filter(Boolean).join(", "))}</div>`).join(""));
   } catch (error) { if (decisionOpen === row.decisionId) draw(`<div class="dim">${failedWords("Its history could not be read, press Refresh", error)}</div>`); }
 }
 
@@ -3928,7 +3928,7 @@ function openHeaderFilter(anchor, spec, redraw) {
 
 const stamp = iso => iso ? formatWhen(iso) : "";
 let chunksPage = 0, chunksMore = false, chunksTier = "Transcripts", chunksSearch = "", chunksSort = "";
-const chunkSources = row => [Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Transcripts: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
+const chunkSources = row => [Number(row.SourceSilver || 0) ? `Silver: ${Number(row.SourceSilver).toLocaleString()}` : "", Number(row.SourceBronze || 0) ? `Bronze: ${Number(row.SourceBronze).toLocaleString()}` : "", `Transcripts: ${Number(row.SourceTurns || 0).toLocaleString()}`].filter(Boolean).join(" | ");
 const turnRange = (first, last) => { const from = first ? formatDate(first) : "", to = last ? formatDate(last) : ""; return !from || from === to ? to : `${from} to ${to}`; };
 const CHUNK_STAGES = ["Transcripts", "Bronze", "Silver", "Gold"];
 // A fact Re-Chunk kept out of Silver reads with the gate it failed, so the Silver tier shows why it was left out.
@@ -3943,7 +3943,7 @@ function drawTierPills() {
     const pill = document.createElement("span");
     pill.className = `pill tier-${stage}` + (chunksTier === stage ? " chosen" : "");
     pill.innerHTML = `<span>${stage}</span><span class="pill">${Number(chunkCounts[stage] || 0).toLocaleString()}</span>`;
-    pill.onclick = () => { if (chunksTier === stage) return; chunksTier = stage; chunksPage = 0; chunksSearch = ""; openOperationalTab("transcripts"); };
+    pill.onclick = () => { if (chunksTier === stage) return; chunksTier = stage; chunksPage = 0; chunksSearch = ""; chunksSort = ""; openOperationalTab("transcripts"); };
     holder.appendChild(pill);
   });
 }
@@ -3953,8 +3953,17 @@ async function loadTierCounts() {
   try { const answer = await callTool("get_chunks", { page: 0, tier: "Gold" }); if (answer.tiers) { chunkCounts = answer.tiers; drawTierPills(); } } catch { }
 }
 
-// Sorted where the chunks are read, so what was said most is on top of the whole tier and not of one page.
-const sourcesHeader = () => headerFilter({ title: "Sources", choices: ["Newest", "Most Said"], value: () => chunksSort, apply: value => { chunksSort = value === "Most Said" ? value : ""; chunksPage = 0; loadChunks(); } });
+// Sorted where the chunks are read, so the most is on top of the whole tier and not of one page; pressed again, the newest are first again.
+const SOURCE_SORTS = { Silver: "Most Silver", Bronze: "Most Bronze", Transcripts: "Most Said" };
+function sourceHeading(title) {
+  return class { init() { this.element = document.createElement("div"); this.element.className = "header-filter"; this.element.textContent = title + (chunksSort === SOURCE_SORTS[title] ? " ▼" : "");
+    this.element.onclick = () => { chunksSort = chunksSort === SOURCE_SORTS[title] ? "" : SOURCE_SORTS[title]; chunksPage = 0; loadChunks(); }; }
+    getGui() { return this.element; } refresh() { return false; } };
+}
+// How many stand behind a row in each tier beneath its own.
+const sourceColumn = (title, field) => ({ field: field, headerName: title, width: 110, flex: 0, cellClass: "link-cell", headerTooltip: `How many ${title} are behind it; press to sort by it`, tooltipValueGetter: () => "Press to open what is behind it",
+  valueFormatter: cell => Number(cell.value || 0).toLocaleString(), onCellClicked: params => openChunkSources(params.data), headerComponent: sourceHeading(title) });
+const sourceColumns = tier => [["Silver", "SourceSilver"], ["Bronze", "SourceBronze"], ["Transcripts", "SourceTurns"]].slice({ Gold: 0, Silver: 1 }[tier] ?? 2).map(([title, field]) => sourceColumn(title, field));
 
 const searchHeader = () => headerFilter({ title: "Chunk", value: () => chunksSearch, apply: value => { chunksSearch = value; chunksPage = 0; loadChunks(); } });
 
@@ -3974,7 +3983,7 @@ async function loadChunkTier() {
     { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a transcript's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
     { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; quarantined is a fact Re-Chunk kept out of Silver" },
     { field: "Chunk", flex: 1, minWidth: 260, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
-    { field: "Sources", width: 170, flex: 0, cellClass: "link-cell", headerTooltip: "The Silver, Bronze chunks and transcripts behind it; press to open them", tooltipValueGetter: params => chunkSources(params.data), valueGetter: params => chunkSources(params.data), onCellClicked: params => openChunkSources(params.data), headerComponent: sourcesHeader() },
+    ...sourceColumns(chunksTier),
     { field: "TurnRange", headerName: "Transcript Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last transcript behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
   ], answer.rows || [], { copy: { text: chunkCopied, button: $("chunksCopy") }, pagination: false, defaultColDef: { sortable: false, filter: false, resizable: true } });
   return answer;
