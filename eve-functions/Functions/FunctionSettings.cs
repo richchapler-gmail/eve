@@ -58,7 +58,7 @@ public sealed record FunctionSettings(
     // embed_text's model route on the Foundry account, which the app calls as its own identity.
     public string? FoundryEmbeddingsUri { get; init; }
 
-    // The test copy's resource group, whose bill get_cost gives apart; null where there is no test copy.
+    // The test copies' resource groups by commas, whose bills get_cost gives apart; null where there is no test copy.
     public string? TestResourceGroup { get; init; }
 
     // Where add_user makes an account and the group it puts it in; null until a deploy that knows them has run.

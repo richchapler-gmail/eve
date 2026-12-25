@@ -308,6 +308,33 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Assert.Equal(("q-1", "Kept", "its words"), (item.ItemId, item.Title, item.Description));
     }
 
+    // A yes is the owner's or eve's: one of her own may write neither anywhere, and keeps one already there only by leaving the comment whole.
+    [Theory]
+    [InlineData("comment", "Approved by the owner: go", "", false, "the owner's yes made up")]
+    [InlineData("comment", "approved by the owner: go", "some notes", false, "made up in small letters, which would count")]
+    [InlineData("comment", "Ready.\n\nApproved by eve: #1", "", false, "eve's yes on a later line")]
+    [InlineData("comment", "- **Approved by eve: #1**", "", false, "eve's yes behind a bullet and bold")]
+    [InlineData("addComment", "Tried and passed.\nApproved by eve: #1", "some notes", false, "eve's yes in an added note")]
+    [InlineData("comment", "Approved by the owner: go and delete it", "Approved by the owner: go\n\nnotes", false, "a yes made to say more")]
+    [InlineData("comment", "Approved by eve: #1", "Approved by e", false, "half a yes standing, finished by a second save")]
+    [InlineData("comment", "Approved by the owner: go\n\nnotes\n\nmore", "Approved by the owner: go\n\nnotes", true, "a note beneath the whole comment as it stood")]
+    [InlineData("addComment", "Ready to be approved by eve", "Approved by the owner: go", true, "the words in the middle of a line")]
+    public void ADeveloperCanWriteNobodysYes(string field, string words, string standing, bool allowed, string equivalenceClass)
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "owner", "Eve", "security", "Kept", "", 1, "Open", "", "") { Comment = standing };
+
+        Assert.True(QueueTable.AgentApprovalRefusal(new System.Text.Json.Nodes.JsonObject { [field] = words }, latest) is null == allowed, equivalenceClass);
+    }
+
+    // An item a developer passes to Owner goes to the person it works for, and the row still says the developer saved it.
+    [Fact]
+    public void ADevelopersOwnerIsThePersonItWorksFor()
+    {
+        var (item, _) = QueueTable.Change(System.Text.Json.Nodes.JsonNode.Parse("""{"title":"Try it","subject":"to-test","owner":"Owner"}""")!.AsObject(), null, "Developer 2", DateTimeOffset.UnixEpoch, () => "q-new", "person-1");
+
+        Assert.Equal(("person-1", "Developer 2"), (item!.Owner, item.SavedBy));
+    }
+
     // Two runs that both read an item as free cannot both claim it: the second is told which work has it, and every other change still goes through.
     [Theory]
     [InlineData("Building on branch 202612231734", 1, "Open", "Building on branch 202612231735", false, "a claim over another branch's, seconds later")]
@@ -523,6 +550,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("a note", "addComment", "Pressed by the owner: No", true, "an added note")]
     [InlineData("Pressed by the own", "comment", "Pressed by the owner: Yes", true, "half the mark standing, finished by a second save")]
     [InlineData("Pressed by the owner: No, to these words", "comment", "Pressed by the owner: No, to these words\n\na note", false, "his press standing, a note beneath it")]
+    [InlineData("", "comment", "- **Pressed by the owner: Yes**", true, "behind a bullet and bold")]
     [InlineData("", "comment", "Approved by the owner: yes, by voice", false, "a yes said out loud")]
     [InlineData("", "comment", "he pressed by the owner's chair", false, "the words in the middle of a line")]
     public void NoOneElseCanWriteHisPress(string standing, string field, string words, bool refused, string equivalenceClass)
@@ -533,6 +561,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True((item is null) == refused, equivalenceClass);
         Assert.True((many is null) == (refused || standing.StartsWith("Pressed", StringComparison.Ordinal)), equivalenceClass + ", in a list of new items");
+    }
+
+    // A yes counts whatever it lacks, and what it lacks is named, so it can be completed without asking him twice.
+    [Theory]
+    [InlineData("a note with \"words\"", "", "no approval, so nothing is owed")]
+    [InlineData("Approved by the owner: asked for in his own words.", "his,Question,Turn", "a yes with nothing to check it by")]
+    [InlineData("Approved by the owner: \"Sure\" (December 24, 2026).", "Question,Turn", "his words alone")]
+    [InlineData("Approved by the owner: yes. Question: \"May I?\"", "his,Turn", "the question's quotation taken for his words")]
+    [InlineData("Approved by the owner: “Sure”. Question: “May I?” Turn: 2026-12-24T10:37:06Z", "", "all three, in curly quotation marks")]
+    [InlineData("Approved by the owner: \"Build it\". Question: none. Turn: 7f3a", "", "he asked for it himself")]
+    [InlineData("Approved by the owner: yes\n\nHis words: \"Sure\"\nQuestion: \"May I?\"\nTurn: 7f3a", "", "each piece added in a later note")]
+    [InlineData("Approved by the owner: \"Sure\"\n\nTurn: not known yet. Question: he was asked", "Question,Turn", "the labels with nothing behind them")]
+    [InlineData("Pressed by the owner: Yes, 2026-12-24T15:01:00Z, to these words and no others:\nMay I?", "", "his own press, which keeps all three")]
+    public void AnApprovalNamesWhatItLacks(string comment, string expected, string equivalenceClass)
+    {
+        var item = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "security", "Kept", "", 1, "Open", "", "") { Comment = comment };
+
+        string missing = string.Join(",", QueueTable.Json(item)["approvalMissing"]!.AsArray().Select(piece => piece!.GetValue<string>().Split(' ', ':')[0]));
+
+        Assert.True(missing == expected, equivalenceClass + ": " + missing);
+        Assert.Equal(expected.Length == 0, ApprovalProof.Reminder(comment) is null);
     }
 
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
@@ -787,6 +836,90 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.DoesNotContain(changes, change => change["itemId"]?.ToString() == "q-open");
     }
 
+    // An errors item is found by its Cause line and not its title, so a clearer name keeps its place, its count and its reopening, and a developer's words
+    // around the count stay; two items naming one cause, as a retitled one and its double did on December 24, count on the newest open one.
+    [Theory]
+    [InlineData("Open", false, null, "an open item retitled in plain words")]
+    [InlineData("Done", false, "Open", "a done one, reopened when its error comes back")]
+    [InlineData("Open", true, null, "a newer done double beside it, passed over")]
+    public void ARetitledErrorIsCountedOnTheSameItem(string status, bool doubled, string? reopened, string equivalenceClass)
+    {
+        static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}Z", System.Globalization.CultureInfo.InvariantCulture);
+        ErrorRow Row(string time) => new(At(time), "enrich", "eve-functions", "Packed a prompt in 2661 ms: Data Explorer did not finish the query, $1 left.");
+        var made = Assert.Single(ErrorTriage.Changes([Row("21:08:04")], [], At("21:15:00")));
+        string counted = made["description"]!.ToString();
+        QueueItem Item(string id, string saved, string title, string itemStatus, string description)
+            => new(id, At(saved), "eve", "Eve", ErrorTriage.Subject, title, description, 1, itemStatus, "", "");
+        var latest = new System.Collections.Generic.List<QueueItem>
+        {
+            Item("q-first", "21:27:06", "Error: my answers come without my memory", status, $"I answer you without my memory.\n\nFor the developers:\n{counted}\n- Last seen by hand, last seen 2026-12-24T23:00:00Z"),
+        };
+        if (doubled)
+            latest.Add(Item("q-double", "21:40:00", made["title"]!.ToString(), "Done", counted));
+
+        var change = Assert.Single(ErrorTriage.Changes([Row("21:08:04"), Row("21:30:00")], latest, At("21:45:00")));
+
+        Assert.True(change["itemId"]?.ToString() == "q-first" && change["title"] is null && change["status"]?.ToString() == reopened, equivalenceClass);
+        string description = change["description"]!.ToString();
+        Assert.StartsWith("I answer you without my memory.\n\nFor the developers:\nLogs' ERROR rows of this cause, seen 2 times, first seen 2026-12-24T21:08:04Z, last seen 2026-12-24T21:30:00Z", description);
+        Assert.EndsWith($"\nCause: {made["title"]}\n- Last seen by hand, last seen 2026-12-24T23:00:00Z", description);
+    }
+
+    // A mended error waits for proof, where What's Next leaves it out, so its coming back reopens it at the top; one that waits on another open item,
+    // by its list or named in its words, only counts, and so does a Blocked one. Read through QueueTable.Change, so what is saved is what is checked.
+    [Theory]
+    [InlineData("Waiting", "Proof that it stops", "", "Open", "Open", "waiting for proof alone")]
+    [InlineData("Waiting", "The mend", "q-aaaaaaaaaa", "Open", "Waiting", "waiting on an item still open")]
+    [InlineData("Waiting", "The mend, q-aaaaaaaaaa", "", "Open", "Waiting", "waiting on an open item only its words name")]
+    [InlineData("Waiting", "The mend, q-aaaaaaaaaa", "q-aaaaaaaaaa", "Done", "Open", "waiting on an item since done")]
+    [InlineData("Blocked", "A yes from the owner", "", "Open", "Blocked", "blocked, which only the owner ends")]
+    public void AnErrorThatComesBackReopensAnItemThoughtMended(string status, string waitingOn, string waitsOn, string otherStatus, string expected, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var row = new ErrorRow(now.AddMinutes(-5), "test", "github", "Language: 4 found");
+        var item = new QueueItem("q-bbbbbbbbbb", now.AddHours(-1), "eve", "Eve", ErrorTriage.Subject, ErrorTriage.Title(row), "seen 2 times", 7, status, waitingOn, "", "",
+            waitsOn.Length > 0 ? [waitsOn] : []) { Progress = "Live, waiting for proof" };
+        var other = new QueueItem("q-aaaaaaaaaa", now.AddHours(-1), "eve", "Eve", ErrorTriage.Subject, "The mend", "", 3, otherStatus, "", "");
+
+        var (saved, _) = QueueTable.Change(Assert.Single(ErrorTriage.Changes([row], [item, other], now)), item, ErrorTriage.SavedBy, now, () => "q-new");
+
+        Assert.Contains("seen 3 times", saved!.Description);
+        bool reopened = expected == "Open";
+        Assert.True(saved.Status == expected && saved.Priority < 7 == reopened && saved.WaitingOn == (reopened ? "" : waitingOn) && saved.Progress.Length == 0 == reopened, equivalenceClass);
+    }
+
+    // The search of memory slowed for hours on December 24 and then was stopped, and nothing said so while it was only slow. The figures are that day's own.
+    [Theory]
+    [InlineData("3810,3853,3246,3189,3895,3906", true, "the hour before it stopped")]
+    [InlineData("3810,3853,3246,3189,3895,3906,198,201,229,217,283,462,437", true, "the same hour, with prompts that skipped the search hiding it")]
+    [InlineData("1035,1066,1101,1051,1020,980", false, "the quick hours of the night")]
+    [InlineData("3810,3853,3246,3189", false, "too few to judge")]
+    [InlineData("1035,1066,1101,1051,3895,3906", false, "a slow moment among quick ones")]
+    public async System.Threading.Tasks.Task ASearchOfMemoryGrownSlowIsACauseBeforeItStops(string searches, bool slow, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T20:50:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        System.Collections.Generic.IReadOnlyList<KustoRow> packed = searches.Split(',').Select((ms, index) => Packed(now.AddMinutes(-index), $"Packed a prompt in 4230 ms, query chunks {ms} ms, parse prompt 200 ms")).ToList();
+        static KustoRow Packed(DateTimeOffset when, string message) => new(System.Text.Json.JsonSerializer.SerializeToElement(new[] { when.ToString("O"), "enrich", "eve-functions", message }),
+            new System.Collections.Generic.Dictionary<string, int> { ["Timestamp"] = 0, ["Type"] = 1, ["Source"] = 2, ["Message"] = 3 });
+        var triage = new TriageErrors(
+            (query, _) => System.Threading.Tasks.Task.FromResult(query == ErrorTriage.SearchTimesQuery(now) ? packed : Array.Empty<KustoRow>()),
+            (_, _) => System.Threading.Tasks.Task.CompletedTask, (_, _) => System.Threading.Tasks.Task.CompletedTask, () => now);
+
+        var answer = await triage.RunAsync(new System.Text.Json.Nodes.JsonObject(), default);
+
+        Assert.True((answer!["items"]?[0]?["title"]?.ToString() == ErrorTriage.SlowSearchTitle) == slow, equivalenceClass);
+    }
+
+    // A slow search is dated to its two hours, so it counts once in each and an item set Done is not reopened by searches from before its fix.
+    [Fact]
+    public void ASlowSearchCountsOnceInItsTwoHours()
+    {
+        static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}Z", System.Globalization.CultureInfo.InvariantCulture);
+        var rows = Enumerable.Range(0, 6).Select(index => new ErrorRow(At($"13:4{index}:00"), "enrich", "eve-functions", "Packed a prompt in 4230 ms, query chunks 3895 ms")).ToArray();
+
+        Assert.Equal(At("12:00:00"), ErrorTriage.SlowSearch(rows)!.Timestamp);
+    }
+
     // A stopped cluster is one cause: its host-not-found rows, whichever tool or Type wrote them, the deploy rows that read it stopping and the
     // timeouts within ten minutes of either share one title, while a timeout with no stop near it stays a cause of its own.
     [Theory]
@@ -1012,6 +1145,74 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(unstarted, row => Assert.Equal(DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture), row.Timestamp));
     }
 
+    // Each way work waits names the one who holds it and nobody else, by how long that one may take; seven finished changes once waited half a day on a
+    // manager who looked once a day, and nothing said so.
+    [Theory]
+    [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 80, "Security Manager", "a manager who has had longer than a reading takes")]
+    [InlineData("Finished, and no longer waiting on you: the Security Manager reads it at 5 AM", "", "Open", 80, "Security Manager", "a manager named by what it is to do")]
+    [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 30, "", "a manager still inside its time")]
+    [InlineData("Read by the Security Manager: real, but not urgent", "", "Open", 600, "", "a manager who has already read it")]
+    [InlineData("Finished and checked here, waiting for eve's approval. #2", "", "Open", 25, "eve", "eve, who is not spared")]
+    [InlineData("In line to go live, once eve approves it. #3", "", "Open", 60, "", "in line, so it has every yes it needs whatever its item says")]
+    [InlineData("Building on branch 202612240101", "", "Open", 200, "Developer 4", "a claim nobody has written on for three hours")]
+    [InlineData("Building on branch 202612240101", "", "Open", 100, "", "a claim still fresh")]
+    [InlineData("", "Your yes or no", "Blocked", 300, "The Owner", "the owner, once other work waits on it")]
+    [InlineData("", "Your yes or no", "Blocked", 100, "", "the owner, still inside his time")]
+    [InlineData("", "", "Open", 300, "The Owner", "the owner's own open question, which work waits on")]
+    public void AHoldupIsNamedByWhoHoldsIt(string progress, string waitingOn, string status, int minutes, string holder, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        string owner = progress.StartsWith("Building", StringComparison.Ordinal) ? "Developer 4" : progress.Length == 0 ? "person-1" : "Eve";
+        var item = new QueueItem("q-held", now.AddMinutes(-minutes), "eve", owner, "stability", "Held", "", 1, status, waitingOn, "") { Progress = progress };
+        var behind = new QueueItem("q-behind", now, "eve", "Eve", "stability", "Behind", "", 2, "Waiting", "", "", WaitsOn: ["q-held"]);
+        OpenChange[] changes = [new(1, "one", "build and test passed", now), new(2, "two", "build and test passed", now), new(3, "three", "build and test passed, in line", now)];
+
+        var held = Bottlenecks.Find([item, behind], [], changes, now);
+
+        Assert.True(string.Join(", ", held.Select(one => one.Holder)) == holder, $"{equivalenceClass}: {string.Join(", ", held)}");
+    }
+
+    // A change no item speaks for is still held: finished and not in line by eve, in line too long by the line; a draft is its developer's own. Its time
+    // runs from the first row that gave it its state, and a build run again while in line starts nothing over.
+    [Fact]
+    public void AnOpenChangeIsHeldFromTheFirstRowThatSaidSo()
+    {
+        static KustoRow Said(string time, string message) => KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Tables = new[] { new { TableName = "Table_0", Columns = new[] { new { ColumnName = "Timestamp" }, new { ColumnName = "Message" } }, Rows = new[] { new[] { $"2026-12-24T{time}Z", message } } } },
+        }))[0];
+        var now = DateTimeOffset.Parse("2026-12-24T22:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var changes = Bottlenecks.ReadChanges([
+            Said("20:00:00", "Pull requests open | #5 build and test passed, in line: Five | #6 build and test running: Six | #7 build and test passed, draft: Seven | #8 build and test passed: Merged since"),
+            Said("21:00:00", "Pull requests open | #5 build and test running, in line: Five | #6 build and test passed: Six | #7 build and test passed, draft: Seven")]);
+
+        var held = Bottlenecks.Find([], [], changes, now);
+
+        Assert.Equal(new[] { (Bottlenecks.TheLine, "#5 Five", 20), (Bottlenecks.Eve, "#6 Six", 21) }, held.Select(one => (one.Holder, one.What, one.Since.Hour)));
+    }
+
+    // One item a holder: made at the top, saved again only when what waits changed, closed once nothing does and opened again when something does,
+    // so a look every five minutes writes nothing while nothing changes.
+    [Fact]
+    public void AHoldersItemIsSavedOnlyWhenWhatWaitsOnThemChanges()
+    {
+        var since = DateTimeOffset.Parse("2026-12-24T20:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        Holdup one = new("Security Manager", "q-1", "One (q-1)", since), two = one with { Key = "q-2", What = "Two (q-2)" };
+        QueueItem Saved(System.Text.Json.Nodes.JsonObject change, QueueItem? before) => QueueTable.Change(change, before, Bottlenecks.SavedBy, since, () => "q-new").Item!;
+
+        var made = Saved(Assert.Single(Bottlenecks.Changes([one], [])), null);
+        Assert.Equal(("Bottleneck: Security Manager", "Open", "The Security Manager is holding up 1 thing."), (made.Title, made.Status, AgentNames.ForThePerson(made.Description)));
+        Assert.Empty(Bottlenecks.Changes([one], [made]));
+
+        var grown = Saved(Assert.Single(Bottlenecks.Changes([one, two], [made])), made);
+        Assert.Contains("Two (q-2), since 2026-12-24T20:00:00Z", grown.Description, StringComparison.Ordinal);
+
+        var closed = Saved(Assert.Single(Bottlenecks.Changes([], [grown])), grown);
+        Assert.Equal("Done", closed.Status);
+        Assert.Empty(Bottlenecks.Changes([], [closed]));
+        Assert.Equal("Open", Saved(Assert.Single(Bottlenecks.Changes([one], [closed])), closed).Status);
+    }
+
     // triage_errors files a silent job at once, since Logs may be what is broken, and a factory it cannot read is an error, never a failed triage.
     [Theory]
     [InlineData("runs", "Error in logs: a job ran and wrote nothing", "a run with no line")]
@@ -1041,6 +1242,42 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal((1, 0), (saved, written.Count));
         Assert.Equal(read == "runs" ? 1 : 0, (int)answer["scheduledRuns"]!);
     }
+
+    // A job looks first whether an earlier run of itself is still at work and stops when one is, so two never do the same thing; one past its longest time is
+    // said as an error, since it is stuck. Runs that cannot be read stop nothing.
+    [Theory]
+    [InlineData("medallion 13:58 now", null, false, "it is the only one")]
+    [InlineData("medallion 13:45 running, medallion 14:00 now", "evepipeline_medallion is still running since 2026-12-24T13:45:00.0000000Z, so this run stopped", false, "an earlier one is at work")]
+    [InlineData("medallion 13:30 running, medallion 14:00 now", "evepipeline_medallion is still running since 2026-12-24T13:30:00.0000000Z, so this run stopped", true, "an earlier one is stuck")]
+    [InlineData("errors 13:45 running, medallion 14:00 now", null, false, "another job at work stops no one")]
+    [InlineData("medallion 13:45 done, medallion 14:00 now", null, false, "the earlier one ended")]
+    [InlineData("medallion 14:00 now, medallion 14:01 running", null, false, "the later one is the one to stop")]
+    [InlineData("throw", null, false, "the factory could not be read")]
+    public async System.Threading.Tasks.Task AJobLooksFirstWhetherItIsAlreadyRunning(string factory, string? stopped, bool stuck, string equivalenceClass)
+    {
+        static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var runs = factory == "throw" ? [] : factory.Split(", ").Select(run => run.Split(' '))
+            .Select(words => new JobRun("evepipeline_" + words[0], At(words[1]), words[2] == "done" ? At(words[1]).AddMinutes(2) : null, true, words[2] == "now" ? "own" : words[1], words[2] != "done")).ToList();
+        var said = new System.Collections.Generic.List<string>();
+
+        string? answer = await LookFirst.StoppedByAsync(new System.Text.Json.Nodes.JsonObject { [LookFirst.RunIdField] = "own" },
+            _ => factory == "throw" ? throw new InvalidOperationException("no token") : System.Threading.Tasks.Task.FromResult(((System.Collections.Generic.IReadOnlyList<JobRun>)runs, (string?)null)),
+            () => At("14:00"), (message, _) => { said.Add(message); return System.Threading.Tasks.Task.CompletedTask; }, default);
+
+        Assert.True(answer == stopped, $"{equivalenceClass}: {answer}");
+        Assert.True(said.Count == (stuck ? 1 : 0), equivalenceClass);
+        Assert.All(said, message => Assert.StartsWith(QuietJobs.Stuck, message, StringComparison.Ordinal));
+    }
+
+    // A run the clock's pipeline started was started by a schedule, or every job without a trigger of its own would look as though it never ran.
+    [Theory]
+    [InlineData("""{"invokedByType":"ScheduleTrigger","name":"evetrigger_wake"}""", true)] // its own trigger
+    [InlineData("""{"invokedByType":"PipelineActivity","pipelineName":"evepipeline_wake"}""", true)] // the clock
+    [InlineData("""{"invokedByType":"PipelineActivity","pipelineName":"evepipeline_nightly"}""", false)] // another pipeline
+    [InlineData("""{"invokedByType":"Manual","name":"Manual"}""", false)] // a person or a deploy
+    public void ARunTheClockStartedCountsAsScheduled(string invokedBy, bool scheduled)
+        => Assert.Equal(scheduled, Assert.Single(QuietJobs.ReadRuns(System.Text.Json.Nodes.JsonNode.Parse(
+            $$"""{"value":[{"pipelineName":"evepipeline_errors","runId":"r","status":"InProgress","runStart":"2026-12-24T14:15:00Z","invokedBy":{{invokedBy}}}]}"""))).Scheduled);
 
     // The runs are asked for by the instance's own pipeline names; one still going or failed has started but has no line to look for.
     [Fact]
@@ -1105,8 +1342,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("Owner == 'Eve' or Owner matches regex", QueueTable.LatestQuery("Eve", null, null).Replace('"', '\''), StringComparison.Ordinal);
         Assert.All(new[] { "Developer 1", "Worker 1" }, named => Assert.Contains("Owner in ('Developer 1', 'Worker 1')", QueueTable.LatestQuery(named, null, null).Replace('"', '\''), StringComparison.Ordinal));
         Assert.Contains("Owner in ('Tester 1')", QueueTable.LatestQuery("Tester 1", null, null).Replace('"', '\''), StringComparison.Ordinal);
-        Assert.All(new[] { "Eve", "Developer 1", "Worker 12", "Tester 3", "Cost Manager", "DevOps Manager" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
-        Assert.All(new[] { "Owner", "Developer 0", "Manager", "person-1", "Developer 1 Manager" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Eve", "Developer 1", "Worker 12", "Tester 3", "Cost Manager", "DevOps Manager", "Devil's Advocate", "Query Optimizer" }, owner => Assert.True(QueueTable.IsEves(owner), owner));
+        Assert.All(new[] { "Owner", "Developer 0", "Manager", "person-1", "Developer 1 Manager", "Advocate", "devil's advocate" }, owner => Assert.False(QueueTable.IsEves(owner), owner));
     }
 
     // A name saved while a developer was called a worker reads as it is now, wherever a title or an owner holds it; the word alone is nobody's name.
@@ -1174,7 +1411,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     }
 
     // Burndown counts each day from the queue's own history: an item opened, completed or dropped on the day it was in the person's zone, and one
-    // reopened since it was done counted open, not completed.
+    // reopened since it was done counted open, not completed; one dropped counts closed, or the day's bars would not add up to the change in open.
     [Fact]
     public void BurndownCountsEachDayOpenedCompletedAndStillOpenByOwner()
     {
@@ -1194,8 +1431,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.Equal(new[]
         {
-            (new DateOnly(2026, 12, 21), "Eve", 2, 1, 2), (new DateOnly(2026, 12, 21), "person-1", 0, 0, 0),
-            (new DateOnly(2026, 12, 22), "Eve", 0, 1, 1), (new DateOnly(2026, 12, 22), "person-1", 1, 0, 1),
+            (new DateOnly(2026, 12, 21), "Eve", 2, 1, 2, 2), (new DateOnly(2026, 12, 21), "person-1", 0, 0, 0, 0),
+            (new DateOnly(2026, 12, 22), "Eve", 0, 1, 1, 1), (new DateOnly(2026, 12, 22), "person-1", 1, 0, 0, 1),
         }, days);
     }
 
@@ -1966,6 +2203,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("eve.Deploy.azure-data-explorer-event-hub.json", "connection", "the data connection template")]
     [InlineData("eve.Deploy.azure-api-management.json", "gateway", "the API Management template, whose publisher fields Azure requires")]
     [InlineData("eve.Deploy.azure-api-management-mcp-server.json", "mcp", "the MCP server template, which needs the function app's host, its three policies and the gateway sign-in's five")]
+    [InlineData("eve.Deploy.azure-api-management-job-server.json", "jobs", "the jobs' MCP server, whose two policies admit the factory alone")]
     [InlineData("eve.Deploy.github-deploy-identity.json", "github", "a template compiled from Bicep at build, the GitHub deploy identity")]
     [InlineData("eve.Deploy.microsoft-foundry.json", "foundry", "the Foundry account, created from Bicep and converged in place")]
     [InlineData("eve.Deploy.microsoft-foundry-project.json", "project", "the Foundry project, created from Bicep on the account")]
@@ -1978,6 +2216,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             "gateway" => DeployAzureApiManagement.TemplateParameters(context),
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunc.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa"),
+            "jobs" => DeployApiManagementJobServer.TemplateParameters(context, "evefunc.azurewebsites.net", "client-id", "factory-id"),
             "github" => DeployGitHubDeployIdentity.TemplateParameters(context, "repo:owner@1/repository@2:ref:refs/heads/main"),
             "foundry" => DeployMicrosoftFoundry.TemplateParameters(context),
             "project" => DeployMicrosoftFoundryProject.TemplateParameters(context),
@@ -1992,6 +2231,27 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .ToHashSet();
 
         Assert.True(declared.SetEquals(supplied.Keys), equivalenceClass);
+    }
+
+    // The jobs' door is the factory's alone: both its policies check a token Entra signed for this instance's own factory, the inner one names no person whatever
+    // the caller claims, and it is no address or tool of the chats' server.
+    [Fact]
+    public void TheJobServerAdmitsOnlyItsOwnFactoryAndNamesNoPerson()
+    {
+        var context = DeployContexts.Create();
+        var parameters = DeployApiManagementJobServer.TemplateParameters(context, "evefunc.azurewebsites.net", "client-id", "factory-id");
+        foreach (string policy in new[] { parameters["jobServerPolicy"], parameters["jobApiPolicy"] })
+        {
+            var parsed = System.Xml.Linq.XDocument.Parse(policy.Replace("&quot;", "'", StringComparison.Ordinal));
+            var check = parsed.Descendants("validate-jwt").Single();
+            Assert.Equal(("oid", "factory-id"), (check.Descendants("claim").Single().Attribute("name")!.Value, check.Descendants("value").Single().Value));
+            Assert.True(JobServer.PolicyAdmitsOnlyTheFactory(policy, "factory-id"));
+            Assert.False(JobServer.PolicyAdmitsOnlyTheFactory(policy, "another-factory"));
+        }
+        var taken = System.Xml.Linq.XDocument.Parse(parameters["jobApiPolicy"]).Descendants("set-header").Where(header => header.Attribute("exists-action")!.Value == "delete").Select(header => header.Attribute("name")!.Value).ToList();
+        Assert.All(new[] { maas.Providers.TranscribeClient.UserHeader, maas.Providers.TranscribeClient.AdminHeader, maas.Providers.TranscribeClient.ChannelHeader }, header => Assert.Contains(header, taken));
+        Assert.All(JobServer.Tools, tool => Assert.DoesNotContain(tool, DeployApiManagementMcpServer.ToolNames));
+        Assert.NotEqual(DeployApiManagementMcpServer.Endpoint(context), JobServer.Endpoint(context));
     }
 
     // Every grant the manifest declares is deployed from the Bicep file for its scope's type, into the scope's own group, with exactly the
@@ -2239,6 +2499,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(DeployApiManagementMcpServer.PolicyNamesAdmins(rest, context));
         Assert.False(DeployApiManagementMcpServer.PolicyNamesAdmins(server, context));
         Assert.True(DeployApiManagementMcpServer.PolicyNamesWhereSignedIn(rest));
+        Assert.True(DeployApiManagementMcpServer.PolicyNamesAgents(rest, context));
+        Assert.Equal("override", System.Xml.Linq.XDocument.Parse(rest).Descendants("set-header").Single(each => (string?)each.Attribute("name") == maas.Providers.TranscribeClient.AgentHeader).Attribute("exists-action")!.Value);
         Assert.True(DeployApiManagementMcpServer.PolicyRequiresSignIn(server));
         Assert.False(DeployApiManagementMcpServer.PolicyRequiresSignIn(rest));
         string[] signIn =
@@ -2248,6 +2510,25 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         ];
         foreach (string policy in new[] { rest, server, metadata }.Concat(signIn))
             System.Xml.Linq.XDocument.Parse(policy);
+    }
+
+    // The REST API answers without the MCP server, so a person blocked at one door alone kept using eve through the other until their token ran out.
+    [Fact]
+    public void ABlockedPersonIsRefusedAtBothDoorsBeforeAnythingElse()
+    {
+        var context = DeployContexts.Create();
+        string rest = DeployApiManagementMcpServer.RestApiPolicy(context, "00000000-0000-0000-0000-000000000001", UsersGroupId);
+        string server = DeployApiManagementMcpServer.McpServerPolicy(context, UsersGroupId);
+        string check = EveOAuth.BlockedCheck(context, DeployApiManagementMcpServer.TokenVariable);
+
+        foreach (string door in new[] { rest, server })
+        {
+            var next = System.Xml.Linq.XDocument.Parse(door).Descendants("validate-jwt").Single().ElementsAfterSelf().First();
+            Assert.True(System.Xml.Linq.XNode.DeepEquals(System.Xml.Linq.XElement.Parse(check), next));
+            Assert.Equal("401", (string?)next.Descendants("set-status").Single().Attribute("code"));
+            Assert.True(DeployApiManagementMcpServer.PolicyRefusesTheBlocked(door, context));
+            Assert.False(DeployApiManagementMcpServer.PolicyRefusesTheBlocked(door.Replace(check, string.Empty, StringComparison.Ordinal), context));
+        }
     }
 
     // A chat reads a tool's output as plain text, so the REST API's outbound unwraps the invoke envelope, and its expression survives the XML intact.
@@ -2274,7 +2555,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var forwarded = server.Descendants("set-header").Single(header => (string?)header.Attribute("name") == DeployApiManagementMcpServer.ForwardedTokenHeader);
         Assert.Equal(DeployApiManagementMcpServer.ForwardedHeaderExpression.ReplaceLineEndings("\n"), forwarded.Element("value")!.Value.ReplaceLineEndings("\n"));
-        var restore = rest.Descendants("inbound").Single().Descendants("choose").Single();
+        var restore = rest.Descendants("inbound").Single().Descendants("choose").Single(choose => choose.Descendants("set-body").Any());
         Assert.Contains(DeployApiManagementMcpServer.ArgumentsMarker, (string?)restore.Element("when")!.Attribute("condition"), StringComparison.Ordinal);
         Assert.Contains(DeployApiManagementMcpServer.ForwardedPart(1), restore.Descendants("set-body").Single().Value, StringComparison.Ordinal);
         Assert.Contains(DeployApiManagementMcpServer.ForwardedPart(0), (string?)rest.Descendants("validate-jwt").Single().Attribute("token-value"), StringComparison.Ordinal);
@@ -2491,6 +2772,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
               { owner: "Eve", status: "Open", title: "eve: a Security Manager, who is written down twice" },
               { owner: "Eve", status: "Open", title: "eve: the Veracity Manager, who knows a fact from a joke" },
               { owner: "Eve", status: "Waiting", title: "Hardware manager: keeps Hearth healthy" },
+              { owner: "Devil's Advocate", recurrence: "daily at 7:00 PM", status: "Open", title: "Governance: finds what I got wrong today" },
+              { owner: "Eve", status: "Open", title: "eve: a Query Optimizer, who reads every query" },
               { owner: "Eve", status: "Open", title: "Error Manager: My logs show what worked, not only what failed" },
               { owner: "Error Manager", status: "Open", title: "Error Manager: an item it took on itself" },
               { owner: "Eve", status: "Open", title: "eve: the Developer Manager wakes up when a developer adds something, instead of every half hour" },
@@ -2499,7 +2782,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             ]
             """;
 
-        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Error Manager, at work: Won't let go until she knows why","Hardware Manager, not hired: Keeps Hearth healthy","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
+        Assert.Equal("""["Cost Manager, at work: Frets every day about every penny","Devil's Advocate, at work: Finds what I got wrong today","Error Manager, at work: Won't let go until she knows why","Hardware Manager, not hired: Keeps Hearth healthy","Query Optimizer, not hired: Reads every query","Security Manager, at work: Looks for vulnerabilities","Veracity Manager, not hired: Knows a fact from a joke"]""",
             await RunWebInterfaceAsync($"managersOf({items}).map(manager => `${{manager.name}}, ${{manager.hired ? \"at work\" : \"not hired\"}}: ${{manager.purpose}}`)"));
     }
 
@@ -2542,12 +2825,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Theory]
     [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "I found $20 a month to save.|needs", "the sentence said today, which waits on the person")]
     [InlineData("eve", "2026-12-24T12:00:00Z", "December 24, 2026", "Hearth comes first.|", "eve's own, last")]
+    [InlineData("Devil's Advocate", "2026-12-24T12:00:00Z", "December 24, 2026", "She asked twice.|needs", "one whose name is not a manager's")]
     [InlineData("Error Manager", "2026-12-24T12:00:00Z", "December 24, 2026", "Its own line|", "at the scrum with no sentence, so the line it wrote today")]
     [InlineData("Error Manager", "2026-12-23T12:00:00Z", "December 24, 2026", "Nothing said yet today|", "a line it wrote yesterday")]
     [InlineData("Cost Manager", "2026-12-24T12:00:00Z", "December 25, 2026", "Nothing said yet today|", "a sentence and a line, both yesterday's")]
     public async Task AManagersBubbleIsWhatItSaidToday(string name, string savedAt, string today, string expected, string equivalenceClass)
     {
-        const string scrum = "Daily scrum, December 24, 2026, 6:06 AM Central.\\nCost Manager says, needs you: I found $20 a month to save.\\nError Manager. Did: named it. Next: wait. Needs: nothing.\\neve says: Hearth comes first.\\n\\nDaily scrum, December 23, 2026.\\nError Manager says: an old sentence";
+        const string scrum = "Daily scrum, December 24, 2026, 6:06 AM Central.\\nCost Manager says, needs you: I found $20 a month to save.\\nDevil's Advocate says, needs you: She asked twice.\\nError Manager. Did: named it. Next: wait. Needs: nothing.\\neve says: Hearth comes first.\\n\\nDaily scrum, December 23, 2026.\\nError Manager says: an old sentence";
         string said = await RunWebInterfaceAsync($"[managerSays({{ name: \"{name}\", latest: \"Its own line\", savedAt: \"{savedAt}\" }}, scrumOf(\"{scrum}\", \"{today}\"), \"{today}\")].map(says => says.text + \"|\" + (says.needsYou ? \"needs\" : \"\"))[0]");
 
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
@@ -2584,6 +2868,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         // A date of this year is said without its year.
         string said = await RunWebInterfaceAsync($"progressParts({System.Text.Json.JsonSerializer.Serialize(progress.Replace("YEAR", DateTime.UtcNow.Year.ToString(System.Globalization.CultureInfo.InvariantCulture), StringComparison.Ordinal))}).stands");
         Assert.True(said == "\"" + expected + "\"", equivalenceClass + ": " + said);
+    }
+
+    // Burndown draws a day's Added less its Closed as the change in its Total, on two axes, and counts the Sunday before only as where the week began.
+    [Fact]
+    public async Task BurndownsBarsAddUpToTheChangeInItsTotal()
+    {
+        string drawn = await RunWebInterfaceAsync("""
+            (() => {
+              const kept = [];
+              Chart = function (canvas, config) { kept.push(...config.data.datasets.map(set => `${set.label} ${set.type || "line"} ${set.yAxisID || "y"} ${set.data.map(point => point.y)}`)); };
+              const day = (date, owner, opened, completed, closed, open) => ({ date, owner, opened, completed, closed, open });
+              drawBurndown(document.body, { days: [day("2026-12-19", "Eve", 9, 9, 9, 9), day("2026-12-20", "Eve", 7, 0, 0, 10), day("2026-12-21", "Eve", 5, 1, 2, 13), day("2026-12-21", "me", 1, 0, 0, 1), day("2026-12-22", "Eve", 0, 4, 4, 9), day("2026-12-22", "me", 0, 0, 0, 1)] });
+              return kept;
+            })()
+            """);
+
+        Assert.Equal(["Added bar y 6,0", "Closed bar y 2,4", "Total line right 10,14,10", "Ideal line right 10,0"], System.Text.Json.JsonSerializer.Deserialize<string[]>(drawn)!);
     }
 
     // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.
@@ -2631,6 +2932,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
             using var seen = System.Text.Json.JsonDocument.Parse(drawn);
             Assert.Empty(seen.RootElement.GetProperty("past").EnumerateArray().Select(control => control.GetString()));
+            // The side bar's headings are small, yet never smaller than what they hold nor too short for a finger.
+            var headings = seen.RootElement.GetProperty("headings");
+            Assert.InRange(headings.GetProperty("smallest").GetDouble(), headings.GetProperty("largestItem").GetDouble(), 100);
+            Assert.InRange(headings.GetProperty("shortestOnAPhone").GetDouble(), 40, 100);
             Assert.Equal("""{"menu":false,"sideBar":true}""", seen.RootElement.GetProperty("desk").GetRawText());
             Assert.Equal(
             [
@@ -2770,7 +3075,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h").Replace(WebInterface.GraphPageJson(), string.Empty, StringComparison.Ordinal);
         string[] sizes = ["extra-extra-small", "extra-small", "small", "medium", "large", "extra-large"];
-        string[] roles = ["page-heading", "panel-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
+        string[] roles = ["page-heading", "panel-heading", "navigation-heading", "body", "label", "caption", "fine-print", "pill", "pill-inside-pill", "control", "compact-control", "table", "code"];
 
         var named = System.Text.RegularExpressions.Regex.Matches(page, @"font-size: ?([^;""}]+)").Select(match => match.Groups[1].Value.Trim()).ToList();
         Assert.NotEmpty(named);
@@ -3131,7 +3436,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         string page = WebInterface.Page("o", "m", "h");
 
-        Assert.Contains("const PIPELINE_NAMES = { evepipeline_wake: \"Data Explorer: Wake\", evepipeline_errors: \"Errors: Onto the Queue\", evepipeline_medallion: \"Memory: Silver and Gold\" };", page, StringComparison.Ordinal);
+        Assert.Contains("const PIPELINE_NAMES = { evepipeline_wake: \"Every Five Minutes: What Waits\", evepipeline_errors: \"Errors: Onto the Queue\", evepipeline_medallion: \"Memory: Silver and Gold\" };", page, StringComparison.Ordinal);
         Assert.Contains("return schedule.next ? `Every Night: ${formatClock(schedule.next, CENTRAL)} Central` : \"Every Night\";", page, StringComparison.Ordinal);
         Assert.Contains("<div class=\"card nightly-card${failed ? \" failing\" : \"\"}\"><div class=\"nightly-name\">${escapeText(pipelineName(schedule))}</div>", page, StringComparison.Ordinal);
         Assert.Contains(".nightly-card { margin: 0 0 var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); background: var(--selected); color: #fff;", page, StringComparison.Ordinal);

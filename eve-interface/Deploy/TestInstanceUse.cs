@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
+using System.Threading.Tasks;
 using maas.Data;
 
 namespace maas.Deploy;
@@ -19,12 +20,13 @@ public static class TestInstanceUse
     public const string Response = "The harbor lamp is green.";
 
     // A second fact no earlier try has said, a ship named by the minute from three lists, so only today's memory can answer for it; named alike, an
-    // older try's Silver answered with recall broken. decision-a-try-asks-for-the-fact-it-told
+    // older try's Silver answered with recall broken. Nothing in it can be read as a fact of its own, since a chunk is one fact and "of Seattle" was
+    // written down as a second. decision-a-try-asks-for-the-fact-it-told
     public static string Ship(DateTimeOffset said)
     {
         // Stepped by a prime, so two tries near in time share no word.
         long at = said.ToUnixTimeSeconds() / 60 * 7919 % (Manners.Length * Animals.Length * Ports.Length);
-        return $"{Manners[at / (Animals.Length * Ports.Length)]} {Animals[at / Ports.Length % Animals.Length]} of {Ports[at % Ports.Length]}";
+        return $"{Manners[at / (Animals.Length * Ports.Length)]} {Ports[at % Ports.Length]} {Animals[at / Ports.Length % Animals.Length]}";
     }
 
     private static readonly string[] Manners = ["Brave", "Gentle", "Patient", "Merry", "Quiet", "Proud", "Humble", "Clever", "Loyal", "Sleepy", "Curious", "Stubborn", "Cheerful", "Restless", "Graceful", "Honest", "Lucky", "Wandering", "Faithful", "Bashful"];
@@ -46,11 +48,56 @@ public static class TestInstanceUse
     public static string LandedQuery(string ship)
         => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Chunk contains {KustoText.Quote(ship)} | count";
 
+    // What the copy wrote down in place of the fact, read when it never landed, so a failed try says whether it was reworded, left out or lost.
+    public static string WrittenQuery(DateTimeOffset said)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= datetime({said.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
+
+    // Kept in Logs, since a telling that passes on the second time would else hide how often the first is lost, on the live eve too.
+    public static string ToldAgainLine(string prefix, string ship, bool landed, IEnumerable<string> written)
+        => $"{prefix} was told of the {ship} once more, since no chunk held it: "
+            + (landed ? "then it was written down" : "still not written down") + $"; its chunks since: {OneLine(string.Join(" | ", written))}";
+
+    // A chunk is a model's wording and now and then leaves the ship's name out, so a fact not landed by TellAgainAfter is told once more before the wait
+    // runs out. A recall that forgets still fails, since then the fact has landed. decision-a-try-asks-for-the-fact-it-told
+    public static readonly TimeSpan FactWait = TimeSpan.FromMinutes(3);
+    public static readonly TimeSpan TellAgainAfter = TimeSpan.FromSeconds(75);
+
+    public static async Task<bool> WaitForFactAsync(Func<Task<bool>> landed, Func<Task> tellAgain, Func<TimeSpan> elapsed, Func<Task> pause)
+    {
+        bool toldAgain = false;
+        while (elapsed() < FactWait)
+        {
+            if (await landed())
+                return true;
+            if (!toldAgain && elapsed() >= TellAgainAfter)
+            {
+                toldAgain = true;
+                await tellAgain();
+            }
+            await pause();
+        }
+        return false;
+    }
+
     // Searched for by its own words, since the spoken call's turns stand beside it.
     public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });
 
+    // A question as eve would put it, looked up before it is asked; every place it searches is read, whether or not one answers.
+    public static Call LookUp() => new(EarlierAnswers.FunctionName, new JsonObject { ["userId"] = UserId, [EarlierAnswers.QuestionField] = "Shall the harbor bell rest at noon, or ring?" });
+
+    public static (Outcome Outcome, string Detail) JudgeLookUp(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        string found = OutputOf(body)?.ToString() ?? string.Empty;
+        return found.Length == 0 || found.Contains(EarlierAnswers.NotSearched, StringComparison.Ordinal)
+            ? (Outcome.Failed, $"200, without searching everywhere: {OneLine(found)}")
+            : (Outcome.Answered, "a question looked up before it is asked");
+    }
+
     // Read in the memories alone, since an instruction may name a colour too.
-    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship)
+    public static (Outcome Outcome, string Detail) JudgeRemembered(int status, string body, string ship, bool writtenDown = true)
     {
         var verdict = Judge(status, body);
         if (verdict.Outcome != Outcome.Answered)
@@ -59,6 +106,7 @@ public static class TestInstanceUse
         var memories = PackedMemories.Read(OutputOf(body)?.ToString());
         return memories.Any(memory => memory.Lines.Any(line => line.Contains(ship, StringComparison.OrdinalIgnoreCase) && line.Contains(ShipLamp, StringComparison.OrdinalIgnoreCase)))
             ? (Outcome.Answered, $"remembered that the lamp of the {ship} is {ShipLamp}, {memories.Count} memories")
+            : !writtenDown ? (Outcome.Failed, $"200, and what it was told was never written down: no chunk holds the {ship}, so look at how chunks are made and not at recall")
             : (Outcome.Failed, $"200, without remembering what it was told: the {ship}'s {ShipLamp} lamp is in none of the {memories.Count} memories brought back");
     }
 
@@ -91,6 +139,16 @@ public static class TestInstanceUse
         [maas.Providers.TranscribeClient.UserHeader] = UserId, [maas.Providers.TranscribeClient.ChannelHeader] = "claude",
         [maas.Providers.TranscribeClient.AdminHeader] = "true", [OwnerPress.SignedInFromHeader] = from,
     };
+
+    // One of eve's own, as the gateway names it: it may read the queue and may not read a person's talks, whatever else the headers claim.
+    // decision-eves-own-sign-in-with-the-least-each-needs
+    public static Call ReadAsADeveloper(string function) => new(function, new JsonObject { ["next"] = 1 }, new Dictionary<string, string>(SignedInFrom(OwnerPress.FromPage))
+        { [maas.Providers.TranscribeClient.AgentHeader] = "Developer 1" });
+
+    public static (Outcome Outcome, string Detail) JudgeDeveloper((int Status, string Body) queue, int talks)
+        => queue.Status != 200 || (OutputOf(queue.Body) as JsonObject)?["items"] is not JsonArray ? (Outcome.Failed, $"{queue.Status}, a developer could not read the queue: {OneLine(queue.Body)}")
+            : talks != 403 ? (Outcome.Failed, $"{talks}, a developer was not refused a person's talks")
+            : (Outcome.Answered, "a developer read the queue and was refused a person's talks");
 
     // The id of the ask to start Hearth among what waits, or null.
     public static string? WaitingStart(string body)
@@ -332,7 +390,7 @@ public static class TestInstanceUse
             return ((Outcome.Failed, $"{status}: {OneLine(message)}"), null);
 
         return activities.FirstOrDefault(activity => activity.Name == activityName)?.Output is { } output
-            ? (Judge(200, output), output)
+            ? McpAnswer.Text(output) is { } answered ? (Judge(200, answered), answered) : (Judge(200, output), output)
             : ((Outcome.Failed, "a run whose answer could not be read"), null);
     }
 

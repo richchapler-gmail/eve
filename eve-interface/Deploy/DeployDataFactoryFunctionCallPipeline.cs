@@ -35,8 +35,13 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
     // True for a job the nightly pipeline runs, which has no trigger of its own and retires the one it had.
     protected virtual bool RunByNightly => false;
 
+    // True for a job the five-minute clock starts, which has no trigger of its own and retires the one it had.
+    protected virtual bool RunByClock => false;
+
+    private bool RetiresItsTrigger => RunByNightly || RunByClock;
+
     // What starts a job that has no trigger of its own, as the row says it; null for a job on its own schedule.
-    protected virtual string? StartedBy => RunByNightly ? "the nightly pipeline runs it" : null;
+    protected virtual string? StartedBy => RunByNightly ? "the nightly pipeline runs it" : RunByClock ? "the five-minute clock starts it" : null;
 
     // True while the job is paused: its pipeline is still written, but no run proves it, since a run is the work the pause stops.
     protected virtual bool Paused => false;
@@ -50,7 +55,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
 
     public DeployTarget Target => DeployTarget.Permanent;
 
-    public string? PriorStateRead => RunByNightly
+    public string? PriorStateRead => RetiresItsTrigger
         ? "the pipeline as the factory holds it, whether its retired trigger is still there, and whether a past run of it succeeded"
         : StartedBy is not null
         ? "the pipeline as the factory holds it, and whether a past run of it succeeded"
@@ -91,11 +96,11 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                 return DeployStepPresence.Missing(PipelineNameOf(context))
                     .Showing($"GET {context.DataFactoryName}/pipelines/{PipelineNameOf(context)} -> 404");
 
-            if (StartedBy is not null && !RunByNightly)
+            if (StartedBy is not null && !RetiresItsTrigger)
                 return DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, null, context);
 
             var trigger = await DeployDataFactoryPipelines.ReadTriggerAsync(http, factoryId, TriggerNameOf(context), cancellationToken);
-            return RunByNightly
+            return RetiresItsTrigger
                 ? DeployDataFactoryPipelines.WithoutRetiredTrigger(
                     DeployDataFactoryPipelines.Compare(Id, PipelineNameOf(context), published, null, context), TriggerNameOf(context), trigger)
                 : DataFactoryTriggerRules.WithTriggerState(
@@ -122,14 +127,15 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                 ?? throw new InvalidOperationException(
                     $"No application registration named {context.ApplicationRegistrationName} was found, so the {Job} call has no token audience Easy Auth would accept. Deploy the Azure Application Registration step.");
 
-            var (content, calls) = Build(context, host, clientId);
+            var (built, calls) = Build(context, host, clientId);
+            string content = DeployDataFactoryPipelines.WithDefinitionMark(built);
             log.Detail($"{Job} pipeline built: {LogDetail.Plural(content.Length, "char")}, calling {calls} as the factory's identity");
 
             string? existing = await DeployDataFactoryPipelines.ReadAsync(http, DeployDataFactoryPipelines.PipelineUri(factoryId, pipelineName), cancellationToken);
             bool definitionChanged = !DataFactoryPipelinePublication.Covers(existing, content);
 
             DataFactoryTrigger? trigger = null;
-            if (RunByNightly)
+            if (RetiresItsTrigger)
                 await DeployDataFactoryPipelines.WriteNightlyJobAsync(
                     http, factoryId, pipelineName, triggerName, content, $"{context.DataFactoryName}-pipeline-{Job}", context, log, cancellationToken);
             else if (StartedBy is not null)
@@ -142,7 +148,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
             if (Paused)
                 log.Detail($"the {Job} is paused, so no run proves it and the nightly pipeline leaves it out");
             else
-                await ProveAsync(http, factoryId, pipelineName, definitionChanged, log, cancellationToken);
+                await ProveAsync(http, factoryId, pipelineName, content, definitionChanged, log, cancellationToken);
 
             var verified = await DeployDataFactoryPipelines.VerifyAsync(http, Id, factoryId, pipelineName, StartedBy is null ? triggerName : null, content, context, log, cancellationToken);
 
@@ -172,14 +178,11 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
         }
     }
 
-    // One real call, which is what the next run would do anyway; skipped when this definition has run green before.
-    private async Task ProveAsync(HttpClient http, string factoryId, string pipelineName, bool definitionChanged, IDeployStepLog log, CancellationToken cancellationToken)
+    // One real call, which is what the next run would do anyway; skipped when the newest run of this definition to end succeeded.
+    private async Task ProveAsync(HttpClient http, string factoryId, string pipelineName, string content, bool definitionChanged, IDeployStepLog log, CancellationToken cancellationToken)
     {
-        if (!definitionChanged && await DeployDataFactoryPipelines.AnyRunSucceededAsync(http, factoryId, pipelineName, log, cancellationToken))
-        {
-            log.Detail("proven from history: the definition is unchanged and a previous run of it succeeded; not starting another run");
+        if (!definitionChanged && await DeployDataFactoryPipelines.ProvenByHistoryAsync(http, factoryId, pipelineName, content, log, cancellationToken))
             return;
-        }
 
         log.Detail($"proving the pipeline: running the {Job} once");
         var (runId, status, message) = await DeployDataFactoryPipelines.RunAndWaitAsync(http, factoryId, pipelineName, new JsonObject(), cancellationToken);
@@ -187,7 +190,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
         switch (status)
         {
             case null:
-                log.Detail($"run {runId} was still going after {DeployDataFactoryPipelines.ProofWindow.TotalMinutes:0} minute(s), so it is unproven by this run; read it in the factory's monitor");
+                DeployDataFactoryPipelines.WarnStillGoing(log, pipelineName, runId);
                 return;
             case "Succeeded":
                 log.Detail($"proven: run {runId} succeeded");
