@@ -17,6 +17,23 @@ public sealed class EnrichFunctionTests
     private static readonly double[] Vector = [0.125, -0.25, 0.5];
     private const string User = "user-1";
 
+    // The lines under Not packed read back as each memory's score, text and why; a line with no date still reads, and text with no such section gives none.
+    [Fact]
+    public void Not_packed_lines_read_back_their_score_text_and_why()
+    {
+        const string notSent = "Not packed, the next 1:\n  0.5421, a saved fact from 2026-12-08 12:46 UTC: \"Rex barks.\"; words 0.3755, meaning 0.5421; past the 3 packed\n    Equation: (0.82·3.1) / 4 = 0.64";
+
+        var next = maas.Data.RecallScoreLines.ReadNotPacked(notSent).Single();
+
+        Assert.Equal((0.5421, "Rex barks.", "past the 3 packed"), next);
+    }
+
+    [Theory]
+    [InlineData("Not packed, the next 1:\n  0.5421, a saved fact: \"Rex barks.\"; words 0.3755, meaning 0.5421; past the 3 packed", 1)] // no 'from' date
+    [InlineData("Memory 1, a saved fact: score 0.5421, from its words", 0)] // text with no Not packed section
+    public void Not_packed_lines_read_with_or_without_a_date(string notSent, int count)
+        => Assert.Equal(count, maas.Data.RecallScoreLines.ReadNotPacked(notSent).Count);
+
     // ---- reading fnPack's choice ----
 
     // Enrich keeps no more of fnPack's closest turns than fnPack returns, and falls back to the same settings fnPack chose with.
