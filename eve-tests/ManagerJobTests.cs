@@ -411,7 +411,9 @@ public sealed class ManagerJobTests
         => new(id, Start, "eve", "Eve", "web-interface", title, "What it is for", priority, status, "", "") { Progress = progress, Comment = comment, Approved = approved };
 
     private static QueueItem[] ListWith(params QueueItem[] items)
-        => [Listed(NextItem.Job.ItemId, -9, status: "Waiting"), Listed(NextItem.PrioritiesItemId, -9, "Hearth first", status: "Waiting"), .. items];
+        => [Listed(NextItem.Job.ItemId, -9, status: "Waiting"), Epic, .. items];
+
+    private static QueueItem Epic => Listed("q-e001", -9, "Hearth first", status: "Waiting", title: "Epic: Hearth") with { Subject = QueueTable.EpicSubject };
 
     // One item is looked at and never the whole list: the first by priority that is neither ready nor judged as it stands.
     [Fact]
@@ -425,8 +427,24 @@ public sealed class ManagerJobTests
         Assert.Equal("q-000a", Next(Listed("q-000a", 1, comment: judged + "\n\nSomebody wrote beneath it.")));
         Assert.Equal("q-000a", Next([Listed("q-000a", 9), .. ready.Skip(1)]));
         Assert.Null(Next([Listed("q-000a", 0), .. ready]));
-        Assert.Null(NextItem.Pick([Listed("q-000a", 1), Listed(NextItem.PrioritiesItemId, 1, "Hearth first")]).Item);
+        Assert.Null(NextItem.Pick([Listed("q-000a", 1), Epic]).Item);
         Assert.Null(NextItem.Pick([.. ListWith(Listed("q-000a", 1)).Skip(1), Listed(NextItem.Job.ItemId, 1, status: "Blocked")]).Item);
+    }
+
+    // The owner's priorities are epics, never work themselves: their tasks come in his order whatever their own numbers say, at any depth, after what is broken.
+    [Fact]
+    public void TasksComeInTheOrderOfTheirEpics()
+    {
+        QueueItem Under(string id, double priority, string parent) => Listed(id, priority) with { ParentId = parent };
+        QueueItem[] list =
+        [
+            Listed("q-e002", 2, title: "Epic: Automation") with { Subject = QueueTable.EpicSubject }, Listed("q-e001", 1, title: "Epic: Hearth") with { Subject = QueueTable.EpicSubject },
+            Listed("q-0001", -50), Under("q-0002", 3, "q-e002"), Under("q-0003", 900, "q-0004"), Under("q-0004", 5, "q-e001") with { Status = "Waiting" }, Listed("q-0005", 999) with { Subject = ErrorTriage.Subject },
+            Under("q-0006", 1, "q-0007"), Under("q-0007", 1, "q-0006") with { Status = "Waiting" },
+        ];
+
+        Assert.Equal(["q-0005", "q-0003", "q-0002", "q-0001", "q-0006"], QueueTable.Next(list, 10).Select(item => item.ItemId));
+        Assert.Equal(["Epic: Hearth", "Epic: Automation"], QueueTable.Epics(list).Select(epic => epic.Title));
     }
 
     // What a verdict does to its item, and what no verdict does by itself.

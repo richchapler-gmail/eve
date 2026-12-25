@@ -18,8 +18,6 @@ public static class NextItem
         Folder = "next-item",
     };
 
-    // The standing order, whose Progress is the owner's priorities in his order, so they are written in one place.
-    public const string PrioritiesItemId = "q-75fc7e9bc5";
     // With this many ready and not begun there is nothing to hurry for, so nothing more is judged.
     public const int MostReady = 5;
     public const int MostCalls = 5;
@@ -37,8 +35,10 @@ public static class NextItem
     {
         if (latest.FirstOrDefault(item => item.ItemId == Job.ItemId) is not { Status: "Open" or "Waiting" })
             return (null, "", "switched off");
-        if (latest.FirstOrDefault(item => item.ItemId == PrioritiesItemId)?.Progress is not { Length: > 0 } priorities)
-            return (null, "", "no priorities are written down");
+        // The owner's priorities are the epics on the same list, in his order, so they are written in one place.
+        string priorities = string.Join("\n", QueueTable.Epics(latest).Select((epic, place) => string.Create(CultureInfo.InvariantCulture, $"{place + 1}. {epic.Title}. {epic.Progress}")));
+        if (priorities.Length == 0)
+            return (null, "", "no epic is on the list");
         var next = QueueTable.Next(latest, int.MaxValue).Where(item => item.ItemId != Job.ItemId).ToList();
         int ready = next.Count(ReadyWork.IsReady);
         if (ready >= MostReady)
