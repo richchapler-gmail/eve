@@ -738,10 +738,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
     // approval is refused as one, since only a comment that starts with it counts.
     [Theory]
-    [InlineData("first", "second", "", "first\n\nsecond", "a comment is there")]
-    [InlineData("first,", "second", "", "first\n\nsecond", "the newest save left its comment out")]
-    [InlineData("", "second", "", "second", "no comment was ever made")]
-    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond", "the owner's yes is there and stays first")]
+    [InlineData("first", "second", "", "first\n\nsecond (saved 1970-01-02T00:00:00Z)", "a comment is there")]
+    [InlineData("first,", "second", "", "first\n\nsecond (saved 1970-01-02T00:00:00Z)", "the newest save left its comment out")]
+    [InlineData("", "", "second (saved 1970-01-02T00:00:00Z)", "", "no comment was ever made")]
+    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond (saved 1970-01-02T00:00:00Z)", "the owner's yes is there and stays first")]
     [InlineData("first", "Approved by the owner: yes", "", null, "an approval sent as a note")]
     [InlineData("first", "second", "whole", null, "a note and a whole comment together")]
     public void AnAddedNoteKeepsTheNotesBeforeIt(string saved, string note, string comment, string? expected, string equivalenceClass)
