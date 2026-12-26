@@ -1011,6 +1011,19 @@ module toolCompareChunkingModels 'azure-api-management-tool-compare-chunking-mod
   ]
 }
 
+module toolJudgeNodes 'azure-api-management-tool-judge-nodes.bicep' = {
+  name: '${namePrefix}-mcp-tool-judge-nodes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolCompareChunkingModels
+  ]
+}
+
 module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   name: '${namePrefix}-mcp-tool-set-contest'
   params: {
@@ -1439,6 +1452,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolDistillChunks
     toolRechunkChunks
     toolCompareChunkingModels
+    toolJudgeNodes
     toolSetContest
     toolAddQuestionSetVersion
     toolGetDecisions

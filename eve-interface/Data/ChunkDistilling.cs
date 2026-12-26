@@ -166,7 +166,7 @@ public static class ChunkDistilling
     // Another list of the same reply, by its name, empty when the reply gives none.
     internal static IReadOnlyList<JsonObject> List(string response, string name) => (Whole(response)?[name] as JsonArray)?.OfType<JsonObject>().ToList() ?? [];
 
-    private static JsonObject? Whole(string response)
+    internal static JsonObject? Whole(string response)
     {
         int start = response.IndexOf('{');
         int end = response.LastIndexOf('}');

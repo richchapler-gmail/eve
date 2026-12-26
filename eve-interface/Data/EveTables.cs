@@ -44,6 +44,9 @@ public static class EveTables
     // Gold, Distilled Chunks: the atomic facts a person's chunks about one subject support, appended, a subject's newest distillation current.
     public const string GoldChunks = "GoldChunks";
 
+    // Silver's verdict on each word of the graph read where it was said: whether it was a thing there, and why not.
+    public const string NodeVerdicts = "NodeVerdicts";
+
     // One row per verb occurrence with the nearest noun on either side in its sentence.
     public const string Edges = "Edges";
     // The update policy functions that fill Nodes and Edges, named here so a purge in the function app runs the same rule.
