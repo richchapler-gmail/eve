@@ -3614,6 +3614,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
     }
 
+    // A node the photos alone made is counted by no bar and offers no delete; a conversation's does.
+    [Theory]
+    [InlineData("PhotoName", true)]
+    [InlineData("Name", false)]
+    public async Task ANodeOfThePhotosIsNoWordToDelete(string kind, bool photos)
+        => Assert.Equal(photos ? "true" : "false", await RunWebInterfaceAsync(
+            $"(graphAnswer = {{ snapshot: {{ sources: [{{ name: \"Photos\", kinds: [\"PhotoName\"] }}] }} }}, fromPhotos(\"{kind}\"))"));
+
     // Each day's bar stands in its own order, its biggest at the bottom, and a part keeps its color wherever in the bar it lands.
     [Fact]
     public async Task EachBarIsInItsOwnOrder()

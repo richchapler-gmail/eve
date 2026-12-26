@@ -23,6 +23,13 @@ public static class PhotosTable
 
     // Where a picture is kept is a field of its row, so another store can take the file over and nothing else changes.
     public const string AzureStore = "Azure";
+    // The picture stays on the home computer, and StoredAt is its path within that computer's Storage share.
+    public const string HearthStore = "Hearth";
+    // A photo whose latest row says this is gone: not found and not drawn. A later row naming another store brings it back.
+    public const string DeletedStore = "Deleted";
+    public const int MostKeptAtCharacters = 260;
+    // The most photos the graph draws, the newest, so one of tens of thousands stays quick to read and draw.
+    public const int MostDrawn = 500;
 
     public const string Exact = "Exact";
     public const string About = "About";
@@ -72,6 +79,15 @@ public static class PhotosTable
         return (new Photo(id, now, userId, name, people, pets, place, taken, sureness, description, fingerprint, AzureStore, StoredPath(userId, id), 0), null);
     }
 
+    // Why a path is not one within Hearth's Storage share, or nothing when it is.
+    public static string? KeptAtRefusal(string keptAt)
+    {
+        ArgumentNullException.ThrowIfNull(keptAt);
+        bool within = keptAt.Length is > 0 and <= MostKeptAtCharacters && keptAt[0] != '/' && !keptAt.Contains('\\') && !keptAt.Contains(':')
+            && !keptAt.Any(char.IsControl) && keptAt.Split('/').All(part => part.TrimEnd('.', ' ').Length > 0);
+        return within ? null : $"Not added: keptAt is the file's path within Hearth's Storage share, such as Photos/beach-day.jpg: no drive, no leading or backward slash, no .. and at most {MostKeptAtCharacters} characters.";
+    }
+
     public static string StoredPath(string userId, string photoId) => $"{userId}/{photoId}.jpg";
 
     // What a photo is found by: every word known of it, as one text with one vector.
@@ -82,8 +98,15 @@ public static class PhotosTable
         return string.Join(". ", new[]
         {
             photo.Name, photo.Description, who.Length > 0 ? "In it: " + who : "", photo.Place.Length > 0 ? "Place: " + photo.Place : "",
-            photo.Taken.Length > 0 ? "Taken: " + (photo.TakenSureness == About ? "about " : "") + photo.Taken : ""
+            photo.Taken.Length > 0 ? "Taken: " + When(photo) : ""
         }.Where(part => part.Length > 0));
+    }
+
+    // When it was taken, said no surer than it is known.
+    public static string When(Photo photo)
+    {
+        ArgumentNullException.ThrowIfNull(photo);
+        return photo.Taken.Length > 0 && photo.TakenSureness == About ? "about " + photo.Taken : photo.Taken;
     }
 
     // The row as the records hub carries it, its columns the ones Photos declares.
@@ -113,19 +136,26 @@ public static class PhotosTable
 
     private static string Latest(string userId) => $"{EveTables.Photos} | where UserId == {KustoText.Quote(userId)} | summarize arg_max(SavedAt, *) by PhotoId";
 
+    private static readonly string Kept = $"| where StoredIn != {KustoText.Quote(DeletedStore)}";
+
     // The person's photos nearest a search by meaning, or their newest when nothing is searched for.
     public static string FindQuery(string userId, IReadOnlyList<double>? search, int count)
     {
         string take = Math.Clamp(count, 1, MostFound).ToString(CultureInfo.InvariantCulture);
         if (search is null)
-            return $"{Latest(userId)} | order by SavedAt desc | take {take} | project {Columns}, Similarity = real(null)";
+            return $"{Latest(userId)} {Kept} | order by SavedAt desc | take {take} | project {Columns}, Similarity = real(null)";
         string vector = string.Join(",", search.Select(number => number.ToString("R", CultureInfo.InvariantCulture)));
-        return $"{Latest(userId)} | extend Similarity = series_cosine_similarity(Embedding, dynamic([{vector}])) | where Similarity >= {LeastSimilarity.ToString(CultureInfo.InvariantCulture)}"
+        return $"{Latest(userId)} {Kept} | extend Similarity = series_cosine_similarity(Embedding, dynamic([{vector}])) | where Similarity >= {LeastSimilarity.ToString(CultureInfo.InvariantCulture)}"
             + $" | order by Similarity desc | take {take} | project {Columns}, Similarity";
     }
 
     public static string OneQuery(string userId, string photoId)
         => $"{Latest(userId)} | where PhotoId == {KustoText.Quote(photoId)} | project {Columns}";
+
+    // The newest photos the graph draws, each with how many are held; the vectors are left unread, since nothing is searched by them here.
+    public static string DrawnQuery(string userId)
+        => $"let held = materialize({EveTables.Photos} | where UserId == {KustoText.Quote(userId)} | summarize arg_max(SavedAt, UserId, Name, People, Pets, Place, Taken, TakenSureness, Description, Fingerprint, StoredIn, StoredAt, Bytes) by PhotoId {Kept});\n"
+            + $"held | top {MostDrawn.ToString(CultureInfo.InvariantCulture)} by SavedAt desc | extend Held = toscalar(held | count) | project {Columns}, Held";
 
     public static Photo? Read(KustoRow row)
     {
@@ -151,8 +181,12 @@ public static class PhotosTable
             ["takenSureness"] = photo.TakenSureness,
             ["description"] = photo.Description,
             ["savedAt"] = Stamp(photo.SavedAt),
-            ["bytes"] = photo.Bytes
+            ["bytes"] = photo.Bytes,
+            ["storedIn"] = photo.StoredIn
         };
+        // Only Hearth's path is told: Azure's names the person's own folder, and get_photo is its way in.
+        if (photo.StoredIn == HearthStore)
+            json["keptAt"] = photo.StoredAt;
         if (similarity is { } near)
             json["similarity"] = Math.Round(near, 3);
         return json;
@@ -160,7 +194,8 @@ public static class PhotosTable
 
     private static string Stamp(DateTimeOffset time) => time.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ss.fffZ", CultureInfo.InvariantCulture);
 
-    private static string Joined(IReadOnlyList<string> names)
+    // Names as a sentence says them.
+    public static string Joined(IReadOnlyList<string> names)
         => names.Count <= 1 ? string.Concat(names) : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
 
     private static string Text(JsonObject body, string name)

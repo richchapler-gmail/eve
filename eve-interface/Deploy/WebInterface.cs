@@ -544,7 +544,6 @@ window.addEventListener("message", event => {
   .graph-frequent { flex: none; margin-top: var(--gap-medium); } .graph-frequent .bars { max-height: calc(180px * var(--magnification)); overflow-y: auto; }
   .graph-kinds { flex: none; display: flex; flex-direction: column; gap: var(--gap-small); }
   .graph-kinds label.checkbox { font-size: var(--font-label); -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
-  .graph-kinds label.checkbox + label.checkbox { margin-left: var(--gap-large); }
   .graph-kinds .count { margin-left: auto; font-variant-numeric: tabular-nums; } .graph-kinds img { width: 1.6em; height: 1.6em; }
   .graph-rule { height: 1px; background: rgba(255, 255, 255, .2); margin: var(--gap-small) 0; }
   .graph-selection .heading { font-weight: 400; color: #fff; margin: var(--gap-medium) 0 2px; overflow-wrap: anywhere; }
@@ -2373,13 +2372,15 @@ async function loadPhotos() {
     if (photos.length && !photosHeld) keepPhotosHeld();
     $("photoCards").innerHTML = photos.map(photo => {
       const facts = [photo.people.concat(photo.pets).join(", "), photo.place, photo.taken && (photo.takenSureness === "About" ? "about " : "") + photo.taken].filter(Boolean).join(" · ");
-      return `<div class="panel"><div class="photo-frame"><img alt="${escapeText(photo.name)}" hidden></div><div>${escapeText(photo.name)}</div><div class="dim">${escapeText(facts)}</div><div>${escapeText(photo.description)}</div><div class="portrait-row"><button class="std small" data-portrait hidden>Put on the graph</button></div></div>`;
+      return `<div class="panel"><div class="photo-frame"><img alt="${escapeText(photo.name)}" hidden></div><div>${escapeText(photo.name)}</div><div class="dim">${escapeText(facts)}</div><div>${escapeText(photo.description)}</div>${photo.storedIn === "Hearth" ? `<div class="dim">Picture kept on Hearth: ${escapeText(photo.keptAt)}</div>` : ""}<div class="portrait-row"><button class="std small" data-portrait hidden>Put on the graph</button></div></div>`;
     }).join("");
     return photos.length ? `Photos: ${photos.length}` : search ? "No photo found" : "No photos yet";
   });
   const images = [...$("photoCards").querySelectorAll("img")];
   for (let index = 0; index < photos.length; index++) {
     if (!images[index].isConnected) return;
+    // Nothing to fetch for a picture that stays on Hearth: its card says where it is.
+    if (photos[index].storedIn === "Hearth") continue;
     try {
       images[index].src = await photoPicture(photos[index]); images[index].hidden = false;
       const button = images[index].closest(".panel").querySelector("[data-portrait]");
@@ -3874,15 +3875,21 @@ function graphStatusWords(answer, hidden) {
 }
 
 function drawGraphKinds() {
-  const snapshot = graphAnswer.snapshot, names = (snapshot.kinds || []).map(kind => kind.name), counts = graphKindCounts(graphAnswer), box = $("graphKinds");
-  box.hidden = !names.length;
-  box.innerHTML = !names.length ? "" : `<div class="panel-title">Nodes</div>` + checkboxPrimitive({ label: snapshot.source.name, checked: !names.every(name => graphHiddenKinds.has(name)),
-    before: `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(snapshot.source.svg)}">`,
-    after: `<span class="count">${names.reduce((sum, name) => sum + (counts[name] || 0), 0).toLocaleString("en-US")}</span>`, title: `Show or hide what is ${snapshot.source.words}`, data: { every: "" } });
-  if (!names.length) return;
+  const sources = graphAnswer.snapshot.sources || [], counts = graphKindCounts(graphAnswer), box = $("graphKinds");
+  box.hidden = !sources.length;
+  box.innerHTML = !sources.length ? "" : `<div class="panel-title">Nodes</div>` + sources.map((source, index) => checkboxPrimitive({ label: source.name, checked: !source.kinds.every(name => graphHiddenKinds.has(name)),
+    before: `<img alt="" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(source.svg)}">`,
+    after: `<span class="count">${source.kinds.reduce((sum, name) => sum + (counts[name] || 0), 0).toLocaleString("en-US")}</span>`, title: `Show or hide what is ${source.words}`, data: { source: index } })).join("");
+  if (!sources.length) return;
   settleCheckboxes(box);
-  box.querySelector("[data-every]").onchange = event => { graphHiddenKinds.clear(); if (!event.target.checked) names.forEach(name => graphHiddenKinds.add(name)); showGraphKinds(); };
+  box.querySelectorAll("[data-source]").forEach(input => input.onchange = () => {
+    sources[input.dataset.source].kinds.forEach(name => input.checked ? graphHiddenKinds.delete(name) : graphHiddenKinds.add(name));
+    showGraphKinds();
+  });
 }
+
+// Whether a node is one the photos alone made: no turn said it, so it is counted by no bar and is no word to delete.
+const fromPhotos = kind => (graphAnswer.snapshot.sources || []).some(source => source.name === "Photos" && source.kinds.includes(kind));
 
 // What the switches say, drawn on what was already read: the nodes left stay where they are.
 function showGraphKinds() {
@@ -3896,7 +3903,7 @@ function showGraphKinds() {
 const MOST_FREQUENT = 50;
 function drawMostFrequent() {
   const element = $("graphFrequent");
-  const nodes = graphAnswer.snapshot.nodes.filter(node => !graphHiddenKinds.has(node.kind))
+  const nodes = graphAnswer.snapshot.nodes.filter(node => !graphHiddenKinds.has(node.kind) && !fromPhotos(node.kind))
     .sort((a, b) => (b.count || 0) - (a.count || 0) || String(a.label).localeCompare(String(b.label))).slice(0, MOST_FREQUENT);
   if (!nodes.length) { if (element.chart) element.chart.destroy(); element.chart = null; element.innerHTML = ""; element.style.height = "0"; return; }
   element.style.height = `calc(${nodes.length * 18}px * var(--magnification))`;
@@ -3909,6 +3916,7 @@ const wordsOf = (nodes, id) => { const said = (nodes.find(node => node.id === id
 
 // A node right-clicked offers Delete: the word is excluded, so no turn captures it again, then purge_data rejected takes it and its edges out.
 function openNodeMenu(message) {
+  if (fromPhotos((graphAnswer.snapshot.nodes.find(node => node.id === message.id) || {}).kind)) return;
   const frame = $("graphFrame").getBoundingClientRect(), words = wordsOf(graphAnswer.snapshot.nodes, message.id), said = words.join(", ");
   openPressMenu(frame.left + message.x, frame.top + message.y, [[`Delete ${said}`, async () => {
     $("graphStatus").textContent = `Deleting ${said}`;

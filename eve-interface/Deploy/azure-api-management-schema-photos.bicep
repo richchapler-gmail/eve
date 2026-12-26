@@ -15,13 +15,17 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
           AddPhotoRequest: {
             type: 'object'
             required: [
-              'content'
               'fingerprint'
             ]
             properties: {
               content: {
                 type: 'string'
-                description: 'This piece of the JPEG in Base64, the whole picture when it is one piece.'
+                description: 'This piece of the JPEG in Base64, the whole picture when it is one piece; left out when keptAt is given.'
+              }
+              keptAt: {
+                type: 'string'
+                maxLength: 260
+                description: 'For a picture that stays on Hearth, the home computer: its path within Hearth\'s Storage share, such as Photos/beach-day.jpg, with no content.'
               }
               fingerprint: {
                 type: 'string'
