@@ -69,6 +69,35 @@ public sealed class GraphViewTests
         Assert.Equal(["knows", "mentions"], snapshot.EdgeTypes);
     }
 
+    // ---- the code graph starts from what is most called --------------------------------------------
+
+    private static CodeCard Piece(string name, params string[] calls) => new(name, "function", "eve-interface/Data/Example.cs", 1, 2, "", calls);
+
+    private static IReadOnlyList<CodeCard> SmallIndex() => [Piece("Top", "Middle"), Piece("Middle", "Leaf"), Piece("Leaf"), Piece("Other", "Top"), Piece("Second", "Top"), Piece("Far")];
+
+    // The code graph starts from the most called piece and reaches the hops of it; a call to a piece left out draws no edge.
+    [Fact]
+    public void CodeGraphStartsFromTheMostCalledAndStopsAtTheHops()
+    {
+        var index = SmallIndex();
+
+        var none = CodeTable.Neighborhood(index, most: 0, hops: 3);
+        Assert.Empty(none.Nodes);
+        Assert.Empty(none.Edges);
+
+        var alone = CodeTable.Neighborhood(index, most: 1, hops: 0);
+        Assert.Equal(["Top"], alone.Nodes.Select(node => node.Name));
+        Assert.Empty(alone.Edges);
+
+        var reach = CodeTable.Neighborhood(index, most: 1, hops: 1);
+        Assert.Equal(["Middle", "Other", "Second", "Top"], reach.Nodes.Select(node => node.Name));
+        Assert.Equal([new CodeTable.CodeGraphEdge("Other", "Top"), new CodeTable.CodeGraphEdge("Second", "Top"), new CodeTable.CodeGraphEdge("Top", "Middle")], reach.Edges);
+
+        var further = CodeTable.Neighborhood(index, most: 1, hops: 2);
+        Assert.Contains("Leaf", further.Nodes.Select(node => node.Name));
+        Assert.Contains(new CodeTable.CodeGraphEdge("Middle", "Leaf"), further.Edges);
+    }
+
     // ---- the wire format --------------------------------------------------------------------------
 
     // Attributes cross as JSON data, never interpolated into script: decision-the-graph-view-receives-data-never-markup.
