@@ -1292,6 +1292,7 @@ public sealed class ManagerJobTests
     [InlineData("eve-interface/Data/QueueTable.cs", "", "+ PressedPrefix", true, "how a yes is given, in a file that holds much else")]
     [InlineData("eve-functions/Functions/Door.cs", "deleted file mode 100644", "- open", true, "a file taken away")]
     [InlineData("eve-functions/Functions/Door.cs", "", "-    [Function(\"open_door\")]", true, "a function taken away")]
+    [InlineData("eve-functions/Functions/DoorFunctions.cs", "", "+    [HttpTrigger(AuthorizationLevel.Anonymous, \"post\")]", true, "a new way in, in a file whose name says nothing")]
     [InlineData("eve-interface/Deploy/door.bicep", "", "+ principalId: door", true, "a permission")]
     [InlineData("eve-interface/Deploy/azure-door.bicep", "new file mode 100644", "+ door", true, "something new in Azure, which costs")]
     [InlineData("eve-interface/Data/Door.cs", "", "+ .drop table Doors", true, "a deletion")]

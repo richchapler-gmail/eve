@@ -51,6 +51,8 @@ public static class ApprovedFromWords
     private static readonly Regex HisPlaces = new(@"^(CLAUDE\.md$|\.github/|\.claude/skills/(security-manager|approve-from-words)/|eve-service/|tools/(hearth/|put-approved-live|level-branches|join-branches|mark-ready|finish-change|open-proposed|.*\.ps1$))", Plain);
     private static readonly Regex HisNames = new("(Access|Admin|Authori[sz]|Purge|Secret|Credential|Sign-?In|Signed-?In|Password|Token|KeyCache|Key-?Vault|AskingUser|AgentNames|OwnerPress|ProposedChange|PoolWorker|Add-?User|EveUsers|ListUsers|Waiting-?Ask|Approv|Role|Identity|Permission|Trust|Grant|Network|Firewall|Polic(y|ies)|Set-?Instruction)", Plain);
     private static readonly Regex HisLines = new(@"roleAssignment|roleDefinition|principalId|AppRole|\.drop\b|\.purge\b|HttpMethod\.Delete|DeleteAsync|--delete\b", Plain);
+    // A way in from outside, wherever it is written: who may use it is a line of its own that no name gives away.
+    private static readonly Regex Doors = new(@"\[Function\(|HttpTrigger|AuthorizationLevel|\bMap(Get|Post|Put|Delete)\b", RegexOptions.CultureInvariant);
     // The files that hold his press and this rule among much else: only a line about either is his.
     private static readonly Regex HoldsTheRule = new(@"(QueueTable|QueueItems|RunWaitingJobs|Program)\.cs$", RegexOptions.CultureInvariant);
     private static readonly Regex RuleLines = new("Approv|Pressed|OwnerPress", RegexOptions.CultureInvariant);
@@ -77,6 +79,8 @@ public static class ApprovedFromWords
                 return $"it adds {name}, a new thing in Azure that may cost money";
             if (changed.Any(line => line.StartsWith('-') && line.Contains("[Function(", StringComparison.Ordinal)))
                 return $"it takes a function out of {name}";
+            if (changed.Any(line => Doors.IsMatch(line)))
+                return $"it adds or changes a way into eve, in {name}";
             if (changed.Any(line => HisLines.IsMatch(line)))
                 return $"it touches a permission or a deletion in {name}";
             if (HoldsTheRule.IsMatch(name) && changed.Any(line => RuleLines.IsMatch(line)))
