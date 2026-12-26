@@ -59,7 +59,7 @@ public static class OperationalAnswer
         string search = Search(body);
         string filter = search.Length == 0 ? string.Empty : $" | where NodeId contains {KustoText.Quote(search)}";
         int skip = Page(body) * Paging.RowsPerPage;
-        return $"{EveTables.Nodes}{filter} | summarize Transcripts = dcount(TranscriptId), Last = max(Created) by NodeId | order by Transcripts desc, NodeId asc "
+        return $"{EveTables.Nodes}{filter} {NodeJudging.LeaveOut("NodeId", hersToo: true)} | summarize Transcripts = dcount(TranscriptId), Last = max(Created) by NodeId | order by Transcripts desc, NodeId asc "
             + $"| serialize Row = row_number() | where Row > {skip.ToString(CultureInfo.InvariantCulture)} | take {(Paging.RowsPerPage + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
@@ -71,6 +71,7 @@ public static class OperationalAnswer
         string? node = body["node"] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
         return node is null ? null
             : $"{EveTables.Edges} | where SourceId == {KustoText.Quote(node)} or TargetId == {KustoText.Quote(node)} "
+              + $"{NodeJudging.LeaveOut("SourceId", hersToo: true)} {NodeJudging.LeaveOut("TargetId", hersToo: true)} "
               + "| summarize Transcripts = dcount(TranscriptId) by SourceId, Type, TargetId | order by Transcripts desc | take 200";
     }
 

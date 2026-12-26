@@ -22,6 +22,7 @@ public static class NodeJudging
 
     // A word the tagged corpora use as another part at least once in this many times is read; below it, as with dog the verb, it passes unread.
     public const int OtherOnceIn = 20;
+    public const string FailedPrefix = "Judging failed";
     private const int LongestSaying = 240;
     private const int MostSayings = 3;
 
@@ -53,6 +54,12 @@ public static class NodeJudging
             "    | summarize Parts = dcount(Tag), Noun = sumif(Counted, Tag == 'NOUN'), Other = sumif(Counted, Tag != 'NOUN') by NodeId = tolower(Word)",
             $"    | where Parts > 1 | project NodeId, Unsure = Other * {OtherOnceIn.ToString(CultureInfo.InvariantCulture)} >= Noun + Other);",
             "let Waiting = Mentions | join kind=leftanti Judged on NodeId, TranscriptId | lookup kind=leftouter Both on NodeId;");
+
+    // Leaves out each word the person said in a turn where it was judged no thing, wherever the graph is drawn, counted, searched or recalled; column holds the
+    // word. Rows that also hold eve's words name their Author, since her own use of a word was never judged.
+    public static string LeaveOut(string column, bool hersToo = false)
+        => $"| join kind=leftanti ({EveTables.NodeVerdicts} | summarize arg_max(Judged, IsThing) by NodeId, TranscriptId | where IsThing == false"
+            + $" | project {column} = NodeId, TranscriptId{(hersToo ? $", Author = '{TranscriptLanes.UserAuthor}'" : string.Empty)}) on {column}, TranscriptId{(hersToo ? ", Author" : string.Empty)}";
 
     // How much there is to judge, counted with no model, so what a pass costs is known before it runs.
     public static string CountQuery(string userId)

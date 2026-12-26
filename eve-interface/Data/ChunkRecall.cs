@@ -122,7 +122,7 @@ public static class ChunkRecall
             $"| extend Confidence = coalesce(Confidence, iff(Response matches regex {KustoText.Quote(DidNotKnow)}, 0, {Unrated}));",
             // Like is compared with like: a noun with the nouns a chunk says, a place with its places, and the prompt's chunks with the chunk itself.
             // A new turn has no summary, so its entities are the ones found in its own words, and each counts only in a chunk that says it.
-            $"let Said = materialize({EveTables.TranscriptEntities} | where TranscriptId in ((Latest | distinct TranscriptId)) | distinct TranscriptId, Entity, Kind);",
+            $"let Said = materialize({EveTables.TranscriptEntities} | where TranscriptId in ((Latest | distinct TranscriptId)) {NodeJudging.LeaveOut("Entity", hersToo: true)} | distinct TranscriptId, Entity, Kind);",
             // Each distinct word is scored once against every word of the prompt, by the place each has in Words.
             $"let Close = materialize({EveTables.EntityVectors} | where Entity in ((Said | distinct Entity))",
             $"| project Entity, Similarities = {(searched.Length == 0 ? "dynamic([])" : $"pack_array({string.Join(", ", searched.Select((_, index) => $"series_cosine_similarity(Embedding, WordVector{index})"))})")}",

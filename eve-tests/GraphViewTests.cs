@@ -215,6 +215,25 @@ public sealed class GraphViewTests
                 .Select(swatch => swatch.GetProperty("meaning").GetString()!).ToArray());
     }
 
+    // A word judged no thing where it was said leaves every place the graph is drawn, counted or searched, by the one rule; where eve's own words are
+    // counted too, only the person's are left out, since hers were never judged.
+    [Fact]
+    public void AWordJudgedNoThingIsLeftOutWhereverTheGraphIsRead()
+    {
+        Task<string> Nothing(string query, CancellationToken token) => Task.FromResult("{}");
+        var nodes = new GraphNodesReader(Nothing, userIds: ["u1"]);
+        var trails = new GraphTrailsReader(Nothing, userIds: ["u1"]);
+        var request = new System.Text.Json.Nodes.JsonObject { ["node"] = "dog" };
+
+        Assert.All(new[] { nodes.BuildNodesQuery(), new GraphNodesReader(Nothing).BuildNodesQuery(), nodes.BuildNodeTurnsQuery("dog"), GraphKinds.Query("u1") },
+            query => Assert.Contains(NodeJudging.LeaveOut("NodeId"), query, StringComparison.Ordinal));
+        Assert.All(new[] { trails.BuildTrailsQuery(), trails.BuildTrailOccurrencesQuery("dog", "ball") },
+            query => Assert.All(new[] { "SourceId", "TargetId" }, end => Assert.Contains(NodeJudging.LeaveOut(end), query, StringComparison.Ordinal)));
+        Assert.Contains(NodeJudging.LeaveOut("NodeId", hersToo: true), OperationalAnswer.NodesQuery(request), StringComparison.Ordinal);
+        Assert.All(new[] { "SourceId", "TargetId" }, end => Assert.Contains(NodeJudging.LeaveOut(end, hersToo: true), OperationalAnswer.EdgesQuery(request)!, StringComparison.Ordinal));
+        Assert.EndsWith("on NodeId, TranscriptId, Author", NodeJudging.LeaveOut("NodeId", hersToo: true), StringComparison.Ordinal);
+    }
+
     // A user chosen on the header row narrows nodes, trails and each one's turns to the turns that person spoke; no user reads everyone's.
     [Theory]
     [InlineData("ash-oid", true)] // one person's graph

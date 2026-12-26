@@ -138,7 +138,9 @@ public sealed class GraphTrailsReader
 
     public string BuildTrailsQuery() => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{_edgesTable}
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}{GraphUserScope.Join(_joined, "SourceId", "TargetId")}
+{GraphUserScope.Where(_userIds)}
+{NodeJudging.LeaveOut("SourceId")}
+{NodeJudging.LeaveOut("TargetId")}{GraphUserScope.Join(_joined, "SourceId", "TargetId")}
 | summarize RelationshipCount = count(), Latest = max(Created), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), HasUnknown = max(toint(not(isempty(Author) or tolower(Author) == ""user"" or tolower(Author) == ""eve""))) by SourceId, TargetId, Type
 | project SourceId, TargetId, Type, RelationshipCount, Latest, HasUser, HasEve, HasUnknown
 | order by SourceId asc, TargetId asc, Type asc";
@@ -147,6 +149,8 @@ public sealed class GraphTrailsReader
 | where SourceId in ({GraphUserScope.Words(sourceId, _joined)}) and TargetId in ({GraphUserScope.Words(targetId, _joined)})
 {GraphUserScope.SpokenByUser}
 {GraphUserScope.Where(_userIds)}
+{NodeJudging.LeaveOut("SourceId")}
+{NodeJudging.LeaveOut("TargetId")}
 | join kind=leftouter (
     {_transcriptsTable}
     | where Role == ""Exchange""

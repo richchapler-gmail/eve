@@ -312,7 +312,7 @@ public sealed class OperationalTools
             AnswerInvoke.FailureLog?.Info($"{NodeJudging.FunctionName}: {read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} no thing, on {model}", LogTypes.Function);
         return new JsonObject
         {
-            ["message"] = failure.Length > 0 ? $"Judging failed, and these words wait to be read again: {failure}" : $"{read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} of them no thing where they were said",
+            ["message"] = failure.Length > 0 ? $"{NodeJudging.FailedPrefix}, and these words wait to be read again: {failure}" : $"{read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} of them no thing where they were said",
             ["words"] = new JsonArray(read.Zip(mentions).Select(each => (JsonNode)new JsonObject
             {
                 ["word"] = each.Second.NodeId, ["said"] = each.Second.Said, ["thing"] = each.First.IsThing, ["why"] = each.First.Reason,
@@ -389,6 +389,15 @@ public sealed class OperationalTools
                 distilled.Add((JsonNode)new JsonObject { ["subject"] = subject, ["gold"] = written, ["message"] = answer?["message"]?.DeepClone() });
             }
 
+            // Silver's errors come out of the graph's words the same way, one call a run, newest first, so a backlog is worked off a hundred at a time.
+            JsonNode? judged = null;
+            if (ChunkRefining.MayStart(_now() - started, ChunkRefining.RunBudget))
+            {
+                judged = (await JudgeNodesAsync(asking.DeepClone().AsObject(), cancellationToken).ConfigureAwait(false) as JsonObject)?["message"]?.DeepClone();
+                if (judged?.ToString().StartsWith(NodeJudging.FailedPrefix, StringComparison.Ordinal) == true)
+                    AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(ChunkRefining.FunctionName, "judged no words for " + userId, null, judged.ToString()), LogTypes.Function);
+            }
+
             long personLeft = (await _query(ChunkRefining.BronzeLeftQuery(userId), cancellationToken).ConfigureAwait(false))
                 .Select(row => (long)row.Int("Count")).FirstOrDefault();
             // This run's own rows are still on their way through Event Hub, so the next run counts them.
@@ -398,7 +407,7 @@ public sealed class OperationalTools
             calls += personCalls;
             read += personRead;
             left += personLeft;
-            results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["rechunk"] = lastRechunk?.DeepClone(), ["distilled"] = distilled, ["bronzeLeft"] = personLeft });
+            results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["rechunk"] = lastRechunk?.DeepClone(), ["distilled"] = distilled, ["words"] = judged, ["bronzeLeft"] = personLeft });
         }
 
         return new JsonObject
