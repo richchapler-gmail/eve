@@ -301,7 +301,7 @@ public static class Program
             looks: ManagerJobs.All,
             takesNextItem: true,
             shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,
-            stepUp: model => JobModels.StepUp(model, EvaluationTools.EmbeddedCatalog()),
+            // No stepUp: every job on the clock stays on the model chosen for it, so one Haiku cannot do comes back to eve and never moves to a dearer one by itself.
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
             readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync,
             propose: (change, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(change.LogRow(DateTimeOffset.UtcNow), SendEvent.LogKind), token)));
