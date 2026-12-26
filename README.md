@@ -35,6 +35,7 @@ Values that identify a person or their Azure live in `appsettings.local.json` be
 - `eveUsers` - the people who may use Eve MCP, each `{"email": …, "displayName": …, "create": true}`, `create` making the account in the tenant when Entra does not hold it
 - `apiManagementPublisherName`, `apiManagementPublisherEmail` - the owner API Management requires; the person deploying when not set
 - `trustedDeviceCertificate` - Hearth's public certificate as one line of base64, the only key its door on the gateway trusts; none set, the key last named is kept, and before any is named Hearth is let in nowhere (`eve-service/README.md`, MakeDeviceKey, says how to read it)
+- `backupCertificate` - the public half of the owner's backup key as base64, written by `tools/hearth/make-backup-key.ps1`, which the home backup is locked to
  No secret is held in any file: people call as themselves, Eve's services as their managed identities, and the two Anthropic keys live only in Key Vault.
 
 ## Memory architecture orientation

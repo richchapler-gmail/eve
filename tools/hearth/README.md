@@ -13,6 +13,7 @@ Deploy Hearth: what makes an empty Windows 11 Pro box into Hearth, eve's home ma
   - **Service**: eve's way in. It builds eve-service from main's newest commit that passed its checks and went live, into `C:\ProgramData\eve\Service`, and starts it with Windows, before anyone signs in, again within five minutes if it ever stops. It then prints the one line that tells eve this machine is Hearth. The service runs as `eve-service`, an account of its own that is not an administrator, since it is the part that talks to the internet: it may change its own folder, so it can update itself, and nothing else of the machine's. Its password is made by the row, given to Task Scheduler alone and kept nowhere. Its settings hold where the code and eve's door are, and no Azure sign-in. It needs `-Repository owner/name`, which is this repository's address on GitHub after `github.com/`
   - **Storage**: `C:\Hearth`, everything Hearth keeps, opened in File Explorer from the owner's own computer at `\\` then Hearth's reserved address then `\Storage`: encrypted on the way, from the home network only, and to whoever ran the row alone, who may change it, through the group Hearth Administrators. eve-service still refuses the folder if any other account is let in
 - **draw-lamp.ps1**: eve's wallpaper, drawn rather than downloaded
+- **make-backup-key.ps1**, **restore-backup.ps1**, **RestoreBackup.cs**: the owner's two backup scripts and the code they share, for his own computer, not Hearth; see **The home backup** below
 
 Nothing reads the locks daily on Hearth yet; `deploy-hearth.ps1 -Check -Only Locks`, run there, says how they stand.
 
@@ -38,7 +39,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force; $r = 'owner/name'; Invoke-WebR
 
 Then step 6. To take it off again, delete the task `eve`, the account `eve-service` and the folder `C:\ProgramData\eve\Service`.
 
-Not yet here: signing Hearth in as eve rather than the owner, which comes with Eve Remote, and bringing back eve's memory and the owner's files, which come with the backup.
+Not yet here: signing Hearth in as eve rather than the owner, which comes with Eve Remote, and bringing back eve's memory and the owner's files from the home backup.
 
 ## Hearth's address
 
@@ -52,3 +53,24 @@ Remote Desktop and File Explorer are then given that address: Remote Desktop Con
 ## The storage alone, on a Hearth that already runs
 
 The line above with `-Only Storage` in place of `-Only Reach,Service -Repository $r`, signed in as the owner. To take it off again, delete the share `Storage`, the firewall rule `eve-storage` and the group `Hearth Administrators`.
+
+## The home backup
+
+Every night Hearth takes a locked copy of eve's memory into `C:\Hearth\Backup`, and checks a thirtieth of what it holds there. Only the owner's private key opens it, and Hearth never has that key. Both scripts need only Windows PowerShell or PowerShell and this folder, `hearth`, with nothing of eve's.
+
+### Once: the two keys
+
+1. On your own computer, in Settings, then System, then Clipboard, turn off **Clipboard history**.
+2. Open Windows PowerShell in this folder and run `Set-ExecutionPolicy -Scope Process Bypass; .\make-backup-key.ps1`. It shows the private key once: save it as a note in your password manager, type `print` or otherwise put it on paper, and paste it back when asked. No key file is written. The public certificate goes into `appsettings.local.json` in eve's folder.
+3. Run Deploy All once, so eve has the certificate.
+4. In the Azure portal open **Key vaults**, then eve's vault, then **Keys**, then the key whose name ends `-backup-signing-key`, then its current version, then **Download public key**. Keep that file with your private key, not with the backup. A restore trusts this file and no other.
+
+### A restore
+
+1. Copy Hearth's whole `Backup` folder to your computer.
+2. Run `.\restore-backup.ps1 -BackupFolder D:\Backup -SigningKeyFile D:\signing-public.pem -OutputFolder D:\restored`, with your own paths, and paste the private key when asked. It checks every file of the newest night against the signed list, stops at the first that does not match, and deletes what it unlocked. That alone is the practice restore.
+3. To keep the files, add `-KeepOutput`; delete the folder when done. `-Night 2026-12-23` takes an earlier night, any of the last 30 kept.
+
+The output is one folder a table of Parquet files, and `erased.txt`, the id and time of every erased row.
+
+Not yet here: loading the files into Data Explorer. That step still has to make the tables from this repository's schema, load each folder into tables beside the live ones, leave out every id in `erased.txt`, count the rows and then put them in place.
