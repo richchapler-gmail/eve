@@ -17,6 +17,15 @@ public sealed class TranscriptTabTests
         Assert.Contains("Role == 'Exchange'", query, StringComparison.Ordinal);
     }
 
+    // The page's rows are worked out once and kept, so each lookup reads the same cut rows rather than the whole table again.
+    [Fact]
+    public void APageWorksOutItsRowsOnceAndKeepsThem()
+    {
+        string query = maas.Data.TranscriptPageQuery.Build("Transcripts", 0, 25);
+        Assert.Contains("let TranscriptPage = materialize(Transcripts", query, StringComparison.Ordinal);
+        Assert.Contains("| take 26);", query, StringComparison.Ordinal);
+    }
+
     // Each vectorized text's cell shows its first numbers once made and pending until then.
     [Theory]
     [InlineData(3072L, "-0.0422 | -0.0076 …")] // the Prompt's vector made
