@@ -1589,8 +1589,25 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             return;
         Assert.Equal(left, saved!.Progress);
         Assert.StartsWith("Claimed.\n\neve, by the clock: nobody working on this has written since ", saved.Comment, StringComparison.Ordinal);
-        Assert.Equal("q-quiet", Assert.Single(QueueTable.Next([saved], 1)).ItemId);
+        Assert.Equal("q-quiet", Assert.Single(QueueTable.Next([saved], 1, now)).Item.ItemId);
     }
+
+    // A recurring round is taken by a run like any other work, so a run that died holding one gives it back too; a standing job is nobody's to give back.
+    [Fact]
+    public void ARecurringRoundWhoseRunWentQuietIsFreeToTake()
+    {
+        var now = DateTimeOffset.Parse("2026-12-27T10:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        QueueItem Item(string id, string due) => new(id, now.AddHours(-1), "eve", "Eve", "memory", id, "", 1, "Open", "", "nightly") { Due = due, Progress = "Running, Scheduled Eve" };
+
+        Assert.Equal("q-round", Assert.Single(QuietWork.Find([Item("q-round", "2026-12-27"), Item("q-job", "")], [], now)).ItemId);
+    }
+
+    // What's Next says why each row stands where it does before anything else its quiet line says.
+    [Theory]
+    [InlineData("Due Now", "[\"Due Now\",\"Last done December 27\"]", "due today")]
+    [InlineData("", "[\"Last done December 27\"]", "beneath no priority, so it says nothing")]
+    public async Task ARowOnWhatsNextSaysWhyItIsThere(string because, string expected, string equivalenceClass)
+        => Assert.True(expected == await RunWebInterfaceAsync($"queueItemRow({{ itemId: \"q-1\", owner: \"Eve\", status: \"Open\", title: \"Memory: Nightly Tending\", progress: \"Last done December 27\", because: \"{because}\" }}).parts.filter(Boolean)"), equivalenceClass);
 
     // What the first live look got wrong, on 2026-12-24: changes eve had approved told as unread, one change told once for each item naming it, and every
     // heading of the owner's own list told as a question he had not answered.
@@ -1851,15 +1868,76 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Item("live-until-proven", 0, status: "Waiting", progress: "Live. Left: a week with none slipping through"), Item("a-schedule", 0, recurrence: "hourly at :00"),
             Item("building", 5, owner: "Developer 1", progress: "Building #430"),
         };
+        var now = DateTimeOffset.Parse("2026-12-21T18:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
 
-        Assert.Equal(new[] { "first", "sooner-due", "later-due" }, QueueTable.Next(latest, 3).Select(item => item.ItemId));
-        Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked" }, QueueTable.Next(latest, 10).Select(item => item.ItemId));
-        Assert.Equal(new[] { "the-owners" }, QueueTable.Next(latest, 10, "Owner").Select(item => item.ItemId));
+        Assert.Equal(new[] { "first", "sooner-due", "later-due" }, QueueTable.Next(latest, 3, now).Select(next => next.Item.ItemId));
+        Assert.Equal(new[] { "first", "sooner-due", "later-due", "its-child", "unblocked" }, QueueTable.Next(latest, 10, now).Select(next => next.Item.ItemId));
+        Assert.Equal(new[] { "the-owners" }, QueueTable.Next(latest, 10, now, "Owner").Select(next => next.Item.ItemId));
         var dragged = new[] { Item("important", 1, owner: "Owner"), Item("dragged-first", 2, owner: "Owner") with { Position = 0 } };
-        Assert.Equal(new[] { "dragged-first", "important" }, QueueTable.Next(dragged, 2, "Owner").Select(item => item.ItemId));
+        Assert.Equal(new[] { "dragged-first", "important" }, QueueTable.Next(dragged, 2, now, "Owner").Select(next => next.Item.ItemId));
     }
 
-    // In Flight is each open item, never a recurring one, whose Progress says a run is at work on it, since the row its present stretch of work began, with the median
+    // What is due comes before every priority, the oldest day first, and says so; a day not come, an hour not come and a recurring item with no day don't.
+    [Theory]
+    [InlineData("2026-12-27", "", "2026-12-27T06:00:00Z", true, "due from midnight Central on its day")]
+    [InlineData("2026-12-27", "", "2026-12-27T05:59:00Z", false, "already the day in UTC and not yet in Central")]
+    [InlineData("2026-12-27", "nightly, after 2 AM Central", "2026-12-27T07:59:00Z", false, "its day has come and its hour has not")]
+    [InlineData("2026-12-27", "nightly, after 2 AM Central", "2026-12-27T08:00:00Z", true, "its hour has come")]
+    [InlineData("2026-12-26", "daily at 7:42 PM", "2026-12-27T08:00:00Z", true, "a day late, so its hour no longer matters")]
+    [InlineData("2026-12-27", "daily at 12:30 PM", "2026-12-27T18:29:00Z", false, "an hour written from twelve")]
+    [InlineData("", "daily at 1:47 AM", "2026-12-27T18:00:00Z", false, "a job something else runs")]
+    public void WhatIsDueComesBeforeEveryPriority(string due, string recurrence, string at, bool isDue, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse(at, System.Globalization.CultureInfo.InvariantCulture);
+        QueueItem Item(string id, double priority, string day = "", string again = "") => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "memory", id, "", priority, "Open", "", again) { Due = day };
+        QueueItem[] latest = [Item("q-epic", -5) with { Subject = QueueTable.EpicSubject, Title = "Epic: Hearth" }, Item("q-first", -100) with { ParentId = "q-epic" },
+            Item("q-asked", 900, due, recurrence), Item("q-overdue", 999, "2026-12-20")];
+
+        var next = QueueTable.Next(latest, 10, now).Select(each => (each.Item.ItemId, each.Because)).ToList();
+
+        (string, string)[] others = [("q-overdue", "Due Now"), ("q-first", "Priority 1: Hearth")];
+        Assert.True(next.SequenceEqual(isDue ? [others[0], ("q-asked", "Due Now"), others[1]] : recurrence.Length > 0 ? others : [.. others, ("q-asked", "")]), $"{equivalenceClass}: {string.Join(", ", next)}");
+    }
+
+    // A round of recurring work that is done stays Open and is due again by its own words, since a run once had to work the day out and one that forgot lost it.
+    [Theory]
+    [InlineData("nightly, after 2 AM Central", "2026-12-27", "2026-12-28", "done on its day")]
+    [InlineData("nightly, after 2 AM Central", "2026-12-20", "2026-12-28", "a week late, and the rounds missed don't pile up")]
+    [InlineData("weekly on Sunday, after 2 AM Central", "2026-12-27", "2027-01-03", "a weekday named")]
+    [InlineData("weekly on Friday", "2026-12-25", "2027-01-01", "two days late, and back on its weekday")]
+    [InlineData("every 2 weeks", "2026-12-24", "2027-01-07", "counted, and late without losing its day")]
+    [InlineData("monthly", "2026-10-31", "2026-12-31", "a month with no 31st between")]
+    [InlineData("quarterly", "2026-12-27", "2027-03-27", "three months")]
+    [InlineData("yearly", "2026-12-31", "2027-12-31", "done before its day, so this year's is not asked for again")]
+    [InlineData("hourly", "2026-12-27", "", "comes back within the day, which a day can't say")]
+    [InlineData("monthly on the first Friday", "2026-12-04", "", "a weekday in a month, refused rather than guessed")]
+    public void ARecurringItemThatIsDoneIsDueAgain(string recurrence, string due, string next, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-27T18:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        var latest = new QueueItem("q-1", now.AddHours(-1), "eve", "Eve", "memory", "Memory: Nightly Tending", "", 1, "Open", "", recurrence) { Due = due, Progress = "Running, Scheduled Eve" };
+
+        var (item, refusal) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["status"] = "Done", ["due"] = "2030-01-01" }, latest, "eve", now, () => "q-new");
+
+        Assert.True((next.Length == 0) == (item is null), $"{equivalenceClass}: {refusal}");
+        if (item is not null)
+            Assert.True((item.Status, item.Due, item.Progress) == ("Open", next, "Last done December 27"), $"{equivalenceClass}: {item}");
+    }
+
+    // Done still ends what has no day to come back on, which is how a job is stopped, and Dropped ends any of them.
+    [Theory]
+    [InlineData("daily at 1:47 AM", "", "Done", "a job something else runs")]
+    [InlineData("nightly", "2026-12-27", "Dropped", "a recurring item given up")]
+    [InlineData("", "2026-12-27", "Done", "work with a day due that comes once")]
+    public void OnlyARoundOfRecurringWorkStaysOpen(string recurrence, string due, string status, string equivalenceClass)
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "memory", "Memory: Tending", "", 1, "Open", "", recurrence) { Due = due };
+
+        var (item, refusal) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["status"] = status }, latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.True((item?.Status, item?.Due) == (status, due), $"{equivalenceClass}: {refusal}");
+    }
+
+    // In Flight is each open item, never a standing job, whose Progress says a run is at work on it, since the row its present stretch of work began, with the median
     // of the stretches already finished as how long such work usually takes.
     [Fact]
     public void InFlightIsWorkUnderWaySinceItsStretchBeganWithTheUsualLength()
@@ -1867,7 +1945,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         QueueItem Item(string id, string progress, string status = "Open", string recurrence = "")
             => new(id, DateTimeOffset.UnixEpoch, "eve", "Eve", "web-interface", id, "", 1, status, "", recurrence, "") { Progress = progress };
         var latest = new[] { Item("building", "Building #424"), Item("merged", "Merged as #423"), Item("dropped", "Building #400", "Dropped"), Item("idle", ""),
-            Item("an-agent", "Running hourly at :52", recurrence: "hourly at :52") };
+            Item("an-agent", "Running hourly at :52", recurrence: "hourly at :52"), Item("a-round", "Running", recurrence: "nightly") with { Due = "2026-12-21" } };
         var rows = KustoTable.Read("""
             [{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"ItemId"},{"ColumnName":"SavedAt"},{"ColumnName":"Progress"}],
               "Rows":[
@@ -1882,8 +1960,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var working = QueueTable.InFlight(latest, rows);
 
-        var only = Assert.Single(working);
-        Assert.Equal("building", only.Item.ItemId);
+        Assert.Equal(["building", "a-round"], working.Select(work => work.Item.ItemId));
+        var only = working[0];
         Assert.Equal(DateTimeOffset.Parse("2026-12-21T12:00:00Z"), only.Since);
         Assert.Equal(60, only.UsualMinutes);
     }

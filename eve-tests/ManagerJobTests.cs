@@ -411,7 +411,8 @@ public sealed class ManagerJobTests
     private static QueueItem Listed(string id, double priority, string progress = "", string comment = "", string status = "Open", bool approved = false, string title = "A page")
         => new(id, Start, "eve", "Eve", "web-interface", title, "What it is for", priority, status, "", "") { Progress = progress, Comment = comment, Approved = approved };
 
-    // The owner's priorities are epics, never work themselves: their tasks come in his order whatever their own numbers say, at any depth, after what is broken.
+    // The owner's priorities are epics, never work themselves: their tasks come in his order whatever their own numbers say, at any depth, and what is
+    // broken goes with the first one it holds up, or it stood ahead of them all however small. Only what stops eve goes first.
     [Fact]
     public void TasksComeInTheOrderOfTheirEpics()
     {
@@ -419,11 +420,14 @@ public sealed class ManagerJobTests
         QueueItem[] list =
         [
             Listed("q-e002", 2, title: "Epic: Automation") with { Subject = QueueTable.EpicSubject }, Listed("q-e001", 1, title: "Epic: Hearth") with { Subject = QueueTable.EpicSubject },
-            Listed("q-0001", -50), Under("q-0002", 3, "q-e002"), Under("q-0003", 900, "q-0004"), Under("q-0004", 5, "q-e001") with { Status = "Waiting" }, Listed("q-0005", 999) with { Subject = ErrorTriage.Subject },
+            Listed("q-0001", -50), Under("q-0002", 3, "q-e002"), Under("q-0003", 900, "q-0004"), Under("q-0004", 5, "q-e001") with { Status = "Waiting" }, Listed("q-0005", -999) with { Subject = ErrorTriage.Subject },
+            Listed("q-0008", -998) with { Subject = ErrorTriage.Subject }, Under("q-0009", 4, "q-e002") with { WaitsOn = ["q-0008"] },
+            Listed("q-0010", 999, title: ErrorTriage.DataExplorerStoppedTitle) with { Subject = ErrorTriage.Subject },
             Under("q-0006", 1, "q-0007"), Under("q-0007", 1, "q-0006") with { Status = "Waiting" },
         ];
 
-        Assert.Equal(["q-0005", "q-0003", "q-0002", "q-0001", "q-0006"], QueueTable.Next(list, 10).Select(item => item.ItemId));
+        Assert.Equal([("q-0010", "Stops eve"), ("q-0003", "Priority 1: Hearth"), ("q-0008", "Priority 2: Automation"), ("q-0002", "Priority 2: Automation"), ("q-0005", ""), ("q-0001", ""), ("q-0006", "")],
+            QueueTable.Next(list, 10, Start).Select(next => (next.Item.ItemId, next.Because)));
         Assert.Equal(["Epic: Hearth", "Epic: Automation"], QueueTable.Epics(list).Select(epic => epic.Title));
     }
 

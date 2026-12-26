@@ -30,7 +30,7 @@ public static class QuietWork
     public static IReadOnlyList<QueueItem> Find(IReadOnlyList<QueueItem> latest, IReadOnlyList<QueueItem> lately, DateTimeOffset now)
     {
         var said = lately.Where(row => now - row.SavedAt < MayBeQuiet).Select(row => $"{Newest(row.Comment)}\n{row.Progress}").ToList();
-        return latest.Where(item => !QueueTable.IsSettled(item.Status) && item.Recurrence.Length == 0 && QueueTable.IsEves(item.Owner) && QueueTable.IsInFlight(item.Progress)
+        return latest.Where(item => !QueueTable.IsSettled(item.Status) && !item.IsStandingJob && QueueTable.IsEves(item.Owner) && QueueTable.IsInFlight(item.Progress)
                 && now - item.SavedAt >= MayBeQuiet && !said.Any(words => Names(words, item)))
             .ToList();
     }

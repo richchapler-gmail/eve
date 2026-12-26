@@ -33,7 +33,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               next: {
                 type: 'integer'
-                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone, neither recurring nor already in flight, most important first; one name\'s own when owner names a person, a developer, a tester or a manager.'
+                description: 'How many of What\'s Next to give instead of the list: the open items eve takes up next, with nothing beneath them or waited on still undone and not already in flight: what stops eve, then what is due by now, recurring items among it, then the person\'s priorities in their order, then the rest, each saying which in because; one name\'s own when owner names a person, a developer, a tester or a manager.'
               }
               inFlight: {
                 type: 'boolean'
@@ -94,7 +94,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               due: {
                 type: 'string'
-                description: 'The day it is due, written yyyy-MM-dd, such as 2026-12-18; empty to clear it.'
+                description: 'The day it is due, written yyyy-MM-dd, such as 2026-12-18; empty to clear it. A recurring item is taken up once this day comes, and one with no day is a job something else runs.'
               }
               position: {
                 type: 'number'
@@ -109,7 +109,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                   'Done'
                   'Dropped'
                 ]
-                description: 'Open for a new item when left out. Waiting when the work is done and only proof or someone\'s look is left, so it no longer counts as next, with waitingOn saying for what; Open again when there is work to do.'
+                description: 'Open for a new item when left out. Waiting when the work is done and only proof or someone\'s look is left, so it no longer counts as next, with waitingOn saying for what; Open again when there is work to do. Done on a recurring item with a day due finishes that round alone: it stays Open and its due moves on by itself; Dropped ends it.'
               }
               progress: {
                 type: 'string'
@@ -121,7 +121,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               recurrence: {
                 type: 'string'
-                description: 'When it comes back, such as monthly, for a recurring item.'
+                description: 'When it comes back, such as nightly after 2 AM Central, weekly on Sunday or monthly, for a recurring item; an hour it names is the earliest it is taken up on the day it is due.'
               }
               parentId: {
                 type: 'string'

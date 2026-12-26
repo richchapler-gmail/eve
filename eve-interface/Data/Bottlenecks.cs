@@ -159,12 +159,12 @@ public static class Bottlenecks
                 held.Add(new Holdup(Eve, what, what, change.Since));
         }
 
-        foreach (var item in QueueTable.Next(latest, ReadyLookedAt).Where(item => item.Approved && item.Subject != Subject && !told.Contains(item.ItemId) && !held.Any(one => one.Key == item.ItemId)))
+        foreach (var item in QueueTable.Next(latest, ReadyLookedAt, now).Select(next => next.Item).Where(item => item.Recurrence.Length == 0 && item.Approved && item.Subject != Subject && !told.Contains(item.ItemId) && !held.Any(one => one.Key == item.ItemId)))
             Hold(Developers, item, ReadyMayWait);
 
         // Work that waited on something now settled is free with nobody told, however far down the list it stands, so it is told from when the last of it settled.
         var settled = latest.Where(item => QueueTable.IsSettled(item.Status)).ToDictionary(item => item.ItemId, Since, StringComparer.Ordinal);
-        foreach (var item in QueueTable.Next(latest, int.MaxValue).Where(item => !told.Contains(item.ItemId) && !held.Any(one => one.Key == item.ItemId)))
+        foreach (var item in QueueTable.Next(latest, int.MaxValue, now).Select(next => next.Item).Where(item => item.Recurrence.Length == 0 && !told.Contains(item.ItemId) && !held.Any(one => one.Key == item.ItemId)))
         {
             var ends = item.WaitsOnIds.Where(settled.ContainsKey).Select(id => settled[id]).ToList();
             if (ends.Count > 0 && ends.Append(Since(item)).Max() is var free && now - free >= ReadyMayWait)

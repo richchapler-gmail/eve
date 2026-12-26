@@ -38,6 +38,7 @@ public static class ErrorTriage
     public const string PackedPromptRow = "Packed a prompt";
     public const string NothingToPack = "An empty prompt has nothing to pack.";
     public const string RestartSource = "pipeline_errors";
+    private const string RestartedOpening = "Restarted: triage_errors did not answer";
 
     // Data Explorer waking or busy is waited out and asked again here, so the call still answers and the pipeline restarts only a function app that did not.
     public const string WaitingOnDataExplorer = "Data Explorer";
@@ -74,7 +75,7 @@ public static class ErrorTriage
     // The restart as an error row, so it is a cause on the queue like any other and counted when it happens again; none when the body names none.
     public static ErrorRow? Restart(JsonObject? body, DateTimeOffset now)
         => body?[RestartedAfterField]?.GetValueKind() == System.Text.Json.JsonValueKind.String && body[RestartedAfterField]!.GetValue<string>() is { } reason
-            ? new ErrorRow(now, RestartType, RestartSource, $"Restarted: triage_errors did not answer: {(reason.Trim().Length > 0 ? reason.Trim() : "no reason given")}")
+            ? new ErrorRow(now, RestartType, RestartSource, $"{RestartedOpening}: {(reason.Trim().Length > 0 ? reason.Trim() : "no reason given")}")
             : null;
 
     // A scheduled run that failed again after its rerun, as one error row; none when the body names no pipeline.
@@ -111,6 +112,15 @@ public static class ErrorTriage
     public const string DataExplorerStoppedTitle = TitlePrefix + "Data Explorer: stopped";
     public static readonly TimeSpan StopReach = TimeSpan.FromMinutes(10);
     private const string DataExplorerTimeout = "Azure Data Explorer did not answer within";
+
+    // The only failures that go ahead of everything: nothing can be read or written while Data Explorer is stopped, and nothing answers while the function app
+    // does not. Every other one is work, and goes with the priority it holds up.
+    public static bool StopsEve(QueueItem item)
+    {
+        ArgumentNullException.ThrowIfNull(item);
+        return item.Subject == Subject && CauseOf(item) is { } cause
+            && (cause == DataExplorerStoppedTitle || cause.StartsWith($"{TitlePrefix}{RestartType}: {RestartedOpening}", StringComparison.Ordinal));
+    }
 
     // Each row's title. Calls run side by side, so a timeout is counted with a stop it was logged just before or just after; ten minutes and no more,
     // so a cluster that is only slow keeps a cause of its own.
