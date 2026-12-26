@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-26 · Build 0 · Hearth: Load A Copy Back
+### 2026-12-26 · Build 1.2026.1226.1302 · Hearth: Load A Copy Back
 
 Queue item q-bb1c804f87, following build 1.2026.1226.1050, which added the nightly home copy and its restore script. eve-deploy gains load-backup-copy, run by the owner on their computer: what restore-backup.ps1 unlocked is loaded into RestoreCheck_ tables beside the live ones, every erased id left out as each file is read, the rows counted against the Parquet files themselves, and the tables dropped; drop-backup-copy drops leftovers. Putting a copy in place of the live tables is not built. Nothing has run against a live cluster.
 Substrate: Azure and Data Explorer unchanged; code about 492 lines more; tests 21 more.
