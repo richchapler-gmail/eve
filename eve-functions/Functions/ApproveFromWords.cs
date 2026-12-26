@@ -28,7 +28,9 @@ public static class ApproveFromWords
 
     public static IReadOnlyList<(QueueItem Item, int Pull)> Pick(IReadOnlyList<QueueItem> latest)
         => latest.FirstOrDefault(item => item.ItemId == Job.ItemId) is not { Status: "Open" or "Waiting" } ? []
-            : ApprovedFromWords.Candidates(latest).Where(each => !PoolWorker.LastNote(each.Item).StartsWith(Mark, StringComparison.Ordinal)).Take(MostATick).ToList();
+            : ApprovedFromWords.Candidates(latest).Where(each => !LastNote(each.Item).StartsWith(Mark, StringComparison.Ordinal)).Take(MostATick).ToList();
+
+    private static string LastNote(QueueItem item) => item.Comment.Split("\n\n").LastOrDefault(part => part.Trim().Length > 0)?.TrimStart() ?? "";
 
     // By the moment the question was last written, so one written again is read again.
     public static string WorkId(QueueItem item) => string.Create(CultureInfo.InvariantCulture, $"words-{item.ItemId}-{item.SavedAt.ToUnixTimeMilliseconds()}");

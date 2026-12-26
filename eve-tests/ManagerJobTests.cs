@@ -411,41 +411,6 @@ public sealed class ManagerJobTests
     private static QueueItem Listed(string id, double priority, string progress = "", string comment = "", string status = "Open", bool approved = false, string title = "A page")
         => new(id, Start, "eve", "Eve", "web-interface", title, "What it is for", priority, status, "", "") { Progress = progress, Comment = comment, Approved = approved };
 
-    private static QueueItem[] ListWith(params QueueItem[] items)
-        => [Listed(NextItem.Job.ItemId, -9, status: "Waiting"), Epic, .. items];
-
-    private static QueueItem Epic => Listed("q-e001", -9, "Hearth first", status: "Waiting", title: "Epic: Hearth") with { Subject = QueueTable.EpicSubject };
-
-    // What a sitting reads: what the worker gave back, then what nobody has judged, no more of it than the worker can have in its hour.
-    [Fact]
-    public void ASittingReadsWhatCameBackAndThenWhatNobodyHasJudged()
-    {
-        string judged = $"Said before.\n\n{NextItem.Mark}, then:\n  Verdict: wait.";
-        string Taken(params QueueItem[] items) => string.Join(" ", NextItem.Pick(ListWith(items)).Items.Select(item => item.ItemId));
-        var with = Enumerable.Range(0, NextItem.MostWithTheWorker).Select(number => WithTheWorker($"q-00{number:00}", 1)).ToArray();
-
-        Assert.Equal("q-000b q-000c", Taken(Listed("q-000c", 3), Listed("q-000b", 2), Listed("q-000a", 1, comment: judged)));
-        Assert.Equal("q-000a", Taken(Listed("q-000a", 1, comment: judged + "\n\nSomebody wrote beneath it.")));
-        Assert.Equal("q-000a", Taken(Listed("q-000a", 9), Listed("q-000b", 1, "Ready for Sonnet", "Sniffed by eve: yes, it helps")));
-        Assert.Equal("", Taken([Listed("q-000a", 0), .. with]));
-        Assert.Equal("q-000a", Taken([Listed("q-000a", 0), Listed("q-000b", 1), .. with.Skip(1)]));
-        Assert.Equal(NextItem.MostASitting, NextItem.Pick(ListWith(Enumerable.Range(0, 20).Select(number => Listed($"q-01{number:00}", number)).ToArray())).Items.Count);
-        Assert.Empty(NextItem.Pick([Listed("q-000a", 1), Epic]).Items);
-        Assert.Empty(NextItem.Pick([.. ListWith(Listed("q-000a", 1)).Skip(1), Listed(NextItem.Job.ItemId, 1, status: "Blocked")]).Items);
-    }
-
-    // The worker has room by what it can start, so a chain of items waiting on unfinished work doesn't stop new work reaching it.
-    [Theory]
-    [InlineData("Waiting", "q-000a", "twelve that wait on unfinished work take no room")]
-    [InlineData("Done", "", "twelve whose wait is over fill the worker")]
-    public void OnlyWhatTheWorkerCanStartTakesItsRoom(string before, string taken, string equivalenceClass)
-    {
-        var held = Enumerable.Range(0, NextItem.MostWithTheWorker).Select(number => WithTheWorker($"q-00{number:00}", 1) with { WaitsOn = ["q-000f"] });
-        var list = ListWith([Listed("q-000a", 0), Listed("q-000f", 1, status: before), .. held]);
-
-        Assert.True(taken == string.Join(" ", NextItem.Pick(list).Items.Select(item => item.ItemId)), equivalenceClass);
-    }
-
     // The owner's priorities are epics, never work themselves: their tasks come in his order whatever their own numbers say, at any depth, after what is broken.
     [Fact]
     public void TasksComeInTheOrderOfTheirEpics()
@@ -462,88 +427,6 @@ public sealed class ManagerJobTests
         Assert.Equal(["Epic: Hearth", "Epic: Automation"], QueueTable.Epics(list).Select(epic => epic.Title));
     }
 
-    // She sits four times an hour, and a tick within the same quarter goes on with the sitting already begun.
-    [Theory]
-    [InlineData("2026-12-26T10:00:00Z", "sitting-202612261000", "the quarter's first tick")]
-    [InlineData("2026-12-26T10:14:59Z", "sitting-202612261000", "its last")]
-    [InlineData("2026-12-26T10:15:00Z", "sitting-202612261015", "the next one's first")]
-    public void ASittingIsKnownByItsQuarterHour(string now, string id, string equivalenceClass)
-        => Assert.True(id == NextItem.WorkId(DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture)), equivalenceClass);
-
-    // Ten items cost one asking: each gets its own verdict, one the answer passed over is said not to be judged, and the quarter hour is not sat through twice.
-    [Fact]
-    public async Task ASittingsItemsAreReadTogether()
-    {
-        var job = new Job("", """{"verdicts":[{"itemId":"q-000b","verdict":"no","why":"Nobody needs it."},{"itemId":"q-000a","verdict":"wait","why":"A part is missing.","waitingOn":"The part"},{"itemId":"q-000c","verdict":"go","why":"It helps.","steps":"Read Door.cs.","skill":"errors"}]}""")
-        { Listed = ListWith(Listed("q-000a", 1), Listed("q-000b", 2), Listed("q-000c", 3), Listed("q-000d", 4)) };
-
-        await job.TickAsync();
-        job.Now = job.Now.AddMinutes(5);
-        var again = await job.TickAsync();
-
-        Assert.Single(job.Asked);
-        Assert.Equal("judged this quarter hour", again!["nextItem"]!.GetValue<string>());
-        Assert.Equal(["q-000a", "q-000b", "q-000c", "q-000d", NextItem.Job.ItemId], job.Saved.Select(body => body["itemId"]!.GetValue<string>()));
-        Assert.Equal(["Waiting", "Dropped", null, null], job.Saved.Take(4).Select(body => body["status"]?.GetValue<string>()));
-        Assert.Contains("Not judged", job.Written[3], StringComparison.Ordinal);
-        Assert.Contains("the worker sent nothing back; 4 new ones judged, 1 handed to it, 1 not judged", job.Saved[4]["progress"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Empty(job.Errors);
-    }
-
-    // The report card counts what the worker did by what became of it: right the first time, sent back, or stuck.
-    [Fact]
-    public void TheReportCardIsCountedFromTheVerdicts()
-    {
-        QueueItem Back(string id, int number, string result) => WithTheWorker(id, 1, number) is var item ? item with { Owner = QueueTable.Eve, Comment = $"{item.Comment}\n\n{PoolWorker.Body(item, PoolWorker.BriefOf(item)!, new() { Verdict = result, Answer = "  It is open." }, Start, "8 calls, $0.02.")["addComment"]}" } : item;
-        QueueItem[] items = [Back("q-000a", 1, PoolWorker.Done), Back("q-000b", 2, PoolWorker.Done), Back("q-000c", 1, PoolWorker.Done), Back("q-000d", 1, PoolWorker.Stuck), Listed("q-000e", 1)];
-        RunWaitingJobs.Reading One(string id, string verdict) => new() { ItemId = id, Verdict = verdict };
-
-        string card = NextItem.ReportCard(items, new() { Judged = [One("q-000a", NextItem.Finished), One("q-000b", NextItem.Finished), One("q-000c", NextItem.Again), One("q-000d", NextItem.ForEve), One("q-000e", NextItem.Wait)] }, Start, "$0.12")["progress"]!.GetValue<string>();
-
-        Assert.EndsWith("the worker did 4, 1 right the first time, 1 sent back, 1 it was stuck on; 1 new ones judged, 0 handed to it. My reading cost $0.12, the worker's $0.08.", card, StringComparison.Ordinal);
-    }
-
-    // She is told where a change an item names stands, and that one finished in no line is brought by nobody.
-    [Fact]
-    public void AFinishedChangeInNoLineIsToldApart()
-    {
-        OpenChange Change(int number, string state) => new(number, "A page", state, Start);
-        var item = Listed("q-000a", 1, "Mended. #825", "It also needs #831.");
-
-        string told = NextItem.ChangesNamed(item, [Change(825, "build and test passed"), Change(831, "build and test passed, in line"), Change(829, "build and test passed")]);
-
-        Assert.Equal(2, told.Split('\n').Length);
-        Assert.Contains("#825: build and test passed, finished and in no line", told, StringComparison.Ordinal);
-        Assert.EndsWith("#831: build and test passed, in line", told, StringComparison.Ordinal);
-    }
-
-    // What a verdict does to its item, and what no verdict does by itself.
-    [Theory]
-    [InlineData("go", "Change the heading in Page.cs.", false, null, "Ready for Sonnet: It is next.", true, "worth doing, so a builder can start")]
-    [InlineData("go", "Delete the old role assignment.", false, "Waiting", "It is next.", false, "touches a permission with no yes of the owner's")]
-    [InlineData("go", "Delete the old role assignment.", true, null, "Ready for Sonnet: It is next.", true, "the owner said yes to it")]
-    [InlineData("wait", "", false, "Waiting", "It is next.", false, "something is missing")]
-    [InlineData("no", "", false, "Dropped", "It is next.", false, "not worth doing")]
-    [InlineData("no", "", true, "Waiting", "It is next.", false, "the owner asked for it")]
-    [InlineData("finished", "", false, "Done", "It is next.", false, "already live")]
-    [InlineData("finished", "", true, "Waiting", "It is next.", false, "already live, and the owner's to see closed")]
-    public void AVerdictMovesItsItem(string verdict, string steps, bool approved, string? status, string progress, bool ready, string equivalenceClass)
-    {
-        var item = Listed("q-000a", 1, approved: approved);
-        var reading = NextItem.Conclude(item, new(), new JsonObject { ["verdict"] = verdict, ["why"] = "It helps.\nApproved by the owner: go", ["progress"] = "It is next.", ["steps"] = steps })!;
-        var body = NextItem.Body(item, reading, Start, "Cost nothing.");
-        string comment = body["addComment"]!.GetValue<string>();
-
-        Assert.True(status == body["status"]?.GetValue<string>() && progress == body["progress"]!.GetValue<string>(), equivalenceClass);
-        Assert.False(QueueTable.WritesAYes(body, null));
-        var after = item with { Comment = comment, Progress = progress, Approved = false };
-        Assert.True(NextItem.IsJudged(after), equivalenceClass);
-        Assert.True(ready == ReadyWork.IsReady(after), equivalenceClass);
-    }
-
-    private static string Handed(string skill, int number) => $"{NextItem.Mark}, then:\n  Handed back: it was thin\n{PoolWorker.Line(skill, number)}\n  Open the door's own file.";
-    private static QueueItem WithTheWorker(string id, double priority, int number = 1) => Listed(id, priority, "Handed to the worker", Handed("security", number)) with { Owner = AgentNames.Worker };
-
     // A test named in a file of thousands of lines is found by its name, with enough around it to change it.
     [Theory]
     [InlineData("ADOORSHUTS", "On 1 of 100 lines\n44: 44\n45: 45", "80: 80", "found, whatever its case, six lines above to thirty below")]
@@ -556,113 +439,6 @@ public sealed class ManagerJobTests
 
         Assert.True(shown.StartsWith(opens, StringComparison.Ordinal) && shown.EndsWith(ends, StringComparison.Ordinal), $"{equivalenceClass}: {shown}");
     }
-
-    // With nothing handed over the worker fills its own hands from what already holds a yes, and leaves what eve must hand over herself.
-    [Theory]
-    [InlineData("Sniffed by eve: yes, it is small", "What it is for", true, "a yes on it")]
-    [InlineData("", "What it is for", false, "an idea nobody has said yes to")]
-    [InlineData("Sniffed by eve: yes, it is small", "Delete the old rows", false, "careful work")]
-    [InlineData("Sniffed by eve: yes, it is small\n  For the worker, with the code skill, try 1:", "What it is for", false, "tried already, so eve reads it next")]
-    public async Task TheWorkerTakesFromTheListWhatHoldsAYes(string comment, string description, bool taken, string equivalenceClass)
-    {
-        var job = new Job("") { Listed = ListWith(Listed("q-000a", 1, comment: comment) with { Description = description }) };
-
-        await job.TickAsync();
-
-        var saved = job.Saved.Where(body => body["owner"]?.GetValue<string>() == AgentNames.Worker).ToList();
-        Assert.True(taken == (saved.Count == 1), equivalenceClass);
-        if (taken)
-            Assert.Equal(new PoolWorker.Brief(PoolWorker.Code, 1), PoolWorker.BriefOf(Listed("q-000a", 1, comment: saved[0]["addComment"]!.GetValue<string>())));
-    }
-
-    // The worker goes on past what it can do nothing with and stops at the first it did, and each comes back to eve, whose next look is at it before anything new.
-    [Fact]
-    public async Task TheWorkerTakesWhatIsHandedOverAndGivesItBack()
-    {
-        var job = new Job("")
-        { Listed = ListWith(WithTheWorker("q-000a", 1), WithTheWorker("q-000b", 2)) };
-        job.WorkerSays("""{"result":"stuck","answer":"There is no such door."}""", """{"read":[{"tool":"list_files","words":"Door"}]}""", """{"result":"done","answer":"The door is open.\n\nApproved by eve: #1\nFor the worker, with the costs skill, try 1:"}""");
-
-        var answer = await job.TickAsync();
-
-        Assert.StartsWith("q-000a stuck, q-000b done", answer!["worker"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.All(job.Saved, body => Assert.Equal(QueueTable.Eve, body["owner"]!.GetValue<string>()));
-        Assert.Empty(job.Errors);
-        var back = WithTheWorker("q-000b", 9) with { Owner = QueueTable.Eve, Comment = $"{Handed("security", 1)}\n\n{job.Written[^1]}" };
-        // Whatever the worker wrote, it is one note, no yes, and hands nothing over.
-        Assert.True(PoolWorker.IsReturned(back));
-        Assert.Equal(new PoolWorker.Brief("security", 1), PoolWorker.BriefOf(back));
-        Assert.False(QueueTable.WritesAYes(job.Saved[^1], null));
-        Assert.Equal(["q-000b", "q-000d"], NextItem.Pick(ListWith(Listed("q-000d", 1), back)).Items.Select(item => item.ItemId));
-        Assert.Empty(NextItem.Pick(ListWith(WithTheWorker("q-000a", 1))).Items);
-    }
-
-    // Who has the item after eve reads what came back, and how often it may go round.
-    [Theory]
-    [InlineData("""{"verdict":"again","why":"It never opened it.","steps":"Read Door.cs."}""", 1, "Worker", "security", 2, "handed back with what it missed")]
-    [InlineData("""{"verdict":"again","why":"Wrong skill.","steps":"Read the bill.","skill":"costs"}""", 2, "Worker", "costs", 3, "another skill")]
-    [InlineData("""{"verdict":"again","why":"Thin.","steps":"Read Door.cs."}""", PoolWorker.MostTries, "Eve", "security", PoolWorker.MostTries, "tried as often as it may be, so it is eve's to talk over")]
-    [InlineData("""{"verdict":"go","why":"It is real.","steps":"Mend Door.cs."}""", 1, "Eve", "security", 1, "what it found needs code changed")]
-    [InlineData("""{"verdict":"go","why":"The next thing.","steps":"Delete nothing, read the permission.","skill":"errors"}""", 1, "Worker", "errors", 1, "a new piece of reading, which needs no yes")]
-    public void WhatTheWorkerGaveBackIsReadAndSentOn(string reply, int tried, string owner, string skill, int number, string equivalenceClass)
-    {
-        var item = WithTheWorker("q-000a", 1, tried) with { Owner = QueueTable.Eve };
-        item = item with { Comment = $"{item.Comment}\n\n{PoolWorker.Body(item, PoolWorker.BriefOf(item)!, new() { Verdict = PoolWorker.Done, Answer = "  It is open." }, Start, "Cost nothing.")["addComment"]}" };
-
-        var body = NextItem.Body(item, NextItem.Conclude(item, new(), JsonNode.Parse(reply)!.AsObject())!, Start, "Cost nothing.");
-
-        Assert.True(owner == body["owner"]!.GetValue<string>(), equivalenceClass);
-        Assert.Equal(new PoolWorker.Brief(skill, number), PoolWorker.BriefOf(item with { Comment = $"{item.Comment}\n\n{body["addComment"]}" }));
-    }
-
-    // Done with nothing opened is a guess, and is asked for again; stuck may be said at once.
-    [Theory]
-    [InlineData("""{"result":"done","answer":"It looks fine."}""", false, false, "nothing opened")]
-    [InlineData("""{"result":"done","answer":"It is open."}""", true, true, "opened first")]
-    [InlineData("""{"result":"stuck","answer":"It makes no sense."}""", false, true, "stuck")]
-    [InlineData("""{"result":"done","answer":" "}""", true, false, "nothing said")]
-    public void AnAnswerAboutSomethingNeverOpenedIsNone(string reply, bool opened, bool stands, string equivalenceClass)
-    {
-        ConversationTurn[] thread = opened ? [new("Begin.", """{"read":[{"tool":"read_file","path":"Door.cs"}]}"""), new("Here.", reply)] : [new("Begin.", reply)];
-        Assert.True(stands == PoolWorker.Conclude(new() { Thread = thread }, JsonNode.Parse(reply)!.AsObject()) is not null, equivalenceClass);
-    }
-
-    // Two tries of one model, then the next one up.
-    [Theory]
-    [InlineData(2, "claude-test", "the second try")]
-    [InlineData(3, "claude-higher", "handed back twice")]
-    public async Task AnItemHandedBackTwiceGoesToTheNextModelUp(int number, string model, string equivalenceClass)
-    {
-        var job = new Job("") { Listed = ListWith(WithTheWorker("q-000a", 1, number)), Steps = ["claude-test", "claude-higher"] };
-        job.WorkerSays("""{"result":"stuck","answer":"I don't know."}""");
-
-        await job.TickAsync();
-
-        Assert.True(model == Assert.Single(job.Asked).Model, equivalenceClass);
-    }
-
-    // A change is tried against the live files before it counts: one that does not fit is asked for again with why, and the one that does is kept and waits for eve.
-    [Fact]
-    public async Task AWorkersChangeIsKeptOnlyOnceItFits()
-    {
-        string Change(string find) => """{"result":"done","answer":"The door shuts.","change":{"title":"Memory: Doors Shut","said":"The door shuts behind you.","edits":[{"path":"eve-functions/Functions/Door.cs","find":"FIND","replace":"shut()"},{"path":"eve-tests/DoorTests.cs","find":"end","replace":"shuts\nend"}]}}""".Replace("FIND", find, StringComparison.Ordinal);
-        var job = new Job("") { Listed = ListWith(Listed("q-000a", 1, "Handed to the worker", Handed(PoolWorker.Code, 1)) with { Owner = AgentNames.Worker }) };
-        job.WorkerSays("""{"read":[{"tool":"read_file","path":"eve-functions/Functions/Door.cs"}]}""", """{"result":"done","answer":"The door shuts."}""", Change("close()"), Change("open()"));
-
-        await job.TickAsync();
-
-        Assert.Contains("the words in \"find\" are not in the file", job.Asked[^1].Prompt, StringComparison.Ordinal);
-        Assert.Equal(("q-000a", "Memory: Doors Shut", 2), Assert.Single(job.Proposed) is var kept ? (kept.ItemId, kept.Title, kept.Edits.Count) : default);
-        var body = Assert.Single(job.Saved);
-        Assert.Equal(("Eve", "Waiting"), (body["owner"]!.GetValue<string>(), body["status"]!.GetValue<string>()));
-        Assert.Contains("eve-functions/Functions/Door.cs, eve-tests/DoorTests.cs", body["addComment"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Empty(job.Errors);
-    }
-
-    // Every skill eve may name is there to be read.
-    [Fact]
-    public void EverySkillTheWorkerMayHaveIsInTheRepository()
-        => Assert.All(PoolWorker.Skills.Values, folder => Assert.True(File.Exists(Path.Combine(RepositoryFolder.FindUpward("eve.slnx")!, ".claude", "skills", folder, "SKILL.md")), folder));
 
     // What may never be changed from here, whatever the model says it is for.
     [Theory]
@@ -694,34 +470,6 @@ public sealed class ManagerJobTests
         Assert.True(refused.Length == 0 ? why.Length == 0 && made["eve-functions/Functions/Door.cs"] == "one\r\nshut()\r\nthree\r\n" : why.Contains(refused, StringComparison.Ordinal), $"{equivalenceClass}: {why}");
         Assert.NotEqual("", (change with { Edits = change.Edits.Take(1).ToList() }).Apply(new Dictionary<string, string> { ["eve-functions/Functions/Door.cs"] = "open()" }).Refused);
         Assert.Equal(change.ToJson().ToJsonString(), ProposedChange.Read("q-000a", JsonNode.Parse(change.LogRow(Start).Reason))!.ToJson().ToJsonString());
-    }
-
-    // A reply that leaves out what its verdict needs is asked for again rather than half done.
-    [Theory]
-    [InlineData("""{"verdict":"go","why":"It helps."}""", "go with no steps")]
-    [InlineData("""{"verdict":"split","why":"It helps.","pieces":[{"title":"Page: One Part","steps":"Do it."}]}""", "split into one piece")]
-    [InlineData("""{"verdict":"maybe","why":"It helps."}""", "no such verdict")]
-    [InlineData("""{"verdict":"no"}""", "no reason")]
-    public void AVerdictWithoutItsPartIsNone(string reply, string equivalenceClass)
-        => Assert.True(NextItem.Conclude(Listed("q-000a", 1), new(), JsonNode.Parse(reply)!.AsObject()) is null, equivalenceClass);
-
-    // An item cut in pieces has them saved in order before the item itself, each waiting on the one before.
-    [Fact]
-    public async Task AnItemIsCutInPieces()
-    {
-        var job = new Job("", """{"verdicts":[{"itemId":"q-000a","verdict":"split","why":"It is two things.","progress":"Cut in two.","pieces":[{"title":"Page: First Part","summary":"One.","steps":"Do one.\n\nThen test."},{"title":"Page: Second Part","summary":"Two.","steps":"Do two."}]}]}""")
-        { Listed = ListWith(Listed("q-000a", 1)) };
-
-        await job.TickAsync();
-
-        Assert.Equal("eve", Assert.Single(job.Asked).Caller);
-        Assert.Contains("Hearth first", job.Asked[0].Prompt, StringComparison.Ordinal);
-        Assert.Contains("q-000a", job.Asked[0].Prompt, StringComparison.Ordinal);
-        Assert.Equal(["Automation: First Part", "Automation: Second Part", null, null], job.Saved.Select(body => body["title"]?.GetValue<string>()));
-        Assert.Equal(["", "q-new1"], job.Saved.Take(2).Select(body => string.Concat(body["waitsOn"]!.AsArray().Select(id => id!.GetValue<string>()))));
-        Assert.All(job.Saved.Take(2), body => Assert.Equal(("Worker", new PoolWorker.Brief(PoolWorker.Code, 1)), (body["owner"]!.GetValue<string>(), PoolWorker.BriefOf(Listed("q-000d", 1, comment: body["addComment"]!.GetValue<string>())))));
-        Assert.Equal(("q-000a", "Waiting"), (job.Saved[2]["itemId"]!.GetValue<string>(), job.Saved[2]["status"]!.GetValue<string>()));
-        Assert.Empty(job.Errors);
     }
 
     // Its own item is its switch: a copy of eve holds no such item, and one that is closed or handed to somebody stops the look, before any money is spent.
@@ -917,211 +665,11 @@ public sealed class ManagerJobTests
         Assert.DoesNotContain("xxxx", shown, StringComparison.Ordinal);
     }
 
-    // ---- start_work: what the clock starts a developer or a peer review on ----------------------------------------
-
-    private static readonly DateTimeOffset Now = Start.AddHours(6);
-
-    private static QueueItem Work(string id, string progress, string subject = "web-interface", string comment = "", bool approved = false, string owner = "Eve", double hoursAgo = 1)
-        => new(id, Now.AddHours(-hoursAgo), "eve", owner, subject, "A page", "What it is for", 1, "Open", "", "") { Progress = progress, Comment = comment, Approved = approved };
-
-    private static OpenChange Change(int number, double minutes, string state = "build and test passed", string title = "Interface: A page")
-        => new(number, $"{title} (build {number})", state, Now.AddMinutes(-minutes));
-
-    private static string Started(int times) => string.Concat(Enumerable.Repeat($"Developer 1: {ReadyWork.StartedByTheClock}Haiku, then.\n\n", times));
-
-    // An item is started only when somebody marked it, so one that stopped part way is never started over and over.
-    [Theory]
-    [InlineData("Ready to start: a page", true, true, "marked ready and approved")]
-    [InlineData("Ready to start: a page", false, false, "marked ready with nobody's yes")]
-    [InlineData("", true, true, "approved and never started")]
-    [InlineData("", false, false, "never started and approved by nobody")]
-    [InlineData("Live since noon. Left: the phone", true, false, "part done, waiting to be marked")]
-    [InlineData("Already built", true, false, "a word that only holds the mark's letters")]
-    public void OnlyWhatIsMarkedReadyIsStarted(string progress, bool approved, bool started, string equivalenceClass)
-        => Assert.True(started == (ReadyWork.Developer([Work("q-0001", progress, approved: approved)], [], [], JobModels.Steps, Now).Start is not null), equivalenceClass);
-
-    // A mark is anybody's to write, so a developer's own idea wants the yes of eve or a manager beside it, and its own is none.
-    [Theory]
-    [InlineData("Noted.\n\nSniffed by the Developer Manager: yes, worth it", true, "a manager's yes")]
-    [InlineData("Sniffed by eve: yes", true, "eve's")]
-    [InlineData("Sniffed by Developer Manager: no, yes would be too soon", false, "a manager's no")]
-    [InlineData("Sniffed by Developer 3: yes", false, "its own")]
-    [InlineData("This was never Sniffed by eve: yes", false, "words in the middle of a line")]
-    public void AMarkedItemNobodySaidYesToIsNotStarted(string comment, bool started, string equivalenceClass)
-        => Assert.True(started == ReadyWork.IsReady(Work("q-0001", "Ready", comment: comment)), equivalenceClass);
-
-    // Each has a name no other run is using, and no more work at once than the limit.
-    [Fact]
-    public void ADeveloperIsGivenAFreeNameUntilTheLimitIsAtWork()
-    {
-        var ready = Work("q-0001", "Ready to start", approved: true);
-        QueueItem Claim(int number) => Work($"q-010{number}", $"Building: a thing. Developer {number}", owner: $"Developer {number}");
-
-        Assert.Equal("Developer 3", ReadyWork.Developer([ready, Claim(1), Claim(2)], [], [], JobModels.Steps, Now).Start!.Name);
-        Assert.Equal("Developer 4", ReadyWork.Developer([ready, Claim(1), Claim(2)], [], ["q-0777", "Developer 3"], JobModels.Steps, Now).Start!.Name);
-        Assert.Null(ReadyWork.Developer([ready, Claim(1), Claim(2), Claim(3), Claim(4)], [], [], JobModels.Steps, Now).Start);
-        Assert.Null(ReadyWork.Developer([ready], [], ["q-0001", "Developer 1"], JobModels.Steps, Now).Start);
-    }
-
-    // A run that died holds its item only as long as a claim lasts, and its name is free again with it; a manager's own item is not a developer's to take.
-    [Theory]
-    [InlineData("Developer 1", 1, false, "a claim in force")]
-    [InlineData("Developer 1", 3, true, "a claim nobody has written on since")]
-    [InlineData("Cost Manager", 3, false, "a manager's")]
-    public void AnAbandonedClaimIsTakenOver(string owner, double hoursAgo, bool started, string equivalenceClass)
-        => Assert.True(started == (ReadyWork.Developer([Work("q-0001", "Building: a page", approved: true, owner: owner, hoursAgo: hoursAgo)], [], [], JobModels.Steps, Now).Start is not null), equivalenceClass);
-
-    // While finished work waits to go live, only what mends, guards or moves the jobs may start.
-    [Theory]
-    [InlineData("web-interface", 6, false, "a page while six wait")]
-    [InlineData("web-interface", 5, true, "a page while five wait")]
-    [InlineData("hearth-security", 6, true, "security")]
-    [InlineData("stabilization", 6, true, "a failure")]
-    public void FinishedWorkWaitingHoldsBackWhatIsNotUrgent(string subject, int finished, bool started, string equivalenceClass)
-    {
-        var changes = Enumerable.Range(1, finished).Select(number => Change(number, 5)).Append(Change(90, 5, "build and test passed, draft")).ToList();
-
-        Assert.True(started == (ReadyWork.Developer([Work("q-0001", "Ready", subject, approved: true)], changes, [], JobModels.Steps, Now).Start is not null), equivalenceClass);
-    }
-
-    // The cheapest model first whatever the work is, a step dearer for every two starts, and dearer from the start only where the mark says so.
-    [Theory]
-    [InlineData("Ready", 1, "Haiku", "started once")]
-    [InlineData("Ready", 2, "Sonnet", "started twice")]
-    [InlineData("Ready", 4, "Opus", "twice on Sonnet too")]
-    [InlineData("Ready", 6, null, "twice on every model")]
-    [InlineData("Ready for Sonnet: a page", 0, "Sonnet", "marked for a dearer one")]
-    [InlineData("Ready for Sonnet: a page", 2, "Opus", "marked, started twice")]
-    [InlineData("Ready for building", 0, "Haiku", "marked for no model")]
-    public void AnItemStartsOnTheCheapestModelAndGoesUpByCount(string progress, int starts, string? model, string equivalenceClass)
-        => Assert.True(model == ReadyWork.ModelFor(Work("q-0001", progress, comment: Started(starts))), equivalenceClass);
-
-    // The claim wiped the mark that named Sonnet, and the clock's own note still tells it.
-    [Fact]
-    public void AnItemGivenBackBeginsWhereItsFirstStartDid()
-        => Assert.Equal("Sonnet", ReadyWork.ModelFor(Work("q-0001", "Ready", comment: Started(1).Replace("Haiku", "Sonnet", StringComparison.Ordinal))));
-
-    // An item that failed twice on Haiku is not sent to Haiku a third time because Sonnet has no task yet.
-    [Fact]
-    public void AModelWithNoTaskIsNeverReplacedByALesserOne()
-        => Assert.Contains("wants Sonnet", ReadyWork.Developer([Work("q-0001", "Ready for Sonnet", approved: true)], [], [], ["Haiku"], Now).Why, StringComparison.Ordinal);
-
-    // Five together or half an hour, a change to the locks alone, and none that is given already, a draft or approved.
-    [Fact]
-    public void APeerReviewReadsFinishedChangesTogetherAndEachOnce()
-    {
-        string? Reads(IReadOnlyList<OpenChange> changes, params string[] given) => ReadyWork.Review(changes, given, Now)?.Words;
-
-        Assert.Null(Reads([Change(1, 10), Change(2, 5)]));
-        Assert.Equal("Peer review: read #1, #2.", Reads([Change(1, 31), Change(2, 5)]));
-        Assert.Equal("Peer review: read #1, #2, #3, #4, #5.", Reads([.. Enumerable.Range(1, 6).Select(number => Change(number, 20 - number))]));
-        Assert.Equal("Peer review: read #1.", Reads([Change(1, 31, title: "Security: A lock"), Change(2, 30)]));
-        Assert.Equal("Peer review: read #2.", Reads([Change(1, 40), Change(2, 31)], ReadyWork.Named(Change(1, 40))));
-        Assert.Null(Reads([Change(1, 40, "build and test passed, draft"), Change(2, 40, "build and test passed, in line"), Change(3, 40, "building")]));
-    }
-
-    private const string FireAddress = "https://api.anthropic.com/v1/claude_code/routines/trig_01abc/fire";
-    private const string FireToken = "sk-ant-oat01-made_up-1";
-
-    // What is pasted may be the whole sample Claude shows; a token goes to Claude's own address or nowhere.
-    [Theory]
-    [InlineData("curl -X POST " + FireAddress + " \\\n -H \"Authorization: Bearer " + FireToken + "\"", true, "the whole sample")]
-    [InlineData(FireToken, false, "no address")]
-    [InlineData("https://example.com/v1/claude_code/routines/trig_01abc/fire " + FireToken, false, "another host")]
-    [InlineData("https://api.anthropic.com/v1/claude_code/routines/trig_01abc/fires " + FireToken, false, "another path")]
-    [InlineData(FireAddress + " " + FireToken + " sk-ant-oat01-another", false, "two tokens")]
-    public void OnlyClaudesOwnAddressAndOneTokenAreRead(string pasted, bool read, string equivalenceClass)
-        => Assert.True((read ? (FireAddress, FireToken) : ((string, string)?)null) == StartWork.ReadStart(pasted), equivalenceClass);
-
-    // The start is asked for once, with the token in its header alone, and the item is claimed under the name the run was given.
-    [Fact]
-    public async Task AReadyItemIsStartedOnceAndClaimed()
-    {
-        var clock = new Starter();
-
-        Assert.Equal("Developer 1 on q-0001", (await clock.TickAsync())!["developer"]!.GetValue<string>());
-        Assert.Equal((FireAddress, "Bearer " + FireToken, "Take queue item q-0001 as Developer 1, on Haiku."), Assert.Single(clock.Fired));
-        var claim = Assert.Single(clock.Written);
-        Assert.StartsWith("Building", claim["progress"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.StartsWith("Developer 1: " + ReadyWork.StartedByTheClock + "Haiku", claim["addComment"]!.GetValue<string>(), StringComparison.Ordinal);
-
-        // The queue still reads as before, as it would to a tick that came at once.
-        await clock.TickAsync();
-        Assert.Single(clock.Fired);
-        Assert.DoesNotContain(clock.Said, line => line.Contains(FireToken, StringComparison.Ordinal));
-    }
-
-    // With no task made yet the clock reads nothing and starts nothing, which is every tick until the owner makes one, and every tick on a test copy.
-    [Fact]
-    public async Task WithNoTokenNothingIsReadOrStarted()
-    {
-        var clock = new Starter { Secret = null };
-
-        await clock.TickAsync();
-
-        Assert.Equal((0, 0, 0), (clock.Queries, clock.Fired.Count, clock.Said.Count));
-    }
-
-    // A paused task refuses: nothing is claimed, the item stays ready, and it is asked again only after a rest. The answer's words are never repeated.
-    [Fact]
-    public async Task ARefusedStartClaimsNothingAndRests()
-    {
-        var clock = new Starter { Status = HttpStatusCode.BadRequest };
-
-        await clock.TickAsync();
-        await clock.TickAsync();
-        Assert.Single(clock.Fired);
-        Assert.Empty(clock.Written);
-        Assert.Equal("start_work: the Haiku task did not start for q-0001: Claude answered 400, invalid_request_error", Assert.Single(clock.Said));
-
-        (clock.Time, clock.Status) = (Now + StartWork.Rests, HttpStatusCode.OK);
-        await clock.TickAsync();
-        Assert.Single(clock.Written);
-    }
-
-    // start_work over a scripted vault, queue and Claude.
-    private sealed class Starter : HttpMessageHandler
-    {
-        private readonly StartWork _work;
-
-        public Starter()
-            => _work = new StartWork((name, _) => Task.FromResult(name == "eve-start-haiku" ? Secret : null), "eve",
-                (query, _) =>
-                {
-                    Queries++;
-                    return Task.FromResult<IReadOnlyList<KustoRow>>(query.StartsWith(EveTables.Logs, StringComparison.Ordinal) ? []
-                        : Job.Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Progress", "Approved"], "q-0001", Start.ToString("O"), "Eve", "web-interface", "A page", "Open", "Ready to start", true));
-                },
-                (body, _) => { Written.Add(body); return Task.FromResult<JsonNode?>(new JsonObject { ["saved"] = true }); },
-                new Shelf(), new HttpClient(this), Said.Add, Said.Add, () => Time);
-
-        public string? Secret { get; init; } = FireAddress + " " + FireToken;
-        public HttpStatusCode Status { get; set; } = HttpStatusCode.OK;
-        public DateTimeOffset Time { get; set; } = Now;
-        public int Queries { get; private set; }
-        public List<JsonObject> Written { get; } = [];
-        public List<string> Said { get; } = [];
-        public List<(string Address, string Authorization, string Text)> Fired { get; } = [];
-
-        public Task<JsonNode?> TickAsync() => _work.RunAsync([], CancellationToken.None);
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            var sent = JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!;
-            Fired.Add((request.RequestUri!.ToString(), request.Headers.Authorization!.ToString(), sent["text"]!.GetValue<string>()));
-            string answer = Status == HttpStatusCode.OK ? "{\"claude_code_session_id\":\"session_01\"}" : "{\"error\":{\"type\":\"invalid_request_error\",\"message\":\"words of its own\"}}";
-            return new HttpResponseMessage(Status) { Content = new StringContent(answer, Encoding.UTF8) };
-        }
-    }
-
     // The job over a scripted queue, GitHub, model and storage; each answer the model has left is given once, and then it is overloaded.
     private sealed class Job
     {
         private readonly RunWaitingJobs _jobs;
         private readonly Queue<string> _replies;
-        // The worker is asked beside eve, so what each is told is kept apart.
-        private readonly Queue<string> _workerReplies = new();
-        public void WorkerSays(params string[] replies) => Array.ForEach(replies, _workerReplies.Enqueue);
         private string _comment;
         private int _saving;
         private readonly TaskCompletionSource _allAsked = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -1151,7 +699,7 @@ public sealed class ManagerJobTests
                     lock (Asked)
                     {
                         Asked.Add(arguments);
-                        reply = Reply(arguments.Caller == PoolWorker.Job.Caller ? _workerReplies : _replies);
+                        reply = Reply(_replies);
                         if (Asked.Count >= AnswersOnceAsked)
                             _allAsked.TrySetResult();
                     }
@@ -1168,12 +716,11 @@ public sealed class ManagerJobTests
                     ["days"] = new JsonArray(Enumerable.Range(1, 8).Select(day => (JsonNode)new JsonObject { ["date"] = $"day {day}", ["claude"] = 1m, ["azure"] = 9m, ["total"] = 10m }).ToArray()),
                 }); },
                 readLogs: (body, _) => { LogsAsked = body; return Task.FromResult<JsonNode?>(JsonValue.Create("no rows")); },
-                stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault(), takesNextItem: true,
-                propose: (change, _) => { Proposed.Add(change); return Task.CompletedTask; },
+                stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault(),
                 putLive: (item, said, commit, why, _) => { PutLive.Add($"{item.ItemId} at {commit} on {string.Join("|", said.Select(each => each.Words))}: {why}"); return Task.FromResult(""); });
         }
 
-        // The list the next item is taken from, empty as on a copy of eve that holds none.
+        // The list the questions are read from, empty as on a copy of eve that holds none.
         public IReadOnlyList<QueueItem> Listed { get; init; } = [];
         private readonly List<ManagerJob> _looks = [];
         public IReadOnlyList<ManagerJob> Looks { init => _looks.AddRange(value); }
@@ -1199,7 +746,6 @@ public sealed class ManagerJobTests
         public List<string> Written { get; } = [];
         public List<string> Errors { get; } = [];
         public List<GenerateArguments> Asked { get; } = [];
-        public List<ProposedChange> Proposed { get; } = [];
         public List<string> PutLive { get; } = [];
         // What he said in the turn a question names, or null where no such turn is his; and the change GitHub gives, with when it passed.
         public string? HeSaid { get; init; }

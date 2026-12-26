@@ -1988,25 +1988,23 @@ function scheduleRow(schedule) {
 
 // What the five-minute clock wakes, by its last run: eve's next item, then each manager with the line it last wrote, which pressed opens its item.
 function clockRow(name, runs, says, manager) {
-  const last = runs.find(run => run.Task === name), next = nextRun(manager ? manager.recurrence : "every five minutes");
-  return { id: manager && manager.itemId, icon: manager ? name.replace(/ Manager$/, "") : "Queue", title: `${name}: ${says}`, hover: manager ? manager.purpose : "eve judges the next item on her queue, one at a time",
+  const last = runs.find(run => run.Task === name), next = nextRun(manager.recurrence);
+  return { id: manager.itemId, icon: name.replace(/ Manager$/, ""), title: `${name}: ${says}`, hover: manager.purpose,
     parts: [last ? `Ran ${whenShort(last.When)}` : "No run this week", next ? `Next ${whenShort(next.toISOString())}` : ""] };
 }
 
-// The team as the dashboard shows it: the worker and eve from the hour's report card, then each manager by the line it last wrote. A manager whose finished
+// The team as the dashboard shows it: each manager by the line it last wrote. A manager whose finished
 // look the queue refused in the last ten minutes is stuck, says so and stands first.
-const REPORT_CARD = /^Report card, .*?: the worker (.*?); (.*)$/s, REFUSED_LOOK = "look could not be written on the queue";
+const REFUSED_LOOK = "look could not be written on the queue";
 const STUCK_MINUTES = 10;
 function teamRows(items, refused, now) {
-  const own = items.find(item => REPORT_CARD.test(item.progress || "")), card = own ? REPORT_CARD.exec(own.progress) : null;
   const row = (id, icon, title, sentence, savedAt, recurrence, stuck) => {
     const next = nextRun(recurrence, now);
     return { id: id, icon: icon, title: title, sentence: stuck ? "Its work is finished, but the queue refused to save it" : sentence, state: stuck ? "failed" : "",
       parts: [stuck ? "Stuck" : "", savedAt ? `Last ${whenShort(savedAt)}` : "", next ? `Next ${whenShort(next.toISOString())}` : ""] };
   };
   const stuck = name => (refused || []).some(log => (log.message || "").includes(`the ${name}'s ${REFUSED_LOOK}`) && now - new Date(log.to) < STUCK_MINUTES * 60000);
-  return (card ? [row(own.itemId, "Automation", "Worker", sentence(card[1]), own.savedAt, "every five minutes"), row(own.itemId, "Queue", "Eve's Hourly Reading", sentence(card[2].replace("handed to it", "handed to the worker")), own.savedAt, own.recurrence)] : [])
-    .concat(managersOf(items).map(manager => row(manager.itemId, manager.name.replace(/ Manager$/, ""), "Manager", manager.latest || manager.purpose, manager.savedAt, manager.recurrence, stuck(manager.name))))
+  return managersOf(items).map(manager => row(manager.itemId, manager.name.replace(/ Manager$/, ""), "Manager", manager.latest || manager.purpose, manager.savedAt, manager.recurrence, stuck(manager.name)))
     .sort((a, b) => (b.state === "failed") - (a.state === "failed"));
 }
 const teamWidget = { empty: "Nobody has worked yet", read: async () => {
@@ -2015,8 +2013,7 @@ const teamWidget = { empty: "Nobody has worked yet", read: async () => {
 } };
 
 function drawDataFactory(nightly, managers, runs) {
-  const judged = runs.find(run => run.Task === NEXT_ITEM);
-  const rows = (nightly.schedules || []).map(scheduleRow).concat(clockRow(NEXT_ITEM, runs, judged ? judged.Response : "Nothing judged yet"), managers.map(manager => clockRow(manager.name, runs, manager.latest || manager.purpose, manager)));
+  const rows = (nightly.schedules || []).map(scheduleRow).concat(managers.map(manager => clockRow(manager.name, runs, manager.latest || manager.purpose, manager)));
   $("activityJobs").innerHTML = (nightly.message ? `<div class="run-error">${escapeText(nightly.message)}</div>` : "")
     + rows.map(row => `<div class="queue-node">${queuePill(row)}${row.error ? `<div class="run-error">${escapeText(row.error)}</div>` : ""}</div>`).join("");
   $("activityJobs").querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => openOnQueue(pill.dataset.open));

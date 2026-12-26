@@ -166,8 +166,6 @@ public static class Program
         services.AddSingleton(provider => new JobModelTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
                 : job == JobModels.SecurityManager ? EvaluationTools.EmbeddedCatalog().DefaultModel
-                // decision-jobs-start-on-sonnet-and-earn-anything-dearer
-                : job == JobModels.NextItem ? EvaluationTools.EmbeddedCatalog().Newest("Sonnet").Model
                 : job == JobModels.ManagerReviews ? EvaluationTools.EmbeddedCatalog().Newest("Haiku").Model : settings.RestateModelInForce,
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
@@ -286,16 +284,6 @@ public static class Program
         });
         services.AddSingleton(provider => new SendDeviceLog(provider.GetRequiredService<HearthWork>(), () => Environment.GetEnvironmentVariable(HomeBackup.GatewaySetting),
             (row, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(row, SendEvent.LogKind), token)));
-        // The clock's starts of work on Claude: each task's address and token read from the vault, and what was started kept beside the readings.
-        services.AddSingleton(provider => new StartWork(
-            CreateNamedSecretReader(settings, credential),
-            AddUser.InstanceName(Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME")),
-            DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
-            provider.GetRequiredService<QueueItems>().SetAsync,
-            new ReadingStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(ReadingStorage.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
-            http,
-            line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
-            line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function)));
         // A manager's reading keeps its place in the same account between two ticks of the factory's clock.
         services.AddSingleton(provider => new RunWaitingJobs(
             async token =>
@@ -317,16 +305,13 @@ public static class Program
             line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function),
             findBottlenecks: provider.GetRequiredService<FindBottlenecks>().RunAsync,
             gather: provider.GetRequiredService<HearthWork>().GatherChangeAsync,
-            startWork: provider.GetRequiredService<StartWork>().RunAsync,
             looks: ManagerJobs.All,
-            takesNextItem: true,
             shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,
             releaseQuietWork: new ReleaseQuietWork(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<QueueItems>().SetAsync).RunAsync,
             // No stepUp: every job on the clock stays on the model chosen for it, so one Haiku cannot do comes back to eve and never moves to a dearer one by itself.
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
             readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync,
-            putLive: provider.GetRequiredService<QueueItems>().PutLiveAsync,
-            propose: (change, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(change.LogRow(DateTimeOffset.UtcNow), SendEvent.LogKind), token)));
+            putLive: provider.GetRequiredService<QueueItems>().PutLiveAsync));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(
             new WaitingAskStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting), StorageContainers.Named(OwnerPress.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential),
@@ -419,23 +404,6 @@ public static class Program
             string name = FunctionSettings.Required(settings.AnthropicSecretName, FunctionSettings.AnthropicSecretNameSetting);
             KeyVaultSecret secret = await client.Value.GetSecretAsync(name, cancellationToken: cancellationToken).ConfigureAwait(false);
             return secret.Value;
-        };
-    }
-
-    // A secret by name, null when the vault holds none; what start_work asks for is fixed in code, never in a request.
-    private static Func<string, CancellationToken, Task<string?>> CreateNamedSecretReader(FunctionSettings settings, TokenCredential credential)
-    {
-        var client = new Lazy<SecretClient>(() => new SecretClient(new Uri(FunctionSettings.Required(settings.KeyVaultUri, FunctionSettings.KeyVaultUriSetting)), credential));
-        return async (name, cancellationToken) =>
-        {
-            try
-            {
-                return (await client.Value.GetSecretAsync(name, cancellationToken: cancellationToken).ConfigureAwait(false)).Value.Value;
-            }
-            catch (global::Azure.RequestFailedException exception) when (exception.Status == 404)
-            {
-                return null;
-            }
         };
     }
 
