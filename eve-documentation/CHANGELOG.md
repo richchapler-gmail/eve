@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-26 · Build 1.2026.1226.1110 · Interface: Approve All By Clock
+### 2026-12-26 · Build 1.2026.1226.1302 · Interface: Approve All By Clock
 
 Queue item q-e612c95c31. The panel by your clock has Approve All, which says yes to every finished change waiting to go live there; any other question, and one that says it deletes or lets somebody in, keeps a press of its own, on the web page too.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 90 lines more; tests as the pull request lists.
