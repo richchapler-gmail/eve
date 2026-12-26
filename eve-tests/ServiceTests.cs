@@ -1424,6 +1424,15 @@ public sealed class ServiceTests
         public readonly StandInKey Key = new();
         public readonly X509Certificate2 Owner = MadeCertificate();
         public string? Certificate;
+        public string? Gateway = GatewayId;
+        public readonly List<string> Errors = new();
+        public const string GatewayId = "00000000-0000-0000-0000-0000000000a1";
+        public static readonly string FromGateway = Caller(GatewayId);
+
+        // What the platform says of a caller holding the invoke role: a managed identity, or with a scope a person.
+        public static string Caller(string objectId, bool person = false)
+            => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+                $"{{\"claims\":[{{\"typ\":\"roles\",\"val\":\"{maas.Providers.FunctionAppRoutes.InvokeRole}\"}},{{\"typ\":\"oid\",\"val\":\"{objectId}\"}}{(person ? ",{\"typ\":\"scp\",\"val\":\"user_impersonation\"}" : "")}]}}"));
         public DateTimeOffset Now = new(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
         public readonly maas.Data.HearthWork Hearth;
         public readonly maas.Functions.HomeBackup Home;
@@ -1432,7 +1441,7 @@ public sealed class ServiceTests
         {
             Certificate = Convert.ToBase64String(Owner.RawData);
             Hearth = new maas.Data.HearthWork(Store, () => Now, (wait, token) => Task.CompletedTask);
-            Home = new maas.Functions.HomeBackup(Hearth, Store, Export, Key, () => Certificate, () => Now);
+            Home = new maas.Functions.HomeBackup(Hearth, Store, Export, Key, () => Certificate, () => Gateway, () => Now, error: Errors.Add);
         }
 
         public static X509Certificate2 MadeCertificate()
@@ -1443,10 +1452,10 @@ public sealed class ServiceTests
         }
 
         public async Task<System.Text.Json.Nodes.JsonObject> ListAsync()
-            => (System.Text.Json.Nodes.JsonObject)(await Home.ListAsync(await SignedAsync(Hearth), CancellationToken.None))!;
+            => (System.Text.Json.Nodes.JsonObject)(await Home.ListAsync(FromGateway, await SignedAsync(Hearth), CancellationToken.None))!;
 
         public async Task<System.Text.Json.Nodes.JsonObject> ReadAsync(string name, int part = 1)
-            => (System.Text.Json.Nodes.JsonObject)(await Home.ReadAsync(await SignedAsync(Hearth, new() { ["name"] = name, ["part"] = part }), CancellationToken.None))!;
+            => (System.Text.Json.Nodes.JsonObject)(await Home.ReadAsync(FromGateway, await SignedAsync(Hearth, new() { ["name"] = name, ["part"] = part }), CancellationToken.None))!;
 
         public byte[] Open(System.Text.Json.Nodes.JsonObject piece)
         {
@@ -1567,11 +1576,61 @@ public sealed class ServiceTests
         if (stopped)
             await backup.Hearth.StopAsync(new(), CancellationToken.None);
 
-        var list = (await backup.Home.ListAsync(listCall, CancellationToken.None))!;
-        var read = (await backup.Home.ReadAsync(readCall, CancellationToken.None))!;
+        var list = (await backup.Home.ListAsync(Backup.FromGateway, listCall, CancellationToken.None))!;
+        var read = (await backup.Home.ReadAsync(Backup.FromGateway, readCall, CancellationToken.None))!;
 
         Assert.True(list["list"] is null && read["content"] is null && backup.Export.Read.Count == 0, equivalenceClass);
         Assert.True((list["stopped"] is not null) == stopped && read["number"] is not null, equivalenceClass);
+    }
+
+    // Both routes answer the gateway's own identity and nobody else holding the role, who is told no number.
+    [Theory]
+    [InlineData("gateway", true, true, "the gateway's identity")]
+    [InlineData("identity", true, false, "another managed identity")]
+    [InlineData("person", true, false, "a person, even under that object id")]
+    [InlineData(null, true, false, "no principal header")]
+    [InlineData("gateway", false, false, "no gateway setting")]
+    public async Task OnlyTheGatewaysOwnIdentityIsAnsweredWithTheBackup(string? caller, bool set, bool answered, string equivalenceClass)
+    {
+        using var backup = new Backup();
+        backup.Export.Files["Journal/a.parquet"] = [1];
+        await backup.ListAsync();
+        if (!set)
+            backup.Gateway = null;
+        string? principal = caller switch
+        {
+            "gateway" => Backup.FromGateway,
+            "identity" => Backup.Caller("00000000-0000-0000-0000-0000000000b2"),
+            "person" => Backup.Caller(Backup.GatewayId, person: true),
+            _ => null
+        };
+
+        var list = (await backup.Home.ListAsync(principal, await SignedAsync(backup.Hearth), CancellationToken.None))!;
+        var read = (await backup.Home.ReadAsync(principal, await SignedAsync(backup.Hearth, new() { ["name"] = "Journal/a.parquet" }), CancellationToken.None))!;
+
+        Assert.True(answered == (list["list"] is not null && read["content"] is not null), equivalenceClass);
+        Assert.True(answered || (list["number"] is null && read["number"] is null), equivalenceClass);
+    }
+
+    // An id once signed as erased is never signed away, so no later list brings those words back.
+    [Theory]
+    [InlineData("turn-1\t2026-12-23T17:00:00Z\nturn-2\t2026-12-23T18:00:00Z\n", true, "an id added")]
+    [InlineData("", false, "the ids gone")]
+    [InlineData("turn-2\t2026-12-23T18:00:00Z\n", false, "an id swapped for another")]
+    public async Task AListIsNotSignedWithAnErasedIdLost(string next, bool signed, string equivalenceClass)
+    {
+        using var backup = new Backup();
+        backup.Export.Files["Journal/a.parquet"] = [1];
+        backup.Store.Records[maas.Functions.HomeBackup.ErasedRecord] = "turn-1\t2026-12-23T17:00:00Z\n";
+        await backup.ListAsync();
+        string kept = backup.Store.Records[maas.Functions.HomeBackup.ListRecord];
+        backup.Store.Records[maas.Functions.HomeBackup.ErasedRecord] = next;
+
+        var answer = await backup.ListAsync();
+
+        Assert.True(signed == (answer["list"] is not null), equivalenceClass);
+        Assert.True(signed != (backup.Store.Records[maas.Functions.HomeBackup.ListRecord] == kept), equivalenceClass);
+        Assert.True(backup.Errors.Count == (signed ? 0 : 1), equivalenceClass);
     }
 
     [Theory]
@@ -1653,6 +1712,8 @@ public sealed class ServiceTests
         Assert.Equal(["GET /keys/test-backup-signing-key", "POST /keys/test-backup-signing-key/v1/sign"], vault.Asked);
         Assert.Equal(maas.Deploy.DeployBackupSigningKey.KeyName(DeployContexts.Prod()), maas.Data.BackupList.SigningKeyName(DeployContexts.Prod().PermanentPrefix));
         Assert.Equal((maas.Deploy.FunctionAppSettingNames.BackupCertificate, maas.Deploy.DeployDataExplorerExport.ContainerName), (maas.Functions.HomeBackup.CertificateSetting, maas.Data.StorageContainers.Export));
+        Assert.Equal(maas.Deploy.FunctionAppSettingNames.GatewayPrincipalId, maas.Functions.HomeBackup.GatewaySetting);
+        Assert.Contains(maas.Deploy.FunctionAppSettingNames.GatewayPrincipalId, maas.Deploy.FunctionAppSettingRemoval.OwnedSettingNames);
     }
 
     private sealed class DrillSigner : global::Azure.Core.TokenCredential

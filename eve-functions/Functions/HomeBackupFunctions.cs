@@ -28,7 +28,7 @@ public sealed class HomeBackupFunctions
     public Task<IActionResult> ListAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HomeBackup.ListFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HomeBackup.ListFunctionName, (body, token) => _backup.ListAsync(Signed(request, body), token), context.CancellationToken, adminOnly: false);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HomeBackup.ListFunctionName, (body, token) => _backup.ListAsync(Principal(request), Signed(request, body), token), context.CancellationToken, adminOnly: false);
 
     // read_backup_file, private, run by Hearth's service: one locked piece of one file on the list.
     [Function(HomeBackup.ReadFunctionName)]
@@ -36,7 +36,10 @@ public sealed class HomeBackupFunctions
     public Task<IActionResult> ReadAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HomeBackup.ReadFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HomeBackup.ReadFunctionName, (body, token) => _backup.ReadAsync(Signed(request, body), token), context.CancellationToken, adminOnly: false);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HomeBackup.ReadFunctionName, (body, token) => _backup.ReadAsync(Principal(request), Signed(request, body), token), context.CancellationToken, adminOnly: false);
+
+    // The platform's own word for who is calling.
+    private static string Principal(HttpRequest request) => request.Headers[CheckCaller.PrincipalHeader].ToString();
 
     private static System.Text.Json.Nodes.JsonObject Signed(HttpRequest request, System.Text.Json.Nodes.JsonObject body)
         => HearthWork.WithSignedNumber(body, request.Headers[HearthWork.SignedNumberHeader].ToString());

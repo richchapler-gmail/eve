@@ -278,8 +278,10 @@ public static class Program
                 new BackupExportStorage(account, Container(StorageContainers.Export), credential),
                 new KeyVaultBackupListKey(http, credential, FunctionSettings.Required(settings.KeyVaultUri, FunctionSettings.KeyVaultUriSetting), BackupList.SigningKeyName(instance)),
                 () => Environment.GetEnvironmentVariable(HomeBackup.CertificateSetting),
+                () => Environment.GetEnvironmentVariable(HomeBackup.GatewaySetting),
                 () => DateTimeOffset.UtcNow,
-                message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function));
+                message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function),
+                message => AnswerInvoke.FailureLog?.Error(message, LogTypes.Function));
         });
         // The clock's starts of work on Claude: each task's address and token read from the vault, and what was started kept beside the readings.
         services.AddSingleton(provider => new StartWork(

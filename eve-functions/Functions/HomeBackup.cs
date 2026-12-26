@@ -32,6 +32,7 @@ public sealed class HomeBackup
     public const string ListFunctionName = "list_backup_files";
     public const string ReadFunctionName = "read_backup_file";
     public const string CertificateSetting = "MAAS_BACKUP_CERTIFICATE";
+    public const string GatewaySetting = "MAAS_GATEWAY_PRINCIPAL_ID";
     // Kept beside what else is kept about Hearth: the list last signed, and what has been erased, a line each of id, tab and time.
     public const string ListRecord = "backup-list";
     public const string ErasedRecord = "backup-erased";
@@ -46,18 +47,22 @@ public sealed class HomeBackup
     private readonly IBackupListKey _key;
     private readonly Func<string?> _certificate;
     private readonly Func<DateTimeOffset> _now;
+    private readonly Func<string?> _gateway;
     private readonly Action<string>? _log;
+    private readonly Action<string>? _error;
     private Kept? _checked;
 
-    public HomeBackup(HearthWork hearth, IHearthWorkStore store, IBackupSource export, IBackupListKey key, Func<string?> certificate, Func<DateTimeOffset> now, Action<string>? log = null)
+    public HomeBackup(HearthWork hearth, IHearthWorkStore store, IBackupSource export, IBackupListKey key, Func<string?> certificate, Func<string?> gateway, Func<DateTimeOffset> now, Action<string>? log = null, Action<string>? error = null)
     {
         _hearth = hearth;
         _store = store;
         _export = export;
         _key = key;
         _certificate = certificate;
+        _gateway = gateway;
         _now = now;
         _log = log;
+        _error = error;
     }
 
     private sealed record Kept(string Record, string Text, byte[] Signature, BackupNight Night, IReadOnlyDictionary<string, string> Stamps);
@@ -97,12 +102,19 @@ public sealed class HomeBackup
         }
     }
 
+    // Both routes answer the gateway's own identity alone, and say nothing else to any other caller.
+    private JsonObject? Refused(string? principal)
+        => CheckCaller.IsIdentity(principal, _gateway(), maas.Providers.FunctionAppRoutes.InvokeRole) ? null
+            : new JsonObject { ["message"] = "This answers Hearth's device route alone" };
+
     private const string NoCertificate = "There is no backup certificate, so no file is given";
 
     // Private, run by Hearth's service: tonight's list, made and signed on the first call of the day and again when the certificate or what was
     // erased has changed.
-    public async Task<JsonNode?> ListAsync(JsonObject body, CancellationToken cancellationToken)
+    public async Task<JsonNode?> ListAsync(string? principal, JsonObject body, CancellationToken cancellationToken)
     {
+        if (Refused(principal) is { } other)
+            return other;
         var (refusal, number) = await _hearth.AdmitAsync(body, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
             return refusal;
@@ -116,6 +128,14 @@ public sealed class HomeBackup
         var leftOut = 0;
         if (held is null || held.Night.Night != night || held.Night.Certificate != certificate.Thumbprint || !held.Night.Erased.SequenceEqual(erased))
         {
+            // What was once signed as erased stays erased: a restore of the newest list must never bring it back.
+            var missing = held?.Night.Erased.Select(row => row.Id).Except(erased.Select(row => row.Id), StringComparer.Ordinal).Count() ?? 0;
+            if (missing > 0)
+            {
+                _error?.Invoke($"Backup list not signed: {missing} erased ids on the last signed list are missing from {ErasedRecord}");
+                return Said("The erased list has lost ids it held, so no list is signed", number);
+            }
+
             var listed = await _export.ListAsync(cancellationToken).ConfigureAwait(false);
             var named = listed.Where(file => IsBackupName(file.Name)).ToList();
             var hashed = await HashAsync(named, held, cancellationToken).ConfigureAwait(false);
@@ -156,8 +176,10 @@ public sealed class HomeBackup
     }
 
     // Private, run by Hearth's service: one locked piece of one file on the signed list.
-    public async Task<JsonNode?> ReadAsync(JsonObject body, CancellationToken cancellationToken)
+    public async Task<JsonNode?> ReadAsync(string? principal, JsonObject body, CancellationToken cancellationToken)
     {
+        if (Refused(principal) is { } other)
+            return other;
         var (refusal, number) = await _hearth.AdmitAsync(body, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
             return refusal;

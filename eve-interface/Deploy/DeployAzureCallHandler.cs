@@ -604,6 +604,10 @@ public sealed class DeployAzureCallHandler : IDeployStep
         if (context.EveUsersGroupId is { Length: > 0 } eveUsersGroupId)
             settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.EveUsersGroupId, Value = eveUsersGroupId });
 
+        // The gateway's own identity, the one caller Hearth's backup routes answer.
+        if (functions.GatewayPrincipalId is { Length: > 0 } gateway)
+            settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.GatewayPrincipalId, Value = gateway });
+
         if (functions.DataExplorer is { } dataExplorer)
         {
             settings.Add(new AppServiceNameValuePair { Name = FunctionAppSettingNames.KustoQueryUri, Value = dataExplorer.QueryUri });
@@ -624,7 +628,8 @@ public sealed class DeployAzureCallHandler : IDeployStep
     // What the model functions' settings are composed from, each null when this run could not resolve it.
     private sealed record FunctionSettingValues(
         string? ClientId,
-        (string QueryUri, string DatabaseName)? DataExplorer);
+        (string QueryUri, string DatabaseName)? DataExplorer,
+        string? GatewayPrincipalId);
 
     // Each lookup is reported and survived on its own, so a missing cluster does not cost the function app its configuration.
     private static async Task<FunctionSettingValues> ResolveFunctionSettingsAsync(
@@ -661,7 +666,21 @@ public sealed class DeployAzureCallHandler : IDeployStep
         if (dataExplorer is null)
             log.Error($"The Azure Data Explorer cluster {DeployAzureDataExplorer.ClusterName(context)} was not found, so {FunctionAppSettingNames.KustoQueryUri} and {FunctionAppSettingNames.KustoDatabase} keep whatever the app holds. Deploy the Azure Data Explorer step.");
 
-        return new FunctionSettingValues(clientId, dataExplorer);
+        string? gatewayPrincipalId = null;
+
+        try
+        {
+            var gateway = await RoleAssignmentGrantee.ApiManagement.ReadAsync(credential, context, waitForDirectory: false, cancellationToken);
+            gatewayPrincipalId = gateway.Principal?.ObjectId;
+            if (gatewayPrincipalId is null)
+                log.Error($"The gateway's identity was not read ({gateway.Detail}), so {FunctionAppSettingNames.GatewayPrincipalId} keeps whatever the app holds.");
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            log.Error($"The gateway's identity could not be read ({ex.Message.Split('\n')[0].Trim()}).");
+        }
+
+        return new FunctionSettingValues(clientId, dataExplorer, gatewayPrincipalId);
     }
 
     // ---- App Service authentication ----------------------------------------------------------------
