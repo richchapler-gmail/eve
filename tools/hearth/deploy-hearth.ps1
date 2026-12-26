@@ -121,6 +121,22 @@ function Invoke-Machine {
 			$changes += "$setting never"
 		}
 	}
+	# Wi-Fi at full power and never turned off: Hearth may have no cable, and it is asked for by others rather than asking.
+	$wireless = '19cbb8fa-5279-450e-9fac-8a3d5fedd0c1'
+	$saving = '12bbebe6-58d6-4636-95bb-3217ef867c1a'
+	$query = powercfg /query SCHEME_CURRENT $wireless $saving 2>$null | Select-String 'Current AC Power Setting Index: (0x[0-9a-f]+)'
+	if ($query -and [Convert]::ToInt32($query.Matches[0].Groups[1].Value, 16) -ne 0) {
+		if (-not $Check) { powercfg /setacvalueindex SCHEME_CURRENT $wireless $saving 0; powercfg /setactive SCHEME_CURRENT }
+		$changes += 'Wi-Fi at full power'
+	}
+	foreach ($card in @(Get-NetAdapter -Physical | Where-Object { "$($_.PhysicalMediaType)" -like '*802.11*' })) {
+		$power = Get-NetAdapterPowerManagement -Name $card.Name -ErrorAction SilentlyContinue
+		if ($power -and "$($power.AllowComputerToTurnOffDevice)" -eq 'Enabled') {
+			# Without a restart of the card, which would cut off whoever runs this from away; it takes hold at the next one.
+			if (-not $Check) { $power.AllowComputerToTurnOffDevice = 'Disabled'; $power | Set-NetAdapterPowerManagement -NoRestart }
+			$changes += "$($card.Name) never turned off to save power"
+		}
+	}
 	# Active hours 6 AM to midnight, so updates restart Hearth only between midnight and 6 AM.
 	$update = 'HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate'
 	$changes += Set-Value $update 'SetActiveHours' 1
