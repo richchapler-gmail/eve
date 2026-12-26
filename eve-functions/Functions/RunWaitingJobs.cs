@@ -565,7 +565,7 @@ public sealed class RunWaitingJobs
         return change.Apply(files).Refused;
     }
 
-    // eve's hour: everything there is to judge read in one sitting, or why there was none. decision-eve-reads-what-the-worker-sent-back-once-an-hour
+    // eve's sitting: everything there is to judge read together, or why there was none. decision-eve-reads-what-the-worker-sent-back-every-quarter-hour
     private async Task<string> SitDownAsync(Task<IReadOnlyList<KustoRow>> list, JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
     {
         try
@@ -573,14 +573,14 @@ public sealed class RunWaitingJobs
             string id = NextItem.WorkId(_now());
             var kept = await KeptAsync(id, cancellationToken).ConfigureAwait(false);
             if (kept?.Done == true)
-                return "judged this hour";
+                return "judged this quarter hour";
             // A sitting begun in an earlier tick goes on with the items it began with.
             var (items, priorities, why) = NextItem.Pick(QueueTable.Read(await list.ConfigureAwait(false)), kept?.ItemIds);
             return items.Count == 0 ? why : await AdvanceAsync(SittingWork(id, items, priorities), body, clock, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
-            _error($"{FunctionName}: the hour's items could not be taken: {ExceptionText.Of(exception)}");
+            _error($"{FunctionName}: the next items could not be taken: {ExceptionText.Of(exception)}");
             return "failed";
         }
     }
@@ -632,7 +632,7 @@ public sealed class RunWaitingJobs
         }
         // Last, and never the reason a sitting is done over: the verdicts are what matter.
         if (failed.Length == 0 && Refused(await _setItem(NextItem.ReportCard(items, reading, _now(), reading.Spent is { } spent ? Dollars(spent) : "an amount not known"), cancellationToken).ConfigureAwait(false)) is { Length: > 0 } unsaved)
-            _error($"{FunctionName}: the hour's report card could not be saved: {unsaved}");
+            _error($"{FunctionName}: the sitting's report card could not be saved: {unsaved}");
         return failed;
     }
 
