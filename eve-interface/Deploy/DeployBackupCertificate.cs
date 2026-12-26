@@ -51,6 +51,11 @@ public sealed class DeployBackupCertificate(Func<string, TokenCredential> creden
     public static string? ToWrite(string? held, Certificate? named)
         => named is not null && named.Text != held ? named.Text : null;
 
+    // Which certificate stood there before is said with the new one, since every later copy opens with the new key alone.
+    public static string Changed(string app, string? held, Certificate named)
+        => string.IsNullOrWhiteSpace(held) ? $"{app} now holds the certificate {named.Thumbprint}"
+            : $"{app} now holds the certificate {named.Thumbprint} in place of {PublicCertificate(held)?.Thumbprint ?? "one that could not be read"}; copies already made still open with the key of the one before";
+
     // What the row says before Azure is asked; null when there is a certificate to compare.
     public static string? NothingToWrite(DeployContext context)
         => context.SharesParents ? "a test copy is given no backup certificate"
@@ -100,7 +105,7 @@ public sealed class DeployBackupCertificate(Func<string, TokenCredential> creden
             settings.Value.Properties[FunctionAppSettingNames.BackupCertificate] = value;
             await site.UpdateApplicationSettingsAsync(settings.Value, cancellationToken);
 
-            string summary = $"{context.CallHandlerName} now holds the certificate {named.Thumbprint}";
+            string summary = Changed(context.CallHandlerName, held, named);
             log.Success(summary);
             return DeployStepResult.Ok(summary, new Dictionary<string, string> { ["Setting"] = FunctionAppSettingNames.BackupCertificate });
         }

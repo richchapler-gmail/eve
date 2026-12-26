@@ -1400,6 +1400,8 @@ public sealed class ServiceTests
         var named = maas.Deploy.DeployBackupCertificate.PublicCertificate(made.ExportCertificatePem())!;
 
         Assert.Equal((text, made.Thumbprint), (named.Text, named.Thumbprint));
+        Assert.Equal($"app now holds the certificate {made.Thumbprint}", maas.Deploy.DeployBackupCertificate.Changed("app", null, named));
+        Assert.StartsWith($"app now holds the certificate other in place of {made.Thumbprint};", maas.Deploy.DeployBackupCertificate.Changed("app", text, new("another", "other")), StringComparison.Ordinal);
         Assert.Null(maas.Deploy.DeployBackupCertificate.PublicCertificate(Convert.ToBase64String(made.Export(X509ContentType.Pfx))));
         Assert.Null(maas.Deploy.DeployBackupCertificate.PublicCertificate(made.ExportCertificatePem() + "\n" + key.ExportPkcs8PrivateKeyPem()));
         Assert.Null(maas.Deploy.DeployBackupCertificate.PublicCertificate("not a certificate"));
