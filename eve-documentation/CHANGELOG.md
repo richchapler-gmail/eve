@@ -6,6 +6,15 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-5dbba2ae2a. Nothing on the five-minute clock picks up work any more: the worker, my quarter-hour judging and the starting of developers and peer reviews are gone, with their lines on the Dashboard and in Settings. The Security Manager's readings, the managers' own looks, the reading against what the owner asked for, the warning about Claude's month and keeping Data Explorer awake stay as they were. ProposedChange and its GitHub workflow have nothing to open now and come out with the owner's press.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -958 lines more; tests as the pull request lists.
+### 2026-12-26 · Build 1.2026.1226.1436 · Automation: Send Log
+
+Queue item q-e9734de251. When a run of mine is stopped partway, its name comes off what it was holding after half an hour, so the next run picks that work up. Plain code does it on Data Factory's five-minute clock, with no model, whatever woke the run.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1407 · Hearth: Load A Copy Back
+
+Queue item q-bb1c804f87, following build 1.2026.1226.1050, which added the nightly home copy and its restore script. eve-deploy gains load-backup-copy, run by the owner on their computer: what restore-backup.ps1 unlocked is loaded into RestoreCheck_ tables beside the live ones, every erased id left out as each file is read, the rows counted against the Parquet files themselves, and the tables dropped; drop-backup-copy drops leftovers. Putting a copy in place of the live tables is not built. The hourly export, and so the home copy, takes four more tables: SilverChunks, GoldChunks, Heuristics and HeuristicEntries, about 7 MB as Data Explorer holds them; Chunks stays out, since it is made again from Transcripts. A memory made from turns is left out of a loaded copy when any turn behind it was erased, its list of turns read whether Parquet gives it as a list or as text, and a file without the columns that say so is not loaded. The loading has not run against a live cluster.
+Substrate: Azure and Data Explorer unchanged; code about 492 lines more; tests 21 more.
 
 ### 2026-12-26 · Build 1.2026.1226.1402 · Queue: Quiet Runs Let Go
 

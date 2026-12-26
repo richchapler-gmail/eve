@@ -1559,6 +1559,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Building, Scheduled Eve", 29, "", 0, "", "its own note is still fresh")]
     [InlineData("Building, Scheduled Eve", 90, "2:10 PM: tests running on q-quiet", 10, "", "its run logs on the job's own item, naming it")]
     [InlineData("Building, Scheduled Eve #882", 90, "2:10 PM: #882 passed GitHub's checks", 10, "", "its run logs naming the change")]
+    [InlineData("Building, Scheduled Eve", 90, "Tests are running (q-quiet)", 10, "", "its run sent a line to Logs about it")]
     [InlineData("Building, Scheduled Eve #88", 90, "2:10 PM: #882 passed GitHub's checks", 10, "Left off at #88", "the log names another change that begins with the same figures")]
     [InlineData("Building, Scheduled Eve", 90, "1:05 PM: q-quiet is mine\n\n2:10 PM: resting", 10, "Left off", "only an older line of the log names it")]
     [InlineData("Building, Scheduled Eve", 90, "1:05 PM: q-quiet is mine", 45, "Left off", "the log named it too long ago")]
