@@ -7,6 +7,9 @@ namespace maas.Service;
 // account on Windows may otherwise change what stands at a drive's root. decision-hearth-s-files-live-in-one-folder-and-not-a-partition
 public static class ClosedFolder
 {
+    // The owner's own group, let in beside them by deploy-hearth.ps1's row Shelf: Windows drops the built-in administrators' rights over a network.
+    public static string Administrators => $"{Environment.MachineName}\\Hearth Administrators";
+
     public static string RootOn(string drive) => Path.Combine(drive, "Hearth");
 
     // The folder made beneath the root, whose rights it takes. The rights are read again after the making, so one another account made first is refused too.
@@ -33,7 +36,7 @@ public static class ClosedFolder
     }
 
     // Why nothing may be put in the folder or read from it, or null when every folder from the root down to it is closed or not there yet.
-    public static string? WhyOpen(string root, string folder)
+    public static string? WhyOpen(string root, string folder, string? administrators = null)
     {
         if (!OperatingSystem.IsWindows())
             return null;
@@ -47,7 +50,7 @@ public static class ClosedFolder
                 return null;
             if (here.LinkTarget is not null)
                 return $"The folder {here.Name} on Hearth leads to another place, so nothing is kept in it until that is put right.";
-            var others = Others(here);
+            var others = Others(here, administrators ?? Administrators);
             if (others.Count > 0)
                 return $"The folder {here.Name} on Hearth is open to {string.Join(", ", others)}, so nothing is kept in it until it is closed.";
         }
@@ -71,11 +74,19 @@ public static class ClosedFolder
         return security;
     }
 
+    // The group's own number on this machine, or nothing where the row Shelf never made it.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static SecurityIdentifier? Group(string name)
+    {
+        try { return (SecurityIdentifier)new NTAccount(name).Translate(typeof(SecurityIdentifier)); }
+        catch (IdentityNotMappedException) { return null; }
+    }
+
     // Every other account given any right here, and its owner, who may give himself all of them.
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static List<string> Others(DirectoryInfo folder)
+    private static List<string> Others(DirectoryInfo folder, string administrators)
     {
-        var allowed = Allowed();
+        var allowed = Allowed().Append(Group(administrators)).OfType<SecurityIdentifier>().ToList();
         var security = folder.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
         return security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
             .Where(rule => rule.AccessControlType == AccessControlType.Allow).Select(rule => rule.IdentityReference)

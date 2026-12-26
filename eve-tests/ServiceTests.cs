@@ -1152,6 +1152,10 @@ public sealed class ServiceTests
             Assert.Contains("is open to", answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
             Assert.DoesNotContain(top, answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
 
+            // The owner's own group is let in, and a machine without that group lets nobody else in for it.
+            Assert.Null(ClosedFolder.WhyOpen(root, memory, "Everyone"));
+            Assert.NotNull(ClosedFolder.WhyOpen(root, memory, "No Such Group"));
+
             string stood = Path.Combine(top, "Stood");
             Directory.CreateDirectory(stood);
             var job = new KeepCode(stood, Path.Combine(stood, "Code"), "eve", top, () => DateTimeOffset.UnixEpoch);
