@@ -3,9 +3,9 @@ using System.Globalization;
 
 namespace maas.Service;
 
-// eve's own repository on Hearth's shelf, every branch and tag of it, kept even when GitHub loses one: nothing is pruned, and where a branch was
+// eve's own repository on Hearth, every branch and tag of it, kept even when GitHub loses one: nothing is pruned, and where a branch was
 // rewritten or a tag moved, its old end is kept under a name of its own. Nobody works in it. decision-every-shelf-on-hearth-says-its-master-its-live-copy-and-its-backup
-public sealed class KeepCode(string root, string shelf, string name, string source, Func<DateTimeOffset> now, Func<string?>? held = null) : IServiceJob
+public sealed class KeepCode(string root, string folder, string name, string source, Func<DateTimeOffset> now, Func<string?>? held = null) : IServiceJob
 {
     // A pass comes every five minutes, and an hour's work is little enough to be behind by.
     public static readonly TimeSpan Every = TimeSpan.FromHours(1);
@@ -27,7 +27,7 @@ public sealed class KeepCode(string root, string shelf, string name, string sour
             return;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         stop.CancelAfter(MostTime);
-        string kept = Path.Combine(shelf, name);
+        string kept = Path.Combine(folder, name);
         try
         {
             // Every pass, before git runs in it: git runs what a repository's hooks folder holds, as this service's account.
@@ -38,7 +38,7 @@ public sealed class KeepCode(string root, string shelf, string name, string sour
             await PutAwayAsync(kept, stop.Token);
             await GitAsync(["fetch", "--quiet", "--no-tags", "--no-write-fetch-head", source, .. Kinds.Select(kind => $"+refs/{kind}/*:{Arriving}{kind}/*")], kept, stop.Token);
             await PutAwayAsync(kept, stop.Token);
-            ShelfLabel.Write(shelf, "Code, one folder a repository, each with its whole history. Nobody works in here.", "Hearth", "GitHub, where the work is done", "none yet", now());
+            WriteReadme.InCode(folder);
             _next = now() + Every;
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
@@ -81,9 +81,9 @@ public sealed class KeepCode(string root, string shelf, string name, string sour
     private static async Task<bool> IsAncestorAsync(string old, string newer, string kept, CancellationToken cancellationToken)
         => (await GitAsync(["merge-base", old, newer], kept, cancellationToken, mayFail: true)).Trim() == old;
 
-    private static async Task<string> GitAsync(IReadOnlyList<string> arguments, string folder, CancellationToken cancellationToken, bool mayFail = false)
+    private static async Task<string> GitAsync(IReadOnlyList<string> arguments, string workingFolder, CancellationToken cancellationToken, bool mayFail = false)
     {
-        var start = new ProcessStartInfo("git", arguments) { WorkingDirectory = folder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        var start = new ProcessStartInfo("git", arguments) { WorkingDirectory = workingFolder, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         // Nobody is there to be asked for a password.
         start.Environment["GIT_TERMINAL_PROMPT"] = "0";
         using var git = Process.Start(start) ?? throw new InvalidOperationException("git could not be started");

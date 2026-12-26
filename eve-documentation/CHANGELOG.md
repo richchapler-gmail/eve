@@ -6,6 +6,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-bb1c804f87, following build 1.2026.1226.1005, which added list_backup_files and read_backup_file. Hearth's service now takes the home backup once a night: the signed list, checked against a signing key pinned the first time, then the locked pieces it does not hold, into C:\Hearth\Backup, thirty nights kept. It writes nothing to Logs itself, so it reports its night on list_backup_files and the function app writes the line; get_hearth_status says the last whole night and its size. tools/hearth gains make-backup-key.ps1 and restore-backup.ps1. Loading restored files into Data Explorer is not built yet. 4679 tests, 29 more than before.
 Substrate: Azure and Data Explorer unchanged; code about 1,400 lines more; tests 29 more.
+### 2026-12-26 · Build 1.2026.1226.826 · Hearth: Folders Explain Themselves
+
+Queue item q-cdbfa1b9dc. Hearth keeps the memory files, the book, other notes and earlier versions each in a folder named for what it holds. A short README in the memory and code folders says what is there, which copy counts and where the backup is.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 122 lines more; tests as the pull request lists.
 
 ### 2026-12-26 · Build 1.2026.1226.1005 · Security: Lock The Home Backup
 
