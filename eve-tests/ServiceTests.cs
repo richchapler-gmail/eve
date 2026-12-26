@@ -1193,7 +1193,7 @@ public sealed class ServiceTests
                 File.CreateSymbolicLink(link, file);
             hearth.Files.Arrange();
 
-            var listed = hearth.Files.Answer(HearthWork.ListMemoryFilesJob, new JsonObject())["files"]![0]!;
+            var listed = hearth.Files.Answer(maas.Data.HearthWork.ListMemoryFilesJob, new System.Text.Json.Nodes.JsonObject())["files"]![0]!;
 
             Assert.True((int)listed["earlierVersionsInAll"]! == 0 && File.Exists(file), equivalenceClass);
         }

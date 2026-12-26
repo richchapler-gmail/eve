@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-26 · Build 1.2026.1226.743 · Hearth: Folders Explain Themselves
+### 2026-12-26 · Build 1.2026.1226.821 · Hearth: Folders Explain Themselves
 
 Queue item q-cdbfa1b9dc. Hearth keeps the memory files, the book, other notes and earlier versions each in a folder named for what it holds. A short README in the memory and code folders says what is there, which copy counts and where the backup is.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 122 lines more; tests as the pull request lists.
