@@ -3690,13 +3690,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task TheHearthPageSaysWhatItKeepsOrWhyItCannot(string listed, string said)
         => Assert.Equal($"\"{said}\"", await RunWebInterfaceAsync($"hearthFilesSaid({listed})"));
 
-    // Approve All starts what can be taken back; an erasing and a new person's sign-in each still take a press of their own.
+    // Approve All starts what can be taken back; an erasing, a new person's sign-in and a question that is no finished change each still take a press of their own.
     [Fact]
     public async Task YesToAllLeavesOutWhatIsWorthAPressOfItsOwn()
     {
-        const string asks = "[{ id: \"words\", action: \"set_instruction\", undone: true }, { id: \"erase\", action: \"purge_data\", undone: false }, { id: \"person\", action: \"add_user\", undone: true }, { id: \"hearth\", action: \"start_hearth\", undone: true }]";
+        const string asks = "[{ id: \"words\", action: \"set_instruction\", undone: true }, { id: \"erase\", action: \"purge_data\", undone: false }, { id: \"person\", action: \"add_user\", undone: true }, { id: \"hearth\", action: \"start_hearth\", undone: true }, { id: \"change\", action: \"question\", undone: true, inApproveAll: true }, { id: \"other\", action: \"question\", undone: true, inApproveAll: false }]";
 
-        Assert.Equal("[\"words\",\"hearth\"]", await RunWebInterfaceAsync($"{asks}.filter(askInAll).map(ask => ask.id)"));
+        Assert.Equal("[\"words\",\"hearth\",\"change\"]", await RunWebInterfaceAsync($"{asks}.filter(askInAll).map(ask => ask.id)"));
     }
 
     // The Team widget says who did nothing and who is stuck, so nobody has to ask; a refusal older than its last few ticks is over.

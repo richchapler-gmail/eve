@@ -831,11 +831,12 @@ public sealed class ServiceTests
         string savedAt = "2026-12-25T15:00:00.0000000Z";
         var answered = new List<System.Text.Json.Nodes.JsonObject>();
         var press = new maas.Data.OwnerPress(new HeldAsks(), () => DateTimeOffset.UnixEpoch, new Dictionary<string, Func<System.Text.Json.Nodes.JsonObject, CancellationToken, Task<System.Text.Json.Nodes.JsonNode?>>>(), null,
-            (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonNode?>(Body($$"""{"questions":[{"itemId":"q-000a","savedAt":"{{savedAt}}","question":"Put the new icons live?","words":"They are plain."},{"itemId":"q-000b","savedAt":"{{savedAt}}","question":"Clear out the leftovers?","words":"Delete seven."}]}""")),
+            (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonNode?>(Body($$"""{"questions":[{"itemId":"q-000a","savedAt":"{{savedAt}}","question":"Put the new icons live?","words":"If you say yes, pull request 7 goes live."},{"itemId":"q-000b","savedAt":"{{savedAt}}","question":"Clear out the leftovers?","words":"Delete seven."}]}""")),
             (body, _) => { answered.Add(body); return Task.FromResult<System.Text.Json.Nodes.JsonNode?>(new System.Text.Json.Nodes.JsonObject { ["saved"] = true }); });
 
         var asks = (await press.ListAsync(Body("""{"userId":"test-person"}"""), CancellationToken.None))!["asks"]!.AsArray();
         Assert.Equal([true, false], asks.Select(ask => ask!["undone"]!.GetValue<bool>()));
+        Assert.Equal([true, false], asks.Select(ask => ask!["inApproveAll"]!.GetValue<bool>()));
         string id = asks[0]!["id"]!.GetValue<string>();
         savedAt = "2026-12-25T15:01:00.0000000Z";
         var late = await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":true,"userId":"test-person"}"""), CancellationToken.None);
@@ -845,7 +846,7 @@ public sealed class ServiceTests
         savedAt = "2026-12-25T15:00:00.0000000Z";
         await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":true,"userId":"test-person"}"""), CancellationToken.None);
         var saved = Assert.Single(answered);
-        Assert.Equal(("q-000a", "Yes", "They are plain.", "test-person"), (saved["itemId"]!.GetValue<string>(), saved["answer"]!.GetValue<string>(), saved["words"]!.GetValue<string>(), saved["userId"]!.GetValue<string>()));
+        Assert.Equal(("q-000a", "Yes", "If you say yes, pull request 7 goes live.", "test-person"), (saved["itemId"]!.GetValue<string>(), saved["answer"]!.GetValue<string>(), saved["words"]!.GetValue<string>(), saved["userId"]!.GetValue<string>()));
     }
 
     // An ask runs nothing until its own person presses yes, then runs once and exactly as it was asked; the same ask twice waits once, and another
@@ -2228,20 +2229,22 @@ public sealed class ServiceTests
     [Fact]
     public void ThePanelReadsTheQuestionsEveDeployPrints()
     {
-        var questions = maas.DeployFromGitHub.GetApprovals.Questions(200, """{"output":{"questions":[{"itemId":"q-1","savedAt":"2026-12-24T15:00:00Z","question":"May I?","words":"If you say yes: it starts.\nCost: nothing."}]}}""");
+        var questions = maas.DeployFromGitHub.GetApprovals.Questions(200, """{"output":{"questions":[{"itemId":"q-1","savedAt":"2026-12-24T15:00:00Z","question":"May I?","words":"If you say yes, pull request 7 goes live.\nCost: nothing."}]}}""");
 
         var read = maas.Data.ApprovalList.Read("::warning::settings read\r\n" + maas.Data.ApprovalList.Line(questions) + "\r\n");
 
-        Assert.Equal([new maas.Data.Approval("q-1", "2026-12-24T15:00:00Z", "May I?", "If you say yes: it starts.\nCost: nothing.", InApproveAll: true)], read);
+        Assert.Equal([new maas.Data.Approval("q-1", "2026-12-24T15:00:00Z", "May I?", "If you say yes, pull request 7 goes live.\nCost: nothing.", InApproveAll: true)], read);
         Assert.Empty(maas.Data.ApprovalList.Read(maas.Data.ApprovalList.Line([]))!); // nothing waits
         Assert.Null(maas.Data.ApprovalList.Read("::warning::settings read")); // no list at all
     }
 
-    // Approve All takes only what eve-deploy marked for it: nothing that cannot be undone or lets somebody in, by the question or its words.
+    // Approve All takes only a finished change going live, and not one that says it deletes or lets somebody in, by the question or its words.
     [Theory]
-    [InlineData("May I tidy the list?", "If you say yes: it starts.", true)] // can be taken back
-    [InlineData("May I delete the old list?", "If you say yes: it starts.", false)] // cannot be undone, said by the question
-    [InlineData("May I tidy the list?", "If you say yes: a new permission is given.", false)] // lets somebody in, said by the words alone
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live.", true)] // one finished change
+    [InlineData("May I give a friend the photos?", "If you say yes: it starts.", false)] // no change named, whatever it is worded to be
+    [InlineData("May I tidy the list?", "Pull request 7 goes live. Pull request 8 goes live.", false)] // two behind one question
+    [InlineData("May I delete the old list?", "If you say yes, pull request 7 goes live.", false)] // cannot be undone, said by the question
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. A new permission is given.", false)] // lets somebody in, said by the words alone
     public void APrintedQuestionSaysWhetherApproveAllMayAnswerIt(string question, string words, bool inApproveAll)
     {
         var body = new System.Text.Json.Nodes.JsonObject { ["output"] = new System.Text.Json.Nodes.JsonObject { ["questions"] = new System.Text.Json.Nodes.JsonArray(

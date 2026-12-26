@@ -2171,8 +2171,8 @@ async function loadFunctions() {
 // expands to exactly what would run; read as the Dashboard is and each time it is looked at again. What cannot be undone takes a second press.
 // askSaid outlasts a look at another tab, since a new person's one-time password is shown here once and kept nowhere.
 let waitingAsks = [], asksOpen = new Set(), askArmed = null, askBusy = false, asksRead = 0, askSaid = "";
-// Approve All leaves out what cannot be taken back and who may sign in, since each of those is worth a press of its own.
-const askInAll = ask => ask.undone && ask.action !== "__ADDUSER__";
+// Approve All leaves out what cannot be taken back, who may sign in, and any question that is not a finished change going live: each is worth a press of its own.
+const askInAll = ask => ask.undone && ask.action !== "__ADDUSER__" && (ask.action !== "question" || ask.inApproveAll === true);
 
 async function loadWaitingAsks() {
   if (!token() || askBusy || !$("waitingAsks")) return;

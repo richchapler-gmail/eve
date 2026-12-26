@@ -4,7 +4,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 ### 2026-12-26 · Build 1.2026.1226.1042 · Interface: Approve All By Clock
 
-Queue item q-e612c95c31. The panel by your clock has Approve All, which says yes to everything waiting there except what can't be undone or lets somebody in.
+Queue item q-e612c95c31. The panel by your clock has Approve All, which says yes to every finished change waiting to go live there; any other question, and one that says it deletes or lets somebody in, keeps a press of its own, on the web page too.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 90 lines more; tests as the pull request lists.
 ### 2026-12-26 · Build 1.2026.1226.931 · Graph: Photos On The Graph
 
