@@ -40,6 +40,12 @@ $ServiceExecutable = Join-Path $ServiceFolder 'service\eve-service.exe'
 $ServiceTaskName = 'eve'
 $CertificatePath = Join-Path $ServiceFolder 'device-certificate.cer'
 
+# Everything kept on Hearth, and the one group that may look at it, which eve-service allows to read and nothing more (ClosedFolder.Readers).
+$ShelfFolder = Join-Path $env:SystemDrive 'Hearth'
+$ShelfName = 'Shelf'
+$ShelfReaders = 'Hearth Readers'
+$ShelfRule = 'eve-shelf'
+
 # The 32 apps removed by hand on 2026-12-23; Claude, Edge and WebView2, Terminal, Notepad, Photos, Paint, Snipping Tool, Calculator, the Store
 # and OneDrive stay, since Claude needs Edge's engine and the Store updates what stays.
 $RemovedApps = @(
@@ -438,7 +444,41 @@ function Invoke-Service {
 	Write-Outcome $outcome
 }
 
-$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Account = ${function:Invoke-Account}; Reach = ${function:Invoke-Reach}; Service = ${function:Invoke-Service} }
+# The shelf opened to look at, never to change, in File Explorer from the owner's own computer on the home network. The owner is whoever runs this.
+function Invoke-Shelf {
+	if (-not (Test-Path $ShelfFolder)) {
+		if ($Check) { Write-Outcome 'Shelf would change: shared once eve-service has made it'; return }
+		throw 'eve-service has not made it yet, run this again in a few minutes'
+	}
+	$changes = @()
+	if (-not (Get-LocalGroup -Name $ShelfReaders -ErrorAction SilentlyContinue)) {
+		if (-not $Check) { New-LocalGroup -Name $ShelfReaders -Description 'May read what Hearth keeps, never change it' | Out-Null }
+		$changes += "group $ShelfReaders made"
+	}
+	$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
+	$members = @(Get-LocalGroupMember -Name $ShelfReaders -ErrorAction SilentlyContinue | ForEach-Object { "$($_.SID)" })
+	if ($members -notcontains "$owner") {
+		if (-not $Check) { Add-LocalGroupMember -Name $ShelfReaders -SID $owner }
+		$changes += 'owner may look'
+	}
+	$group = Get-LocalGroup -Name $ShelfReaders -ErrorAction SilentlyContinue
+	$rights = (Get-Acl $ShelfFolder).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+	if (-not $group -or -not @($rights | Where-Object { "$($_.IdentityReference)" -eq "$($group.SID)" })) {
+		if (-not $Check) { Invoke-Program 'icacls' @($ShelfFolder, '/grant', "*$($group.SID):(OI)(CI)RX") }
+		$changes += 'folder open to read'
+	}
+	if (-not (Get-SmbShare -Name $ShelfName -ErrorAction SilentlyContinue)) {
+		if (-not $Check) { New-SmbShare -Name $ShelfName -Path $ShelfFolder -ReadAccess "$env:COMPUTERNAME\$ShelfReaders" -EncryptData $true -CachingMode None -Description 'What Hearth keeps, to read' | Out-Null }
+		$changes += "shared as $ShelfName, read only"
+	}
+	if (-not (Get-NetFirewallRule -Name $ShelfRule -ErrorAction SilentlyContinue)) {
+		if (-not $Check) { New-NetFirewallRule -Name $ShelfRule -DisplayName "Hearth's shelf, home network only" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 445 -RemoteAddress LocalSubnet -Profile Any | Out-Null }
+		$changes += 'home network only'
+	}
+	Write-Outcome (Format-Row 'Shelf' $changes)
+}
+
+$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Account = ${function:Invoke-Account}; Reach = ${function:Invoke-Reach}; Service = ${function:Invoke-Service}; Shelf = ${function:Invoke-Shelf} }
 
 $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $elevated -and -not $Check) { throw 'Deploy Hearth changes the machine, so it runs from Windows PowerShell opened as administrator, or with -Check' }

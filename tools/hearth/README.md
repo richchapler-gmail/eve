@@ -11,6 +11,7 @@ Deploy Hearth: what makes an empty Windows 11 Pro box into Hearth, eve's home ma
   - **Account**: eve's own local account, an administrator, its password random, never shown, and kept on Hearth sealed to the machine where only SYSTEM and administrators can read it
   - **Reach**: Claude, Git and the .NET 8 SDK from winget
   - **Service**: eve's way in. It builds eve-service from main's newest commit that passed its checks and went live, into `C:\ProgramData\eve\Service`, and starts it with Windows, before anyone signs in, again within five minutes if it ever stops. It then prints the one line that tells eve this machine is Hearth. The service runs as `eve-service`, an account of its own that is not an administrator, since it is the part that talks to the internet: it may change its own folder, so it can update itself, and nothing else of the machine's. Its password is made by the row, given to Task Scheduler alone and kept nowhere. Its settings hold where the code and eve's door are, and no Azure sign-in. It needs `-Repository owner/name`, which is this repository's address on GitHub after `github.com/`
+  - **Shelf**: `C:\Hearth`, everything Hearth keeps, opened in File Explorer from the owner's own computer at `\\Hearth.local\Shelf`: to read, never to change, encrypted on the way, from the home network only, and to whoever ran the row alone, through the group Hearth Readers. eve-service still refuses the folder if any other account is let in, or if that group may do more than read
 - **draw-lamp.ps1**: eve's wallpaper, drawn rather than downloaded
 
 Nothing reads the locks daily on Hearth yet; `deploy-hearth.ps1 -Check -Only Locks`, run there, says how they stand.
@@ -38,3 +39,7 @@ Set-ExecutionPolicy -Scope Process Bypass -Force; $r = 'owner/name'; Invoke-WebR
 Then step 6. To take it off again, delete the task `eve`, the account `eve-service` and the folder `C:\ProgramData\eve\Service`.
 
 Not yet here: signing Hearth in as eve rather than the owner, which comes with Eve Remote, and bringing back eve's memory and the owner's files, which come with the backup.
+
+## The shelf alone, on a Hearth that already runs
+
+The line above with `-Only Shelf` in place of `-Only Reach,Service -Repository $r`, signed in as whoever is to look. To take it off again, delete the share `Shelf`, the firewall rule `eve-shelf` and the group `Hearth Readers`.

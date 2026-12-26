@@ -7,6 +7,9 @@ namespace maas.Service;
 // account on Windows may otherwise change what stands at a drive's root. decision-hearth-s-files-live-in-one-folder-and-not-a-partition
 public static class ClosedFolder
 {
+    // The one group that may look, and only look: the owner's, made with the shelf's share by deploy-hearth.ps1's row Shelf.
+    public const string Readers = "Hearth Readers";
+
     public static string RootOn(string drive) => Path.Combine(drive, "Hearth");
 
     // The folder made beneath the root, whose rights it takes. The rights are read again after the making, so one another account made first is refused too.
@@ -71,14 +74,28 @@ public static class ClosedFolder
         return security;
     }
 
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static SecurityIdentifier? ReadersHere()
+    {
+        try { return (SecurityIdentifier)new NTAccount(Environment.MachineName, Readers).Translate(typeof(SecurityIdentifier)); }
+        catch (IdentityNotMappedException) { return null; }
+    }
+
+    // Whether a right given here is one that may stand: the readers' to read, and nothing that writes, deletes or changes who may.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    public static bool IsOnlyReading(SecurityIdentifier who, FileSystemRights rights, SecurityIdentifier? readers)
+        => readers is not null && who.Equals(readers) && (rights & ~(FileSystemRights.ReadAndExecute | FileSystemRights.Synchronize)) == 0;
+
     // Every other account given any right here, and its owner, who may give himself all of them.
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static List<string> Others(DirectoryInfo folder)
     {
         var allowed = Allowed();
+        var readers = ReadersHere();
         var security = folder.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
         return security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
-            .Where(rule => rule.AccessControlType == AccessControlType.Allow).Select(rule => rule.IdentityReference)
+            .Where(rule => rule.AccessControlType == AccessControlType.Allow && !IsOnlyReading((SecurityIdentifier)rule.IdentityReference, rule.FileSystemRights, readers))
+            .Select(rule => rule.IdentityReference)
             .Append(security.GetOwner(typeof(SecurityIdentifier))!)
             .OfType<SecurityIdentifier>().Where(who => !allowed.Contains(who)).Distinct().Select(Named).ToList();
     }

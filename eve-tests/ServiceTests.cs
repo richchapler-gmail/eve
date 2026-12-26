@@ -1152,6 +1152,15 @@ public sealed class ServiceTests
             Assert.Contains("is open to", answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
             Assert.DoesNotContain(top, answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
 
+            // The owner's own group may look at the shelf, but one that may also change it, or any other account that looks, still shuts it.
+            var users = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null);
+            const System.Security.AccessControl.FileSystemRights Looks = System.Security.AccessControl.FileSystemRights.ReadAndExecute | System.Security.AccessControl.FileSystemRights.Synchronize;
+            Assert.True(ClosedFolder.IsOnlyReading(users, Looks, users));
+            Assert.False(ClosedFolder.IsOnlyReading(users, Looks | System.Security.AccessControl.FileSystemRights.WriteData, users));
+            Assert.False(ClosedFolder.IsOnlyReading(users, System.Security.AccessControl.FileSystemRights.ChangePermissions, users));
+            Assert.False(ClosedFolder.IsOnlyReading(everyone, Looks, users));
+            Assert.False(ClosedFolder.IsOnlyReading(users, Looks, null));
+
             string stood = Path.Combine(top, "Stood");
             Directory.CreateDirectory(stood);
             var job = new KeepCode(stood, Path.Combine(stood, "Code"), "eve", top, () => DateTimeOffset.UnixEpoch);

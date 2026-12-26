@@ -44,6 +44,28 @@ jobs:
           $left = @($said | Where-Object { $_ -notmatch '^\w+ unchanged' -and $_ -ne 'Machine would change: name Hearth after a restart' })
           if ($said.Count -ne 5 -or $left.Count -gt 0) { Write-Host "::error::Hearth's rebuild leaves something to change: $($left -join ' / ')"; exit 1 }
           exit 0
+      # The shelf opened for real to the account that ran the row, and proven to read and to refuse a write through the share.
+      - name: open the shelf
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory C:\Hearth | Out-Null
+          icacls C:\Hearth /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+          Set-Content C:\Hearth\kept.txt 'kept'
+          $wrong = @()
+          $first = @(& .\tools\hearth\deploy-hearth.ps1 -Only Shelf 6>&1 | ForEach-Object { "$_" })
+          $again = @(& .\tools\hearth\deploy-hearth.ps1 -Check -Only Shelf 6>&1 | ForEach-Object { "$_" })
+          ($first + $again) | ForEach-Object { Write-Host $_ }
+          if (-not ($again -match '^Shelf unchanged')) { $wrong += 'a second look finds something to change' }
+          if ((Get-Content \\localhost\Shelf\kept.txt) -ne 'kept') { $wrong += 'the share does not read' }
+          $wrote = $true
+          try { Set-Content \\localhost\Shelf\new.txt 'x' -ErrorAction Stop } catch { $wrote = $false }
+          if ($wrote) { $wrong += 'the share takes a write' }
+          $access = @(Get-SmbShareAccess Shelf)
+          if ($access.Count -ne 1 -or $access[0].AccessRight -ne 'Read') { $wrong += 'the share is open to more than its readers' }
+          if ($wrong.Count -gt 0) { Write-Host "::error::Hearth's shelf: $($wrong -join ', ')"; exit 1 }
+          Remove-SmbShare Shelf -Force
+          Remove-Item C:\Hearth -Recurse -Force
+          exit 0
       # The service from main as Hearth gets it, the script alone, as the README's one line fetches it. This machine has no security chip, so the
       # one thing not proven here is the key; Windows takes the name Hearth from this variable until the restart this machine never gets.
       - name: put eve's service on it
