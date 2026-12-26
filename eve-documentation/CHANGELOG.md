@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-26 · Build 1.2026.1226.601 · Security: Sign The Home Backup
+### 2026-12-26 · Build 1.2026.1226.614 · Security: Sign The Home Backup
 
 Queue item q-bb1c804f87. eve can make a Key Vault key that signs each night's backup list and grants her function app a role on that one key, and keeps the owner's public backup certificate, which only his own settings name. Nothing signs or locks anything yet. The test copy role step is now the custom role step, which also gives data actions. 4604 tests, 34 more than before.
 Substrate: Azure one Key Vault key, one custom role, one role assignment and one application setting more; Data Explorer unchanged; code about 440 lines more; tests 34 more.
