@@ -71,7 +71,14 @@ public sealed class KeepMemoryFiles(string root, string partsFolder, Func<DateTi
             else if (Directory.Exists(old))
             {
                 foreach (string path in Directory.GetDirectories(old))
+                {
+                    if (IsLink(path))
+                    {
+                        left.Add($"The earlier versions of {Path.GetFileName(path)} in {Memory} lead to another place, so they are left alone.");
+                        continue;
+                    }
                     Move(path, Versions(Path.GetFileName(path)), $"The earlier versions of {Path.GetFileName(path)} are still in {Memory}", () => Directory.Move(path, Versions(Path.GetFileName(path))), left);
+                }
                 if (!Directory.EnumerateFileSystemEntries(old).Any())
                     Directory.Delete(old);
             }
@@ -91,7 +98,9 @@ public sealed class KeepMemoryFiles(string root, string partsFolder, Func<DateTi
 
     // A link here would have the move or the removal reach what it leads to, outside Hearth's folder.
     private string? LeadsAway(string folder)
-        => new DirectoryInfo(folder).LinkTarget is null ? ClosedFolder.WhyOpen(root, folder) : $"The folder {Path.GetFileName(folder)} in {Memory} leads to another place, so it is left alone.";
+        => !IsLink(folder) ? ClosedFolder.WhyOpen(root, folder) : $"The folder {Path.GetFileName(folder)} in {Memory} leads to another place, so it is left alone.";
+
+    private static bool IsLink(string path) => new FileInfo(path).LinkTarget is not null || new DirectoryInfo(path).LinkTarget is not null;
 
     private static void Move(string from, string to, string stays, Action move, List<string> left)
     {
@@ -228,8 +237,9 @@ public sealed class KeepMemoryFiles(string root, string partsFolder, Func<DateTi
         return new JsonObject { [HearthWork.NameField] = name, ["saved"] = true, ["bytes"] = whole.Length, [HearthWork.Sha256Field] = sha, ["earlierVersionsInAll"] = VersionFiles(name).Count };
     }
 
+    // A link among the versions is never read, since it would hand out a file from outside Hearth's folder as an earlier version.
     private List<string> VersionFiles(string name)
-        => Directory.Exists(Versions(name)) ? Directory.GetFiles(Versions(name), "*.md").Order(StringComparer.Ordinal).ToList() : [];
+        => Directory.Exists(Versions(name)) && !IsLink(Versions(name)) ? Directory.GetFiles(Versions(name), "*.md").Where(path => !IsLink(path)).Order(StringComparer.Ordinal).ToList() : [];
 
     private void ForgetOldParts(string name)
     {

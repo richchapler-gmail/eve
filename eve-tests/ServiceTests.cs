@@ -1173,6 +1173,37 @@ public sealed class ServiceTests
             File.ReadAllText(hearth.At("Memory/versions/handoff.md/a.md")), File.ReadAllText(hearth.At("Earlier Versions/handoff.md/b.md"))));
     }
 
+    // A link among the versions would hand out a file from outside Hearth's folder as an earlier version of a memory file.
+    [Theory]
+    [InlineData("Memory/versions/people.md", true, "in the old layout, never moved")]
+    [InlineData("Earlier Versions/people.md", true, "a whole folder where versions are kept")]
+    [InlineData("Earlier Versions/people.md/a.md", false, "one version")]
+    public void ALinkAmongTheVersionsIsNeverRead(string at, bool folder, string equivalenceClass)
+    {
+        using var hearth = new MemoryFolders();
+        hearth.Put("Memory/people.md", "mine");
+        string outside = Directory.CreateTempSubdirectory("outside").FullName, file = Path.Combine(outside, "a.md"), link = hearth.At(at);
+        try
+        {
+            File.WriteAllText(file, "not Hearth's");
+            Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+            if (folder)
+                Directory.CreateSymbolicLink(link, outside);
+            else
+                File.CreateSymbolicLink(link, file);
+            hearth.Files.Arrange();
+
+            var listed = hearth.Files.Answer(HearthWork.ListMemoryFilesJob, new JsonObject())["files"]![0]!;
+
+            Assert.True((int)listed["earlierVersionsInAll"]! == 0 && File.Exists(file), equivalenceClass);
+        }
+        finally
+        {
+            if (folder) Directory.Delete(link); else File.Delete(link);
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
     // A link where the old layout kept its versions or parts must not let the move take, or the removal reach, what stands outside Hearth's folder.
     [Theory]
     [InlineData("versions", "moved from")]
