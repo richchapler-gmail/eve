@@ -47,7 +47,7 @@ public static class DeployAll
         string objectId = await SignedInObjectIdAsync(credential);
         var (context, administrator, unreadable) = await ContextReadAsync(credential, tenant, subscription);
         if (asPerson)
-            context = WithOwnersCertificate(context, UpdateDesktop.OwnersClone().Root);
+            context = WithOwnersCertificates(context, UpdateDesktop.OwnersClone().Root);
         if (!asPerson && StoppedByUnreadableGroup(unreadable))
             return 1;
         // The test instance not made yet deploys nothing and fails nothing; the names step gave the one notice saying so.
@@ -199,14 +199,20 @@ public static class DeployAll
     internal static IEnumerable<LogEntry> ForLogs(IEnumerable<LogEntry> narration, bool whole)
         => narration.Where(entry => whole || entry.Level != LogLevels.Info);
 
-    // eve-service runs from its own copy of the repository, which holds no local settings, so Hearth's certificate is read from the owner's clone;
-    // that one value alone, since the rest of his file aims the desktop and would change what every other row deploys.
-    public static DeployContext WithOwnersCertificate(DeployContext context, string? clone)
+    // eve-service runs from its own copy of the repository, which holds no local settings, so the two certificates are read from the owner's clone;
+    // those values alone, since the rest of his file aims the desktop and would change what every other row deploys.
+    public static DeployContext WithOwnersCertificates(DeployContext context, string? clone)
     {
-        if (context.TrustedDeviceCertificate is not null || clone is null)
+        if (clone is null)
             return context;
         string path = Path.Combine(clone, DeclaredSettings.LocalFileName);
-        return context with { OwnerSettingsFile = path, TrustedDeviceCertificate = DeclaredSettings.Text(DeclaredSettings.LoadFrom(path).Root, HearthDevice.TrustedCertificateSetting) };
+        var own = DeclaredSettings.LoadFrom(path).Root;
+        return context with
+        {
+            OwnerSettingsFile = path,
+            TrustedDeviceCertificate = context.TrustedDeviceCertificate ?? DeclaredSettings.Text(own, HearthDevice.TrustedCertificateSetting),
+            BackupCertificate = context.BackupCertificate ?? DeclaredSettings.Text(own, DeployBackupCertificate.CertificateSetting)
+        };
     }
 
     // The person run's first row names the group and the settings file it read, so a run aimed at the wrong group is read in Logs, not guessed.

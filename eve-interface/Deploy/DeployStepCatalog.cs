@@ -67,8 +67,11 @@ public static class DeployStepCatalog
             [CheckGitHubDeployTrusts.StepId] = () => new CheckGitHubDeployTrusts(credential),
             [DeployGitHubDeployIdentity.StepId] = () => new DeployGitHubDeployIdentity(credential),
             [DeployGitHubDeployIdentity.TestCopyStepId] = () => new DeployGitHubDeployIdentity(credential),
-            [DeployTestCopyRole.SharedGroupStepId] = () => new DeployTestCopyRole(credential, DeployTestCopyRole.SharedGroupStepId, DeployTestCopyRole.SharedGroup),
-            [DeployTestCopyRole.DatabaseStepId] = () => new DeployTestCopyRole(credential, DeployTestCopyRole.DatabaseStepId, DeployTestCopyRole.Database),
+            [DeployCustomRole.SharedGroupStepId] = () => new DeployCustomRole(credential, DeployCustomRole.SharedGroupStepId, DeployCustomRole.SharedGroup),
+            [DeployCustomRole.DatabaseStepId] = () => new DeployCustomRole(credential, DeployCustomRole.DatabaseStepId, DeployCustomRole.Database),
+            [DeployCustomRole.BackupSignerStepId] = () => new DeployCustomRole(credential, DeployCustomRole.BackupSignerStepId, DeployCustomRole.BackupSigner),
+            [DeployBackupSigningKey.StepId] = () => new DeployBackupSigningKey(credential),
+            [DeployBackupCertificate.StepId] = () => new DeployBackupCertificate(credential),
             [DeployGitHubDeployResourceGroup.StepId] = () => new DeployGitHubDeployResourceGroup(credential, services.SignedInObjectId),
 
             // The instance GitHub deploys gets what only a person may make; nothing of its is saved as the caller's own.
@@ -148,7 +151,7 @@ public static class DeployStepCatalog
     // A test instance's row with no GitHub Deploy twin works on test alone, as the deploy identity's invoke role, which prod's registration must never hold.
     public static bool IsTestOnly(DeployManifestStep step, IReadOnlyList<DeployManifestStep> declared)
         => step.Instance == DeployManifestStep.TestDeployInstance
-           && (step.RoleAssignment is not null || step.Id is DeployGitHubDeployIdentity.TestCopyStepId or DeployTestCopyRole.SharedGroupStepId or DeployTestCopyRole.DatabaseStepId)
+           && (step.RoleAssignment is not null || step.Id is DeployGitHubDeployIdentity.TestCopyStepId or DeployCustomRole.SharedGroupStepId or DeployCustomRole.DatabaseStepId)
            && declared.All(candidate => candidate.Id != TwinId(step));
 
     private static string TwinId(DeployManifestStep step) => step.Id.Replace("test-deploy", "github-deploy", StringComparison.Ordinal);

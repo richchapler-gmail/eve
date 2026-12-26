@@ -205,7 +205,10 @@ public sealed record DeployContext(
     // Hearth's certificate, base64, the only key its door trusts; declared by the owner alone, in the local settings file.
     public string? TrustedDeviceCertificate { get; init; }
 
-    // The settings file of the owner's own clone when a person's run read the certificate from it, so its row can say where it looked.
+    // The owner's public backup certificate, base64, which his nightly copy is locked to; declared by him alone, in the local settings file.
+    public string? BackupCertificate { get; init; }
+
+    // The settings file of the owner's own clone when a person's run read a certificate from it, so its row can say where it looked.
     public string? OwnerSettingsFile { get; init; }
 
     // The catalog's default family's newest model at the time the context is built, which Deploy All writes for the function app,
