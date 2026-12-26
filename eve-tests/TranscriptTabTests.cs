@@ -164,6 +164,7 @@ public sealed class TranscriptTabTests
         Assert.Contains("PackedPrompts | project UserId", query, StringComparison.Ordinal);
         Assert.Contains("on UserId\n", query, StringComparison.Ordinal);
         Assert.Contains("indexof(Prompt, SavedPrompt) == 0", query, StringComparison.Ordinal);
+        Assert.Contains("summarize min(Timestamp)", query, StringComparison.Ordinal);
         Assert.True(query.IndexOf("| take 26", StringComparison.Ordinal) < query.IndexOf("PackedPrompts", StringComparison.Ordinal));
         Assert.Contains("| extend PackedPrompt = iif(isempty(PackedPrompt), coalesce(SavedPackedPrompt, ''), PackedPrompt)", query, StringComparison.Ordinal);
     }
