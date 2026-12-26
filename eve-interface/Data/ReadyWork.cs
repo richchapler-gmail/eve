@@ -46,6 +46,8 @@ public static class ReadyWork
     private static readonly Regex Urgent = new("^(?:.*-)?(?:security|errors?|stabilization|scheduled-jobs|hearth)(?:-.*)?$", RegexOptions.CultureInvariant);
 
     public static bool IsCareful(string words) => Careful.IsMatch(words);
+    // Whether Approve All may say yes to a question, on the web page and on the panel by the clock alike.
+    public static bool IsInApproveAll(string question, string words) => !IsCareful($"{question}\n{words}");
 
     public static IReadOnlyList<OpenChange> Finished(IReadOnlyList<OpenChange> changes)
         => changes.Where(change => change.State.Contains(Bottlenecks.Passed, StringComparison.Ordinal) && !change.State.Contains(Bottlenecks.Draft, StringComparison.Ordinal)).ToList();

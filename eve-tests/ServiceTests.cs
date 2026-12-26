@@ -2232,9 +2232,69 @@ public sealed class ServiceTests
 
         var read = maas.Data.ApprovalList.Read("::warning::settings read\r\n" + maas.Data.ApprovalList.Line(questions) + "\r\n");
 
-        Assert.Equal([new maas.Data.Approval("q-1", "2026-12-24T15:00:00Z", "May I?", "If you say yes: it starts.\nCost: nothing.")], read);
+        Assert.Equal([new maas.Data.Approval("q-1", "2026-12-24T15:00:00Z", "May I?", "If you say yes: it starts.\nCost: nothing.", InApproveAll: true)], read);
         Assert.Empty(maas.Data.ApprovalList.Read(maas.Data.ApprovalList.Line([]))!); // nothing waits
         Assert.Null(maas.Data.ApprovalList.Read("::warning::settings read")); // no list at all
+    }
+
+    // Approve All takes only what eve-deploy marked for it: nothing that cannot be undone or lets somebody in, by the question or its words.
+    [Theory]
+    [InlineData("May I tidy the list?", "If you say yes: it starts.", true)] // can be taken back
+    [InlineData("May I delete the old list?", "If you say yes: it starts.", false)] // cannot be undone, said by the question
+    [InlineData("May I tidy the list?", "If you say yes: a new permission is given.", false)] // lets somebody in, said by the words alone
+    public void APrintedQuestionSaysWhetherApproveAllMayAnswerIt(string question, string words, bool inApproveAll)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["output"] = new System.Text.Json.Nodes.JsonObject { ["questions"] = new System.Text.Json.Nodes.JsonArray(
+            new System.Text.Json.Nodes.JsonObject { ["itemId"] = "q-1", ["question"] = question, ["words"] = words }) } };
+
+        var read = maas.Data.ApprovalList.Read(maas.Data.ApprovalList.Line(maas.DeployFromGitHub.GetApprovals.Questions(200, body.ToJsonString())))!;
+
+        Assert.Equal(inApproveAll, Assert.Single(read).InApproveAll);
+    }
+
+    // A line from an eve-deploy that marks nothing is still read, and each of its questions waits for its own press.
+    [Theory]
+    [InlineData("""Approvals: [{"itemId":"q-1","question":"May I?"}]""")] // no mark
+    [InlineData("""Approvals: [{"itemId":"q-1","question":"May I?","inApproveAll":"true"}]""")] // a mark that is not true or false
+    public void AQuestionWithNoMarkIsLeftOutOfApproveAll(string line)
+        => Assert.False(Assert.Single(maas.Data.ApprovalList.Read(line)!).InApproveAll);
+
+    // The button is drawn only where one press saves more than one.
+    [Theory]
+    [InlineData(0, 2, false)] // only what is left out waits
+    [InlineData(1, 1, false)] // one qualifies
+    [InlineData(2, 0, true)] // two qualify
+    public void ApproveAllIsOfferedForTwoOrMore(int qualifying, int leftOut, bool offered)
+        => Assert.Equal(offered, PanelContent.OffersApproveAll(Enumerable.Range(0, qualifying + leftOut)
+            .Select(place => new maas.Data.Approval($"q-{place}", "", "May I?", "", place < qualifying)).ToArray()));
+
+    // One press answers each qualifying question in turn with the words shown, goes on past a refusal, and reaches nothing that arrived since.
+    [Fact]
+    public async Task ApproveAllAnswersEachShownQuestionInTurnAndGoesOnPastARefusal()
+    {
+        var shown = new List<maas.Data.Approval>
+        {
+            new("q-1", "2026-12-24T15:00:00Z", "May I sort?", "If you say yes: sorted.", true),
+            new("q-2", "2026-12-24T15:00:00Z", "May I delete?", "If you say yes: gone."),
+            new("q-3", "2026-12-24T15:00:00Z", "May I tidy?", "If you say yes: tidied.", true),
+            new("q-4", "2026-12-24T15:00:00Z", "May I rename?", "If you say yes: renamed.", true),
+        };
+        var asShown = shown.ToArray();
+        var told = new List<string>();
+        var sent = new List<maas.Data.Approval>();
+
+        await PanelContent.ApproveAllAsync(asShown,
+            asked =>
+            {
+                sent.Add(asked);
+                shown.Add(new("q-5", "2026-12-24T16:00:00Z", "May I, newly?", "", true));
+                return Task.FromResult(asked.ItemId == "q-3" ? "Not saved: the question changed" : null);
+            },
+            (asked, progress) => told.Add($"{asked.ItemId} {progress}"),
+            (asked, failure) => told.Add($"{asked.ItemId} {failure ?? "saved"}"));
+
+        Assert.Equal([asShown[0], asShown[2], asShown[3]], sent);
+        Assert.Equal(["q-1 1 of 3", "q-1 saved", "q-3 2 of 3", "q-3 Not saved: the question changed", "q-4 3 of 3", "q-4 saved"], told);
     }
 
     // What eve refuses or cannot answer is said in her words, never read as nothing waiting.

@@ -105,7 +105,7 @@ public sealed class OwnerPress
         var waiting = TextOf(body, UserIdField) is { } user ? await WaitingForAsync(user, cancellationToken).ConfigureAwait(false) : [];
         var questions = (await QuestionsAsync(body, cancellationToken).ConfigureAwait(false)).Select(question => (JsonNode?)new JsonObject
         {
-            [IdField] = question.Id, ["action"] = QuestionAction, ["says"] = question.Says, ["undone"] = !ReadyWork.IsCareful($"{question.Says}\n{question.Words}"),
+            [IdField] = question.Id, ["action"] = QuestionAction, ["says"] = question.Says, ["undone"] = ReadyWork.IsInApproveAll(question.Says, question.Words),
             ["askedAt"] = question.SavedAt, ["input"] = new JsonObject { ["words"] = question.Words },
         });
         return new JsonObject

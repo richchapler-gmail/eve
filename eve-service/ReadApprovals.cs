@@ -25,9 +25,16 @@ public sealed class ReadApprovals(string deployExecutable, string tenantId, stri
         }
     }
 
-    // Null once eve has said it is saved; otherwise why not, shown under the question, which stays. The list is read again either way, since a
-    // refusal means it has changed.
+    // One press of Yes or No. The list is read again either way, since a refusal means it has changed.
     public async Task<string?> AnswerAsync(Approval shown, bool yes, CancellationToken cancellationToken)
+    {
+        string? failure = await SendAsync(shown, yes, cancellationToken);
+        await RunAsync(cancellationToken);
+        return failure;
+    }
+
+    // Null once eve has said it is saved; otherwise why not, shown under the question, which stays. Approve All reads the list once, after the last.
+    public async Task<string?> SendAsync(Approval shown, bool yes, CancellationToken cancellationToken)
     {
         string? failure = null;
         try
@@ -42,7 +49,6 @@ public sealed class ReadApprovals(string deployExecutable, string tenantId, stri
         }
         if (failure is null)
             ServiceState.SetApprovals([.. ServiceState.Approvals.Where(approval => approval.ItemId != shown.ItemId)]);
-        await RunAsync(cancellationToken);
         return failure;
     }
 }
