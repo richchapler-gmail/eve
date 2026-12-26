@@ -1104,7 +1104,7 @@ public sealed class AnsweredWithoutMemoryTests
     private static Enrichment EnrichedForTest()
         => new("What European countries has Maria been to?", PromptInterpretation.Empty, ["maria", "countries"], string.Empty, "packed prompt",
             [new EnrichStep(1, EnrichSteps.EmbedPrompt, 120, []), new EnrichStep(2, EnrichSteps.RecallTurns, 900, ["maria", "countries"]),
-             new EnrichStep(3, EnrichSteps.RecallSimilarTurns, 900, []), new EnrichStep(4, EnrichSteps.PackPrompt, 5, [])], TimeSpan.FromSeconds(2))
+             new EnrichStep(3, "rank turns", 900, []), new EnrichStep(4, EnrichSteps.PackPrompt, 5, [])], TimeSpan.FromSeconds(2))
         {
             PackedTurns = [new("2023-05-04T15:18:00Z", "t1", "", PrecedingPairs.Reason("t2"), "Nice pic", "Thanks"), new("2023-05-04T15:19:00Z", "t2", "0.484", "meaning 0.484", "Your trip?", "Solitude")],
             CutTurns = [new("2023-05-04T15:20:00Z", "t5", "0.45", "meaning 0.45; cut", "Paris?", "Yes")],

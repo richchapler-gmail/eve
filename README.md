@@ -59,7 +59,7 @@ The current graph is Ant Trails: update policies in Azure Data Explorer produce 
 | Stage | State | Detail |
 | --- | --- | --- |
 | Record | Working | Every turn lands in Azure Data Explorer `Transcripts` through the Event Hub |
-| Enrich | Working | Packs the instructions in force and the recalled chunks, the same for the desktop and for Claude through enrich_prompt; a chunk not refined yet carries the two turns said before it |
+| Enrich | Working | Packs the instructions in force and the recalled chunks, the same for the desktop and for Claude through enrich_prompt; no turn is ever packed |
 | Recall | Working, early | Chunks, never whole transcripts, are matched to the prompt by its words and by meaning; the best few for each part of the prompt are packed, above a similarity bar. Both are set on the web. The current turn is excluded, and a turn too recent to have been recorded is not found |
 | Evaluate | Missing | A model reading the recalled turns against the prompt and writing instructions for the answer returns as its own step; see `Prompt v2 · Evaluate after recall` in `eve-documentation/BACKLOG.md` |
 | Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |

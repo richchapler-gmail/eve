@@ -55,7 +55,6 @@ public sealed class EnrichEntryPoints
             cancellationToken,
             JsonKinds.StringOrNull(body["userId"]) ?? string.Empty,
             ReadRecallOverrides(body),
-            ReadSpeakers(body),
             progress,
             _embed,
             _sendRecords).ConfigureAwait(false);
@@ -280,7 +279,7 @@ public sealed class EnrichEntryPoints
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send, string userId, string turnId, string timeZone,
         Task<WhereRead>? where)
     {
-        var result = await EnrichPrompt.EnrichResultAsync(prompt, null, kusto, turnId, timeZone, cancellationToken, userId, null, null, null, embed, send).ConfigureAwait(false);
+        var result = await EnrichPrompt.EnrichResultAsync(prompt, null, kusto, turnId, timeZone, cancellationToken, userId, null, null, embed, send).ConfigureAwait(false);
         if (result["ok"] is not JsonValue ok || !ok.TryGetValue(out bool succeeded) || !succeeded)
             return (null, JsonKinds.StringOrNull(result["failure"]?["message"]) ?? "recall failed");
         if (where is null)
@@ -344,8 +343,6 @@ public sealed class EnrichEntryPoints
             .OrderBy(step => step.Start).ToList();
         var embedStep = steps.FirstOrDefault(step => step.Name == EnrichPrompt.StepEmbed).Detail;
         var vector = (result["promptEmbedding"] as JsonArray ?? new JsonArray()).Select(value => value is JsonValue number && number.TryGetValue(out double read) ? read : 0d).ToArray();
-        var packed = (result["packedTurns"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().ToList();
-        int before = packed.Count(turn => turn["precedes"] is not null);
         var places = (result["lookup"]?["places"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
             .Select(place => (Name: JsonKinds.StringOrNull(place["name"]) ?? string.Empty, Location: JsonKinds.StringOrNull(place["location"]) ?? string.Empty))
             .Where(place => place.Name.Length > 0).ToList();
@@ -357,7 +354,7 @@ public sealed class EnrichEntryPoints
             ["nouns"] = string.Join(" | ", (result["lookup"]?["terms"] as JsonArray ?? new JsonArray()).Select(term => JsonKinds.StringOrNull(term) ?? string.Empty)
                 .Where(term => term.Length > 0 && !placeNames.Contains(term))),
             ["locations"] = string.Join(" | ", places.Select(LocationShown)),
-            ["turns"] = ChunksOrTurns(result, packed.Count - before, before),
+            ["turns"] = ChunksPacked(result),
             ["report"] = maas.Data.PackedPromptReport.Of(enriched, result.ToJsonString()).Text(),
             ["embedding"] = vector.Length > 0 ? $"{maas.Data.TextCache.Shown(vector)} ({JsonKinds.StringOrNull(embedStep?["source"]) ?? "embedded"})" : string.Empty,
             ["steps"] = StepsShown(steps.Select(step => (step.Name, step.Start, step.End))),
@@ -381,11 +378,11 @@ public sealed class EnrichEntryPoints
 
     public const string ChunksErrorKey = "chunksError";
 
-    // What was packed, in one line: the transcripts, their Turns Before and the chunks, which share one list and are packed side by side.
-    private static string ChunksOrTurns(JsonObject result, int turns, int before)
+    // What was packed, in one line.
+    private static string ChunksPacked(JsonObject result)
     {
         int chunks = result["packedChunks"] is JsonArray packed ? packed.Count : 0;
-        return $"{turns} packed, {before} Turn Before" + (chunks > 0 ? $", {chunks} {(chunks == 1 ? "chunk" : "chunks")}" : string.Empty);
+        return $"{chunks} {(chunks == 1 ? "chunk" : "chunks")}";
     }
 
     // The prompt's vector and where it came from, "cached" or "embedded"; a cache that could not be read or written is said in CacheError and
@@ -474,20 +471,8 @@ public sealed class EnrichEntryPoints
         double? similarity = body["recallSimilarity"] is JsonValue bar && bar.TryGetValue(out double read) ? read : null;
         int? packed = body["recallPackedTurns"] is JsonValue cap && cap.TryGetValue(out int count) ? count : null;
         double? eveWeight = body["recallEveWeight"] is JsonValue weight && weight.TryGetValue(out double weighed) ? weighed : null;
-        int? turnsBefore = body["recallTurnsBefore"] is JsonValue before && before.TryGetValue(out int walked) ? walked : null;
-        var overrides = new maas.Data.RecallOverrides(similarity, packed, eveWeight, turnsBefore);
+        var overrides = new maas.Data.RecallOverrides(similarity, packed, eveWeight);
         return overrides.IsEmpty ? null : overrides;
-    }
-
-    // A trial's speaker names, sent only for a benchmark that names them; either side missing is none.
-    public static maas.Data.SpeakerNames? ReadSpeakers(JsonObject body)
-    {
-        ArgumentNullException.ThrowIfNull(body);
-        if (body["speakers"] is not JsonObject speakers)
-            return null;
-        string user = JsonKinds.FirstText(speakers["User"], speakers["user"]).Trim();
-        string assistant = JsonKinds.FirstText(speakers["Assistant"], speakers["assistant"]).Trim();
-        return user.Length > 0 && assistant.Length > 0 ? new maas.Data.SpeakerNames(user, assistant) : null;
     }
 
     // One v2 query; a refusal is a recall failure carrying the cluster's own words, which the embed and similarity steps relabel as theirs.

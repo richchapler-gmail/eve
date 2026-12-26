@@ -489,7 +489,6 @@ public sealed class TrialEntryPoints
         {
             Source = trial.Source,
             Recall = evaluation.Recall,
-            Speakers = maas.Data.SpeakerNames.Of(questionId),
             ThreadMode = threaded ? ThreadModes.Threaded : ThreadModes.Unthreaded,
             Thread = threaded ? HistoryThread(LongMemEvalHistory.Exchanges(question, read.Turns)) : Array.Empty<ConversationTurn>(),
             AsOf = asOf

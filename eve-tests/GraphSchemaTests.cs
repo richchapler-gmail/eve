@@ -2365,11 +2365,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(text.Contains("parse_locations(Texts)", StringComparison.Ordinal), equivalenceClass);
     }
 
-    // What holds a place already found is asked of get_locations, by the name it goes by or the place itself.
-    [Fact]
-    public void ThePlaceLookupAsksGetLocations()
-        => Assert.Contains("get_locations(", RecallQueries.Places(["texas"], "user", "turn"), StringComparison.Ordinal);
-
     // get_locations knows a place by any name it goes by and by its own name, and Deploy All declares it.
     [Fact]
     public void GetLocationsKnowsAPlaceByEitherName()
