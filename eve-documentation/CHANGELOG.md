@@ -6,6 +6,11 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-bb1c804f87, following build 1.2026.1226.1050, which added the nightly home copy and its restore script. eve-deploy gains load-backup-copy, run by the owner on their computer: what restore-backup.ps1 unlocked is loaded into RestoreCheck_ tables beside the live ones, every erased id left out as each file is read, the rows counted against the Parquet files themselves, and the tables dropped; drop-backup-copy drops leftovers. Putting a copy in place of the live tables is not built. The hourly export, and so the home copy, takes four more tables: SilverChunks, GoldChunks, Heuristics and HeuristicEntries, about 7 MB as Data Explorer holds them; Chunks stays out, since it is made again from Transcripts. A memory made from turns is left out of a loaded copy when any turn behind it was erased, its list of turns read whether Parquet gives it as a list or as text, and a file without the columns that say so is not loaded. The loading has not run against a live cluster.
 Substrate: Azure and Data Explorer unchanged; code about 492 lines more; tests 21 more.
+### 2026-12-26 · Build 1.2026.1226.1311 · Interface: Approve All By Clock
+
+Queue item q-e612c95c31. The panel by your clock has Approve All, which says yes to every finished change waiting to go live there; any other question, and one that says it deletes or lets somebody in, keeps a press of its own, on the web page too.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 90 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.1324 · Memory: No Turns In Recall
 
 Queue item q-fc7877fac8. The first piece of keeping transcripts out of recall: enrich_prompt no longer ranks old turns, no longer looks for turns by place, and no longer packs the turns before a new chunk under "Said before it:". The Turns Before setting is gone from Settings, from set_enrich_settings and from evaluations. Three reads of recall still name the table, spelling's names and words, prompts said twice so an answer taken back is left out, and how sure an answer was, and one beside it, the last question asked; those and the word Fact are the next pieces.
