@@ -25,6 +25,13 @@ Read what the item says has already happened, newest last. Many items are partly
 
 Something the owner asked for in his own words is never "no". If it looks overtaken, say "eve".
 
+"eve" is the last resort, since what waits there holds up everything behind it. Before you say it:
+
+- **Hand over the legwork first.** Unless a worker has already looked into it, the verdict is "go" with a skill that finds and reports, and the steps ask for what would settle it: what is true now, by file and line, the choices, which one the worker would take and why, and for a change the worker may not make, the exact lines as they are and as they should be. An item that mentions a sign-in, a permission or a deletion can be looked into like any other.
+- **How a thing is built is never his question, nor hers.** When he asked for it, choose the plainest way that does what he said, write the choice in the steps, and say "go".
+- **A finished change nobody has read** is "go" with the skill `doubt`, asking whether it is right to put live and what else relies on what it changes.
+- When it does go to her, "waitingOn" is one question that can be answered in a word, with the answer you would give.
+
 ## What the worker gives back
 
 A worker is a cheap model with one skill and your steps. When the newest note is the worker's, read that before anything else about the item. It is thin more often than it is wrong, so check the one or two claims that matter by opening what they rest on.
