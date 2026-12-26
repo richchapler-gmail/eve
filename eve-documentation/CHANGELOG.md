@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.527 · Automation: Legwork Goes First
+
+Queue item q-58675ec3ca. Before anything waits on me, a worker looks into it and says what would settle it, so I only decide. How a thing is built is no longer a question for anybody.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.439 · Automation: Read Every Quarter Hour
 
 Queue item q-58675ec3ca. I read what the workers send back every fifteen minutes instead of once an hour, so they stop waiting on me. With nothing to read, no model is asked.
