@@ -327,7 +327,8 @@ public sealed class EnrichEntryPoints
         var last = turns.Select(turn => (At: JsonKinds.PythonText(turn["AskedAt"]), Question: maas.Data.WhereWeAre.QuestionIn(JsonKinds.StringOrNull(turn["Response"]))))
             .FirstOrDefault(turn => turn.Question is not null);
         string text = maas.Data.WhereWeAre.Text(last.Question, last.Question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(last.At, timeZone),
-            maas.Data.WhereWeAre.WaitingIn(items.Select(item => (JsonKinds.PythonText(item["WaitingTitle"]), JsonKinds.PythonText(item["Description"]))).ToList()));
+            maas.Data.WhereWeAre.WaitingIn(items.Select(item => JsonKinds.PythonText(item["WaitingTitle"])).ToList(),
+                items.Count > 0 && JsonKinds.TryReadInteger(items[0]["WaitingCount"], out long all) ? all : items.Count));
         return new WhereRead(text, askedError ?? waitingError, clock.ElapsedMilliseconds);
     }
 
