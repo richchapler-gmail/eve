@@ -46,8 +46,8 @@ public static class RecallQueries
             $"{GeoNamesLocations.ParserFunction}(Texts)",
             "| project Name, Location, Level, Country, Continent");
 
-    // The asking user's turns whose very prompt was recorded more than once, the turn being asked left out, for ReplacedTurns to find an answer taken back:
-    // the one thing recall still reads of a turn. No user is an empty list, which is nobody's turns.
+    // The asking user's turns whose very prompt was recorded more than once, the turn being asked left out, for ReplacedTurns to find an answer taken back.
+    // No user is an empty list, which is nobody's turns.
     // decision-an-answer-taken-back-is-left-out-when-memory-is-read, decision-recall-goes-through-nodes-to-chunks
     public static string SaidAgain(string userId, string currentTurnId)
         => string.Join("\n",

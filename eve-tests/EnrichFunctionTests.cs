@@ -807,17 +807,18 @@ public sealed class EnrichFunctionTests
         Assert.Empty(kusto.Queries);
     }
 
-    // Recall uses no transcript: of all it asks, only two reads still name the table, the answers taken back and how sure an answer was, each to go in its turn.
-    // A place in the prompt is there since it once sent a third. decision-recall-goes-through-nodes-to-chunks
+    // Recall uses no transcript: of all it asks, three reads still name the table, the names and words spelling is checked against, the answers taken back and how
+    // sure an answer was, each to go in its turn. The place in the prompt is there since it once sent a fourth. decision-recall-goes-through-nodes-to-chunks
     [Fact]
-    public async Task Only_two_reads_of_recall_still_name_the_transcripts()
+    public async Task Only_three_reads_of_recall_still_name_the_transcripts()
     {
         var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5)), ("texas", "Location", new JsonArray(0.5))] };
 
         await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: "user-7", embed: kusto.EmbedAsync);
 
         string[] reading = kusto.Queries.Where(query => System.Text.RegularExpressions.Regex.IsMatch(query, @"\bTranscripts\b")).ToArray();
-        Assert.Equal(2, reading.Length);
+        Assert.Equal(3, reading.Length);
+        Assert.Contains(reading, query => query.Contains("UserDisplayName", StringComparison.Ordinal));
         Assert.Contains(maas.Data.RecallQueries.SaidAgain("user-7", "current"), reading);
         Assert.Contains(reading, query => query.StartsWith("let PromptVector", StringComparison.Ordinal));
     }
@@ -1958,8 +1959,7 @@ public sealed class EnrichFunctionTests
         // The prompt and its noun are embedded by Foundry directly, as the same identity, not through Data Explorer.
         Assert.All(host.Foundry.Sent, request => Assert.Equal("Bearer token-for-" + EmbedText.Scope, request.Headers["Authorization"]));
         Assert.Equal(2, host.Foundry.Sent.Count);
-        // No transcript is searched, so no turn is a candidate; recall reads chunks alone.
-        Assert.Empty(result["similarCandidates"]!.AsArray());
+        Assert.Empty(result["packedChunks"]!.AsArray());
         Assert.Equal("""{"channel":"windows","turnId":"turn-9","queryUri":"https://evedec.westus3.kusto.windows.net"}""",
             result["_meta"]!.ToJsonString());
     }
@@ -1975,7 +1975,7 @@ public sealed class EnrichFunctionTests
         var result = (await host.EntryPoints.EnrichPromptAsync(body, CancellationToken.None))!.AsObject();
 
         Assert.True(result["ok"]!.GetValue<bool>(), result.ToJsonString());
-        Assert.Empty(result["similarCandidates"]!.AsArray());
+        Assert.Empty(result["packedChunks"]!.AsArray());
         Assert.NotNull(result["_meta"]);
     }
 

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.1317 · Memory: No Turns In Recall
+
+Queue item q-fc7877fac8. The first piece of keeping transcripts out of recall: enrich_prompt no longer ranks old turns, no longer looks for turns by place, and no longer packs the turns before a new chunk under "Said before it:". The Turns Before setting is gone from Settings, from set_enrich_settings and from evaluations. Three reads of recall still name the table, spelling's names and words, prompts said twice so an answer taken back is left out, and how sure an answer was, and one beside it, the last question asked; those and the word Fact are the next pieces.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 819 lines fewer; tests 4,683 cases, all that can run on Linux passing.
+
 ### 2026-12-26 · Build 1.2026.1226.1050 · Hearth: Take The Backup Home
 
 Queue item q-bb1c804f87, following build 1.2026.1226.1005, which added list_backup_files and read_backup_file. Hearth's service now takes the home backup once a night: the signed list, checked against a signing key pinned the first time, then the locked pieces it does not hold, into C:\Hearth\Backup, thirty nights kept. Reading a large export is spread over several calls of list_backup_files, 90 seconds of reading in each. A thirtieth of the held pieces is checked each night and a damaged one is fetched again. It writes nothing to Logs itself, so it reports its night on list_backup_files and the function app writes the line; get_hearth_status says the last whole night and its size, and when the certificate changed. tools/hearth gains make-backup-key.ps1 and restore-backup.ps1. Loading restored files into Data Explorer is not built yet. 4696 tests, 34 more than before.
