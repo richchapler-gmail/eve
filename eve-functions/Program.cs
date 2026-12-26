@@ -266,6 +266,21 @@ public static class Program
             () => DateTimeOffset.UtcNow,
             Task.Delay,
             message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function)));
+        // The home backup reads the export container alone, signs in the vault, and keeps its list beside what else is kept about Hearth.
+        services.AddSingleton(provider =>
+        {
+            string account = FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting);
+            string Container(string name) => StorageContainers.Named(name, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting));
+            string instance = FunctionSettings.Required(maas.Data.AddUser.InstanceName(Environment.GetEnvironmentVariable("WEBSITE_SITE_NAME")), "WEBSITE_SITE_NAME");
+            return new HomeBackup(
+                provider.GetRequiredService<HearthWork>(),
+                new HearthWorkStorage(account, Container(HearthWork.ContainerName), credential),
+                new BackupExportStorage(account, Container(StorageContainers.Export), credential),
+                new KeyVaultBackupListKey(http, credential, FunctionSettings.Required(settings.KeyVaultUri, FunctionSettings.KeyVaultUriSetting), BackupList.SigningKeyName(instance)),
+                () => Environment.GetEnvironmentVariable(HomeBackup.CertificateSetting),
+                () => DateTimeOffset.UtcNow,
+                message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function));
+        });
         // The clock's starts of work on Claude: each task's address and token read from the vault, and what was started kept beside the readings.
         services.AddSingleton(provider => new StartWork(
             CreateNamedSecretReader(settings, credential),

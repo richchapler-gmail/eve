@@ -1,0 +1,264 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Security.Cryptography.Pkcs;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+using maas.Data;
+
+namespace maas.Functions;
+
+// One file of the export as the store lists it; Stamp changes whenever its bytes do.
+public sealed record ExportedFile(string Name, long Size, string Stamp);
+
+// The export container and no other, read as the function app's own identity.
+public interface IBackupSource
+{
+    Task<IReadOnlyList<ExportedFile>> ListAsync(CancellationToken cancellationToken);
+
+    // Null when the file is gone.
+    Task<byte[]?> ReadAsync(string name, CancellationToken cancellationToken);
+}
+
+// The home backup as Hearth takes it: the night's signed list of the export's files, then each file locked to the owner's public certificate,
+// which only the owner's private key opens. Nothing is ever handed out unlocked.
+public sealed class HomeBackup
+{
+    public const string ListFunctionName = "list_backup_files";
+    public const string ReadFunctionName = "read_backup_file";
+    public const string CertificateSetting = "MAAS_BACKUP_CERTIFICATE";
+    // Kept beside what else is kept about Hearth: the list last signed, and what has been erased, a line each of id, tab and time.
+    public const string ListRecord = "backup-list";
+    public const string ErasedRecord = "backup-erased";
+    // Each piece is a locked message of its own, since locking the same bytes twice gives different ones.
+    public const int PieceBytes = 256 * 1024;
+    private const int ReadsAtOnce = 8;
+    private const string Aes256 = "2.16.840.1.101.3.4.1.42";
+
+    private readonly HearthWork _hearth;
+    private readonly IHearthWorkStore _store;
+    private readonly IBackupSource _export;
+    private readonly IBackupListKey _key;
+    private readonly Func<string?> _certificate;
+    private readonly Func<DateTimeOffset> _now;
+    private readonly Action<string>? _log;
+    private Kept? _checked;
+
+    public HomeBackup(HearthWork hearth, IHearthWorkStore store, IBackupSource export, IBackupListKey key, Func<string?> certificate, Func<DateTimeOffset> now, Action<string>? log = null)
+    {
+        _hearth = hearth;
+        _store = store;
+        _export = export;
+        _key = key;
+        _certificate = certificate;
+        _now = now;
+        _log = log;
+    }
+
+    private sealed record Kept(string Record, string Text, byte[] Signature, BackupNight Night, IReadOnlyDictionary<string, string> Stamps);
+
+    // A table's folder of letters, one slash and one file name, so a name can never reach another folder here or on Hearth's disk.
+    public static bool IsBackupName(string? name)
+        => name?.Split('/') is [var folder, var file]
+            && folder.Length > 0 && folder.All(char.IsAsciiLetter)
+            && file.Length > 0 && !file.Contains("..", StringComparison.Ordinal) && file[0] != '.' && file[^1] != '.'
+            && file.All(letter => char.IsAsciiLetterOrDigit(letter) || letter is '.' or '_' or '-');
+
+    // One piece as CMS enveloped data, AES-256, which openssl cms -decrypt opens with the private key.
+    public static byte[] Lock(byte[] content, X509Certificate2 certificate)
+    {
+        var envelope = new EnvelopedCms(new ContentInfo(content), new AlgorithmIdentifier(new Oid(Aes256)));
+        envelope.Encrypt(new CmsRecipient(certificate));
+        return envelope.Encode();
+    }
+
+    // Null for no setting, and for anything but a public RSA certificate, so nothing is ever locked to a key that cannot be told.
+    private X509Certificate2? Certificate()
+    {
+        if (_certificate() is not { Length: > 0 } text)
+            return null;
+        try
+        {
+            var certificate = new X509Certificate2(Convert.FromBase64String(text));
+            using var key = certificate.GetRSAPublicKey();
+            if (key is not null && !certificate.HasPrivateKey)
+                return certificate;
+            certificate.Dispose();
+            return null;
+        }
+        catch (Exception exception) when (exception is FormatException or CryptographicException)
+        {
+            return null;
+        }
+    }
+
+    private const string NoCertificate = "There is no backup certificate, so no file is given";
+
+    // Private, run by Hearth's service: tonight's list, made and signed on the first call of the day and again when the certificate or what was
+    // erased has changed.
+    public async Task<JsonNode?> ListAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var (refusal, number) = await _hearth.AdmitAsync(body, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+            return refusal;
+        using var certificate = Certificate();
+        if (certificate is null)
+            return Said(NoCertificate, number);
+
+        var erased = await ErasedAsync(cancellationToken).ConfigureAwait(false);
+        var night = DateOnly.FromDateTime(_now().UtcDateTime);
+        var held = await HeldAsync(cancellationToken).ConfigureAwait(false);
+        var leftOut = 0;
+        if (held is null || held.Night.Night != night || held.Night.Certificate != certificate.Thumbprint || !held.Night.Erased.SequenceEqual(erased))
+        {
+            var listed = await _export.ListAsync(cancellationToken).ConfigureAwait(false);
+            var named = listed.Where(file => IsBackupName(file.Name)).ToList();
+            var hashed = await HashAsync(named, held, cancellationToken).ConfigureAwait(false);
+            leftOut = listed.Count - hashed.Count;
+            if (hashed.Count == 0)
+                return Said("The export holds no file, so no list is signed", number);
+            string text = BackupList.Text(night, hashed.Select(each => each.File).ToArray(), certificate.Thumbprint, erased);
+            byte[] signature = await BackupList.SignAsync(_key, text, cancellationToken).ConfigureAwait(false);
+            if (!await BackupList.CheckAsync(_key, text, signature, cancellationToken).ConfigureAwait(false))
+                throw new InvalidOperationException("The night's list does not check against the signing key, so it is not kept.");
+            var stamps = new JsonObject();
+            foreach (var (file, stamp) in hashed)
+                stamps[file.Name] = stamp;
+            string record = new JsonObject { ["list"] = text, ["signature"] = Convert.ToBase64String(signature), ["stamps"] = stamps }.ToJsonString();
+            await _store.WriteRecordAsync(ListRecord, record, cancellationToken).ConfigureAwait(false);
+            held = new Kept(record, text, signature, BackupList.Read(text)!, hashed.ToDictionary(each => each.File.Name, each => each.Stamp, StringComparer.Ordinal));
+            _checked = held;
+            _log?.Invoke($"Backup list signed: {hashed.Count} files, {hashed.Sum(each => each.File.Size):N0} bytes, {leftOut} left out");
+
+            // Making a list takes long enough for a stop to arrive meanwhile.
+            if ((await _hearth.AdmitAsync(body, cancellationToken).ConfigureAwait(false)).Refusal is { } stopped)
+                return stopped;
+        }
+
+        var answer = new JsonObject
+        {
+            ["night"] = held.Night.Night.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+            ["count"] = held.Night.Files.Count,
+            ["list"] = held.Text,
+            ["signature"] = Convert.ToBase64String(held.Signature),
+            ["publicKey"] = await _key.PublicKeyAsync(cancellationToken).ConfigureAwait(false),
+            ["certificate"] = held.Night.Certificate,
+            [HearthWork.NumberField] = number,
+        };
+        if (leftOut > 0)
+            answer["leftOut"] = leftOut;
+        return answer;
+    }
+
+    // Private, run by Hearth's service: one locked piece of one file on the signed list.
+    public async Task<JsonNode?> ReadAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var (refusal, number) = await _hearth.AdmitAsync(body, cancellationToken).ConfigureAwait(false);
+        if (refusal is not null)
+            return refusal;
+        using var certificate = Certificate();
+        if (certificate is null)
+            return Said(NoCertificate, number);
+
+        string? name = (body[HearthWork.NameField] as JsonValue)?.TryGetValue(out string? given) == true ? given : null;
+        if (!IsBackupName(name))
+            return Said("That is no backup file's name", number);
+        if (await HeldAsync(cancellationToken).ConfigureAwait(false) is not { } held)
+            return Said($"No signed list is held; ask {ListFunctionName}", number);
+        if (held.Night.Certificate != certificate.Thumbprint)
+            return Said($"The certificate has changed since the list was signed; ask {ListFunctionName}", number);
+        if (held.Night.Files.FirstOrDefault(each => each.Name == name) is not { } file)
+            return Said($"{name} is not on the signed list", number);
+        if (await _export.ReadAsync(file.Name, cancellationToken).ConfigureAwait(false) is not { } content)
+            return Said($"{name} is no longer in the export", number);
+        if (content.LongLength != file.Size || Hash(content) != file.Sha256)
+            return Said($"{name} has changed since the list was signed", number);
+
+        int pieces = Math.Max(1, (content.Length + PieceBytes - 1) / PieceBytes);
+        int piece = (body[HearthWork.PartField] as JsonValue)?.TryGetValue(out int asked) == true ? asked : 1;
+        if (piece < 1 || piece > pieces)
+            return Said($"{HearthWork.PartField} counts from 1 to {pieces}", number);
+        int from = (piece - 1) * PieceBytes;
+        byte[] locked = Lock(content.AsSpan(from, Math.Min(PieceBytes, content.Length - from)).ToArray(), certificate);
+        return new JsonObject
+        {
+            [HearthWork.NameField] = file.Name,
+            [HearthWork.PartField] = piece,
+            [HearthWork.PartsField] = pieces,
+            ["size"] = file.Size,
+            [HearthWork.Sha256Field] = file.Sha256,
+            ["lockedSha256"] = Hash(locked),
+            ["content"] = Convert.ToBase64String(locked),
+            [HearthWork.NumberField] = number,
+        };
+    }
+
+    private static JsonObject Said(string message, string number) => new() { ["message"] = message, [HearthWork.NumberField] = number };
+
+    private static string Hash(byte[] content) => Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
+
+    // A file whose stamp and size are what they were when last signed keeps its hash, so only what is new is read.
+    private async Task<IReadOnlyList<(BackupFile File, string Stamp)>> HashAsync(IReadOnlyList<ExportedFile> listed, Kept? held, CancellationToken cancellationToken)
+    {
+        var known = held?.Night.Files.ToDictionary(file => file.Name, StringComparer.Ordinal);
+        using var gate = new SemaphoreSlim(ReadsAtOnce);
+        var hashed = await Task.WhenAll(listed.Select(async file =>
+        {
+            if (known is not null && known.TryGetValue(file.Name, out var before) && before.Size == file.Size && held!.Stamps.GetValueOrDefault(file.Name) == file.Stamp)
+                return ((BackupFile File, string Stamp)?)(before, file.Stamp);
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return await _export.ReadAsync(file.Name, cancellationToken).ConfigureAwait(false) is { } content
+                    ? (new BackupFile(file.Name, content.LongLength, Hash(content)), file.Stamp)
+                    : null;
+            }
+            finally
+            {
+                gate.Release();
+            }
+        })).ConfigureAwait(false);
+        return hashed.Where(each => each is not null).Select(each => each!.Value).ToList();
+    }
+
+    // The list last signed, only while its signature still checks; one changed where it is kept counts as none.
+    private async Task<Kept?> HeldAsync(CancellationToken cancellationToken)
+    {
+        if (await _store.ReadRecordAsync(ListRecord, cancellationToken).ConfigureAwait(false) is not { } record)
+            return null;
+        if (_checked is { } known && known.Record == record)
+            return known;
+        try
+        {
+            var kept = JsonNode.Parse(record)!;
+            string text = kept["list"]!.GetValue<string>();
+            byte[] signature = Convert.FromBase64String(kept["signature"]!.GetValue<string>());
+            var stamps = kept["stamps"]!.AsObject().ToDictionary(each => each.Key, each => each.Value!.GetValue<string>(), StringComparer.Ordinal);
+            if (BackupList.Read(text) is not { } night || !await BackupList.CheckAsync(_key, text, signature, cancellationToken).ConfigureAwait(false))
+            {
+                _log?.Invoke("The kept backup list fails its signature, so it is not used");
+                return null;
+            }
+            return _checked = new Kept(record, text, signature, night, stamps);
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException or NullReferenceException or InvalidOperationException)
+        {
+            _log?.Invoke("The kept backup list cannot be read, so it is not used");
+            return null;
+        }
+    }
+
+    // A line that cannot be read stops the list, since one signed without it would bring those words back on a restore.
+    private async Task<IReadOnlyList<BackupErased>> ErasedAsync(CancellationToken cancellationToken)
+        => (await _store.ReadRecordAsync(ErasedRecord, cancellationToken).ConfigureAwait(false) ?? "")
+            .Split('\n', StringSplitOptions.RemoveEmptyEntries)
+            .Select(line => line.TrimEnd('\r').Split('\t') is [var id, var at] && id.Length > 0
+                ? new BackupErased(id, DateTimeOffset.Parse(at, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal))
+                : throw new InvalidOperationException($"{ErasedRecord} holds a line that is not an id and a time."))
+            .ToList();
+}

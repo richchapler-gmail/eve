@@ -18,7 +18,7 @@ namespace maas.Deploy;
 public sealed class DeployDataExplorerExport : IDeployStep
 {
     public const string StepId = "data-explorer-export";
-    public const string ContainerName = "export";
+    public const string ContainerName = StorageContainers.Export;
     public const string ManagedPrivateEndpointName = "storage-blob";
     public const string RequestMessage = "maas data explorer export";
     public const int DeleteRetentionDays = 14;

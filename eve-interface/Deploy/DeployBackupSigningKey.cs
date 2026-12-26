@@ -22,7 +22,7 @@ public sealed class DeployBackupSigningKey(Func<string, TokenCredential> credent
 
     public string Id => StepId;
 
-    public static string KeyName(DeployContext context) => $"{context.PermanentPrefix}-backup-signing-key";
+    public static string KeyName(DeployContext context) => maas.Data.BackupList.SigningKeyName(context.PermanentPrefix);
 
     public string? ExpectedName(DeployContext context) => KeyName(context);
 
