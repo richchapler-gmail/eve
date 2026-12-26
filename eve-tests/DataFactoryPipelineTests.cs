@@ -28,6 +28,15 @@ public sealed class ChunkPageOrderTests
 
         Assert.Contains("LastTurn desc, Tier asc, tostring(SourceTurnIds[0]) asc, Who asc, Kind asc, Chunk asc", query, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void RowsAreCutToThePageEndBeforeTheyAreNumbered()
+    {
+        string query = ChunkTiers.PageQuery(50, 50, "");
+
+        Assert.Contains("| take 101\n| serialize Row", query, StringComparison.Ordinal);
+        Assert.EndsWith("| where Row > 50", query, StringComparison.Ordinal);
+    }
 }
 
 // A command names its linked service on the activity, so the read-back reads a blank one as missing.
