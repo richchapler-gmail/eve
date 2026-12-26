@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.811 · Automation: Blocked Jobs Don't Count
+
+Queue item q-73aaf72402. eve now counts only the jobs a worker can start against its limit of 12, so jobs waiting on unfinished ones no longer stop new work being handed out.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 7 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.537 · Automation: Workers Keep Going
 
 Queue item q-58675ec3ca. A worker that finishes one thing goes straight to the next while there is time, instead of stopping until the next five minutes.
