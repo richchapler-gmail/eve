@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-26 · Build 1.2026.1226.1100 · Memory: Eight Small Fixes
+### 2026-12-26 · Build 1.2026.1226.1056 · Memory: Eight Small Fixes
 
 Eight small changes read and mended together. A transcript turn now carries the saved facts that just missed its Packed Prompt, though no page draws them yet (q-6d12e6558b). The Transcripts page reads saved Packed Prompts only within its page's window (q-c78e4d1951). The Chunks page cuts its rows before numbering them (q-2925955c47). Gold can be read for one person, with its graph kind ready and nothing drawing it yet (q-65f34ed379). A function picks the code graph's most called pieces and their neighbors, reading overloads together, with nothing drawing it yet (q-fdabb60155). The web Dashboard and Cost widgets stack in one column under 700 pixels, and only the wide layout is saved (q-11c97f71db). A note added to a queue item ends with the time it was saved (q-73d03b0dd8). get_decisions gives every decision unless asked for a count, and says how many there are (q-028250f0ea). 11 tests more.
 Substrate: Azure the get_decisions request's wording and its 500 limit gone, no resource more; Data Explorer unchanged; code about 64 lines more; tests 11 more.
