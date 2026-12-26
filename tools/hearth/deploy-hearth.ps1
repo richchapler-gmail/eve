@@ -41,10 +41,10 @@ $ServiceTaskName = 'eve'
 $CertificatePath = Join-Path $ServiceFolder 'device-certificate.cer'
 
 # Everything kept on Hearth, and the owner's group over it, which eve-service lets in by this name (ClosedFolder.Administrators).
-$ShelfFolder = Join-Path $env:SystemDrive 'Hearth'
-$ShelfName = 'Shelf'
-$ShelfAdministrators = 'Hearth Administrators'
-$ShelfRule = 'eve-shelf'
+$StorageFolder = Join-Path $env:SystemDrive 'Hearth'
+$StorageName = 'Storage'
+$StorageAdministrators = 'Hearth Administrators'
+$StorageRule = 'eve-storage'
 
 # The 32 apps removed by hand on 2026-12-23; Claude, Edge and WebView2, Terminal, Notepad, Photos, Paint, Snipping Tool, Calculator, the Store
 # and OneDrive stay, since Claude needs Edge's engine and the Store updates what stays.
@@ -119,6 +119,22 @@ function Invoke-Machine {
 		if (-not $query -or [Convert]::ToInt32($query.Matches[0].Groups[1].Value, 16) -ne 0) {
 			if (-not $Check) { powercfg /change $setting 0 }
 			$changes += "$setting never"
+		}
+	}
+	# Wi-Fi at full power and never turned off: Hearth may have no cable, and it is asked for by others rather than asking.
+	$wireless = '19cbb8fa-5279-450e-9fac-8a3d5fedd0c1'
+	$saving = '12bbebe6-58d6-4636-95bb-3217ef867c1a'
+	$query = powercfg /query SCHEME_CURRENT $wireless $saving 2>$null | Select-String 'Current AC Power Setting Index: (0x[0-9a-f]+)'
+	if ($query -and [Convert]::ToInt32($query.Matches[0].Groups[1].Value, 16) -ne 0) {
+		if (-not $Check) { powercfg /setacvalueindex SCHEME_CURRENT $wireless $saving 0; powercfg /setactive SCHEME_CURRENT }
+		$changes += 'Wi-Fi at full power'
+	}
+	foreach ($card in @(Get-NetAdapter -Physical | Where-Object { "$($_.PhysicalMediaType)" -like '*802.11*' })) {
+		$power = Get-NetAdapterPowerManagement -Name $card.Name -ErrorAction SilentlyContinue
+		if ($power -and "$($power.AllowComputerToTurnOffDevice)" -eq 'Enabled') {
+			# Without a restart of the card, which would cut off whoever runs this from away; it takes hold at the next one.
+			if (-not $Check) { $power.AllowComputerToTurnOffDevice = 'Disabled'; $power | Set-NetAdapterPowerManagement -NoRestart }
+			$changes += "$($card.Name) never turned off to save power"
 		}
 	}
 	# Active hours 6 AM to midnight, so updates restart Hearth only between midnight and 6 AM.
@@ -444,42 +460,51 @@ function Invoke-Service {
 	Write-Outcome $outcome
 }
 
-# The shelf opened in File Explorer from the owner's own computer on the home network, his to change. The owner is whoever runs this. The group is not
+# Hearth's storage opened in File Explorer from the owner's own computer on the home network, his to change. The owner is whoever runs this. The group is not
 # Windows' own administrators, whose rights it drops for a local account that comes over the network.
-function Invoke-Shelf {
-	if (-not (Test-Path $ShelfFolder)) {
-		if ($Check) { Write-Outcome 'Shelf would change: shared once eve-service has made it'; return }
+function Invoke-Storage {
+	if (-not (Test-Path $StorageFolder)) {
+		if ($Check) { Write-Outcome 'Storage would change: shared once eve-service has made it'; return }
 		throw 'eve-service has not made it yet, run this again in a few minutes'
 	}
 	$changes = @()
-	if (-not (Get-LocalGroup -Name $ShelfAdministrators -ErrorAction SilentlyContinue)) {
-		if (-not $Check) { New-LocalGroup -Name $ShelfAdministrators -Description 'The owner, over everything Hearth keeps' | Out-Null }
-		$changes += "group $ShelfAdministrators made"
+	if (-not (Get-LocalGroup -Name $StorageAdministrators -ErrorAction SilentlyContinue)) {
+		if (-not $Check) { New-LocalGroup -Name $StorageAdministrators -Description 'The owner, over everything Hearth keeps' | Out-Null }
+		$changes += "group $StorageAdministrators made"
 	}
 	$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
-	$members = @(Get-LocalGroupMember -Name $ShelfAdministrators -ErrorAction SilentlyContinue | ForEach-Object { "$($_.SID)" })
+	$members = @(Get-LocalGroupMember -Name $StorageAdministrators -ErrorAction SilentlyContinue | ForEach-Object { "$($_.SID)" })
 	if ($members -notcontains "$owner") {
-		if (-not $Check) { Add-LocalGroupMember -Name $ShelfAdministrators -Member "$owner" }
+		if (-not $Check) { Add-LocalGroupMember -Name $StorageAdministrators -Member "$owner" }
 		$changes += 'owner added'
 	}
-	$group = Get-LocalGroup -Name $ShelfAdministrators -ErrorAction SilentlyContinue
-	$rights = (Get-Acl $ShelfFolder).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
+	$group = Get-LocalGroup -Name $StorageAdministrators -ErrorAction SilentlyContinue
+	$rights = (Get-Acl $StorageFolder).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
 	if (-not $group -or -not @($rights | Where-Object { "$($_.IdentityReference)" -eq "$($group.SID)" })) {
-		if (-not $Check) { Invoke-Program 'icacls' @($ShelfFolder, '/grant', "*$($group.SID):(OI)(CI)F") }
+		if (-not $Check) { Invoke-Program 'icacls' @($StorageFolder, '/grant', "*$($group.SID):(OI)(CI)F") }
 		$changes += 'folder open to it'
 	}
-	if (-not (Get-SmbShare -Name $ShelfName -ErrorAction SilentlyContinue)) {
-		if (-not $Check) { New-SmbShare -Name $ShelfName -Path $ShelfFolder -FullAccess "$env:COMPUTERNAME\$ShelfAdministrators" -EncryptData $true -CachingMode None -Description 'What Hearth keeps' | Out-Null }
-		$changes += "shared as $ShelfName"
+	# Hearth was first set up with the share called Shelf, so that name and its rule go.
+	if (Get-SmbShare -Name 'Shelf' -ErrorAction SilentlyContinue) {
+		if (-not $Check) { Remove-SmbShare -Name 'Shelf' -Force }
+		$changes += 'no longer shared as Shelf'
 	}
-	if (-not (Get-NetFirewallRule -Name $ShelfRule -ErrorAction SilentlyContinue)) {
-		if (-not $Check) { New-NetFirewallRule -Name $ShelfRule -DisplayName "Hearth's shelf, home network only" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 445 -RemoteAddress LocalSubnet -Profile Any | Out-Null }
+	if (Get-NetFirewallRule -Name 'eve-shelf' -ErrorAction SilentlyContinue) {
+		if (-not $Check) { Remove-NetFirewallRule -Name 'eve-shelf' }
+		$changes += 'its old firewall rule gone'
+	}
+	if (-not (Get-SmbShare -Name $StorageName -ErrorAction SilentlyContinue)) {
+		if (-not $Check) { New-SmbShare -Name $StorageName -Path $StorageFolder -FullAccess "$env:COMPUTERNAME\$StorageAdministrators" -EncryptData $true -CachingMode None -Description 'What Hearth keeps' | Out-Null }
+		$changes += "shared as $StorageName"
+	}
+	if (-not (Get-NetFirewallRule -Name $StorageRule -ErrorAction SilentlyContinue)) {
+		if (-not $Check) { New-NetFirewallRule -Name $StorageRule -DisplayName "Hearth's storage, home network only" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 445 -RemoteAddress LocalSubnet -Profile Any | Out-Null }
 		$changes += 'home network only'
 	}
-	Write-Outcome (Format-Row 'Shelf' $changes)
+	Write-Outcome (Format-Row 'Storage' $changes)
 }
 
-$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Account = ${function:Invoke-Account}; Reach = ${function:Invoke-Reach}; Service = ${function:Invoke-Service}; Shelf = ${function:Invoke-Shelf} }
+$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Account = ${function:Invoke-Account}; Reach = ${function:Invoke-Reach}; Service = ${function:Invoke-Service}; Storage = ${function:Invoke-Storage} }
 
 $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $elevated -and -not $Check) { throw 'Deploy Hearth changes the machine, so it runs from Windows PowerShell opened as administrator, or with -Check' }

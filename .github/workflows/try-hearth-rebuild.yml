@@ -44,35 +44,35 @@ jobs:
           $left = @($said | Where-Object { $_ -notmatch '^\w+ unchanged' -and $_ -ne 'Machine would change: name Hearth after a restart' })
           if ($said.Count -ne 5 -or $left.Count -gt 0) { Write-Host "::error::Hearth's rebuild leaves something to change: $($left -join ' / ')"; exit 1 }
           exit 0
-      # The shelf opened for real to the account that ran the row, and proven to read and write through the share.
-      - name: open the shelf
+      # Hearth's storage opened for real to the account that ran the row, and proven to read and write through the share.
+      - name: open the storage
         shell: powershell
         run: |
           New-Item -ItemType Directory C:\Hearth | Out-Null
           icacls C:\Hearth /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
           Set-Content C:\Hearth\kept.txt 'kept'
           $wrong = @()
-          $first = @(& .\tools\hearth\deploy-hearth.ps1 -Only Shelf 6>&1 | ForEach-Object { "$_" })
-          $again = @(& .\tools\hearth\deploy-hearth.ps1 -Check -Only Shelf 6>&1 | ForEach-Object { "$_" })
+          $first = @(& .\tools\hearth\deploy-hearth.ps1 -Only Storage 6>&1 | ForEach-Object { "$_" })
+          $again = @(& .\tools\hearth\deploy-hearth.ps1 -Check -Only Storage 6>&1 | ForEach-Object { "$_" })
           ($first + $again) | ForEach-Object { Write-Host $_ }
-          if (-not ($again -match '^Shelf unchanged')) { $wrong += 'a second look finds something to change' }
+          if (-not ($again -match '^Storage unchanged')) { $wrong += 'a second look finds something to change' }
           # A group counts from the next sign-in, so the share is tried by an account that signs in now, as the owner's computer does.
           $word = [Convert]::ToBase64String((1..18 | ForEach-Object { Get-Random -Maximum 256 })) + 'aA1!'
           # Two accounts, since Windows keeps one's first sign-in, and the groups it had, for a while after.
           'outsider', 'owner' | ForEach-Object { New-LocalUser $_ -Password (ConvertTo-SecureString $word -AsPlainText -Force) | Out-Null }
-          try { New-SmbMapping -RemotePath \\localhost\Shelf -UserName "$env:COMPUTERNAME\outsider" -Password $word -ErrorAction Stop | Out-Null; if (Test-Path \\localhost\Shelf\kept.txt) { $wrong += 'the share is open to an account outside the group' }; Remove-SmbMapping -RemotePath \\localhost\Shelf -Force } catch { Write-Host "Outside the group: $($_.Exception.Message)" }
+          try { New-SmbMapping -RemotePath \\localhost\Storage -UserName "$env:COMPUTERNAME\outsider" -Password $word -ErrorAction Stop | Out-Null; if (Test-Path \\localhost\Storage\kept.txt) { $wrong += 'the share is open to an account outside the group' }; Remove-SmbMapping -RemotePath \\localhost\Storage -Force } catch { Write-Host "Outside the group: $($_.Exception.Message)" }
           Add-LocalGroupMember -Name 'Hearth Administrators' -Member owner
           # Under another name, since Windows allows one sign-in at a time to a machine by one name.
           try {
-            New-SmbMapping -RemotePath \\127.0.0.1\Shelf -UserName "$env:COMPUTERNAME\owner" -Password $word -ErrorAction Stop | Out-Null
-            if ((Get-Content \\127.0.0.1\Shelf\kept.txt -ErrorAction Stop) -ne 'kept') { $wrong += 'the share does not read' }
-            Set-Content \\127.0.0.1\Shelf\new.txt 'x' -ErrorAction Stop
-            Remove-SmbMapping -RemotePath \\127.0.0.1\Shelf -Force
+            New-SmbMapping -RemotePath \\127.0.0.1\Storage -UserName "$env:COMPUTERNAME\owner" -Password $word -ErrorAction Stop | Out-Null
+            if ((Get-Content \\127.0.0.1\Storage\kept.txt -ErrorAction Stop) -ne 'kept') { $wrong += 'the share does not read' }
+            Set-Content \\127.0.0.1\Storage\new.txt 'x' -ErrorAction Stop
+            Remove-SmbMapping -RemotePath \\127.0.0.1\Storage -Force
           } catch { $wrong += "the share does not read and write, $($_.Exception.Message)" }
-          $access = @(Get-SmbShareAccess Shelf)
+          $access = @(Get-SmbShareAccess Storage)
           if ($access.Count -ne 1 -or $access[0].AccessRight -ne 'Full' -or $access[0].AccountName -notlike '*\Hearth Administrators') { $wrong += 'the share is open to more than its owner' }
-          if ($wrong.Count -gt 0) { Write-Host "::error::Hearth's shelf: $($wrong -join ', ')"; exit 1 }
-          Remove-SmbShare Shelf -Force
+          if ($wrong.Count -gt 0) { Write-Host "::error::Hearth's storage: $($wrong -join ', ')"; exit 1 }
+          Remove-SmbShare Storage -Force
           Remove-LocalUser outsider, owner
           Remove-Item C:\Hearth -Recurse -Force
           exit 0

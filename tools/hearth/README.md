@@ -4,14 +4,14 @@ Deploy Hearth: what makes an empty Windows 11 Pro box into Hearth, eve's home ma
 
 - **autounattend.xml**: the answers for the USB stick; it erases the first disk without asking, installs Windows 11 Pro, names the machine Hearth and sets Central time
 - **deploy-hearth.ps1**: the rows, each checking, changing only what differs and saying what it did, safe to run again; `-Check` says what would change and changes nothing, `-Only Look,Lean` runs those rows alone, and `-DeployExecutable` sends the run's outcome to eve's Logs as an INFO row of Type service
-  - **Machine**: the name, Central time and clock sync, never sleep, updates restart it only between midnight and 6 AM, privacy choices off
+  - **Machine**: the name, Central time and clock sync, never sleep, Wi-Fi at full power and never turned off to save it, updates restart it only between midnight and 6 AM, privacy choices off
   - **Look**: eve's lamp on the desktop and the lock screen, dark, amber accent, taskbar to the left, search box and task view off
   - **Lean**: the 32 apps taken off on December 23, widgets and the weather among them, for every account, new ones included
   - **Locks**: Remote Desktop on with sign-in first and the home network only, every firewall on, Windows asking before administrator commands; disk encryption and Secure Boot are read and said, never changed here
   - **Account**: eve's own local account, an administrator, its password random, never shown, and kept on Hearth sealed to the machine where only SYSTEM and administrators can read it
   - **Reach**: Claude, Git and the .NET 8 SDK from winget
   - **Service**: eve's way in. It builds eve-service from main's newest commit that passed its checks and went live, into `C:\ProgramData\eve\Service`, and starts it with Windows, before anyone signs in, again within five minutes if it ever stops. It then prints the one line that tells eve this machine is Hearth. The service runs as `eve-service`, an account of its own that is not an administrator, since it is the part that talks to the internet: it may change its own folder, so it can update itself, and nothing else of the machine's. Its password is made by the row, given to Task Scheduler alone and kept nowhere. Its settings hold where the code and eve's door are, and no Azure sign-in. It needs `-Repository owner/name`, which is this repository's address on GitHub after `github.com/`
-  - **Shelf**: `C:\Hearth`, everything Hearth keeps, opened in File Explorer from the owner's own computer at `\\Hearth.local\Shelf`: encrypted on the way, from the home network only, and to whoever ran the row alone, who may change it, through the group Hearth Administrators. eve-service still refuses the folder if any other account is let in
+  - **Storage**: `C:\Hearth`, everything Hearth keeps, opened in File Explorer from the owner's own computer at `\\` then Hearth's reserved address then `\Storage`: encrypted on the way, from the home network only, and to whoever ran the row alone, who may change it, through the group Hearth Administrators. eve-service still refuses the folder if any other account is let in
 - **draw-lamp.ps1**: eve's wallpaper, drawn rather than downloaded
 
 Nothing reads the locks daily on Hearth yet; `deploy-hearth.ps1 -Check -Only Locks`, run there, says how they stand.
@@ -22,7 +22,7 @@ Nothing reads the locks daily on Hearth yet; `deploy-hearth.ps1 -Check -Only Loc
 
 1. On any Windows computer, make a Windows 11 USB stick with Microsoft's Media Creation Tool, then copy to the stick's top folder both `autounattend.xml` and this whole folder, `hearth`, from the clone or from the repository's Code, Download ZIP on GitHub.
 2. In the new box's startup menu, turn on Secure Boot and coming back on after a power cut, then start it from the stick. Setup erases its first disk and installs Windows without a question. Secure Boot comes first because, once the disk is encrypted, changing it makes Hearth stop at start and ask for the recovery key.
-3. At Windows' first screens, join the Wi-Fi and sign in with the owner's Microsoft account.
+3. At Windows' first screens, join the Wi-Fi and sign in with the owner's Microsoft account. Then keep Hearth's address from changing, as **Hearth's address** below says.
 4. Open Windows PowerShell as administrator, and run `Set-ExecutionPolicy -Scope Process Bypass; & D:\hearth\deploy-hearth.ps1 -Repository owner/name`, with the stick's own letter in place of D and this repository's address after `github.com/` in place of owner/name. Nothing has to be cloned. If a program of Reach's could not be installed, run the line again.
 5. Turn on BitLocker from Settings, saving the recovery key to the Microsoft account; sign in to Claude.
 6. Copy the one long line the row Service printed, put it between the quotes after `trustedDeviceCertificate` in `appsettings.local.json` in eve's folder on the laptop. Nothing else is needed: eve-service there puts it on eve's door as the row Hearth Key, on main's next commit or the next night. Run step 4's line again to see it once more. It is the public half of a key that cannot leave Hearth's security chip, so it is safe to copy; until it is there, eve answers nothing that calls itself Hearth.
@@ -40,6 +40,15 @@ Then step 6. To take it off again, delete the task `eve`, the account `eve-servi
 
 Not yet here: signing Hearth in as eve rather than the owner, which comes with Eve Remote, and bringing back eve's memory and the owner's files, which come with the backup.
 
-## The shelf alone, on a Hearth that already runs
+## Hearth's address
 
-The line above with `-Only Shelf` in place of `-Only Reach,Service -Repository $r`, signed in as the owner. To take it off again, delete the share `Shelf`, the firewall rule `eve-shelf` and the group `Hearth Administrators`.
+The router lends each machine its address for a while and may give another next time, and the name `Hearth.local` does not always answer. So the address is reserved once, for a new Hearth and after a new router, by the owner, since only his phone can:
+
+1. In the eero app, open **Settings**, then **Network settings**, then **Reservations & port forwarding**; the names may differ a little from one version to the next.
+2. Add a reservation, pick **hearth** from the list, keep the address it shows, and save.
+
+Remote Desktop and File Explorer are then given that address: Remote Desktop Connection's **Computer** box, and `\\` the address `\Storage` in File Explorer. Both sign in with the Microsoft account Hearth was set up with, never a work account. The address is not written here, since nothing of the owner's is.
+
+## The storage alone, on a Hearth that already runs
+
+The line above with `-Only Storage` in place of `-Only Reach,Service -Repository $r`, signed in as the owner. To take it off again, delete the share `Storage`, the firewall rule `eve-storage` and the group `Hearth Administrators`.

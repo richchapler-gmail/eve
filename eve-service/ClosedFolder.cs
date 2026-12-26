@@ -7,7 +7,7 @@ namespace maas.Service;
 // account on Windows may otherwise change what stands at a drive's root. decision-hearth-s-files-live-in-one-folder-and-not-a-partition
 public static class ClosedFolder
 {
-    // The owner's own group, let in beside them by deploy-hearth.ps1's row Shelf: Windows drops the built-in administrators' rights over a network.
+    // The owner's own group, let in beside them by deploy-hearth.ps1's row Storage: Windows drops the built-in administrators' rights over a network.
     public static string Administrators => $"{Environment.MachineName}\\Hearth Administrators";
 
     public static string RootOn(string drive) => Path.Combine(drive, "Hearth");
@@ -74,7 +74,7 @@ public static class ClosedFolder
         return security;
     }
 
-    // The group's own number on this machine, or nothing where the row Shelf never made it.
+    // The group's own number on this machine, or nothing where the row Storage never made it.
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static SecurityIdentifier? Group(string name)
     {
