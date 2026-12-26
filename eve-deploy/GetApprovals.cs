@@ -40,12 +40,17 @@ public static class GetApprovals
         return ((int)response.StatusCode, await response.Content.ReadAsStringAsync());
     }
 
-    // The questions out of the function's envelope; anything else is a failure said in its own words.
+    // The questions out of the function's envelope, each marked with whether Approve All may answer it; anything else is a failure said in its own words.
     public static JsonArray Questions(int status, string body)
     {
         var envelope = Envelope(body);
         if (status == 200 && envelope?["output"]?["questions"] is JsonArray questions)
-            return (JsonArray)questions.DeepClone();
+        {
+            var marked = (JsonArray)questions.DeepClone();
+            foreach (var question in marked.OfType<JsonObject>())
+                question[ApprovalList.InApproveAllField] = ReadyWork.IsInApproveAll(question["question"]?.ToString() ?? "", question["words"]?.ToString() ?? "");
+            return marked;
+        }
         throw new InvalidOperationException($"eve did not give the questions waiting on you: {envelope?["errors"]?[0]?["message"]?.ToString() ?? $"it answered {status}"}");
     }
 

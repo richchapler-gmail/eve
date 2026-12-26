@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.1311 · Interface: Approve All By Clock
+
+Queue item q-e612c95c31. The panel by your clock has Approve All, which says yes to every finished change waiting to go live there; any other question, and one that says it deletes or lets somebody in, keeps a press of its own, on the web page too.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 90 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.1324 · Memory: No Turns In Recall
 
 Queue item q-fc7877fac8. The first piece of keeping transcripts out of recall: enrich_prompt no longer ranks old turns, no longer looks for turns by place, and no longer packs the turns before a new chunk under "Said before it:". The Turns Before setting is gone from Settings, from set_enrich_settings and from evaluations. Three reads of recall still name the table, spelling's names and words, prompts said twice so an answer taken back is left out, and how sure an answer was, and one beside it, the last question asked; those and the word Fact are the next pieces.
