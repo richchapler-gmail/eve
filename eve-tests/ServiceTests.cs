@@ -2261,6 +2261,150 @@ public sealed class ServiceTests
         => Assert.Equal(reason, Record.Exception(() => maas.DeployFromGitHub.GetApprovals.CheckSaved(status, body))?.Message);
 
     // A list drawn again under the pointer puts another question's Yes there, so a press right after is not taken.
+    // Journal rows e1 to e3 in the columns EntryId, Topics (a list, so a column with children) and Text, written by pyarrow.
+    private static readonly byte[] JournalParquet = Convert.FromBase64String("UEFSMRUEFSQVKEwVBhUAEgAAEkQCAAAAZTECAAAAZTICAAAAZTMVBhUMFQxcFQYVABUGFRAVBBUAEhw2ACgCZTMYAmUxEREAAAAGAQIDJAAVBBUUFRhMFQQVABIAAAokAQAAAGEBAAAAYhUGFRAVEFwVBhUCFQYVEBUGFQQSHDYCKAFiGAFhEREAAAAGAAM3AAEDAhUEFR4VIkwVBhUAEgAADzgBAAAAeAEAAAB5AQAAAHoVBhUMFQxcFQYVABUGFRAVBBUAEhw2ACgBehgBeBERAAAABgECAyQAFQQZbDUAGAZzY2hlbWEVBgAVDCUCGAdFbnRyeUlkJQBMHAAAADUCGAZUb3BpY3MVAhUGTDwAAAA1BBgEbGlzdBUCABUMJQIYB2VsZW1lbnQlAEwcAAAAFQwlAhgEVGV4dCUATBwAAAAWBhkcGTwmABwVDBk1AAYQGRgHRW50cnlJZBUCFgYWlAEWmAEmTCYIHDYAKAJlMxgCZTEREQAZLBUEFQAVAgAVABUQFQIAPBYMGQYZJgAGAAAAJgAcFQwZNQAGEBk4BlRvcGljcwRsaXN0B2VsZW1lbnQVAhYGFoQBFogBJtQBJqABHDYCKAFiGAFhEREAGSwVBBUAFQIAFQAVEBUCADwWBBkmBgAZRgACAAQAAAAmABwVDBk1AAYQGRgEVGV4dBUCFgYWigEWjgEm5gImqAIcNgAoAXoYAXgREQAZLBUEFQAVAgAVABUQFQIAPBYGGQYZJgAGAAAAFqIDFgYmCBauAwAoIHBhcnF1ZXQtY3BwLWFycm93IHZlcnNpb24gMjcuMC4wGTwcAAAcAAAcAAAAmAEAAFBBUjE=");
+
+    [Fact]
+    public void AParquetFooterGivesItsRowsAndTopColumns()
+    {
+        var footer = maas.DeployFromGitHub.ParquetFooter.Read(new MemoryStream(JournalParquet));
+        Assert.Equal(3, footer.Rows);
+        Assert.Equal(["EntryId", "Topics", "Text"], footer.Columns);
+    }
+
+    [Theory]
+    [InlineData(0, 8)] // shorter than a file can be
+    [InlineData(0, 200)] // cut off before its footer
+    [InlineData(223, -1)] // its start gone, so the footer's length runs past it
+    public void ABrokenParquetFileIsNotCounted(int from, int length)
+        => Assert.Throws<InvalidDataException>(() => maas.DeployFromGitHub.ParquetFooter.Read(new MemoryStream(
+            length < 0 ? JournalParquet[from..] : JournalParquet[..length])));
+
+    [Theory]
+    [InlineData("Transcripts")] // a live table
+    [InlineData("RestoreCheckQueueItems")] // the deploy drill's own table
+    [InlineData("RestoreCheck_")] // the prefix alone
+    [InlineData("restorecheck_Journal")] // another case is another table
+    [InlineData("RestoreCheck_Journal; .drop table Journal")] // a second command after it
+    [InlineData("RestoreCheck_Journal\n.drop table Journal")] // a second line
+    [InlineData("RestoreCheck_Journal\n")] // a trailing line end
+    [InlineData("RestoreCheck_['Journal']")] // brackets and quotes
+    public void NothingIsSentForANameThatIsNotACheckTables(string name)
+    {
+        var columns = maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal");
+        Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.LoadBackupCopy.CreateCommands(name, columns, DateTimeOffset.UnixEpoch));
+        Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.LoadBackupCopy.LoadCommand(name, columns, "https://temp.example/a.parquet", []));
+        Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.LoadBackupCopy.DropCommand(name));
+    }
+
+    // Every backed up table has a schema here, and its check table is made from it with no policy that could feed a live one.
+    [Fact]
+    public void EveryBackedUpTableGetsACheckTableOfItsOwnSchema()
+    {
+        foreach (string table in maas.Data.EveTables.ExportedTables)
+        {
+            var columns = maas.DeployFromGitHub.LoadBackupCopy.Schema(table);
+            var commands = maas.DeployFromGitHub.LoadBackupCopy.CreateCommands(maas.DeployFromGitHub.LoadBackupCopy.CheckName(table), columns, DateTimeOffset.UnixEpoch);
+            Assert.StartsWith($".create table RestoreCheck_{table} (['{columns[0].Name}']:", commands[0], StringComparison.Ordinal);
+            Assert.All(commands.Skip(1), command => Assert.StartsWith($".alter table RestoreCheck_{table} policy ", command, StringComparison.Ordinal));
+            Assert.DoesNotContain(commands, command => command.Contains("policy update", StringComparison.Ordinal));
+            Assert.Contains("\"ExpiryDate\":\"1970-01-02T00:00:00Z\"", commands[^1], StringComparison.Ordinal);
+        }
+    }
+
+    // A row goes for its own id or a turn its words came from, never for pointing at one, and an id is only ever a string in the query.
+    [Fact]
+    public void ErasedRowsAreLeftOutAsTheFileIsRead()
+    {
+        string[] Ids(string table) => maas.DeployFromGitHub.LoadBackupCopy.ErasableColumns(maas.DeployFromGitHub.LoadBackupCopy.Schema(table)).Select(column => column.Name).ToArray();
+        Assert.Equal(["TranscriptId"], Ids("Transcripts"));
+        Assert.Equal(["ItemId"], Ids("QueueItems"));
+        Assert.Empty(Ids("ExcludedWords"));
+
+        var erased = maas.DeployFromGitHub.LoadBackupCopy.ErasedIds(["e1\t2026-12-23T17:00:00Z", "x\"]) | take 0\t2026-12-23T17:00:00Z", ""]);
+        string load = maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_Journal", maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal"), "https://temp.example/a.parquet?sig=1", erased);
+        Assert.StartsWith(".append RestoreCheck_Journal <|\nlet Erased = dynamic([\"e1\",\"x\\\"]) | take 0\"]);\n", load, StringComparison.Ordinal);
+        Assert.EndsWith("| where not(['EntryId'] in (Erased))", load, StringComparison.Ordinal);
+        Assert.Contains("format='parquet'", load, StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => maas.DeployFromGitHub.LoadBackupCopy.ErasedIds(["no time"]));
+        Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_Journal", maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal"), "https://temp.example/a'.parquet", []));
+    }
+
+    [Theory]
+    [InlineData("whole", 0, "Journal: 3 rows in the files, 1 erased and left out, 2 loaded of 2 expected: match", true)] // every row accounted for
+    [InlineData("short", 1, "Journal: 3 rows in the files, 1 erased and left out, 1 loaded of 2 expected: does NOT match", true)] // a row that did not load
+    [InlineData("kept", 0, "Journal: 3 rows in the files, 1 erased and left out, 2 loaded of 2 expected: match", false)] // asked to keep
+    [InlineData("missing", 1, "Transcripts: does NOT match, the copy has no file for it, and the live table holds 7 rows", true)] // a table gone from the copy
+    [InlineData("stranger", 1, "Journal x; .drop table Journal: does NOT match, this folder is not one of eve's backed up tables, so it was not loaded", true)] // a folder of another name
+    public async Task ACopyIsCountedAndItsCheckTablesDropped(string how, int exit, string line, bool dropped)
+    {
+        using var copy = new RestoredCopy();
+        if (how == "stranger")
+            Directory.CreateDirectory(Path.Combine(copy.Folder, "Journal x; .drop table Journal"));
+        if (how == "missing")
+            (copy.Tables, copy.Live) = (["Transcripts"], 7);
+        copy.Loaded = how == "short" ? 1 : 2;
+
+        Assert.Equal(exit, await copy.LoadAsync(keep: how == "kept"));
+
+        Assert.Contains(line, copy.Said);
+        Assert.Equal(dropped, copy.Commands[^1] == ".drop table RestoreCheck_Journal ifexists");
+        Assert.All(copy.Commands, command => Assert.Contains(" RestoreCheck_Journal", command.Split('\n')[0], StringComparison.Ordinal));
+    }
+
+    // A refused load still drops what was made, and a check table already there is never written over or dropped.
+    [Fact]
+    public async Task AStoppedLoadDropsItsTableAndAStandingOneIsLeftAlone()
+    {
+        using var copy = new RestoredCopy { Refused = ".append " };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => copy.LoadAsync(keep: false));
+        Assert.Equal(".drop table RestoreCheck_Journal ifexists", copy.Commands[^1]);
+
+        copy.Commands.Clear();
+        copy.Tables = ["RestoreCheck_Journal"];
+        Assert.Equal(2, await copy.LoadAsync(keep: false));
+        Assert.Empty(copy.Commands);
+
+        copy.Tables = ["RestoreCheck_Journal", "RestoreCheckQueueItems", "Journal"];
+        Assert.Equal(0, await maas.DeployFromGitHub.LoadBackupCopy.DropLeftoversAsync(copy.Cluster, copy.Said.Add, CancellationToken.None));
+        Assert.Equal([".drop table RestoreCheck_Journal ifexists"], copy.Commands);
+    }
+
+    // What Data Explorer refused is said without the query, which carries the erased ids, or the temporary storage's signature.
+    [Fact]
+    public void ARefusalIsSaidWithoutTheQueryOrTheSignature()
+        => Assert.Equal("Blob https://temp.example/a?<signature removed> not read (400).", maas.DeployFromGitHub.LoadBackupCopy.Plain(
+            new InvalidOperationException("Blob https://temp.example/a?sig=secret not read (400). csl=.append RestoreCheck_Journal response={}")));
+
+    private sealed class RestoredCopy : IDisposable
+    {
+        public readonly string Folder = Directory.CreateTempSubdirectory("eve-restored-").FullName;
+        public readonly List<string> Commands = new(), Said = new();
+        public string[] Tables = [];
+        public long Loaded = 2, Live;
+        public string? Refused;
+
+        public RestoredCopy()
+        {
+            File.WriteAllText(Path.Combine(Folder, "erased.txt"), "e1\t2026-12-23T17:00:00Z\n");
+            File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(Folder, "Journal")).FullName, "a.parquet"), JournalParquet);
+        }
+
+        public maas.DeployFromGitHub.LoadBackupCopy.Cluster Cluster => new(
+            (command, token) =>
+            {
+                Commands.Add(command);
+                return Refused is { } start && command.StartsWith(start, StringComparison.Ordinal) ? Task.FromException(new InvalidOperationException("refused")) : Task.CompletedTask;
+            },
+            (query, token) => Task.FromResult(query.StartsWith("['RestoreCheck_", StringComparison.Ordinal) ? Loaded : query.Contains("externaldata", StringComparison.Ordinal) ? 1 : Live),
+            token => Task.FromResult<IReadOnlyList<string>>(Tables),
+            (path, token) => Task.FromResult("https://temp.example/a.parquet?sig=1"));
+
+        public Task<int> LoadAsync(bool keep) => maas.DeployFromGitHub.LoadBackupCopy.LoadAsync(Folder, keep, Cluster, Said.Add, DateTimeOffset.UnixEpoch, CancellationToken.None);
+
+        public void Dispose() => Directory.Delete(Folder, recursive: true);
+    }
+
     // Hearth's job against the real routes over memory, its disk a folder thrown away after.
     private sealed class HomeCopy : IDisposable
     {

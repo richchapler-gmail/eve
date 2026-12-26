@@ -73,4 +73,16 @@ Every night Hearth takes a locked copy of eve's memory into `C:\Hearth\Backup`, 
 
 The output is one folder a table of Parquet files, and `erased.txt`, the id and time of every erased row.
 
-Not yet here: loading the files into Data Explorer. That step still has to make the tables from this repository's schema, load each folder into tables beside the live ones, leave out every id in `erased.txt`, count the rows and then put them in place.
+### Loading the copy back, to check it
+
+This loads the files into temporary tables in eve's Data Explorer, beside the live ones, counts the rows and drops the tables. No live table is written. It needs your computer's copy of eve, current, the .NET SDK it is built with, and Data Explorer running.
+
+1. Do step 2 of **A restore** with `-KeepOutput` added.
+2. Click eve's icon by the clock, and press **Sign In** if it shows that button.
+3. In the File Explorer window of eve's folder, right-click an empty space, choose **Open in Terminal**, and run `dotnet run --project eve-deploy -- load-backup-copy D:\restored`, with your own folder.
+4. Read the last lines. Each table says how many rows the files hold, how many were erased and left out, how many loaded, and `match` or `does NOT match`. It ends with `The copy matches` or `The copy does NOT match`.
+5. Delete the restored folder, since its files are unlocked.
+
+The tables are named `RestoreCheck_` and then the table's name, and are dropped at the end, also when it stops. Add `--keep` to look at them; they go by themselves after a day. If a window was closed midway, run `dotnet run --project eve-deploy -- drop-backup-copy`. The files pass through the cluster's own temporary storage, which it empties itself.
+
+Not yet here: putting a loaded copy in place of the live tables.
