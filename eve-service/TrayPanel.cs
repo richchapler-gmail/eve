@@ -9,7 +9,7 @@ namespace maas.Service;
 // What's New, Approvals and Errors; and Open, Check for Updates and Quit. It hides when focus leaves it. decision-the-tray-opens-a-panel-laid-out-as-onedrives
 public sealed class TrayPanel : Form
 {
-    public sealed record Actions(Action Open, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit, Func<Task> ReadApprovals, Func<Approval, bool, Task<string?>> AnswerApproval);
+    public sealed record Actions(Action Open, Action CheckForUpdates, Func<bool> CopyError, Action SignIn, Action Quit, Func<Task> ReadApprovals, Func<Approval, bool, Task<string?>> AnswerApproval, Func<Approval, Task<string?>> SendYes);
 
     private const int Side = 16;
     private const int Tallest = 640;
@@ -31,6 +31,9 @@ public sealed class TrayPanel : Form
     private readonly PanelButton _errorsTab;
     private readonly Panel _approvals = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, Gap, 0, 0) };
     private readonly FlowLayoutPanel _approvalRows = Rows();
+    private readonly PanelButton _approveAll;
+    // How far Approve All is, while it runs; null otherwise.
+    private string? _approvingAll;
     private readonly Panel _errors = new() { Dock = DockStyle.Fill, Visible = false, Padding = new Padding(0, Gap, 0, 0) };
     private readonly FlowLayoutPanel _errorRows = Rows();
     private readonly FlowLayoutPanel _releases = Rows(Gap);
@@ -86,7 +89,12 @@ public sealed class TrayPanel : Form
 
         var answer = new Panel { Dock = DockStyle.Bottom, Height = 32, Padding = new Padding(Side, 0, Side, 0) };
         answer.Controls.Add(Line(PanelContent.HowToAnswer, PanelStyle.Caption, PanelStyle.Muted));
+        _approveAll = new PanelButton(PanelContent.ApproveAll, ApproveAllAsync, outlined: true) { Dock = DockStyle.Right, Width = 92, Visible = false };
+        var heading = new Panel { Dock = DockStyle.Top, Height = 32, Padding = new Padding(Side, 0, Side, 6) };
+        heading.Controls.Add(Line(PanelContent.ApprovalsHeading, PanelStyle.Tab, PanelStyle.Foreground));
+        heading.Controls.Add(_approveAll);
         _approvals.Controls.Add(_approvalRows);
+        _approvals.Controls.Add(heading);
         _approvals.Controls.Add(answer);
 
         _releasesTab = Tab("What's New", PanelTab.WhatsNew, 92);
@@ -207,6 +215,9 @@ public sealed class TrayPanel : Form
     private void DrawApprovals()
     {
         var at = _approvalRows.AutoScrollPosition;
+        _approveAll.Text = _approvingAll ?? PanelContent.ApproveAll;
+        _approveAll.Visible = _approvingAll is not null || PanelContent.OffersApproveAll(_approvalsShown);
+        _approveAll.Enabled = !Answering;
         Fill(_approvalRows, _approvalsShown.Select(approval => new Entry(approval.Question, approval.Words, PanelStyle.Foreground, Asks: approval)), PanelStyle.Caption);
         // Kept where he had scrolled to; read as a negative and set as a positive.
         _approvalRows.AutoScrollPosition = new Point(-at.X, -at.Y);
@@ -217,8 +228,8 @@ public sealed class TrayPanel : Form
     {
         var (said, waiting) = _answers.TryGetValue(asked.ItemId, out var answer) ? answer : (string.Empty, false);
         var row = new Panel { Width = width };
-        var yes = new PanelButton("Yes", () => AnswerAsync(asked, true), outlined: true) { Size = new Size(56, 26), Location = new Point(0, 6), Enabled = !waiting, AccessibleName = "Yes: " + asked.Question };
-        var no = new PanelButton("No", () => AnswerAsync(asked, false), outlined: true) { Size = new Size(56, 26), Location = new Point(64, 6), Enabled = !waiting, AccessibleName = "No: " + asked.Question };
+        var yes = new PanelButton("Yes", () => AnswerAsync(asked, true), outlined: true) { Size = new Size(56, 26), Location = new Point(0, 6), Enabled = !waiting && _approvingAll is null, AccessibleName = "Yes: " + asked.Question };
+        var no = new PanelButton("No", () => AnswerAsync(asked, false), outlined: true) { Size = new Size(56, 26), Location = new Point(64, 6), Enabled = !waiting && _approvingAll is null, AccessibleName = "No: " + asked.Question };
         var words = Wrapped(said, PanelStyle.Caption, waiting ? PanelStyle.Muted : PanelStyle.Failing, 132, 11, width - 132);
         row.Controls.AddRange([yes, no, words]);
         row.Height = Math.Max(yes.Bottom, words.Bottom) + Gap;
@@ -228,7 +239,7 @@ public sealed class TrayPanel : Form
     // Begun off this thread, which alone draws, since starting a program can hold whoever starts it for seconds.
     private async void AnswerAsync(Approval asked, bool yes)
     {
-        if (!PanelContent.TakesPress(_approvalsDrawn, DateTimeOffset.Now) || (_answers.TryGetValue(asked.ItemId, out var standing) && standing.Waiting))
+        if (!PanelContent.TakesPress(_approvalsDrawn, DateTimeOffset.Now) || _approvingAll is not null || (_answers.TryGetValue(asked.ItemId, out var standing) && standing.Waiting))
             return;
         _tabPressed = true;
         _answers[asked.ItemId] = (PanelContent.Saving(yes), true);
@@ -242,6 +253,43 @@ public sealed class TrayPanel : Form
             _answers.Remove(asked.ItemId);
         else
             _answers[asked.ItemId] = (failure, false);
+        _approvalsShown = ServiceState.Approvals;
+        DrawApprovals();
+        ShowApprovalsTab();
+    }
+
+    // An answer is on its way, so Approve All is held rather than sending it twice.
+    private bool Answering => _approvingAll is not null || _answers.Values.Any(answer => answer.Waiting);
+
+    // This button's press is the one way in. It answers the questions drawn when it was pressed and reads the list once, after the last.
+    private async void ApproveAllAsync()
+    {
+        if (!PanelContent.TakesPress(_approvalsDrawn, DateTimeOffset.Now) || Answering)
+            return;
+        _tabPressed = true;
+        var shown = _approvalsShown;
+        _approvingAll = PanelContent.Progress(1, PanelContent.ForApproveAll(shown).Count);
+        // The press is let finish first, as a question's own is.
+        await Task.Yield();
+        await PanelContent.ApproveAllAsync(shown, asked => Task.Run(() => _actions.SendYes(asked)),
+            (asked, progress) =>
+            {
+                _approvingAll = progress;
+                _answers[asked.ItemId] = (PanelContent.Saving(true), true);
+                if (!IsDisposed)
+                    DrawApprovals();
+            },
+            (asked, failure) =>
+            {
+                if (failure is null)
+                    _answers.Remove(asked.ItemId);
+                else
+                    _answers[asked.ItemId] = (failure, false);
+            });
+        await Task.Run(_actions.ReadApprovals);
+        if (IsDisposed)
+            return;
+        _approvingAll = null;
         _approvalsShown = ServiceState.Approvals;
         DrawApprovals();
         ShowApprovalsTab();

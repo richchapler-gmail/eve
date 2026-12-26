@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+using maas.Data;
 
 namespace maas.Service;
 
@@ -60,6 +61,29 @@ public static class PanelContent
     // button beneath it.
     public static readonly TimeSpan Settle = TimeSpan.FromSeconds(1);
     public static bool TakesPress(DateTimeOffset drawn, DateTimeOffset now) => now - drawn >= Settle;
+
+    // The questions' heading, the web page's words for the same box, and the button at its right.
+    public const string ApprovalsHeading = "Pending Approval";
+    public const string ApproveAll = "Approve All";
+
+    // What one press of Approve All says yes to; with fewer than two there is no button, since a question's own Yes does as much.
+    public static IReadOnlyList<Approval> ForApproveAll(IReadOnlyList<Approval> shown) => shown.Where(approval => approval.InApproveAll).ToArray();
+    public static bool OffersApproveAll(IReadOnlyList<Approval> shown) => ForApproveAll(shown).Count > 1;
+
+    // How far Approve All is: the one being answered of how many.
+    public static string Progress(int answering, int of) => $"{answering} of {of}";
+
+    // Yes to each, one at a time, from the list as it stood at the press, so a question that arrived since is not answered unseen. One refused
+    // does not stop the rest.
+    public static async Task ApproveAllAsync(IReadOnlyList<Approval> shown, Func<Approval, Task<string?>> yes, Action<Approval, string> answering, Action<Approval, string?> answered)
+    {
+        var all = ForApproveAll(shown);
+        for (int place = 0; place < all.Count; place++)
+        {
+            answering(all[place], Progress(place + 1, all.Count));
+            answered(all[place], await yes(all[place]));
+        }
+    }
 
     // A newer build not running yet, first in What's New with what happens next; null when there is none.
     public static (string Title, string Detail, bool Failed)? Newer(string available)
