@@ -83,6 +83,12 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ChunkDistilling.FunctionName, _operational.DistillChunksAsync, context.CancellationToken, adminOnly: true);
 
+    [Function(NodeJudging.FunctionName)]
+    public Task<IActionResult> JudgeNodesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeJudging.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeJudging.FunctionName, _operational.JudgeNodesAsync, context.CancellationToken, adminOnly: true);
+
     // refine_chunks, Private, run by Data Factory's medallion pipeline every quarter hour as the factory's identity.
     [Function(ChunkRefining.FunctionName)]
     [Description("Private, run by Data Factory every quarter hour: refines new chunks from Bronze to Silver and from Silver to Gold.")]

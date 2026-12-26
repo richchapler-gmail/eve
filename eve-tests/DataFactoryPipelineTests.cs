@@ -1124,6 +1124,65 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.EndsWith("1 of them misread chunks, 1 chunks once called misread borne out, 1 earlier Silver ended" + (embeds ? string.Empty : $"; mends written without a vector: {refusal}"), answer!["message"]!.GetValue<string>());
     }
 
+    // Silver's first job on nodes: a word is judged where it was said, so fall the action is marked and fall the season stands, and a reply that is not whole
+    // marks nothing, or a cut one would call every word after it a thing.
+    [Theory]
+    [InlineData("""{"wrong":[{"number":1,"why":"action"}]}""", "", "fall:False:action,fall:True:,europe:True:not said in these letters", "an action is marked, a season stands, and a word not said as written is never asked about")]
+    [InlineData("""{"wrong":[]}""", "", "fall:True:,fall:True:,europe:True:not said in these letters", "nothing is wrong")]
+    [InlineData("""{"wrong":[{"number":1,"why":"act""", "", "europe:True:not said in these letters", "a reply cut short")]
+    [InlineData("""{"wrong":[{"number":7,"why":"action"}]}""", "", "europe:True:not said in these letters", "a number that was never asked")]
+    [InlineData("""{"wrong":[{"number":1,"why":"because he said so"}]}""", "", "europe:True:not said in these letters", "a reason that is none of the three")]
+    [InlineData("", "overloaded", "europe:True:not said in these letters", "the model did not answer")]
+    public async Task AWordOnTheGraphIsJudgedWhereItWasSaid(string reply, string failure, string expected, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        string prompt = "", asked = "";
+        var tools = new maas.Functions.OperationalTools(
+            (csl, _) => { asked = csl; return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows(
+                "{\"NodeId\":\"fall\",\"TranscriptId\":\"t1\",\"Prompt\":\"I'm done. Let the chips fall where they may! Ok\"}",
+                "{\"NodeId\":\"fall\",\"TranscriptId\":\"t2\",\"Prompt\":\"Rex was born last Fall.\"}",
+                "{\"NodeId\":\"europe\",\"TranscriptId\":\"t3\",\"Prompt\":\"European trains\"}"))); },
+            now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero),
+            sendRecords: (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.CompletedTask; },
+            judgeNodes: (_, _, words, _) => { prompt = words; return Task.FromResult((reply, failure, 10L, 2L)); });
+
+        var answer = await tools.JudgeNodesAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeJudging.WordField] = " Fall " }, CancellationToken.None);
+
+        Assert.Equal("1. [fall] Let the chips fall where they may!\n2. [fall] Rex was born last Fall.\n", prompt);
+        Assert.Contains("NodeId == \"fall\"", asked, StringComparison.Ordinal);
+        Assert.Equal(expected.Split(',').Order(), sent.Select(row => $"{row["NodeId"]}:{(row["IsThing"]!.GetValue<bool>() ? "True" : "False")}:{row["Reason"]}").Order());
+        Assert.All(sent, row => Assert.Equal((SendEvent.NodeVerdictKind, "u1"), (row[SendEvent.RecordKindField]!.GetValue<string>(), row["UserId"]!.GetValue<string>())));
+        Assert.True(answer!["message"]!.GetValue<string>().StartsWith(expected.Contains("fall", StringComparison.Ordinal) ? "2 words judged" : "Judging failed", StringComparison.Ordinal), $"{equivalenceClass}: {answer}");
+    }
+
+    // Asked only to count, it says how many words wait and asks no model, so a pass is priced before it runs.
+    [Fact]
+    public async Task CountingTheWordsToJudgeAsksNoModelAndWritesNothing()
+    {
+        var tools = new maas.Functions.OperationalTools(
+            (_, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("{\"Mentions\":90,\"EitherWay\":40,\"ToRead\":12,\"Words\":5,\"Read\":3,\"Wrong\":1}"))),
+            sendRecords: (_, _) => throw new InvalidOperationException("nothing is written"), judgeNodes: (_, _, _, _) => throw new InvalidOperationException("no model is asked"));
+
+        var answer = await tools.JudgeNodesAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeJudging.CountOnlyField] = true }, CancellationToken.None);
+
+        Assert.Equal((90, 12, 5, 1), (answer!["waiting"]!.GetValue<int>(), answer["toRead"]!.GetValue<int>(), answer["wordsToRead"]!.GetValue<int>(), answer["wrong"]!.GetValue<int>()));
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(NodeJudging.CountQuery("u1")));
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(NodeJudging.NextQuery("u1", "fall", 100)));
+    }
+
+    // A long sentence is cut to the words around the one judged, which stays in it whole, and a word inside another is not it.
+    [Fact]
+    public void ALongSayingIsCutAroundItsWord()
+    {
+        string lengthy = string.Concat(Enumerable.Repeat("very ", 100)) + "light rain " + string.Concat(Enumerable.Repeat("again ", 100));
+
+        string said = NodeJudging.Saying(lengthy, "light");
+
+        Assert.Contains(" light rain ", said, StringComparison.Ordinal);
+        Assert.True(said.Length <= 240, said);
+        Assert.Empty(NodeJudging.Saying("Lightning struck.", "light"));
+    }
+
     // An answer taken back makes no Silver, and what the person said once with it is read once; the mark still moves past it, or every call would stop there.
     [Theory]
     [InlineData(true, "The reader is blocked.")]  // both turns are read together
