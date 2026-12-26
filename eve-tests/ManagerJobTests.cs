@@ -1267,11 +1267,23 @@ public sealed class ManagerJobTests
     private static QueueItem Question(string asked = "Asked for: \"please open the door for me\"", string note = "", string shown = "If you say yes, pull request 744 goes live.")
         => new("q-0001", Start, "eve", "a-person", QueueTable.ApprovalsSubject, "Interface: Open the door?", $"{shown}\n\nFor the workers:\n{asked}", 1, "Open", "", "") { Comment = note };
 
+    // Each quotation is held against his turns by itself; read as one, two of them were found in nothing he said and the change waited for a press it did not need.
+    [Theory]
+    [InlineData("\"open the door\"", "open the door", "one quotation")]
+    [InlineData("\"open the door\", then \"paint it red\"", "open the door|paint it red", "two on one line")]
+    [InlineData("“open the door” and “paint it red”", "open the door|paint it red", "two in curled marks")]
+    [InlineData("\"open the \"front\" door\" and \"paint it red\"", "open the \"front\" door|paint it red", "one with a quotation inside it")]
+    [InlineData("\"open the door\" at 9:10, by voice", "open the door", "words of the asker's after the last mark")]
+    [InlineData("\"a 5\" door\" and \"paint it red\"", "a 5\" door\" and \"paint it red", "marks that don't pair, left whole and so never found")]
+    public void EachQuotationOnTheLineIsReadByItself(string line, string expected, string equivalenceClass)
+        => Assert.True(expected == string.Join("|", ApprovedFromWords.Asked(Question("Asked for: " + line))), $"{equivalenceClass}: {string.Join("|", ApprovedFromWords.Asked(Question("Asked for: " + line)))}");
+
     // What he asked for goes live on his own words with no press; anything that does not hold against them, or is always his, stays a question with why beside it.
     [Theory]
     [InlineData("yes", 1, "live", "he asked for it and the change does it")]
     [InlineData("no", 1, "Left for your press. It paints the door too.", "the reader finds more than he asked for")]
     [InlineData("not his words", 0, "Left for your press. The words quoted are not in anything you said this month.", "words he never said")]
+    [InlineData("half his words", 0, "Left for your press. The words quoted are not in anything you said this month.", "two quotations and he said only the first")]
     [InlineData("no such turn", 0, "Left for your press. The words quoted are not in anything you said this month.", "no turn of his holds them")]
     [InlineData("not passed", 0, "Left for your press. Its newest version had not passed", "nothing built yet")]
     [InlineData("passed since", 0, "Left for your press. Its newest version had not passed", "pushed after the question was written")]
@@ -1281,7 +1293,7 @@ public sealed class ManagerJobTests
     [InlineData("switched off", 0, "", "its own item blocked, or missing on a test copy")]
     public async Task WhatHeAskedForGoesLiveWithoutAPress(string how, int models, string outcome, string equivalenceClass)
     {
-        var question = how switch { "no words" => Question("nothing quoted"), "left before" => Question(note: ApproveFromWords.Mark + ", then:\n  Left for your press."), _ => Question() };
+        var question = how switch { "no words" => Question("nothing quoted"), "half his words" => Question("Asked for: \"please open the door for me\" and \"paint the whole house red\""), "left before" => Question(note: ApproveFromWords.Mark + ", then:\n  Left for your press."), _ => Question() };
         var job = new Job("", $$"""{"verdict":"{{(how == "no" ? "no" : "yes")}}","why":"{{(how == "no" ? "It paints the door too." : "You asked for the door.")}}"}""")
         {
             Listed = [question, .. how == "switched off" ? [] : new[] { Listed(ApproveFromWords.Job.ItemId, 990, status: "Waiting") }],

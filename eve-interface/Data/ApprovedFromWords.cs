@@ -21,9 +21,29 @@ public static class ApprovedFromWords
     // Shorter than this names nothing that could be held against a change.
     public const int FewestLetters = 12;
 
-    private static readonly Regex Quoted = new("^[ \\t*-]*Asked for: *[\"“](?<words>[^\\r\\n]+)[\"”]", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex Quoted = new("^[ \\t*-]*Asked for: *(?<line>[\"“][^\\r\\n]+[\"”])", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
-    public static IReadOnlyList<string> Asked(QueueItem item) => Quoted.Matches(item.Description).Select(found => found.Groups["words"].Value.Trim()).Distinct(StringComparer.Ordinal).ToList();
+    public static IReadOnlyList<string> Asked(QueueItem item) => Quoted.Matches(item.Description).SelectMany(found => Quotations(found.Groups["line"].Value)).Distinct(StringComparer.Ordinal).ToList();
+
+    // Each quotation on the line, one inside another left in it. Marks that don't pair leave the line as one, which is found in nothing he said and so waits for him.
+    private static IReadOnlyList<string> Quotations(string line)
+    {
+        var quotations = new List<string>();
+        int depth = 0, start = 0;
+        for (int at = 0; at < line.Length; at++)
+        {
+            if (line[at] is not ('"' or '“' or '”'))
+                continue;
+            bool opens = line[at] == '“' || line[at] == '"' && (at == 0 || char.IsWhiteSpace(line[at - 1]) || line[at - 1] == '(');
+            if (opens && depth++ == 0)
+                start = at + 1;
+            if (!opens && --depth == 0)
+                quotations.Add(line[start..at].Trim());
+            if (depth < 0)
+                break;
+        }
+        return depth == 0 ? quotations : [line[1..^1].Trim()];
+    }
 
     // The questions that name one pull request in the words he is shown and quote what he said that asked for it; any other waits for his press as before.
     public static IReadOnlyList<(QueueItem Item, int Pull)> Candidates(IReadOnlyList<QueueItem> latest)
