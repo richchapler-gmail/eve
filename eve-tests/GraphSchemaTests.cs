@@ -1552,6 +1552,46 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(string.Join(", ", held.Select(one => one.Holder)) == holder, $"{equivalenceClass}: {string.Join(", ", held)}");
     }
 
+    // A run that was stopped once held six items, the first in line among them, and every run after it walked past them; one that is only slow keeps its own.
+    [Theory]
+    [InlineData("Building, Scheduled Eve #882", 31, "", 0, "Left off at #882", "nobody has written for half an hour, and it got as far as a change")]
+    [InlineData("Building, Scheduled Eve", 120, "", 0, "Left off", "nobody has written and nothing was pushed")]
+    [InlineData("Building, Scheduled Eve", 29, "", 0, "", "its own note is still fresh")]
+    [InlineData("Building, Scheduled Eve", 90, "2:10 PM: tests running on q-quiet", 10, "", "its run logs on the job's own item, naming it")]
+    [InlineData("Building, Scheduled Eve #882", 90, "2:10 PM: #882 passed GitHub's checks", 10, "", "its run logs naming the change")]
+    [InlineData("Building, Scheduled Eve", 90, "Tests are running (q-quiet)", 10, "", "its run sent a line to Logs about it")]
+    [InlineData("Building, Scheduled Eve #88", 90, "2:10 PM: #882 passed GitHub's checks", 10, "Left off at #88", "the log names another change that begins with the same figures")]
+    [InlineData("Building, Scheduled Eve", 90, "1:05 PM: q-quiet is mine\n\n2:10 PM: resting", 10, "Left off", "only an older line of the log names it")]
+    [InlineData("Building, Scheduled Eve", 90, "1:05 PM: q-quiet is mine", 45, "Left off", "the log named it too long ago")]
+    [InlineData("Waiting on your yes #882", 90, "", 0, "", "nobody claims to be at work on it")]
+    public async Task AnItemWhoseRunWentQuietIsFreeToTake(string progress, int quietMinutes, string logged, int loggedMinutes, string left, string equivalenceClass)
+    {
+        var now = DateTimeOffset.Parse("2026-12-26T20:20:00Z", System.Globalization.CultureInfo.InvariantCulture);
+        QueueItem Item(string id, int minutes, string says, string comment = "", string recurrence = "") => new(id, now.AddMinutes(-minutes), "eve", "Eve", "memory", "Memory: " + id, "", 1, "Open", "", recurrence) { Progress = says, Comment = comment };
+        var quiet = Item("q-quiet", quietMinutes, progress, "Claimed.");
+        QueueItem[] items = [quiet, Item("q-job", loggedMinutes, "Running now", logged, "hourly")];
+        IReadOnlyList<KustoRow> Rows(IEnumerable<QueueItem> some) => KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Tables = new[] { new { TableName = "Table_0", Columns = new[] { "ItemId", "SavedAt", "Owner", "Subject", "Title", "Status", "Recurrence", "Progress", "Comment" }.Select(name => new { ColumnName = name }),
+                Rows = some.Select(item => new[] { item.ItemId, item.SavedAt.ToString("O"), item.Owner, item.Subject, item.Title, item.Status, item.Recurrence, item.Progress, item.Comment }) } },
+        }));
+        QueueItem? saved = null;
+        var release = new maas.Functions.ReleaseQuietWork((_, _) => Task.FromResult(Rows(items)), (body, _) =>
+        {
+            (saved, string? refusal) = QueueTable.Change(body, quiet, "eve", now, () => "q-new");
+            return Task.FromResult<System.Text.Json.Nodes.JsonNode?>(new System.Text.Json.Nodes.JsonObject { ["saved"] = refusal is null });
+        }, () => now);
+
+        var freed = await release.RunAsync(CancellationToken.None);
+
+        Assert.True(freed.Count == (left.Length > 0 ? 1 : 0), $"{equivalenceClass}: {string.Join(", ", freed)}");
+        if (left.Length == 0)
+            return;
+        Assert.Equal(left, saved!.Progress);
+        Assert.StartsWith("Claimed.\n\neve, by the clock: nobody working on this has written since ", saved.Comment, StringComparison.Ordinal);
+        Assert.Equal("q-quiet", Assert.Single(QueueTable.Next([saved], 1)).ItemId);
+    }
+
     // What the first live look got wrong, on 2026-12-24: changes eve had approved told as unread, one change told once for each item naming it, and every
     // heading of the owner's own list told as a question he had not answered.
     [Fact]

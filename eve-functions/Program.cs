@@ -319,6 +319,7 @@ public static class Program
             looks: ManagerJobs.All,
             takesNextItem: true,
             shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,
+            releaseQuietWork: new ReleaseQuietWork(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<QueueItems>().SetAsync).RunAsync,
             // No stepUp: every job on the clock stays on the model chosen for it, so one Haiku cannot do comes back to eve and never moves to a dearer one by itself.
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
             readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync,
