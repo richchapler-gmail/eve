@@ -26,7 +26,7 @@ Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; te
 
 Queue item q-e612c95c31. The panel by your clock has Approve All, which says yes to every finished change waiting to go live there; any other question, and one that says it deletes or lets somebody in, keeps a press of its own, on the web page too.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 90 lines more; tests as the pull request lists.
-### 2026-12-26 · Build 1.2026.1226.1437 · Hearth: Speaks For Itself
+### 2026-12-26 · Build 1.2026.1226.1454 · Hearth: Speaks For Itself
 
 Queue item q-e9734de251. When a run of mine is stopped partway, its name comes off what it was holding after half an hour, so the next run picks that work up. Plain code does it on Data Factory's five-minute clock, with no model, whatever woke the run.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests as the pull request lists.
