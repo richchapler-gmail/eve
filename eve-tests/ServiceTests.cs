@@ -1612,12 +1612,13 @@ public sealed class ServiceTests
         Assert.True(answered || (list["number"] is null && read["number"] is null), equivalenceClass);
     }
 
-    // An id once signed as erased is never signed away, so no later list brings those words back.
+    // Nothing yet signs a purge, so what was erased changing either way is refused: it would bring words back in a restore, or drop some from it.
     [Theory]
-    [InlineData("turn-1\t2026-12-23T17:00:00Z\nturn-2\t2026-12-23T18:00:00Z\n", true, "an id added")]
+    [InlineData("turn-1\t2026-12-23T17:00:00Z\nturn-2\t2026-12-23T18:00:00Z\n", false, "an id added")]
+    [InlineData("turn-1\t2026-12-23T17:00:00Z\n", true, "nothing changed")]
     [InlineData("", false, "the ids gone")]
     [InlineData("turn-2\t2026-12-23T18:00:00Z\n", false, "an id swapped for another")]
-    public async Task AListIsNotSignedWithAnErasedIdLost(string next, bool signed, string equivalenceClass)
+    public async Task AListIsNotSignedWhenWhatWasErasedHasChanged(string next, bool signed, string equivalenceClass)
     {
         using var backup = new Backup();
         backup.Export.Files["Journal/a.parquet"] = [1];
@@ -1625,6 +1626,8 @@ public sealed class ServiceTests
         await backup.ListAsync();
         string kept = backup.Store.Records[maas.Functions.HomeBackup.ListRecord];
         backup.Store.Records[maas.Functions.HomeBackup.ErasedRecord] = next;
+        backup.Now = backup.Now.AddDays(1);
+        backup.Store.Records[maas.Data.HearthWork.LastCalledRecord] = backup.Now.ToString("O");
 
         var answer = await backup.ListAsync();
 
@@ -1669,27 +1672,26 @@ public sealed class ServiceTests
         Assert.Equal(2, (await backup.ListAsync())["count"]!.GetValue<int>());
     }
 
-    // One list a night, so a download in progress keeps its names; what was erased or a new certificate signs it again at once, and only what
+    // One list a night, so a download in progress keeps its names; a new certificate signs it again at once, and only what
     // is new in the export is read again.
     [Fact]
     public async Task TheNightsListIsSignedAgainOnlyWhenItWouldSayOtherwise()
     {
         using var backup = new Backup();
         backup.Export.Files["Journal/a.parquet"] = [1];
+        backup.Store.Records[maas.Functions.HomeBackup.ErasedRecord] = "turn-1\t2026-12-23T17:00:00Z\n";
         string first = (await backup.ListAsync())["list"]!.GetValue<string>();
         backup.Export.Files["Journal/b.parquet"] = [2];
         Assert.Equal(first, (await backup.ListAsync())["list"]!.GetValue<string>());
 
-        backup.Store.Records[maas.Functions.HomeBackup.ErasedRecord] = "turn-1\t2026-12-23T17:00:00Z\n";
-        backup.Export.Read.Clear();
-        var night = maas.Data.BackupList.Read((await backup.ListAsync())["list"]!.GetValue<string>())!;
-        Assert.Equal(new maas.Data.BackupErased("turn-1", new DateTimeOffset(2026, 12, 23, 17, 0, 0, TimeSpan.Zero)), Assert.Single(night.Erased));
-        Assert.Equal(["Journal/b.parquet"], backup.Export.Read);
-
         using var next = Backup.MadeCertificate();
         backup.Certificate = Convert.ToBase64String(next.RawData);
         Assert.Contains("The certificate has changed", (await backup.ReadAsync("Journal/a.parquet"))["message"]!.GetValue<string>());
-        Assert.Equal(next.Thumbprint, (await backup.ListAsync())["certificate"]!.GetValue<string>());
+        backup.Export.Read.Clear();
+        var night = maas.Data.BackupList.Read((await backup.ListAsync())["list"]!.GetValue<string>())!;
+        Assert.Equal(next.Thumbprint, night.Certificate);
+        Assert.Equal(new maas.Data.BackupErased("turn-1", new DateTimeOffset(2026, 12, 23, 17, 0, 0, TimeSpan.Zero)), Assert.Single(night.Erased));
+        Assert.Equal(["Journal/b.parquet"], backup.Export.Read);
 
         backup.Now = backup.Now.AddDays(1);
         backup.Store.Records[maas.Data.HearthWork.LastCalledRecord] = backup.Now.ToString("O");

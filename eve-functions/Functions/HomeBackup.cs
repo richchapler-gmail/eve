@@ -128,12 +128,11 @@ public sealed class HomeBackup
         var leftOut = 0;
         if (held is null || held.Night.Night != night || held.Night.Certificate != certificate.Thumbprint || !held.Night.Erased.SequenceEqual(erased))
         {
-            // What was once signed as erased stays erased: a restore of the newest list must never bring it back.
-            var missing = held?.Night.Erased.Select(row => row.Id).Except(erased.Select(row => row.Id), StringComparer.Ordinal).Count() ?? 0;
-            if (missing > 0)
+            // Nothing yet signs a purge, so a change to what was erased is nobody's word: either way it would alter what a restore brings back.
+            if (held is not null && !held.Night.Erased.SequenceEqual(erased))
             {
-                _error?.Invoke($"Backup list not signed: {missing} erased ids on the last signed list are missing from {ErasedRecord}");
-                return Said("The erased list has lost ids it held, so no list is signed", number);
+                _error?.Invoke($"Backup list not signed: {ErasedRecord} is not what the last signed list holds, {held.Night.Erased.Count} then and {erased.Count} now");
+                return Said("What was erased has changed with no signed purge, so no list is signed", number);
             }
 
             var listed = await _export.ListAsync(cancellationToken).ConfigureAwait(false);
