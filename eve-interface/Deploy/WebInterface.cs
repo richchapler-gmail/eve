@@ -4561,7 +4561,7 @@ function queueItemRow(item, options) {
   const title = titleParts(item.title, subjectWord(item.subject)), forThem = ownersPart(item.description).owner;
   return { id: item.itemId, icon: title.header, title: title.words, sentence: title.short ? forThem.split("\n")[0].replace(/\*\*/g, "").trim() : "", hover: forThem, state: item.approved ? "approved" : "",
     whole: options.inFlight ? item.progress : "",
-    parts: [options.owner ? queueOwnerName(item.owner) : "", ...(options.inFlight ? [stands.split(/[\s:]/)[0], { since: item.since, usualMinutes: item.usualMinutes }] : [
+    parts: [options.owner ? queueOwnerName(item.owner) : "", item.because || "", ...(options.inFlight ? [stands.split(/[\s:]/)[0], { since: item.since, usualMinutes: item.usualMinutes }] : [
       item.status !== "Open" ? item.status : "", stands || (item.status !== "Open" ? item.waitingOn : ""), pending ? "Pending Dependency" : "",
       ranks ? "Priority: " + (ranks.get(item.itemId) ?? "???") : "", late ? { late: due } : due]), pull] };
 }

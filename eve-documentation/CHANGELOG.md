@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.1610 · Queue: What's Due, Then Priorities
+
+Queue item q-05e74df3fc. What's Next puts what is due first, recurring work among it, then the owner's priorities in his order, then the rest, and each row says which it is. An error goes with the priority it holds up, and only a stopped database or a function app that does not answer goes ahead of everything. A recurring item that is done stays open and is due again by itself.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 141 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.1539 · Memory: Words Judged In Place
 
 Queue item q-160f06f188. A word on the graph that could be a verb or a description is read where the owner said it, and eve keeps whether it was a thing there and why not. Nothing on the graph changes yet. A new tool, judge_nodes, reads up to 100 words a call, or counts what waits with no model; a new table, NodeVerdicts, keeps each verdict and is emptied with the graph.

@@ -143,7 +143,12 @@ public sealed class QueueItems
             var all = QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, null), cancellationToken).ConfigureAwait(false));
             var everyones = all.Select(item => item with { Owner = QueueTable.OwnerFor(item.Owner, asking) }).ToList();
             string whose = QueueTable.OwnerFor(Text(body, "owner")?.Trim() ?? QueueTable.Eve, asking);
-            return new JsonObject { ["you"] = asking, ["items"] = new JsonArray(QueueTable.Next(everyones, next, whose).Select(item => (JsonNode?)QueueTable.Json(item)).ToArray()) };
+            return new JsonObject { ["you"] = asking, ["items"] = new JsonArray(QueueTable.Next(everyones, next, _now(), whose).Select(each =>
+            {
+                var json = QueueTable.Json(each.Item);
+                json["because"] = each.Because;
+                return (JsonNode?)json;
+            }).ToArray()) };
         }
 
         if (body["inFlight"] is JsonValue flag && flag.TryGetValue(out bool inFlight) && inFlight)
@@ -233,6 +238,8 @@ public sealed class QueueItems
         else
             await _command(QueueTable.AppendCommand([item]), cancellationToken).ConfigureAwait(false);
         var answer = new JsonObject { ["saved"] = true, ["item"] = QueueTable.Json(item) };
+        if (QueueTable.CameRound(body, item) is { } round)
+            answer["message"] = round;
         if (item.Comment != latest?.Comment && ApprovalProof.Reminder(item.Comment) is { } reminder)
             answer["message"] = reminder;
         if (freed.Count > 0)
