@@ -21,7 +21,7 @@ public static class DecisionsTable
     public const string InForce = "In Force";
     public const string Replaced = "Replaced";
     public static readonly string[] Statuses = [InForce, Replaced];
-    
+
     private const string Columns = "DecisionId, SavedAt, SavedBy, Kind, Title, Decided, Why, ReopensIf, Status, ReplacedBy, Subject, ItemId";
 
     // The kind an id's first word names, decision-, platform- or incident-, as DECISIONS.md has always named its sections; null for any other.

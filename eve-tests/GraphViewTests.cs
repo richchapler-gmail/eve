@@ -98,6 +98,19 @@ public sealed class GraphViewTests
         Assert.Contains(new CodeTable.CodeGraphEdge("Middle", "Leaf"), further.Edges);
     }
 
+    // Overloads share a name, so a call any one of them makes is an edge, and the name counts once as a caller.
+    [Fact]
+    public void CodeGraphReadsTheCallsOfEveryCardOfOneName()
+    {
+        IReadOnlyList<CodeCard> index = [Piece("Load", "First"), Piece("Load", "First", "Second"), Piece("First"), Piece("Second"), Piece("Other", "Second"), Piece("Third", "Second")];
+
+        var graph = CodeTable.Neighborhood(index, most: 1, hops: 2);
+
+        Assert.Equal(["First", "Load", "Other", "Second", "Third"], graph.Nodes.Select(node => node.Name));
+        Assert.Contains(new CodeTable.CodeGraphEdge("Load", "Second"), graph.Edges);
+        Assert.Contains(new CodeTable.CodeGraphEdge("Load", "First"), graph.Edges);
+    }
+
     // ---- the wire format --------------------------------------------------------------------------
 
     // Attributes cross as JSON data, never interpolated into script: decision-the-graph-view-receives-data-never-markup.

@@ -120,11 +120,13 @@ public static class CodeTable
     public static CodeGraph Neighborhood(IReadOnlyList<CodeCard> cards, int most, int hops)
     {
         ArgumentNullException.ThrowIfNull(cards);
-        var byName = cards.GroupBy(card => card.Name, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
+        // Overloads and partial types give one name several cards, so their calls are read together.
+        var byName = cards.GroupBy(card => card.Name, StringComparer.Ordinal).ToDictionary(group => group.Key,
+            group => group.First() with { Calls = group.SelectMany(card => card.Calls).Distinct(StringComparer.Ordinal).ToList() }, StringComparer.Ordinal);
         // Who calls each name, built once so each count and each step is a lookup rather than a scan of every card.
         var callersOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var card in cards)
-            foreach (var called in card.Calls.Distinct(StringComparer.Ordinal))
+        foreach (var card in byName.Values)
+            foreach (var called in card.Calls)
             {
                 if (!callersOf.TryGetValue(called, out var callers))
                     callersOf[called] = callers = new List<string>();

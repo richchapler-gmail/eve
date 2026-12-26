@@ -47,8 +47,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               count: {
                 type: 'integer'
                 minimum: 1
-                maximum: 500
-                description: 'How many, newest first; 500 when left out.'
+                description: 'How many, newest first; every one when left out.'
               }
             }
           }
