@@ -76,6 +76,7 @@ public static class TakeHearthWork
         ["update"] = update,
         ["upFor"] = $"{(int)upFor.TotalDays}d {upFor.Hours}h {upFor.Minutes}m",
         ["locks"] = locks,
+        ["backup"] = ServiceState.Backup,
         ["failing"] = new JsonArray((lastPass ?? Enumerable.Empty<JobResult>()).Where(job => !job.Succeeded).Select(job => (JsonNode?)JsonValue.Create($"{job.Name}: {job.Detail}")).ToArray()),
     };
 }

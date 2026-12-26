@@ -54,7 +54,10 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
 {
     // One signing a few minutes rather than one a poll, since each is a call into the TPM; the token lives five, and a new number from eve needs a new one.
     (string Token, string Number, DateTimeOffset Until)? held = null;
-    string? Token(string audience, string number)
+    // The poll and the home backup both sign, so one at a time.
+    var signing = new object();
+    string? Token(string audience, string number) { lock (signing) return Sign(audience, number); }
+    string? Sign(string audience, string number)
     {
         var now = DateTimeOffset.UtcNow;
         if (held is { } kept && kept.Until > now && kept.Number == number)
@@ -75,6 +78,10 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
         repository is null ? null : ReadChange.Of(repository, installFolder).GatherAsync,
         memoryFiles,
         provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
+    if (KeepBackup.RunsHere(Environment.MachineName, Environment.UserName))
+        builder.Services.AddHostedService(provider => new RunBackup(Path.GetPathRoot(installFolder)!, deviceRoute!, Token, hearthStop!.Held,
+            long.TryParse(builder.Configuration["Eve:BackupMostBytes"], out long most) && most > 0 ? most : KeepBackup.DefaultMostBytes,
+            provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<RunBackup>>()));
 }
 if (planned.Contains(DeviceJobs.KeepCode))
     builder.Services.AddSingleton<IServiceJob>(KeepCode.Of(repository!, Path.GetPathRoot(installFolder)!, hearthStop is null ? null : hearthStop.Held));

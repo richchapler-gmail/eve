@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.1017 · Hearth: Take The Backup Home
+
+Queue item q-bb1c804f87, following build 1.2026.1226.1005, which added list_backup_files and read_backup_file. Hearth's service now takes the home backup once a night: the signed list, checked against a signing key pinned the first time, then the locked pieces it does not hold, into C:\Hearth\Backup, thirty nights kept. It writes nothing to Logs itself, so it reports its night on list_backup_files and the function app writes the line; get_hearth_status says the last whole night and its size. tools/hearth gains make-backup-key.ps1 and restore-backup.ps1. Loading restored files into Data Explorer is not built yet. 4679 tests, 29 more than before.
+Substrate: Azure and Data Explorer unchanged; code about 1,400 lines more; tests 29 more.
+
 ### 2026-12-26 · Build 1.2026.1226.1005 · Security: Lock The Home Backup
 
 Queue item q-bb1c804f87, following build 1.2026.1226.639, which made the signing key and put the owner's public backup certificate on the function app. Hearth's device door now offers two private routes, list_backup_files and read_backup_file: the night's signed list of the export's files, and each of those files locked to the certificate, in pieces that are each a locked message of their own. Both answer the gateway's own identity, which the deploy writes as one application setting, and a list is signed only while what was erased stands as the last one held it. Nothing calls them yet; Hearth's nightly job and the restore script come next. 4650 tests, 46 more than before.

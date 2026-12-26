@@ -33,11 +33,12 @@ public sealed class HomeBackup
     public const string ReadFunctionName = "read_backup_file";
     public const string CertificateSetting = "MAAS_BACKUP_CERTIFICATE";
     public const string GatewaySetting = "MAAS_GATEWAY_PRINCIPAL_ID";
+    public const string ReportField = BackupReport.Field;
     // Kept beside what else is kept about Hearth: the list last signed, and what has been erased, a line each of id, tab and time.
     public const string ListRecord = "backup-list";
     public const string ErasedRecord = "backup-erased";
     // Each piece is a locked message of its own, since locking the same bytes twice gives different ones.
-    public const int PieceBytes = 256 * 1024;
+    public const int PieceBytes = BackupList.PieceBytes;
     private const int ReadsAtOnce = 8;
     private const string Aes256 = "2.16.840.1.101.3.4.1.42";
 
@@ -51,6 +52,7 @@ public sealed class HomeBackup
     private readonly Action<string>? _log;
     private readonly Action<string>? _error;
     private Kept? _checked;
+    private readonly HashSet<string> _told = new(StringComparer.Ordinal);
 
     public HomeBackup(HearthWork hearth, IHearthWorkStore store, IBackupSource export, IBackupListKey key, Func<string?> certificate, Func<string?> gateway, Func<DateTimeOffset> now, Action<string>? log = null, Action<string>? error = null)
     {
@@ -118,6 +120,8 @@ public sealed class HomeBackup
         var (refusal, number) = await _hearth.AdmitAsync(body, cancellationToken).ConfigureAwait(false);
         if (refusal is not null)
             return refusal;
+        if (body[ReportField] is JsonObject report)
+            return Tell(report, number);
         using var certificate = Certificate();
         if (certificate is null)
             return Said(NoCertificate, number);
@@ -174,6 +178,35 @@ public sealed class HomeBackup
         return answer;
     }
 
+    // Hearth's line about its night, written in the app's own words from a date, numbers and a known outcome, so nothing Hearth sends is quoted in Logs.
+    private JsonObject Tell(JsonObject report, string number)
+    {
+        T? Given<T>(string field) => report[field] is JsonValue value && value.TryGetValue(out T? given) ? given : default;
+        string outcome = Given<string>(BackupReport.Outcome) ?? "";
+        if (!DateOnly.TryParseExact(Given<string>(BackupReport.Night), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var night)
+            || Math.Abs(night.DayNumber - DateOnly.FromDateTime(_now().UtcDateTime).DayNumber) > 2
+            || !BackupReport.Said.TryGetValue(outcome, out string? said))
+            return Answer(false);
+        // Once a night for each outcome, so a caller that repeats itself does not fill Logs.
+        lock (_told)
+            if (!_told.Add($"{night:yyyy-MM-dd} {outcome}"))
+                return Answer(true);
+
+        long files = Math.Max(0, Given<long>(BackupReport.Files)), bytes = Math.Max(0, Given<long>(BackupReport.Bytes)), pieces = Math.Max(0, Given<long>(BackupReport.Pieces));
+        long without = Math.Max(0, Given<long>(BackupReport.NightsWithout));
+        bool newCertificate = Given<bool>(BackupReport.NewCertificate);
+        string line = string.Format(CultureInfo.InvariantCulture, "Home backup {0:yyyy-MM-dd}: {1}, {2} files, {3:N0} bytes, {4} new pieces", night, said, files, bytes, pieces)
+            + (newCertificate ? ", locked to a new certificate" : "")
+            + (without > 0 ? string.Format(CultureInfo.InvariantCulture, ", nights without a whole copy {0}", without) : "");
+        if (without >= 2 || BackupReport.AlwaysAnError.Contains(outcome))
+            _error?.Invoke(line);
+        else
+            _log?.Invoke(line);
+        return Answer(true);
+
+        JsonObject Answer(bool written) => new() { [BackupReport.Written] = written, [HearthWork.NumberField] = number };
+    }
+
     // Private, run by Hearth's service: one locked piece of one file on the signed list.
     public async Task<JsonNode?> ReadAsync(string? principal, JsonObject body, CancellationToken cancellationToken)
     {
@@ -200,7 +233,7 @@ public sealed class HomeBackup
         if (content.LongLength != file.Size || Hash(content) != file.Sha256)
             return Said($"{name} has changed since the list was signed", number);
 
-        int pieces = Math.Max(1, (content.Length + PieceBytes - 1) / PieceBytes);
+        int pieces = BackupList.Pieces(content.LongLength);
         int piece = (body[HearthWork.PartField] as JsonValue)?.TryGetValue(out int asked) == true ? asked : 1;
         if (piece < 1 || piece > pieces)
             return Said($"{HearthWork.PartField} counts from 1 to {pieces}", number);

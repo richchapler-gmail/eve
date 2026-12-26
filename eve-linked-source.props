@@ -521,6 +521,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployBackupSigningKey.cs" Link="Deploy\DeployBackupSigningKey.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployBackupCertificate.cs" Link="Deploy\DeployBackupCertificate.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BackupList.cs" Link="Data\BackupList.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BackupReport.cs" Link="Data\BackupReport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployResourceGroup.cs" Link="Deploy\DeployGitHubDeployResourceGroup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployInstanceStep.cs" Link="Deploy\DeployInstanceStep.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentTemplate.cs" Link="Deploy\RoleAssignmentTemplate.cs" />
