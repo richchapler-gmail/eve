@@ -2263,6 +2263,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(TranscriptPlaceholders.NotApplicable, unpacked["packed"]!["why"]!.GetValue<string>());
     }
 
+    // A memory that just missed the packed set is kept under Not packed, so the turn shows it with its score, its text and why it was left out; none when nothing missed.
+    [Fact]
+    public void ATranscriptTurnCarriesEachMemoryThatJustMissed()
+    {
+        var said = DateTimeOffset.UnixEpoch.AddDays(1);
+        string packed = PackedPromptReport.SentBanner + " =====\n#1, Fact (202612100558): The dog is in the yard\n\nWhere is the dog?\n"
+            + PackedPromptReport.NotSentBanner + "\nHow memories were picked: the 5 best.\n\nNot packed\n0.3100, a saved fact: \"The dog is a husky\"; words 0.2000; below the cut\n";
+        string packedNoneMissed = PackedPromptReport.SentBanner + " =====\n#1, Fact (202612100558): The dog is in the yard\n\nWhere is the dog?\n"
+            + PackedPromptReport.NotSentBanner + "\nHow memories were picked: the 5 best.\n";
+        var exchange = new TranscriptExchange(said, "c-1", "x-1", "t-1", "Where is the dog?", packed, "In the yard.", "v1", packed.Length, "", "", "a-model");
+        var noneMissed = exchange with { PackedPrompt = packedNoneMissed };
+
+        var missed = TranscriptTurnView.Of(exchange, said.AddHours(1), null)["packed"]!["notPacked"]!.AsArray();
+        var none = TranscriptTurnView.Of(noneMissed, said.AddHours(1), null)["packed"]!["notPacked"]!.AsArray();
+
+        Assert.Single(missed);
+        Assert.Equal(0.31, missed[0]!['score'.ToString()]!.GetValue<double>());
+        Assert.Equal("The dog is a husky", missed[0]!["text"]!.GetValue<string>());
+        Assert.Equal("below the cut", missed[0]!["why"]!.GetValue<string>());
+        Assert.Empty(none);
+    }
+
     // The Prompt's Corrected row reads what the turn kept of the spelling pass: the prompt with each changed word marked, not kept for a
     // turn packed before the pass was kept, and not applicable with nothing to correct or nothing packed.
     [Theory]
