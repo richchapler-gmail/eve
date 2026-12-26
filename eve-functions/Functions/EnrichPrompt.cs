@@ -12,31 +12,24 @@ using System.Threading.Tasks;
 
 namespace maas.Functions;
 
-// The Enrich stage: embed the prompt for its own turn, read recall's pieces from small Data Explorer functions, rank in C# with RankTurns, and
+// The Enrich stage: embed the prompt for its own turn, read recall's pieces from small Data Explorer functions, choose in C# with RecallList, and
 // write the packed prompt with the instructions in force. decision-orchestration-lives-in-the-function-app
 public static class EnrichPrompt
 {
-    // How many of RankTurns' closest turns the record keeps, the packed ones first, so a page can show what was not chosen; RankTurns' own picks
-    // and defaults (PackFunction, RecallSimilarity, RecallPackedTurns, RecallEveWeight) are the only ones.
-    public const int MaxSimilarTurns = 5;
-    public const int MaxSimilarCandidates = 25;
-
     // A declared label rather than the hash of any text; Deploy compares the running one against it.
     public const string FingerprintSha256 = "e8ef17ac1e6bc22832e9d2d79007bf0adda5ef39749d2368efbb917ad361b7f3";
 
     public const string StepEmbed = "embed prompt";
     public const string StepQuery = "parse and embed words";
-    public const string StepSimilar = "rank turns";
     public const string StepEnrich = "pack prompt";
-    // The reads enrich_prompt makes before ranking, each its own step so each says when it ran and how long it took.
+    // The reads enrich_prompt makes before choosing, each its own step so each says when it ran and how long it took.
     public const string StepParse = "parse prompt";
     public const string StepEmbedWords = "embed words";
-    public const string StepLocations = "find locations";
     public const string StepQueryChunks = "query chunks";
     public const string StepSaid = "read turns";
     public const string StepSettings = "read settings";
     public const string StepInstructions = "read instructions";
-    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepSimilar, StepEnrich, StepParse, StepEmbedWords, StepLocations, StepSaid, StepSettings, StepInstructions, StepQueryChunks];
+    public static readonly IReadOnlyList<string> Steps = [StepEmbed, StepQuery, StepEnrich, StepParse, StepEmbedWords, StepSaid, StepSettings, StepInstructions, StepQueryChunks];
 
     // Without a user there is no memory to read, and reading everyone's would leak one user's turns into another's prompt.
     public const string NoUserMessage = "No user was named, so there is no memory to recall.";
@@ -79,29 +72,6 @@ public static class EnrichPrompt
             return null;
 
         return Math.Round(number, 4, MidpointRounding.ToEven);
-    }
-
-    // A copy of the turn carrying the score that put it in the prompt and the match that score measures, in plain words.
-    private static JsonObject Explained(JsonObject turn, double threshold)
-    {
-        var copy = (JsonObject)turn.DeepClone();
-        var culture = CultureInfo.InvariantCulture;
-
-        if (Similarity(copy["similarity"]) is double similarity)
-        {
-            string Side(string key) => Similarity(copy[key]) is double value ? value.ToString("0.000", culture) : "none";
-            copy["packScore"] = similarity.ToString("0.000", culture);
-            string noun = JsonKinds.PythonText(copy["noun"]).Trim();
-            string to = noun.Length > 0 ? $"the prompt's noun {noun}" : "the prompt";
-            copy["packReason"] = $"its meaning is {similarity.ToString("0.000", culture)} similar to {to}, at or over the threshold {threshold.ToString("0.000", culture)} (prompt {Side("promptSimilarity")}, response {Side("responseSimilarity")})";
-        }
-        else
-        {
-            copy["packScore"] = string.Empty;
-            copy["packReason"] = "it was recalled without a recorded score";
-        }
-
-        return copy;
     }
 
     // Analyze's best "when, said" and "when, happens" findings, by score and then by rank; the time it was said is headed just "when".
@@ -156,57 +126,19 @@ public static class EnrichPrompt
         }
     }
 
-    // pack_prompt, private, no route and no tool. Each memory the recall list packed, then each instruction and when-line on a line of its own,
-    // then the prompt last: decision-the-question-comes-last; each memory the recall list packed is transcripts and chunks alike, best score first under "----- Memory N", its score left to the report; a turn's time on a line once,
-    // then each side, so the fewest tokens still read plainly; a transcript's turns before go with it, in the
-    // order said, and a benchmark whose speakers are named says them. decision-the-packed-prompt-packs-memories-in-list-order
+    // pack_prompt, private, no route and no tool. Each chunk the recall list packed, best score first, its score left to the report, then the instructions and
+    // when-lines, then the prompt last. No turn is ever packed. decision-the-packed-prompt-packs-memories-in-list-order, decision-recall-goes-through-nodes-to-chunks
     public static string PackPrompt(
-        string prompt, IEnumerable<JsonObject>? turns, IEnumerable<JsonObject?>? findings = null, string? timeZone = "", IEnumerable<string>? instructions = null,
-        maas.Data.SpeakerNames? speakers = null, IReadOnlyList<maas.Data.RecalledChunk>? chunks = null, string? personName = null,
-        IReadOnlyList<string>? promptChunks = null)
+        string prompt, IEnumerable<JsonObject?>? findings = null, string? timeZone = "", IEnumerable<string>? instructions = null,
+        IReadOnlyList<maas.Data.RecalledChunk>? chunks = null, IReadOnlyList<string>? promptChunks = null)
     {
-        string user = speakers?.User is { Length: > 0 } named ? OneLine(named) : personName is { Length: > 0 } person ? OneLine(person) : "you";
-        string assistant = speakers?.Assistant is { Length: > 0 } answering ? OneLine(answering) : "eve";
         var blocks = new List<string>();
         var heads = InstructionParts(instructions).Concat(WhenLines(findings)).ToList();
 
-        // Each transcript with the turns before that lead into it, then each chunk, one list sorted by score; a tie keeps the order given.
-        var memories = new List<(double? Score, string Kind, List<string> Lines, int PromptChunk)>();
-        var leading = new List<string>();
-        var chunkLeads = new Dictionary<string, List<string>>(StringComparer.Ordinal);
-        foreach (var turn in turns ?? Enumerable.Empty<JsonObject>())
-        {
-            string when = FormatRecalledDatetime(JsonKinds.FirstText(turn["dateTime"], turn["timestamp"]), timeZone);
-            if (JsonKinds.IsTruthy(turn["precedesChunk"]))
-            {
-                // A turn before an unrefined chunk is cut as Re-Chunk cuts it, since it only says what the chunk leans on.
-                string chunkTurn = JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty;
-                if (!chunkLeads.TryGetValue(chunkTurn, out var lines))
-                    chunkLeads[chunkTurn] = lines = [maas.Data.PackedMemories.SaidBefore];
-                lines.Add(maas.Data.PackedMemories.Said(when, user, maas.Data.ChunkRechunking.Cut(JsonKinds.PythonText(turn["prompt"]))));
-                lines.Add(maas.Data.PackedMemories.Side(assistant, maas.Data.ChunkRechunking.Cut(JsonKinds.PythonText(turn["response"]))));
-                continue;
-            }
-            leading.Add(maas.Data.PackedMemories.Said(when, user, JsonKinds.PythonText(turn["prompt"])));
-            leading.Add(maas.Data.PackedMemories.Side(assistant, JsonKinds.PythonText(turn["response"])));
-            if ((JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length > 0)
-                continue;
-            memories.Add((Similarity(turn["packScore"]), maas.Data.PackedMemories.TranscriptKind, leading, 0));
-            leading = [];
-        }
-        if (leading.Count > 0)
-            memories.Add((null, maas.Data.PackedMemories.TranscriptKind, leading, 0));
-        foreach (var chunk in chunks ?? [])
-        {
-            var lines = new List<string> { maas.Data.PackedMemories.Chunk(chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated", chunk.Chunk) };
-            if (chunkLeads.Remove(chunk.TurnId, out var before))
-                lines.AddRange(before);
-            memories.Add((chunk.Similarity, chunk.Kind, lines, chunk.PromptChunk));
-        }
-        // Each memory's place, kind and stamp lead its first line, "#1, Preference (202612061706): …", the fewest tokens that still say what and when.
-        var ranked = memories.Select((memory, index) => (memory, index))
-            .OrderBy(item => item.memory.PromptChunk).ThenByDescending(item => item.memory.Score ?? double.MinValue).ThenBy(item => item.index)
-            .Select((item, place) => (item.memory.PromptChunk, Block: string.Join("\n", item.memory.Lines.Select((line, at) => at == 0 ? maas.Data.PackedMemories.HeadingOf(place + 1, item.memory.Kind) + " " + line : line)))).ToList();
+        // Each memory's place, kind and stamp lead its line, "#1, Preference (202612061706): …", the fewest tokens that still say what and when.
+        var ranked = (chunks ?? []).OrderBy(chunk => chunk.PromptChunk).ThenByDescending(chunk => chunk.Similarity)
+            .Select((chunk, place) => (chunk.PromptChunk, Block: maas.Data.PackedMemories.HeadingOf(place + 1, chunk.Kind) + " " + maas.Data.PackedMemories.Chunk(
+                chunk.Said is { } at ? FormatRecalledDatetime(at.ToString("o", CultureInfo.InvariantCulture), timeZone) : "undated", chunk.Chunk))).ToList();
         if (promptChunks is { Count: > 1 })
         {
             // A chunk nothing was recalled for is still set out, so it is still responded to.
@@ -220,7 +152,7 @@ public static class EnrichPrompt
         }
         else
         {
-            if (memories.Count > 0)
+            if (ranked.Count > 0)
                 blocks.Add(maas.Data.PackedMemories.Header);
             blocks.AddRange(ranked.Select(memory => memory.Block));
         }
@@ -244,7 +176,7 @@ public static class EnrichPrompt
 
     // A prompt that carries no memory still carries the instructions, so an arm answered without Enrich is told the same things.
     public static string WithInstructions(string prompt, IEnumerable<string>? instructions)
-        => PackPrompt(prompt, null, null, "", instructions);
+        => PackPrompt(prompt, instructions: instructions);
 
     // get_instructions, private, no route and no tool: the instructions in force, in the order packed; a failed read packs none and says why.
     // decision-a-function-is-one-name-in-data-explorer-and-the-function-app
@@ -357,20 +289,19 @@ public static class EnrichPrompt
 
     // query_chunks, private, no route and no tool: by words and by chunk, every chunk of the person scored by the prompt's words and by the whole
     // prompt; none, and why, when the read fails. decision-recall-is-one-list-of-transcripts-and-chunks
-    private static async Task<(IReadOnlyList<maas.Data.ChunkCandidate> Chunks, IReadOnlyDictionary<string, double> PromptTurns, string? Error)> QueryChunksAsync(
-        string prompt, IReadOnlyList<double> promptVector, IReadOnlyList<maas.Data.PromptWord> words, double rarityBar, double eveWeight, string userId, string currentTurnId,
+    private static async Task<(IReadOnlyList<maas.Data.ChunkCandidate> Chunks, string? Error)> QueryChunksAsync(
+        string prompt, IReadOnlyList<double> promptVector, IReadOnlyList<maas.Data.PromptWord> words, double rarityBar, string userId, string currentTurnId,
         QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken, IReadOnlyList<IReadOnlyList<double>>? promptChunkVectors = null)
     {
-        var none = (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal);
         if (promptVector.Count == 0)
-            return ([], none, "the prompt has no vector");
+            return ([], "the prompt has no vector");
         long started = clock.Start(StepQueryChunks);
         try
         {
             // The whole prompt is matched against chunks alone; no turn is read by its vectors. decision-recall-reads-chunks-alone
             var chunks = maas.Data.ChunkRecall.ReadPile(await kusto(maas.Data.ChunkRecall.Pile(promptVector, words, userId, currentTurnId, rarityBar, prompt, promptChunkVectors), cancellationToken).ConfigureAwait(false));
             clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Count });
-            return (chunks, none, null);
+            return (chunks, null);
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
@@ -380,36 +311,13 @@ public static class EnrichPrompt
                 ? $"{StepQueryChunks}: {failure.FailureMessage} {JsonKinds.Truncate(failure.Detail ?? string.Empty, 300)}".TrimEnd()
                 : ExceptionText.Of(exception);
             clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = 0, ["error"] = reason });
-            return ([], none, reason);
+            return ([], reason);
         }
     }
 
-    // The recall list packed: the words' Word Score of each ranked turn and the prompt's closeness to each turn and chunk, one list, the best Cap of
-    // it packed; each packed transcript with its turns before, in the order they were said, and the transcripts it passed over as cut.
-    public static (List<JsonObject> Packed, List<JsonObject> Cut, List<maas.Data.RecalledChunk> Chunks, int LeadIns, JsonArray NotPacked) PackList(
-        PackRead read, IReadOnlyList<maas.Data.ChunkCandidate> chunkCandidates, IReadOnlyDictionary<string, double> promptTurns)
+    // The recall list packed: each chunk by its words' Word Score and the prompt's closeness, the best Cap of them packed, and the few that just missed.
+    public static (List<maas.Data.RecalledChunk> Chunks, JsonArray NotPacked) PackList(PackRead read, IReadOnlyList<maas.Data.ChunkCandidate> chunkCandidates)
     {
-        var candidates = read.SimilarCandidates.Concat(read.Packed.Where(turn => (JsonKinds.StringOrNull(turn["precedes"]) ?? string.Empty).Length == 0))
-            .GroupBy(turn => JsonKinds.StringOrNull(turn["turnId"]) ?? string.Empty, StringComparer.Ordinal)
-            .Where(group => group.Key.Length > 0)
-            .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var entries = new List<maas.Data.RecallEntry>();
-        foreach (string turnId in PacksTranscripts ? candidates.Keys.Concat(promptTurns.Keys).Distinct(StringComparer.Ordinal) : [])
-        {
-            double? wordScore = null;
-            string wordsBy = string.Empty;
-            if (candidates.TryGetValue(turnId, out var turn) && turn["terms"] is JsonArray terms && Similarity(turn["wordSum"]) is double wordSum)
-            {
-                var weighed = terms.OfType<JsonObject>()
-                    .Select(term => (Noun: JsonKinds.PythonText(term["word"]).Trim(), Similarity: Similarity(term["similarity"]) ?? 0, Weight: Similarity(term["weight"]) ?? 0))
-                    .ToList();
-                double whole = weighed.GroupBy(term => term.Noun, StringComparer.Ordinal).Sum(group => group.Max(term => term.Weight));
-                // Each part was rounded before it was added, so the sum can pass the whole by a hair; a Word Score is never more than 1.
-                wordScore = whole > 0 ? Math.Round(Math.Min(1, wordSum / whole), 4) : 0;
-                wordsBy = maas.Data.RecallList.WordsBy(weighed.Select(term => (term.Noun, term.Similarity)));
-            }
-            entries.Add(maas.Data.RecallList.Transcript(turnId, wordScore, wordsBy, promptTurns.TryGetValue(turnId, out double close) ? close : null));
-        }
         var nouns = read.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun).ToList();
         IReadOnlyList<maas.Data.RecallEntry> Scored(IReadOnlyList<maas.Data.ChunkCandidate> pile, IEnumerable<string> words)
         {
@@ -427,84 +335,18 @@ public static class EnrichPrompt
                 chunkCandidates, read.Threshold, read.Cap, read.PromptChunks);
         }
         else
-        {
-            entries.AddRange(Scored(chunkCandidates, nouns));
-            packed = maas.Data.RecallList.Pack(entries, chunkCandidates, read.Threshold, maas.Data.RecallList.Places(read.PromptChunks, read.Cap));
-        }
+            packed = maas.Data.RecallList.Pack(Scored(chunkCandidates, nouns), chunkCandidates, read.Threshold, maas.Data.RecallList.Places(read.PromptChunks, read.Cap));
 
-        JsonObject TurnOf(string turnId, string reason)
-        {
-            var turn = candidates.TryGetValue(turnId, out var known) ? (JsonObject)known.DeepClone()
-                : read.Said.TryGetValue(turnId, out var said) ? new JsonObject
-                {
-                    ["turnId"] = said.TurnId,
-                    ["timestamp"] = said.TimestampText,
-                    ["dateTime"] = said.TimestampText,
-                    ["prompt"] = said.Prompt,
-                    ["response"] = said.Response,
-                }
-                : new JsonObject { ["turnId"] = turnId };
-            turn["packReason"] = reason;
-            return turn;
-        }
-        var packedTurns = new List<JsonObject>();
-        var packedIds = new HashSet<string>(StringComparer.Ordinal);
-        int leadIns = 0;
-        var byEntry = packed.Entries.Where(item => item.Packed && !item.Entry.IsChunk).ToDictionary(item => item.Entry.TurnId, item => item.Entry, StringComparer.Ordinal);
-        foreach (string turnId in packed.TurnIds)
-        {
-            foreach (var (before, _) in maas.Data.RankTurns.WalkBack(turnId, read.Said, read.TurnsBefore).Reverse())
-            {
-                if (!packedIds.Add(before))
-                    continue;
-                var leadIn = TurnOf(before, maas.Data.PrecedingPairs.Reason(turnId));
-                leadIn["precedes"] = turnId;
-                leadIn["packScore"] = string.Empty;
-                packedTurns.Add(leadIn);
-                leadIns++;
-            }
-            if (packedIds.Add(turnId))
-            {
-                var entry = byEntry[turnId];
-                var turn = TurnOf(turnId, entry.By);
-                turn["packScore"] = entry.Score.ToString("0.0000", CultureInfo.InvariantCulture);
-                turn["packWordScore"] = entry.WordScore;
-                turn["packPromptScore"] = entry.PromptScore;
-                packedTurns.Add(turn);
-            }
-        }
-        // A Bronze chunk no Silver covers yet goes with the two turns said before its own. decision-an-unrefined-chunk-carries-its-turns-before
-        foreach (var chunk in packed.Chunks.Where(recalled => recalled.Unrefined && recalled.Tier == maas.Data.ChunkTiers.Bronze))
-        {
-            foreach (var (before, _) in maas.Data.RankTurns.WalkBack(chunk.TurnId, read.Said, maas.Data.ChunkRechunking.TurnsBefore).Reverse())
-            {
-                if (!packedIds.Add(before))
-                    continue;
-                var leadIn = TurnOf(before, maas.Data.PrecedingPairs.Reason(chunk.TurnId));
-                leadIn["precedes"] = chunk.TurnId;
-                leadIn["precedesChunk"] = true;
-                leadIn["packScore"] = string.Empty;
-                packedTurns.Add(leadIn);
-                leadIns++;
-            }
-        }
-        var cut = packed.Entries.Where(item => !item.Packed && !item.Entry.IsChunk && item.Entry.Score >= read.Threshold)
-            .Select(item => TurnOf(item.Entry.TurnId, $"{item.Entry.By}; {item.Why}"))
-            .ToList();
-        // The next few after what was packed, transcripts and chunks alike, each with both its scores and why it was left out, so a reader sees
-        // what just missed and by how much.
+        // The next few after what was packed, each with both its scores and why it was left out, so a reader sees what just missed and by how much.
         var chunkText = chunkCandidates.GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());
         var notPacked = new JsonArray(packed.Entries.Where(item => !item.Packed).Take(MostNotPackedShown).Select(item =>
         {
-            bool isChunk = item.Entry.IsChunk;
-            var chunk = isChunk && chunkText.TryGetValue((item.Entry.TurnId, item.Entry.Position!.Value), out var listed) ? listed : null;
-            string text = chunk?.Chunk ?? (read.Said.TryGetValue(item.Entry.TurnId, out var saidTurn) ? saidTurn.Prompt : string.Empty);
-            string when = chunk?.Said?.ToString("o", CultureInfo.InvariantCulture) ?? (read.Said.TryGetValue(item.Entry.TurnId, out var timedTurn) ? timedTurn.TimestampText : string.Empty);
+            var chunk = chunkText.GetValueOrDefault((item.Entry.TurnId, item.Entry.Position));
             return (JsonNode?)new JsonObject
             {
-                ["kind"] = isChunk ? "chunk" : "transcript",
-                ["said"] = when,
-                ["text"] = maas.Data.PackedMemories.OneLine(text),
+                ["kind"] = "chunk",
+                ["said"] = chunk?.Said?.ToString("o", CultureInfo.InvariantCulture) ?? string.Empty,
+                ["text"] = maas.Data.PackedMemories.OneLine(chunk?.Chunk),
                 ["score"] = item.Entry.Score,
                 ["wordScore"] = item.Entry.WordScore,
                 ["promptScore"] = item.Entry.PromptScore,
@@ -512,15 +354,11 @@ public static class EnrichPrompt
                 ["why"] = item.Why,
             };
         }).ToArray());
-        return (packedTurns, cut, packed.Chunks.ToList(), leadIns, notPacked);
+        return (packed.Chunks.ToList(), notPacked);
     }
 
     // How many of the memories that just missed are kept with a Packed Prompt, never sent to the model: enough to see where a list stopped short.
     public const int MostNotPackedShown = 10;
-
-    // Recall finds and packs a turn's summary and its chunks, never the whole transcript: a summary names what was said in a fraction of the
-    // tokens, and the transcript stays the record behind it. decision-recall-packs-chunks-not-transcripts
-    public const bool PacksTranscripts = false;
 
     // Line breaks and runs of space inside an instruction or a speaker's name become one space, so each stays on its line.
     public static string OneLine(string? text)
@@ -703,24 +541,15 @@ public static class EnrichPrompt
     private static bool IsCallerCancellation(Exception error, CancellationToken cancellationToken)
         => error is OperationCanceledException && cancellationToken.IsCancellationRequested;
 
-    // RankTurns' rows as Enrich's record: the prompt's nouns, each with the vector embed_text gave it, the turns closest to them, the turns packed in
-    // RankTurns' order with the turns before each just ahead of it, earliest first, and those cut by the cap, each saying why.
-    public sealed record PackRead(
-        List<string> Nouns, List<JsonObject> NounEmbeddings, List<JsonObject> SimilarCandidates,
-        double Threshold, int Cap, double EveWeight, List<JsonObject> Packed, List<JsonObject> Cut, int LeadIns)
+    // What recall read before the chunks: the prompt's nouns, each with the vector embed_text gave it, and the settings the chunks are chosen by.
+    public sealed record PackRead(List<string> Nouns, List<JsonObject> NounEmbeddings, double Threshold, int Cap, double EveWeight)
     {
-        // How many turns before each packed one RankTurns walked back, as it read the setting, so the record says what the turn packed with.
-        public int TurnsBefore { get; init; } = maas.Data.RecallPrecedingTurns.Default;
-
         // The prompt's words parse_locations found as places, each with the place GeoNames matched, so the record says them apart from the nouns.
         public IReadOnlyList<(string Name, string Location)> Places { get; init; } = [];
 
-        // What the recall list needs beside the ranked turns: the prompt's words with their vectors, the user's turns to pack and walk back from,
-        // and the rarity bar the chunks are weighed with.
+        // What the recall list needs: the prompt's words with their vectors, how sure the lexicons are of each, and the rarity bar the chunks are weighed with.
         public IReadOnlyList<maas.Data.PromptWord> Words { get; init; } = [];
         public IReadOnlyDictionary<string, double> NounShares { get; init; } = new Dictionary<string, double>(StringComparer.Ordinal);
-        public IReadOnlyDictionary<string, maas.Data.SaidTurn> Said { get; init; } = new Dictionary<string, maas.Data.SaidTurn>(StringComparer.Ordinal);
-
         // The turns whose answer was taken back, so no chunk that stands on them alone is packed.
         public IReadOnlySet<string> Replaced { get; init; } = new HashSet<string>(StringComparer.Ordinal);
 
@@ -729,123 +558,9 @@ public static class EnrichPrompt
         public double RarityBar { get; init; } = maas.Data.RecallRankSetting.RarityBar.Default;
     }
 
-    public static PackRead ReadPack(IEnumerable<JsonObject?>? rows)
-    {
-        var all = (rows ?? []).OfType<JsonObject>().ToList();
-        var first = all.FirstOrDefault();
-        double? Number(JsonObject? row, string name) => row is not null && JsonKinds.TryReadPythonFloat(row[name], out double value) ? value : null;
-        string Text(JsonObject row, string name) => JsonKinds.PythonText(row[name]).Trim();
-        List<string> Words(JsonObject? row, string name)
-            => row?[name] is JsonArray words ? words.Select(word => JsonKinds.PythonText(word).Trim()).Where(word => word.Length > 0).ToList() : [];
-
-        double threshold = Number(first, "Bar") ?? maas.Data.RecallSimilarity.Default;
-        int cap = Math.Max(1, (int)Math.Round(Number(first, "Cap") ?? maas.Data.RecallPackedTurns.Default, MidpointRounding.ToEven));
-        double eveWeight = Number(first, "EveWeight") ?? maas.Data.RecallEveWeight.Default;
-        int turnsBefore = (int)Math.Round(Number(first, "Before") ?? maas.Data.RecallPrecedingTurns.Default, MidpointRounding.ToEven);
-
-        var nounRows = all.Where(row => Text(row, "Outcome") == maas.Data.PackFunction.NounOutcome).ToList();
-        var nounEmbeddings = nounRows.Select(row => new JsonObject
-        {
-            ["noun"] = Text(row, "Noun"),
-            ["embedding"] = row["Embedding"] is JsonArray vector ? vector.DeepClone() : new JsonArray(),
-            ["embeddingError"] = Text(row, "EmbeddingError"),
-        }).ToList();
-        var turnRows = all.Except(nounRows).ToList();
-
-        JsonObject Turn(JsonObject row) => new()
-        {
-            ["turnId"] = Text(row, "TurnId"),
-            ["timestamp"] = Text(row, "Timestamp"),
-            ["dateTime"] = Text(row, "Timestamp"),
-            ["prompt"] = JsonKinds.PythonText(row["Prompt"]),
-            ["response"] = JsonKinds.PythonText(row["Response"]),
-        };
-        JsonObject MeaningTurn(JsonObject row)
-        {
-            var turn = Turn(row);
-            turn["noun"] = Text(row, "Noun");
-            turn["similarity"] = Similarity(row["Similarity"]);
-            turn["promptSimilarity"] = Similarity(row["PromptSimilarity"]);
-            turn["responseSimilarity"] = Similarity(row["ResponseSimilarity"]);
-            // How RankTurns ranked it, so Run and the prompt bubble can show each word's score, its share and weight, and the Word Sum it ranked by.
-            turn["hits"] = Number(row, "Hits") is double hits ? (int)hits : null;
-            turn["sentenceSimilarity"] = Similarity(row["SentenceSimilarity"]);
-            turn["coverage"] = Similarity(row["Coverage"]);
-            turn["wordSum"] = Similarity(row["WordSum"]);
-            turn["terms"] = new JsonArray((row["Terms"] as JsonArray ?? new JsonArray()).OfType<JsonObject>().Select(term => (JsonNode?)new JsonObject
-            {
-                ["word"] = JsonKinds.PythonText(term["Word"]).Trim(),
-                ["similarity"] = Similarity(term["Similarity"]),
-                ["match"] = JsonKinds.PythonText(term["Match"]).Trim(),
-                ["matched"] = JsonKinds.PythonText(term["Matched"]).Trim(),
-                ["lane"] = JsonKinds.PythonText(term["Lane"]).Trim(),
-                ["share"] = Similarity(term["Share"]),
-                ["weight"] = JsonKinds.TryReadPythonFloat(term["Weight"], out double weight) ? (JsonNode?)weight : null,
-            }).ToArray());
-            return turn;
-        }
-
-        // One row per turn chosen, and one per turn before; a turn before can also be chosen in its own right.
-        var chosen = turnRows.Where(row => Text(row, "Precedes").Length == 0).GroupBy(row => Text(row, "TurnId"), StringComparer.Ordinal).Select(group => group.First()).ToList();
-
-        var similarCandidates = chosen.Where(row => Number(row, "MeaningRank") is not null && Similarity(row["Similarity"]) is not null)
-            .OrderBy(row => Number(row, "MeaningRank")).Take(MaxSimilarCandidates)
-            .Select(row =>
-            {
-                var turn = MeaningTurn(row);
-                turn["packed"] = Text(row, "Outcome") == maas.Data.PackOutcome.Packed;
-                return turn;
-            }).ToList();
-
-        var leadIns = turnRows.Where(row => Text(row, "Precedes").Length > 0)
-            .GroupBy(row => Text(row, "Precedes"), StringComparer.Ordinal)
-            .ToDictionary(group => group.Key, group => group
-                .GroupBy(row => Text(row, "TurnId"), StringComparer.Ordinal).Select(same => same.First())
-                .OrderByDescending(row => Number(row, "Hop") ?? 0)
-                .Select(row =>
-                {
-                    var turn = Turn(row);
-                    turn["precedes"] = group.Key;
-                    turn["packScore"] = string.Empty;
-                    turn["packReason"] = maas.Data.PrecedingPairs.Reason(group.Key);
-                    return turn;
-                }).ToList(), StringComparer.Ordinal);
-
-        var packed = new List<JsonObject>();
-        var cut = new List<JsonObject>();
-        int before = 0;
-        // A turn is packed once: one recalled in its own right and also the turn before another goes in at its first place.
-        var packedIds = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var row in chosen.Where(row => Number(row, "PackOrder") is not null).OrderBy(row => Number(row, "PackOrder")))
-        {
-            var turn = Explained(MeaningTurn(row), threshold);
-            if (Text(row, "Outcome") == maas.Data.PackOutcome.Cut)
-            {
-                turn["packReason"] = turn["packReason"]!.GetValue<string>() + $"; cut, because only the first {cap} recalled turn(s) are packed";
-                cut.Add(turn);
-                continue;
-            }
-            if (leadIns.TryGetValue(Text(row, "TurnId"), out var ahead))
-            {
-                foreach (var leadIn in ahead.Where(leadIn => packedIds.Add(JsonKinds.StringOrNull(leadIn["turnId"]) ?? string.Empty)))
-                {
-                    packed.Add((JsonObject)leadIn.DeepClone());
-                    before++;
-                }
-            }
-            if (packedIds.Add(Text(row, "TurnId")))
-                packed.Add(turn);
-        }
-
-        var nouns = Words(first, "Nouns");
-        return new PackRead(nouns.Count > 0 ? nouns : nounEmbeddings.Select(noun => noun["noun"]!.GetValue<string>()).ToList(),
-            nounEmbeddings, similarCandidates, threshold, cap, eveWeight, packed, cut, before) { TurnsBefore = turnsBefore };
-    }
-
-    // Recall in steps, each a small read of its own, then ranked in C#: the settings, the user's turns, the prompt's words and places at once; the
-    // words embedded and the places' turns found at once; the pile for the embedded words; then fnRank.
+    // Recall in steps, each a small read of its own: the settings, the answers taken back and the prompt's words and places at once, then the words embedded.
     // decision-orchestration-lives-in-the-function-app
-    private static async Task<(PackRead Read, string Query)> PackAsync(
+    private static async Task<PackRead> PackAsync(
         string original, string currentTurnId, string userId, QueryRows kusto, EmbedTexts embed, EnrichClock clock, CancellationToken cancellationToken, maas.Data.RecallOverrides? overrides,
         Action<string, IReadOnlyList<(string Text, IReadOnlyList<double> Vector)>>? keep = null)
     {
@@ -862,26 +577,13 @@ public static class EnrichPrompt
         string Text(JsonObject row, string name) => JsonKinds.PythonText(row[name]).Trim();
 
         var settingsRead = Read(StepSettings, maas.Data.RecallQueries.Settings(overrides), "Reading the recall settings", rows => new JsonObject { ["rows"] = rows.Count });
-        var saidRead = Read(StepSaid, maas.Data.RecallQueries.Said(userId, currentTurnId), "Reading the user's turns", rows => new JsonObject { ["turns"] = rows.Count });
+        var saidRead = Read(StepSaid, maas.Data.RecallQueries.SaidAgain(userId, currentTurnId), "Reading the prompts said twice", rows => new JsonObject { ["turns"] = rows.Count });
         long wordsStarted = clock.Start(StepQuery);
         var (terms, nounShares, fixes) = await ParsePromptAsync(original, userId, kusto, clock, cancellationToken).ConfigureAwait(false);
-        var promptPlaces = terms.Where(term => term.Location.Length > 0).Select(term => term.Location).Distinct(StringComparer.Ordinal).ToList();
-
         var wordsRead = terms.Count == 0 ? Task.FromResult<IReadOnlyList<maas.Data.PromptWord>>([])
             : EmbedWordsAsync(terms.Select(term => (term.Noun, term.Kind)).ToList(), kusto, embed, keep, clock, cancellationToken);
-        var placesRead = promptPlaces.Count == 0 ? Task.FromResult<IReadOnlyList<JsonObject>>([])
-            : Read(StepLocations, maas.Data.RecallQueries.Places(promptPlaces, userId, currentTurnId), "Finding the turns in the prompt's locations",
-                rows => new JsonObject { ["rows"] = rows.Count });
 
         var settingsRow = (await settingsRead.ConfigureAwait(false)).FirstOrDefault() ?? new JsonObject();
-        var settings = new maas.Data.RankSettings(
-            Number(settingsRow, "Bar") ?? maas.Data.RecallSimilarity.Default,
-            Math.Max(1, (int)Math.Round(Number(settingsRow, "Cap") ?? maas.Data.RecallPackedTurns.Default, MidpointRounding.ToEven)),
-            Number(settingsRow, "EveWeight") ?? maas.Data.RecallEveWeight.Default,
-            (int)Math.Round(Number(settingsRow, "TurnsBefore") ?? maas.Data.RecallPrecedingTurns.Default, MidpointRounding.ToEven),
-            Number(settingsRow, "RarityBar") ?? maas.Data.RecallRankSetting.RarityBar.Default,
-            Number(settingsRow, "PackDeviations") ?? maas.Data.RecallRankSetting.PackDeviations.Default);
-
         var words = (await wordsRead.ConfigureAwait(false)).ToList();
         // The prompt's words as the client reads them, from parsing to the last vector, named as the step that once did both.
         clock.Mark(StepQuery, wordsStarted, new JsonObject
@@ -889,58 +591,25 @@ public static class EnrichPrompt
             ["terms"] = new JsonArray(terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).Select(noun => (JsonNode?)noun).ToArray()),
             ["embedded"] = words.Count(word => word.Embedding is JsonArray { Count: > 0 }),
         });
-        // No transcript is searched: recall reads chunks alone, so the transcripts' pile is empty.
-        // decision-recall-reads-chunks-alone
-        string pileQuery = string.Empty;
-        IReadOnlyList<JsonObject> pileRows = [];
-
-        var saidRows = await saidRead.ConfigureAwait(false);
-        var placeRows = await placesRead.ConfigureAwait(false);
-        long ranked = clock.Start(StepSimilar);
-        var said = saidRows.Select(row => new maas.Data.SaidTurn(Text(row, "TurnId"),
-                DateTimeOffset.TryParse(Text(row, "Timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
-                Text(row, "Timestamp"), Text(row, "ConversationId"), Text(row, "PreviousTurnId"),
-                JsonKinds.PythonText(row["Prompt"]), JsonKinds.PythonText(row["Response"]),
-                row["Answered"] is JsonValue answered && answered.TryGetValue(out bool value) ? value : null)
-            {
-                UserName = Text(row, "UserDisplayName"),
-            }).ToList();
         // decision-an-answer-taken-back-is-left-out-when-memory-is-read
-        var replaced = maas.Data.ReplacedTurns.Among(said.Select(turn => (turn.TurnId, turn.Timestamp, turn.Prompt, turn.Response)));
-        var inputs = new maas.Data.RankInputs(
-            words,
+        var replaced = maas.Data.ReplacedTurns.Among((await saidRead.ConfigureAwait(false)).Select(row => (Text(row, "TurnId"),
+            DateTimeOffset.TryParse(Text(row, "Timestamp"), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null,
+            JsonKinds.PythonText(row["Prompt"]), JsonKinds.PythonText(row["Response"]))));
+        return new PackRead(
             terms.Select(term => term.Noun).Distinct(StringComparer.Ordinal).ToList(),
-            maas.Data.ReplacedTurns.Without(said, replaced),
-            pileRows.Select(row => new maas.Data.PileScore(Text(row, "TurnId"), Text(row, "Match"), Text(row, "Noun"), Text(row, "Matched"),
-                Number(row, "Similarity") ?? 0, Number(row, "PromptSimilarity"), Number(row, "ResponseSimilarity"), Text(row, "Lane"))).ToList(),
-            placeRows.Where(row => Text(row, "Lane") == "within").Select(row => (Text(row, "TurnId"), Text(row, "Entity"), Text(row, "Within"))).ToList(),
-            terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
-            placeRows.Where(row => Text(row, "Lane") == "place").Select(row => (Text(row, "TurnId"), Text(row, "Place"))).ToList(),
-            settings) { NounShares = nounShares };
-        var read = ReadPack(maas.Data.RankTurns.Rank(inputs)) with
+            words.OrderBy(word => word.Noun, StringComparer.Ordinal)
+                .Select(word => new JsonObject { ["noun"] = word.Noun, ["embedding"] = word.Embedding?.DeepClone(), ["embeddingError"] = word.EmbeddingError }).ToList(),
+            Number(settingsRow, "Bar") ?? maas.Data.RecallSimilarity.Default,
+            Math.Max(1, (int)Math.Round(Number(settingsRow, "Cap") ?? maas.Data.RecallPackedTurns.Default, MidpointRounding.ToEven)),
+            Number(settingsRow, "EveWeight") ?? maas.Data.RecallEveWeight.Default)
         {
             NounShares = nounShares,
             Places = terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
             Words = words,
             PromptChunks = maas.Data.ChunkPrompt.Split(original).Select(chunk => CorrectPrompt.Apply(chunk, fixes)).ToList(),
-            Said = inputs.Said.GroupBy(turn => turn.TurnId, StringComparer.Ordinal).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal),
             Replaced = replaced,
-            RarityBar = settings.RarityBar,
-            // The bar and the cap are the settings' own, since with no pile RankTurns may rank no turn to carry them.
-            Threshold = settings.Bar,
-            Cap = settings.Cap,
-            EveWeight = settings.EveWeight,
-            TurnsBefore = settings.TurnsBefore,
+            RarityBar = Number(settingsRow, "RarityBar") ?? maas.Data.RecallRankSetting.RarityBar.Default,
         };
-        clock.Mark(StepSimilar, ranked, new JsonObject
-        {
-            ["turns"] = new JsonArray(read.SimilarCandidates.Take(MaxSimilarTurns).Select(turn => (JsonNode?)turn.DeepClone()).ToArray()),
-            ["threshold"] = read.Threshold,
-            ["packedCount"] = read.SimilarCandidates.Take(MaxSimilarTurns).Count(turn => JsonKinds.IsTruthy(turn["packed"])),
-            ["packedTurnCap"] = read.Cap,
-            ["eveWeight"] = read.EveWeight,
-        });
-        return (read, pileQuery);
     }
 
     // Throws EnrichFailure carrying the steps that ran.
@@ -953,7 +622,6 @@ public static class EnrichPrompt
         CancellationToken cancellationToken = default,
         string? userId = "",
         maas.Data.RecallOverrides? overrides = null,
-        maas.Data.SpeakerNames? speakers = null,
         Func<JsonObject, CancellationToken, Task>? progress = null,
         EmbedTexts? embed = null,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null,
@@ -993,7 +661,7 @@ public static class EnrichPrompt
         });
         try
         {
-            return await EnrichStepsAsync(original, findings, kusto, embed, timeZone, cancellationToken, user, turnId, overrides, speakers, clock, send, promptVectorLimit ?? PromptVectorLimit).ConfigureAwait(false);
+            return await EnrichStepsAsync(original, findings, kusto, embed, timeZone, cancellationToken, user, turnId, overrides, clock, send, promptVectorLimit ?? PromptVectorLimit).ConfigureAwait(false);
         }
         finally
         {
@@ -1014,7 +682,7 @@ public static class EnrichPrompt
 
     private static async Task<JsonObject> EnrichStepsAsync(
         string original, IReadOnlyList<JsonObject?>? findings, QueryRows? kusto, EmbedTexts? embed, string? timeZone, CancellationToken cancellationToken, string user, string turnId,
-        maas.Data.RecallOverrides? overrides, maas.Data.SpeakerNames? speakers, EnrichClock clock, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send,
+        maas.Data.RecallOverrides? overrides, EnrichClock clock, Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send,
         TimeSpan promptVectorLimit)
     {
         try
@@ -1058,16 +726,16 @@ public static class EnrichPrompt
                 try
                 {
                     vectors = await embedTask.ConfigureAwait(false);
-                    ranked = (await pack.ConfigureAwait(false)).Read;
+                    ranked = await pack.ConfigureAwait(false);
                 }
                 catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
-                    return ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal), (string?)ExceptionText.Of(exception));
+                    return ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (string?)ExceptionText.Of(exception));
                 }
                 // A Prompt Chunk that names nothing is not searched: its vector is left blank, so the pile scores it 0.
                 var names = maas.Data.RecallList.NamesSomething(ranked.PromptChunks, ranked.Words.Where(word => word.Embedding is JsonArray { Count: > 0 }).Select(word => word.Noun));
                 var chunkVectors = vectors.Skip(1).Select((vector, index) => index < names.Count && !names[index] ? Array.Empty<double>() : (IReadOnlyList<double>)vector).ToList();
-                return await QueryChunksAsync(original, vectors[0], ranked.Words, ranked.RarityBar, ranked.EveWeight, user, turnId, kusto, clock, cancellationToken, chunkVectors).ConfigureAwait(false);
+                return await QueryChunksAsync(original, vectors[0], ranked.Words, ranked.RarityBar, user, turnId, kusto, clock, cancellationToken, chunkVectors).ConfigureAwait(false);
             }, cancellationToken);
             var (instructions, instructionError) = await instructionsTask.ConfigureAwait(false);
 
@@ -1092,42 +760,30 @@ public static class EnrichPrompt
             }
             else
                 embedding = (await embedTask.ConfigureAwait(false))[0];
-            var (read, packQuery) = await pack.ConfigureAwait(false);
+            var read = await pack.ConfigureAwait(false);
             // A vector past the limit packs no memories, and the step says so rather than holding the answer longer.
-            var (chunkCandidates, promptTurns, chunksError) = embedding.Count > 0 ? await chunksTask.ConfigureAwait(false)
-                : ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (IReadOnlyDictionary<string, double>)new Dictionary<string, double>(StringComparer.Ordinal),
-                    (string?)$"the prompt's vector took longer than {promptVectorLimit.TotalSeconds:0.##} s");
+            var (chunkCandidates, chunksError) = embedding.Count > 0 ? await chunksTask.ConfigureAwait(false)
+                : ((IReadOnlyList<maas.Data.ChunkCandidate>)[], (string?)$"the prompt's vector took longer than {promptVectorLimit.TotalSeconds:0.##} s");
             chunkCandidates = maas.Data.ReplacedTurns.Standing(chunkCandidates, read.Replaced);
 
             long started = clock.Start(StepEnrich);
-            // One list of transcripts and chunks, each by its best of the three comparisons, the best Cap of it packed.
-            var (packed, cut, chunks, listLeadIns, notPacked) = PackList(read, chunkCandidates, promptTurns);
+            var (chunks, notPacked) = PackList(read, chunkCandidates);
             var nouns = read.Nouns;
-            var similarCandidates = read.SimilarCandidates;
-            var similar = similarCandidates.Take(MaxSimilarTurns).Select(turn => (JsonObject)turn.DeepClone()).ToList();
             double threshold = read.Threshold;
             int cap = maas.Data.RecallList.Places(read.PromptChunks, read.Cap);
             double eveWeight = read.EveWeight;
-            string lookupQuery = packQuery;
-            // The prompt's metadata, Analyze's when-lines, is not packed: the turns carry their own times. decision-enrich-prompt-is-the-one-enrichment
-            // The person's own name on their side of each memory, read from their turns, since a chat sends no name with the prompt.
-            // A recorded name can carry the sign-in after it, "Alex Doe (alex@example.com)"; the name alone is what a memory needs.
-            string? personName = read.Said.Values.Select(turn => maas.Data.PackedMemories.NameOnly(turn.UserName)).FirstOrDefault(name => name.Length > 0);
-            string enriched = PackPrompt(original, packed, null, timeZone, instructions, speakers, chunks, personName, promptChunks);
+            // The prompt's metadata, Analyze's when-lines, is not packed: the chunks carry their own times. decision-enrich-prompt-is-the-one-enrichment
+            string enriched = PackPrompt(original, null, timeZone, instructions, chunks, promptChunks);
             clock.Mark(StepEnrich, started, new JsonObject
             {
                 ["packedPrompt"] = enriched,
                 ["packedTurnCap"] = cap,
                 ["eveWeight"] = eveWeight,
-                ["packedCount"] = packed.Count,
                 ["chunkCount"] = chunks.Count,
                 ["promptChunkCount"] = promptChunks.Count,
                 ["chunksError"] = chunksError,
-                ["cutCount"] = cut.Count,
                 ["instructionCount"] = instructions.Count,
                 ["instructionError"] = instructionError,
-                ["precedingCount"] = listLeadIns,
-                ["precedingError"] = null,
             });
 
             // Nearly always done by now; waited for because a worker may stop once the call has answered.
@@ -1143,18 +799,12 @@ public static class EnrichPrompt
                 {
                     ["terms"] = new JsonArray(nouns.Select(noun => (JsonNode?)JsonValue.Create(noun)).ToArray()),
                     ["places"] = new JsonArray(read.Places.Select(place => (JsonNode?)new JsonObject { ["name"] = place.Name, ["location"] = place.Location }).ToArray()),
-                    ["query"] = lookupQuery,
                 },
                 ["nounEmbeddings"] = new JsonArray(read.NounEmbeddings.Select(noun => (JsonNode?)noun.DeepClone()).ToArray()),
-                ["similarTurns"] = new JsonArray(similar.Select(turn => (JsonNode?)turn.DeepClone()).ToArray()),
-                ["similarCandidates"] = new JsonArray(similarCandidates.Select(turn => (JsonNode?)turn.DeepClone()).ToArray()),
                 ["similarityThreshold"] = threshold,
                 ["packedTurnCap"] = cap,
                 ["eveWeight"] = eveWeight,
-                ["turnsBefore"] = read.TurnsBefore,
-                ["packedTurns"] = new JsonArray(packed.Select(turn => (JsonNode?)turn).ToArray()),
                 ["packedChunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)maas.Data.ChunkRecall.ToJson(chunk)).ToArray()),
-                ["cutTurns"] = new JsonArray(cut.Select(turn => (JsonNode?)turn).ToArray()),
                 ["notPacked"] = notPacked,
                 ["enrichedPrompt"] = enriched,
                 ["steps"] = clock.Steps(),
@@ -1183,7 +833,6 @@ public static class EnrichPrompt
         CancellationToken cancellationToken = default,
         string? userId = "",
         maas.Data.RecallOverrides? overrides = null,
-        maas.Data.SpeakerNames? speakers = null,
         Func<JsonObject, CancellationToken, Task>? progress = null,
         EmbedTexts? embed = null,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? send = null,
@@ -1191,7 +840,7 @@ public static class EnrichPrompt
     {
         try
         {
-            return await EnrichCoreAsync(prompt, findings, kusto, currentTurnId, timeZone, cancellationToken, userId, overrides, speakers, progress, embed, send, promptVectorLimit).ConfigureAwait(false);
+            return await EnrichCoreAsync(prompt, findings, kusto, currentTurnId, timeZone, cancellationToken, userId, overrides, progress, embed, send, promptVectorLimit).ConfigureAwait(false);
         }
         catch (EnrichFailure failure)
         {
@@ -1203,14 +852,9 @@ public static class EnrichPrompt
                 ["prompt"] = prompt ?? string.Empty,
                 ["promptEmbedding"] = null,
                 ["lookup"] = null,
-                ["turns"] = new JsonArray(),
-                ["similarTurns"] = new JsonArray(),
                 ["similarityThreshold"] = null,
                 ["packedTurnCap"] = null,
                 ["eveWeight"] = null,
-                ["turnsBefore"] = null,
-                ["packedTurns"] = new JsonArray(),
-                ["cutTurns"] = new JsonArray(),
                 ["enrichedPrompt"] = prompt ?? string.Empty,
                 ["steps"] = steps.DeepClone(),
                 ["totalMs"] = steps.OfType<JsonObject>().Sum(step => JsonKinds.TryReadInteger(step["ms"], out long ms) ? ms : 0),
@@ -1239,18 +883,9 @@ public static class EnrichPrompt
             return "prompt nouns [" + string.Join(", ", nouns) + "]; " + PythonValue(step["embedded"]) + " embedded";
         }
 
-        if (name == StepSimilar)
-        {
-            var described = (step["turns"] as JsonArray ?? new JsonArray()).OfType<JsonObject>()
-                .Select(turn => $"{PythonValue(turn["turnId"])} similarity={PythonValue(turn["similarity"])}" +
-                                (JsonKinds.IsTruthy(turn["packed"]) ? " packed" : string.Empty))
-                .ToList();
-            return $"threshold {PythonValue(step["threshold"])}; candidates: " + (described.Count > 0 ? string.Join("; ", described) : "none");
-        }
-
         if (name == StepEnrich)
             return (step["packedTurnCap"] is null ? string.Empty
-                    : $"packed {PythonValue(step["packedCount"])} of a cap of {PythonValue(step["packedTurnCap"])}, {PythonValue(step["cutCount"])} cut; ")
+                    : $"packed {PythonValue(step["chunkCount"])} of a cap of {PythonValue(step["packedTurnCap"])}; ")
                 + "packed prompt:\n" + JsonKinds.PythonText(step["packedPrompt"]);
 
         return string.Empty;

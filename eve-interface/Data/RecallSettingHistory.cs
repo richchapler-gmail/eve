@@ -9,7 +9,7 @@ public static class RecallSettingHistory
 {
     public sealed record Saved(string Setting, DateTimeOffset? At, string Source);
 
-    // "Last saved: similarity threshold 2026-11-21 13:57 by the owner · turns before each not saved, its default in
+    // "Last saved: similarity threshold 2026-11-21 13:57 by the owner · most packed not saved, its default in
     // force"
     public static string Line(IEnumerable<Saved> settings, Func<DateTimeOffset, string> clock)
         => "Last saved: " + string.Join(" · ", settings.Select(setting => setting.At is { } at

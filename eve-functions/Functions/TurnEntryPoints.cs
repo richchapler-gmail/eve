@@ -162,7 +162,7 @@ public sealed class TurnEntryPoints
             enrichment = await EnrichClient.EnrichBestEffortAsync(
                 // Logged, so a trial whose Enrich failed says why in Logs, not only in its step's stages.
                 _enrich, arguments.Prompt, arguments.Channel, arguments.TimeZone, arguments.TurnId, AnswerInvoke.FailureLog, analysis, cancellationToken, arguments.UserId,
-                arguments.Recall.IsEmpty ? null : arguments.Recall, arguments.Speakers).ConfigureAwait(false);
+                arguments.Recall.IsEmpty ? null : arguments.Recall).ConfigureAwait(false);
             timings.End(TurnTimings.Enrich, enrichStart);
             timings.AddEnrichSteps(enrichStart, enrichment.Enrichment);
 
@@ -459,9 +459,6 @@ public sealed record TurnArguments(
 
     // A trial's own recall settings from its evaluation; empty is Enrich Settings' saved ones, as chat always uses.
     public maas.Data.RecallOverrides Recall { get; init; } = new();
-
-    // A benchmark's speakers, so the packed prompt names who said each side; none for chat and for a benchmark that names nobody.
-    public maas.Data.SpeakerNames? Speakers { get; init; }
 
     // The turn before this one in its conversation, as its caller knows it; empty for the first turn and for a caller that does not say.
     public string PreviousTurnId { get; init; } = string.Empty;

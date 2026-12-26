@@ -17,22 +17,22 @@ public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string C
     // Gold, Silver or Bronze, read from the pile's position, so the Transcripts page badges a packed memory with the tier it came from.
     public string Tier { get; init; } = string.Empty;
 
-    // A Bronze chunk no Silver covers yet, packed with the turns said before its own.
-    public bool Unrefined { get; init; }
-
     // Which of the prompt's chunks it was recalled for, from 1; 0 for a prompt of one chunk.
     public int PromptChunk { get; init; }
 }
 
+// One prompt word with the vector embed_text gave it.
+public sealed record PromptWord(string Noun, string Kind, JsonNode? Embedding, string EmbeddingError);
+
 // The chunk pile, and the Chunks block of a Packed Prompt packed before v9: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
-// recall list to sort beside the transcripts. decision-recall-is-one-list-of-transcripts-and-chunks
+// recall list to sort. decision-recall-is-one-list-of-transcripts-and-chunks
 public static class ChunkRecall
 {
     public const string Label = "Chunks:";
 
     // The chunk pile: every chunk of the person's own side, the latest of each place in each turn, the turn being asked left out; how close the whole
-    // prompt came, and each prompt word's best match against the chunk's vector or against a noun or place the chunk says, as the transcripts' pile
-    // scores a turn. The chunks no word or the prompt comes near are left out, MostShown at most.
+    // prompt came, and each prompt word's best match against the chunk's vector or against a noun or place the chunk says.
+    // The chunks no word or the prompt comes near are left out, MostShown at most.
     public const int MostShown = 200;
 
     // Where the answer's chunk positions start in the pile, past any count of the person's own.
@@ -166,9 +166,6 @@ public static class ChunkRecall
             $"| serialize Position = toint({SilverPositions} + row_number())",
             $"| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity, Terms, Evidence = BronzeKeys, TurnIds = TranscriptIds{(chunked ? $", PromptSimilarities = pack_array({Columns()})" : string.Empty)};",
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
-            // A Bronze chunk is unrefined while no Re-Chunk, this reading's or an earlier one's, has read past it and no Silver row stands on it: it alone carries the turns before its own.
-            $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId startswith '{ChunkRechunking.ReadThroughPrefix}' | summarize max(ValidFrom)), datetime(1900-01-01));",
-            "let Refined = CurrentSilver | mv-expand BronzeKey = BronzeKeys to typeof(string) | distinct BronzeKey;",
             // A chunk Re-Chunk found its turn does not bear out is no memory; matched by its words too, so a place chunked again is read afresh.
             // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
             $"let Misread = {ChunkRechunking.MisreadRows(userId)} | project Key, ChunkText;",
@@ -183,9 +180,7 @@ public static class ChunkRecall
             "| where Trust > 0",
             "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0)) * Trust",
             $"| top {(MostShown * each.Count).ToString(CultureInfo.InvariantCulture)} by Closest desc",
-            // Joined, and only to the rows kept: looked for in one set of every key Silver stands on, each row read the whole set, slower as Silver grew.
-            "| join kind=leftouter Refined on $left.Key == $right.BronzeKey | extend Unrefined = Created > ReadThrough and isempty(BronzeKey)",
-            $"| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms, Unrefined{(chunked ? ", PromptSimilarities" : string.Empty)};",
+            $"| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms{(chunked ? ", PromptSimilarities" : string.Empty)};",
             "union Bronze, Silver, Gold");
     }
 
@@ -200,7 +195,6 @@ public static class ChunkRecall
                 Number(row["PromptSimilarity"]),
                 Terms(row["Terms"]))
             {
-                Unrefined = string.Equals(row["Unrefined"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase),
                 PromptSimilarities = List(row["PromptSimilarities"]).Select(Number).ToArray(),
                 TurnIds = List(row["TurnIds"]).Select(id => id?.ToString() ?? string.Empty).Where(id => id.Length > 0).ToArray(),
             })

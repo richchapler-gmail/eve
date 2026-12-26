@@ -38,21 +38,6 @@ public static class ReplacedTurns
     private static HashSet<string> Words(string text)
         => System.Text.RegularExpressions.Regex.Matches(text, @"[\p{L}\p{N}]+").Select(match => match.Value.ToLowerInvariant()).ToHashSet(StringComparer.Ordinal);
 
-    // The turns recall may pack or walk back through: a turn said after a replaced one follows whatever that one followed.
-    public static IReadOnlyList<SaidTurn> Without(IReadOnlyList<SaidTurn> said, IReadOnlySet<string> replaced)
-    {
-        if (replaced.Count == 0)
-            return said;
-        var before = said.GroupBy(turn => turn.TurnId, StringComparer.Ordinal).ToDictionary(same => same.Key, same => same.First().PreviousTurnId, StringComparer.Ordinal);
-        string Followed(string previous)
-        {
-            for (int step = 0; replaced.Contains(previous) && step < replaced.Count; step++)
-                previous = before.GetValueOrDefault(previous, string.Empty);
-            return replaced.Contains(previous) ? string.Empty : previous;
-        }
-        return said.Where(turn => !replaced.Contains(turn.TurnId)).Select(turn => turn with { PreviousTurnId = Followed(turn.PreviousTurnId) }).ToList();
-    }
-
     // The memories that stand on a turn not replaced: a Bronze chunk on its own turn, a Silver or Gold row on any of its turns.
     public static IReadOnlyList<ChunkCandidate> Standing(IReadOnlyList<ChunkCandidate> chunks, IReadOnlySet<string> replaced)
         => replaced.Count == 0 ? chunks

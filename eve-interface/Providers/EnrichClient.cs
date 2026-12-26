@@ -98,7 +98,6 @@ public sealed class EnrichClient
         CancellationToken cancellationToken = default,
         string userId = "",
         RecallOverrides? recall = null,
-        SpeakerNames? speakers = null,
         Action<EnrichStatus>? onStatus = null)
     {
         if (client == null)
@@ -114,7 +113,7 @@ public sealed class EnrichClient
 
         try
         {
-            var enrichment = await client.EnrichAsync(prompt, channel, turnId, analysis, cancellationToken, timeZone, userId, recall, speakers, onStatus).ConfigureAwait(false);
+            var enrichment = await client.EnrichAsync(prompt, channel, turnId, analysis, cancellationToken, timeZone, userId, recall, onStatus).ConfigureAwait(false);
             timer.Stop();
 
             // The same steps the chat shows, in the same order, with the same numbers.
@@ -157,7 +156,6 @@ public sealed class EnrichClient
         string timeZone = "",
         string userId = "",
         RecallOverrides? recall = null,
-        SpeakerNames? speakers = null,
         Action<EnrichStatus>? onStatus = null)
     {
         var timer = Stopwatch.StartNew();
@@ -167,7 +165,7 @@ public sealed class EnrichClient
         string requestBody = JsonSerializer.Serialize(new EnrichInvokeRequest(
             prompt ?? string.Empty, channel ?? string.Empty, turnId ?? string.Empty,
             SearchFindingsJson(analysis), timeZone ?? string.Empty, userId ?? string.Empty,
-            recall?.Similarity, recall?.PackedTurns, recall?.EveWeight, recall?.TurnsBefore, speakers));
+            recall?.Similarity, recall?.PackedTurns, recall?.EveWeight));
 
         string? streamed = onStatus is null ? null : await StreamAsync(requestBody, token, onStatus, cancellationToken).ConfigureAwait(false);
         string body;
@@ -270,7 +268,6 @@ public sealed class EnrichClient
             NounCandidates = ReadArray(output, "nounCandidates", ReadNounCandidate),
             NounEmbeddings = ReadArray(output, "nounEmbeddings", ReadNounEmbedding),
             EveWeight = ReadOptionalDouble(output, "eveWeight"),
-            TurnsBefore = ReadOptionalDouble(output, "turnsBefore") is double before ? (int)before : null,
             RecallMethod = ReadOptionalText(output, "recallMethod"),
             FunctionMilliseconds = output.TryGetProperty("totalMs", out var total) && total.ValueKind == JsonValueKind.Number ? total.GetInt64() : null,
             InstructionsStartMilliseconds = ReadOptionalDouble(output, "instructionsStartMs") is double instructionsStart ? (int)instructionsStart : null,
@@ -298,7 +295,6 @@ public sealed class EnrichClient
         {
             NounCandidates = ReadArray(record, "nounCandidates", ReadNounCandidate),
             EveWeight = ReadOptionalDouble(record, "eveWeight"),
-            TurnsBefore = ReadOptionalDouble(record, "turnsBefore") is double before ? (int)before : null,
             RecallMethod = ReadOptionalText(record, "recallMethod"),
             SimilarTurns = ReadArray(record, "similarTurns", ReadSimilarTurn),
             SimilarCandidates = ReadArray(record, "similarCandidates", ReadSimilarTurn),
@@ -461,8 +457,6 @@ public sealed class EnrichClient
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? recallSimilarity,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? recallPackedTurns,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? recallEveWeight,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? recallTurnsBefore,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SpeakerNames? speakers = null,
         // The whole record, every step and turn weighed, which the prompt bubble draws; a tool call leaves it out and gets the few lines Claude reads.
         bool detail = true);
 }
@@ -557,9 +551,6 @@ public sealed record Enrichment(
 
     public double? EveWeight { get; init; }
 
-    // How many turns before each packed turn RankTurns packed with it, null from an Enrich that did not yet say.
-    public int? TurnsBefore { get; init; }
-
     // Each of the prompt's nouns parse_nouns kept and embed_text embedded, with its vector, in the order Enrich returned them.
     public IReadOnlyList<NounEmbedding> NounEmbeddings { get; init; } = [];
 
@@ -577,7 +568,7 @@ public sealed record Enrichment(
     // How long Enrich ran inside the function app, by its own clock; RoundTrip less this is sign-in, transport and the log write.
     public long? FunctionMilliseconds { get; init; }
 
-    // When Enrich began reading the instructions and how long it took, on Enrich's clock; it runs beside RankTurns and has no step of its own.
+    // When Enrich began reading the instructions and how long it took, on Enrich's clock; it runs beside recall and has no step of its own.
     public int? InstructionsStartMilliseconds { get; init; }
     public int? InstructionsMilliseconds { get; init; }
 
@@ -614,7 +605,6 @@ public sealed record Enrichment(
         return new JsonObject
         {
             ["eveWeight"] = EveWeight,
-            ["turnsBefore"] = TurnsBefore,
             ["recallMethod"] = RecallMethod,
             ["similarityThreshold"] = SimilarityThreshold,
             ["packedTurnCap"] = PackedTurnCap,
@@ -672,11 +662,6 @@ public sealed record Enrichment(
                 ? "none"
                 : string.Join("; ", MatchedTurns.Select(turn =>
                     $"{turn.TurnId} score={turn.Score} shared=[{string.Join(", ", turn.SharedNouns)}]"))),
-        EnrichSteps.RecallSimilarTurns => $"threshold {SimilarityThreshold?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "unread"}; candidates: "
-            + (SimilarTurns.Count == 0
-                ? "none"
-                : string.Join("; ", SimilarTurns.Select(turn =>
-                    $"{turn.TurnId} similarity={turn.Similarity.ToString(System.Globalization.CultureInfo.InvariantCulture)}{(turn.Packed ? " packed" : string.Empty)}"))),
         EnrichSteps.PackPrompt => (PackedTurnCap is int cap ? $"packed {PackedTurns.Count} of a cap of {cap}, {CutTurns.Count} cut; " : string.Empty) + "packed prompt:\n" + EnrichedPrompt,
         _ => string.Empty
     };
@@ -686,11 +671,9 @@ public static class EnrichSteps
 {
     public const string EmbedPrompt = "embed prompt";
     public const string RecallTurns = "parse and embed words";
-    public const string RecallSimilarTurns = "rank turns";
     public const string PackPrompt = "pack prompt";
     public const string ParsePrompt = "parse prompt";
     public const string EmbedWords = "embed words";
-    public const string FindLocations = "find locations";
     public const string ReadTurns = "read turns";
     public const string ReadSettings = "read settings";
     public const string ReadInstructions = "read instructions";

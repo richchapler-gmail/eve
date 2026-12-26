@@ -242,7 +242,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AnalyzeHeuristics.cs" Link="Analyze\AnalyzeHeuristics.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSimilarity.cs" Link="Analyze\RecallSimilarity.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPackedTurns.cs" Link="Analyze\RecallPackedTurns.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPrecedingTurns.cs" Link="Analyze\RecallPrecedingTurns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSettingHistory.cs" Link="Analyze\RecallSettingHistory.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallEveWeight.cs" Link="Analyze\RecallEveWeight.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSetting.cs" Link="Analyze\RecallSetting.cs" />
@@ -558,7 +557,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerSchemaScript.cs" Link="Deploy\DataExplorerSchemaScript.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerTables.cs" Link="Deploy\DataExplorerTables.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackFunction.cs" Link="Deploy\PackFunction.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RankTurns.cs" Link="Deploy\RankTurns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallQueries.cs" Link="Deploy\RecallQueries.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRecall.cs" Link="Deploy\ChunkRecall.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkPrompt.cs" Link="Deploy\ChunkPrompt.cs" />
