@@ -389,6 +389,10 @@ public class EnrichClientTests
         })).EnrichAsync(Prompt, "desktop");
 
         Assert.Equal((1, 1, 1), (enrichment.PackedTurnCap, enrichment.PackedTurnCount, enrichment.CutTurns.Count));
+        // Chunks are what is packed now, and a count of turns alone wrote "packed 0" to Logs under a prompt that held several.
+        var chunked = enrichment with { PackedTurns = [], PackedChunks = [new("t1", null, "Rex is a dog.", 0.9), new("t2", null, "Rex barks.", 0.8)], PackedTurnCap = 3,
+            Steps = [new EnrichStep(1, EnrichSteps.PackPrompt, 1, [])] };
+        Assert.Contains("packed 2 of a cap of 3; packed prompt:", Assert.Single(chunked.ToLogLines()), StringComparison.Ordinal);
         var kept = Assert.Single(enrichment.PackedTurns);
         Assert.Equal(("0.812", "You said: My dog's name is Rex."), (kept.Score, kept.FirstLine));
         Assert.Contains("Why: its meaning is 0.812 similar", kept.Body);
