@@ -4,8 +4,8 @@ using System.Linq;
 
 namespace maas.Data;
 
-// How Enrich words a turn it packed only because it leads to a recalled one, so Conversation can mark it TURN BEFORE, and the query both Enrich and
-// RankTurns walk back with.
+// How a Packed Prompt from before 1.2026.1226 worded a turn packed only because it led to a recalled one, so a kept run still marks it Turn Before.
+// No turn is packed now. decision-recall-goes-through-nodes-to-chunks
 public static class PrecedingPairs
 {
     public const string ReasonStart = "it is the turn pair before ";

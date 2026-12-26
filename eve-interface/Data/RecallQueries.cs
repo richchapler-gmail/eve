@@ -12,20 +12,16 @@ public static class RecallQueries
 
     private static string Real(double? value) => value is double known ? $"real({known.ToString("R", Invariant)})" : "real(-1.0)";
 
-    // No user is an empty list, which SaidKql reads as nobody's turns.
-    private static string Users(string userId) => string.IsNullOrWhiteSpace(userId) ? "dynamic([])" : $"dynamic([{KustoText.Quote(userId)}])";
-
-    // The bar, the cap, Eve's weight, the turns before, the rarity bar and the pack deviations, by the lets RankTurns ranks with.
+    // The bar, the cap, Eve's weight, the rarity bar and the pack deviations.
     public static string Settings(RecallOverrides? overrides)
         => string.Join("\n",
             $"let similarity = {Real(overrides?.Similarity)};",
             $"let packedTurns = {(overrides?.PackedTurns ?? 0).ToString(Invariant)};",
             $"let eveWeight = {Real(overrides?.EveWeight)};",
-            $"let turnsBefore = {(overrides?.TurnsBefore ?? (int)PackFunction.ConfigureValue).ToString(Invariant)};",
             $"let rarityBar = {Real(null)};",
             $"let packDeviations = {Real(null)};",
             PackFunction.SettingsKql,
-            "print Bar = SimilarityBar, Cap = PackedTurnCap, EveWeight = EveWeighting, TurnsBefore = TurnsBefore, RarityBar = RarityBar, PackDeviations = PackDeviations");
+            "print Bar = SimilarityBar, Cap = PackedTurnCap, EveWeight = EveWeighting, RarityBar = RarityBar, PackDeviations = PackDeviations");
 
     // parse_nouns' read, the Data Explorer function of the same name; what a word that is also a place is belongs to the step after parsing,
     // since a parse only parses. Each noun's Noun Share is the lexicons that call it a noun over those that know it, so no one lexicon decides
@@ -50,51 +46,30 @@ public static class RecallQueries
             $"{GeoNamesLocations.ParserFunction}(Texts)",
             "| project Name, Location, Level, Country, Continent");
 
-    // The asking user's past turns, each once, the turn being asked left out, for ranking and for walking back.
-    public static string Said(string userId, string currentTurnId)
+    // The asking user's turns whose very prompt was recorded more than once, the turn being asked left out, for ReplacedTurns to find an answer taken back:
+    // the one thing recall still reads of a turn. No user is an empty list, which is nobody's turns.
+    // decision-an-answer-taken-back-is-left-out-when-memory-is-read, decision-recall-goes-through-nodes-to-chunks
+    public static string SaidAgain(string userId, string currentTurnId)
         => string.Join("\n",
-            $"let userIds = {Users(userId)};",
-            $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
-            SaidKql("ConversationId, PreviousTurnId, Prompt, Response, Answered, UserDisplayName",
-                "UserDisplayName = tostring(Payload.UserDisplayName)"),
-            "| project TurnId, Timestamp, ConversationId, PreviousTurnId, Prompt, Response, Answered, UserDisplayName");
+            $"let userIds = dynamic([{(string.IsNullOrWhiteSpace(userId) ? string.Empty : KustoText.Quote(userId))}]);",
+            // The UserId column is tested first, so its index skips every other user's turns rather than reading each row's Payload.
+            // An empty list is nobody, never everyone: decision-the-function-app-names-whose-memory-from-the-callers-token
+            $"let Said = materialize({EveTables.Transcripts} | where Role == \"{TranscriptRoles.Exchange}\"",
+            "| where UserId in (userIds) or (isempty(UserId) and set_has_element(userIds, tostring(Payload.UserId)))",
+            $"| where TranscriptId != {KustoText.Quote(currentTurnId)} and isnotempty(Prompt)",
+            // Told apart by a hash, so each turn's words are not carried through the count.
+            "| project TranscriptId, Timestamp, Prompt, Response, Asked = hash_sha256(trim(@\"\\s+\", Prompt)));",
+            "let Again = Said | summarize Turns = dcount(TranscriptId) by Asked | where Turns > 1 | project Asked;",
+            "Said | where Asked in (Again)",
+            "| summarize arg_max(Timestamp, Prompt, Response) by TurnId = TranscriptId",
+            "| project TurnId, Timestamp, Prompt, Response");
 
     // Each vector is inline in ChunkRecall's read, so words are capped and cut to five places, or the query passes 2 MB.
     public const int MostWordsSearched = 30;
     public const int VectorPlaces = 5;
 
-    // The asking user's turns, each once, the turn being asked left out; extend names a column read from the row before the turns are made one each.
-    public static string SaidKql(string columns, string extend = "") => string.Join("\n", new[]
-    {
-        "Transcripts",
-        "| where Role == \"Exchange\"",
-        // The UserId column is tested first, so its index skips every other user's turns rather than reading each row's Payload.
-        // An empty list is nobody, never everyone: decision-the-function-app-names-whose-memory-from-the-callers-token
-        "| where UserId in (userIds) or (isempty(UserId) and set_has_element(userIds, tostring(Payload.UserId)))",
-        "| where TranscriptId != currentTurnId",
-        extend.Length > 0 ? "| extend " + extend : null,
-        $"| summarize arg_max(Timestamp, {columns}) by TurnId = TranscriptId",
-    }.OfType<string>());
-
     // A vector as a short JSON array, each number to VectorPlaces places, close enough that a cosine moves in its fourth place at most.
     public static string Shortened(System.Text.Json.Nodes.JsonArray vector)
         => "[" + string.Join(",", vector.Select(value => value is System.Text.Json.Nodes.JsonValue number && number.TryGetValue(out double read)
             ? System.Math.Round(read, VectorPlaces).ToString("0.#####", Invariant) : "0")) + "]";
-
-    // The user's turns that name a place inside one the prompt names, by the graph's "in" edges or their own places' nesting by get_locations (Lane
-    // "within"), and the turns whose nodes or edges are one of the prompt's places (Lane "place"), each for an answered turn of this user.
-    public static string Places(IEnumerable<string> promptPlaces, string userId, string currentTurnId)
-        => string.Join("\n",
-            $"let userIds = {Users(userId)};",
-            $"let currentTurnId = {KustoText.Quote(currentTurnId)};",
-            $"let PromptPlaces = dynamic([{string.Join(", ", promptPlaces.Select(KustoText.Quote))}]);",
-            "let SaidIds = " + SaidKql("Answered") + " | where isnull(Answered) or Answered == true | project TurnId;",
-            $"let SaidPlaces = {EveTables.TranscriptEntities} | where TranscriptId in (SaidIds) and Kind == \"{TranscriptEntities.LocationKind}\" | distinct Name = Entity;",
-            $"union ({EveTables.Edges} | where TranscriptId in (SaidIds) and Type == \"in\" and TargetId in (PromptPlaces) | project Lane = \"within\", TurnId = TranscriptId, Entity = SourceId, Within = TargetId, Place = strcat(SourceId, \" in \", TargetId)),",
-            $"    ({EveTables.TranscriptEntities} | where TranscriptId in (SaidIds) and Kind == \"{TranscriptEntities.LocationKind}\" | project TurnId = TranscriptId, Entity = tolower(Entity) | distinct TurnId, Entity",
-            $"    | join kind=inner ({GeoNamesLocations.LookupFunction}(SaidPlaces) | project Entity = Key, Location = tolower(Location), Country = tolower(Country), Continent = tolower(Continent) | distinct Entity, Location, Country, Continent) on Entity",
-            "    | mv-expand Within = pack_array(Location, Country, Continent) to typeof(string)",
-            "    | where Within in (PromptPlaces) | project Lane = \"within\", TurnId, Entity, Within, Place = \"\"),",
-            $"    ({EveTables.Edges} | where TranscriptId in (SaidIds) and Type == \"in\" and TargetId in (PromptPlaces) | project Lane = \"place\", TurnId = TranscriptId, Entity = \"\", Within = \"\", Place = strcat(SourceId, \" in \", TargetId)),",
-            $"    ({EveTables.Nodes} | where TranscriptId in (SaidIds) and NodeId in (PromptPlaces) | project Lane = \"place\", TurnId = TranscriptId, Entity = \"\", Within = \"\", Place = NodeId)");
 }

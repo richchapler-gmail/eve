@@ -103,10 +103,6 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'number'
                 description: 'How many transcripts and chunks are packed at most.'
               }
-              turnsBefore: {
-                type: 'number'
-                description: 'How many turns before each packed one are packed with it.'
-              }
               assistantWeight: {
                 type: 'number'
                 description: 'How much the assistant\'s words weigh against the person\'s, 0 to 1.'
