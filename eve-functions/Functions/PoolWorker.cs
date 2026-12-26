@@ -23,7 +23,7 @@ public static class PoolWorker
     public static ManagerJob Job { get; } = new(AgentNames.Worker, NextItem.Job.ItemId, "orchestration", JobModels.ManagerReviews,
         [ManagerJobs.ReadItem, ManagerJobs.ListItems, ManagerJobs.FindCode, ManagerJobs.ReadFile, ManagerJobs.ListFiles, ManagerJobs.ReadPull, ManagerJobs.ListCommits, ManagerJobs.ReadLogs, ManagerJobs.ReadCosts, ManagerJobs.ListFailedRuns, ManagerJobs.ReadFailedRun]);
 
-    // How many one tick may find it can do nothing with before it stops, how often one item may be tried, and how many tries one model has.
+    // How many one tick may do at most, though its time ends it sooner, how often one item may be tried, and how many tries one model has.
     public const int MostATick = 10;
     public const int MostItTakes = 6;
     public const int MostTries = 4;

@@ -274,7 +274,7 @@ public sealed class RunWaitingJobs
         }
         // The asks first in line, since somebody waits on those; eve's own list and the worker's go on beside them.
         var items = _takesNextItem ? SitDownAsync(list.Value, body, clock, cancellationToken) : Task.FromResult("");
-        var handed = _takesNextItem ? TakeAsync((taken, token) => NextWorkAsync(taken, ListAsync(taken), token), PoolWorker.MostATick, result => result == PoolWorker.Done, "not done", body, clock, cancellationToken) : Task.FromResult<IReadOnlyList<string>>([]);
+        var handed = _takesNextItem ? TakeAsync((taken, token) => NextWorkAsync(taken, ListAsync(taken), token), PoolWorker.MostATick, "not done", body, clock, cancellationToken) : Task.FromResult<IReadOnlyList<string>>([]);
         var did = await SideBySideAsync([.. asked, .. said, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
         if (_takesNextItem)
         {
@@ -466,9 +466,9 @@ public sealed class RunWaitingJobs
         };
     }
 
-    // One item at a time and on to the next while nothing came of it, until something did or the tick is spent, so an item that can only wait never costs
-    // the list five minutes. What each came to, or why there was none.
-    private async Task<IReadOnlyList<string>> TakeAsync(Func<IReadOnlySet<string>, CancellationToken, Task<(QueueItem? Item, Work? Work, string Why)>> next, int most, Func<string, bool> stops, string none,
+    // One item after another until none is left or the tick is spent, so what is ready never waits five minutes on what came before it. What each came to, or
+    // why there was none.
+    private async Task<IReadOnlyList<string>> TakeAsync(Func<IReadOnlySet<string>, CancellationToken, Task<(QueueItem? Item, Work? Work, string Why)>> next, int most, string none,
         JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
     {
         var did = new List<string>();
@@ -492,8 +492,6 @@ public sealed class RunWaitingJobs
                     break;
                 }
                 did.Add($"{item.ItemId} {(reading.Verdict.Length == 0 ? none : reading.Verdict)}");
-                if (stops(reading.Verdict))
-                    break;
             }
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
