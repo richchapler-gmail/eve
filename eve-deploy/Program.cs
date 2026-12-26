@@ -84,6 +84,13 @@ static async Task<int> RunAsync(string[] args)
         return await CopyData.RunAsync(fromPrefix, null);
     if (args is ["copy-data", string deltaPrefix, string since])
         return await CopyData.RunAsync(deltaPrefix, DateTime.Parse(since, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal));
+    // load-backup-copy loads what restore-backup.ps1 unlocked into temporary tables, counts them and drops them; the owner runs it by hand.
+    if (args is ["load-backup-copy", string restored])
+        return await LoadBackupCopy.RunAsync(restored, keep: false);
+    if (args is ["load-backup-copy", string kept, "--keep"])
+        return await LoadBackupCopy.RunAsync(kept, keep: true);
+    if (args is ["drop-backup-copy"])
+        return await LoadBackupCopy.RunAsync(null, keep: false);
 
     return Usage();
 }
@@ -106,6 +113,8 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy answer-approval <answer as json>");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
+    Console.Error.WriteLine("eve-deploy load-backup-copy <folder restore-backup.ps1 kept> [--keep]");
+    Console.Error.WriteLine("eve-deploy drop-backup-copy");
     Console.Error.WriteLine("eve-deploy load-decisions <path to DECISIONS.md>");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");
     return 2;
