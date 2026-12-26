@@ -994,18 +994,21 @@ public sealed class ServiceTests
         Assert.Empty(store.Requests);
     }
 
-    // Hearth's shelf in a folder of the test's own, asked as eve asks it: through the tool, Hearth's service and back, with what Logs was told.
-    private sealed class MemoryShelf : IDisposable
+    // Hearth's folders in a folder of the test's own, asked as eve asks it: through the tool, Hearth's service and back, with what Logs was told.
+    private sealed class MemoryFolders : IDisposable
     {
         public readonly string Folder = Path.Combine(Path.GetTempPath(), "eve-memory-" + Guid.NewGuid().ToString("N"));
         public readonly List<string> Logged = [];
+        public string Parts => Path.Combine(Folder, "install", "parts");
+        public string Root => Path.Combine(Folder, "Hearth");
+        public KeepMemoryFiles Files { get; }
         private readonly maas.Data.HearthWork _hearth;
         private DateTimeOffset _now = new(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
 
-        public MemoryShelf()
+        public MemoryFolders()
         {
             var store = new HeldHearthWork { Clock = () => _now };
-            var files = new KeepMemoryFiles(Folder, Folder, () => _now);
+            var files = Files = new KeepMemoryFiles(Root, Parts, () => _now);
             maas.Data.HearthWork? hearth = null;
             hearth = _hearth = new maas.Data.HearthWork(store, () => _now, async (wait, token) =>
             {
@@ -1035,6 +1038,19 @@ public sealed class ServiceTests
 
         public static string Sha(string text) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(text))).ToLowerInvariant();
 
+        // A path beneath Hearth's Eve folder, its steps parted by a slash.
+        public string At(string path) => Path.Combine([Root, "Eve", .. path.Split('/')]);
+
+        public void Put(string path, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(At(path))!);
+            File.WriteAllText(At(path), text);
+        }
+
+        // Every file under Hearth's folder with its words, so two moments can be told apart.
+        public string[] Held() => Directory.GetFiles(Root, "*", SearchOption.AllDirectories).Order(StringComparer.Ordinal)
+            .Select(path => $"{Path.GetRelativePath(Root, path).Replace('\\', '/')}: {File.ReadAllText(path)}").ToArray();
+
         public void Dispose() { if (Directory.Exists(Folder)) Directory.Delete(Folder, recursive: true); }
     }
 
@@ -1043,40 +1059,40 @@ public sealed class ServiceTests
     [Fact]
     public async Task AMemoryFileIsKeptWholeWithTheVersionBeforeIt()
     {
-        using var shelf = new MemoryShelf();
+        using var hearth = new MemoryFolders();
         const string first = "a lamp named Amber\r\n", second = "a lamp named Blue \u00e9 \ud83d\udc3e\n";
 
-        Assert.False((await shelf.WriteAsync(first[7..], first, part: 2, parts: 2))["saved"]!.GetValue<bool>());
-        Assert.Empty((await shelf.AskAsync("list", "{}"))["files"]!.AsArray());
-        Assert.True((await shelf.WriteAsync(first[..7], first, part: 1, parts: 2))["saved"]!.GetValue<bool>());
-        Assert.Equal(first, (await shelf.AskAsync("read", """{"name":"pets.md"}"""))["text"]!.GetValue<string>());
+        Assert.False((await hearth.WriteAsync(first[7..], first, part: 2, parts: 2))["saved"]!.GetValue<bool>());
+        Assert.Empty((await hearth.AskAsync("list", "{}"))["files"]!.AsArray());
+        Assert.True((await hearth.WriteAsync(first[..7], first, part: 1, parts: 2))["saved"]!.GetValue<bool>());
+        Assert.Equal(first, (await hearth.AskAsync("read", """{"name":"pets.md"}"""))["text"]!.GetValue<string>());
 
-        Assert.True((await shelf.WriteAsync(second, second, replaces: MemoryShelf.Sha(first)))["saved"]!.GetValue<bool>());
-        var held = Assert.Single((await shelf.AskAsync("list", "{}"))["files"]!.AsArray())!;
-        Assert.Equal(MemoryShelf.Sha(second), held["sha256"]!.GetValue<string>());
+        Assert.True((await hearth.WriteAsync(second, second, replaces: MemoryFolders.Sha(first)))["saved"]!.GetValue<bool>());
+        var held = Assert.Single((await hearth.AskAsync("list", "{}"))["files"]!.AsArray())!;
+        Assert.Equal(MemoryFolders.Sha(second), held["sha256"]!.GetValue<string>());
         string before = Assert.Single(held["earlierVersions"]!.AsArray())!.GetValue<string>();
-        Assert.Equal(first, (await shelf.AskAsync("read", $$"""{"name":"pets.md","version":"{{before}}"}"""))["text"]!.GetValue<string>());
-        Assert.Equal(second, (await shelf.AskAsync("read", """{"name":"pets.md"}"""))["text"]!.GetValue<string>());
+        Assert.Equal(first, (await hearth.AskAsync("read", $$"""{"name":"pets.md","version":"{{before}}"}"""))["text"]!.GetValue<string>());
+        Assert.Equal(second, (await hearth.AskAsync("read", """{"name":"pets.md"}"""))["text"]!.GetValue<string>());
 
-        Assert.NotEmpty(shelf.Logged);
-        Assert.DoesNotContain(shelf.Logged, line => line.Contains("lamp", StringComparison.Ordinal));
+        Assert.NotEmpty(hearth.Logged);
+        Assert.DoesNotContain(hearth.Logged, line => line.Contains("lamp", StringComparison.Ordinal));
     }
 
     // What would lose words is refused and leaves the file as it stood: parts that are not the file named, and a change made to an older copy than Hearth's.
     [Fact]
     public async Task AWriteThatWouldLoseWordsChangesNothing()
     {
-        using var shelf = new MemoryShelf();
-        await shelf.WriteAsync("one", "one");
+        using var hearth = new MemoryFolders();
+        await hearth.WriteAsync("one", "one");
 
-        foreach (var (text, whole, replaces, says) in new[] { ("two", "other", MemoryShelf.Sha("one"), "nothing was saved"), ("two", "two", "", "is not the file you read"), ("two", "two", MemoryShelf.Sha("zero"), "is not the file you read") })
-            Assert.Contains(says, (await shelf.WriteAsync(text, whole, replaces: replaces))["failed"]!.GetValue<string>(), StringComparison.Ordinal);
+        foreach (var (text, whole, replaces, says) in new[] { ("two", "other", MemoryFolders.Sha("one"), "nothing was saved"), ("two", "two", "", "is not the file you read"), ("two", "two", MemoryFolders.Sha("zero"), "is not the file you read") })
+            Assert.Contains(says, (await hearth.WriteAsync(text, whole, replaces: replaces))["failed"]!.GetValue<string>(), StringComparison.Ordinal);
 
-        Assert.Equal("one", (await shelf.AskAsync("read", """{"name":"pets.md"}"""))["text"]!.GetValue<string>());
-        Assert.Contains("holds no", (await shelf.AskAsync("read", """{"name":"people.md"}"""))["failed"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("one", (await hearth.AskAsync("read", """{"name":"pets.md"}"""))["text"]!.GetValue<string>());
+        Assert.Contains("holds no", (await hearth.AskAsync("read", """{"name":"people.md"}"""))["failed"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
-    // The name is all an asker says of where a file goes, so nothing in it can lead out of the shelf or to a device of Windows'.
+    // The name is all an asker says of where a file goes, so nothing in it can lead out of its folder or to a device of Windows'.
     [Theory]
     [InlineData("pets.md", true, "a memory file")]
     [InlineData("family-tree.md", true, "one of two words")]
@@ -1102,6 +1118,81 @@ public sealed class ServiceTests
         Assert.Equal(["ab", "\ud83d\udc3ec", "d"], parts);
     }
 
+    // A folder says what is in it only while each name goes to one place.
+    [Theory]
+    [InlineData("people.md", "Memory", "one of the memory files")]
+    [InlineData("book-words.md", "Book", "a name of the book's")]
+    [InlineData("handoff.md", "Notes", "any other name")]
+    [InlineData("bookmarks.md", "Notes", "book without its hyphen")]
+    public void ANameHasOneFolder(string name, string folder, string equivalenceClass)
+        => Assert.True(folder == KeepMemoryFiles.FolderOf(name), equivalenceClass);
+
+    [Fact]
+    public async Task TheOldLayoutIsArrangedOnceWithNothingLost()
+    {
+        using var hearth = new MemoryFolders();
+        hearth.Put("Memory/people.md", "mine");
+        hearth.Put("Memory/book-words.md", "words");
+        hearth.Put("Memory/handoff.md", "notes");
+        hearth.Put("Memory/made-up-try.md", "not the trial's words");
+        hearth.Put("Memory/versions/handoff.md/earlier.md", "notes before");
+        hearth.Put("Memory/parts/pets.md/abc/1", "half");
+        hearth.Put("Memory/About This Shelf.txt", "label");
+        Directory.CreateDirectory(Path.Combine(hearth.Root, "Code"));
+        File.WriteAllText(Path.Combine(hearth.Root, "Code", "About This Shelf.txt"), "label");
+
+        Assert.Null(hearth.Files.Arrange());
+        string[] arranged = hearth.Held();
+        Assert.Null(hearth.Files.Arrange());
+
+        Assert.Equal(arranged, hearth.Held());
+        Assert.Equal(["Code/README.md", "Eve/Book/book-words.md", "Eve/Earlier Versions/handoff.md/earlier.md", "Eve/Memory/README.md", "Eve/Memory/people.md", "Eve/Notes/handoff.md", "Eve/Notes/made-up-try.md"],
+            arranged.Select(line => line[..line.IndexOf(':')]));
+        Assert.False(Directory.Exists(hearth.At("Memory/versions")) || Directory.Exists(hearth.At("Memory/parts")));
+        Assert.True(File.ReadAllLines(hearth.At("Memory/README.md")).Count(line => line.Length > 0) <= 5);
+        var listed = (await hearth.AskAsync("list", "{}"))["files"]!.AsArray();
+        Assert.Equal(["book-words.md in Book", "handoff.md in Notes", "made-up-try.md in Notes", "people.md in Memory"],
+            listed.Select(file => $"{file!["name"]!.GetValue<string>()} in {file["folder"]!.GetValue<string>()}"));
+        Assert.Equal("notes before", (await hearth.AskAsync("read", """{"name":"handoff.md","version":"earlier"}"""))["text"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void WhatAlreadyStandsWhereAFileGoesIsNotWrittenOver()
+    {
+        using var hearth = new MemoryFolders();
+        hearth.Put("Memory/handoff.md", "old");
+        hearth.Put("Notes/handoff.md", "new");
+        hearth.Put("Memory/versions/handoff.md/a.md", "a");
+        hearth.Put("Earlier Versions/handoff.md/b.md", "b");
+
+        string? why = hearth.Files.Arrange();
+
+        Assert.Contains("handoff.md is still in Memory", why, StringComparison.Ordinal);
+        Assert.Contains("earlier versions of handoff.md", why, StringComparison.Ordinal);
+        Assert.Equal(("old", "new", "a", "b"), (File.ReadAllText(hearth.At("Memory/handoff.md")), File.ReadAllText(hearth.At("Notes/handoff.md")),
+            File.ReadAllText(hearth.At("Memory/versions/handoff.md/a.md")), File.ReadAllText(hearth.At("Earlier Versions/handoff.md/b.md"))));
+    }
+
+    // Only whole files stand under Hearth's folder: parts wait beside the install, and the version before goes to Earlier Versions.
+    [Fact]
+    public async Task APartWaitsOutsideHearthsFolderAndAWriteKeepsTheVersionBefore()
+    {
+        using var hearth = new MemoryFolders();
+
+        await hearth.WriteAsync("one", "onetwo", part: 1, parts: 2);
+        Assert.DoesNotContain(hearth.Held(), line => line.Contains("one", StringComparison.Ordinal));
+        Assert.NotEmpty(Directory.GetFiles(hearth.Parts, "1", SearchOption.AllDirectories));
+
+        await hearth.WriteAsync("two", "onetwo", part: 2, parts: 2);
+        await hearth.WriteAsync("three", "three", replaces: MemoryFolders.Sha("onetwo"));
+
+        Assert.Equal("three", File.ReadAllText(hearth.At("Memory/pets.md")));
+        Assert.Equal("onetwo", File.ReadAllText(Assert.Single(Directory.GetFiles(hearth.At("Earlier Versions/pets.md")))));
+        Assert.Equal(["Eve/Earlier Versions/pets.md", "Eve/Memory/README.md", "Eve/Memory/pets.md"],
+            hearth.Held().Select(line => line[..line.IndexOf(':')]).Select(path => path.Contains("Earlier", StringComparison.Ordinal) ? path[..path.LastIndexOf('/')] : path));
+        Assert.Empty(Directory.GetFiles(hearth.Parts, "*", SearchOption.AllDirectories));
+    }
+
     // Hearth trusts no request, so it turns away a part the function app should never have sent: too long, empty, or beyond the parts the file is in.
     [Theory]
     [InlineData(maas.Data.MemoryFileRules.MostCharactersWritten + 1, 1, "at most", "longer than a part may be")]
@@ -1109,18 +1200,18 @@ public sealed class ServiceTests
     [InlineData(1, 3, "3 of 2", "a part past the last")]
     public void HearthChecksAPartAgain(int length, int part, string says, string equivalenceClass)
     {
-        using var shelf = new MemoryShelf();
-        var files = new KeepMemoryFiles(shelf.Folder, shelf.Folder, () => DateTimeOffset.UnixEpoch);
+        using var hearth = new MemoryFolders();
+        var files = hearth.Files;
         string text = new('a', length);
 
-        var refused = Assert.Throws<ArgumentException>(() => files.Answer("write_memory_file", new System.Text.Json.Nodes.JsonObject { ["name"] = "pets.md", ["text"] = text, ["part"] = part, ["parts"] = 2, ["sha256"] = MemoryShelf.Sha(text), ["replaces"] = "" }));
+        var refused = Assert.Throws<ArgumentException>(() => files.Answer("write_memory_file", new System.Text.Json.Nodes.JsonObject { ["name"] = "pets.md", ["text"] = text, ["part"] = part, ["parts"] = 2, ["sha256"] = MemoryFolders.Sha(text), ["replaces"] = "" }));
 
         Assert.True(refused.Message.Contains(says, StringComparison.Ordinal), equivalenceClass);
-        Assert.False(Directory.Exists(shelf.Folder), equivalenceClass);
+        Assert.False(Directory.Exists(hearth.Folder), equivalenceClass);
     }
 
     // Everything kept on Hearth is closed to her other accounts from its first folder down, and one that already stands open, or leads elsewhere, is refused
-    // by both shelves rather than filled.
+    // by both jobs rather than filled.
     [SkippableFact]
     public async Task HearthsFoldersAreClosedToOtherAccounts()
     {
@@ -1146,8 +1237,8 @@ public sealed class ServiceTests
             Assert.True(new DirectoryInfo(root).GetAccessControl().AreAccessRulesProtected);
 
             Open(memory);
-            var files = new KeepMemoryFiles(root, memory, () => DateTimeOffset.UnixEpoch);
-            Assert.Contains("Memory", files.WhyOpen, StringComparison.Ordinal);
+            var files = new KeepMemoryFiles(root, Path.Combine(top, "parts"), () => DateTimeOffset.UnixEpoch);
+            Assert.Contains("Memory", files.Arrange(), StringComparison.Ordinal);
             var answer = await TakeHearthWork.AnswerAsync(new System.Text.Json.Nodes.JsonObject { ["job"] = "list_memory_files" }, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), CancellationToken.None, null, files);
             Assert.Contains("is open to", answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
             Assert.DoesNotContain(top, answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
@@ -1165,12 +1256,12 @@ public sealed class ServiceTests
         finally { Directory.Delete(top, recursive: true); }
     }
 
-    // eve's repository on the shelf outlives GitHub's: a branch deleted there stays, and where one was rewritten, a tag was moved, or a new name needs the
+    // eve's repository on Hearth outlives GitHub's: a branch deleted there stays, and where one was rewritten, a tag was moved, or a new name needs the
     // place of an old one, the old end is still held under a name.
     [Fact]
-    public async Task TheCodeOnTheShelfKeepsWhatGitHubDrops()
+    public async Task TheCodeOnHearthKeepsWhatGitHubDrops()
     {
-        string folder = Path.Combine(Path.GetTempPath(), "eve-code-" + Guid.NewGuid().ToString("N")), source = Path.Combine(folder, "source"), shelf = Path.Combine(folder, "shelf");
+        string folder = Path.Combine(Path.GetTempPath(), "eve-code-" + Guid.NewGuid().ToString("N")), source = Path.Combine(folder, "source"), codeFolder = Path.Combine(folder, "code");
         Directory.CreateDirectory(source);
         string Git(string where, params string[] arguments)
         {
@@ -1185,7 +1276,7 @@ public sealed class ServiceTests
         {
             var now = new DateTimeOffset(2026, 12, 25, 9, 0, 0, TimeSpan.Zero);
             string? stopped = "stopped";
-            var job = new KeepCode(shelf, shelf, "eve", source, () => now, () => stopped);
+            var job = new KeepCode(codeFolder, codeFolder, "eve", source, () => now, () => stopped);
             Git(source, "init", "-q", "--initial-branch=main");
             Git(source, "commit", "-q", "--allow-empty", "-m", "one");
             Git(source, "branch", "old");
@@ -1193,7 +1284,7 @@ public sealed class ServiceTests
             string first = Git(source, "rev-parse", "HEAD");
 
             await job.RunAsync(CancellationToken.None);
-            Assert.False(Directory.Exists(shelf), "a stopped Hearth fetches nothing");
+            Assert.False(Directory.Exists(codeFolder), "a stopped Hearth fetches nothing");
             stopped = null;
             await job.RunAsync(CancellationToken.None);
             Git(source, "branch", "-D", "old");
@@ -1201,7 +1292,7 @@ public sealed class ServiceTests
             now += KeepCode.Every;
             await job.RunAsync(CancellationToken.None);
 
-            string kept = Path.Combine(shelf, "eve");
+            string kept = Path.Combine(codeFolder, "eve");
             Assert.Equal(first, Git(kept, "rev-parse", "refs/heads/old"));
             Assert.Equal(Git(source, "rev-parse", "HEAD"), Git(kept, "rev-parse", "refs/heads/main"));
             Assert.Equal(first, Git(kept, "for-each-ref", "--format=%(objectname)", KeepCode.Replaced));
@@ -1216,7 +1307,7 @@ public sealed class ServiceTests
             foreach (string aside in new[] { "tags/kept/", "heads/old/" })
                 Assert.Equal(first, Git(kept, "for-each-ref", "--format=%(objectname)", KeepCode.Replaced + aside));
             Assert.Empty(Git(kept, "for-each-ref", "refs/arriving/"));
-            Assert.Contains("GitHub", File.ReadAllText(Path.Combine(shelf, ShelfLabel.FileName)), StringComparison.Ordinal);
+            Assert.Contains("GitHub", File.ReadAllText(Path.Combine(codeFolder, WriteReadme.FileName)), StringComparison.Ordinal);
         }
         finally
         {
@@ -1271,7 +1362,7 @@ public sealed class ServiceTests
             token.ThrowIfCancellationRequested();
             return Task.CompletedTask;
         }, logged.Add);
-        var write = new System.Text.Json.Nodes.JsonObject { ["name"] = "pets.md", ["text"] = "a lamp", ["sha256"] = MemoryShelf.Sha("a lamp") };
+        var write = new System.Text.Json.Nodes.JsonObject { ["name"] = "pets.md", ["text"] = "a lamp", ["sha256"] = MemoryFolders.Sha("a lamp") };
 
         if (leaves)
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => hearth.WriteMemoryFileAsync(write, page.Token));
