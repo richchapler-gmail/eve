@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.826 · Hearth: Folders Explain Themselves
+
+Queue item q-cdbfa1b9dc. Hearth keeps the memory files, the book, other notes and earlier versions each in a folder named for what it holds. A short README in the memory and code folders says what is there, which copy counts and where the backup is.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 122 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.1005 · Security: Lock The Home Backup
 
 Queue item q-bb1c804f87, following build 1.2026.1226.639, which made the signing key and put the owner's public backup certificate on the function app. Hearth's device door now offers two private routes, list_backup_files and read_backup_file: the night's signed list of the export's files, and each of those files locked to the certificate, in pieces that are each a locked message of their own. Both answer the gateway's own identity, which the deploy writes as one application setting, and a list is signed only while what was erased stands as the last one held it. Nothing calls them yet; Hearth's nightly job and the restore script come next. 4650 tests, 46 more than before.

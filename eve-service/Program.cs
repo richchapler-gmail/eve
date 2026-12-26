@@ -66,11 +66,14 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
         held = (made, number, now + DeviceKey.TokenLifetime - TimeSpan.FromMinutes(1));
         return made;
     }
-    var memoryFiles = KeepMemoryFiles.On(Path.GetPathRoot(installFolder)!);
+    var memoryFiles = KeepMemoryFiles.On(Path.GetPathRoot(installFolder)!, installFolder);
+    // At once, so the folders are in order before anybody asks for a file; the status answer says what could not be.
+    memoryFiles.Arrange();
     // Hearth sends nothing to Logs, so its start and its failures travel in the status answer.
+    JobResult MemoryFilesResult() => memoryFiles.Arrange() is { } why ? new("Memory Files", false, why) : new("Memory Files", true, "");
     async Task<System.Text.Json.Nodes.JsonObject> Status(CancellationToken cancellationToken)
         => TakeHearthWork.Status(Environment.MachineName, runningBuild, TimeSpan.FromMilliseconds(Environment.TickCount64), await ReadDeviceLocks.ReadMessageAsync(cancellationToken),
-            ServiceState.Available, ServiceState.Jobs().Append(new JobResult("Memory Files", memoryFiles.WhyOpen is null, memoryFiles.WhyOpen ?? "")));
+            ServiceState.Available, ServiceState.Jobs().Append(MemoryFilesResult()));
     builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, hearthStop!,
         repository is null ? null : ReadChange.Of(repository, installFolder).GatherAsync,
         memoryFiles,

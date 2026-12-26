@@ -67,7 +67,7 @@
     <Compile Include="..\eve-service\KeepMemoryFiles.cs" Link="Service\KeepMemoryFiles.cs" />
     <Compile Include="..\eve-service\ClosedFolder.cs" Link="Service\ClosedFolder.cs" />
     <Compile Include="..\eve-service\KeepCode.cs" Link="Service\KeepCode.cs" />
-    <Compile Include="..\eve-service\ShelfLabel.cs" Link="Service\ShelfLabel.cs" />
+    <Compile Include="..\eve-service\WriteReadme.cs" Link="Service\WriteReadme.cs" />
     <Compile Include="..\eve-service\RunDeploy.cs" Link="Service\RunDeploy.cs" />
     <Compile Include="..\eve-service\SignIn.cs" Link="Service\SignIn.cs" />
     <Compile Include="..\eve-service\ReadApprovals.cs" Link="Service\ReadApprovals.cs" />
