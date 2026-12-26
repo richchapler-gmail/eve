@@ -459,7 +459,7 @@ function Invoke-Shelf {
 	$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
 	$members = @(Get-LocalGroupMember -Name $ShelfAdministrators -ErrorAction SilentlyContinue | ForEach-Object { "$($_.SID)" })
 	if ($members -notcontains "$owner") {
-		if (-not $Check) { Add-LocalGroupMember -Name $ShelfAdministrators -SID $owner }
+		if (-not $Check) { Add-LocalGroupMember -Name $ShelfAdministrators -Member "$owner" }
 		$changes += 'owner added'
 	}
 	$group = Get-LocalGroup -Name $ShelfAdministrators -ErrorAction SilentlyContinue
