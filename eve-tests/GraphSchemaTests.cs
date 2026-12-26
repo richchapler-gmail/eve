@@ -2648,6 +2648,69 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal($".drop table {restored} ifexists", DeployDataExplorerExport.DropRestoreCommand(DeployDataExplorerExport.RestoreDrillTable));
     }
 
+    // A table made later is backed up with nobody remembering it: what is left out is named with why, and the export's row waits for every other one.
+    [Fact]
+    public void EveryTableIsBackedUpUnlessItIsNamedWithAReason()
+    {
+        var declared = DataExplorerTables.Tables().Select(table => table.Name).Concat(EveTables.MadeByImport).ToHashSet();
+
+        Assert.Equal(declared.Order(), DeployDataExplorerExport.ExportedTables.Concat(EveTables.NotExported.Keys).Order());
+        Assert.All(EveTables.NotExported.Values, reason => Assert.NotEmpty(reason));
+        Assert.Equal(["Forgotten"], DeployDataExplorerExport.UnnamedTables([.. declared, "Forgotten", "RestoreCheckQueueItems"]));
+        Assert.Subset(DeployDataExplorerExport.ExportedTables.ToHashSet(), EveTables.ReplacedWholeTables.ToHashSet());
+        Assert.Equal(DeployDataExplorerExport.ExportedTables.Count, DeployDataExplorerExport.HourlyTables.Count + EveTables.ReplacedWholeTables.Count);
+        // The home copy takes a folder of letters alone, and leaves any other out without a word.
+        Assert.All(DeployDataExplorerExport.ExportedTables, table => Assert.True(maas.Functions.HomeBackup.IsBackupName(
+            $"{DeployDataExplorerExport.FolderName(table)}/{WholeTableCopy.NameFor(DateTimeOffset.UnixEpoch, new(0, null))}_1_a.parquet"), table));
+        Assert.Equal(DeployDataExplorerExport.ExportedTables.Count, DeployDataExplorerExport.ExportedTables.Select(DeployDataExplorerExport.FolderName).Distinct().Count());
+        var row = DeployManifest.Step(DeployDataExplorerExport.StepId);
+        Assert.Superset(DeployDataExplorerExport.ExportedTables.Except(EveTables.MadeByImport).ToHashSet(), row.AlsoRequires.ToHashSet());
+    }
+
+    // A table an Import replaces is copied whole under a name of its own when it is not what was copied, so old rows never stand beside new ones.
+    [Theory]
+    [InlineData(null, 0, true, 3, 0, "never copied")]
+    [InlineData("whole20261225000000from20261214143146", 3, false, 0, 0, "copied and unchanged since")]
+    [InlineData("whole20261225000000from20261201000000", 3, true, 3, 0, "replaced since by as many rows")]
+    [InlineData("whole20261225000000from20261214143146", 5, true, 3, 0, "a set taken out since")]
+    [InlineData("whole20261225000000from20261214143146", 1, true, 2, 1, "a copy cut short, and again")]
+    public async Task AReplacedTableIsCopiedWholeOnlyWhenItHasChanged(string? name, long copied, bool written, long copiedAfter, long missing, string equivalenceClass)
+    {
+        static string Answer(string columns, string row) => "[{\"TableKind\":\"PrimaryResult\",\"Columns\":["
+            + string.Join(",", columns.Split(',').Select(column => "{\"ColumnName\":\"" + column + "\"}")) + "],\"Rows\":[" + row + "]}]";
+        var sent = new List<string>();
+        Task Send(string command, CancellationToken token)
+        {
+            sent.Add(command);
+            return Task.CompletedTask;
+        }
+
+        var gap = await WholeTableCopy.BringUpToDateAsync(
+            (query, _) => Task.FromResult(query.StartsWith("external_table", StringComparison.Ordinal)
+                ? Answer("Count", $"[{(sent.Count > 0 ? copiedAfter : copied)}]") : Answer("Rows,Newest", "[3,\"2026-12-14T14:31:46Z\"]")),
+            (_, _) => Task.FromResult(name is null ? null : Answer("DocString", $"[\"{name}\"]")),
+            Send, Send, "Words_Brown", "Word:string", "examplestorage", new DateTimeOffset(2026, 12, 26, 23, 0, 0, TimeSpan.Zero), CancellationToken.None);
+
+        Assert.True(gap == new BackupComparison.Gap(3, 0, missing, 0, written ? copiedAfter : 0), equivalenceClass);
+        Assert.Equal(written
+            ? [".create-or-alter external table ExportWords_Brown (Word:string) kind=storage dataformat=parquet (h@'https://examplestorage.blob.core.windows.net/export/WordsBrown;managed_identity=system') with (namePrefix='whole20261226230000from20261214143146', docString='whole20261226230000from20261214143146')",
+                ".export to table ExportWords_Brown <| Words_Brown"]
+            : [], sent);
+    }
+
+    // An export made minutes ago over an old table has not failed to run, so a deploy that adds one writes no error.
+    [Theory]
+    [InlineData(1, false, "made an hour ago")]
+    [InlineData(3, true, "made longer ago than two intervals")]
+    public void ANewExportOfAnOldTableOnlyWaits(int hoursAgo, bool failing, string equivalenceClass)
+    {
+        var now = new DateTimeOffset(2026, 12, 26, 23, 0, 0, TimeSpan.Zero);
+        var run = new DeployDataExplorerExport.ExportRun("ExportChunks", null, null, false, now.AddHours(-hoursAgo).Ticks.ToString());
+        var holdings = new Dictionary<string, DeployDataExplorerExport.TableHolding> { ["Chunks"] = new(70000, now.AddDays(-12)) };
+
+        Assert.True(DeployDataExplorerExport.DescribeExportRuns([run], now, holdings).Failing.Contains("Chunks") == failing, equivalenceClass);
+    }
+
     // Set up is not running: an export is judged by its last run as `.show continuous-exports` returns it.
     [Theory]
     [InlineData("Completed", 1, false, 0L, 0, false, "a run in the last hour is clean")]
@@ -2663,7 +2726,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var now = new DateTimeOffset(2026, 12, 22, 15, 0, 0, TimeSpan.Zero);
         string time = hoursAgo is null ? "null" : hoursAgo < 0 ? "\"0001-01-01T00:00:00Z\"" : $"\"{now.AddHours(-hoursAgo.Value):O}\"";
         string resultText = result is null ? "null" : $"\"{result}\"";
-        string rows = string.Join(",", DeployDataExplorerExport.ExportedTables.Select(table => table == "Journal"
+        string rows = string.Join(",", DeployDataExplorerExport.HourlyTables.Select(table => table == "Journal"
             ? $"[\"ExportJournal\",{resultText},{time},{(disabled ? "true" : "false")}]"
             : $"[\"Export{table}\",\"Completed\",\"{now.AddMinutes(-20):O}\",false]"));
         string show = $$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Name"},{"ColumnName":"LastRunResult"},{"ColumnName":"LastRunTime"},{"ColumnName":"IsDisabled"}],"Rows":[{{rows}}]}]""";
@@ -2685,8 +2748,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     {
         var (line, failing) = DeployDataExplorerExport.DescribeExportRuns([], DateTimeOffset.UtcNow);
 
-        Assert.Equal(DeployDataExplorerExport.ExportedTables.Count, failing.Count);
-        Assert.StartsWith($"Exports: 0 of {DeployDataExplorerExport.ExportedTables.Count} ran clean, failing ", line);
+        Assert.Equal(DeployDataExplorerExport.HourlyTables.Count, failing.Count);
+        Assert.StartsWith($"Exports: 0 of {DeployDataExplorerExport.HourlyTables.Count} ran clean, failing ", line);
         Assert.True(DeployDataExplorerExport.DescribeRestore("QueueItems", 0, 12).Failed);
         Assert.False(DeployDataExplorerExport.DescribeRestore("QueueItems", 10, 12).Failed);
         Assert.False(DeployDataExplorerExport.DescribeRestore("QueueItems", 0, 0).Failed);

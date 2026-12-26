@@ -175,9 +175,19 @@ public static class EveTables
     // The Event Hub's landing table, named here as well as on DataExplorerTables so the function app's purge can name it without the deploy code.
     public const string EventHubRecords = "EventHubRecords";
 
-    // What a person or eve wrote, the memories models made of it and the rules eve runs on, copied to the backup every hour; Chunks is made again
-    // from Transcripts. A purge empties some of these and not their copies, so the purge reads this list to say what stays.
-    public static System.Collections.Generic.IReadOnlyList<string> ExportedTables { get; } =
-        [QueueItems, Journal, Decisions, Transcripts, Evaluations, Runs, Instructions, AssistantNames, DictionaryWords, ContestedQuestions, ExcludedWords, Rates, Thumbs, Photos, SilverChunks, GoldChunks,
-            Heuristics, HeuristicEntries];
+    // What the backup leaves out, each with why. Every other table is copied, so one made later is backed up with nobody remembering it.
+    // decision-every-table-is-backed-up-unless-it-is-named-with-a-reason
+    public static IReadOnlyDictionary<string, string> NotExported { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
+    {
+        [EventHubRecords] = "kept a day, and only on its way into the other tables",
+        [Code] = "written whole by every deploy",
+        [Logs] = "the record of what ran and nothing that was made, and the one that grows fastest",
+    };
+
+    // Made by the first Import that needs them and so declared by no deploy row; one not made yet has nothing to copy.
+    public static IReadOnlyList<string> MadeByImport { get; } = [Questions, Conversations, QuestionSetVersions];
+
+    // Replaced whole or emptied a set at a time by an Import, so each is copied whole again when it has changed rather than added to every hour.
+    public static IReadOnlyList<string> ReplacedWholeTables { get; } =
+        [LexiconTreebank, LexiconWordNet, LexiconWiktionary, LexiconBrown, LexiconGeoNames, Questions, Conversations, QuestionSetVersions, StagedBenchmarkTurns];
 }

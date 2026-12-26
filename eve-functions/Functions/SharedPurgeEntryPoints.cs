@@ -82,20 +82,20 @@ public sealed class SharedPurgeEntryPoints
         => Shape(await _transcripts.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false), maas.Purge.PurgeRecordedData.Transcripts);
 
     public async Task<JsonObject> PurgeGraphAsync(JsonObject body, CancellationToken cancellationToken)
-        => Shape(await _graph.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
+        => Shape(await _graph.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false), maas.Purge.PurgeRecordedData.Graph);
 
     public async Task<JsonObject> PurgeLogsAsync(JsonObject body, CancellationToken cancellationToken)
-        => Shape(await _logs.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
+        => Shape(await _logs.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false), maas.Purge.PurgeRecordedData.Logs);
 
     public async Task<JsonObject> PurgeRejectedAsync(JsonObject body, CancellationToken cancellationToken)
-        => Shape(await _rejected.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
+        => Shape(await _rejected.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false), maas.Purge.PurgeRecordedData.Rejected);
 
     // The scheduled runs' reports are everyone's to lose, as the rule that keeps them out of memory is, so whose is not read.
     public async Task<JsonObject> PurgeScheduledAsync(CancellationToken cancellationToken)
-        => Shape(await _scheduled.PurgeAsync(maas.Purge.PurgeWhose.Everyone, cancellationToken).ConfigureAwait(false));
+        => Shape(await _scheduled.PurgeAsync(maas.Purge.PurgeWhose.Everyone, cancellationToken).ConfigureAwait(false), maas.Purge.PurgeRecordedData.Scheduled);
 
     public async Task<JsonObject> PurgeCostsAsync(JsonObject body, CancellationToken cancellationToken)
-        => Shape(await _costs.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false));
+        => Shape(await _costs.PurgeAsync(WhoseOf(body), cancellationToken).ConfigureAwait(false), maas.Purge.PurgeRecordedData.Costs);
 
     // What the caller reads back: each command with what it empties, each failure as a sentence, whether only the view was behind, and what the
     // backup still holds of the kind erased.

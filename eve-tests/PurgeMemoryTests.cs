@@ -67,7 +67,9 @@ public sealed class PurgeMemoryTests
     // An erase the backup outlives says so in its answer, or the person would take their words for gone.
     [Theory]
     [InlineData("transcripts", true)] // a kind the export copies every hour
-    [InlineData("graph", false)] // a kind it does not, so nothing is claimed of it
+    [InlineData("graph", true)] // what was made from the turns, copied too
+    [InlineData("scheduled", true)] // no table of its own named, and turns that were copied
+    [InlineData("logs", false)] // the kind it leaves out, so nothing is claimed of it
     public async Task AnEraseSaysWhatTheBackupStillHolds(string kind, bool kept)
     {
         var entryPoints = new SharedPurgeEntryPoints((_, _) => Task.CompletedTask);

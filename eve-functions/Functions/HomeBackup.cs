@@ -44,7 +44,8 @@ public sealed class HomeBackup
     public static readonly TimeSpan HashingBudget = TimeSpan.FromSeconds(90);
     // Each piece is a locked message of its own, since locking the same bytes twice gives different ones.
     public const int PieceBytes = BackupList.PieceBytes;
-    private const int ReadsAtOnce = 8;
+    // A file can near a hundred megabytes, and the app has two gigabytes for everything it does.
+    private const int ReadsAtOnce = 4;
     private const string Aes256 = "2.16.840.1.101.3.4.1.42";
 
     private readonly HearthWork _hearth;
@@ -57,6 +58,8 @@ public sealed class HomeBackup
     private readonly Action<string>? _log;
     private readonly Action<string>? _error;
     private Kept? _checked;
+    // The file last read, already found to be what was signed: its pieces are asked for one after another, and a large one is hundreds.
+    private OpenFile? _open;
     private readonly HashSet<string> _told = new(StringComparer.Ordinal);
 
     public HomeBackup(HearthWork hearth, IHearthWorkStore store, IBackupSource export, IBackupListKey key, Func<string?> certificate, Func<string?> gateway, Func<DateTimeOffset> now, Action<string>? log = null, Action<string>? error = null)
@@ -71,6 +74,8 @@ public sealed class HomeBackup
         _log = log;
         _error = error;
     }
+
+    private sealed record OpenFile(BackupFile File, byte[] Content);
 
     private sealed record Kept(string Record, string Text, byte[] Signature, BackupNight Night, IReadOnlyDictionary<string, string> Stamps);
 
@@ -242,10 +247,16 @@ public sealed class HomeBackup
             return Said($"The certificate has changed since the list was signed; ask {ListFunctionName}", number);
         if (held.Night.Files.FirstOrDefault(each => each.Name == name) is not { } file)
             return Said($"{name} is not on the signed list", number);
-        if (await _export.ReadAsync(file.Name, cancellationToken).ConfigureAwait(false) is not { } content)
-            return Said($"{name} is no longer in the export", number);
-        if (content.LongLength != file.Size || Hash(content) != file.Sha256)
-            return Said($"{name} has changed since the list was signed", number);
+        var open = _open;
+        if (open?.File != file)
+        {
+            if (await _export.ReadAsync(file.Name, cancellationToken).ConfigureAwait(false) is not { } read)
+                return Said($"{name} is no longer in the export", number);
+            if (read.LongLength != file.Size || Hash(read) != file.Sha256)
+                return Said($"{name} has changed since the list was signed", number);
+            _open = open = new OpenFile(file, read);
+        }
+        byte[] content = open.Content;
 
         int pieces = BackupList.Pieces(content.LongLength);
         int piece = (body[HearthWork.PartField] as JsonValue)?.TryGetValue(out int asked) == true ? asked : 1;
