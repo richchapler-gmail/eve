@@ -450,9 +450,17 @@ public sealed class ManagerJobTests
         Assert.Equal(["Epic: Hearth", "Epic: Automation"], QueueTable.Epics(list).Select(epic => epic.Title));
     }
 
-    // Ten items cost one asking: each gets its own verdict, one the answer passed over is said not to be judged, and the hour is not sat through twice.
+    // She sits four times an hour, and a tick within the same quarter goes on with the sitting already begun.
+    [Theory]
+    [InlineData("2026-12-26T10:00:00Z", "sitting-202612261000", "the quarter's first tick")]
+    [InlineData("2026-12-26T10:14:59Z", "sitting-202612261000", "its last")]
+    [InlineData("2026-12-26T10:15:00Z", "sitting-202612261015", "the next one's first")]
+    public void ASittingIsKnownByItsQuarterHour(string now, string id, string equivalenceClass)
+        => Assert.True(id == NextItem.WorkId(DateTimeOffset.Parse(now, System.Globalization.CultureInfo.InvariantCulture)), equivalenceClass);
+
+    // Ten items cost one asking: each gets its own verdict, one the answer passed over is said not to be judged, and the quarter hour is not sat through twice.
     [Fact]
-    public async Task AnHoursItemsAreReadInOneSitting()
+    public async Task ASittingsItemsAreReadTogether()
     {
         var job = new Job("", """{"verdicts":[{"itemId":"q-000b","verdict":"no","why":"Nobody needs it."},{"itemId":"q-000a","verdict":"wait","why":"A part is missing.","waitingOn":"The part"},{"itemId":"q-000c","verdict":"go","why":"It helps.","steps":"Read Door.cs.","skill":"errors"}]}""")
         { Listed = ListWith(Listed("q-000a", 1), Listed("q-000b", 2), Listed("q-000c", 3), Listed("q-000d", 4)) };
@@ -462,7 +470,7 @@ public sealed class ManagerJobTests
         var again = await job.TickAsync();
 
         Assert.Single(job.Asked);
-        Assert.Equal("judged this hour", again!["nextItem"]!.GetValue<string>());
+        Assert.Equal("judged this quarter hour", again!["nextItem"]!.GetValue<string>());
         Assert.Equal(["q-000a", "q-000b", "q-000c", "q-000d", NextItem.Job.ItemId], job.Saved.Select(body => body["itemId"]!.GetValue<string>()));
         Assert.Equal(["Waiting", "Dropped", null, null], job.Saved.Take(4).Select(body => body["status"]?.GetValue<string>()));
         Assert.Contains("Not judged", job.Written[3], StringComparison.Ordinal);

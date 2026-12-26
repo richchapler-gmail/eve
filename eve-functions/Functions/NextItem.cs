@@ -8,7 +8,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// The one eve on the clock: once an hour, everything the worker gave back and the next items on her list, judged in one sitting and each set moving. The model
+// The one eve on the clock: every quarter of an hour, everything the worker gave back and the next items on her list, judged in one sitting and each set moving. The model
 // gives a verdict on each and words; which items they are, what a verdict may do to one and what needs more than a verdict are written here. decision-one-eve-judges-and-everybody-else-does-the-pre-work
 public static class NextItem
 {
@@ -18,9 +18,9 @@ public static class NextItem
         Folder = "next-item",
     };
 
-    // One look to read what a judgment rests on, and one to answer. What needs more reading than that is the worker's, at a twentieth of the price.
+    // One look to read what a judgment rests on, and one to answer. What needs more reading than that is the worker's.
     public const int MostCalls = 2;
-    // How many one sitting reads, and how many the worker may have waiting: it does twelve in the hour between two sittings.
+    // How many one sitting reads, and how many the worker may have waiting: enough that it never runs out between two sittings.
     public const int MostASitting = 10;
     public const int MostWithTheWorker = 12;
     // Room for ten verdicts with their steps.
@@ -71,8 +71,10 @@ public static class NextItem
     // Judged as it stands: nobody has written beneath the last verdict.
     public static bool IsJudged(QueueItem item) => PoolWorker.LastNote(item).StartsWith(Mark, StringComparison.Ordinal);
 
-    // One sitting an hour, whenever in the hour there is first something to read, so what the worker sent back is read together and paid for once.
-    public static string WorkId(DateTimeOffset now) => string.Create(CultureInfo.InvariantCulture, $"sitting-{now.UtcDateTime:yyyyMMddHH}");
+    // One sitting a quarter of an hour, whenever in it there is first something to read: long enough for one begun to end in it, and short enough that the worker
+    // does not wait for her. With nothing to read no model is asked, so the pace costs only what the work does.
+    public const int MinutesBetween = 15;
+    public static string WorkId(DateTimeOffset now) => string.Create(CultureInfo.InvariantCulture, $"sitting-{now.UtcDateTime.AddMinutes(-(now.UtcDateTime.Minute % MinutesBetween)):yyyyMMddHHmm}");
 
     public static string Instruction(string grounding) => $$"""
         {{grounding}}
@@ -155,7 +157,7 @@ public static class NextItem
         };
     }
 
-    // The hour's report card, on eve's own item: what the worker did, how much of it stood the first time, and what the reading cost. Counted, so no model grades itself.
+    // The sitting's report card, on eve's own item: what the worker did, how much of it stood the first time, and what the reading cost. Counted, so no model grades itself.
     public static JsonObject ReportCard(IReadOnlyList<QueueItem> items, RunWaitingJobs.Reading reading, DateTimeOffset now, string cost)
     {
         var verdicts = reading.Judged.ToDictionary(one => one.ItemId, one => one.Verdict, StringComparer.Ordinal);
