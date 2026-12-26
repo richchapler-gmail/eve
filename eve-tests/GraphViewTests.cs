@@ -69,6 +69,48 @@ public sealed class GraphViewTests
         Assert.Equal(["knows", "mentions"], snapshot.EdgeTypes);
     }
 
+    // ---- the code graph starts from what is most called ----------------------------------------------
+
+    private static CodeCard Piece(string name, params string[] calls) => new(name, "function", "eve-interface/Data/Example.cs", 1, 2, "", calls);
+
+    private static IReadOnlyList<CodeCard> SmallIndex() => [Piece("Top", "Middle"), Piece("Middle", "Leaf"), Piece("Leaf"), Piece("Other", "Top"), Piece("Second", "Top"), Piece("Far")];
+
+    // The code graph starts from the most called piece and reaches the hops of it; a call to a piece left out draws no edge.
+    [Fact]
+    public void CodeGraphStartsFromTheMostCalledAndStopsAtTheHops()
+    {
+        var index = SmallIndex();
+
+        var none = CodeTable.Neighborhood(index, most: 0, hops: 3);
+        Assert.Empty(none.Nodes);
+        Assert.Empty(none.Edges);
+
+        var alone = CodeTable.Neighborhood(index, most: 1, hops: 0);
+        Assert.Equal(["Top"], alone.Nodes.Select(node => node.Name));
+        Assert.Empty(alone.Edges);
+
+        var reach = CodeTable.Neighborhood(index, most: 1, hops: 1);
+        Assert.Equal(["Middle", "Other", "Second", "Top"], reach.Nodes.Select(node => node.Name));
+        Assert.Equal([new CodeTable.CodeGraphEdge("Other", "Top"), new CodeTable.CodeGraphEdge("Second", "Top"), new CodeTable.CodeGraphEdge("Top", "Middle")], reach.Edges);
+
+        var further = CodeTable.Neighborhood(index, most: 1, hops: 2);
+        Assert.Contains("Leaf", further.Nodes.Select(node => node.Name));
+        Assert.Contains(new CodeTable.CodeGraphEdge("Middle", "Leaf"), further.Edges);
+    }
+
+    // Overloads share a name, so a call any one of them makes is an edge, and the name counts once as a caller.
+    [Fact]
+    public void CodeGraphReadsTheCallsOfEveryCardOfOneName()
+    {
+        IReadOnlyList<CodeCard> index = [Piece("Load", "First"), Piece("Load", "First", "Second"), Piece("First"), Piece("Second"), Piece("Other", "Second"), Piece("Third", "Second")];
+
+        var graph = CodeTable.Neighborhood(index, most: 1, hops: 2);
+
+        Assert.Equal(["First", "Load", "Other", "Second", "Third"], graph.Nodes.Select(node => node.Name));
+        Assert.Contains(new CodeTable.CodeGraphEdge("Load", "Second"), graph.Edges);
+        Assert.Contains(new CodeTable.CodeGraphEdge("Load", "First"), graph.Edges);
+    }
+
     // ---- the wire format --------------------------------------------------------------------------
 
     // Attributes cross as JSON data, never interpolated into script: decision-the-graph-view-receives-data-never-markup.
@@ -575,6 +617,37 @@ public sealed class GraphViewTests
         var shown = Assert.Single(drawn.RootElement.GetProperty("kinds").EnumerateArray());
         Assert.Equal((kind, badge), (shown.GetProperty("name").GetString(), shown.GetProperty("badge").GetString()));
         Assert.Empty(unread.RootElement.GetProperty("kinds").EnumerateArray());
+    }
+
+    // Gold is a kind of its own, drawn with the Gold badge.
+    [Fact]
+    public void GoldIsAKindWithItsOwnBadge()
+    {
+        Assert.Contains(GraphKinds.All, kind => kind.Name == GraphKinds.Gold && kind.Badge == "Gold");
+    }
+
+    // Gold is read for the one person named and never without one.
+    [Fact]
+    public void GoldForAPersonNamesOnlyThatPerson()
+    {
+        string query = ChunkTiers.GoldForPerson("ash-oid");
+        Assert.Contains("UserId == \"ash-oid\"", query, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => ChunkTiers.GoldForPerson(""));
+    }
+
+    // A Gold row reads back as its words, its turns and when it was first said.
+    [Fact]
+    public void AGoldRowParsesToItsWords()
+    {
+        var rows = KustoTable.Read(KustoResponse(
+            ["Subject", "Chunk", "ChunkKeys", "TranscriptIds", "FirstSaid", "LastSaid"],
+            ["dog", "Rex is a dog", new[] { "turn-1|user|0" }, new[] { "turn-1" }, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z"]));
+
+        var memory = Assert.Single(ChunkTiers.ParseGold(rows));
+
+        Assert.Equal("Rex is a dog", memory.Chunk);
+        Assert.Equal(["turn-1"], memory.TranscriptIds);
+        Assert.Equal(DateTimeOffset.Parse("2026-10-10T00:00:00Z"), memory.FirstSaid);
     }
 
     // The person's node is the one of their own name, whole before its first word, and nobody's when nothing they said made one.

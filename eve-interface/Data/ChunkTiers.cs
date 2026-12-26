@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 
@@ -118,12 +119,28 @@ public static class ChunkTiers
         "let SilverBehind = GoldKeys | join kind=inner SilverKeys on UserId, BronzeKey | summarize SourceSilver = count_distinct(SilverId) by UserId, Subject, Chunk;",
         $"GoldRows | join kind=leftouter SilverBehind on UserId, Subject, Chunk | project {GoldColumns}, SourceSilver = coalesce(SourceSilver, 0)");
 
+    // Gold for one person alone, each row as the graph reads it; a query with no person named is refused, never read as everyone's.
+    public static string GoldForPerson(string userId)
+    {
+        if (string.IsNullOrWhiteSpace(userId))
+            throw new System.ArgumentException("A person is named, since Gold is only ever read for one.", nameof(userId));
+        return string.Join("\n",
+            ChunkDistilling.CurrentQuery,
+            $"{ChunkDistilling.OncePerFact()}\n| where UserId == {KustoText.Quote(userId)} | project UserId, Subject, Chunk, ChunkKeys, TranscriptIds, FirstSaid, LastSaid");
+    }
+
+    // One Gold row as the graph reads it: its subject, its words, the turns behind it and when it was first and last said.
+    public sealed record GoldMemory(string Subject, string Chunk, IReadOnlyList<string> TranscriptIds, DateTimeOffset? FirstSaid, DateTimeOffset? LastSaid);
+
+    public static IReadOnlyList<GoldMemory> ParseGold(IEnumerable<KustoRow> rows)
+        => (rows ?? []).Select(row => new GoldMemory(row.Text("Subject") ?? string.Empty, row.Text("Chunk") ?? string.Empty, row.Strings("TranscriptIds"), row.Time("FirstSaid"), row.Time("LastSaid"))).ToList();
+
     public static string PageQuery(int skip, int take, string search, string tier = Everyone, string sort = "", string userId = "")
     {
         string filter = search.Trim().Length == 0 ? string.Empty : $"\n| where Chunk contains {KustoText.Quote(search.Trim())}";
         if (tier is Bronze or Silver or Gold)
             filter += $"\n| where Tier == '{tier}'";
-        return $"{(tier == Gold ? GoldWithSilver(userId) : Union(userId))}{filter}\n| order by {OrderOf(sort, tier)}LastTurn desc, Tier asc, tostring(SourceTurnIds[0]) asc, Who asc, Kind asc, Chunk asc\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}\n| take {(take + 1).ToString(CultureInfo.InvariantCulture)}";
+        return $"{(tier == Gold ? GoldWithSilver(userId) : Union(userId))}{filter}\n| order by {OrderOf(sort, tier)}LastTurn desc, Tier asc, tostring(SourceTurnIds[0]) asc, Who asc, Kind asc, Chunk asc\n| take {(skip + take + 1).ToString(CultureInfo.InvariantCulture)}\n| serialize Row = row_number()\n| where Row > {skip.ToString(CultureInfo.InvariantCulture)}";
     }
 
     // Every tier's count, quarantined facts left out, and, as the funnel's first stage, every turn's, counted as TranscriptPageQuery groups a turn, by ExchangeId.

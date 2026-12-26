@@ -78,7 +78,7 @@ TranscriptPage
     private static readonly string SavedPackedPrompts = $@"TranscriptPage
     | where isempty(PackedPrompt)
     | project ExchangeId, UserId, Prompt = trim(@'\s+', Prompt), Timestamp
-    | join kind=inner ({EveTables.PackedPrompts} | project UserId, SavedPrompt = trim(@'\s+', Prompt), SavedPackedPrompt = PackedPrompt, Created) on UserId
+    | join kind=inner ({EveTables.PackedPrompts} | project UserId, SavedPrompt = trim(@'\s+', Prompt), SavedPackedPrompt = PackedPrompt, Created | where Created between ((toscalar(TranscriptPage | summarize min(Timestamp)) - 30m) .. (toscalar(TranscriptPage | summarize max(Timestamp)) + 1m))) on UserId
     | where Created between ((Timestamp - 30m) .. (Timestamp + 1m)) and isnotempty(SavedPrompt) and indexof(Prompt, SavedPrompt) == 0
     | summarize arg_max(Created, SavedPackedPrompt) by ExchangeId
     | project ExchangeId, SavedPackedPrompt, PackedPromptAt = Created";

@@ -112,6 +112,47 @@ public static class CodeTable
 
     public static IReadOnlyList<CodeCard> InOrder(IReadOnlyList<KustoRow> rows) => rows.Select(Card).Take(MostShown).ToList();
 
+    public sealed record CodeGraphNode(string Name, string Kind);
+    public sealed record CodeGraphEdge(string From, string To);
+    public sealed record CodeGraph(IReadOnlyList<CodeGraphNode> Nodes, IReadOnlyList<CodeGraphEdge> Edges);
+
+    // The graph a reader starts from: the most called pieces, and every piece within the hops of them, following calls both ways, with an edge only where both ends are kept.
+    public static CodeGraph Neighborhood(IReadOnlyList<CodeCard> cards, int most, int hops)
+    {
+        ArgumentNullException.ThrowIfNull(cards);
+        // Overloads and partial types give one name several cards, so their calls are read together.
+        var byName = cards.GroupBy(card => card.Name, StringComparer.Ordinal).ToDictionary(group => group.Key,
+            group => group.First() with { Calls = group.SelectMany(card => card.Calls).Distinct(StringComparer.Ordinal).ToList() }, StringComparer.Ordinal);
+        // Who calls each name, built once so each count and each step is a lookup rather than a scan of every card.
+        var callersOf = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        foreach (var card in byName.Values)
+            foreach (var called in card.Calls)
+            {
+                if (!callersOf.TryGetValue(called, out var callers))
+                    callersOf[called] = callers = new List<string>();
+                callers.Add(card.Name);
+            }
+        var calledBy = byName.Keys.ToDictionary(name => name, name => callersOf.TryGetValue(name, out var callers) ? callers.Count : 0, StringComparer.Ordinal);
+        var frontier = byName.Keys.OrderByDescending(name => calledBy[name]).ThenBy(name => name, StringComparer.Ordinal).Take(most).ToList();
+        var kept = new HashSet<string>(frontier, StringComparer.Ordinal);
+        for (int step = 0; step < hops; step++)
+        {
+            var next = new List<string>();
+            foreach (var name in frontier)
+            {
+                var neighbors = byName[name].Calls.Concat(callersOf.TryGetValue(name, out var callers) ? callers : new List<string>());
+                foreach (var neighbor in neighbors)
+                    if (byName.ContainsKey(neighbor) && kept.Add(neighbor))
+                        next.Add(neighbor);
+            }
+            frontier = next;
+        }
+        var nodes = kept.OrderBy(name => name, StringComparer.Ordinal).Select(name => new CodeGraphNode(name, byName[name].Kind)).ToList();
+        var edges = kept.SelectMany(name => byName[name].Calls.Where(called => called != name && kept.Contains(called)).Distinct(StringComparer.Ordinal).Select(called => new CodeGraphEdge(name, called)))
+            .OrderBy(edge => edge.From, StringComparer.Ordinal).ThenBy(edge => edge.To, StringComparer.Ordinal).ToList();
+        return new CodeGraph(nodes, edges);
+    }
+
     private static CodeCard Card(KustoRow row)
         => new(row.Text("Name") ?? "", row.Text("Kind") ?? "", row.Text("Path") ?? "", Whole(row.Text("FromLine")), Whole(row.Text("ToLine")), row.Text("Says") ?? "", Names(row.Text("Calls")));
 

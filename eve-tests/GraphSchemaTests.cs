@@ -738,10 +738,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
     // approval is refused as one, since only a comment that starts with it counts.
     [Theory]
-    [InlineData("first", "second", "", "first\n\nsecond", "a comment is there")]
-    [InlineData("first,", "second", "", "first\n\nsecond", "the newest save left its comment out")]
-    [InlineData("", "second", "", "second", "no comment was ever made")]
-    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond", "the owner's yes is there and stays first")]
+    [InlineData("first", "second", "", "first\n\nsecond (saved 1970-01-02T00:00:00Z)", "a comment is there")]
+    [InlineData("first,", "second", "", "first\n\nsecond (saved 1970-01-02T00:00:00Z)", "the newest save left its comment out")]
+    [InlineData("", "second", "", "second (saved 1970-01-02T00:00:00Z)", "no comment was ever made")]
+    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond (saved 1970-01-02T00:00:00Z)", "the owner's yes is there and stays first")]
     [InlineData("first", "Approved by the owner: yes", "", null, "an approval sent as a note")]
     [InlineData("first", "second", "whole", null, "a note and a whole comment together")]
     public void AnAddedNoteKeepsTheNotesBeforeIt(string saved, string note, string comment, string? expected, string equivalenceClass)
@@ -895,6 +895,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True((bool)answer!["saved"]!);
         Assert.Single(saved);
+    }
+
+    // Every decision is read unless a count is asked for; the total says how many were read.
+    [Theory]
+    [InlineData(false, 501)]
+    [InlineData(true, 5)]
+    public async Task GetDecisionsGivesEveryDecisionUnlessACountIsAsked(bool countGiven, int expectedShown)
+    {
+        var rowList = string.Join(",", Enumerable.Range(0, 501).Select(index => "[\"decision-" + index + "\",\"2026-12-24T00:00:00Z\",\"owner\",\"Decision\",\"t\",\"d\",\"In Force\"]"));
+        var rows = KustoTable.Read("[{\"FrameType\":\"DataTable\",\"TableKind\":\"PrimaryResult\",\"Columns\":[{\"ColumnName\":\"DecisionId\"},{\"ColumnName\":\"SavedAt\"},{\"ColumnName\":\"SavedBy\"},{\"ColumnName\":\"Kind\"},{\"ColumnName\":\"Title\"},{\"ColumnName\":\"Decided\"},{\"ColumnName\":\"Status\"}],\"Rows\":[" + rowList + "]}]");
+        var decisions = new maas.Functions.Decisions((_, _) => Task.FromResult(rows), (_, _) => Task.CompletedTask);
+        var body = new System.Text.Json.Nodes.JsonObject();
+        if (countGiven) body["count"] = System.Text.Json.Nodes.JsonValue.Create(5);
+
+        var answer = await decisions.GetAsync(body, CancellationToken.None);
+
+        Assert.Equal(expectedShown, answer!["decisions"]!.AsArray().Count);
+        Assert.Equal(501, (int)answer!["total"]!);
     }
 
     // DECISIONS.md is copied into the table word for word, so a section is its body as written, and an index of links under a plain heading is none.
@@ -1078,7 +1096,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var (unknown, _) = QueueTable.ChangeMany(Sent("""[{"itemId":"q-a","status":"Done"},{"itemId":"q-lost","status":"Done"}]"""), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1));
         var (twice, _) = QueueTable.ChangeMany(Sent("""[{"itemId":"q-a","status":"Done"},{"itemId":"q-a","status":"Open"}]"""), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1));
 
-        Assert.Equal(["q-a Done ", "q-b Open old\n\nnew"], changed!.Take(2).Select(item => $"{item.ItemId} {item.Status} {item.Comment}"));
+        Assert.Equal(["q-a Done ", "q-b Open old\n\nnew (saved 1970-01-02T00:00:00Z)"], changed!.Take(2).Select(item => $"{item.ItemId} {item.Status} {item.Comment}"));
         Assert.Equal(("q-c", "Open"), (changed![2].ItemId, changed[2].Status));
         Assert.Null(unknown);
         Assert.Null(twice);
@@ -2263,6 +2281,28 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(TranscriptPlaceholders.NotApplicable, unpacked["packed"]!["why"]!.GetValue<string>());
     }
 
+    // A saved fact that just missed the packed set is kept under Not packed, so the turn shows it with its score, its text and why it was left out; none when nothing missed.
+    [Fact]
+    public void ATranscriptTurnCarriesEachSavedFactThatJustMissed()
+    {
+        var said = DateTimeOffset.UnixEpoch.AddDays(1);
+        string packed = PackedPromptReport.SentBanner + " =====\n#1, Fact (202612100558): The dog is in the yard\n\nWhere is the dog?\n"
+            + PackedPromptReport.NotSentBanner + "\nHow memories were picked: the 5 best.\n\nNot packed\n0.3100, a saved fact: \"The dog is a husky\"; words 0.2000; below the cut\n";
+        string packedNoneMissed = PackedPromptReport.SentBanner + " =====\n#1, Fact (202612100558): The dog is in the yard\n\nWhere is the dog?\n"
+            + PackedPromptReport.NotSentBanner + "\nHow memories were picked: the 5 best.\n";
+        var exchange = new TranscriptExchange(said, "c-1", "x-1", "t-1", "Where is the dog?", packed, "In the yard.", "v1", packed.Length, "", "", "a-model");
+        var noneMissed = exchange with { PackedPrompt = packedNoneMissed };
+
+        var missed = TranscriptTurnView.Of(exchange, said.AddHours(1), null)["packed"]!["notPacked"]!.AsArray();
+        var none = TranscriptTurnView.Of(noneMissed, said.AddHours(1), null)["packed"]!["notPacked"]!.AsArray();
+
+        Assert.Single(missed);
+        Assert.Equal(0.31, missed[0]!["score"]!.GetValue<double>());
+        Assert.Equal("The dog is a husky", missed[0]!["text"]!.GetValue<string>());
+        Assert.Equal("below the cut", missed[0]!["why"]!.GetValue<string>());
+        Assert.Empty(none);
+    }
+
     // The Prompt's Corrected row reads what the turn kept of the spelling pass: the prompt with each changed word marked, not kept for a
     // turn packed before the pass was kept, and not applicable with nothing to correct or nothing packed.
     [Theory]
@@ -3265,6 +3305,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Fact]
     public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
         => Assert.Equal(string.Empty, await RunWebInterfaceAsync(string.Empty));
+
+    // On a window under 700 pixels the dashboard is one column, so a phone reads each box whole; the grid is told its breakpoint here.
+    [Fact]
+    public async Task TheDashboardIsOneColumnUnderAPhoneWidth()
+    {
+        string said = await RunWebInterfaceAsync("[WIDGET_COLUMNS.breakpoints[0].w, WIDGET_COLUMNS.breakpoints[0].c].join()");
+
+        Assert.Equal("\"700,1\"", said);
+    }
+
+    // The grid stacks to one column on a phone, so keeping what it shows there would leave every widget a twelfth wide on the next wide page.
+    [Fact]
+    public async Task AMoveOnANarrowPageKeepsTheSavedLayout()
+    {
+        string said = await RunWebInterfaceAsync("""
+            (() => {
+                let stored = "as saved", columns = 1, moved;
+                localStorage = { getItem: () => null, setItem: (key, value) => { stored = value; } };
+                const node = { id: "a", x: 0, y: 0, w: 1, h: 2 };
+                GridStack = { init: () => ({ removeAll: () => {}, addWidget: () => document, off: () => {}, on: (name, then) => { moved = then; },
+                    getColumn: () => columns, getGridItems: () => [{ gridstackNode: node }] }) };
+                addWidgets({ clientHeight: 600 }, "layout", [{ id: "a", title: "A", body: "text", position: { w: 6, h: 2 }, arrived: true }]);
+                moved();
+                const narrow = stored;
+                columns = 12; node.w = 6; moved();
+                return [narrow, JSON.parse(stored).a.w];
+            })()
+            """);
+
+        Assert.Equal("[\"as saved\",6]", said);
+    }
 
     // In Flight shows only what somebody is at work on; a change nobody is moving is Pending instead, never both and never neither.
     [Theory]

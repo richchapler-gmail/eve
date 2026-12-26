@@ -2741,11 +2741,13 @@ function dataTable(element, columns, rows, options) {
 // Every dashboard is gridstack.js's grid, its widgets panels with a title and a body, placed where the owner last left them in this browser.
 let dashboard = null;
 
+// A phone shows one column, and only the twelve-column layout is kept, so a move there never narrows the widgets on a wide page.
+const WIDGET_COLUMNS = { breakpointForWindow: true, breakpoints: [{ w: 700, c: 1 }] };
 function addWidgets(element, key, widgets) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (error) { saved = {}; }
   const rows = 6;
-  const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
+  const grid = GridStack.init({ column: 12, columnOpts: WIDGET_COLUMNS, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
   grid.removeAll();
   let arrived = false;
   // One that belongs at the top is placed last, so it pushes down what was kept there before it.
@@ -2765,6 +2767,7 @@ function addWidgets(element, key, widgets) {
     if (widget.remove) content.querySelector(".widget-remove").onclick = () => widget.remove(widget.id);
   });
   const keep = () => {
+    if (grid.getColumn() !== 12) return;
     const positions = {};
     grid.getGridItems().forEach(item => { const node = item.gridstackNode; positions[node.id] = { x: node.x, y: node.y, w: node.w, h: node.h }; });
     try { localStorage.setItem(key, JSON.stringify(positions)); } catch (error) { }

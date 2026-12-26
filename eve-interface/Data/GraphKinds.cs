@@ -21,6 +21,7 @@ public static class GraphKinds
     public const string Noun = "Noun";
     public const string Location = "Location";
     public const string Name = "Name";
+    public const string Gold = "Gold";
 
     public const string Photo = "Photo";
     public const string PhotoName = "PhotoName";
@@ -53,6 +54,7 @@ public static class GraphKinds
         new(Noun, "something you talked about", "noun", Ground, ConversationShapes),
         new(Location, "a location", "location", Ground, ConversationShapes),
         new(Name, "a name", "name", Ground, ConversationShapes),
+        new(Gold, "a Gold memory", "Gold", Ground, ConversationShapes),
         new(Photo, "a photo", "photo", Ground, PictureShapes) { Source = Photographs },
         new(PhotoName, "a name in your photos", "name", Ground, PictureShapes) { Source = Photographs },
         new(PhotoLocation, "a location in your photos", "location", Ground, PictureShapes) { Source = Photographs },
