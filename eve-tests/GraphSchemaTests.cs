@@ -3288,6 +3288,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
         => Assert.Equal(string.Empty, await RunWebInterfaceAsync(string.Empty));
 
+    // On a window under 700 pixels the dashboard is one column, so a phone reads each box whole; the grid is told its breakpoint here.
+    [Fact]
+    public async Task TheDashboardIsOneColumnUnderAPhoneWidth()
+    {
+        string said = await RunWebInterfaceAsync("[WIDGET_COLUMNS.breakpoints[0].w, WIDGET_COLUMNS.breakpoints[0].c].join()");
+
+        Assert.Equal("\"700,1\"", said);
+    }
+
     // In Flight shows only what somebody is at work on; a change nobody is moving is Pending instead, never both and never neither.
     [Theory]
     [InlineData("build and test running", "true", "being tested")]
