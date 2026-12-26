@@ -191,20 +191,26 @@ public static class QueueTable
         return null;
     }
 
+    // Whether nothing an item waits on is still undone; an id the list doesn't hold keeps nobody waiting.
+    public static Func<QueueItem, bool> CanStart(IReadOnlyList<QueueItem> latest)
+    {
+        var unsettled = latest.Where(item => !IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet(StringComparer.Ordinal);
+        return item => !item.WaitsOnIds.Any(unsettled.Contains);
+    }
+
     // What's Next: the items eve takes up next, or one name's own, open, not in flight, with nothing open beneath them and nothing they wait on still
     // undone, most important first, a person's by where they dragged it, then soonest due. The one list the Dashboard, the Queue page and the hourly run
     // read. Work that is done and waits only on proof or a look is Waiting, so its status keeps it out: decision-finished-work-that-waits-on-proof-is-waiting
     public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count, string owner = Eve)
     {
-        var settled = latest.Where(item => IsSettled(item.Status)).Select(item => item.ItemId).ToHashSet();
+        var canStart = CanStart(latest);
         var open = latest.Where(item => item.Status == "Open" && (owner == Eve ? IsEves(item.Owner) : item.Owner == owner)).ToList();
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
-        var known = latest.Select(item => item.ItemId).ToHashSet();
         var byId = latest.GroupBy(item => item.ItemId).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var order = Epics(latest).Select((epic, place) => (epic.ItemId, place)).ToDictionary(pair => pair.ItemId, pair => pair.place, StringComparer.Ordinal);
         // What is broken first, then each epic's tasks in the owner's order, then what sits beneath none.
         int Place(QueueItem item) => owner != Eve || item.Subject == ErrorTriage.Subject ? -1 : EpicOf(item, byId) is { } epic && order.TryGetValue(epic.ItemId, out int place) ? place : order.Count;
-        return open.Where(item => item.Subject != EpicSubject && !parents.Contains(item.ItemId) && item.WaitsOnIds.All(id => settled.Contains(id) || !known.Contains(id))
+        return open.Where(item => item.Subject != EpicSubject && !parents.Contains(item.ItemId) && canStart(item)
                 && item.Recurrence.Length == 0 && !IsInFlight(item.Progress)
                 // A holdup is eve's own to clear, never a piece of work for a developer to take.
                 && item.Subject != Bottlenecks.Subject)
