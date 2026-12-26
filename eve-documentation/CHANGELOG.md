@@ -6,6 +6,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-bb1c804f87, following build 1.2026.1226.639, which made the signing key and put the owner's public backup certificate on the function app. Hearth's device door now offers two private routes, list_backup_files and read_backup_file: the night's signed list of the export's files, and each of those files locked to the certificate, in pieces that are each a locked message of their own. Nothing calls them yet; Hearth's nightly job and the restore script come next. 4641 tests, 37 more than before.
 Substrate: Azure two gateway operations and two functions more, no new role or setting; Data Explorer unchanged; code about 500 lines more; tests 37 more.
+
 ### 2026-12-26 · Build 1.2026.1226.639 · Security: Sign The Home Backup
 
 Queue item q-bb1c804f87. eve can make a Key Vault key that signs each night's backup list and grants her function app a role on that one key, and keeps the owner's public backup certificate, which only his own settings name. Nothing signs or locks anything yet. The test copy role step is now the custom role step, which also gives data actions. 4604 tests, 34 more than before.
