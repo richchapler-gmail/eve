@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 namespace maas.Service;
 
 // The service's loop: a pass over every job, then a wait; each pass's results are kept for the tray and a failure sent to Logs where the device
-// names eve-deploy.
+// has a way to.
 public sealed class RunJobs(IEnumerable<IServiceJob> jobs, IEnumerable<SendFailureToLogs> failureLogs, WriteServiceState stateFile, ILogger<RunJobs> logger) : BackgroundService
 {
     public static readonly TimeSpan PassInterval = TimeSpan.FromMinutes(5);

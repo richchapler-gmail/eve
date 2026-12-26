@@ -27,7 +27,7 @@ public static class GetApprovals
         return 0;
     }
 
-    private static async Task<(int Status, string Body)> AskAsync(string functionName, string body)
+    public static async Task<(int Status, string Body)> AskAsync(string functionName, string body)
     {
         string tenant = DeployAll.Required("AZURE_TENANT_ID");
         var credential = DeployAll.Credential(tenant);
@@ -63,7 +63,7 @@ public static class GetApprovals
         throw new InvalidOperationException(envelope?["output"]?["message"]?.ToString() ?? $"Not saved: {envelope?["errors"]?[0]?["message"]?.ToString() ?? $"eve answered {status}"}");
     }
 
-    private static JsonNode? Envelope(string body)
+    public static JsonNode? Envelope(string body)
     {
         try { return JsonNode.Parse(body); }
         catch (JsonException) { return null; }

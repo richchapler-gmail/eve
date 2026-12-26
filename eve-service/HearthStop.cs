@@ -9,7 +9,7 @@ namespace maas.Service;
 
 // What Hearth last heard from eve about being stopped, kept in a file beside the install so a restart does not forget it, and read by Update,
 // since a stopped Hearth that went on installing main would still run whatever reached main. `decision-a-stopped-hearth-installs-nothing`
-public sealed class HearthStop(string installFolder)
+public sealed class HearthStop(string installFolder, Action<string>? say = null)
 {
     public const string StoppedFile = "stopped.txt";
     public const string Stopped = "stopped";
@@ -32,6 +32,7 @@ public sealed class HearthStop(string installFolder)
         }
         if (answered != HttpStatusCode.OK || ReadStopped(body) is not { } stopped)
             return;
+        bool was = _stopped || File.Exists(_path);
         // Held in memory before the file, so a disk that refuses the write still stops this copy.
         _stopped = stopped;
         _heard = true;
@@ -39,6 +40,8 @@ public sealed class HearthStop(string installFolder)
             File.WriteAllText(_path, DateTimeOffset.UtcNow.ToString("O"));
         else if (!stopped)
             File.Delete(_path);
+        if (was != stopped)
+            say?.Invoke(stopped ? "Stopped from eve: no job but this one runs until it is started" : "Started again from eve");
     }
 
     // Whether take_hearth_work's invoke envelope says Hearth is stopped; null when it is not that envelope, so nothing unread lifts a stop.

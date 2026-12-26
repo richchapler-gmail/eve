@@ -282,6 +282,8 @@ public static class Program
                 message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function),
                 message => AnswerInvoke.FailureLog?.Error(message, LogTypes.Function));
         });
+        services.AddSingleton(provider => new SendDeviceLog(provider.GetRequiredService<HearthWork>(), () => Environment.GetEnvironmentVariable(HomeBackup.GatewaySetting),
+            (row, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(row, SendEvent.LogKind), token)));
         // A manager's reading keeps its place in the same account between two ticks of the factory's clock.
         services.AddSingleton(provider => new RunWaitingJobs(
             async token =>
