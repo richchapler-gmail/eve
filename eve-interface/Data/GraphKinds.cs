@@ -18,6 +18,7 @@ public static class GraphKinds
     public const string Noun = "Noun";
     public const string Location = "Location";
     public const string Name = "Name";
+    public const string Gold = "Gold";
 
     // Where eve got a node, which is what the side bar shows and hides.
     public const string Conversation = "Conversations";
@@ -38,6 +39,7 @@ public static class GraphKinds
         new(Noun, "something you talked about", "noun", Ground, ConversationShapes),
         new(Location, "a location", "location", Ground, ConversationShapes),
         new(Name, "a name", "name", Ground, ConversationShapes),
+        new(Gold, "a Gold memory", "Gold", Ground, ConversationShapes),
     ];
 
     // Each of the person's nodes with its kind: a place, as their own turns named one, a word no lexicon knows, or a word they talked about.

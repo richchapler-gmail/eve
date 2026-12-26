@@ -564,6 +564,37 @@ public sealed class GraphViewTests
         Assert.Empty(unread.RootElement.GetProperty("kinds").EnumerateArray());
     }
 
+    // Gold is a kind of its own, drawn with the Gold badge.
+    [Fact]
+    public void GoldIsAKindWithItsOwnBadge()
+    {
+        Assert.Contains(GraphKinds.All, kind => kind.Name == GraphKinds.Gold && kind.Badge == "Gold");
+    }
+
+    // Gold is read for the one person named and never without one.
+    [Fact]
+    public void GoldForAPersonNamesOnlyThatPerson()
+    {
+        string query = ChunkTiers.GoldForPerson("ash-oid");
+        Assert.Contains("UserId == \"ash-oid\"", query, StringComparison.Ordinal);
+        Assert.Throws<ArgumentException>(() => ChunkTiers.GoldForPerson(""));
+    }
+
+    // A Gold row reads back as its words, its turns and when it was first said.
+    [Fact]
+    public void AGoldRowParsesToItsWords()
+    {
+        var rows = KustoTable.Read(KustoResponse(
+            ["Subject", "Chunk", "ChunkKeys", "TranscriptIds", "FirstSaid", "LastSaid"],
+            ["dog", "Rex is a dog", new[] { "turn-1|user|0" }, new[] { "turn-1" }, "2026-10-10T00:00:00Z", "2026-10-11T00:00:00Z"]));
+
+        var memory = Assert.Single(ChunkTiers.ParseGold(rows));
+
+        Assert.Equal("Rex is a dog", memory.Chunk);
+        Assert.Equal(["turn-1"], memory.TranscriptIds);
+        Assert.Equal(DateTimeOffset.Parse("2026-10-10T00:00:00Z"), memory.FirstSaid);
+    }
+
     // The person's node is the one of their own name, whole before its first word, and nobody's when nothing they said made one.
     [Theory]
     [InlineData("Alex Rivera", "alex", "alex", "the first name")]
