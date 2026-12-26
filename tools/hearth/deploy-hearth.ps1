@@ -335,7 +335,7 @@ function Install-ServiceFolder {
 	Get-Process -Name 'eve-service' -ErrorAction SilentlyContinue | Stop-Process -Force
 	New-LockedFolder $ServiceFolder
 	# Nothing in it is secret, and a check run without administrator rights reads it.
-	Invoke-Program 'icacls' @($ServiceFolder, '/grant', '*S-1-5-32-545:(OI)(CI)F', '/Q')
+	Invoke-Program 'icacls' @($ServiceFolder, '/grant', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
 	Copy-Item $built (Split-Path $ServiceExecutable) -Recurse
 	[IO.File]::WriteAllText((Join-Path $ServiceFolder 'installed-commit.txt'), $commit)
 	[IO.File]::WriteAllText((Join-Path $ServiceFolder 'installed-build.txt'), $build)
