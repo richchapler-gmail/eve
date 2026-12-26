@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.1614 · Memory: Wrong Words Leave Graph
+
+Queue item q-160f06f188. A word the owner said that was no thing where he said it, such as fall in let the chips fall, is left out wherever the graph is drawn, counted, searched or recalled. What is new is judged every quarter hour, a hundred words at a time. The word stays kept, so a wrong verdict can be taken back.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 24 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.1539 · Memory: Words Judged In Place
 
 Queue item q-160f06f188. A word on the graph that could be a verb or a description is read where the owner said it, and eve keeps whether it was a thing there and why not. Nothing on the graph changes yet. A new tool, judge_nodes, reads up to 100 words a call, or counts what waits with no model; a new table, NodeVerdicts, keeps each verdict and is emptied with the graph.
