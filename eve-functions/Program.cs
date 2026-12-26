@@ -284,6 +284,8 @@ public static class Program
                 message => AnswerInvoke.FailureLog?.Info(message, LogTypes.Function),
                 message => AnswerInvoke.FailureLog?.Error(message, LogTypes.Function));
         });
+        services.AddSingleton(provider => new SendDeviceLog(provider.GetRequiredService<HearthWork>(), () => Environment.GetEnvironmentVariable(HomeBackup.GatewaySetting),
+            (row, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(row, SendEvent.LogKind), token)));
         // The clock's starts of work on Claude: each task's address and token read from the vault, and what was started kept beside the readings.
         services.AddSingleton(provider => new StartWork(
             CreateNamedSecretReader(settings, credential),

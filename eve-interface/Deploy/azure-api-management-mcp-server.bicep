@@ -1649,3 +1649,14 @@ module operationReadBackupFile 'azure-api-management-operation-read-backup-file.
     operationListBackupFiles
   ]
 }
+
+module operationSendDeviceLog 'azure-api-management-operation-send-device-log.bicep' = {
+  name: '${namePrefix}-mcp-operation-send-device-log'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    operationReadBackupFile
+  ]
+}

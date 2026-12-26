@@ -309,6 +309,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\CorrectPrompt.cs" Link="Functions\Functions\CorrectPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EnrichEntryPoints.cs" Link="Functions\Functions\EnrichEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadLogs.cs" Link="Functions\Functions\ReadLogs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SendDeviceLog.cs" Link="Functions\Functions\SendDeviceLog.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SendLog.cs" Link="Functions\Functions\SendLog.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\GetCitation.cs" Link="Functions\Functions\GetCitation.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\FindAnswer.cs" Link="Functions\Functions\FindAnswer.cs" />
@@ -523,6 +524,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployBackupCertificate.cs" Link="Deploy\DeployBackupCertificate.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BackupList.cs" Link="Data\BackupList.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BackupReport.cs" Link="Data\BackupReport.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DeviceLog.cs" Link="Data\DeviceLog.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployGitHubDeployResourceGroup.cs" Link="Deploy\DeployGitHubDeployResourceGroup.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployInstanceStep.cs" Link="Deploy\DeployInstanceStep.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\RoleAssignmentTemplate.cs" Link="Deploy\RoleAssignmentTemplate.cs" />

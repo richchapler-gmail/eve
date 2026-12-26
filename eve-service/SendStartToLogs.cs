@@ -2,7 +2,7 @@ namespace maas.Service;
 
 // The service's start written once to eve's Logs, Type service, with its build, the build a self-update replaced and the jobs this device
 // registered, since a service that only reports failures cannot be told from one that never started or never updated.
-public sealed class SendStartToLogs(string deployExecutable, string tenantId, string subscriptionId, string build, string updatedFromFile, IReadOnlyList<string> jobs) : IServiceJob
+public sealed class SendStartToLogs(Func<string, CancellationToken, Task> send, string build, string updatedFromFile, IReadOnlyList<string> jobs) : IServiceJob
 {
     private bool _sent;
 
@@ -13,7 +13,7 @@ public sealed class SendStartToLogs(string deployExecutable, string tenantId, st
         if (_sent)
             return;
         string? updatedFrom = File.Exists(updatedFromFile) ? File.ReadAllText(updatedFromFile) : null;
-        await RunDeploy.SendInfoAsync(deployExecutable, tenantId, subscriptionId, Message(build, updatedFrom, jobs), cancellationToken);
+        await send(Message(build, updatedFrom, jobs), cancellationToken);
         // Removed once written, so a later start by hand or at sign-in is not read as another update.
         if (updatedFrom is not null)
             File.Delete(updatedFromFile);

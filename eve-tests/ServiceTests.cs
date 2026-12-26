@@ -2085,6 +2085,85 @@ public sealed class ServiceTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
+    // Hearth has nobody at its screen, so what it says must arrive: whole, in order and once, however the network fails between.
+    [Fact]
+    public async Task WhatHearthSaysWaitsOnDiskUntilEveHasIt()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-tests-hearth-log").FullName;
+        try
+        {
+            string file = Path.Combine(folder, SendHearthLog.FileName);
+            var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
+            var answers = new Queue<(System.Net.HttpStatusCode, string)>([(System.Net.HttpStatusCode.BadGateway, ""), (System.Net.HttpStatusCode.OK, "{\"output\":{\"logged\":1}}"), (System.Net.HttpStatusCode.OK, "{\"output\":{\"logged\":2}}")]);
+            var sent = new List<string>();
+            SendHearthLog Log() => new(file, (body, _) => { sent.Add(string.Join("|", body["lines"]!.AsArray().Select(line => line!["message"]))); return Task.FromResult(answers.Dequeue()); }, () => now);
+
+            var log = Log();
+            log.Add("INFO", "started");
+            log.Add("ERROR", "failed");
+            Assert.True(await log.SendAsync(CancellationToken.None));
+
+            // The service was updated in between, so only the file knows what was still to say.
+            var restarted = Log();
+            restarted.Add("INFO", "started again");
+            Assert.True(await restarted.SendAsync(CancellationToken.None));
+            Assert.False(await restarted.SendAsync(CancellationToken.None));
+            Assert.False(await restarted.SendAsync(CancellationToken.None));
+
+            Assert.Equal(["started|failed", "started|failed|started again", "failed|started again"], sent);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    // Eve stops Hearth from afar, so the log says when it was stopped and when it was started, once each and not at every call.
+    [Fact]
+    public void HearthSaysOnceThatItWasStoppedAndOnceThatItWasStarted()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-tests-hearth-says").FullName;
+        try
+        {
+            var said = new List<string>();
+            var stop = new HearthStop(folder, said.Add);
+            foreach (bool stopped in new[] { false, true, true, false, false })
+                stop.Hear(System.Net.HttpStatusCode.OK, $"{{\"output\":{{\"work\":null,\"stopped\":{(stopped ? "true" : "false")}}}}}");
+            Assert.Equal(["Stopped", "Started"], said.Select(line => line.Split(' ')[0]));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    // A line in Logs is believed to be from the device it names, so the door Hearth's key opens can speak for Hearth alone and nobody else can speak for it.
+    [Theory]
+    [InlineData("hearth", true, "Laptop", "Hearth", "Hearth's own key, whatever name it sends")]
+    [InlineData("hearth", false, "Hearth", null, "a token holding no number eve gave")]
+    [InlineData("person", false, "Laptop", "Laptop", "a person signed in on a device of theirs")]
+    [InlineData("person", false, "hearth", null, "a person's device claiming to be Hearth")]
+    [InlineData("person", false, "", null, "a person's device that names itself nothing")]
+    [InlineData("identity", true, "Laptop", null, "another managed identity")]
+    public async Task ADeviceSpeaksForItselfAlone(string caller, bool signed, string device, string? source, string equivalenceClass)
+    {
+        const string gateway = "00000000-0000-0000-0000-0000000000aa";
+        var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
+        var hearth = new maas.Data.HearthWork(new HeldHearthWork { Clock = () => now }, () => now, (_, _) => Task.CompletedTask);
+        var rows = new List<maas.Data.LogCapture>();
+        var send = new maas.Functions.SendDeviceLog(hearth, () => gateway, (row, _) => { rows.Add(row); return Task.CompletedTask; }, () => now);
+        string principal = caller == "person" ? GenerateFunctionTests.Principal(("oid", "11111111-0000-0000-0000-000000000000"), ("scp", "user_impersonation"), ("roles", maas.Providers.FunctionAppRoutes.InvokeRole))
+            : GenerateFunctionTests.Principal(("oid", caller == "hearth" ? gateway : "22222222-0000-0000-0000-000000000000"), ("roles", maas.Providers.FunctionAppRoutes.InvokeRole));
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["device"] = device,
+            ["lines"] = new System.Text.Json.Nodes.JsonArray(
+                maas.Data.DeviceLog.Write(new maas.Data.DeviceLine(now.AddHours(-9), "ERROR", "Keep Code failed")), new System.Text.Json.Nodes.JsonObject(),
+                maas.Data.DeviceLog.Write(new maas.Data.DeviceLine(now.AddDays(3), "LOUD", "eve-service started"))),
+        };
+
+        var answer = await send.RunAsync(principal, signed ? await SignedAsync(hearth, body) : body, CancellationToken.None);
+
+        Assert.True((answer!["logged"]?.GetValue<int>() ?? 0) == (source is null ? 0 : 3), equivalenceClass);
+        // Each keeps the time it was said, a clock set ahead reads as now, and a line that is none is passed over.
+        Assert.Equal(source is null ? [] : new[] { (source, "ERROR", "Keep Code failed", now.AddHours(-9)), (source, "INFO", "eve-service started", now) }, rows.Select(row => (row.Source, row.Level, row.Message, row.Timestamp)));
+        Assert.All(rows, row => Assert.Equal(maas.Data.LogTypes.Service, row.Type));
+    }
+
     // While held, Update returns before it asks GitHub anything, so nothing newer is fetched or built; the repository named here does not exist.
     [Fact]
     public async Task AStoppedHearthDoesNotLookForANewerBuild()
@@ -2170,7 +2249,7 @@ public sealed class ServiceTests
 
     // Hearth runs nothing that needs the owner's Azure sign-in, whatever its settings name; any other device runs his rows only with all of them.
     [Theory]
-    [InlineData(true, true, true, true, "Make Device Key,Poll Hearth Work,Keep Code,Update", "Hearth, even given the owner's settings")]
+    [InlineData(true, true, true, true, "Make Device Key,Send Start to Logs,Poll Hearth Work,Read Device Locks,Keep Code,Update", "Hearth, even given the owner's settings")]
     [InlineData(true, false, false, true, "Make Device Key,Keep Code,Update", "Hearth with no door to call")]
     [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Read Hearth Name,Make Hearth Shortcut,Update", "the owner's laptop, which needs no key")]
     [InlineData(false, false, true, true, "Update", "a device that names no eve-deploy, tenant or subscription")]
