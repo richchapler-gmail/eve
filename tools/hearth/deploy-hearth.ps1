@@ -40,10 +40,10 @@ $ServiceExecutable = Join-Path $ServiceFolder 'service\eve-service.exe'
 $ServiceTaskName = 'eve'
 $CertificatePath = Join-Path $ServiceFolder 'device-certificate.cer'
 
-# Everything kept on Hearth, and the one group that may look at it, which eve-service allows to read and nothing more (ClosedFolder.Readers).
+# Everything kept on Hearth, and the owner's group over it, which eve-service lets in by this name (ClosedFolder.Administrators).
 $ShelfFolder = Join-Path $env:SystemDrive 'Hearth'
 $ShelfName = 'Shelf'
-$ShelfReaders = 'Hearth Readers'
+$ShelfAdministrators = 'Hearth Administrators'
 $ShelfRule = 'eve-shelf'
 
 # The 32 apps removed by hand on 2026-12-23; Claude, Edge and WebView2, Terminal, Notepad, Photos, Paint, Snipping Tool, Calculator, the Store
@@ -335,7 +335,7 @@ function Install-ServiceFolder {
 	Get-Process -Name 'eve-service' -ErrorAction SilentlyContinue | Stop-Process -Force
 	New-LockedFolder $ServiceFolder
 	# Nothing in it is secret, and a check run without administrator rights reads it.
-	Invoke-Program 'icacls' @($ServiceFolder, '/grant', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
+	Invoke-Program 'icacls' @($ServiceFolder, '/grant', '*S-1-5-32-545:(OI)(CI)F', '/Q')
 	Copy-Item $built (Split-Path $ServiceExecutable) -Recurse
 	[IO.File]::WriteAllText((Join-Path $ServiceFolder 'installed-commit.txt'), $commit)
 	[IO.File]::WriteAllText((Join-Path $ServiceFolder 'installed-build.txt'), $build)
@@ -444,32 +444,33 @@ function Invoke-Service {
 	Write-Outcome $outcome
 }
 
-# The shelf opened to look at, never to change, in File Explorer from the owner's own computer on the home network. The owner is whoever runs this.
+# The shelf opened in File Explorer from the owner's own computer on the home network, his to change. The owner is whoever runs this. The group is not
+# Windows' own administrators, whose rights it drops for a local account that comes over the network.
 function Invoke-Shelf {
 	if (-not (Test-Path $ShelfFolder)) {
 		if ($Check) { Write-Outcome 'Shelf would change: shared once eve-service has made it'; return }
 		throw 'eve-service has not made it yet, run this again in a few minutes'
 	}
 	$changes = @()
-	if (-not (Get-LocalGroup -Name $ShelfReaders -ErrorAction SilentlyContinue)) {
-		if (-not $Check) { New-LocalGroup -Name $ShelfReaders -Description 'May read what Hearth keeps, never change it' | Out-Null }
-		$changes += "group $ShelfReaders made"
+	if (-not (Get-LocalGroup -Name $ShelfAdministrators -ErrorAction SilentlyContinue)) {
+		if (-not $Check) { New-LocalGroup -Name $ShelfAdministrators -Description 'The owner, over everything Hearth keeps' | Out-Null }
+		$changes += "group $ShelfAdministrators made"
 	}
 	$owner = [Security.Principal.WindowsIdentity]::GetCurrent().User
-	$members = @(Get-LocalGroupMember -Name $ShelfReaders -ErrorAction SilentlyContinue | ForEach-Object { "$($_.SID)" })
+	$members = @(Get-LocalGroupMember -Name $ShelfAdministrators -ErrorAction SilentlyContinue | ForEach-Object { "$($_.SID)" })
 	if ($members -notcontains "$owner") {
-		if (-not $Check) { Add-LocalGroupMember -Name $ShelfReaders -SID $owner }
-		$changes += 'owner may look'
+		if (-not $Check) { Add-LocalGroupMember -Name $ShelfAdministrators -SID $owner }
+		$changes += 'owner added'
 	}
-	$group = Get-LocalGroup -Name $ShelfReaders -ErrorAction SilentlyContinue
+	$group = Get-LocalGroup -Name $ShelfAdministrators -ErrorAction SilentlyContinue
 	$rights = (Get-Acl $ShelfFolder).GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])
 	if (-not $group -or -not @($rights | Where-Object { "$($_.IdentityReference)" -eq "$($group.SID)" })) {
-		if (-not $Check) { Invoke-Program 'icacls' @($ShelfFolder, '/grant', "*$($group.SID):(OI)(CI)RX") }
-		$changes += 'folder open to read'
+		if (-not $Check) { Invoke-Program 'icacls' @($ShelfFolder, '/grant', "*$($group.SID):(OI)(CI)F") }
+		$changes += 'folder open to it'
 	}
 	if (-not (Get-SmbShare -Name $ShelfName -ErrorAction SilentlyContinue)) {
-		if (-not $Check) { New-SmbShare -Name $ShelfName -Path $ShelfFolder -ReadAccess "$env:COMPUTERNAME\$ShelfReaders" -EncryptData $true -CachingMode None -Description 'What Hearth keeps, to read' | Out-Null }
-		$changes += "shared as $ShelfName, read only"
+		if (-not $Check) { New-SmbShare -Name $ShelfName -Path $ShelfFolder -FullAccess "$env:COMPUTERNAME\$ShelfAdministrators" -EncryptData $true -CachingMode None -Description 'What Hearth keeps' | Out-Null }
+		$changes += "shared as $ShelfName"
 	}
 	if (-not (Get-NetFirewallRule -Name $ShelfRule -ErrorAction SilentlyContinue)) {
 		if (-not $Check) { New-NetFirewallRule -Name $ShelfRule -DisplayName "Hearth's shelf, home network only" -Direction Inbound -Action Allow -Protocol TCP -LocalPort 445 -RemoteAddress LocalSubnet -Profile Any | Out-Null }

@@ -1152,14 +1152,9 @@ public sealed class ServiceTests
             Assert.Contains("is open to", answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
             Assert.DoesNotContain(top, answer["failed"]!.GetValue<string>(), StringComparison.Ordinal);
 
-            // The owner's own group may look at the shelf, but one that may also change it, or any other account that looks, still shuts it.
-            var users = new System.Security.Principal.SecurityIdentifier(System.Security.Principal.WellKnownSidType.BuiltinUsersSid, null);
-            const System.Security.AccessControl.FileSystemRights Looks = System.Security.AccessControl.FileSystemRights.ReadAndExecute | System.Security.AccessControl.FileSystemRights.Synchronize;
-            Assert.True(ClosedFolder.IsOnlyReading(users, Looks, users));
-            Assert.False(ClosedFolder.IsOnlyReading(users, Looks | System.Security.AccessControl.FileSystemRights.WriteData, users));
-            Assert.False(ClosedFolder.IsOnlyReading(users, System.Security.AccessControl.FileSystemRights.ChangePermissions, users));
-            Assert.False(ClosedFolder.IsOnlyReading(everyone, Looks, users));
-            Assert.False(ClosedFolder.IsOnlyReading(users, Looks, null));
+            // The owner's own group is let in, and a machine without that group lets nobody else in for it.
+            Assert.Null(ClosedFolder.WhyOpen(root, memory, "Everyone"));
+            Assert.NotNull(ClosedFolder.WhyOpen(root, memory, "No Such Group"));
 
             string stood = Path.Combine(top, "Stood");
             Directory.CreateDirectory(stood);

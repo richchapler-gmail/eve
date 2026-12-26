@@ -4,7 +4,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 ### 2026-12-25 · Build 1.2026.1225.1836 · Hardware: Hearth's Shelf In Explorer
 
-Queue item q-371bc660fb. The owner opens what Hearth keeps in File Explorer from his own computer, at \\Hearth.local\Shelf: to read and never to change, encrypted, from the home network only, and for his account alone. The setup script's new row Shelf shares it, and eve-service still refuses the folder if anyone else is let in.
+Queue item q-371bc660fb. The owner opens what Hearth keeps in File Explorer from his own computer, at \\Hearth.local\Shelf: his to change through his own group Hearth Administrators, encrypted, and from the home network only. The setup script's new row Shelf shares it, and eve-service still refuses the folder if anyone else is let in.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 17 lines more; tests as the pull request lists.
 
 ### 2026-12-25 · Build 1.2026.1225.1754 · Hardware: Hearth's Files Shown
