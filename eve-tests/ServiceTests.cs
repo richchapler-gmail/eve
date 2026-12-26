@@ -2320,6 +2320,11 @@ public sealed class ServiceTests
         Assert.Equal(["TranscriptId"], Ids("Transcripts"));
         Assert.Equal(["ItemId"], Ids("QueueItems"));
         Assert.Empty(Ids("ExcludedWords"));
+        // A memory made from turns goes when any turn behind it was erased.
+        Assert.Contains("TranscriptIds", Ids("SilverChunks"));
+        Assert.Contains("TranscriptIds", Ids("GoldChunks"));
+        Assert.Contains("set_intersect(todynamic(tostring(['TranscriptIds'])), Erased)", maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_GoldChunks",
+            maas.DeployFromGitHub.LoadBackupCopy.Schema("GoldChunks"), "https://temp.example/a.parquet", ["e1"]), StringComparison.Ordinal);
 
         var erased = maas.DeployFromGitHub.LoadBackupCopy.ErasedIds(["e1\t2026-12-23T17:00:00Z", "x\"]) | take 0\t2026-12-23T17:00:00Z", ""]);
         string load = maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_Journal", maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal"), "https://temp.example/a.parquet?sig=1", erased);

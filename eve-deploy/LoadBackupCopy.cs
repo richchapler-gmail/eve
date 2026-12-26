@@ -68,9 +68,10 @@ public static class LoadBackupCopy
         return $"externaldata({Declaration(columns)}) [h@'{address}'] with (format='parquet', ingestionMapping='{mapping}')";
     }
 
-    // True for a row that was erased, never null, so neither it nor its opposite silently drops a row.
+    // True for a row that was erased, never null, so neither it nor its opposite silently drops a row. A list comes back from Parquet as its text or
+    // as a list, so it is read as text first; as it came, a text list would match nothing and let an erased row through.
     private static string IsErased(IReadOnlyList<Column> columns) => string.Join(" or ", ErasableColumns(columns).Select(column => column.Type == "dynamic"
-        ? $"coalesce(array_length(set_intersect(['{column.Name}'], Erased)), 0) > 0"
+        ? $"coalesce(array_length(set_intersect(todynamic(tostring(['{column.Name}'])), Erased)), 0) > 0"
         : $"['{column.Name}'] in (Erased)"));
 
     private static string Source(IReadOnlyList<Column> columns, string address, IReadOnlyList<string> erased, bool theErased)
@@ -168,7 +169,7 @@ public static class LoadBackupCopy
                             using var stream = File.OpenRead(path);
                             var footer = ParquetFooter.Read(stream);
                             // A column that is not matched by name would load as empty, and an empty id would let an erased row through.
-                            if (footer.Columns.Except(columns.Select(column => column.Name), StringComparer.Ordinal).Any() || !footer.Columns.Contains(columns[0].Name, StringComparer.Ordinal))
+                            if (footer.Columns.Except(columns.Select(column => column.Name), StringComparer.Ordinal).Any() || ErasableColumns(columns).Prepend(columns[0]).Select(column => column.Name).Except(footer.Columns, StringComparer.Ordinal).Any())
                                 problem = $"{Path.GetFileName(path)} has other columns than this table, so none of it was loaded";
                             footers.Add((path, footer));
                         }
