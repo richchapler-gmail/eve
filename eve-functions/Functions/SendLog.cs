@@ -14,9 +14,12 @@ public sealed class SendLog
 {
     public const int MostMessage = 2_000;
     public const int MostRun = 60;
+    // A run logs a line a step, and none takes two hundred steps an hour, so more is a loop; counted in this process alone, which is enough to end one.
+    public const int MostAnHour = 240;
 
     private readonly Func<LogCapture, CancellationToken, Task> _write;
     private readonly Func<DateTimeOffset> _now;
+    private readonly Queue<DateTimeOffset> _written = new();
 
     public SendLog(Func<LogCapture, CancellationToken, Task> write, Func<DateTimeOffset>? now = null)
     {
@@ -34,12 +37,27 @@ public sealed class SendLog
             return Refused("message says what is happening, in one plain sentence.");
         if (level.Length > 0 && !Levels.Contains(level, StringComparer.Ordinal))
             return Refused($"level is one of {string.Join(", ", Levels)}.");
+        if (!MayWrite())
+            return Refused($"{MostAnHour} lines were written in the last hour, which is a loop and not a run; stop and find out why.");
         // The item is in the message, where a search of Logs finds it and release_quiet_work reads it as a sign of life.
         string about = item.Length == 0 || message.Contains(item, StringComparison.Ordinal) ? "" : $" ({JsonKinds.Truncate(item, MostRun)})";
         var row = new LogCapture(Guid.NewGuid().ToString("N"), _now(), LogTypes.Run, run, string.Empty, level.Length == 0 ? LogLevels.Info : level, string.Empty, string.Empty,
             JsonKinds.Truncate(message, MostMessage) + about, string.Empty, 0, string.Empty, string.Empty, "eve-functions");
         await _write(row, cancellationToken).ConfigureAwait(false);
         return new JsonObject { ["logged"] = true, ["logId"] = row.LogId };
+    }
+
+    private bool MayWrite()
+    {
+        lock (_written)
+        {
+            while (_written.TryPeek(out var first) && _now() - first >= TimeSpan.FromHours(1))
+                _written.Dequeue();
+            if (_written.Count >= MostAnHour)
+                return false;
+            _written.Enqueue(_now());
+            return true;
+        }
     }
 
     public static IReadOnlyList<string> Levels { get; } = [LogLevels.Info, LogLevels.Warn, LogLevels.Error];

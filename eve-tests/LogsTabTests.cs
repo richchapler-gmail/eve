@@ -835,6 +835,23 @@ public class ReadLogsTests
             Assert.Equal((LogTypes.Run, run, written, says, Now), (rows[0].Type, rows[0].Activity, rows[0].Level, rows[0].Message, rows[0].Timestamp));
     }
 
+    // A model caught in a loop would fill Logs at the owner's cost, so the hour's lines have an end, and the next hour begins again.
+    [Fact]
+    public async System.Threading.Tasks.Task ALoopOfLinesIsStopped()
+    {
+        var now = Now;
+        int rows = 0;
+        var send = new maas.Functions.SendLog((_, _) => { rows++; return System.Threading.Tasks.Task.CompletedTask; }, () => now);
+        async System.Threading.Tasks.Task<bool> Sent() => (await send.RunAsync(new System.Text.Json.Nodes.JsonObject { ["run"] = "Scheduled Eve", ["message"] = "Again" }, System.Threading.CancellationToken.None))!["logged"]!.GetValue<bool>();
+
+        for (int line = 0; line < maas.Functions.SendLog.MostAnHour; line++)
+            Assert.True(await Sent());
+        Assert.False(await Sent());
+        now = Now.AddHours(1);
+        Assert.True(await Sent());
+        Assert.Equal(maas.Functions.SendLog.MostAnHour + 1, rows);
+    }
+
     // A Type the model writes reaches the query only quoted, so text in it cannot become KQL.
     [Fact]
     public void A_type_reaches_the_query_only_quoted()
