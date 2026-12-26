@@ -460,7 +460,7 @@ public sealed class EnrichFunctionTests
         var kusto = new ScriptedKusto
         {
             Asked = [new JsonObject { ["AskedAt"] = "2026-12-24T13:04:00Z", ["Response"] = "Done." }, new JsonObject { ["AskedAt"] = "2026-12-24T13:02:00Z", ["Response"] = "All live.\n\nThree ideas are waiting. **Build all three?**" }],
-            Waiting = [new JsonObject { ["WaitingTitle"] = "Buy the battery", ["Description"] = "" }],
+            Waiting = [new JsonObject { ["WaitingTitle"] = "Buy the battery", ["WaitingCount"] = 1 }],
             WaitingRefused = refused,
         };
 
@@ -485,16 +485,18 @@ public sealed class EnrichFunctionTests
     public void A_question_far_above_the_end_of_an_answer_is_not_the_last_thing_asked()
         => Assert.Null(maas.Data.WhereWeAre.QuestionIn("Why did it stop? " + string.Concat(Enumerable.Repeat("It ran out of room. ", 40))));
 
-    // What waits is each numbered line's first sentence on the person's one list, else their items' titles, cut to what every answer can afford.
+    // What waits is the titles the queue gave, in its order, with how many of all that wait were left out.
     [Theory]
-    [InlineData("Say yes or no:\n1. A button only you can press. Four things need it.\n\nWith your hands:\n1. Buy the battery.\n\nFor the workers:\n1. Read the items.", "A button only you can press; Buy the battery", "a numbered list, the workers' part left out")]
-    [InlineData("Nothing numbered here.", "The list; The picture", "titles")]
-    public void What_waits_on_the_person_is_read_from_their_first_item(string description, string expected, string equivalenceClass)
-        => Assert.True(maas.Data.WhereWeAre.WaitingIn([("The list", description), ("The picture", "")]) == expected, equivalenceClass + ": " + maas.Data.WhereWeAre.WaitingIn([("The list", description), ("The picture", "")]));
+    [InlineData(new string[0], 0, "", "nothing waiting")]
+    [InlineData(new[] { "Put it live?", " Buy the battery " }, 2, "Put it live?; Buy the battery", "every title fits")]
+    [InlineData(new[] { "Put it live?" }, 41, "Put it live?; and 40 more", "more wait than were read")]
+    public void What_waits_on_the_person_is_their_items_titles(string[] titles, int waiting, string expected, string equivalenceClass)
+        => Assert.True(maas.Data.WhereWeAre.WaitingIn(titles, waiting) == expected, equivalenceClass + ": " + maas.Data.WhereWeAre.WaitingIn(titles, waiting));
 
-    [Fact] // a list longer than the note may be says how many it left out
+    [Fact] // titles longer together than the note may be are cut to what fits, and the rest counted
     public void A_long_list_says_how_many_more_wait()
-        => Assert.EndsWith("; and 7 more", maas.Data.WhereWeAre.WaitingIn([("The list", string.Join("\n", Enumerable.Range(1, 9).Select(number => $"{number}. {new string('a', 100)}.")))]), StringComparison.Ordinal);
+        => Assert.Equal($"{new string('a', 100)}; {new string('a', 100)}; and 7 more",
+            maas.Data.WhereWeAre.WaitingIn(Enumerable.Repeat(new string('a', 100), 9).ToList(), 9));
 
     // A place the prompt names is said on its own line rather than among the nouns, and the turns not picked are not shown at all.
     [Fact]
