@@ -70,6 +70,7 @@ public sealed class RunWaitingJobs
     private readonly Func<JsonObject, CancellationToken, Task<JsonNode?>>? _readLogs;
     private readonly Func<string, string?> _stepUp;
     private readonly Func<CancellationToken, Task<int>>? _shortenNotes;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<string>>>? _releaseQuietWork;
     private readonly Func<QueueItem, IReadOnlyList<SaidByTheOwner>, string, string, CancellationToken, Task<string>>? _putLive;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
@@ -83,8 +84,10 @@ public sealed class RunWaitingJobs
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null, Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? gather = null,
         IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null,
         Func<string, string?>? stepUp = null, Func<CancellationToken, Task<int>>? shortenNotes = null,
-        Func<QueueItem, IReadOnlyList<SaidByTheOwner>, string, string, CancellationToken, Task<string>>? putLive = null)
+        Func<QueueItem, IReadOnlyList<SaidByTheOwner>, string, string, CancellationToken, Task<string>>? putLive = null,
+        Func<CancellationToken, Task<IReadOnlyList<string>>>? releaseQuietWork = null)
     {
+        _releaseQuietWork = releaseQuietWork;
         _putLive = putLive;
         _shortenNotes = shortenNotes;
         _stepUp = stepUp ?? (_ => null);
@@ -170,6 +173,18 @@ public sealed class RunWaitingJobs
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             _error($"{FunctionName}: whether a change was just approved could not be read: {ExceptionText.Of(exception)}");
+        }
+        try
+        {
+            if (_releaseQuietWork is not null && await _releaseQuietWork(cancellationToken).ConfigureAwait(false) is { Count: > 0 } freed)
+            {
+                answer["released"] = freed.Count;
+                _info($"{QuietWork.FunctionName}: {string.Join(", ", freed)}: whoever had it went quiet, so it is free to take");
+            }
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{QuietWork.FunctionName}: the work whose run went quiet could not be freed: {ExceptionText.Of(exception)}");
         }
         try
         {

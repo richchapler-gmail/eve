@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.1402 · Queue: Quiet Runs Let Go
+
+Queue item q-e9734de251. When a run of mine is stopped partway, its name comes off what it was holding after half an hour, so the next run picks that work up. Plain code does it on Data Factory's five-minute clock, with no model, whatever woke the run.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.1358 · Memory: Packed Count Is True
 
 Queue item q-fc7877fac8. A mend of build 1.2026.1226.1334: the Logs line for a packed prompt counts the memories packed rather than the turns, which are never packed now and read as 0. The settings tool says five settings, since Turns Before is gone.

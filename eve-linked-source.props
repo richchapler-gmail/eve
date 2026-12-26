@@ -297,6 +297,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ApproveFromWords.cs" Link="Functions\Functions\ApproveFromWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerFigures.cs" Link="Functions\Functions\ManagerFigures.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRepository.cs" Link="Functions\Functions\ReadRepository.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReleaseQuietWork.cs" Link="Functions\Functions\ReleaseQuietWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\RunWaitingJobs.cs" Link="Functions\Functions\RunWaitingJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\AskForSummary.cs" Link="Functions\Functions\AskForSummary.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TranscribeEntryPoints.cs" Link="Functions\Functions\TranscribeEntryPoints.cs" />
@@ -671,6 +672,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RunsTable.cs" Link="Testing\RunsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\CodeTable.cs" Link="Data\CodeTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueNotes.cs" Link="Data\QueueNotes.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietWork.cs" Link="Data\QuietWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QueueTable.cs" Link="Data\QueueTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovalProof.cs" Link="Data\ApprovalProof.cs" />
