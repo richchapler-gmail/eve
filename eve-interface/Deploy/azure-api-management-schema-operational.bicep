@@ -193,6 +193,23 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          JudgeNodesRequest: {
+            type: 'object'
+            properties: {
+              countOnly: {
+                type: 'boolean'
+                description: 'True to count what waits and what was judged, with no model and nothing written.'
+              }
+              word: {
+                type: 'string'
+                description: 'One word to judge wherever it was said, such as fall; left out, the newest words not yet judged.'
+              }
+              most: {
+                type: 'integer'
+                description: 'The most words to judge; 100 when left out, which is the most there is.'
+              }
+            }
+          }
           GetLogsRequest: {
             type: 'object'
             properties: {

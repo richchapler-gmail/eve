@@ -30,6 +30,8 @@ public sealed class OperationalTools
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
 
+    private readonly Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _judgeNodes;
+
     private readonly Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>> _readRuns;
 
     public OperationalTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task<string>>? text = null,
@@ -39,8 +41,10 @@ public sealed class OperationalTools
         Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? compare = null,
         Func<ModelJob, CancellationToken, Task<string>>? modelFor = null, Func<Task<string?>>? clusterState = null, EmbedTexts? embed = null,
         Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? readPortraits = null,
-        Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null)
+        Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null,
+        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null)
     {
+        _judgeNodes = judgeNodes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _readRuns = readRuns ?? (static _ => Task.FromResult<(IReadOnlyList<JobRun>, string?)>(([], null)));
         _embed = embed ?? ((texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding(null, "no embedding model is known to the function app")).ToList()));
         _readPortraits = readPortraits ?? ((_, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()));
@@ -258,6 +262,59 @@ public sealed class OperationalTools
                 ["bronze"] = new JsonArray(gold.Row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
             }).ToArray()),
             ["quarantined"] = new JsonArray(ChunkDistilling.LeftOut(distillates, subject, statements).Select(left => (JsonNode)new JsonObject { ["chunk"] = left.Fact, ["reason"] = left.Reason }).ToArray())
+        };
+    }
+
+    // MCP tool: the person asking's words on the graph that may be no thing, read where each was said by the model Re-Chunk runs on, which makes Silver too,
+    // and each verdict appended to NodeVerdicts through the Event Hub; Nodes is left as it is.
+    public async Task<JsonNode?> JudgeNodesAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so no words are judged." };
+        if (body[NodeJudging.CountOnlyField] is JsonValue only && only.TryGetValue(out bool counting) && counting)
+        {
+            var counted = await _query(NodeJudging.CountQuery(userId), cancellationToken).ConfigureAwait(false);
+            int Count(string name) => counted.Count == 0 ? 0 : counted[0].Int(name);
+            return new JsonObject
+            {
+                ["waiting"] = Count("Mentions"), ["alsoAnotherPart"] = Count("EitherWay"), ["toRead"] = Count("ToRead"), ["wordsToRead"] = Count("Words"),
+                ["judged"] = Count("Read"), ["wrong"] = Count("Wrong"),
+            };
+        }
+        int most = body[NodeJudging.MostField] is JsonValue asked && asked.TryGetValue(out int given) ? given : NodeJudging.MostPerCall;
+        var all = (await _query(NodeJudging.NextQuery(userId, GraphDrawing.Text(body, NodeJudging.WordField).Trim().ToLowerInvariant(), most), cancellationToken).ConfigureAwait(false))
+            .Select(row => new NodeJudging.Mention(row.Text("NodeId") ?? string.Empty, row.Text("TranscriptId") ?? string.Empty, NodeJudging.Saying(row.Text("Prompt") ?? string.Empty, row.Text("NodeId") ?? string.Empty)))
+            .ToList();
+        if (all.Count == 0)
+            return new JsonObject { ["message"] = "Every word that could be something other than a thing has been judged." };
+
+        var mentions = all.Where(mention => mention.Said.Length > 0).ToList();
+        string model = await _modelFor(JobModels.Rechunk, cancellationToken).ConfigureAwait(false);
+        DateTime now = _now().UtcDateTime;
+        var verdicts = all.Where(mention => mention.Said.Length == 0)
+            .Select(mention => new NodeJudging.NodeVerdict(userId, mention.NodeId, mention.TranscriptId, true, NodeJudging.NotAsWritten, string.Empty, now)).ToList();
+        long inputTokens = 0, outputTokens = 0;
+        string failure = string.Empty;
+        IReadOnlyList<NodeJudging.NodeVerdict> read = [];
+        if (mentions.Count > 0)
+        {
+            (string text, failure, inputTokens, outputTokens) = await _judgeNodes(model, NodeJudging.Instruction, NodeJudging.Prompt(mentions), cancellationToken).ConfigureAwait(false);
+            if (failure.Length == 0 && NodeJudging.Verdicts(userId, mentions, text, model, now) is { } judged)
+                read = judged;
+            else if (failure.Length == 0)
+                failure = "the answer could not be read";
+        }
+        verdicts.AddRange(read);
+        if (verdicts.Count > 0)
+            await _sendRecords(verdicts.Select(verdict => SendEvent.Encode(verdict, SendEvent.NodeVerdictKind)).ToList(), cancellationToken).ConfigureAwait(false);
+        return new JsonObject
+        {
+            ["message"] = failure.Length > 0 ? $"Judging failed, and these words wait to be read again: {failure}" : $"{read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} of them no thing where they were said",
+            ["words"] = new JsonArray(read.Zip(mentions).Select(each => (JsonNode)new JsonObject
+            {
+                ["word"] = each.Second.NodeId, ["said"] = each.Second.Said, ["thing"] = each.First.IsThing, ["why"] = each.First.Reason,
+            }).ToArray()),
+            ["model"] = model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens,
         };
     }
 

@@ -367,6 +367,7 @@ public static class Program
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync,
             rechunk: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkRechunking.MaxTokens, ChunkRechunking.Caller)(instruction, prompt, token),
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
+            judgeNodes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeJudging.MaxTokens, NodeJudging.Caller)(instruction, prompt, token),
             modelFor: provider.GetRequiredService<JobModelTools>().ForAsync,
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
             embed: new EmbedTexts(embed.EmbedAsync),
