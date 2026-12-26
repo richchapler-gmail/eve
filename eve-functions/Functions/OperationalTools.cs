@@ -307,6 +307,9 @@ public sealed class OperationalTools
         verdicts.AddRange(read);
         if (verdicts.Count > 0)
             await _sendRecords(verdicts.Select(verdict => SendEvent.Encode(verdict, SendEvent.NodeVerdictKind)).ToList(), cancellationToken).ConfigureAwait(false);
+        // The counts alone, since a word of a person's is theirs and Logs is read by others.
+        if (read.Count > 0)
+            AnswerInvoke.FailureLog?.Info($"{NodeJudging.FunctionName}: {read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} no thing, on {model}", LogTypes.Function);
         return new JsonObject
         {
             ["message"] = failure.Length > 0 ? $"Judging failed, and these words wait to be read again: {failure}" : $"{read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} of them no thing where they were said",
