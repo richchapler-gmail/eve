@@ -281,18 +281,6 @@ public sealed class ManagerJobTests
         Assert.Equal("claude-test", System.Text.Json.JsonSerializer.Deserialize<RunWaitingJobs.Reading>(job.Store.Kept[$"{Item}-744-chosen-1"])!.Model);
     }
 
-    // Haiku, Sonnet, Opus, each the newest of its kind, whichever version is running now.
-    [Theory]
-    [InlineData("Haiku", "Sonnet", "the first step")]
-    [InlineData("Sonnet", "Opus", "the second")]
-    [InlineData("Opus", null, "nothing above it")]
-    [InlineData("gpt-9", null, "a model of no known kind")]
-    public void TheNextModelUpIsTheNewestOfItsKind(string model, string? above, string equivalenceClass)
-    {
-        var catalog = EvaluationTools.EmbeddedCatalog();
-        Assert.True(JobModels.StepUp(catalog.FamilyOf(model) is { } family ? catalog.Newest(family).Model : model, catalog) == (above is null ? null : catalog.Newest(above).Model), equivalenceClass);
-    }
-
     // A developer's item goes up by the same steps, more than one at a time when it was started often.
     [Theory]
     [InlineData("Haiku", 0, "Haiku", "not yet failed")]

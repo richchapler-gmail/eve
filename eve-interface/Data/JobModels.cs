@@ -54,10 +54,6 @@ public static class JobModels
     public static string? Above(string? family, int steps)
         => Steps.TakeWhile(step => !string.Equals(step, family, StringComparison.OrdinalIgnoreCase)).Count() is var at && at < Steps.Count && at + steps < Steps.Count ? Steps[at + steps] : null;
 
-    // The newest model one step above this one, or null at the top and for a model of no known kind.
-    public static string? StepUp(string model, ModelCatalog catalog)
-        => catalog.FamilyOf(Above(catalog.FamilyOf(model), 1)) is { } family ? catalog.Newest(family).Model : null;
-
     // get_models' answer: each job with the model it runs, the newest of each kind to choose from, and the judge, which is held.
     public static JsonObject Answer(IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
     {
