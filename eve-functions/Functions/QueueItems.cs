@@ -107,6 +107,19 @@ public sealed class QueueItems
         return new JsonObject { ["saved"] = true };
     }
 
+    // Private, run by the clock's reading alone: the question's row with the yes taken from what he said, kept only while the question stands as it was read.
+    // Answers why it was not saved, or nothing. decision-what-he-asked-for-goes-live-without-a-press
+    public async Task<string> PutLiveAsync(QueueItem asked, IReadOnlyList<SaidByTheOwner> said, string commit, string why, CancellationToken cancellationToken)
+    {
+        var latest = QueueTable.Latest(QueueTable.Read(await _query(QueueTable.HistoryQuery(asked.ItemId), cancellationToken).ConfigureAwait(false)));
+        if (latest is null || QueueTable.Approvals([latest], asked.Owner).Count == 0)
+            return QueueTable.AlreadyAnswered;
+        if (latest.SavedAt != asked.SavedAt)
+            return QueueTable.Reworded;
+        await SaveEndedAsync(ApprovedFromWords.Row(latest, said, commit, why, _now()), "eve", "answered Yes, by what the owner had asked for", cancellationToken).ConfigureAwait(false);
+        return "";
+    }
+
     // An item that ends and what waited on it alone, read only then and written in the one append, so it is never Done with what waited left behind.
     private async Task<IReadOnlyList<QueueItem>> SaveEndedAsync(QueueItem item, string savedBy, string? how, CancellationToken cancellationToken)
     {

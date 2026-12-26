@@ -1124,7 +1124,7 @@ public sealed class ManagerJobTests
                     return new JsonObject { ["saved"] = true, ["item"] = new JsonObject { ["itemId"] = $"q-new{Saved.Count}" } };
                 },
                 Store,
-                repository => new ReadRepository(new HttpClient(new Pages(GitHub)), repository),
+                repository => new ReadRepository(new HttpClient(new Pages(GitHub, () => Diff, () => Passed)), repository),
                 async (arguments, _) =>
                 {
                     JsonObject reply;
@@ -1149,7 +1149,8 @@ public sealed class ManagerJobTests
                 }); },
                 readLogs: (body, _) => { LogsAsked = body; return Task.FromResult<JsonNode?>(JsonValue.Create("no rows")); },
                 stepUp: model => Steps.SkipWhile(step => step != model).Skip(1).FirstOrDefault(), takesNextItem: true,
-                propose: (change, _) => { Proposed.Add(change); return Task.CompletedTask; });
+                propose: (change, _) => { Proposed.Add(change); return Task.CompletedTask; },
+                putLive: (item, said, commit, why, _) => { PutLive.Add($"{item.ItemId} at {commit} on {string.Join("|", said.Select(each => each.Words))}: {why}"); return Task.FromResult(""); });
         }
 
         // The list the next item is taken from, empty as on a copy of eve that holds none.
@@ -1179,6 +1180,11 @@ public sealed class ManagerJobTests
         public List<string> Errors { get; } = [];
         public List<GenerateArguments> Asked { get; } = [];
         public List<ProposedChange> Proposed { get; } = [];
+        public List<string> PutLive { get; } = [];
+        // What he said in the turn a question names, or null where no such turn is his; and the change GitHub gives, with when it passed.
+        public string? HeSaid { get; init; }
+        public string Diff { get; init; } = Pages.Door;
+        public DateTimeOffset? Passed { get; init; }
 
         public Task<JsonNode?> TickAsync() => _jobs.RunAsync(new JsonObject { [RunWaitingJobs.RepositoryField] = "someone/eve" }, CancellationToken.None);
 
@@ -1196,6 +1202,8 @@ public sealed class ManagerJobTests
                 var between = query.Split(' ')[1..].Select(moment => DateTimeOffset.Parse(moment, System.Globalization.CultureInfo.InvariantCulture)).ToArray();
                 return Happened.Where(each => each.At > between[0] && each.At <= between[1]).SelectMany(each => Table(["At", "What"], each.At.ToString("O"), each.What)).ToList();
             }
+            if (query.Contains(EveTables.Transcripts, StringComparison.Ordinal))
+                return HeSaid is null ? [] : Table(["ExchangeId", "Timestamp", "Prompt", "Before"], "a-turn", Start.AddHours(-1).ToString("O"), HeSaid, "Done.");
             if (Listed.Count > 0 && query == QueueTable.LatestQuery(null, null, null))
                 return Listed.SelectMany(item => Table(["ItemId", "SavedAt", "Owner", "Subject", "Title", "Description", "Status", "Progress", "Priority", "Comment", "Approved"],
                     item.ItemId, item.SavedAt.ToString("O"), item.Owner, item.Subject, item.Title, item.Description, item.Status, item.Progress, item.Priority, item.Comment, item.Approved)).ToList();
@@ -1236,6 +1244,67 @@ public sealed class ManagerJobTests
         }
     }
 
+    private static QueueItem Question(string asked = "Asked for: \"please open the door for me\"", string note = "", string shown = "If you say yes, pull request 744 goes live.")
+        => new("q-0001", Start, "eve", "a-person", QueueTable.ApprovalsSubject, "Interface: Open the door?", $"{shown}\n\nFor the workers:\n{asked}", 1, "Open", "", "") { Comment = note };
+
+    // What he asked for goes live on his own words with no press; anything that does not hold against them, or is always his, stays a question with why beside it.
+    [Theory]
+    [InlineData("yes", 1, "live", "he asked for it and the change does it")]
+    [InlineData("no", 1, "Left for your press. It paints the door too.", "the reader finds more than he asked for")]
+    [InlineData("not his words", 0, "Left for your press. The words quoted are not in anything you said this month.", "words he never said")]
+    [InlineData("no such turn", 0, "Left for your press. The words quoted are not in anything you said this month.", "no turn of his holds them")]
+    [InlineData("not passed", 0, "Left for your press. Its newest version had not passed", "nothing built yet")]
+    [InlineData("passed since", 0, "Left for your press. Its newest version had not passed", "pushed after the question was written")]
+    [InlineData("a lock", 0, "Left for your press. This one is yours alone", "a file that decides who may do what")]
+    [InlineData("no words", 0, "", "a question that quotes nothing, as before")]
+    [InlineData("left before", 0, "", "left for him already and not written on since")]
+    [InlineData("switched off", 0, "", "its own item blocked, or missing on a test copy")]
+    public async Task WhatHeAskedForGoesLiveWithoutAPress(string how, int models, string outcome, string equivalenceClass)
+    {
+        var question = how switch { "no words" => Question("nothing quoted"), "left before" => Question(note: ApproveFromWords.Mark + ", then:\n  Left for your press."), _ => Question() };
+        var job = new Job("", $$"""{"verdict":"{{(how == "no" ? "no" : "yes")}}","why":"{{(how == "no" ? "It paints the door too." : "You asked for the door.")}}"}""")
+        {
+            Listed = [question, .. how == "switched off" ? [] : new[] { Listed(ApproveFromWords.Job.ItemId, 990, status: "Waiting") }],
+            HeSaid = how switch { "no such turn" => null, "not his words" => "I like doors", _ => "Hey. Please  open the Door for me, would you" },
+            Passed = how switch { "not passed" => null, "passed since" => Start.AddMinutes(1), _ => Start.AddMinutes(-1) },
+            Diff = how == "a lock" ? Pages.Door.Replace("Door.cs", "OwnerPress.cs", StringComparison.Ordinal) : Pages.Door,
+        };
+
+        await job.TickAsync();
+        await job.TickAsync();
+
+        Assert.True(job.Asked.Count == models, $"{equivalenceClass}: {job.Asked.Count} asked, {string.Join("; ", job.Errors)}");
+        Assert.True(outcome == "live" ? job.PutLive.Count == 1 && job.PutLive[0].StartsWith($"q-0001 at {Commit} on please open the door for me: You asked for the door.", StringComparison.Ordinal) && job.Written.Count == 0
+            : job.PutLive.Count == 0 && (outcome.Length == 0 ? job.Written.Count == 0 : job.Written.Count == 1 && job.Written[0].Contains(outcome, StringComparison.Ordinal)), equivalenceClass + ": " + string.Join("; ", job.Written));
+    }
+
+    // What stays his is told from the files alone, so no words in a change and no model can pass it.
+    [Theory]
+    [InlineData("eve-interface/Deploy/WebInterface.cs", "", "+ wider", false, "a page")]
+    [InlineData("eve-tests/SignInTests.cs", "", "+ roleAssignment", false, "a test, whatever it speaks of")]
+    [InlineData("eve-functions/Program.cs", "", "+ services.Add(clock)", false, "wiring that has nothing to do with a yes")]
+    [InlineData("eve-interface/Deploy/azure-api-management-tool-find-door.bicep", "new file mode 100644", "+ door", false, "a new tool")]
+    [InlineData("CLAUDE.md", "", "+ a rule", true, "his rules")]
+    [InlineData(".github/workflows/deploy-eve.yml", "", "+ step", true, "how things go live")]
+    [InlineData("eve-service/Door.cs", "", "+ open", true, "Hearth")]
+    [InlineData("eve-functions/Functions/CheckAdmin.cs", "", "+ open", true, "who may do what, by its name")]
+    [InlineData("eve-interface/Data/ApprovedFromWords.cs", "", "+ open", true, "this rule itself")]
+    [InlineData("eve-interface/Data/QueueTable.cs", "", "+ PressedPrefix", true, "how a yes is given, in a file that holds much else")]
+    [InlineData("eve-functions/Functions/Door.cs", "deleted file mode 100644", "- open", true, "a file taken away")]
+    [InlineData("eve-functions/Functions/Door.cs", "", "-    [Function(\"open_door\")]", true, "a function taken away")]
+    [InlineData("eve-interface/Deploy/door.bicep", "", "+ principalId: door", true, "a permission")]
+    [InlineData("eve-interface/Deploy/azure-door.bicep", "new file mode 100644", "+ door", true, "something new in Azure, which costs")]
+    [InlineData("eve-interface/Data/Door.cs", "", "+ .drop table Doors", true, "a deletion")]
+    [InlineData("eve-interface/MainWindow.Door.cs+eve-functions/Functions/Door.cs", "", "+ open", true, "both the desktop and Azure")]
+    public void SomeChangesWaitForHisPressWhateverHeSaid(string paths, string mark, string line, bool his, string equivalenceClass)
+    {
+        string diff = string.Concat(paths.Split('+').Select(path => $"diff --git a/{path} b/{path}\n{(mark.Length == 0 ? "" : mark + "\n")}--- a\n+++ b\n@@ -1 +1 @@\n{line}\n"));
+
+        string why = ApprovedFromWords.StaysHis(ReadRepository.PerFile(diff));
+
+        Assert.True(why.Length > 0 == his, $"{equivalenceClass}: {why}");
+    }
+
     // Each of GitHub's two hosts refusing its first asks with a web page, then giving the file.
     private sealed class BusyHost(int status, int rawRefuses, int apiRefuses) : HttpMessageHandler
     {
@@ -1250,8 +1319,10 @@ public sealed class ManagerJobTests
         }
     }
 
-    private sealed class Pages(List<string> asked) : HttpMessageHandler
+    private sealed class Pages(List<string> asked, Func<string>? diff = null, Func<DateTimeOffset?>? passed = null) : HttpMessageHandler
     {
+        public const string Door = "diff --git a/src/Door.cs b/src/Door.cs\n@@ -1 +1,2 @@\n+ open()\n";
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             string address = request.RequestUri!.ToString();
@@ -1265,7 +1336,8 @@ public sealed class ManagerJobTests
                 : address.EndsWith("/actions/runs/7/jobs?per_page=50", StringComparison.Ordinal) ? """{"jobs":[{"id":8,"name":"built","conclusion":"failure","started_at":"then","completed_at":"later","steps":[{"name":"checkout","conclusion":"success"},{"name":"test.ps1","conclusion":"failure"}]}]}"""
                 : address.EndsWith("/actions/runs/9/jobs?per_page=50", StringComparison.Ordinal) ? $$"""{"jobs":[{{string.Join(",", Enumerable.Range(1, 7).Select(job => $$"""{"id":{{job + 100}},"name":"job {{job}}","conclusion":"failure"}"""))}}]}"""
                 : address.EndsWith("/check-runs/8/annotations?per_page=50", StringComparison.Ordinal) ? """[{"path":"eve-tests/Door.cs","start_line":3,"annotation_level":"failure","message":"It did not open."},{"annotation_level":"warning","message":"only a warning"}]"""
-                : request.Headers.Accept.ToString().Contains("diff", StringComparison.Ordinal) ? "diff --git a/src/Door.cs b/src/Door.cs\n@@ -1 +1,2 @@\n+ open()\n"
+                : request.Headers.Accept.ToString().Contains("diff", StringComparison.Ordinal) ? diff?.Invoke() ?? Door
+                : address.Contains("/check-runs?check_name=built", StringComparison.Ordinal) ? passed?.Invoke() is { } at ? $$"""{"check_runs":[{"name":"built","conclusion":"success","completed_at":"{{at:O}}"}]}""" : """{"check_runs":[]}"""
                 : new JsonObject { ["title"] = "A door", ["body"] = "Opens it.", ["head"] = new JsonObject { ["sha"] = Commit }, ["changed_files"] = 1 }.ToJsonString();
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(text, Encoding.UTF8) });
         }

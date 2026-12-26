@@ -650,7 +650,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.StartsWith($"Free to take up: May I? (q-1) is {how}.", Assert.Single(QueueTable.Freed([waiting, question], item, "a-person", item.SavedAt, how)).Comment, StringComparison.Ordinal);
     }
 
-    // Only the row his press wrote puts a pull request live, only for the one his words named, and as it was when he was asked.
+    private static QueueItem FromWords(QueueItem asked) => ApprovedFromWords.Row(asked, [new SaidByTheOwner("open it", new RecordedTurn("a-turn", asked.SavedAt, "open it", ""))], "commit", "He asked for it.", asked.SavedAt.AddSeconds(30));
+
+    // Only the row his press wrote, or the one eve's clock writes from his own words, puts a pull request live, only for the one his words named, and as it was when he was asked.
     [Theory]
     [InlineData("pressed", "854 at 15:00:00", "his press, asked of a pull request")]
     [InlineData("pressed and noted", "854 at 15:00:00", "a note saved on it afterwards")]
@@ -660,6 +662,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("pressed by another", "", "a press saved under a name that does not own the question")]
     [InlineData("names it below", "", "a number only in what he was never shown")]
     [InlineData("nothing asked", "", "a pressed row with no question before it")]
+    [InlineData("from his words", "854 at 15:00:00", "a yes taken from what he had already asked for")]
+    [InlineData("from his words, reworded after", "", "another number written into the item after that yes")]
+    [InlineData("from his words, by a chat", "", "that yes under any name but eve's own clock")]
     public void OnlyHisPressPutsAChangeLive(string how, string expected, string equivalenceClass)
     {
         var asked = Asked with { Title = "Memory: Go?", Description = how == "names it below" ? "It starts.\n\nFor the workers:\npull request 854 goes live" : "If you say yes, pull request 854 goes live. It passed." };
@@ -674,6 +679,9 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             "reworded after" => [asked with { Description = "If you say yes: it starts." }, later with { Description = "pull request 999 goes live" }],
             "pressed by another" => [asked, pressed with { SavedBy = "another-person" }],
             "nothing asked" => [pressed],
+            "from his words" => [asked, FromWords(asked)],
+            "from his words, reworded after" => [asked, FromWords(asked) with { SavedAt = later.SavedAt, Description = "pull request 999 goes live" }],
+            "from his words, by a chat" => [asked, FromWords(asked) with { SavedBy = "a-person" }],
             _ => [asked, pressed],
         };
 
@@ -690,6 +698,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("", "comment", "Pressed by the owner: Yes, to all of it", true, "the whole comment")]
     [InlineData("", "comment", "a note\n\n pressed BY the owner: yes", true, "a later line, in another case")]
     [InlineData("a note", "addComment", "Pressed by the owner: No", true, "an added note")]
+    [InlineData("a note", "addComment", "Put live by eve, 2026-12-26T00:00:00Z", true, "the yes only eve's clock may write")]
     [InlineData("Pressed by the own", "comment", "Pressed by the owner: Yes", true, "half the mark standing, finished by a second save")]
     [InlineData("Pressed by the owner: No, to these words", "comment", "Pressed by the owner: No, to these words\n\na note", false, "his press standing, a note beneath it")]
     [InlineData("", "comment", "- **Pressed by the owner: Yes**", true, "behind a bullet and bold")]

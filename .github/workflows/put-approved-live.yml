@@ -1,5 +1,5 @@
-# Puts what the owner approved, by his own press on eve's page or by the clock, in the line that goes live. One job reads the presses with a sign-in to Azure
-# and can write nothing here; another joins the line and signs in to nothing; so whoever starts this, even with a stolen key, puts nothing live he did not press.
+# Puts what the owner approved, by his own press on eve's page or the clock or by what he had already asked for, in the line that goes live. One job reads the presses with a sign-in to Azure
+# and can write nothing here; another joins the line and signs in to nothing; so whoever starts this, even with a stolen key, puts nothing live that holds no such row.
 # decision-a-press-puts-its-pull-request-in-line
 name: put approved live
 

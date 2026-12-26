@@ -73,6 +73,7 @@ public sealed class RunWaitingJobs
     private readonly bool _takesNextItem;
     private readonly Func<CancellationToken, Task<int>>? _shortenNotes;
     private readonly Func<ProposedChange, CancellationToken, Task>? _propose;
+    private readonly Func<QueueItem, IReadOnlyList<SaidByTheOwner>, string, string, CancellationToken, Task<string>>? _putLive;
     private readonly Action<string> _info;
     private readonly Action<string> _error;
 
@@ -85,8 +86,10 @@ public sealed class RunWaitingJobs
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? findBottlenecks = null, Func<int, string, CancellationToken, Task<(string? Text, string Reason)>>? gather = null,
         IReadOnlyList<ManagerJob>? looks = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readCosts = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? readLogs = null,
         Func<string, string?>? stepUp = null, Func<JsonObject, CancellationToken, Task<JsonNode?>>? startWork = null, bool takesNextItem = false,
-        Func<CancellationToken, Task<int>>? shortenNotes = null, Func<ProposedChange, CancellationToken, Task>? propose = null)
+        Func<CancellationToken, Task<int>>? shortenNotes = null, Func<ProposedChange, CancellationToken, Task>? propose = null,
+        Func<QueueItem, IReadOnlyList<SaidByTheOwner>, string, string, CancellationToken, Task<string>>? putLive = null)
     {
+        _putLive = putLive;
         _propose = propose;
         _shortenNotes = shortenNotes;
         _takesNextItem = takesNextItem;
@@ -258,10 +261,21 @@ public sealed class RunWaitingJobs
         // Read once for eve's sitting and the worker's first, then again before each that follows, since what came before it changed the list.
         var list = new Lazy<Task<IReadOnlyList<KustoRow>>>(() => _query(QueueTable.LatestQuery(null, null, null), cancellationToken));
         Task<IReadOnlyList<KustoRow>> ListAsync(IReadOnlySet<string> taken) => taken.Count == 0 ? list.Value : _query(QueueTable.LatestQuery(null, null, null), cancellationToken);
+        // What he already asked for and is finished, before anything new is begun.
+        var said = new List<(string Named, Work Work)>();
+        try
+        {
+            if (_putLive is not null && _takesNextItem)
+                said.AddRange(ApproveFromWords.Pick(QueueTable.Read(await list.Value.ConfigureAwait(false))).Select(each => (each.Item.ItemId, YesWork(each.Item, each.Pull))));
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            _error($"{FunctionName}: what the owner already asked for could not be read: {ExceptionText.Of(exception)}");
+        }
         // The asks first in line, since somebody waits on those; eve's own list and the worker's go on beside them.
         var items = _takesNextItem ? SitDownAsync(list.Value, body, clock, cancellationToken) : Task.FromResult("");
         var handed = _takesNextItem ? TakeAsync((taken, token) => NextWorkAsync(taken, ListAsync(taken), token), PoolWorker.MostATick, result => result == PoolWorker.Done, "not done", body, clock, cancellationToken) : Task.FromResult<IReadOnlyList<string>>([]);
-        var did = await SideBySideAsync([.. asked, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
+        var did = await SideBySideAsync([.. asked, .. said, .. looks], body, clock, cancellationToken).ConfigureAwait(false);
         if (_takesNextItem)
         {
             answer["nextItem"] = await items.ConfigureAwait(false);
@@ -270,7 +284,9 @@ public sealed class RunWaitingJobs
         JsonArray Told(IEnumerable<string?> some) => new(some.OfType<string>().Select(one => (JsonNode)JsonValue.Create(one)).ToArray());
         if (Told(did.Take(asked.Count)) is { Count: > 0 } askedDid)
             answer["did"] = askedDid;
-        if (Told(did.Skip(asked.Count)) is { Count: > 0 } looked)
+        if (Told(did.Skip(asked.Count).Take(said.Count)) is { Count: > 0 } saidDid)
+            answer["alreadyAskedFor"] = saidDid;
+        if (Told(did.Skip(asked.Count + said.Count)) is { Count: > 0 } looked)
             answer["looked"] = looked;
         return answer;
     }
@@ -296,6 +312,63 @@ public sealed class RunWaitingJobs
                 slots.Release();
             }
         })).ConfigureAwait(false);
+    }
+
+    // One finished change held against what he said: the plain tests first, which no model can pass over, then one reading of the whole difference. Its yes is a
+    // row of its own on the question, which GitHub's workflow reads as it reads his press. decision-what-he-asked-for-goes-live-without-a-press
+    private Work YesWork(QueueItem item, int pull)
+    {
+        return new(ApproveFromWords.Job, ApproveFromWords.WorkId(item), pull, $"reading of #{pull} against what he asked for", "verdict",
+            "\"verdict\" is \"yes\" or \"no\", with \"why\" in one plain sentence. Reply again with the one JSON object.",
+            async (reading, repository, token) =>
+            {
+                Reading His(string why) => reading with { Verdict = ApproveFromWords.No, Answer = why };
+                if (await SaidAsync(item, token).ConfigureAwait(false) is not { } said)
+                    return His("The words quoted are not in anything you said this month.");
+                var change = await repository.PullRequestAsync(pull, token).ConfigureAwait(false);
+                // GitHub's workflow holds the yes to what was built by the time the question was asked, so nothing newer is read for it.
+                if (await repository.PassedAsync(change.Commit, "built", token).ConfigureAwait(false) is not { } passed || passed > item.SavedAt)
+                    return His("Its newest version had not passed build and test when the question was written.");
+                var files = await repository.ChangesAsync(pull, token).ConfigureAwait(false);
+                if (files.Count == 0 || files.Count != change.ChangedFiles)
+                    return His("GitHub did not give the whole of the change.");
+                if (ApprovedFromWords.StaysHis(files) is { Length: > 0 } his)
+                    return His($"This one is yours alone: {his}.");
+                if (ApproveFromWords.Whole(files) is not { } whole)
+                    return His("It is too big to be read whole in one sitting.");
+                return reading with
+                {
+                    Model = await _modelFor(ApproveFromWords.Job, "", token).ConfigureAwait(false) ?? throw new InvalidOperationException("no model is chosen for it"),
+                    Commit = change.Commit,
+                    Instruction = ApproveFromWords.Instruction(await repository.FileAsync(ApproveFromWords.Job.GroundingPath, "main", token).ConfigureAwait(false)),
+                    Next = ApproveFromWords.Opening(item, change, said, whole),
+                };
+            },
+            (reading, reply) => ApproveFromWords.Conclude(reading, reply),
+            reason => $"Not read: {ManagerAsks.Quoted(reason).Trim()}",
+            async (reading, _, token) =>
+            {
+                if (reading.Verdict != ApproveFromWords.Yes)
+                    return Refused(await _setItem(ApproveFromWords.LeftBody(item, reading, _now(), Measure(reading)), token).ConfigureAwait(false));
+                var said = await SaidAsync(item, token).ConfigureAwait(false) ?? throw new InvalidOperationException("his words could not be found again");
+                string refused = await _putLive!(item, said, reading.Commit, $"{ManagerAsks.Quoted(reading.Answer).Trim()}\n  {Measure(reading)}", token).ConfigureAwait(false);
+                // Answered or written again while it was read, so there is nothing left for this yes to be to.
+                return refused is QueueTable.AlreadyAnswered or QueueTable.Reworded ? "" : refused;
+            })
+        { MostCalls = ApproveFromWords.MostCalls };
+    }
+
+    // Each thing the question says he said with the turn that holds it, or null when one is in none of his.
+    private async Task<IReadOnlyList<SaidByTheOwner>?> SaidAsync(QueueItem item, CancellationToken cancellationToken)
+    {
+        var said = new List<SaidByTheOwner>();
+        foreach (string words in ApprovedFromWords.Asked(item))
+        {
+            if (ApprovedFromWords.Turn(await _query(ApprovedFromWords.TurnsQuery(item.Owner, words), cancellationToken).ConfigureAwait(false), words) is not { } turn)
+                return null;
+            said.Add(new SaidByTheOwner(words, turn));
+        }
+        return said;
     }
 
     // Once a day, no job being stopped for money: one item a month tells the owner when Claude is on the way past what he wants to know of, since eve's own

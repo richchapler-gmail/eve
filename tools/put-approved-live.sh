@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Puts each pull request the owner approved by his own press in the line that goes live, once, and only as it stood when he was asked. Every line it is given is
+# Puts each pull request the owner approved, by his own press or by what he had already asked for, in the line that goes live, once, and only as it stood when he was asked. Every line it is given is
 # a number, a time and an item, checked here and used as nothing else. Usage: put-approved-live.sh <owner/repo> <file of lines> <file to say what was done in, + for in line and - for left where it is>
 # decision-a-press-puts-its-pull-request-in-line
 set -euo pipefail
@@ -23,7 +23,7 @@ while read -r pull asked item; do
   if [[ $built > $asked ]]; then stays "#$pull was approved and has changed since the owner was asked, so it needs a new yes"; continue; fi
   if [ "$draft" = true ] && ! graph 'markPullRequestReadyForReview(input: {pullRequestId: $id}) { clientMutationId }' "$id"; then stays "#$pull was approved and GitHub would not take it out of draft"; continue; fi
   if graph "enablePullRequestAutoMerge(input: {pullRequestId: \$id, mergeMethod: MERGE, expectedHeadOid: \"$commit\"}) { clientMutationId }" "$id"; then
-    echo "#$pull is in line"; echo "+ #$pull is in line to go live, by the owner's press" >> "$told"
+    echo "#$pull is in line"; echo "+ #$pull is in line to go live, by the owner's yes" >> "$told"
     joined=$((joined + 1))
   else
     stays "#$pull was approved and GitHub would not put it in line"
