@@ -121,7 +121,7 @@ public sealed class HomeBackup
         if (refusal is not null)
             return refusal;
         if (body[ReportField] is JsonObject report)
-            return Tell(report, number);
+            return WriteReport(report, number);
         using var certificate = Certificate();
         if (certificate is null)
             return Said(NoCertificate, number);
@@ -179,7 +179,7 @@ public sealed class HomeBackup
     }
 
     // Hearth's line about its night, written in the app's own words from a date, numbers and a known outcome, so nothing Hearth sends is quoted in Logs.
-    private JsonObject Tell(JsonObject report, string number)
+    private JsonObject WriteReport(JsonObject report, string number)
     {
         T? Given<T>(string field) => report[field] is JsonValue value && value.TryGetValue(out T? given) ? given : default;
         string outcome = Given<string>(BackupReport.Outcome) ?? "";

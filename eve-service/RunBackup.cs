@@ -30,9 +30,9 @@ public sealed class RunBackup(
             // Everything is caught, since an exception left to the host would end the whole service.
             try
             {
-                ServiceState.SetBackup(backup.Standing());
+                ServiceState.SetBackup(backup.DescribeLastBackup());
                 await backup.RunDueAsync(stoppingToken);
-                ServiceState.SetBackup(backup.Standing());
+                ServiceState.SetBackup(backup.DescribeLastBackup());
             }
             catch (Exception exception) when (!stoppingToken.IsCancellationRequested)
             {

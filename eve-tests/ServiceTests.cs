@@ -2190,7 +2190,7 @@ public sealed class ServiceTests
         await copy.NightAsync();
 
         Assert.Equal(3, copy.Held("files").Length);
-        Assert.Equal("2026-12-23, " + (maas.Data.BackupList.PieceBytes + 13).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " bytes", copy.Job.Standing());
+        Assert.Equal("2026-12-23, " + (maas.Data.BackupList.PieceBytes + 13).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " bytes", copy.Job.DescribeLastBackup());
         Assert.StartsWith("Home backup 2026-12-23: whole and verified, 3 files", Assert.Single(copy.Azure.Lines, line => line.StartsWith("Home backup", StringComparison.Ordinal)), StringComparison.Ordinal);
         copy.Calls.Clear();
         await copy.NightAsync();
@@ -2223,7 +2223,7 @@ public sealed class ServiceTests
 
         Assert.Empty(copy.Held("lists"));
         Assert.Equal(2, copy.Held("files").Count(path => path.Contains(".part/", StringComparison.Ordinal)));
-        Assert.Equal("none", copy.Job.Standing());
+        Assert.Equal("none", copy.Job.DescribeLastBackup());
         (copy.Stopped, copy.Changed) = (false, null);
         copy.Calls.Clear();
         copy.Restarted();
@@ -2312,7 +2312,7 @@ public sealed class ServiceTests
         Assert.All(before, path => Assert.True(File.Exists(Path.Combine(copy.Folder, path)), path));
         Assert.Equal(before.Count(path => path.StartsWith("lists/", StringComparison.Ordinal)), copy.Held("lists").Length);
         Assert.Equal(pinned, File.ReadAllText(Path.Combine(copy.Folder, KeepBackup.PinnedKeyFile)));
-        Assert.StartsWith("2026-12-23", copy.Job.Standing(), StringComparison.Ordinal);
+        Assert.StartsWith("2026-12-23", copy.Job.DescribeLastBackup(), StringComparison.Ordinal);
         Assert.Single((atOnce ? copy.Azure.Errors : copy.Azure.Lines), line => line.StartsWith("Home backup 2026-12-24", StringComparison.Ordinal) && line.Contains(said, StringComparison.Ordinal));
     }
 

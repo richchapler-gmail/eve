@@ -70,7 +70,7 @@ public sealed class KeepBackup(
     }
 
     // What get_hearth_status says: the last whole backup's night and size, read from what is on the disk.
-    public string Standing()
+    public string DescribeLastBackup()
     {
         try
         {
@@ -165,9 +165,9 @@ public sealed class KeepBackup(
     {
         try
         {
-            Make(_folder);
-            Make(Path.Combine(_folder, Lists));
-            Make(Path.Combine(_folder, LockedFiles));
+            MakeClosed(_folder);
+            MakeClosed(Path.Combine(_folder, Lists));
+            MakeClosed(Path.Combine(_folder, LockedFiles));
             string first = Path.Combine(_folder, "first-tried.txt");
             if (!File.Exists(first))
                 WriteWhole(first, Encoding.UTF8.GetBytes(now().ToString("O", CultureInfo.InvariantCulture)));
@@ -201,7 +201,12 @@ public sealed class KeepBackup(
         }
         catch (Ended ended) { return ended.Message; }
         catch (FolderIsOpenException) { return BackupReport.FolderOpen; }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException) { return BackupReport.DiskError; }
+        // Anything else ends the night too, so a fault that repeats is retried hourly and told, not asked again every minute.
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            log($"Home backup: {exception.GetType().Name}");
+            return BackupReport.DiskError;
+        }
     }
 
     // A list under half of the last one's files or bytes is taken for something gone wrong, since the export is only added to.
@@ -212,7 +217,7 @@ public sealed class KeepBackup(
     private async Task<(BackupNight List, byte[] Kept)> ListAsync(Tally done, CancellationToken cancellationToken)
     {
         var (status, output) = await CallAsync(ListFunction, () => new JsonObject(), ListWait, cancellationToken);
-        Heard(status, output);
+        EndIfStopped(status, output);
         if (status != HttpStatusCode.OK)
             throw new Ended(BackupReport.Unreachable);
         if (Text(output, "list") is not { } text || Text(output, "signature") is not { } signature || Text(output, "publicKey") is not { } given)
@@ -259,10 +264,10 @@ public sealed class KeepBackup(
         string sha = file.Sha256.ToLowerInvariant(), under = Path.Combine(_folder, LockedFiles, certificate), whole = Path.Combine(under, sha), arriving = whole + Arriving;
         int pieces = BackupList.Pieces(file.Size);
         string Piece(string folder, int piece) => Path.Combine(folder, $"{piece}-of-{pieces}.cms");
-        Make(under);
+        MakeClosed(under);
         if (Directory.Exists(whole))
         {
-            Make(whole);
+            MakeClosed(whole);
             if (Enumerable.Range(1, pieces).All(piece => IsHeld(Piece(whole, piece))))
                 return (true, 0);
             // A piece is gone, so what is left is filled in again.
@@ -271,7 +276,7 @@ public sealed class KeepBackup(
             else
                 Remove(whole);
         }
-        Make(arriving);
+        MakeClosed(arriving);
 
         long added = 0;
         for (int piece = 1; piece <= pieces; piece++)
@@ -299,7 +304,7 @@ public sealed class KeepBackup(
         for (int tried = 0; tried < TriesANight; tried++)
         {
             var (status, output) = await CallAsync(ReadFunction, () => new JsonObject { [HearthWork.NameField] = file.Name, [HearthWork.PartField] = piece }, PieceWait, cancellationToken);
-            Heard(status, output);
+            EndIfStopped(status, output);
             if (status != HttpStatusCode.OK)
                 throw new Ended(BackupReport.Unreachable);
             // Words and no content are a refusal, which asking again would not change.
@@ -360,7 +365,7 @@ public sealed class KeepBackup(
     private static bool IsAskAgain(JsonObject? output)
         => output?["message"] is not null && output["list"] is null && output["content"] is null && output[HearthWork.StoppedField] is null;
 
-    private static void Heard(HttpStatusCode status, JsonObject? output)
+    private static void EndIfStopped(HttpStatusCode status, JsonObject? output)
     {
         if (status == HttpStatusCode.OK && output?[HearthWork.StoppedField] is JsonValue value && value.TryGetValue(out bool stopped) && stopped)
             throw new Ended(Stopped);
@@ -394,7 +399,7 @@ public sealed class KeepBackup(
         }
         foreach (string under in Directory.GetDirectories(Path.Combine(_folder, LockedFiles)).Where(path => Thumbprint.IsMatch(Path.GetFileName(path))))
         {
-            Make(under);
+            MakeClosed(under);
             foreach (string file in Directory.GetDirectories(under).Where(path => Sha.IsMatch(Path.GetFileName(path))))
                 if (!named.Contains($"{Path.GetFileName(under)}/{Path.GetFileName(file)}"))
                     Remove(file);
@@ -407,7 +412,7 @@ public sealed class KeepBackup(
     // Only the pieces this wrote, one by one, then the empty folder: never a recursive delete, which a link could lead elsewhere.
     private void Remove(string folder)
     {
-        Make(folder);
+        MakeClosed(folder);
         foreach (string piece in Directory.GetFiles(folder).Where(path => PieceName.IsMatch(Path.GetFileName(path))))
         {
             RefuseLink(piece);
@@ -418,7 +423,7 @@ public sealed class KeepBackup(
     }
 
     // A folder made under Hearth's root and refused if it, or any folder above it up to the root, is open or leads elsewhere.
-    private void Make(string folder)
+    private void MakeClosed(string folder)
     {
         for (var step = new DirectoryInfo(folder); step is not null && step.FullName.Length >= _root.Length; step = step.Parent)
             RefuseLink(step.FullName);

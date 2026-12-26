@@ -44,7 +44,7 @@ public static class BackupReport
         [DiskLow] = "stopped, the disk is low",
         [FolderOpen] = "not taken, a folder is open or leads elsewhere",
         [PieceMissing] = "not whole, some files did not arrive as listed",
-        [DiskError] = "not taken, the disk could not be written",
+        [DiskError] = "not taken, Hearth could not finish writing it",
         [KeptListDamaged] = "whole, nothing removed, an earlier list is damaged",
     };
 
