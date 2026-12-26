@@ -73,9 +73,10 @@ public static class PurgeRecordedData
     // In the order they are emptied, Transcripts first so the landing table goes before anything it could route to.
     public static readonly IReadOnlyList<PurgeGroup> Groups = [Transcripts, Graph, Logs, Costs, Rejected, Scheduled];
 
-    // Said wherever a kind the backup copies is erased: the export only ever adds, so its copy outlives the erase. Null for a kind it does not copy.
+    // Said wherever a kind the backup copies is erased: the export only ever adds, so its copy outlives the erase. Null for a kind it does not copy; a group
+    // that names no table of its own deletes rows from those that are copied.
     public static string? KeptInBackup(PurgeGroup group)
-        => group.Tables.Any(EveTables.ExportedTables.Contains)
+        => group.Tables.Count == 0 || group.Tables.Any(table => !EveTables.NotExported.ContainsKey(table))
             ? "The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back"
             : null;
 

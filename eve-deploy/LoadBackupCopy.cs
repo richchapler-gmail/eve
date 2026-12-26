@@ -17,7 +17,7 @@ public static class LoadBackupCopy
     // The check tables' rows go after a day, and the table itself soon after, should a run die before dropping them.
     public const int KeptDays = 1;
 
-    public static string CheckName(string table) => Guard(Prefix + table);
+    public static string CheckName(string table) => Guard(Prefix + DeployDataExplorerExport.FolderName(table));
 
     public static string Guard(string name)
         => name is not null && Regex.IsMatch(name, $@"\A{Prefix}[A-Za-z][A-Za-z0-9]*\z") && DataExplorerTables.Tables().All(table => table.Name != name)
@@ -35,8 +35,14 @@ public static class LoadBackupCopy
                 : throw new InvalidOperationException($"{each} is not a column of this repository's schema.");
         }).ToArray();
 
-    // The one schema, the same Deploy All makes the live tables from.
-    public static IReadOnlyList<Column> Schema(string table) => Columns(DataExplorerTables.Tables().Single(each => each.Name == table).Columns);
+    // The one schema, the same Deploy All, or an Import for the tables it makes itself, makes the live tables from.
+    public static IReadOnlyList<Column> Schema(string table) => Columns(table switch
+    {
+        EveTables.Questions => LongMemEvalPublication.ExpectedQuestionsSchema.Split(','),
+        EveTables.Conversations => LongMemEvalPublication.ExpectedTurnsSchema.Split(','),
+        EveTables.QuestionSetVersions => QuestionSetVersionTable.Schema.Split(','),
+        _ => DataExplorerTables.Tables().Single(each => each.Name == table).Columns
+    });
 
     private static string Declaration(IEnumerable<Column> columns) => string.Join(", ", columns.Select(column => $"['{column.Name}']:{column.Type}"));
 
@@ -55,10 +61,14 @@ public static class LoadBackupCopy
     }
 
     // The columns that say whose row this is: its own id, and the turns and chunks its words came from. A pointer to another row, such as the turn
-    // before, is not one, or a row nobody erased would go with it.
+    // before, is not one, or a row nobody erased would go with it; nor is the person it belongs to.
     public static IReadOnlyList<Column> ErasableColumns(IReadOnlyList<Column> columns)
-        => columns.Where((column, at) => (at == 0 && column.Name.EndsWith("Id", StringComparison.Ordinal))
+        => columns.Where((column, at) => (at == 0 && column.Name != "UserId" && column.Name.EndsWith("Id", StringComparison.Ordinal))
             || column.Name is "TranscriptId" or "TranscriptIds" or "SilverId").ToArray();
+
+    // What a purge empties and no id tells apart, so what was erased cannot be left out of these as they load.
+    public static IReadOnlyList<string> TablesNoEraseIsKnownIn { get; } = DeployDataExplorerExport.ExportedTables
+        .Where(table => maas.Purge.PurgeRecordedData.PurgeableTables.Contains(table) && ErasableColumns(Schema(table)).Count == 0).Order(StringComparer.Ordinal).ToArray();
 
     private static string Read(IReadOnlyList<Column> columns, string address)
     {
@@ -84,11 +94,14 @@ public static class LoadBackupCopy
     }
 
     // Erased rows are left out as the file is read, so their words are never written into a table.
-    public static string LoadCommand(string name, IReadOnlyList<Column> columns, string address, IReadOnlyList<string> erased)
-        => $".append {Guard(name)} <|\n{Source(columns, address, erased, theErased: false)}";
+    public static string LoadCommand(string name, IReadOnlyList<Column> columns, string address, IReadOnlyList<string> erased, bool followed = false)
+        => $".append {(followed ? "async " : "")}{Guard(name)} <|\n{Source(columns, address, erased, theErased: false)}";
 
     public static string ErasedCountQuery(IReadOnlyList<Column> columns, string address, IReadOnlyList<string> erased)
         => Source(columns, address, erased, theErased: true) + "\n| count";
+
+    // A file larger than this is loaded as an operation that is followed, since a request waits a hundred seconds and sent again would load it twice.
+    public const long MostBytesAtOnce = 4 * 1024 * 1024;
 
     public static string CountQuery(string table) => $"['{table}'] | count";
 
@@ -130,7 +143,7 @@ public static class LoadBackupCopy
             return 2;
         }
         var erased = ErasedIds(File.ReadAllLines(erasedFile));
-        var tables = EveTables.ExportedTables;
+        var tables = DeployDataExplorerExport.ExportedTables;
         var existing = (await cluster.Tables(cancellationToken)).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var standing = tables.Select(CheckName).Where(existing.Contains).ToArray();
         if (standing.Length > 0)
@@ -144,13 +157,13 @@ public static class LoadBackupCopy
         try
         {
             foreach (string directory in Directory.GetDirectories(folder).Select(path => Path.GetFileName(path)!).Order(StringComparer.Ordinal))
-                if (!tables.Contains(directory, StringComparer.Ordinal))
+                if (!tables.Any(table => DeployDataExplorerExport.FolderName(table) == directory))
                     counts.Add(new Count(directory, 0, 0, 0, "this folder is not one of eve's backed up tables, so it was not loaded"));
 
             foreach (string table in tables)
             {
-                string directory = Path.Combine(folder, table);
-                string[] files = Directory.Exists(directory) ? Directory.GetFiles(directory).Order(StringComparer.Ordinal).ToArray() : [];
+                string directory = Path.Combine(folder, DeployDataExplorerExport.FolderName(table));
+                string[] files = Directory.Exists(directory) ? WholeTableCopy.NewestFiles(Directory.GetFiles(directory).Order(StringComparer.Ordinal).ToArray()).ToArray() : [];
                 Count count;
                 if (files.Length == 0)
                 {
@@ -194,7 +207,7 @@ public static class LoadBackupCopy
                             string address = await cluster.Upload(path, cancellationToken);
                             if (erased.Count > 0 && ErasableColumns(columns).Count > 0)
                                 left += await cluster.Number(ErasedCountQuery(columns, address, erased), cancellationToken);
-                            await cluster.Command(LoadCommand(name, columns, address, erased), cancellationToken);
+                            await cluster.Command(LoadCommand(name, columns, address, erased, new FileInfo(path).Length > MostBytesAtOnce), cancellationToken);
                         }
                         loaded = await cluster.Number(CountQuery(name), cancellationToken);
                     }
@@ -215,6 +228,8 @@ public static class LoadBackupCopy
         say("The rows are counted from the Parquet files themselves, since the night's signed list names files and not rows.");
         foreach (var count in counts)
             say(count.Line);
+        if (erased.Count > 0)
+            say($"No row says which turn it came from in {string.Join(" and ", TablesNoEraseIsKnownIn)}, so erased words may still be in those.");
         bool matches = counts.All(count => count.Matches);
         say(matches
             ? "The copy matches: every row that was not erased loaded. No live table was changed."
@@ -288,7 +303,9 @@ public static class LoadBackupCopy
             var kusto = new DataExplorerClient(found.QueryUri, found.DatabaseName, credential, DeployProbe.SilentLog);
             var ingestion = new DataExplorerClient(BulkIngestCommands.IngestionEndpoint(found.QueryUri), found.DatabaseName, credential, DeployProbe.SilentLog);
             var cluster = new Cluster(
-                (command, cancellation) => kusto.ExecuteAsync("the backup copy check", command, cancellation),
+                (command, cancellation) => command.StartsWith(".append async ", StringComparison.Ordinal)
+                    ? FollowDataExplorerOperation.RunAsync(kusto.ShowAsync, "a large file", command, _ => { }, cancellation)
+                    : kusto.ExecuteAsync("the backup copy check", command, cancellation),
                 async (query, cancellation) => long.Parse(KustoTable.Read(await kusto.QueryAsync(query, cancellation)).First().Raw("Count"), CultureInfo.InvariantCulture),
                 async cancellation => KustoTable.Read(await kusto.ShowAsync(TablesCommand, cancellation)).Select(row => row.Text("TableName") ?? "").ToArray(),
                 async (file, cancellation) =>

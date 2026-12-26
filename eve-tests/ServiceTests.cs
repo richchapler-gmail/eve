@@ -910,7 +910,8 @@ public sealed class ServiceTests
     // The words the page shows are eve's own, made from what would run.
     [Theory]
     [InlineData("start_hearth", "{}", "Let Hearth work for eve again")]
-    [InlineData("purge_data", """{"kind":"graph"}""", "Erase Graph for good: the nouns, links and places taken from past turns, and their vectors")]
+    [InlineData("purge_data", """{"kind":"graph"}""", "Erase Graph from memory: the nouns, links and places taken from past turns, and their vectors. The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back")]
+    [InlineData("purge_data", """{"kind":"logs"}""", "Erase Logs for good: the record of what went wrong")] // the kind the backup leaves out
     [InlineData("purge_data", """{"kind":"transcripts"}""", "Erase Transcripts from memory: every past turn: what was said and what it ran on. The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back")] // a kind the backup copies is never said to go for good
     [InlineData("set_instruction", """{"text":"Be brief","for":"Developer 2"}""", "Add an instruction for Developer 2: Be brief")]
     [InlineData("set_instruction", """{"id":"be-brief","retired":true,"text":"a kinder telling"}""", "Delete the instruction be-brief")]
@@ -1684,6 +1685,8 @@ public sealed class ServiceTests
             whole.AddRange(backup.Open(piece));
         }
         Assert.Equal(large, whole);
+        // Once for the list and once for all its pieces, since a large file read again for each piece is read hundreds of times.
+        Assert.Equal(2, backup.Export.Read.Count(name => name == "Transcripts/large.parquet"));
         Assert.Contains("counts from 1 to 3", (await backup.ReadAsync("Transcripts/large.parquet", 4))["message"]!.GetValue<string>());
     }
 
@@ -2445,12 +2448,12 @@ public sealed class ServiceTests
     [Fact]
     public void EveryBackedUpTableGetsACheckTableOfItsOwnSchema()
     {
-        foreach (string table in maas.Data.EveTables.ExportedTables)
+        foreach (string table in maas.Deploy.DeployDataExplorerExport.ExportedTables)
         {
             var columns = maas.DeployFromGitHub.LoadBackupCopy.Schema(table);
             var commands = maas.DeployFromGitHub.LoadBackupCopy.CreateCommands(maas.DeployFromGitHub.LoadBackupCopy.CheckName(table), columns, DateTimeOffset.UnixEpoch);
-            Assert.StartsWith($".create table RestoreCheck_{table} (['{columns[0].Name}']:", commands[0], StringComparison.Ordinal);
-            Assert.All(commands.Skip(1), command => Assert.StartsWith($".alter table RestoreCheck_{table} policy ", command, StringComparison.Ordinal));
+            Assert.StartsWith($".create table {maas.DeployFromGitHub.LoadBackupCopy.CheckName(table)} (['{columns[0].Name}']:", commands[0], StringComparison.Ordinal);
+            Assert.All(commands.Skip(1), command => Assert.StartsWith($".alter table {maas.DeployFromGitHub.LoadBackupCopy.CheckName(table)} policy ", command, StringComparison.Ordinal));
             Assert.DoesNotContain(commands, command => command.Contains("policy update", StringComparison.Ordinal));
             Assert.Contains("\"ExpiryDate\":\"1970-01-02T00:00:00Z\"", commands[^1], StringComparison.Ordinal);
         }
@@ -2464,6 +2467,10 @@ public sealed class ServiceTests
         Assert.Equal(["TranscriptId"], Ids("Transcripts"));
         Assert.Equal(["ItemId"], Ids("QueueItems"));
         Assert.Empty(Ids("ExcludedWords"));
+        Assert.Equal(["TranscriptId"], Ids("Chunks"));
+        // The person a row belongs to is no turn, so the tables that say only that, or nothing, are the ones named as out of an erase's reach.
+        Assert.Empty(Ids("PackedPrompts"));
+        Assert.Equal(["EntityVectors", "PackedPrompts"], maas.DeployFromGitHub.LoadBackupCopy.TablesNoEraseIsKnownIn);
         // A memory made from turns goes when any turn behind it was erased.
         Assert.Contains("TranscriptIds", Ids("SilverChunks"));
         Assert.Contains("TranscriptIds", Ids("GoldChunks"));
@@ -2499,6 +2506,22 @@ public sealed class ServiceTests
         Assert.Contains(line, copy.Said);
         Assert.Equal(dropped, copy.Commands[^1] == ".drop table RestoreCheck_Journal ifexists");
         Assert.All(copy.Commands, command => Assert.Contains(" RestoreCheck_Journal", command.Split('\n')[0], StringComparison.Ordinal));
+    }
+
+    // A table an Import replaced has a whole copy for each time, so only the newest is loaded, and a large file is loaded as an operation that is followed.
+    [Fact]
+    public async Task OnlyTheNewestCopyOfAReplacedTableIsLoaded()
+    {
+        using var copy = new RestoredCopy { Loaded = 3 };
+        string folder = Path.Combine(copy.Folder, "Journal");
+        File.Move(Path.Combine(folder, "a.parquet"), Path.Combine(folder, "whole20261227010000from20261226230000_1_a.parquet"));
+        File.WriteAllText(Path.Combine(folder, "whole20261226010000from20261225230000_1_b.parquet"), "an older copy, which would fail if it were read");
+
+        Assert.Equal(1, await copy.LoadAsync(keep: false));
+        Assert.Contains("Journal: 3 rows in the files, 1 erased and left out, 3 loaded of 2 expected: does NOT match", copy.Said);
+        Assert.Contains("No row says which turn it came from in EntityVectors and PackedPrompts, so erased words may still be in those.", copy.Said);
+        Assert.StartsWith(".append async RestoreCheck_Journal <|", maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_Journal",
+            maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal"), "https://temp.example/a.parquet", [], followed: true), StringComparison.Ordinal);
     }
 
     // A refused load still drops what was made, and a check table already there is never written over or dropped.

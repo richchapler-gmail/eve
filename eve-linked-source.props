@@ -554,6 +554,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerExport.cs" Link="Deploy\DeployDataExplorerExport.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployTestCopyLimits.cs" Link="Deploy\DeployTestCopyLimits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\BackupComparison.cs" Link="Deploy\BackupComparison.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\WholeTableCopy.cs" Link="Deploy\WholeTableCopy.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DeployDataExplorerSchema.cs" Link="Deploy\DeployDataExplorerSchema.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerSchemaScript.cs" Link="Deploy\DataExplorerSchemaScript.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Deploy\DataExplorerTables.cs" Link="Deploy\DataExplorerTables.cs" />
