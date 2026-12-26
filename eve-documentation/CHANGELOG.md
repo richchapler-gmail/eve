@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-26 · Build 1.2026.1226.1502 · Queue: Every Quotation Is Read
+### 2026-12-26 · Build 1.2026.1226.1507 · Queue: Every Quotation Is Read
 
 Queue item q-88538b67ee. When a question quotes the owner more than once on its Asked for line, each quotation is looked for in what he said by itself, and every one must be found. Two were read as one long quotation, found nowhere, and the change waited for a press it did not need. Marks that do not pair still leave it to him.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests as the pull request lists.
