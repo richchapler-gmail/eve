@@ -62,11 +62,12 @@ jobs:
           'outsider', 'owner' | ForEach-Object { New-LocalUser $_ -Password (ConvertTo-SecureString $word -AsPlainText -Force) | Out-Null }
           try { New-SmbMapping -RemotePath \\localhost\Shelf -UserName "$env:COMPUTERNAME\outsider" -Password $word -ErrorAction Stop | Out-Null; if (Test-Path \\localhost\Shelf\kept.txt) { $wrong += 'the share is open to an account outside the group' }; Remove-SmbMapping -RemotePath \\localhost\Shelf -Force } catch { Write-Host "Outside the group: $($_.Exception.Message)" }
           Add-LocalGroupMember -Name 'Hearth Administrators' -Member owner
+          # Under another name, since Windows allows one sign-in at a time to a machine by one name.
           try {
-            New-SmbMapping -RemotePath \\localhost\Shelf -UserName "$env:COMPUTERNAME\owner" -Password $word -ErrorAction Stop | Out-Null
-            if ((Get-Content \\localhost\Shelf\kept.txt -ErrorAction Stop) -ne 'kept') { $wrong += 'the share does not read' }
-            Set-Content \\localhost\Shelf\new.txt 'x' -ErrorAction Stop
-            Remove-SmbMapping -RemotePath \\localhost\Shelf -Force
+            New-SmbMapping -RemotePath \\127.0.0.1\Shelf -UserName "$env:COMPUTERNAME\owner" -Password $word -ErrorAction Stop | Out-Null
+            if ((Get-Content \\127.0.0.1\Shelf\kept.txt -ErrorAction Stop) -ne 'kept') { $wrong += 'the share does not read' }
+            Set-Content \\127.0.0.1\Shelf\new.txt 'x' -ErrorAction Stop
+            Remove-SmbMapping -RemotePath \\127.0.0.1\Shelf -Force
           } catch { $wrong += "the share does not read and write, $($_.Exception.Message)" }
           $access = @(Get-SmbShareAccess Shelf)
           if ($access.Count -ne 1 -or $access[0].AccessRight -ne 'Full' -or $access[0].AccountName -notlike '*\Hearth Administrators') { $wrong += 'the share is open to more than its owner' }
