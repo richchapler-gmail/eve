@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.227 · Cost: Jobs Stay On Haiku
+
+Queue item q-5dc69dcae1. Every job eve runs on her clock stays on the model chosen for it, which is Haiku for all of them now. One Haiku fails twice no longer moves up to Sonnet by itself; it comes back to eve to be written again.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -4 lines more; tests as the pull request lists.
+
 ### 2026-12-25 · Build 1.2026.1225.2220 · Hardware: Hearth Storage In Explorer
 
 Queue item q-371bc660fb. Hearth's folder opens in File Explorer at \\Hearth.local\Storage, a plainer name than Shelf. The setup script's row, its share and its firewall rule are called Storage, and a Hearth set up under the first name has that share and rule taken off.
