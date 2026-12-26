@@ -699,6 +699,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OwnerPress.cs" Link="Data\OwnerPress.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JournalTable.cs" Link="Data\JournalTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PhotosTable.cs" Link="Data\PhotosTable.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphPhotos.cs" Link="Data\GraphPhotos.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PhotoMetadata.cs" Link="Data\PhotoMetadata.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\DecisionsTable.cs" Link="Data\DecisionsTable.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BenchmarkAccuracy.cs" Link="Testing\BenchmarkAccuracy.cs" />

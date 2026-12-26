@@ -527,6 +527,19 @@ public sealed class GraphViewTests
         Assert.Equal("dog", Assert.Single(root.GetProperty("drawnAuthors").EnumerateArray()).GetString()!.Split('=')[0]);
     }
 
+    // In the page a photo and what it made each wear an icon, and its lines say how they are joined, with no script errors.
+    [Fact]
+    public async Task Browser_draws_a_photo_with_its_icon_and_links()
+    {
+        var root = await RenderedInBrowserAsync(BrowserRender.Photo);
+
+        Assert.Empty(root.GetProperty("errors").EnumerateArray());
+        Assert.Empty(root.GetProperty("consoleErrors").EnumerateArray());
+        Assert.Equal(5, root.GetProperty("nodes").GetInt32());
+        Assert.Equal(5, root.GetProperty("icons").GetInt32());
+        Assert.Equal(5, root.GetProperty("edgeLabels").GetInt32());
+    }
+
     // The side bar legend and the page draw authors from one list of colours, so they cannot disagree.
     [Fact]
     public void Side_bar_legend_and_page_colours_come_from_one_list()
@@ -627,7 +640,90 @@ public sealed class GraphViewTests
         Assert.Contains(asked, query => query.Contains("| where NodeId in (\"button\", \"buttons\")", StringComparison.Ordinal));
     }
 
-    private enum BrowserRender { MissingEndpoint, HideEve, Error, HideNames }
+    private static Photo Picture(string id, string name, string[] people, string[] pets, string place, string storedIn = "Hearth")
+        => new(id, DateTimeOffset.UnixEpoch, "u1", name, people, pets, place, "2026-07", PhotosTable.About, "Splashing off the dock", "f", storedIn, "Photos/dock.jpg", 0);
+
+    // Two conversation nodes, the person's own and a pet's, with one photo of both, a stranger and a place never talked about.
+    private static GraphSnapshot Pictured(long held = 1)
+        => GraphPhotos.Add(GraphSnapshot.FromRead([Node("alex"), Node("rex")], [Edge("edge", "alex", "rex", "walks")], false, DateTimeOffset.UnixEpoch)
+                with { NodeOnlyMode = true, TrailMode = true, Kinds = new Dictionary<string, string> { ["alex"] = GraphKinds.You, ["rex"] = GraphKinds.Name } },
+            [Picture("photo-1", "Lake Day", ["Alex Rivera", "Sam Example"], ["Rex"], "Test Lake")], held, "Alex Rivera", new Dictionary<string, string>());
+
+    // A photo is a node joined to who is in it and where, a name already drawn joined rather than doubled, the person's full name to their own node.
+    [Fact]
+    public void APhotoJoinsWhoIsInItAndWhereToTheNodesAlreadyDrawn()
+    {
+        var drawing = GraphDrawing.Answer(Pictured(), "", 1);
+        var nodes = drawing["snapshot"]!["nodes"]!.AsArray();
+
+        Assert.Equal(["alex:You", "rex:Name", "photo-1:Photo", "sam example:PhotoName", "test lake:PhotoLocation"], nodes.Select(node => $"{node!["id"]}:{node["kind"]}"));
+        Assert.Equal(["alex>rex walks", "photo-1>alex shows", "photo-1>sam example shows", "photo-1>rex shows", "photo-1>test lake taken at"],
+            drawing["snapshot"]!["links"]!.AsArray().Select(link => $"{link!["source"]}>{link["target"]} {link["type"]}"));
+        Assert.Equal("Lake Day", nodes[2]!["label"]!.ToString());
+        Assert.Equal("""{"Description":"Splashing off the dock","Who":"Alex Rivera, Sam Example and Rex","Place":"Test Lake","Taken":"about 2026-07","Kept":"on Hearth, at Photos/dock.jpg"}""", nodes[2]!["attributes"]!.ToJsonString());
+        Assert.Equal(["Conversations:You,Name", "Photos:Photo,PhotoName,PhotoLocation"],
+            drawing["snapshot"]!["sources"]!.AsArray().Select(source => $"{source!["name"]}:{string.Join(",", source["kinds"]!.AsArray())}"));
+        Assert.StartsWith("5 nodes, 4 edges", drawing["status"]!.ToString());
+        Assert.DoesNotContain("Photos:", drawing["status"]!.ToString());
+    }
+
+    // A search reaches a photo by any of its words, and from it who is in it; past the most drawn, the status says how many there are.
+    [Theory]
+    [InlineData("splashing", "its description")]
+    [InlineData("sam", "who is in it")]
+    [InlineData("about 2026-07", "when it was taken")]
+    public void ASearchFindsAPhotoByItsWords(string search, string equivalenceClass)
+    {
+        var drawing = GraphDrawing.Answer(Pictured(held: 1200), search, 1);
+
+        Assert.True(drawing["filter"]!["matchedIds"]!.AsArray().Any(id => id!.ToString() == "photo-1"), equivalenceClass);
+        Assert.EndsWith(" | Photos: newest 1 of 1,200", drawing["status"]!.ToString());
+    }
+
+    // What a photo made is answered from the photo, and a node a conversation made lists the photos it is in under its own details.
+    [Fact]
+    public void APressedPhotoOrNameSaysWhatThePhotosKnow()
+    {
+        var drawn = Pictured();
+        string Said(GraphNodeDetail? detail) => detail is null ? "" : detail.Title + ": " + string.Join("; ", detail.Rows.Select(row => $"{row.Label}={row.Text}"));
+
+        Assert.StartsWith("Lake Day: Description=Splashing off the dock", Said(GraphPhotos.Detail(drawn, "photo-1", "")));
+        Assert.Equal("test lake: =Photos; Taken here=Lake Day", Said(GraphPhotos.Detail(drawn, "test lake", "")));
+        Assert.Equal("Lake Day -> rex: Photo=Lake Day; Shows=rex", Said(GraphPhotos.Detail(drawn, "", GraphTrailIdentity.ForPair("photo-1", "rex"))));
+        Assert.Null(GraphPhotos.Detail(drawn, "rex", ""));
+        Assert.Null(GraphPhotos.Detail(drawn, "", "edge"));
+        Assert.Equal(["Photos", "Lake Day"], GraphPhotos.Showing(drawn, "rex").Select(row => row.Text));
+    }
+
+    // The drawing reads the asking person's photos alone, draws them where no conversation made a node yet, and is as it was where there are none
+    // or they could not be read.
+    [Theory]
+    [InlineData("photos", 2, "a graph of photos alone")]
+    [InlineData("none", 0, "no photos")]
+    [InlineData("failed", 0, "photos that could not be read")]
+    public async Task TheDrawingReadsThePersonsOwnPhotos(string held, int expected, string equivalenceClass)
+    {
+        string asked = string.Empty;
+        var tools = new maas.Functions.OperationalTools(
+            (query, _) =>
+            {
+                if (!query.Contains("| summarize arg_max(SavedAt", StringComparison.Ordinal))
+                    return Task.FromResult<IReadOnlyList<KustoRow>>([]);
+                asked = query;
+                return held == "failed" ? throw new TimeoutException("slow") : Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(held == "none" ? KustoResponse([], [])
+                    : KustoResponse(["PhotoId", "SavedAt", "Name", "Pets", "StoredIn", "StoredAt", "Held"], ["photo-1", "2026-10-10T00:00:00Z", "Lake Day", "[\"Rex\"]", "Hearth", "dock.jpg", 1])));
+            },
+            (query, _) => Task.FromResult(query.Contains("RelationshipCount", StringComparison.Ordinal) ? EdgeAggregateResponse()
+                : KustoResponse(["name", "Turns", "Occurrences", "First", "Last", "Author"])));
+
+        var drawing = await tools.GetGraphDrawingAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "u\"1" }, default);
+
+        Assert.True(expected == drawing!["snapshot"]!["nodes"]!.AsArray().Count, equivalenceClass);
+        Assert.Equal(expected == 0, drawing["overlay"] is not null);
+        Assert.Contains("where UserId == \"u\\\"1\"", asked);
+    }
+
+    private enum BrowserRender { MissingEndpoint, HideEve, Error, HideNames, Photo }
 
     // One headless browser renders them all, because starting it is most of each render's time; the first test to ask starts it.
     private static readonly Lazy<Task<JsonElement[]>> BrowserRenders = new(RenderAllInBrowserAsync);
@@ -651,7 +747,7 @@ public sealed class GraphViewTests
             with { NodeOnlyMode = true, TrailMode = true, Kinds = new Dictionary<string, string> { ["rex"] = GraphKinds.Name } };
 
         // In BrowserRender's order, since each test reads its result by that position.
-        (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error"), (dogAndRex, "hide-names")];
+        (GraphSnapshot Snapshot, string Mode)[] jobs = [(dogVisitsPark, "snapshot"), (dogVisitsPark, "hide-eve"), (dogAlone, "error"), (dogAndRex, "hide-names"), (Pictured(), "snapshot")];
 
         var payloadPaths = new List<string>();
         var start = new ProcessStartInfo("node") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };

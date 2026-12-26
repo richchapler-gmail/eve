@@ -48,6 +48,7 @@ public static class GraphKeywordFilter
             if (Matches(node.Label, needle) ||
                 Matches(node.NormalizedKey, needle) ||
                 Matches(node.NodeType, needle) ||
+                Matches(node.SearchText, needle) ||
                 node.SaidAs.Any(word => Matches(word, needle)))
             {
                 seeds.Add(node.Id);

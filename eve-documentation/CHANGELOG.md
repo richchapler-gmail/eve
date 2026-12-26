@@ -6,6 +6,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-e612c95c31. The panel by your clock has Approve All, which says yes to everything waiting there except what can't be undone or lets somebody in.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 90 lines more; tests as the pull request lists.
+### 2026-12-26 · Build 1.2026.1226.931 · Graph: Photos On The Graph
+
+Queue item q-2011067c67. eve can take a photo whose picture stays on Hearth, keeping its words and where the file is. The graph draws your photos, each joined to who is in it and where it was taken, searchable and switched on or off under Photos. A photo marked deleted is neither found nor drawn.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 274 lines more; tests as the pull request lists.
 
 ### 2026-12-26 · Build 1.2026.1226.811 · Automation: Blocked Jobs Don't Count
 
