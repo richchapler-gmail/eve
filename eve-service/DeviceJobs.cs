@@ -23,8 +23,9 @@ public static class DeviceJobs
         if (isHearth)
         {
             jobs.Add(MakeDeviceKey);
+            // What it logs goes out by the same door as its work, so with no door there is neither.
             if (hasDeviceDoor)
-                jobs.Add(PollHearthWork);
+                jobs.AddRange([SendStart, PollHearthWork, ReadDeviceLocks]);
             if (followsRepository)
                 jobs.Add(KeepCode);
         }

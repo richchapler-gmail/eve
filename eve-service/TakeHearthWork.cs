@@ -62,13 +62,13 @@ public static class TakeHearthWork
         }
         if (job != HearthWork.GatherChangeJob || gather is null)
             return new JsonObject { ["refused"] = $"Hearth has no job named {job ?? "(none)"}; it knows {HearthWork.StatusJob}, {HearthWork.GatherChangeJob} and the memory files' three" };
-        // Said to eve rather than thrown, since Hearth writes nothing to Logs itself and eve would only see that no answer came.
+        // Said to eve rather than thrown, since eve would otherwise only see that no answer came.
         try { return new JsonObject { [HearthWork.GatheredField] = await gather(work[HearthWork.PullField]?.GetValue<int>() ?? 0, work[HearthWork.CommitField]?.GetValue<string>() ?? "", cancellationToken) }; }
         catch (Exception exception) when (exception is not OperationCanceledException) { return new JsonObject { [HearthWork.FailedField] = exception.Message }; }
     }
 
     // The status job: which machine, which build and what update it sees, how long since it started, its locks read now, and every job whose
-    // last pass failed with why, since Hearth writes nothing to Logs itself.
+    // last pass failed with why.
     public static JsonObject Status(string machineName, string build, TimeSpan upFor, string locks, string update = "", IEnumerable<JobResult>? lastPass = null) => new()
     {
         ["machine"] = machineName,
