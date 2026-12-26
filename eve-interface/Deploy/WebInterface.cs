@@ -1109,6 +1109,8 @@ __BORROWED__
       <div class="toolbar"><span data-refresh="hearthRefresh" data-what="how Hearth is"></span><span class="status" id="hearthStatus"></span></div>
       <div class="blue-box"><div class="box-head"><span class="title">Hearth</span><button class="std accent" id="hearthSwitch" disabled></button></div>
         <div class="white-box"><div id="hearthFacts"></div></div></div>
+      <div class="panel fill"><div class="panel-title">Files</div><div class="fill" id="hearthFiles"></div></div>
+      <div class="table-footer"><span class="status" id="hearthFilesStatus"></span></div>
       <div class="updated" data-updated></div>
     </section>
     <section id="page-activity" class="page" hidden>
@@ -2282,6 +2284,26 @@ function drawHearth(answer) {
   $("hearthFacts").innerHTML = facts.filter(([, value]) => value).map(([name, value]) => `<div class="body-line">${name}: ${escapeText(value)}</div>`).join("");
 }
 
+// The files Hearth keeps, from list_memory_files, which asks Hearth itself, so what shows is what is on its disk.
+let hearthFiles = [], hearthFilesSearch = "";
+function drawHearthFiles() {
+  const shown = hearthFiles.filter(file => file.name.toLowerCase().includes(hearthFilesSearch.toLowerCase()));
+  dataTable($("hearthFiles"), [
+    { field: "name", flex: 2, filter: false, headerComponent: headerFilter({ title: "File", value: () => hearthFilesSearch, apply: value => { hearthFilesSearch = value; drawHearthFiles(); } }) },
+    { field: "bytes", headerName: "Size", type: "rightAligned", filter: false, valueFormatter: cell => fileSize(cell.value) },
+    { field: "savedAt", headerName: "Saved", filter: false, valueFormatter: cell => stamp(cell.value) },
+    { field: "earlierVersionsInAll", headerName: "Earlier Versions", type: "rightAligned", filter: false }
+  ], shown, { pagination: false });
+}
+
+// An empty table reads as nothing kept, so it says when Hearth was not asked or did not answer instead.
+function hearthFilesSaid(listed) {
+  if (!listed) return "Files show once Hearth answers";
+  if (!listed.answered) return `Files not read: ${listed.reason || "Hearth did not answer"}`;
+  const files = (listed.answer || {}).files || [];
+  return `Files: ${files.length} | Size: ${fileSize(files.reduce((sum, file) => sum + file.bytes, 0))}`;
+}
+
 async function loadHearth() {
   // A read can take thirty seconds, so one begun before Stop was pressed is not drawn over what came after it.
   const read = ++hearthRead;
@@ -2291,6 +2313,11 @@ async function loadHearth() {
     const answer = await callTool("get_hearth_status", {}).catch(error => { if (read === hearthRead) throw error; });
     if (read !== hearthRead) return null;
     drawHearth(answer);
+    const listed = hearthStopped || !answer.answered ? null : await callTool("list_memory_files", {}).catch(error => { if (read === hearthRead) throw error; });
+    if (read !== hearthRead) return null;
+    $("hearthFilesStatus").textContent = hearthFilesSaid(listed);
+    if (listed && listed.answered) hearthFiles = (listed.answer || {}).files || [];
+    drawHearthFiles();
   });
 }
 

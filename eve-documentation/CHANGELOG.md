@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1754 · Hardware: Hearth's Files Shown
+
+Queue item q-d1c6c6db9d. The Hearth page shows the files Hearth keeps, read from its own disk: each file's name, size, when it was saved and how many earlier versions it keeps. When Hearth is stopped or does not answer, the page says so rather than showing an empty list.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 27 lines more; tests as the pull request lists.
+
 ### 2026-12-25 · Build 1.2026.1225.1338 · Memory: Unique Page Order
 
 Queue item q-f0629075ef. Paging through the Chunks list now shows each memory once and skips none, because rows of the same turn are ordered by columns that tell them apart. The order ends in the source turn, the person, the kind and the chunk text, so a row keeps its place between pages.

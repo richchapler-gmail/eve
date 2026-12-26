@@ -3594,6 +3594,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
     }
 
+    // A Hearth that was not asked or did not answer never reads as one that keeps no files.
+    [Theory]
+    [InlineData("null", "Files show once Hearth answers")] // stopped, or silent when asked how it is
+    [InlineData("{ answered: false, reason: \"silent\" }", "Files not read: silent")] // fell silent in between
+    [InlineData("{ answered: true, answer: { files: [] } }", "Files: 0 | Size: 0 B")] // keeps none
+    [InlineData("{ answered: true, answer: { files: [{ bytes: 1024 }, { bytes: 1024 }] } }", "Files: 2 | Size: 2.0 KB")] // keeps two
+    public async Task TheHearthPageSaysWhatItKeepsOrWhyItCannot(string listed, string said)
+        => Assert.Equal($"\"{said}\"", await RunWebInterfaceAsync($"hearthFilesSaid({listed})"));
+
     // Approve All starts what can be taken back; an erasing and a new person's sign-in each still take a press of their own.
     [Fact]
     public async Task YesToAllLeavesOutWhatIsWorthAPressOfItsOwn()
