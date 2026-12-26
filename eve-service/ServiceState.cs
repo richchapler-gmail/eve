@@ -30,6 +30,15 @@ public static class ServiceState
     public const string WaitingForChecks = ", waiting on checks";
     public const string FailedChecks = ", checks failed";
 
+    // The last whole home backup, which Hearth's status answer says.
+    public static string Backup { get; private set; } = "none";
+
+    public static void SetBackup(string standing)
+    {
+        lock (Gate)
+            Backup = standing;
+    }
+
     public static void SetInstalledAt(DateTimeOffset at)
     {
         lock (Gate)

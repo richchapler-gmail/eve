@@ -6,6 +6,16 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-e612c95c31. The panel by your clock has Approve All, which says yes to every finished change waiting to go live there; any other question, and one that says it deletes or lets somebody in, keeps a press of its own, on the web page too.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 90 lines more; tests as the pull request lists.
+### 2026-12-26 · Build 1.2026.1226.1050 · Hearth: Take The Backup Home
+
+Queue item q-bb1c804f87, following build 1.2026.1226.1005, which added list_backup_files and read_backup_file. Hearth's service now takes the home backup once a night: the signed list, checked against a signing key pinned the first time, then the locked pieces it does not hold, into C:\Hearth\Backup, thirty nights kept. Reading a large export is spread over several calls of list_backup_files, 90 seconds of reading in each. A thirtieth of the held pieces is checked each night and a damaged one is fetched again. It writes nothing to Logs itself, so it reports its night on list_backup_files and the function app writes the line; get_hearth_status says the last whole night and its size, and when the certificate changed. tools/hearth gains make-backup-key.ps1 and restore-backup.ps1. Loading restored files into Data Explorer is not built yet. 4696 tests, 34 more than before.
+Substrate: Azure and Data Explorer unchanged; code about 1,550 lines more; tests 34 more.
+
+### 2026-12-26 · Build 1.2026.1226.1048 · Queue: Waiting List Writes Itself
+
+Queue item q-53cd7af0c9. What waits on you is read from the queue at the moment you ask, so something you've answered is never said to be waiting.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.931 · Graph: Photos On The Graph
 
 Queue item q-2011067c67. eve can take a photo whose picture stays on Hearth, keeping its words and where the file is. The graph draws your photos, each joined to who is in it and where it was taken, searchable and switched on or off under Photos. A photo marked deleted is neither found nor drawn.

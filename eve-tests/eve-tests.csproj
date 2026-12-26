@@ -64,6 +64,8 @@
     <Compile Include="..\eve-service\MakeDeviceKey.cs" Link="Service\MakeDeviceKey.cs" />
     <Compile Include="..\eve-service\HearthStop.cs" Link="Service\HearthStop.cs" />
     <Compile Include="..\eve-service\TakeHearthWork.cs" Link="Service\TakeHearthWork.cs" />
+    <Compile Include="..\eve-service\KeepBackup.cs" Link="Service\KeepBackup.cs" />
+    <Compile Include="..\tools\hearth\RestoreBackup.cs" Link="Hearth\RestoreBackup.cs" />
     <Compile Include="..\eve-service\KeepMemoryFiles.cs" Link="Service\KeepMemoryFiles.cs" />
     <Compile Include="..\eve-service\ClosedFolder.cs" Link="Service\ClosedFolder.cs" />
     <Compile Include="..\eve-service\KeepCode.cs" Link="Service\KeepCode.cs" />
