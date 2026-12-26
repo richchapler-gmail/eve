@@ -34,7 +34,8 @@ public static class FunctionAppSettingRemoval
         FunctionAppSettingNames.FoundryEmbeddingsUri,
         FunctionAppSettingNames.TestResourceGroup,
         FunctionAppSettingNames.DefaultDomain,
-        FunctionAppSettingNames.EveUsersGroupId
+        FunctionAppSettingNames.EveUsersGroupId,
+        FunctionAppSettingNames.GatewayPrincipalId
     ];
 
     // Every setting a deploy step writes on the app: the Call Handler step's, resolved or not, the source fingerprint Call Handler Code records, and

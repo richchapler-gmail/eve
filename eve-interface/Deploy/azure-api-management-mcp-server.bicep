@@ -1613,3 +1613,25 @@ module operationCompleteHearthWork 'azure-api-management-operation-complete-hear
     operationTakeHearthWork
   ]
 }
+
+module operationListBackupFiles 'azure-api-management-operation-list-backup-files.bicep' = {
+  name: '${namePrefix}-mcp-operation-list-backup-files'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    operationCompleteHearthWork
+  ]
+}
+
+module operationReadBackupFile 'azure-api-management-operation-read-backup-file.bicep' = {
+  name: '${namePrefix}-mcp-operation-read-backup-file'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    operationListBackupFiles
+  ]
+}

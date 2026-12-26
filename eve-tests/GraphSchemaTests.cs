@@ -2746,6 +2746,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         => Assert.Equal($"eve backup list 1\nnight 2026-12-26\nfiles 2\n{new string('a', 64)}\t1\tB\n{new string('b', 64)}\t2\ta\n",
             BackupList.Text(new DateOnly(2026, 12, 26), [new BackupFile("a", 2, new string('B', 64)), new BackupFile("B", 1, new string('a', 64))]));
 
+    // Hearth and a restore read the names from the signed text itself, so what reads back must be exactly what was written.
+    [Theory]
+    [InlineData("", "", true, "as written")]
+    [InlineData("files 1", "files 2", false, "a count that is not the files")]
+    [InlineData("night 2026-12-26\n", "night 2026-12-26\n\n", false, "a line more")]
+    [InlineData("eve backup list 1", "eve backup list 2", false, "another kind of list")]
+    [InlineData("\tturn-1\n", "\tturn-1\nmore\n", false, "text after the end")]
+    public void ANightsListReadsBackOnlyAsItWasWritten(string find, string put, bool reads, string equivalenceClass)
+    {
+        var file = new BackupFile("Journal/a", 1, new string('a', 64));
+        var erased = new BackupErased("turn-1", new DateTimeOffset(2026, 12, 25, 8, 0, 0, TimeSpan.Zero));
+        string text = BackupList.Text(new DateOnly(2026, 12, 26), [file], "AB12", [erased]);
+        var night = BackupList.Read(find.Length == 0 ? text : text.Replace(find, put, StringComparison.Ordinal));
+        Assert.True(reads == (night is not null && night.Certificate == "AB12" && night.Files.Single() == file && night.Erased.Single() == erased), equivalenceClass);
+    }
+
     // A list that could be read two ways, or that names no real hash, is never signed.
     [Theory]
     [InlineData("a\nb", 1L, 64, "a name that would start a line of its own")]
@@ -2769,6 +2785,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         public Task<bool> VerifyAsync(byte[] digest, byte[] signature, CancellationToken cancellationToken)
             => Task.FromResult(_key.VerifyHash(digest, signature, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1));
+
+        public Task<string> PublicKeyAsync(CancellationToken cancellationToken) => Task.FromResult(_key.ExportSubjectPublicKeyInfoPem());
 
         public void Dispose() => _key.Dispose();
     }

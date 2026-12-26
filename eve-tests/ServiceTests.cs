@@ -1389,6 +1389,372 @@ public sealed class ServiceTests
     public void HearthsDoorTrustsOnlyTheCertificateTheOwnerNames(string? held, string? named, string? written, string equivalenceClass)
         => Assert.True(maas.Deploy.HearthDevice.ToWrite(held, named is null ? null : new maas.Deploy.HearthDevice.CertificateKey(named, "thumbprint")) == written, equivalenceClass);
 
+    // The export held in memory and a signing key made here, since a test copy is given no right to sign with the real one.
+    private sealed class HeldExport : maas.Functions.IBackupSource
+    {
+        public readonly Dictionary<string, byte[]> Files = new(StringComparer.Ordinal);
+        public readonly List<string> Read = new();
+
+        public Task<IReadOnlyList<maas.Functions.ExportedFile>> ListAsync(CancellationToken cancellationToken)
+            => Task.FromResult<IReadOnlyList<maas.Functions.ExportedFile>>(Files.Select(file => new maas.Functions.ExportedFile(file.Key, file.Value.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file.Value)))).ToList());
+
+        public Task<byte[]?> ReadAsync(string name, CancellationToken cancellationToken)
+        {
+            lock (Read) Read.Add(name);
+            return Task.FromResult(Files.GetValueOrDefault(name));
+        }
+    }
+
+    private sealed class StandInKey : maas.Data.IBackupListKey, IDisposable
+    {
+        public readonly System.Security.Cryptography.RSA Key = System.Security.Cryptography.RSA.Create(2048);
+        public Task<byte[]> SignAsync(byte[] digest, CancellationToken cancellationToken)
+            => Task.FromResult(Key.SignHash(digest, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1));
+        public Task<bool> VerifyAsync(byte[] digest, byte[] signature, CancellationToken cancellationToken)
+            => Task.FromResult(Key.VerifyHash(digest, signature, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1));
+        public Task<string> PublicKeyAsync(CancellationToken cancellationToken) => Task.FromResult(Key.ExportSubjectPublicKeyInfoPem());
+        public void Dispose() => Key.Dispose();
+    }
+
+    // A home backup over memory, with a made-up certificate whose private key only the test holds.
+    private sealed class Backup : IDisposable
+    {
+        public readonly HeldHearthWork Store = new();
+        public readonly HeldExport Export = new();
+        public readonly StandInKey Key = new();
+        public readonly X509Certificate2 Owner = MadeCertificate();
+        public string? Certificate;
+        public string? Gateway = GatewayId;
+        public readonly List<string> Errors = new();
+        public const string GatewayId = "00000000-0000-0000-0000-0000000000a1";
+        public static readonly string FromGateway = Caller(GatewayId);
+
+        // What the platform says of a caller holding the invoke role: a managed identity, or with a scope a person.
+        public static string Caller(string objectId, bool person = false)
+            => Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(
+                $"{{\"claims\":[{{\"typ\":\"roles\",\"val\":\"{maas.Providers.FunctionAppRoutes.InvokeRole}\"}},{{\"typ\":\"oid\",\"val\":\"{objectId}\"}}{(person ? ",{\"typ\":\"scp\",\"val\":\"user_impersonation\"}" : "")}]}}"));
+        public DateTimeOffset Now = new(2026, 12, 23, 18, 0, 0, TimeSpan.Zero);
+        public readonly maas.Data.HearthWork Hearth;
+        public readonly maas.Functions.HomeBackup Home;
+
+        public Backup()
+        {
+            Certificate = Convert.ToBase64String(Owner.RawData);
+            Hearth = new maas.Data.HearthWork(Store, () => Now, (wait, token) => Task.CompletedTask);
+            Home = new maas.Functions.HomeBackup(Hearth, Store, Export, Key, () => Certificate, () => Gateway, () => Now, error: Errors.Add);
+        }
+
+        public static X509Certificate2 MadeCertificate()
+        {
+            using var key = System.Security.Cryptography.RSA.Create(2048);
+            var request = new CertificateRequest("CN=test-backup", key, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+            return request.CreateSelfSigned(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddYears(100));
+        }
+
+        public async Task<System.Text.Json.Nodes.JsonObject> ListAsync()
+            => (System.Text.Json.Nodes.JsonObject)(await Home.ListAsync(FromGateway, await SignedAsync(Hearth), CancellationToken.None))!;
+
+        public async Task<System.Text.Json.Nodes.JsonObject> ReadAsync(string name, int part = 1)
+            => (System.Text.Json.Nodes.JsonObject)(await Home.ReadAsync(FromGateway, await SignedAsync(Hearth, new() { ["name"] = name, ["part"] = part }), CancellationToken.None))!;
+
+        public byte[] Open(System.Text.Json.Nodes.JsonObject piece)
+        {
+            var envelope = new System.Security.Cryptography.Pkcs.EnvelopedCms();
+            envelope.Decode(Convert.FromBase64String(piece["content"]!.GetValue<string>()));
+            Assert.Equal("2.16.840.1.101.3.4.1.42", envelope.ContentEncryptionAlgorithm.Oid.Value);
+            envelope.Decrypt(new X509Certificate2Collection(Owner));
+            return envelope.ContentInfo.Content;
+        }
+
+        public void Dispose()
+        {
+            Key.Dispose();
+            Owner.Dispose();
+        }
+    }
+
+    private static string Sha256Of(byte[] bytes) => Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)).ToLowerInvariant();
+
+    // A name becomes a path on Hearth's disk, so only a table's folder and one plain file name is ever listed or read.
+    [Theory]
+    [InlineData("Journal/export_1a2b-3c.snappy.parquet", true, "a table's folder and one file")]
+    [InlineData("export.parquet", false, "no folder")]
+    [InlineData("Journal/2026/export.parquet", false, "a second slash")]
+    [InlineData("/Journal/export.parquet", false, "a rooted path")]
+    [InlineData("/export.parquet", false, "no folder before the slash")]
+    [InlineData("Journal/", false, "no file name")]
+    [InlineData("../export.parquet", false, "a folder that climbs out")]
+    [InlineData("Journal/..", false, "a file name that climbs out")]
+    [InlineData("Journal/a..b", false, "two dots inside a name")]
+    [InlineData("Journal/.hidden", false, "a name starting with a dot")]
+    [InlineData("Journal/export.", false, "a name ending with a dot, which Windows drops")]
+    [InlineData("Journal\\export.parquet", false, "a backslash for the slash")]
+    [InlineData("Journal/a\\b", false, "a backslash in the file name")]
+    [InlineData("Journal/C:export", false, "a drive or stream colon")]
+    [InlineData("Journal1/export.parquet", false, "a folder that is not all letters")]
+    [InlineData("Journal/export\n.parquet", false, "a line break")]
+    [InlineData("", false, "nothing")]
+    [InlineData(null, false, "no name")]
+    public void ABackupNameIsATablesFolderAndOneFile(string? name, bool allowed, string equivalenceClass)
+        => Assert.True(allowed == maas.Functions.HomeBackup.IsBackupName(name), equivalenceClass);
+
+    // What Hearth takes home opens only with the private key, its pieces put back together are the file the signed list names, and a restore
+    // checks the signature with the public half alone.
+    [Fact]
+    public async Task ABackupFileComesLockedInPiecesThatMakeTheFileOnTheSignedList()
+    {
+        using var backup = new Backup();
+        byte[] large = System.Security.Cryptography.RandomNumberGenerator.GetBytes(maas.Functions.HomeBackup.PieceBytes * 2 + 7);
+        backup.Export.Files["Transcripts/large.parquet"] = large;
+        backup.Export.Files["Journal/small.parquet"] = "one row"u8.ToArray();
+        backup.Export.Files["Journal/deeper/not.parquet"] = [1];
+
+        var list = await backup.ListAsync();
+        string text = list["list"]!.GetValue<string>();
+        using var publicKey = System.Security.Cryptography.RSA.Create();
+        publicKey.ImportFromPem(list["publicKey"]!.GetValue<string>());
+        Assert.True(publicKey.VerifyData(System.Text.Encoding.UTF8.GetBytes(text), Convert.FromBase64String(list["signature"]!.GetValue<string>()),
+            System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1));
+        var night = maas.Data.BackupList.Read(text)!;
+        Assert.Equal((new DateOnly(2026, 12, 23), backup.Owner.Thumbprint, 2, 1), (night.Night, night.Certificate, list["count"]!.GetValue<int>(), list["leftOut"]!.GetValue<int>()));
+        Assert.Equal(list["certificate"]!.GetValue<string>(), night.Certificate);
+        Assert.Contains(new maas.Data.BackupFile("Transcripts/large.parquet", large.Length, Sha256Of(large)), night.Files);
+
+        var whole = new List<byte>();
+        for (int part = 1, parts = 1; part <= parts; part++)
+        {
+            var piece = await backup.ReadAsync("Transcripts/large.parquet", part);
+            parts = piece["parts"]!.GetValue<int>();
+            Assert.Equal(3, parts);
+            Assert.Equal((Sha256Of(Convert.FromBase64String(piece["content"]!.GetValue<string>())), Sha256Of(large)), (piece["lockedSha256"]!.GetValue<string>(), piece["sha256"]!.GetValue<string>()));
+            whole.AddRange(backup.Open(piece));
+        }
+        Assert.Equal(large, whole);
+        Assert.Contains("counts from 1 to 3", (await backup.ReadAsync("Transcripts/large.parquet", 4))["message"]!.GetValue<string>());
+    }
+
+    // Only a name on the signed list is read, and only while the file is still the one signed.
+    [Theory]
+    [InlineData("Journal/later.parquet", "is not on the signed list", "a file written after the list was signed")]
+    [InlineData("Journal/../hearth/stopped", "That is no backup file's name", "a path out of the export")]
+    [InlineData("Journal/changed.parquet", "has changed since", "a file whose bytes are not what was signed")]
+    [InlineData("Journal/gone.parquet", "is no longer in the export", "a file removed since")]
+    public async Task OnlyAFileAsItWasListedIsRead(string name, string said, string equivalenceClass)
+    {
+        using var backup = new Backup();
+        backup.Export.Files["Journal/changed.parquet"] = [1, 2];
+        backup.Export.Files["Journal/gone.parquet"] = [3];
+        await backup.ListAsync();
+        backup.Export.Files["Journal/later.parquet"] = [4];
+        backup.Export.Files["Journal/changed.parquet"] = [1, 3];
+        backup.Export.Files.Remove("Journal/gone.parquet");
+        backup.Export.Read.Clear();
+
+        var answer = await backup.ReadAsync(name);
+
+        Assert.True(answer["content"] is null && answer["message"]!.GetValue<string>().Contains(said, StringComparison.Ordinal), equivalenceClass);
+        Assert.True(!said.StartsWith("is not", StringComparison.Ordinal) && !said.StartsWith("That", StringComparison.Ordinal) || backup.Export.Read.Count == 0, equivalenceClass);
+    }
+
+    // The door is Hearth's alone: stopped or signed over no number of eve's, neither route lists, reads or gives anything.
+    [Theory]
+    [InlineData(true, true, "stopped")]
+    [InlineData(false, false, "a token holding no number of eve's")]
+    public async Task AStoppedHearthOrAnUnsignedCallIsGivenNoBackup(bool stopped, bool signed, string equivalenceClass)
+    {
+        using var backup = new Backup();
+        backup.Export.Files["Journal/a.parquet"] = [1];
+        await backup.ListAsync();
+        backup.Export.Read.Clear();
+        async Task<System.Text.Json.Nodes.JsonObject> Body()
+        {
+            var body = new System.Text.Json.Nodes.JsonObject { ["name"] = "Journal/a.parquet" };
+            return signed ? await SignedAsync(backup.Hearth, body) : body;
+        }
+        var listCall = await Body();
+        var readCall = await Body();
+        if (stopped)
+            await backup.Hearth.StopAsync(new(), CancellationToken.None);
+
+        var list = (await backup.Home.ListAsync(Backup.FromGateway, listCall, CancellationToken.None))!;
+        var read = (await backup.Home.ReadAsync(Backup.FromGateway, readCall, CancellationToken.None))!;
+
+        Assert.True(list["list"] is null && read["content"] is null && backup.Export.Read.Count == 0, equivalenceClass);
+        Assert.True((list["stopped"] is not null) == stopped && read["number"] is not null, equivalenceClass);
+    }
+
+    // Both routes answer the gateway's own identity and nobody else holding the role, who is told no number.
+    [Theory]
+    [InlineData("gateway", true, true, "the gateway's identity")]
+    [InlineData("identity", true, false, "another managed identity")]
+    [InlineData("person", true, false, "a person, even under that object id")]
+    [InlineData(null, true, false, "no principal header")]
+    [InlineData("gateway", false, false, "no gateway setting")]
+    public async Task OnlyTheGatewaysOwnIdentityIsAnsweredWithTheBackup(string? caller, bool set, bool answered, string equivalenceClass)
+    {
+        using var backup = new Backup();
+        backup.Export.Files["Journal/a.parquet"] = [1];
+        await backup.ListAsync();
+        if (!set)
+            backup.Gateway = null;
+        string? principal = caller switch
+        {
+            "gateway" => Backup.FromGateway,
+            "identity" => Backup.Caller("00000000-0000-0000-0000-0000000000b2"),
+            "person" => Backup.Caller(Backup.GatewayId, person: true),
+            _ => null
+        };
+
+        var list = (await backup.Home.ListAsync(principal, await SignedAsync(backup.Hearth), CancellationToken.None))!;
+        var read = (await backup.Home.ReadAsync(principal, await SignedAsync(backup.Hearth, new() { ["name"] = "Journal/a.parquet" }), CancellationToken.None))!;
+
+        Assert.True(answered == (list["list"] is not null && read["content"] is not null), equivalenceClass);
+        Assert.True(answered || (list["number"] is null && read["number"] is null), equivalenceClass);
+    }
+
+    // Nothing yet signs a purge, so what was erased changing either way is refused: it would bring words back in a restore, or drop some from it.
+    [Theory]
+    [InlineData("turn-1\t2026-12-23T17:00:00Z\nturn-2\t2026-12-23T18:00:00Z\n", false, "an id added")]
+    [InlineData("turn-1\t2026-12-23T17:00:00Z\n", true, "nothing changed")]
+    [InlineData("", false, "the ids gone")]
+    [InlineData("turn-2\t2026-12-23T18:00:00Z\n", false, "an id swapped for another")]
+    public async Task AListIsNotSignedWhenWhatWasErasedHasChanged(string next, bool signed, string equivalenceClass)
+    {
+        using var backup = new Backup();
+        backup.Export.Files["Journal/a.parquet"] = [1];
+        backup.Store.Records[maas.Functions.HomeBackup.ErasedRecord] = "turn-1\t2026-12-23T17:00:00Z\n";
+        await backup.ListAsync();
+        string kept = backup.Store.Records[maas.Functions.HomeBackup.ListRecord];
+        backup.Store.Records[maas.Functions.HomeBackup.ErasedRecord] = next;
+        backup.Now = backup.Now.AddDays(1);
+        backup.Store.Records[maas.Data.HearthWork.LastCalledRecord] = backup.Now.ToString("O");
+
+        var answer = await backup.ListAsync();
+
+        Assert.True(signed == (answer["list"] is not null), equivalenceClass);
+        Assert.True(signed != (backup.Store.Records[maas.Functions.HomeBackup.ListRecord] == kept), equivalenceClass);
+        Assert.True(backup.Errors.Count == (signed ? 0 : 1), equivalenceClass);
+    }
+
+    [Theory]
+    [InlineData(null, "none held")]
+    [InlineData("", "an empty setting")]
+    [InlineData("not a certificate", "text that is no certificate")]
+    [InlineData("private", "a certificate that came with its private key")]
+    public async Task WithNoPublicCertificateNoFileIsGiven(string? held, string equivalenceClass)
+    {
+        using var backup = new Backup();
+        backup.Export.Files["Journal/a.parquet"] = [1];
+        await backup.ListAsync();
+        backup.Export.Read.Clear();
+        backup.Certificate = held == "private" ? Convert.ToBase64String(backup.Owner.Export(X509ContentType.Pfx)) : held;
+
+        foreach (var answer in new[] { await backup.ListAsync(), await backup.ReadAsync("Journal/a.parquet") })
+            Assert.True(answer["list"] is null && answer["content"] is null && answer["message"]!.GetValue<string>().StartsWith("There is no backup certificate", StringComparison.Ordinal), equivalenceClass);
+        Assert.True(backup.Export.Read.Count == 0, equivalenceClass);
+    }
+
+    // The kept list is what says which names may be read, so one changed where it is kept fails its signature and admits nothing.
+    [Fact]
+    public async Task AChangedListFailsItsSignatureAndAdmitsNoName()
+    {
+        using var backup = new Backup();
+        backup.Export.Files["Journal/a.parquet"] = [1];
+        await backup.ListAsync();
+        backup.Export.Files["Journal/b.parquet"] = [1];
+        string kept = backup.Store.Records[maas.Functions.HomeBackup.ListRecord];
+        backup.Store.Records[maas.Functions.HomeBackup.ListRecord] = kept.Replace("Journal/a.parquet", "Journal/b.parquet", StringComparison.Ordinal);
+
+        var answer = await backup.ReadAsync("Journal/b.parquet");
+
+        Assert.True(answer["content"] is null);
+        Assert.StartsWith("No signed list is held", answer["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal(2, (await backup.ListAsync())["count"]!.GetValue<int>());
+    }
+
+    // One list a night, so a download in progress keeps its names; a new certificate signs it again at once, and only what
+    // is new in the export is read again.
+    [Fact]
+    public async Task TheNightsListIsSignedAgainOnlyWhenItWouldSayOtherwise()
+    {
+        using var backup = new Backup();
+        backup.Export.Files["Journal/a.parquet"] = [1];
+        backup.Store.Records[maas.Functions.HomeBackup.ErasedRecord] = "turn-1\t2026-12-23T17:00:00Z\n";
+        string first = (await backup.ListAsync())["list"]!.GetValue<string>();
+        backup.Export.Files["Journal/b.parquet"] = [2];
+        Assert.Equal(first, (await backup.ListAsync())["list"]!.GetValue<string>());
+
+        using var next = Backup.MadeCertificate();
+        backup.Certificate = Convert.ToBase64String(next.RawData);
+        Assert.Contains("The certificate has changed", (await backup.ReadAsync("Journal/a.parquet"))["message"]!.GetValue<string>());
+        backup.Export.Read.Clear();
+        var night = maas.Data.BackupList.Read((await backup.ListAsync())["list"]!.GetValue<string>())!;
+        Assert.Equal(next.Thumbprint, night.Certificate);
+        Assert.Equal(new maas.Data.BackupErased("turn-1", new DateTimeOffset(2026, 12, 23, 17, 0, 0, TimeSpan.Zero)), Assert.Single(night.Erased));
+        Assert.Equal(["Journal/b.parquet"], backup.Export.Read);
+
+        backup.Now = backup.Now.AddDays(1);
+        backup.Store.Records[maas.Data.HearthWork.LastCalledRecord] = backup.Now.ToString("O");
+        Assert.Equal("2026-12-24", (await backup.ListAsync())["night"]!.GetValue<string>());
+    }
+
+    // The function app's role signs with the one key and reads its public half, so those two calls are all the signer may make.
+    [Fact]
+    public async Task TheBackupSignerAsksTheVaultOnlyToSignAndForThePublicHalf()
+    {
+        using var vault = new SigningVault();
+        var key = new maas.Functions.KeyVaultBackupListKey(new HttpClient(vault), new DrillSigner(), "https://testkv.vault.azure.net/", maas.Data.BackupList.SigningKeyName("test"));
+        byte[] digest = System.Security.Cryptography.SHA256.HashData("list"u8);
+
+        byte[] signature = await key.SignAsync(digest, CancellationToken.None);
+
+        Assert.True(await key.VerifyAsync(digest, signature, CancellationToken.None));
+        Assert.False(await key.VerifyAsync(System.Security.Cryptography.SHA256.HashData("other"u8), signature, CancellationToken.None));
+        Assert.Contains("BEGIN PUBLIC KEY", await key.PublicKeyAsync(CancellationToken.None));
+        Assert.Equal(["GET /keys/test-backup-signing-key", "POST /keys/test-backup-signing-key/v1/sign"], vault.Asked);
+        Assert.Equal(maas.Deploy.DeployBackupSigningKey.KeyName(DeployContexts.Prod()), maas.Data.BackupList.SigningKeyName(DeployContexts.Prod().PermanentPrefix));
+        Assert.Equal((maas.Deploy.FunctionAppSettingNames.BackupCertificate, maas.Deploy.DeployDataExplorerExport.ContainerName), (maas.Functions.HomeBackup.CertificateSetting, maas.Data.StorageContainers.Export));
+        Assert.Equal(maas.Deploy.FunctionAppSettingNames.GatewayPrincipalId, maas.Functions.HomeBackup.GatewaySetting);
+        Assert.Contains(maas.Deploy.FunctionAppSettingNames.GatewayPrincipalId, maas.Deploy.FunctionAppSettingRemoval.OwnedSettingNames);
+    }
+
+    private sealed class DrillSigner : global::Azure.Core.TokenCredential
+    {
+        public override global::Azure.Core.AccessToken GetToken(global::Azure.Core.TokenRequestContext requestContext, CancellationToken cancellationToken) => new("token", DateTimeOffset.MaxValue);
+        public override ValueTask<global::Azure.Core.AccessToken> GetTokenAsync(global::Azure.Core.TokenRequestContext requestContext, CancellationToken cancellationToken) => new(GetToken(requestContext, cancellationToken));
+    }
+
+    private sealed class SigningVault : HttpMessageHandler
+    {
+        private readonly System.Security.Cryptography.RSA _key = System.Security.Cryptography.RSA.Create(2048);
+        public readonly List<string> Asked = new();
+
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Asked.Add($"{request.Method} {request.RequestUri!.AbsolutePath}");
+            static string Encode(byte[] bytes) => maas.Deploy.HearthDevice.Base64Url(bytes);
+            string answer;
+            if (request.Method == HttpMethod.Get)
+            {
+                var parameters = _key.ExportParameters(false);
+                answer = $"{{\"key\":{{\"kid\":\"https://testkv.vault.azure.net/keys/test-backup-signing-key/v1\",\"n\":\"{Encode(parameters.Modulus!)}\",\"e\":\"{Encode(parameters.Exponent!)}\"}}}}";
+            }
+            else
+            {
+                string value = System.Text.Json.Nodes.JsonNode.Parse(await request.Content!.ReadAsStringAsync(cancellationToken))!["value"]!.GetValue<string>();
+                byte[] digest = Convert.FromBase64String(value.Replace('-', '+').Replace('_', '/').PadRight((value.Length + 3) / 4 * 4, '='));
+                answer = $"{{\"value\":\"{Encode(_key.SignHash(digest, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1))}\"}}";
+            }
+            return new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = new StringContent(answer) };
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            _key.Dispose();
+            base.Dispose(disposing);
+        }
+    }
+
     // Only a public certificate goes to Azure, whatever the owner's file holds, and it goes as the certificate alone.
     [Fact]
     public void TheBackupCertificateIsThePublicHalfAlone()

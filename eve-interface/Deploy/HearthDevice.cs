@@ -10,7 +10,7 @@ using maas.Data;
 
 namespace maas.Deploy;
 
-// The gateway's device door, Eve Functions' take_hearth_work and complete_hearth_work offered to Hearth's service alone: a token signed by the key
+// The gateway's device door, Eve Functions' take_hearth_work, complete_hearth_work, list_backup_files and read_backup_file offered to Hearth's service alone: a token signed by the key
 // in Hearth's TPM is the only way through, and the gateway's own identity calls the function app behind it.
 // `decision-a-device-proves-itself-with-a-token-signed-by-its-tpm-key`
 public static class HearthDevice

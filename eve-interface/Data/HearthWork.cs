@@ -336,6 +336,16 @@ public sealed class HearthWork
         bool Holds(Numbers known) => !string.IsNullOrEmpty(signed) && (signed == known.Newest || signed == known.Before);
     }
 
+    // The door for Hearth's other routes: no refusal when it is not stopped and the token holds a fresh number, else what is answered in its
+    // place; the number to sign next either way.
+    public async Task<(JsonObject? Refusal, string Number)> AdmitAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var (fresh, number) = await CheckNumberAsync(body, cancellationToken).ConfigureAwait(false);
+        if (await _store.ReadRecordAsync(StoppedRecord, cancellationToken).ConfigureAwait(false) is not null)
+            return (new JsonObject { [StoppedField] = true, [NumberField] = number, ["message"] = "Hearth is stopped, so it is given nothing" }, number);
+        return fresh ? (null, number) : (new JsonObject { [NumberField] = number, ["message"] = $"Sign {NumberField} into the token and ask again" }, number);
+    }
+
     // Private, run by Hearth's service through the gateway's device route: the oldest request still wanted, or none; a stale one is cleared on the
     // way. While Hearth is stopped it is handed none, and its call is still kept, so eve can say it is there. A token signed ahead of time holds
     // no number of eve's, so it is handed nothing and counts as no call; it still hears a stop, and the number a real Hearth needs to sign.

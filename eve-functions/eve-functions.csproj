@@ -49,6 +49,8 @@
 
     <!-- correct_prompt fixes a prompt's spelling before it is parsed, free and in process: SymSpell, MIT-licensed, no dependencies. -->
     <PackageReference Include="SymSpell" Version="6.7.3" />
+    <!-- read_backup_file locks each file as CMS enveloped data to the owner's certificate; 10.0.16 has no advisory against it, where 8.0.1 does. -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 
   <!--

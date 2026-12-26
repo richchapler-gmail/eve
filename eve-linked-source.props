@@ -31,6 +31,7 @@
     <PackageReference Include="Azure.ResourceManager.Storage" Version="1.7.0" />
     <!-- correct_prompt, linked below, spells with it. -->
     <PackageReference Include="SymSpell" Version="6.7.3" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.16" />
   </ItemGroup>
 
   <!--
@@ -287,6 +288,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedOnce.cs" Link="Functions\Functions\EmbedOnce.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OpenConnections.cs" Link="Functions\Functions\OpenConnections.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\Photos.cs" Link="Functions\Functions\Photos.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\HomeBackup.cs" Link="Functions\Functions\HomeBackup.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\KeyVaultBackupListKey.cs" Link="Functions\Functions\KeyVaultBackupListKey.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EmbedEntityVectors.cs" Link="Functions\Functions\EmbedEntityVectors.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerAsks.cs" Link="Functions\Functions\ManagerAsks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerJobs.cs" Link="Functions\Functions\ManagerJobs.cs" />
