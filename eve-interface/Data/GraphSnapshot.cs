@@ -53,6 +53,12 @@ public sealed record GraphSnapshotNode(
 
     // The words it was said by where they are more than its own, a plural beside its singular.
     public IReadOnlyList<string> SaidAs { get; init; } = [];
+
+    // The kind of a node a photo made, which is known whatever the other nodes' kinds could be read as; empty for every other.
+    public string Kind { get; init; } = string.Empty;
+
+    // More words a search finds it by, such as a photo's.
+    public string SearchText { get; init; } = string.Empty;
 }
 
 public sealed record GraphSnapshotEdge(
@@ -84,6 +90,10 @@ public sealed record GraphSnapshot(
     public long Relationships { get; init; }
     public long SelfWalks { get; init; }
     public int AddedEndpointNodes { get; init; }
+
+    // The photos drawn and how many are held, which differ only past the most the graph draws.
+    public int PhotosDrawn { get; init; }
+    public long PhotosHeld { get; init; }
 
     // The picture chosen for a node, by its id, as the page draws it.
     public IReadOnlyDictionary<string, string>? Portraits { get; init; }
@@ -162,6 +172,9 @@ public static class GraphSnapshotJson
     public static string Serialize(GraphSnapshot snapshot)
     {
         long mostWalkedNode = snapshot.Nodes.Count == 0 ? 1 : snapshot.Nodes.Max(NodeCount);
+        string KindOf(GraphSnapshotNode node) => node.Kind.Length > 0 ? node.Kind : snapshot.Kinds is { } read ? GraphKinds.Of(node.Id, read) : string.Empty;
+        var drawnKinds = snapshot.Nodes.Select(KindOf).ToHashSet(StringComparer.Ordinal);
+        var kinds = GraphKinds.All.Where(kind => drawnKinds.Contains(kind.Name)).ToArray();
         long mostWalkedEdge = snapshot.Edges.Count == 0 ? 1 : snapshot.Edges.Max(edge => EdgeCount(snapshot, edge));
         var payload = new
         {
@@ -189,11 +202,12 @@ public static class GraphSnapshotJson
             }).ToArray(),
 
             // Each kind the graph holds with its words and its icon, once, however many nodes are of it.
-            kinds = snapshot.Kinds is not { } read ? [] : GraphKinds.All.Where(kind => snapshot.Nodes.Any(node => GraphKinds.Of(node.Id, read) == kind.Name))
-                .Select(kind => new { name = kind.Name, words = kind.Words, badge = kind.Badge, svg = kind.Svg }).ToArray(),
+            // A conversation's node is one many turns can say, so its hover counts them; a photo's is not.
+            kinds = kinds.Select(kind => new { name = kind.Name, words = kind.Words, badge = kind.Badge, svg = kind.Svg, counted = kind.Source == GraphKinds.Conversation }).ToArray(),
 
-            // Where every one of them came from, the heading they stand under in the side bar.
-            source = snapshot.Kinds is null ? null : new { name = GraphKinds.Source.Name, words = GraphKinds.Source.Words, svg = GraphKinds.Source.Svg },
+            // Where they came from, the headings they stand under in the side bar, each with its kinds.
+            sources = GraphKinds.Sources.Where(source => kinds.Any(kind => kind.Source == source.Name))
+                .Select(source => new { name = source.Name, words = source.Words, svg = source.Svg, kinds = kinds.Where(kind => kind.Source == source.Name).Select(kind => kind.Name).ToArray() }).ToArray(),
 
             portraits = snapshot.Portraits ?? new Dictionary<string, string>(),
 
@@ -213,7 +227,7 @@ public static class GraphSnapshotJson
                 label = string.IsNullOrWhiteSpace(node.Label) ? node.Id : node.Label,
                 saidAs = node.SaidAs,
                 type = node.NodeType,
-                kind = snapshot.Kinds is null ? string.Empty : GraphKinds.Of(node.Id, snapshot.Kinds),
+                kind = KindOf(node),
                 occurrenceCount = node.OccurrenceCount,
                 turns = node.Turns,
                 occurrences = node.Occurrences,

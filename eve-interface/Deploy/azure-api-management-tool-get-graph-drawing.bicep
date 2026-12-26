@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getGraphDrawingName}'
   properties: {
     displayName: 'get_graph_drawing'
-    description: 'The person asking\'s graph as the Graph page draws it: every node and edge with its author, type and counts, the status line, and the nodes a search reaches within its hops. Only an admin may call it. Call it when a page draws the graph.'
+    description: 'The person asking\'s graph as the Graph page draws it: every node and edge with its author, type and counts, their photos among them with who is in each and where, the status line, and the nodes a search reaches within its hops. Only an admin may call it. Call it when a page draws the graph.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getGraphDrawingName)
   }
   dependsOn: [

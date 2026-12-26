@@ -6,6 +6,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Eight small changes read and mended together. A transcript turn now carries the saved facts that just missed its Packed Prompt, though no page draws them yet (q-6d12e6558b). The Transcripts page reads saved Packed Prompts only within its page's window (q-c78e4d1951). The Chunks page cuts its rows before numbering them (q-2925955c47). Gold can be read for one person, with its graph kind ready and nothing drawing it yet (q-65f34ed379). A function picks the code graph's most called pieces and their neighbors, reading overloads together, with nothing drawing it yet (q-fdabb60155). The web Dashboard and Cost widgets stack in one column under 700 pixels, and only the wide layout is saved (q-11c97f71db). A note added to a queue item ends with the time it was saved (q-73d03b0dd8). get_decisions gives every decision unless asked for a count, and says how many there are (q-028250f0ea). 11 tests more.
 Substrate: Azure the get_decisions request's wording and its 500 limit gone, no resource more; Data Explorer unchanged; code about 64 lines more; tests 11 more.
+### 2026-12-26 · Build 1.2026.1226.931 · Graph: Photos On The Graph
+
+Queue item q-2011067c67. eve can take a photo whose picture stays on Hearth, keeping its words and where the file is. The graph draws your photos, each joined to who is in it and where it was taken, searchable and switched on or off under Photos. A photo marked deleted is neither found nor drawn.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 274 lines more; tests as the pull request lists.
 
 ### 2026-12-26 · Build 1.2026.1226.811 · Automation: Blocked Jobs Don't Count
 
