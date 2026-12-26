@@ -132,6 +132,19 @@ module toolReadLogs 'azure-api-management-tool-read-logs.bicep' = {
   ]
 }
 
+module toolSendLog 'azure-api-management-tool-send-log.bicep' = {
+  name: '${namePrefix}-mcp-tool-send-log'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaReadLogs
+    toolReadLogs
+  ]
+}
+
 module schemaGetCitation 'azure-api-management-schema-get-citation.bicep' = {
   name: '${namePrefix}-mcp-schema-get-citation'
   params: {
@@ -139,7 +152,7 @@ module schemaGetCitation 'azure-api-management-schema-get-citation.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolReadLogs
+    toolSendLog
   ]
 }
 
@@ -1378,6 +1391,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   dependsOn: [
     toolEnrichPrompt
     toolReadLogs
+    toolSendLog
     toolGetCitation
     toolFindAnswer
     toolGetQuestionsAsked

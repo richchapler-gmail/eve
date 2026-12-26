@@ -308,6 +308,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\CorrectPrompt.cs" Link="Functions\Functions\CorrectPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EnrichEntryPoints.cs" Link="Functions\Functions\EnrichEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadLogs.cs" Link="Functions\Functions\ReadLogs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\SendLog.cs" Link="Functions\Functions\SendLog.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\GetCitation.cs" Link="Functions\Functions\GetCitation.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\FindAnswer.cs" Link="Functions\Functions\FindAnswer.cs" />
     <!--

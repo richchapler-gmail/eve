@@ -41,6 +41,36 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          SendLogRequest: {
+            type: 'object'
+            required: [
+              'run'
+              'message'
+            ]
+            properties: {
+              run: {
+                type: 'string'
+                description: 'What is running, by name, the same on every line, such as Scheduled Eve.'
+              }
+              message: {
+                type: 'string'
+                description: 'What is happening, in one plain sentence: what it started, chose, did or finished, or what failed in the failure\'s own words. Nothing personal and no secret.'
+              }
+              level: {
+                type: 'string'
+                enum: [
+                  'INFO'
+                  'WARN'
+                  'ERROR'
+                ]
+                description: 'INFO when left out; WARN for something that failed and is being mended; ERROR for what stopped the run, which is put on the queue as an error.'
+              }
+              itemId: {
+                type: 'string'
+                description: 'The queue item the run is working on, such as q-0a1b2c3d4e.'
+              }
+            }
+          }
         }
       }
     }
