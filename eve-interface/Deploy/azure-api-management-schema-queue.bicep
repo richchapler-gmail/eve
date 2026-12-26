@@ -66,7 +66,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               description: {
                 type: 'string'
-                description: 'Its first line says in one plain sentence what the person gains, and is shown beneath the title; then what it means, in the owner\'s words where they were given.'
+                description: 'Its first line says in one plain sentence what the person gains, and is shown beneath the title; then what it means, in the owner\'s words where they were given. A question of subject approvals whose shown words say "pull request N goes live" goes live with no press when, under "For the workers:", a line quotes what the owner said that asked for it: Asked for: "his exact words", copied from a turn of theirs, or it waits for a press.'
               }
               comment: {
                 type: 'string'

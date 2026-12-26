@@ -293,6 +293,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerLooks.cs" Link="Functions\Functions\ManagerLooks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerWakes.cs" Link="Functions\Functions\ManagerWakes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NextItem.cs" Link="Functions\Functions\NextItem.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ApproveFromWords.cs" Link="Functions\Functions\ApproveFromWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\PoolWorker.cs" Link="Functions\Functions\PoolWorker.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ManagerFigures.cs" Link="Functions\Functions\ManagerFigures.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ReadRepository.cs" Link="Functions\Functions\ReadRepository.cs" />
@@ -681,6 +682,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\Bottlenecks.cs" Link="Data\Bottlenecks.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ReadyWork.cs" Link="Data\ReadyWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovedChanges.cs" Link="Data\ApprovedChanges.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ApprovedFromWords.cs" Link="Data\ApprovedFromWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ProposedChange.cs" Link="Data\ProposedChange.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\QuietJobs.cs" Link="Data\QuietJobs.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AddUser.cs" Link="Data\AddUser.cs" />

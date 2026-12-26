@@ -23,8 +23,8 @@ public static class ApprovalProof
     // later note may add any of the three.
     public static IReadOnlyList<string> Missing(string? comment)
     {
-        // His own press already keeps the question, his answer and the moment, so nothing is owed.
-        if (!QueueTable.CarriesApproval(comment) || comment!.StartsWith(QueueTable.PressedYesPrefix, StringComparison.OrdinalIgnoreCase))
+        // His own press, and a yes taken from his words, already keep the question, his answer and the moment, so nothing is owed.
+        if (!QueueTable.CarriesApproval(comment) || comment!.StartsWith(QueueTable.PressedYesPrefix, StringComparison.OrdinalIgnoreCase) || comment.StartsWith(QueueTable.FromWordsPrefix, StringComparison.OrdinalIgnoreCase))
             return [];
         // His own words stand in the line itself, before the question's, or a question alone would pass for both.
         string line = comment.Split('\n', 2)[0];

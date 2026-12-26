@@ -304,6 +304,7 @@ public static class Program
             // No stepUp: every job on the clock stays on the model chosen for it, so one Haiku cannot do comes back to eve and never moves to a dearer one by itself.
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
             readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync,
+            putLive: provider.GetRequiredService<QueueItems>().PutLiveAsync,
             propose: (change, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.Encode(change.LogRow(DateTimeOffset.UtcNow), SendEvent.LogKind), token)));
         // What a chat asked for waits in the same account for a person's press on the web page, which alone starts these.
         services.AddSingleton(provider => new OwnerPress(

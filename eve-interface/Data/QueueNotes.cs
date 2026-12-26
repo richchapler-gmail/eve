@@ -16,7 +16,7 @@ public static class QueueNotes
     public const string Earlier = "(Earlier notes are in this item's history.)";
 
     // A yes, the pieces that prove it, whose words it rests on, and what the clock counts a developer's starts by.
-    private static readonly Regex Kept = new($@"^[\W_]*(?:{Regex.Escape(QueueTable.ApprovalPrefix)}|{Regex.Escape(QueueTable.PressedPrefix)}|Question:|Turn:|His words:|The owner\b|Sniffed by\b|{Regex.Escape(ReadyWork.StartedByTheClock)})",
+    private static readonly Regex Kept = new($@"^[\W_]*(?:{Regex.Escape(QueueTable.ApprovalPrefix)}|{Regex.Escape(QueueTable.PressedPrefix)}|{Regex.Escape(QueueTable.FromWordsPrefix)}|Question:|Turn:|His words:|The owner\b|Sniffed by\b|{Regex.Escape(ReadyWork.StartedByTheClock)})",
         RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     // The comment cut down, or as it was when it is short already. A paragraph is kept or left whole, but for a newest note longer than all the room there is.

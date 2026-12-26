@@ -46,9 +46,12 @@ public static class QueueTable
     public const string PressedPrefix = "Pressed by the owner";
     public const string PressedYesPrefix = PressedPrefix + ": Yes";
 
+    // The words a yes taken from what he already said opens with, which the clock's own reading alone writes. decision-what-he-asked-for-goes-live-without-a-press
+    public const string FromWordsPrefix = "Put live by eve";
+
     // Read as the latest query's countif reads it, Kusto's startswith ignoring case, so a save answers approved as the next read will.
     public static bool CarriesApproval(string? comment)
-        => comment?.StartsWith(ApprovalPrefix, StringComparison.OrdinalIgnoreCase) == true || comment?.StartsWith(PressedYesPrefix, StringComparison.OrdinalIgnoreCase) == true;
+        => new[] { ApprovalPrefix, PressedYesPrefix, FromWordsPrefix }.Any(mark => comment?.StartsWith(mark, StringComparison.OrdinalIgnoreCase) == true);
 
     // An item's latest row from its history, approved when any row's comment carries the mark, since the history query returns no Approved.
     public static QueueItem? Latest(IReadOnlyList<QueueItem> history)
@@ -166,7 +169,7 @@ public static class QueueTable
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
         string before = asOf is { } moment ? $" | where SavedAt <= {KustoText.Time(moment)}" : string.Empty;
-        return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)} or Comment startswith {KustoText.Quote(PressedYesPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
+        return $"{EveTables.QueueItems}{before} | summarize arg_max(SavedAt, *), Approved = countif(Comment startswith {KustoText.Quote(ApprovalPrefix)} or Comment startswith {KustoText.Quote(PressedYesPrefix)} or Comment startswith {KustoText.Quote(FromWordsPrefix)}) > 0 by ItemId | project {Columns}, Approved{where} | order by Priority asc, SavedAt asc";
     }
 
     // The subject of an epic, one of the owner's priorities: never work itself, its Priority his order and its tasks beneath it to any depth.
@@ -351,7 +354,7 @@ public static class QueueTable
 
     private static string HeldBy(QueueItem latest) => $"Not saved: {Holder(latest) ?? "another run"} has this item, \"{latest.Progress}\", written {Moment(latest.SavedAt)}.";
 
-    private static string Moment(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+    public static string Moment(DateTimeOffset at) => at.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
 
     // Whose queue a run's Progress moves an item to: whoever its note opens with while work is under way, and back to eve's when a developer's or tester's own
     // work on it stops short of done. Null leaves it: a recurring item is its owner's standing job, and a person's item is only passed on by name.
@@ -393,6 +396,8 @@ public static class QueueTable
         string comment = sent ?? latest?.Comment ?? "";
         if (OpensALineWith(sent, latest?.Comment, PressedPrefix) || OpensALineWith(Field("addComment"), null, PressedPrefix))
             return (null, $"Not saved: \"{PressedPrefix}\" is written only by the owner's own press. A yes said in a chat opens with \"{ApprovalPrefix}:\".");
+        if (OpensALineWith(sent, latest?.Comment, FromWordsPrefix) || OpensALineWith(Field("addComment"), null, FromWordsPrefix))
+            return (null, $"Not saved: \"{FromWordsPrefix}\" is written only by the clock's own reading of what the owner asked for. To have a change read by it, write under \"For the workers:\" on its question: Asked for: \"his exact words\"");
         if (Field("addComment")?.Trim() is { Length: > 0 } note)
         {
             if (sent is { Length: > 0 })

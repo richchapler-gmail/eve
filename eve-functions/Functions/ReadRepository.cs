@@ -47,6 +47,12 @@ public sealed class ReadRepository
             JsonKinds.IsTruthy(pull["draft"]), JsonKinds.TryReadInteger(pull["changed_files"], out long files) ? (int)files : 0);
     }
 
+    // When this commit first passed the check of that name, or null while it has not.
+    public async Task<DateTimeOffset?> PassedAsync(string commit, string check, CancellationToken cancellationToken)
+        => ((await JsonAsync($"commits/{Commit(commit)}/check-runs?check_name={Uri.EscapeDataString(check)}&filter=latest", cancellationToken).ConfigureAwait(false))?["check_runs"] as JsonArray ?? [])
+            .Where(run => Text(run, "name") == check && Text(run, "conclusion") == "success")
+            .Select(run => DateTimeOffset.TryParse(Text(run, "completed_at"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null).Min();
+
     // Each changed file with its changes, in GitHub's own order, so one can be given alone when they are too long together.
     public async Task<IReadOnlyList<(string Path, string Changes)>> ChangesAsync(int number, CancellationToken cancellationToken)
         => PerFile(await GetAsync($"{Api}{_repository}/pulls/{number}", "application/vnd.github.diff", cancellationToken).ConfigureAwait(false));
