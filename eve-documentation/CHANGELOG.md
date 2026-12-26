@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.1440 · Automation: Worker Clock Comes Out
+
+Queue item q-5dbba2ae2a. Nothing on the five-minute clock picks up work any more: the worker, my quarter-hour judging and the starting of developers and peer reviews are gone, with their lines on the Dashboard and in Settings. The Security Manager's readings, the managers' own looks, the reading against what the owner asked for, the warning about Claude's month and keeping Data Explorer awake stay as they were. ProposedChange and its GitHub workflow have nothing to open now and come out with the owner's press.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -958 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.1402 · Queue: Quiet Runs Let Go
 
 Queue item q-e9734de251. When a run of mine is stopped partway, its name comes off what it was holding after half an hour, so the next run picks that work up. Plain code does it on Data Factory's five-minute clock, with no model, whatever woke the run.
