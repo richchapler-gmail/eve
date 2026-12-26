@@ -9,7 +9,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // MCP tools: get_instructions and set_instruction, the instructions packed into every prompt; get_enrich_settings and set_enrich_settings, the
-// six settings Enrich packs by and the chunkers' padding. Each change is a new version row, written straight to its
+// five settings Enrich packs by and the chunkers' padding. Each change is a new version row, written straight to its
 // table since the page reads it back the moment it saves.
 public sealed class ConfigureTools
 {
