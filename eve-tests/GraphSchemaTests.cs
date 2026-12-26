@@ -2644,7 +2644,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("eve.Deploy.azure-api-management-job-server.json", "jobs", "the jobs' MCP server, whose two policies admit the factory alone")]
     [InlineData("eve.Deploy.github-deploy-identity.json", "github", "a template compiled from Bicep at build, the GitHub deploy identity")]
     [InlineData("eve.Deploy.test-copy-identity.json", "copy", "a test copy's own identity, which is given no subject for main")]
-    [InlineData("eve.Deploy.test-copy-role.json", "role", "the custom role every copy's identity holds in the live eve's group")]
+    [InlineData("eve.Deploy.custom-role.json", "role", "the custom role every copy's identity holds in the live eve's group")]
+    [InlineData("eve.Deploy.azure-key-vault-key.json", "key", "the backup signing key, made in a vault already there")]
     [InlineData("eve.Deploy.microsoft-foundry.json", "foundry", "the Foundry account, created from Bicep and converged in place")]
     [InlineData("eve.Deploy.microsoft-foundry-project.json", "project", "the Foundry project, created from Bicep on the account")]
     [InlineData("eve.Deploy.azure-storage-account.json", "storage", "the storage account, created from Bicep under its declared name")]
@@ -2654,7 +2655,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var context = DeployContexts.Create();
         IEnumerable<string> supplied = row switch
         {
-            "role" => DeployTestCopyRole.TemplateParameters(DeployTestCopyRole.Database).Keys,
+            "role" => DeployCustomRole.TemplateParameters(DeployCustomRole.Database).Keys,
+            "key" => DeployBackupSigningKey.TemplateParameters(context).Keys,
             "copy" => DeployGitHubDeployIdentity.TemplateParameters(DeployContexts.TestCopy(), "repo:owner@1/repository@2:ref:refs/heads/main").Keys,
             "gateway" => DeployAzureApiManagement.TemplateParameters(context).Keys,
             "mcp" => DeployApiManagementMcpServer.TemplateParameters(context, "evefunc.azurewebsites.net", "00000000-0000-0000-0000-000000000000", "00000000-0000-0000-0000-0000000000aa").Keys,
@@ -2700,6 +2702,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // parameters that file declares; a scope no file covers is refused rather than PUT another way.
     [Theory]
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/v", "key-vault", "eve")] // a vault, by the reader and writer roles
+    [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.KeyVault/vaults/v/keys/k", "key-vault-key", "eve")] // one key, all of a vault the backup's signer may reach
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.Storage/storageAccounts/a", "storage-account", "eve")] // the function app's storage
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.EventHub/namespaces/n", "event-hub-namespace", "eve")] // the records hub's senders and receivers
     [InlineData("/subscriptions/s/resourceGroups/eve/providers/Microsoft.EventHub/namespaces/n/eventhubs/h", "event-hub", "eve")] // one hub, all a sharing instance's app may reach
@@ -2719,6 +2722,55 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(($"eve.Deploy.azure-role-assignment-{file}.json", group), (deployment.Template, deployment.ResourceGroup));
         Assert.True(document.RootElement.GetProperty("parameters").EnumerateObject().Select(parameter => parameter.Name).ToHashSet().SetEquals(deployment.Parameters.Keys));
         Assert.Equal(deployment.Name, $"role-{deployment.Parameters["assignmentName"]}");
+    }
+
+    // A restore trusts the signature over this text, so the same files must always make the same text, and any change must fail the check.
+    [Theory]
+    [InlineData("a", 1L, 'a', 26, true)] // the night as it was signed, its files given in another order
+    [InlineData("c", 1L, 'a', 26, false)] // a file under another name
+    [InlineData("a", 2L, 'a', 26, false)] // a file of another size
+    [InlineData("a", 1L, 'c', 26, false)] // a file with other bytes
+    [InlineData("a", 1L, 'a', 27, false)] // the list of another night
+    public async Task ANightsListChecksOnlyAsItWasSigned(string name, long size, char hash, int day, bool checks)
+    {
+        using var key = new ListKey();
+        var second = new BackupFile("b/part", 5, new string('B', 64));
+        string signed = BackupList.Text(new DateOnly(2026, 12, 26), [new BackupFile("a", 1, new string('a', 64)), second]);
+        byte[] signature = await BackupList.SignAsync(key, signed, CancellationToken.None);
+        string read = BackupList.Text(new DateOnly(2026, 12, day), [second, new BackupFile(name, size, new string(hash, 64))]);
+        Assert.Equal(checks, await BackupList.CheckAsync(key, read, signature, CancellationToken.None));
+    }
+
+    [Fact]
+    public void ANightsListNamesTheNightTheCountAndEachFile()
+        => Assert.Equal($"eve backup list 1\nnight 2026-12-26\nfiles 2\n{new string('a', 64)}\t1\tB\n{new string('b', 64)}\t2\ta\n",
+            BackupList.Text(new DateOnly(2026, 12, 26), [new BackupFile("a", 2, new string('B', 64)), new BackupFile("B", 1, new string('a', 64))]));
+
+    // A list that could be read two ways, or that names no real hash, is never signed.
+    [Theory]
+    [InlineData("a\nb", 1L, 64, "a name that would start a line of its own")]
+    [InlineData("a\tb", 1L, 64, "a name that would start a field of its own")]
+    [InlineData("", 1L, 64, "no name")]
+    [InlineData("same", 1L, 64, "one name twice")]
+    [InlineData("a", -1L, 64, "a size below nothing")]
+    [InlineData("a", 1L, 63, "a hash cut short")]
+    public void AListThatCouldMisleadIsRefused(string name, long size, int hashLength, string equivalenceClass)
+    {
+        var refused = Record.Exception(() => BackupList.Text(new DateOnly(2026, 12, 26), [new BackupFile("same", 1, new string('a', 64)), new BackupFile(name, size, new string('a', hashLength))]));
+        Assert.True(refused is ArgumentException, equivalenceClass);
+    }
+
+    private sealed class ListKey : IBackupListKey, IDisposable
+    {
+        private readonly System.Security.Cryptography.RSA _key = System.Security.Cryptography.RSA.Create(2048);
+
+        public Task<byte[]> SignAsync(byte[] digest, CancellationToken cancellationToken)
+            => Task.FromResult(_key.SignHash(digest, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1));
+
+        public Task<bool> VerifyAsync(byte[] digest, byte[] signature, CancellationToken cancellationToken)
+            => Task.FromResult(_key.VerifyHash(digest, signature, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1));
+
+        public void Dispose() => _key.Dispose();
     }
 
     // A grant on a type with no file, or on a scope that is not a group or a resource in one, is refused rather than written another way.

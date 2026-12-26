@@ -1389,12 +1389,62 @@ public sealed class ServiceTests
     public void HearthsDoorTrustsOnlyTheCertificateTheOwnerNames(string? held, string? named, string? written, string equivalenceClass)
         => Assert.True(maas.Deploy.HearthDevice.ToWrite(held, named is null ? null : new maas.Deploy.HearthDevice.CertificateKey(named, "thumbprint")) == written, equivalenceClass);
 
+    // Only a public certificate goes to Azure, whatever the owner's file holds, and it goes as the certificate alone.
+    [Fact]
+    public void TheBackupCertificateIsThePublicHalfAlone()
+    {
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        var request = new CertificateRequest("CN=test-backup", key, System.Security.Cryptography.HashAlgorithmName.SHA256, System.Security.Cryptography.RSASignaturePadding.Pkcs1);
+        using var made = request.CreateSelfSigned(DateTimeOffset.UnixEpoch, DateTimeOffset.UnixEpoch.AddYears(100));
+        string text = Convert.ToBase64String(made.RawData);
+        var named = maas.Deploy.DeployBackupCertificate.PublicCertificate(made.ExportCertificatePem())!;
+
+        Assert.Equal((text, made.Thumbprint), (named.Text, named.Thumbprint));
+        Assert.Equal($"app now holds the certificate {made.Thumbprint}", maas.Deploy.DeployBackupCertificate.Changed("app", null, named));
+        Assert.StartsWith($"app now holds the certificate other in place of {made.Thumbprint};", maas.Deploy.DeployBackupCertificate.Changed("app", text, new("another", "other")), StringComparison.Ordinal);
+        Assert.Null(maas.Deploy.DeployBackupCertificate.PublicCertificate(Convert.ToBase64String(made.Export(X509ContentType.Pfx))));
+        Assert.Null(maas.Deploy.DeployBackupCertificate.PublicCertificate(made.ExportCertificatePem() + "\n" + key.ExportPkcs8PrivateKeyPem()));
+        Assert.Null(maas.Deploy.DeployBackupCertificate.PublicCertificate("not a certificate"));
+    }
+
+    // His copies are locked to the certificate he names, and a deploy that is given none keeps the one held.
+    [Theory]
+    [InlineData(null, "first", "first", "his first certificate, with none held")]
+    [InlineData("first", "second", "second", "a new one, once he names it")]
+    [InlineData("first", "first", null, "the same one kept")]
+    [InlineData("first", null, null, "the one he named kept by a run given none")]
+    public void TheAppTakesOnlyABackupCertificateTheOwnerNames(string? held, string? named, string? written, string equivalenceClass)
+        => Assert.True(maas.Deploy.DeployBackupCertificate.ToWrite(held, named is null ? null : new maas.Deploy.DeployBackupCertificate.Certificate(named, "thumbprint")) == written, equivalenceClass);
+
+    // A tracked file is anyone's to change by a merge, so a certificate there is never taken.
+    [Theory]
+    [InlineData("{\"backupCertificate\":\"tracked\"}", null, null, "only the tracked file names one")]
+    [InlineData("{\"backupCertificate\":\"tracked\"}", "{\"backupCertificate\":\"own\"}", "own", "his own file names one")]
+    [InlineData("{}", "{\"permanentPrefix\":\"other\"}", null, "neither names one")]
+    public void TheBackupCertificateIsNamedByTheOwnersFileAlone(string tracked, string? local, string? named, string equivalenceClass)
+    {
+        var folder = Directory.CreateTempSubdirectory("eve-settings");
+        try
+        {
+            string path = Path.Combine(folder.FullName, maas.Deploy.DeclaredSettings.FileName);
+            File.WriteAllText(path, tracked);
+            if (local is not null)
+                File.WriteAllText(Path.Combine(folder.FullName, maas.Deploy.DeclaredSettings.LocalFileName), local);
+            Assert.True(maas.Deploy.DeployBackupCertificate.Named(maas.Deploy.DeclaredSettings.LoadLayered(path)) == named, equivalenceClass);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
     // eve-service's copy of the repository holds no local settings, so without this Hearth's key named on the laptop never reached the gateway.
     [Theory]
     [InlineData("{\"trustedDeviceCertificate\":\"named\",\"permanentPrefix\":\"other\"}", "named", "the owner's clone names it")]
     [InlineData("{\"permanentPrefix\":\"other\"}", null, "his file names no certificate")]
     [InlineData(null, null, "his clone has no local file")]
-    public void ThePersonsRunTakesHearthsCertificateFromTheOwnersCloneAndNothingElse(string? local, string? certificate, string equivalenceClass)
+    [InlineData("{\"backupCertificate\":\"locked\"}", null, "his file names the backup certificate alone")]
+    public void ThePersonsRunTakesTheTwoCertificatesFromTheOwnersCloneAndNothingElse(string? local, string? certificate, string equivalenceClass)
     {
         var clone = Directory.CreateTempSubdirectory("eve-owner-clone");
         try
@@ -1402,9 +1452,10 @@ public sealed class ServiceTests
             if (local is not null)
                 File.WriteAllText(Path.Combine(clone.FullName, maas.Deploy.DeclaredSettings.LocalFileName), local);
             var context = DeployContexts.Create();
-            var read = maas.DeployFromGitHub.DeployAll.WithOwnersCertificate(context, clone.FullName);
+            var read = maas.DeployFromGitHub.DeployAll.WithOwnersCertificates(context, clone.FullName);
             Assert.True(read.TrustedDeviceCertificate == certificate, equivalenceClass);
-            Assert.Equal(context, read with { TrustedDeviceCertificate = null, OwnerSettingsFile = null });
+            Assert.Equal(local?.Contains("locked", StringComparison.Ordinal) == true ? "locked" : null, read.BackupCertificate);
+            Assert.Equal(context, read with { TrustedDeviceCertificate = null, BackupCertificate = null, OwnerSettingsFile = null });
             Assert.Equal(certificate is null, maas.Deploy.DeployHearthKey.NothingToWrite(read) is not null);
         }
         finally

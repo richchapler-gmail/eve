@@ -209,6 +209,7 @@ public static class FunctionAppSettingNames
     public const string TestResourceGroup = "MAAS_TEST_RESOURCE_GROUP";
     public const string DefaultDomain = "MAAS_DEFAULT_DOMAIN";
     public const string EveUsersGroupId = "MAAS_EVE_USERS_GROUP_ID";
+    public const string BackupCertificate = "MAAS_BACKUP_CERTIFICATE";
 }
 
 // The rule that keeps the caller role behind Easy Auth: the role is read from a claims header only Easy Auth vouches for.
