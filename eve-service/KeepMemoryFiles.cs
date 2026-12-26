@@ -65,16 +65,20 @@ public sealed class KeepMemoryFiles(string root, string partsFolder, Func<DateTi
                 if (name != WriteReadme.FileName && FolderOf(name) != Memory)
                     Move(path, Home(name), $"{name} is still in {Memory}", () => File.Move(path, Home(name)), left);
             }
-            string old = Path.Combine(memory, "versions");
-            if (Directory.Exists(old))
+            string old = Path.Combine(memory, "versions"), parts = Path.Combine(memory, "parts");
+            if (LeadsAway(old) is { } oldAway)
+                left.Add(oldAway);
+            else if (Directory.Exists(old))
             {
                 foreach (string path in Directory.GetDirectories(old))
                     Move(path, Versions(Path.GetFileName(path)), $"The earlier versions of {Path.GetFileName(path)} are still in {Memory}", () => Directory.Move(path, Versions(Path.GetFileName(path))), left);
                 if (!Directory.EnumerateFileSystemEntries(old).Any())
                     Directory.Delete(old);
             }
-            if (Directory.Exists(Path.Combine(memory, "parts")))
-                Directory.Delete(Path.Combine(memory, "parts"), recursive: true);
+            if (LeadsAway(parts) is { } partsAway)
+                left.Add(partsAway);
+            else if (Directory.Exists(parts))
+                Directory.Delete(parts, recursive: true);
             WriteReadme.InMemory(memory);
             File.Delete(Path.Combine(memory, WriteReadme.ReplacedFileName));
         }
@@ -84,6 +88,10 @@ public sealed class KeepMemoryFiles(string root, string partsFolder, Func<DateTi
         }
         return left.Count == 0 ? null : string.Join("; ", left);
     }
+
+    // A link here would have the move or the removal reach what it leads to, outside Hearth's folder.
+    private string? LeadsAway(string folder)
+        => new DirectoryInfo(folder).LinkTarget is null ? ClosedFolder.WhyOpen(root, folder) : $"The folder {Path.GetFileName(folder)} in {Memory} leads to another place, so it is left alone.";
 
     private static void Move(string from, string to, string stays, Action move, List<string> left)
     {

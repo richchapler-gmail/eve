@@ -1173,6 +1173,31 @@ public sealed class ServiceTests
             File.ReadAllText(hearth.At("Memory/versions/handoff.md/a.md")), File.ReadAllText(hearth.At("Earlier Versions/handoff.md/b.md"))));
     }
 
+    // A link where the old layout kept its versions or parts must not let the move take, or the removal reach, what stands outside Hearth's folder.
+    [Theory]
+    [InlineData("versions", "moved from")]
+    [InlineData("parts", "removed with all in it")]
+    public void AnOldFolderThatLeadsAwayIsLeftAlone(string folder, string equivalenceClass)
+    {
+        using var hearth = new MemoryFolders();
+        hearth.Put("Memory/people.md", "mine");
+        string outside = Directory.CreateTempSubdirectory("outside").FullName;
+        try
+        {
+            File.WriteAllText(Path.Combine(Directory.CreateDirectory(Path.Combine(outside, "kept")).FullName, "a.txt"), "not Hearth's");
+            Directory.CreateSymbolicLink(hearth.At($"Memory/{folder}"), outside);
+
+            Assert.Contains($"{folder} in Memory leads to another place", hearth.Files.Arrange(), StringComparison.Ordinal);
+
+            Assert.True(File.Exists(Path.Combine(outside, "kept", "a.txt")), equivalenceClass);
+        }
+        finally
+        {
+            Directory.Delete(hearth.At($"Memory/{folder}"));
+            Directory.Delete(outside, recursive: true);
+        }
+    }
+
     // Only whole files stand under Hearth's folder: parts wait beside the install, and the version before goes to Earlier Versions.
     [Fact]
     public async Task APartWaitsOutsideHearthsFolderAndAWriteKeepsTheVersionBefore()
