@@ -10,6 +10,7 @@ Substrate: Azure two gateway operations and two functions more, no new role or s
 
 Queue item q-bb1c804f87. eve can make a Key Vault key that signs each night's backup list and grants her function app a role on that one key, and keeps the owner's public backup certificate, which only his own settings name. Nothing signs or locks anything yet. The test copy role step is now the custom role step, which also gives data actions. 4604 tests, 34 more than before.
 Substrate: Azure one Key Vault key, one custom role, one role assignment and one application setting more; Data Explorer unchanged; code about 440 lines more; tests 34 more.
+
 ### 2026-12-26 · Build 1.2026.1226.537 · Automation: Workers Keep Going
 
 Queue item q-58675ec3ca. A worker that finishes one thing goes straight to the next while there is time, instead of stopping until the next five minutes.
