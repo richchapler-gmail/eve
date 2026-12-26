@@ -255,7 +255,7 @@
             var material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, visible: false });
             image.onload = function () { texture.image = image; texture.needsUpdate = true; material.visible = true; };
             image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(kind.svg);
-            read[kind.name] = { words: kind.words, material: material, badge: kind.badge ? badgeMaterial(kind.badge) : null };
+            read[kind.name] = { words: kind.words, counted: kind.counted !== false, material: material, badge: kind.badge ? badgeMaterial(kind.badge) : null };
         });
         return read;
     }
@@ -889,7 +889,8 @@
 
         var occurrences = typeof node.occurrenceCount === "number" ? node.occurrenceCount : 0;
         var kind = kinds[node.kind];
-        hoverCard.appendChild(line("meta", (kind ? kind.words : node.type || "unknown") + " - seen " + occurrences + (occurrences === 1 ? " time" : " times")));
+        var said = kind && !kind.counted ? "" : " - seen " + occurrences + (occurrences === 1 ? " time" : " times");
+        hoverCard.appendChild(line("meta", (kind ? kind.words : node.type || "unknown") + said));
 
         var attributes = node.attributes || {};
         var keys = Object.keys(attributes).sort();

@@ -96,18 +96,42 @@ public sealed class OperationalTools
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no graph is read." };
         var portraits = ReadPortraitsAsync(userId, cancellationToken);
-        var kinds = await ReadKindsAsync(userId, cancellationToken).ConfigureAwait(false);
+        var photos = ReadPhotosAsync(userId, cancellationToken);
+        var (kinds, person) = await ReadKindsAsync(userId, cancellationToken).ConfigureAwait(false);
         var joined = PluralForms.Joined(kinds);
         var (nodes, trails) = await ReadGraphAsync(userId, joined, cancellationToken).ConfigureAwait(false);
-        return GraphDrawing.Answer(nodes.ToGraphSnapshot(trails) with { Kinds = kinds, Portraits = GraphPortraits.Under(joined, await portraits.ConfigureAwait(false)) }, GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
+        var (newest, held) = await photos.ConfigureAwait(false);
+        var snapshot = GraphPhotos.Add(nodes.ToGraphSnapshot(trails) with { Kinds = kinds, Portraits = GraphPortraits.Under(joined, await portraits.ConfigureAwait(false)) }, newest, held, person, joined);
+        return GraphDrawing.Answer(snapshot, GraphDrawing.Text(body, "search"), GraphDrawing.Hops(body));
     }
 
-    // The graph is worth drawing without its icons, so kinds that could not be read leave it as it was.
-    private async Task<IReadOnlyDictionary<string, string>?> ReadKindsAsync(string userId, CancellationToken cancellationToken)
+    // The graph is worth drawing without its icons, so kinds that could not be read leave it as it was. The person's name goes with them.
+    private async Task<(IReadOnlyDictionary<string, string>? Kinds, string? Person)> ReadKindsAsync(string userId, CancellationToken cancellationToken)
     {
         var name = ReadPersonNameAsync(userId, cancellationToken);
-        try { return GraphKinds.WithPerson(GraphKinds.Read(await _query(GraphKinds.Query(userId), cancellationToken).ConfigureAwait(false)), await name.ConfigureAwait(false)); }
-        catch (Exception exception) when (exception is InvalidOperationException or TimeoutException) { return null; }
+        try
+        {
+            var read = GraphKinds.Read(await _query(GraphKinds.Query(userId), cancellationToken).ConfigureAwait(false));
+            string? person = await name.ConfigureAwait(false);
+            return (GraphKinds.WithPerson(read, person), person);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or TimeoutException) { return (null, await name.ConfigureAwait(false)); }
+    }
+
+    // The person's own newest photos and how many they hold; unread, the graph is drawn without them.
+    private async Task<(IReadOnlyList<Photo> Newest, long Held)> ReadPhotosAsync(string userId, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var rows = await _query(PhotosTable.DrawnQuery(userId), cancellationToken).ConfigureAwait(false);
+            var newest = rows.Select(PhotosTable.Read).OfType<Photo>().ToArray();
+            return (newest, rows.Count > 0 && long.TryParse(rows[0].Text("Held"), out long held) ? held : newest.Length);
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or TimeoutException)
+        {
+            AnswerInvoke.FailureLog?.Error($"The graph was drawn without its photos, which could not be read: {exception.Message}", LogTypes.Function);
+            return ([], 0);
+        }
     }
 
     // What the person is called, for the node that is them; unread, no node is.
@@ -134,9 +158,16 @@ public sealed class OperationalTools
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so no graph is read." };
         string node = GraphDrawing.Text(body, "node"), edge = GraphDrawing.Text(body, "edge");
-        var joined = PluralForms.Joined(await ReadKindsAsync(userId, cancellationToken).ConfigureAwait(false));
+        var photos = ReadPhotosAsync(userId, cancellationToken);
+        var (kinds, person) = await ReadKindsAsync(userId, cancellationToken).ConfigureAwait(false);
+        var joined = PluralForms.Joined(kinds);
         var (nodes, trails) = await ReadGraphAsync(userId, joined, cancellationToken).ConfigureAwait(false);
         var snapshot = nodes.ToGraphSnapshot(trails);
+        var (newest, held) = await photos.ConfigureAwait(false);
+        var drawn = GraphPhotos.Add(snapshot with { Kinds = kinds }, newest, held, person, joined);
+        // What a photo made, a node or a line from one, has no turns behind it, so it is answered from the photos alone.
+        if (GraphPhotos.Detail(drawn, node, edge) is { } pictured)
+            return GraphDrawing.Detail(pictured);
         if (node.Length > 0)
         {
             var summary = nodes.Nodes.FirstOrDefault(candidate => string.Equals(candidate.Name, node, StringComparison.Ordinal));
@@ -146,7 +177,8 @@ public sealed class OperationalTools
                 return new JsonObject { ["message"] = "That node is no longer in the last snapshot. Refresh to read again." };
             var turns = await new GraphNodesReader(_text, userIds: [userId], joined: joined).ReadNodeTurnsAsync(summary.Name, cancellationToken).ConfigureAwait(false);
             var detail = GraphNodeDetails.ForNode(summary, turns, GraphDrawing.Time, snapshot.Edges, PluralForms.SaidAs(summary.Name, joined));
-            return GraphDrawing.Detail(await WithOriginsAsync(detail, MemoryOriginReader.ForNodeQuery(summary.Name, joined), cancellationToken).ConfigureAwait(false));
+            detail = await WithOriginsAsync(detail, MemoryOriginReader.ForNodeQuery(summary.Name, joined), cancellationToken).ConfigureAwait(false);
+            return GraphDrawing.Detail(detail with { Rows = [.. detail.Rows, .. GraphPhotos.Showing(drawn, summary.Name)] });
         }
         if (snapshot.Edges.FirstOrDefault(candidate => string.Equals(candidate.Id, edge, StringComparison.Ordinal)) is not { } found)
             return new JsonObject { ["message"] = "That edge is no longer in the last snapshot. Refresh to read again." };
