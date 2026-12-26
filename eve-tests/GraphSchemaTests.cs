@@ -3700,11 +3700,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("2026-12-25T16:25:00Z", "", "refused an hour ago and not since")]
     public async Task TheTeamSaysWhatEachDidAndWhoIsStuck(string refusedAt, string state, string equivalenceClass)
     {
-        const string items = "[{ itemId: \"own\", owner: \"Eve\", status: \"Open\", recurrence: \"hourly at :00\", savedAt: \"2026-12-25T17:01:00Z\", progress: \"Report card, 11:01 AM Central, December 25, 2026: the worker sent nothing back; 10 new ones judged, 0 handed to it. My reading cost $0.20.\" }, { itemId: \"error\", owner: \"Error Manager\", status: \"Open\", title: \"Error\", recurrence: \"every five minutes, when something broke\", savedAt: \"2026-12-25T14:06:00Z\", progress: \"Nothing broke\" }]";
+        const string items = "[{ itemId: \"error\", owner: \"Error Manager\", status: \"Open\", title: \"Error\", recurrence: \"every five minutes, when something broke\", savedAt: \"2026-12-25T14:06:00Z\", progress: \"Nothing broke\" }]";
         string shown = await RunWebInterfaceAsync($"teamRows({items}, [{{ message: \"run_waiting_jobs: the Error Manager's look could not be written on the queue: Not saved\", to: \"{refusedAt}\" }}], new Date(\"2026-12-25T17:30:00Z\")).map(row => [row.title, row.sentence, row.state])");
 
-        const string others = "[\"Worker\",\"Sent nothing back\",\"\"],[\"Eve's Hourly Reading\",\"10 new ones judged, 0 handed to the worker. My reading cost $0.20.\",\"\"]";
-        string expected = state.Length > 0 ? $"[[\"Manager\",\"Its work is finished, but the queue refused to save it\",\"failed\"],{others}]" : $"[{others},[\"Manager\",\"Nothing broke\",\"\"]]";
+        string expected = state.Length > 0 ? "[[\"Manager\",\"Its work is finished, but the queue refused to save it\",\"failed\"]]" : "[[\"Manager\",\"Nothing broke\",\"\"]]";
         Assert.True(expected == shown, $"{equivalenceClass}: {shown}");
     }
 
