@@ -18,9 +18,13 @@ public static class QuietWork
 
     private static readonly Regex Change = new(@"#\d+\b", RegexOptions.CultureInvariant);
 
-    // Every row saved lately, since a run logs its steps on the one item that is its own job and not on the item it is building.
+    // Every row saved lately and every line a run sent to Logs, since a run says its steps there or on its own job's item and not on the one it is building.
     public static string LatelyQuery()
-        => $"{EveTables.QueueItems} | where SavedAt > ago({(int)MayBeQuiet.TotalMinutes}m) | project ItemId, SavedAt, Comment, Progress";
+    {
+        string since = $"ago({(int)MayBeQuiet.TotalMinutes}m)";
+        return $"union ({EveTables.QueueItems} | where SavedAt > {since} | project ItemId, SavedAt, Comment, Progress), "
+            + $"({EveTables.Logs} | where Timestamp > {since} and Type == {KustoText.Quote(LogTypes.Run)} | project ItemId = LogId, SavedAt = Timestamp, Comment = Message, Progress = '')";
+    }
 
     // The items under way that nobody has written on, or named by id or by change in a note's last words, within that time.
     public static IReadOnlyList<QueueItem> Find(IReadOnlyList<QueueItem> latest, IReadOnlyList<QueueItem> lately, DateTimeOffset now)

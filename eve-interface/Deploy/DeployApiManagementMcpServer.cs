@@ -26,6 +26,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The tools Eve MCP offers, each one operation of Eve Functions under the same name.
     public const string EnrichPromptToolName = maas.Providers.EnrichClient.FunctionName;
     public const string ReadLogsToolName = maas.Data.LogQuery.ReadLogsFunctionName;
+    // What a run says of itself as it works, an admin's alone as reading Logs is.
+    public const string SendLogToolName = maas.Data.LogQuery.SendLogFunctionName;
     public const string GetCitationToolName = maas.Data.Citations.FunctionName;
     public const string DownloadLexiconToolName = maas.Data.LexiconDefinitions.DownloadFunctionName;
     public const string StageLexiconToolName = maas.Data.LexiconDefinitions.StageFunctionName;
@@ -111,7 +113,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindCodeToolName, FindAnswerToolName, ValidateQueryToolName, GetQuestionsAskedToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, SendLogToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindCodeToolName, FindAnswerToolName, ValidateQueryToolName, GetQuestionsAskedToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 
