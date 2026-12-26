@@ -1541,13 +1541,19 @@ public sealed class ServiceTests
     {
         public readonly Dictionary<string, byte[]> Files = new(StringComparer.Ordinal);
         public readonly List<string> Read = new();
+        // How long a read takes, for a clock the test moves.
+        public Action? OnRead;
 
         public Task<IReadOnlyList<maas.Functions.ExportedFile>> ListAsync(CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<maas.Functions.ExportedFile>>(Files.Select(file => new maas.Functions.ExportedFile(file.Key, file.Value.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file.Value)))).ToList());
 
         public Task<byte[]?> ReadAsync(string name, CancellationToken cancellationToken)
         {
-            lock (Read) Read.Add(name);
+            lock (Read)
+            {
+                Read.Add(name);
+                OnRead?.Invoke();
+            }
             return Task.FromResult(Files.GetValueOrDefault(name));
         }
     }
@@ -2298,7 +2304,7 @@ public sealed class ServiceTests
         }
 
         public string[] Held(string under) => Directory.Exists(Path.Combine(Folder, under))
-            ? Directory.GetFiles(Path.Combine(Folder, under), "*", SearchOption.AllDirectories).Select(path => Path.GetRelativePath(Folder, path).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray()
+            ? Directory.GetFiles(Path.Combine(Folder, under), "*", SearchOption.AllDirectories).Where(path => !path.EndsWith(".sha256", StringComparison.Ordinal)).Select(path => Path.GetRelativePath(Folder, path).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray()
             : [];
 
         public void Put(string name, int length, byte fill) => Azure.Export.Files[name] = Enumerable.Repeat(fill, length).ToArray();
@@ -2521,6 +2527,99 @@ public sealed class ServiceTests
 
         Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
         Assert.Contains("a folder is open or leads elsewhere", Assert.Single(copy.Azure.Errors), StringComparison.Ordinal);
+    }
+
+    // An export too large to read in one request is read over several: each call says it is still reading, keeps what it read, and signs only
+    // once every file is read as it now stands.
+    [Fact]
+    public async Task ALargeExportIsReadOverSeveralCallsAndSignedOnce()
+    {
+        using var backup = new Backup();
+        for (int file = 0; file < 30; file++)
+            backup.Export.Files[$"Journal/{file:00}.parquet"] = [(byte)file];
+        backup.Export.OnRead = () => backup.Now += TimeSpan.FromSeconds(20);
+
+        var first = await backup.ListAsync();
+
+        Assert.True(first["reading"]!.GetValue<bool>() && first["list"] is null);
+        Assert.False(backup.Store.Records.ContainsKey(maas.Functions.HomeBackup.ListRecord));
+        int read = backup.Export.Read.Count;
+        Assert.InRange(read, 1, 29);
+        string changed = backup.Export.Read[0];
+        backup.Export.Files[changed] = [200, 201];
+        backup.Export.Read.Clear();
+        backup.Export.OnRead = null;
+
+        var second = await backup.ListAsync();
+
+        Assert.Equal(30, second["count"]!.GetValue<int>());
+        Assert.Equal(30 - read + 1, backup.Export.Read.Count);
+        Assert.Contains(new maas.Data.BackupFile(changed, 2, Sha256Of([200, 201])), maas.Data.BackupList.Read(second["list"]!.GetValue<string>())!.Files);
+        Assert.False(backup.Store.Records.ContainsKey(maas.Functions.HomeBackup.HashRecord));
+    }
+
+    // Hearth asks again while the export is being read, and gives the try up only at a stated count.
+    [Theory]
+    [InlineData(3, true)] // read within the bound
+    [InlineData(1000, false)] // never read
+    public async Task HearthAsksAgainWhileTheExportIsRead(int readingAnswers, bool whole)
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Journal/a.parquet", 5, 1);
+        int said = 0;
+        copy.Changed = (function, calls, output) => function == KeepBackup.ListFunction && output["list"] is not null && said++ < readingAnswers
+            ? new System.Text.Json.Nodes.JsonObject { ["reading"] = true, ["message"] = "Still reading", ["number"] = output["number"]!.DeepClone() }
+            : output;
+
+        await copy.NightAsync();
+
+        Assert.Equal(whole, copy.Job.DescribeLastBackup() != "none");
+        Assert.Equal(whole ? readingAnswers + 1 : KeepBackup.MostAsksWhileReading, said);
+        Assert.Empty(copy.Azure.Errors);
+    }
+
+    // A certificate changed since the last whole night is an error once, and the status says so while nights locked both ways are kept.
+    [Fact]
+    public async Task AChangedCertificateIsAnErrorOnceAndTheStatusSaysIt()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Journal/a.parquet", 5, 1);
+        await copy.NightAsync();
+        using var next = Backup.MadeCertificate();
+        copy.Azure.Certificate = Convert.ToBase64String(next.RawData);
+
+        await copy.NightAsync(1);
+        await copy.NightAsync(1);
+
+        Assert.Contains(", locked to a new certificate", Assert.Single(copy.Azure.Errors), StringComparison.Ordinal);
+        Assert.EndsWith(", certificate changed", copy.Job.DescribeLastBackup(), StringComparison.Ordinal);
+    }
+
+    // A thirtieth of the held pieces is checked each night, longest unchecked first; a damaged one is an error and its whole file is fetched again.
+    [Fact]
+    public async Task ADamagedPieceIsFoundInTurnAndItsFileFetchedAgain()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Transcripts/large.parquet", maas.Data.BackupList.PieceBytes + 1, 1);
+        await copy.NightAsync();
+        string[] Pieces() => copy.Held("files").Where(path => path.EndsWith(".cms", StringComparison.Ordinal)).Select(path => Path.Combine(copy.Folder, path)).ToArray();
+        byte[][] before = Pieces().Select(File.ReadAllBytes).ToArray();
+        // The second piece was checked longest ago, so the first night checks it alone.
+        File.SetLastWriteTimeUtc(Path.ChangeExtension(Pieces()[1], ".sha256"), DateTime.UnixEpoch);
+        byte[] damaged = (byte[])before[1].Clone();
+        damaged[^1] ^= 1;
+        File.WriteAllBytes(Pieces()[1], damaged);
+        copy.Calls.Clear();
+
+        await copy.NightAsync(1);
+
+        Assert.Equal(2, copy.Calls.Count(call => call == KeepBackup.ReadFunction));
+        Assert.All(Pieces().Zip(before), pair => Assert.NotEqual(pair.Second, File.ReadAllBytes(pair.First)));
+        Assert.EndsWith(", damaged pieces 1", Assert.Single(copy.Azure.Errors), StringComparison.Ordinal);
+        string into = Path.Combine(copy.Drive, "restored");
+        Assert.Equal(1, Restore(copy, into));
+        await copy.NightAsync(1);
+        Assert.Single(copy.Azure.Errors);
     }
 
     // A restore stops at the first thing that does not match, naming it, and leaves nothing unlocked behind.

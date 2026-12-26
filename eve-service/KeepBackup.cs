@@ -40,17 +40,25 @@ public sealed class KeepBackup(
     // Signing reads every new file of the export first, so the list is waited for far longer than a piece.
     public static readonly TimeSpan ListWait = TimeSpan.FromMinutes(5);
     public static readonly TimeSpan PieceWait = TimeSpan.FromSeconds(100);
+    // A large export is read over several calls: asked again soon, and at most this many times before it counts as a try that failed.
+    public static readonly TimeSpan ReadingWait = TimeSpan.FromSeconds(10);
+    public const int MostAsksWhileReading = 40;
+    // A thirtieth of the held pieces is checked each night, so every one is in about a month.
+    public const int NightsToCheckAll = 30;
+    public const string UntoldFile = "untold.json";
+    private const string HashEnd = ".sha256";
     private static readonly TimeSpan[] CallAgain = [TimeSpan.FromSeconds(30), TimeSpan.FromMinutes(2)];
     // A locked piece is its content and a few hundred bytes of envelope.
     private const int MostLockedBytes = BackupList.PieceBytes + 4096;
     private const string Arriving = ".part";
 
-    private static readonly Regex Thumbprint = new("^[0-9A-F]{40}$"), Sha = new("^[0-9a-f]{64}(\\.part)?$"), PieceName = new("^[0-9]+-of-[0-9]+\\.cms(\\.tmp)?$");
+    private static readonly Regex Thumbprint = new("^[0-9A-F]{40}$"), Sha = new("^[0-9a-f]{64}(\\.part)?$"), PieceName = new("^[0-9]+-of-[0-9]+\\.(cms|sha256)(\\.tmp)?$");
 
     private readonly string _folder = Path.Combine(ClosedFolder.RootOn(drive), "Backup");
     private readonly string _root = ClosedFolder.RootOn(drive);
     private string _number = "";
-    private DateTimeOffset _night = DateTimeOffset.MinValue, _next = DateTimeOffset.MinValue;
+    private DateTimeOffset _night = DateTimeOffset.MinValue, _next = DateTimeOffset.MinValue, _checkedNight = DateTimeOffset.MinValue;
+    private Untold _sending = new();
     private int _tries;
     private bool _finished;
     private JsonObject? _unsent;
@@ -75,8 +83,14 @@ public sealed class KeepBackup(
         try
         {
             using var key = PinnedKey();
-            if (key is not null && WholeLists().FirstOrDefault() is { } path && ReadList(path, key) is { } list)
-                return string.Format(CultureInfo.InvariantCulture, "{0:yyyy-MM-dd}, {1:N0} bytes", list.Night, list.Files.Sum(file => file.Size));
+            if (key is not null && WholeLists().ToList() is [var path, ..] lists && ReadList(path, key) is { } list)
+            {
+                // Said while kept nights are locked to more than one certificate, since the older ones open only with the older key.
+                string newest = Path.Combine(_folder, NewestList);
+                bool changed = new[] { lists[^1], newest }.Any(other => ReadList(other, key) is { } each && each.Certificate != list.Certificate);
+                return string.Format(CultureInfo.InvariantCulture, "{0:yyyy-MM-dd}, {1:N0} bytes", list.Night, list.Files.Sum(file => file.Size))
+                    + (changed ? ", certificate changed" : "");
+            }
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FolderIsOpenException or Ended) { return "unreadable"; }
         return "none";
@@ -105,7 +119,7 @@ public sealed class KeepBackup(
             return;
         _tries++;
         log($"Home backup: {(BackupReport.Said.GetValueOrDefault(outcome) ?? outcome)}, {done.Files} files, {done.Bytes} bytes, {done.Pieces} new pieces");
-        bool again = outcome is BackupReport.NoList or BackupReport.Unreachable or BackupReport.PieceMissing or BackupReport.DiskError && _tries < TriesANight;
+        bool again = outcome is BackupReport.NoList or BackupReport.Unreachable or BackupReport.PieceMissing or BackupReport.DiskError or BackupReport.StillReading && _tries < TriesANight;
         if (again)
         {
             _next = now() + TryAgain;
@@ -113,6 +127,8 @@ public sealed class KeepBackup(
         }
         _finished = true;
         _sendNext = DateTimeOffset.MinValue;
+        var untold = ReadUntold();
+        _sending = untold;
         _unsent = new JsonObject
         {
             [BackupReport.Night] = (done.Night ?? DateOnly.FromDateTime(at.UtcDateTime)).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
@@ -120,7 +136,8 @@ public sealed class KeepBackup(
             [BackupReport.Files] = done.Files,
             [BackupReport.Bytes] = done.Bytes,
             [BackupReport.Pieces] = done.Pieces,
-            [BackupReport.NewCertificate] = done.NewCertificate,
+            [BackupReport.NewCertificate] = untold.Certificate != untold.Told,
+            [BackupReport.Damaged] = untold.Damaged,
             [BackupReport.NightsWithout] = outcome is BackupReport.Verified or BackupReport.KeptListDamaged ? 0 : NightsWithout(night),
         };
         await SendUnsentAsync(cancellationToken);
@@ -144,9 +161,70 @@ public sealed class KeepBackup(
             return;
         var (status, output) = await CallAsync(ListFunction, () => new JsonObject { [BackupReport.Field] = _unsent!.DeepClone() }, PieceWait, cancellationToken);
         if (status == HttpStatusCode.OK && output?[BackupReport.Written] is not null)
+        {
             _unsent = null;
+            var untold = ReadUntold();
+            SaveUntold(untold with { Damaged = Math.Max(0, untold.Damaged - _sending.Damaged), Told = _sending.Certificate });
+        }
         else
             _sendNext = now() + TryAgain;
+    }
+
+    // What has happened that no Logs line has said yet, kept on disk so a restart does not lose it: pieces found damaged, and a change of certificate.
+    private sealed record Untold(long Damaged = 0, string Certificate = "", string Told = "");
+
+    private Untold ReadUntold()
+    {
+        try
+        {
+            string path = Path.Combine(_folder, UntoldFile);
+            RefuseLink(path);
+            return File.Exists(path) ? JsonSerializer.Deserialize<Untold>(File.ReadAllText(path)) ?? new() : new();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException or FolderIsOpenException) { return new(); }
+    }
+
+    private void SaveUntold(Untold untold)
+    {
+        try { WriteWhole(Path.Combine(_folder, UntoldFile), JsonSerializer.SerializeToUtf8Bytes(untold)); }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or FolderIsOpenException) { log($"Home backup: {exception.GetType().Name}"); }
+    }
+
+    private void CountDamaged(int pieces)
+    {
+        if (pieces > 0 && ReadUntold() is var untold)
+            SaveUntold(untold with { Damaged = untold.Damaged + pieces });
+    }
+
+    // The pieces checked longest ago, read again against the hash kept beside each; one that differs loses that hash, so its file is fetched again.
+    private void CheckHeldPieces()
+    {
+        if (_checkedNight == _night)
+            return;
+        _checkedNight = _night;
+        var hashes = new List<FileInfo>();
+        foreach (string under in Directory.GetDirectories(Path.Combine(_folder, LockedFiles)).Where(path => Thumbprint.IsMatch(Path.GetFileName(path))))
+        {
+            MakeClosed(under);
+            foreach (string file in Directory.GetDirectories(under).Where(path => Sha.IsMatch(Path.GetFileName(path)) && !path.EndsWith(Arriving, StringComparison.Ordinal)))
+            {
+                MakeClosed(file);
+                hashes.AddRange(new DirectoryInfo(file).GetFiles("*" + HashEnd));
+            }
+        }
+        int tonight = (hashes.Count + NightsToCheckAll - 1) / NightsToCheckAll;
+        foreach (var hash in hashes.OrderBy(each => each.LastWriteTimeUtc).ThenBy(each => each.FullName, StringComparer.Ordinal).Take(tonight))
+        {
+            string piece = Path.ChangeExtension(hash.FullName, ".cms");
+            RefuseLink(hash.FullName);
+            if (IsHeld(piece) && string.Equals(Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(piece))), File.ReadAllText(hash.FullName), StringComparison.OrdinalIgnoreCase))
+                File.SetLastWriteTimeUtc(hash.FullName, now().UtcDateTime);
+            else
+            {
+                CountDamaged(1);
+                hash.Delete();
+            }
+        }
     }
 
     private const string Stopped = "stopped";
@@ -156,7 +234,6 @@ public sealed class KeepBackup(
         public DateOnly? Night;
         public int Files, Pieces;
         public long Bytes;
-        public bool NewCertificate;
     }
 
     private sealed class Ended(string outcome) : Exception(outcome);
@@ -171,13 +248,16 @@ public sealed class KeepBackup(
             string first = Path.Combine(_folder, "first-tried.txt");
             if (!File.Exists(first))
                 WriteWhole(first, Encoding.UTF8.GetBytes(now().ToString("O", CultureInfo.InvariantCulture)));
-            WriteAbout();
+            MakeClosed(_folder);
+            WriteReadme.InBackup(_folder);
+            CheckHeldPieces();
 
             var (list, kept) = await ListAsync(done, cancellationToken);
             string? baseline = WholeLists().FirstOrDefault();
             using var key = PinnedKey()!;
             var last = baseline is null ? null : ReadList(baseline, key);
-            done.NewCertificate = last is not null && last.Certificate != list.Certificate;
+            if (last is not null && last.Certificate != list.Certificate && ReadUntold() is var untold && untold.Certificate != list.Certificate)
+                SaveUntold(untold with { Certificate = list.Certificate! });
             bool farSmaller = last is not null && IsFarSmaller(last, list);
             WriteWhole(Path.Combine(_folder, NewestList), kept);
 
@@ -216,10 +296,20 @@ public sealed class KeepBackup(
     // Tonight's list, only once its signature checks against the pinned key and everything in it can be used; the text to keep, signature first.
     private async Task<(BackupNight List, byte[] Kept)> ListAsync(Tally done, CancellationToken cancellationToken)
     {
-        var (status, output) = await CallAsync(ListFunction, () => new JsonObject(), ListWait, cancellationToken);
-        EndIfStopped(status, output);
-        if (status != HttpStatusCode.OK)
-            throw new Ended(BackupReport.Unreachable);
+        HttpStatusCode status;
+        JsonObject? output;
+        for (int asked = 1; ; asked++)
+        {
+            (status, output) = await CallAsync(ListFunction, () => new JsonObject(), ListWait, cancellationToken);
+            EndIfStopped(status, output);
+            if (status != HttpStatusCode.OK)
+                throw new Ended(BackupReport.Unreachable);
+            if (output?[BackupReport.Reading] is null)
+                break;
+            if (asked >= MostAsksWhileReading)
+                throw new Ended(BackupReport.StillReading);
+            await delay(ReadingWait, cancellationToken);
+        }
         if (Text(output, "list") is not { } text || Text(output, "signature") is not { } signature || Text(output, "publicKey") is not { } given)
             throw new Ended(BackupReport.NoList);
 
@@ -268,13 +358,11 @@ public sealed class KeepBackup(
         if (Directory.Exists(whole))
         {
             MakeClosed(whole);
-            if (Enumerable.Range(1, pieces).All(piece => IsHeld(Piece(whole, piece))))
+            if (Enumerable.Range(1, pieces).All(piece => IsHeld(Piece(whole, piece)) && IsHeld(HashOf(Piece(whole, piece)))))
                 return (true, 0);
-            // A piece is gone, so what is left is filled in again.
-            if (!Directory.Exists(arriving))
-                Directory.Move(whole, arriving);
-            else
-                Remove(whole);
+            // Locking gives new bytes each time, so a file with a piece gone or damaged is fetched again whole.
+            CountDamaged(Enumerable.Range(1, pieces).Count(piece => IsHeld(HashOf(Piece(whole, piece))) && !IsHeld(Piece(whole, piece))));
+            Remove(whole);
         }
         MakeClosed(arriving);
 
@@ -282,7 +370,7 @@ public sealed class KeepBackup(
         for (int piece = 1; piece <= pieces; piece++)
         {
             string path = Piece(arriving, piece);
-            if (IsHeld(path))
+            if (IsHeld(path) && IsHeld(HashOf(path)))
                 continue;
             if (freeBytes() < leastFreeBytes)
                 throw new Ended(BackupReport.DiskLow);
@@ -290,6 +378,8 @@ public sealed class KeepBackup(
                 throw new Ended(BackupReport.TotalSize);
             if (await PieceAsync(file, sha, piece, pieces, cancellationToken) is not { } locked)
                 return (false, added);
+            WriteWhole(HashOf(path), Encoding.ASCII.GetBytes(Convert.ToHexString(SHA256.HashData(locked)).ToLowerInvariant()));
+            File.SetLastWriteTimeUtc(HashOf(path), now().UtcDateTime);
             WriteWhole(path, locked);
             added += locked.Length;
             done.Pieces++;
@@ -297,6 +387,8 @@ public sealed class KeepBackup(
         Directory.Move(arriving, whole);
         return (true, added);
     }
+
+    private static string HashOf(string piece) => Path.ChangeExtension(piece, HashEnd);
 
     // One piece as it arrived, or null when what arrived is not the piece asked for with the hash it names, three times over.
     private async Task<byte[]?> PieceAsync(BackupFile file, string sha, int piece, int pieces, CancellationToken cancellationToken)
@@ -511,16 +603,5 @@ public sealed class KeepBackup(
             return key.VerifyData(Encoding.UTF8.GetBytes(text), signature, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1) ? BackupList.Read(text) : null;
         }
         catch (FormatException) { return null; }
-    }
-
-    private void WriteAbout()
-    {
-        string path = Path.Combine(_folder, "README.md");
-        const string about = "The home backup of eve's memory, every file locked. Hearth cannot open any of it; only the owner's key does.\n\n"
-            + "The live copy is in Azure and counts while it is there; this is the copy to restore from.\n\n"
-            + "To restore, copy this whole folder away and follow tools/hearth/README.md in eve's repository.\n";
-        RefuseLink(path);
-        if (!File.Exists(path) || File.ReadAllText(path) != about)
-            WriteWhole(path, Encoding.UTF8.GetBytes(about));
     }
 }

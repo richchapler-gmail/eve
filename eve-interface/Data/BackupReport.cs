@@ -16,6 +16,9 @@ public static class BackupReport
     public const string Pieces = "pieces";
     public const string NightsWithout = "nightsWithout";
     public const string NewCertificate = "newCertificate";
+    public const string Damaged = "damaged";
+    // On list_backup_files' answer while the export is still being read, so Hearth asks again rather than counting a failure.
+    public const string Reading = "reading";
 
     public const string Verified = "verified";
     public const string NoList = "no-list";
@@ -30,6 +33,7 @@ public static class BackupReport
     public const string PieceMissing = "piece-missing";
     public const string DiskError = "disk-error";
     public const string KeptListDamaged = "kept-list-damaged";
+    public const string StillReading = "still-reading";
 
     public static readonly IReadOnlyDictionary<string, string> Said = new Dictionary<string, string>(StringComparer.Ordinal)
     {
@@ -46,6 +50,7 @@ public static class BackupReport
         [PieceMissing] = "not whole, some files did not arrive as listed",
         [DiskError] = "not taken, Hearth could not finish writing it",
         [KeptListDamaged] = "whole, nothing removed, an earlier list is damaged",
+        [StillReading] = "not taken yet, the export was still being read",
     };
 
     // These say something is wrong at once; the rest are an error only after two nights with no whole copy.

@@ -19,6 +19,11 @@ public static class WriteReadme
         "This copy, on Hearth, is the one that counts; the work is done on GitHub.",
         "There is no backup yet.");
 
+    public static void InBackup(string folder) => Write(folder,
+        "The home backup of eve's memory, every file locked. Hearth cannot open any of it; only the owner's key does.",
+        "The live copy is in Azure and counts while it is there; this is the copy to restore from.",
+        "To restore, copy this whole folder away and follow tools/hearth/README.md in eve's repository.");
+
     // Left alone when it already says this, so arranging the folders twice changes nothing.
     private static void Write(string folder, params string[] lines)
     {

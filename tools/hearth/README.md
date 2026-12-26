@@ -56,7 +56,7 @@ The line above with `-Only Storage` in place of `-Only Reach,Service -Repository
 
 ## The home backup
 
-Every night Hearth takes a locked copy of eve's memory into `C:\Hearth\Backup`. Only the owner's private key opens it, and Hearth never has that key. Both scripts need only Windows PowerShell or PowerShell and this folder, `hearth`, with nothing of eve's.
+Every night Hearth takes a locked copy of eve's memory into `C:\Hearth\Backup`, and checks a thirtieth of what it holds there. Only the owner's private key opens it, and Hearth never has that key. Both scripts need only Windows PowerShell or PowerShell and this folder, `hearth`, with nothing of eve's.
 
 ### Once: the two keys
 

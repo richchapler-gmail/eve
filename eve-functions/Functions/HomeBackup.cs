@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -37,6 +38,10 @@ public sealed class HomeBackup
     // Kept beside what else is kept about Hearth: the list last signed, and what has been erased, a line each of id, tab and time.
     public const string ListRecord = "backup-list";
     public const string ErasedRecord = "backup-erased";
+    // Hashes already worked out for a list not yet signed, so reading a large export goes on from where the last call stopped.
+    public const string HashRecord = "backup-hashes";
+    // Azure's load balancer ends an HTTP request at 230 seconds, so reading stops well short of that and goes on at the next call.
+    public static readonly TimeSpan HashingBudget = TimeSpan.FromSeconds(90);
     // Each piece is a locked message of its own, since locking the same bytes twice gives different ones.
     public const int PieceBytes = BackupList.PieceBytes;
     private const int ReadsAtOnce = 8;
@@ -141,7 +146,14 @@ public sealed class HomeBackup
 
             var listed = await _export.ListAsync(cancellationToken).ConfigureAwait(false);
             var named = listed.Where(file => IsBackupName(file.Name)).ToList();
-            var hashed = await HashAsync(named, held, cancellationToken).ConfigureAwait(false);
+            var (hashed, waiting) = await HashAsync(named, held, cancellationToken).ConfigureAwait(false);
+            if (waiting > 0)
+                return new JsonObject
+                {
+                    [BackupReport.Reading] = true,
+                    ["message"] = $"Still reading the export, {hashed.Count} of {named.Count} files; ask {ListFunctionName} again",
+                    [HearthWork.NumberField] = number,
+                };
             leftOut = listed.Count - hashed.Count;
             if (hashed.Count == 0)
                 return Said("The export holds no file, so no list is signed", number);
@@ -189,16 +201,18 @@ public sealed class HomeBackup
             return Answer(false);
         // Once a night for each outcome, so a caller that repeats itself does not fill Logs.
         lock (_told)
-            if (!_told.Add($"{night:yyyy-MM-dd} {outcome}"))
+            if (!_told.Add($"{night:yyyy-MM-dd} {outcome} {Given<bool>(BackupReport.NewCertificate)} {Given<long>(BackupReport.Damaged) > 0}"))
                 return Answer(true);
 
         long files = Math.Max(0, Given<long>(BackupReport.Files)), bytes = Math.Max(0, Given<long>(BackupReport.Bytes)), pieces = Math.Max(0, Given<long>(BackupReport.Pieces));
         long without = Math.Max(0, Given<long>(BackupReport.NightsWithout));
         bool newCertificate = Given<bool>(BackupReport.NewCertificate);
+        long damaged = Math.Max(0, Given<long>(BackupReport.Damaged));
         string line = string.Format(CultureInfo.InvariantCulture, "Home backup {0:yyyy-MM-dd}: {1}, {2} files, {3:N0} bytes, {4} new pieces", night, said, files, bytes, pieces)
             + (newCertificate ? ", locked to a new certificate" : "")
+            + (damaged > 0 ? string.Format(CultureInfo.InvariantCulture, ", damaged pieces {0}", damaged) : "")
             + (without > 0 ? string.Format(CultureInfo.InvariantCulture, ", nights without a whole copy {0}", without) : "");
-        if (without >= 2 || BackupReport.AlwaysAnError.Contains(outcome))
+        if (without >= 2 || newCertificate || damaged > 0 || BackupReport.AlwaysAnError.Contains(outcome))
             _error?.Invoke(line);
         else
             _log?.Invoke(line);
@@ -256,28 +270,76 @@ public sealed class HomeBackup
 
     private static string Hash(byte[] content) => Convert.ToHexString(SHA256.HashData(content)).ToLowerInvariant();
 
-    // A file whose stamp and size are what they were when last signed keeps its hash, so only what is new is read.
-    private async Task<IReadOnlyList<(BackupFile File, string Stamp)>> HashAsync(IReadOnlyList<ExportedFile> listed, Kept? held, CancellationToken cancellationToken)
+    // A file whose stamp and size are what they were when last read keeps its hash, so only what is new is read, and only until the budget is spent;
+    // what was read by then is kept for the next call. Waiting counts the files not reached.
+    private async Task<(IReadOnlyList<(BackupFile File, string Stamp)> Hashed, int Waiting)> HashAsync(IReadOnlyList<ExportedFile> listed, Kept? held, CancellationToken cancellationToken)
     {
-        var known = held?.Night.Files.ToDictionary(file => file.Name, StringComparer.Ordinal);
+        var (cached, cache) = await CachedAsync(cancellationToken).ConfigureAwait(false);
+        foreach (var file in held?.Night.Files ?? [])
+            if (held!.Stamps.GetValueOrDefault(file.Name) is { } stamp)
+                cached[file.Name] = (file, stamp);
+        var found = new ConcurrentDictionary<string, (BackupFile File, string Stamp)>(StringComparer.Ordinal);
+        var until = _now() + HashingBudget;
+        int started = 0, waiting = 0;
         using var gate = new SemaphoreSlim(ReadsAtOnce);
-        var hashed = await Task.WhenAll(listed.Select(async file =>
+        bool whole = false;
+        try
         {
-            if (known is not null && known.TryGetValue(file.Name, out var before) && before.Size == file.Size && held!.Stamps.GetValueOrDefault(file.Name) == file.Stamp)
-                return ((BackupFile File, string Stamp)?)(before, file.Stamp);
-            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            try
+            await Task.WhenAll(listed.Select(async file =>
             {
-                return await _export.ReadAsync(file.Name, cancellationToken).ConfigureAwait(false) is { } content
-                    ? (new BackupFile(file.Name, content.LongLength, Hash(content)), file.Stamp)
-                    : null;
-            }
-            finally
+                if (cached.TryGetValue(file.Name, out var before) && before.File.Size == file.Size && before.Stamp == file.Stamp)
+                {
+                    found[file.Name] = before;
+                    return;
+                }
+                await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+                try
+                {
+                    // The first read is always made, so every call gets further than the one before.
+                    if (Interlocked.Increment(ref started) > 1 && _now() >= until)
+                        Interlocked.Increment(ref waiting);
+                    else if (await _export.ReadAsync(file.Name, cancellationToken).ConfigureAwait(false) is { } content)
+                        found[file.Name] = (new BackupFile(file.Name, content.LongLength, Hash(content)), file.Stamp);
+                }
+                finally
+                {
+                    gate.Release();
+                }
+            })).ConfigureAwait(false);
+            whole = waiting == 0;
+        }
+        finally
+        {
+            if (!whole)
             {
-                gate.Release();
+                var kept = new JsonObject();
+                foreach (var (name, (file, stamp)) in found)
+                    kept[name] = new JsonArray(file.Size, stamp, file.Sha256);
+                await _store.WriteRecordAsync(HashRecord, kept.ToJsonString(), CancellationToken.None).ConfigureAwait(false);
             }
-        })).ConfigureAwait(false);
-        return hashed.Where(each => each is not null).Select(each => each!.Value).ToList();
+            else if (cache)
+                await _store.DeleteRecordAsync(HashRecord, cancellationToken).ConfigureAwait(false);
+        }
+        return (listed.Where(file => found.ContainsKey(file.Name)).Select(file => found[file.Name]).ToList(), waiting);
+    }
+
+    // What an earlier call read towards a list; a record that cannot be read is only work to do again.
+    private async Task<(Dictionary<string, (BackupFile File, string Stamp)> Hashes, bool Kept)> CachedAsync(CancellationToken cancellationToken)
+    {
+        var hashes = new Dictionary<string, (BackupFile File, string Stamp)>(StringComparer.Ordinal);
+        if (await _store.ReadRecordAsync(HashRecord, cancellationToken).ConfigureAwait(false) is not { } record)
+            return (hashes, false);
+        try
+        {
+            foreach (var (name, value) in JsonNode.Parse(record)!.AsObject())
+                if (value!.AsArray() is [var size, var stamp, var sha] && sha!.GetValue<string>() is { Length: 64 } hash && hash.All(char.IsAsciiHexDigit))
+                    hashes[name] = (new BackupFile(name, size!.GetValue<long>(), hash), stamp!.GetValue<string>());
+        }
+        catch (Exception exception) when (exception is JsonException or FormatException or NullReferenceException or InvalidOperationException)
+        {
+            hashes.Clear();
+        }
+        return (hashes, true);
     }
 
     // The list last signed, only while its signature still checks; one changed where it is kept counts as none.
