@@ -581,8 +581,8 @@ public sealed record Enrichment(
 
     public int? PackedTurnCap { get; init; }
 
-    // What was packed: Enrich's own list when it returned one, otherwise counted as its merge did before the cap.
-    public int PackedTurnCount => PackedTurnCap is not null ? PackedTurns.Count : MatchedTurns.Count + SimilarTurns
+    // How many memories were packed: Enrich's own lists when it returned them, chunks now and turns before 1.2026.1226, otherwise counted as its merge did before the cap.
+    public int PackedTurnCount => PackedTurnCap is not null ? PackedTurns.Count + PackedChunks.Count : MatchedTurns.Count + SimilarTurns
         .Where(turn => turn.Packed)
         .Select(turn => turn.TurnId)
         .Distinct(StringComparer.Ordinal)
@@ -662,7 +662,7 @@ public sealed record Enrichment(
                 ? "none"
                 : string.Join("; ", MatchedTurns.Select(turn =>
                     $"{turn.TurnId} score={turn.Score} shared=[{string.Join(", ", turn.SharedNouns)}]"))),
-        EnrichSteps.PackPrompt => (PackedTurnCap is int cap ? $"packed {PackedTurns.Count} of a cap of {cap}, {CutTurns.Count} cut; " : string.Empty) + "packed prompt:\n" + EnrichedPrompt,
+        EnrichSteps.PackPrompt => (PackedTurnCap is int cap ? $"packed {PackedTurnCount} of a cap of {cap}; " : string.Empty) + "packed prompt:\n" + EnrichedPrompt,
         _ => string.Empty
     };
 }
