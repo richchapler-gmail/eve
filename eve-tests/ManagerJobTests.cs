@@ -434,6 +434,18 @@ public sealed class ManagerJobTests
         Assert.Empty(NextItem.Pick([.. ListWith(Listed("q-000a", 1)).Skip(1), Listed(NextItem.Job.ItemId, 1, status: "Blocked")]).Items);
     }
 
+    // The worker has room by what it can start, so a chain of items waiting on unfinished work doesn't stop new work reaching it.
+    [Theory]
+    [InlineData("Waiting", "q-000a", "twelve that wait on unfinished work take no room")]
+    [InlineData("Done", "", "twelve whose wait is over fill the worker")]
+    public void OnlyWhatTheWorkerCanStartTakesItsRoom(string before, string taken, string equivalenceClass)
+    {
+        var held = Enumerable.Range(0, NextItem.MostWithTheWorker).Select(number => WithTheWorker($"q-00{number:00}", 1) with { WaitsOn = ["q-000f"] });
+        var list = ListWith([Listed("q-000a", 0), Listed("q-000f", 1, status: before), .. held]);
+
+        Assert.True(taken == string.Join(" ", NextItem.Pick(list).Items.Select(item => item.ItemId)), equivalenceClass);
+    }
+
     // The owner's priorities are epics, never work themselves: their tasks come in his order whatever their own numbers say, at any depth, after what is broken.
     [Fact]
     public void TasksComeInTheOrderOfTheirEpics()

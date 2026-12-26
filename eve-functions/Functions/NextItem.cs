@@ -20,7 +20,7 @@ public static class NextItem
 
     // One look to read what a judgment rests on, and one to answer. What needs more reading than that is the worker's.
     public const int MostCalls = 2;
-    // How many one sitting reads, and how many the worker may have waiting: enough that it never runs out between two sittings.
+    // How many one sitting reads, and how many the worker may have ready to start: enough that it never runs out between two sittings.
     public const int MostASitting = 10;
     public const int MostWithTheWorker = 12;
     // Room for ten verdicts with their steps.
@@ -62,10 +62,11 @@ public static class NextItem
             return (latest.Where(item => named.Contains(item.ItemId)).ToList(), priorities, "");
         var next = QueueTable.Next(latest, int.MaxValue).Where(item => item.ItemId != Job.ItemId && item.Owner != AgentNames.Worker).ToList();
         var returned = next.Where(PoolWorker.IsReturned).ToList();
-        int handed = latest.Count(item => item.Owner == AgentNames.Worker && !QueueTable.IsSettled(item.Status));
+        // One that waits on unfinished work takes no room, or a chain of them would stop anything new being handed over.
+        int handed = latest.Where(item => item.Owner == AgentNames.Worker && !QueueTable.IsSettled(item.Status)).Count(QueueTable.CanStart(latest));
         var fresh = next.Where(item => !PoolWorker.IsReturned(item) && !ReadyWork.IsReady(item) && !IsJudged(item)).Take(Math.Max(0, MostWithTheWorker - handed - returned.Count));
         var items = returned.Concat(fresh).Take(MostASitting).ToList();
-        return (items, priorities, items.Count > 0 ? "" : handed > 0 ? string.Create(CultureInfo.InvariantCulture, $"{handed} are with the worker") : "nothing is left to judge");
+        return (items, priorities, items.Count > 0 ? "" : handed > 0 ? string.Create(CultureInfo.InvariantCulture, $"{handed} are with the worker and can be started") : "nothing is left to judge");
     }
 
     // Judged as it stands: nobody has written beneath the last verdict.
