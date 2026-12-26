@@ -30,6 +30,18 @@
 	Author: string
 )
 
+// Silver's verdict on a word of the graph read where it was said, by judge_nodes: whether it was a thing in that turn, and when not, why. Nodes keeps every
+// word; a verdict is appended through the Event Hub and a word's newest in a turn stands.
+.create-merge table NodeVerdicts (
+	UserId: string,
+	NodeId: string,
+	TranscriptId: string,
+	IsThing: bool,
+	Reason: string,
+	Model: string,
+	Judged: datetime
+)
+
 // Each turn's nouns and places as it said them, a row each, sent by Transcribe as the turn is recorded.
 .create-merge table TranscriptEntities (
 	TranscriptId: string,
@@ -973,6 +985,7 @@ Heuristics
 
 // What each table is for, in the words the Tables tab on Documentation shows; a table made without one fails a test.
 .alter table Nodes docstring "One row per noun or place occurrence, linked to its turn and speaker."
+.alter table NodeVerdicts docstring "Silver nodes: whether each word read where it was said was a thing there, and why not."
 .alter table TranscriptEntities docstring "Each turn's nouns and places as it said them, a row each."
 .alter table Chunks docstring "Bronze: each fact of each speaker's summary, a row each with its own vector."
 .alter table SilverChunks docstring "Silver: each Bronze chunk made to stand alone, a version a row, the newest current."
