@@ -6,6 +6,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-53cd7af0c9. What waits on you is read from the queue at the moment you ask, so something you've answered is never said to be waiting.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines more; tests as the pull request lists.
+### 2026-12-26 · Build 1.2026.1226.811 · Automation: Blocked Jobs Don't Count
+
+Queue item q-73aaf72402. eve now counts only the jobs a worker can start against its limit of 12, so jobs waiting on unfinished ones no longer stop new work being handed out.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 7 lines more; tests as the pull request lists.
 
 ### 2026-12-26 · Build 1.2026.1226.826 · Hearth: Folders Explain Themselves
 
