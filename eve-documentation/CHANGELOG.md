@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-25 · Build 1.2026.1225.1836 · Hardware: Hearth's Shelf In Explorer
+
+Queue item q-371bc660fb. The owner opens what Hearth keeps in File Explorer from his own computer, at \\Hearth.local\Shelf: to read and never to change, encrypted, from the home network only, and for his account alone. The setup script's new row Shelf shares it, and eve-service still refuses the folder if anyone else is let in.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 17 lines more; tests as the pull request lists.
+
 ### 2026-12-25 · Build 1.2026.1225.1754 · Hardware: Hearth's Files Shown
 
 Queue item q-d1c6c6db9d. The Hearth page shows the files Hearth keeps, read from its own disk: each file's name, size, when it was saved and how many earlier versions it keeps. When Hearth is stopped or does not answer, the page says so rather than showing an empty list.
