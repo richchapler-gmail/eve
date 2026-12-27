@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.1905 · Hearth: Jobs By Name
+
+Queue item q-00da50a26a. eve can ask Hearth for five jobs by name, with nobody signed in there: what one of its own folders holds, the room left on its disks, whether iCloud and OneDrive are running, the last errors Windows wrote down, and a restart of its own service there. Each is on a fixed list and checked on both sides, never a command; each is a line in Logs, and none looks in or changes the owner's files.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 287 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.1803 · Hearth: Key Scripts Run
 
 Queue item q-863ccddff2. The script that makes the owner's backup key and the one that opens the backup both run on the Windows PowerShell his laptop has; each stopped there on a compiler warning. GitHub's Windows machine now runs both whole on every push: a key is made, a night is locked to it, and the key opens it. Nothing asks about paper any more.
