@@ -27,6 +27,7 @@ public static class CostJobs
         [ChunkDistilling.Caller] = "Distill Chunks",
         [ChunkRechunking.Caller] = "Re-Chunk",
         [ChunkingComparison.Caller] = "Compare Chunking",
+        [KeptJokes.Caller] = "Suspect Jokes",
         [QueueAsks.Caller] = "Queue Manager",
         // The managers whose jobs run on the factory's clock, by the name ManagerJob.Caller gives each; the word Manager is left off, since a chart's legend names them all.
         ["security-manager"] = "Security",

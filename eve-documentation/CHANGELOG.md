@@ -6,6 +6,30 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-d654fac36d. The Photos page shows the pictures in Hearth's Photos folder, newest first, eight at a time, and one pressed is drawn larger. They come straight from Hearth to the signed-in page: no chat can ask for one, and what crosses the cloud is locked to a key held only in memory, so no copy is kept there. No file is changed, and a folder beneath Photos is never looked in.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 359 lines more; tests as the pull request lists.
+### 2026-12-27 · Build 1.2026.1227.1201 · Memory: Tone, Not Truth
+
+Queue item q-d94da5299b. When the cheap model looks for old jokes kept as facts, it is asked how a line was said and never whether it is so. Asked for the untrue part, it took whatever it found no record of, a dream told back or a cat's history, for invention. What the new words score is measured on the same pages once they are live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1107 · Interface: Bronze In White
+
+Queue item q-3b1ad81456. Bronze is a deeper brown with white words wherever it shows. On Transcripts, the names beneath Prompt and Response are a size smaller, Packed's legend sits in one pill in its upper right corner, a chunk is drawn by one function wherever it shows and ends where its badges end, and every badge has a shade that shows on every pill. On the graph, a node's icon is half its dot's width, down from most of it, and is left out where it is too small to read. Also closes q-68eb1176b0, q-9c86cf7d8e, q-c1ad9b8a4f and q-5ae4393c25.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 21 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1002 · Memory: Fewer Wrong Suspects
+
+Queue item q-d94da5299b. When the cheap model looks for old jokes kept as facts, it is told to name only a line somebody would wrongly believe, and to leave alone dreams, nicknames, warmth, plain figures of speech and anything that may be meant. On the first 110 turns it read, 13 of the 38 lines it named were jokes. What the new words score is measured on the same turns, and on ones they were not written from, once they are live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.910 · Documentation: No Account Named
+
+Queue item q-7558bcf63d. The README says which accounts may sign in to eve without naming either one. Both addresses there were already made-up ones, so no real address was showing.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.904 · Memory: Old Jokes Found
+
+Queue item q-d94da5299b. Two tools for the jokes eve kept as facts before a joke was a kind of its own. suspect_jokes has the cheap model read a page of old turns and name what was probably only a joke, changing nothing. mark_jokes files the ones that were read and judged a joke, so they are never recalled again, and ends the Silver made from jokes alone; nothing is deleted, and one can be taken back. Each turn is written again in one piece or not at all, and mark_jokes names any turn that did not go, since half a turn written would hide its other half; asked again, it goes on from there.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 283 lines more; tests as the pull request lists.
 
 ### 2026-12-27 · Build 1.2026.1227.848 · Hardware: Your Own Way In
 
