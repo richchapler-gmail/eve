@@ -1057,10 +1057,9 @@ public sealed class EnrichFunctionTests
         Assert.Contains("let WordVector0 = dynamic([0.5,0.5]);\nlet Words = datatable(Index:long, Noun:string, Kind:string) [0, \"Remender\", \"Noun\"];", query, StringComparison.Ordinal);
         Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);
         Assert.Contains("| where Chunk contains Entity", query, StringComparison.Ordinal);
-        // A subject's current Gold joins the pile when a prompt word is that subject by name or by how it sounds, its positions past both sides' Bronze.
-        Assert.Contains($"| extend Spoken = {maas.Data.ChunkRecall.SpokenKey("Subject")}", query, StringComparison.Ordinal);
-        Assert.Contains($"| join kind=inner SubjectWords on Spoken | where {maas.Data.ChunkRecall.SoundsLike("Subject")}", query, StringComparison.Ordinal);
-        Assert.Contains($"\"Similarity\", {maas.Data.ChunkRecall.NameScore("Subject")}", query, StringComparison.Ordinal);
+        // A subject's current Gold joins the pile when a prompt word is that subject by its exact name, its positions past both sides' Bronze.
+        // Gold and Silver each join on the whole name: a word that only sounds like one, "how" for HOA or "any" for Anie, once outscored every real match.
+        Assert.Equal(2, query.Split("| join kind=inner SubjectWords on $left.Subject == $right.Word\n").Length - 1);
         // The prompt's own words join a subject too, a prompt noun keeping its spelling, since the parse makes no noun of "blue" in "What is blue like?".
         Assert.Contains("let SaidWords = datatable(Noun:string) [\"what\", \"is\", \"blue\", \"like\"];", query, StringComparison.Ordinal);
         Assert.Contains("| summarize arg_min(First, Noun) by Word", query, StringComparison.Ordinal);
@@ -1337,8 +1336,8 @@ public sealed class EnrichFunctionTests
     [InlineData(3, false, "the person's Bronze chunk")]
     public void A_word_that_names_a_recalled_subject_weighs_in_its_word_score(int position, bool weighs, string equivalenceClass)
     {
-        var chunk = new maas.Data.ChunkCandidate("t", position, null, "Blu is a husky.", "fact", 0, [new maas.Data.ChunkTerm("blue", 0.95, "blu")]);
-        Assert.True(maas.Data.ChunkRecall.SubjectWords([chunk]).Contains("blue") == weighs, equivalenceClass);
+        var chunk = new maas.Data.ChunkCandidate("t", position, null, "Blu is a husky.", "fact", 0, [new maas.Data.ChunkTerm("blu", 1.0, "blu")]);
+        Assert.True(maas.Data.ChunkRecall.SubjectWords([chunk]).Contains("blu") == weighs, equivalenceClass);
     }
 
     // In a question, the noun another noun leads into is what is asked for, and recall weighs it down to look for its owner instead.

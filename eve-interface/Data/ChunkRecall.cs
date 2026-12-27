@@ -53,18 +53,6 @@ public static class ChunkRecall
 
     public static string TierName(int position) => Tier(position) switch { 0 => ChunkTiers.Gold, 1 => ChunkTiers.Silver, _ => ChunkTiers.Bronze };
 
-    // What a subject matched only by how it sounds scores, under a match by its name, so the name said exactly wins and a color word does not outrank it.
-    public const double SpokenScore = 0.95;
-
-    // A name's spoken key in KQL: its first letter, then its consonants, the letters speech-to-text spells differently left out.
-    public static string SpokenKey(string column) => $"strcat(substring({column}, 0, 1), replace_regex(substring({column}, 1), \"[aeiouyhw]\", \"\"))";
-
-    // Two names with one spoken key are one name only when they also share their first two letters and differ in length by one at most: Blu and blue, not Bill and ball.
-    public static string SoundsLike(string column)
-        => $"({column} == Word or (substring({column}, 0, 2) == substring(Word, 0, 2) and abs(strlen({column}) - strlen(Word)) <= 1))";
-
-    public static string NameScore(string column) => $"iff({column} == Word, 1.0, {SpokenScore.ToString("0.0#", CultureInfo.InvariantCulture)})";
-
     // The confidence given an answer from before confidence was kept, when its words do not say it did not know.
     public const int Unrated = 50;
 
@@ -133,27 +121,26 @@ public static class ChunkRecall
             "| join kind=inner (Latest | project TranscriptId, Position, Chunk) on TranscriptId",
             "| where Chunk contains Entity",
             "| summarize arg_max(Similarity, Entity) by TranscriptId, Position, Noun | project-rename Matched = Entity;",
-            // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, by name or by how it sounds, its meaning unread.
-            // decision-a-subject-is-matched-by-how-it-sounds
+            // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, by its exact name alone, its meaning unread.
+            // decision-memories-are-matched-by-cosine-similarity-alone
             // A prompt noun keeps its own spelling, so its weight finds it; any other word of the prompt stands as itself.
             "let SubjectWords = union (Words | project Noun, First = 0), (SaidWords | extend First = 1) | extend Word = tolower(Noun)",
-            $"| summarize arg_min(First, Noun) by Word | extend Spoken = {SpokenKey("Word")} | project Noun, Word, Spoken;",
+            "| summarize arg_min(First, Noun) by Word | project Noun, Word;",
             $"let Gold = {ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
-            $"| extend Spoken = {SpokenKey("Subject")}",
-            $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
+            "| join kind=inner SubjectWords on $left.Subject == $right.Word",
             // Once each prompt word has found its subjects, so a fact is never lost by being kept under another.
             ChunkDistilling.OncePerFact(", Noun"),
             // A subject's Gold all scores the same by name, so its positions rank it by the turns that said each fact, the most said first, and a tie reads them in that order.
             "| order by array_length(TranscriptIds) desc, LastSaid desc",
             $"| serialize Position = toint({GoldPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
-            $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = ChunkKeys, TurnIds = TranscriptIds;",
+            "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)), Evidence = ChunkKeys, TurnIds = TranscriptIds;",
             // A recalled Gold row stands for the Silver and Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
             "let UnderGold = toscalar(Gold | mv-expand BronzeKey = Evidence to typeof(string) | summarize make_set(BronzeKey));",
             // A subject's current Silver joins by name as Gold does, unless a recalled Gold row already holds all its Bronze.
-            $"let SilverNamed = CurrentSilver | extend Subject = tolower(Subject) | extend Spoken = {SpokenKey("Subject")}",
-            $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
-            $"| summarize NamedTerms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)) by SilverId;",
+            "let SilverNamed = CurrentSilver | extend Subject = tolower(Subject)",
+            "| join kind=inner SubjectWords on $left.Subject == $right.Word",
+            "| summarize NamedTerms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)) by SilverId;",
             // A mend joins by its meaning and by the prompt's words it says, since the misread chunk that would have led to it is left out of the pile.
             // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
             "let SilverSaid = CurrentSilver | where Mended | extend Every = 1 | join kind=inner (Words | project Noun, Every = 1) on Every | where Chunk has Noun",
