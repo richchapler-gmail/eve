@@ -17,6 +17,8 @@ public sealed class PollHearthWork(
     HearthStop stop,
     Func<int, string, CancellationToken, Task<string>>? gather,
     KeepMemoryFiles files,
+    RunHearthJob jobs,
+    Action restart,
     ILogger<PollHearthWork> logger) : BackgroundService
 {
     // The number eve last gave, signed into the next token; none until the first answer, whose call is handed no work for it.
@@ -35,9 +37,15 @@ public sealed class PollHearthWork(
                 if (work is not null)
                 {
                     string? id = work[HearthWork.IdField]?.GetValue<string>();
-                    JsonNode answer = await TakeHearthWork.AnswerAsync(work, status, stoppingToken, gather, files);
+                    JsonNode answer = await TakeHearthWork.AnswerAsync(work, status, stoppingToken, gather, files, jobs);
                     var (completed, _) = await CallAsync(HearthWork.CompleteFunctionName, new JsonObject { [HearthWork.IdField] = id, [HearthWork.AnswerField] = answer }, stoppingToken);
                     logger.LogInformation("Hearth work {Id}: {Job} answered, {Status}", id, work[HearthWork.JobField]?.ToString(), (int)completed);
+                    // Only once eve has heard it, and the task Windows keeps starts it again.
+                    if (completed == HttpStatusCode.OK && RunHearthJob.AsksRestart(answer))
+                    {
+                        restart();
+                        return;
+                    }
                 }
                 else if (answered != HttpStatusCode.OK)
                     logger.LogWarning("Hearth work: the door answered {Status}", (int)answered);

@@ -1287,6 +1287,18 @@ module toolWriteMemoryFile 'azure-api-management-tool-write-memory-file.bicep' =
   ]
 }
 
+module toolRunHearthJob 'azure-api-management-tool-run-hearth-job.bicep' = {
+  name: '${namePrefix}-mcp-tool-run-hearth-job'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolWriteMemoryFile
+  ]
+}
+
 module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
   name: '${namePrefix}-mcp-schema-owner-press'
   params: {
@@ -1294,7 +1306,7 @@ module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolWriteMemoryFile
+    toolRunHearthJob
   ]
 }
 
