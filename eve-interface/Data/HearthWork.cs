@@ -211,7 +211,7 @@ public sealed class HearthWork
         }, $"{name} part {part} of {parts}, {text.Length:N0} characters", cancellationToken).ConfigureAwait(false);
     }
 
-    // MCP tool: run_hearth_job, one job from the list in HearthJobs, never a command. A restart is told as done once Hearth has said it will.
+    // MCP tool: run_hearth_job, one job from the list in HearthJobs, never a command.
     public async Task<JsonNode?> RunJobAsync(JsonObject body, CancellationToken cancellationToken)
     {
         var request = HearthJobs.Request(body);

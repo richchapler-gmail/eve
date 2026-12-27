@@ -1018,7 +1018,7 @@ public sealed class ServiceTests
                 store.Records[maas.Data.HearthWork.LastCalledRecord] = _now.ToString("O");
                 if ((await hearth!.TakeAsync(await SignedAsync(hearth), token))?["work"] is not System.Text.Json.Nodes.JsonObject work)
                     return;
-                var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), token, null, files, new RunHearthJob(Root, TimeSpan.FromHours(1), (log, count) => [new() { ["source"] = $"{log} {count}" }]));
+                var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), token, null, files, new RunHearthJob(Root, (log, count) => [new() { ["source"] = $"{log} {count}" }]));
                 await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = work["id"]!.GetValue<string>(), ["answer"] = answer }), token);
             }, Logged.Add);
         }
@@ -1430,7 +1430,7 @@ public sealed class ServiceTests
 
     // Refused by eve before Hearth is asked, and by Hearth itself when it is handed the same.
     [Theory]
-    [InlineData("""{"job":"format_disk"}""", "a job not on the list")]
+    [InlineData("""{"job":"restart_service"}""", "a job not on the list")]
     [InlineData("""{}""", "no job")]
     [InlineData("""{"job":"read_disk_room","folder":"Eve"}""", "an input the job does not take")]
     [InlineData("""{"job":"list_folder","folder":"Photos"}""", "a folder of the owner's")]
@@ -1448,7 +1448,7 @@ public sealed class ServiceTests
         await Assert.ThrowsAsync<ArgumentException>(() => hearth.AskAsync("job", body));
 
         var work = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(body)!;
-        var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), CancellationToken.None, null, null, new RunHearthJob(hearth.Root, TimeSpan.FromHours(1)));
+        var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), CancellationToken.None, null, null, new RunHearthJob(hearth.Root));
         Assert.True((answer["failed"] ?? answer["refused"]) is not null, equivalenceClass);
         Assert.Empty(hearth.Logged);
     }
@@ -1470,20 +1470,10 @@ public sealed class ServiceTests
     public void HearthReadsWindowsOwnLog()
     {
         Skip.IfNot(OperatingSystem.IsWindows(), "only Windows keeps this log");
-        var answer = new RunHearthJob(Path.GetTempPath(), TimeSpan.FromHours(1)).Answer(new System.Text.Json.Nodes.JsonObject { ["job"] = "read_event_errors", ["count"] = 5 });
+        var answer = new RunHearthJob(Path.GetTempPath()).Answer(new System.Text.Json.Nodes.JsonObject { ["job"] = "read_event_errors", ["count"] = 5 });
         var errors = answer["errors"]!.AsArray();
         Assert.InRange(errors.Count, 1, 5);
         Assert.All(errors, one => Assert.True(one!["at"] is not null && one["words"]!.GetValue<string>().Length > 0));
-    }
-
-    // A restart is told to eve before it is done, and a service that has just started is not ended again.
-    [Fact]
-    public void AServiceJustStartedIsNotRestartedAgain()
-    {
-        var asked = new System.Text.Json.Nodes.JsonObject { ["job"] = "restart_service" };
-        Assert.True(RunHearthJob.AsksRestart(new RunHearthJob("", RunHearthJob.LeastUp).Answer(asked)));
-        Assert.Throws<ArgumentException>(() => new RunHearthJob("", TimeSpan.FromMinutes(9)).Answer(asked));
-        Assert.False(RunHearthJob.AsksRestart(new System.Text.Json.Nodes.JsonObject { ["failed"] = "no" }));
     }
 
     // A write Hearth was handed may have been made though nobody heard, so Logs names the file and says it is not known, and never that it was not done.

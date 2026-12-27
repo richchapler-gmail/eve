@@ -8,23 +8,17 @@ namespace maas.Service;
 
 // Hearth's side of run_hearth_job: each named job, checked again here, none of them changing a file. The owner's synced folders are never looked in.
 // decision-nothing-of-eves-changes-his-photos-videos-or-files
-public sealed class RunHearthJob(string root, TimeSpan upFor, Func<string, int, IReadOnlyList<JsonObject>>? readEvents = null)
+public sealed class RunHearthJob(string root, Func<string, int, IReadOnlyList<JsonObject>>? readEvents = null)
 {
-    public const string RestartingField = "restarting";
     public const int MostEntries = 300;
     private const int MostCounted = 100_000;
     private const int MostWordsAnEvent = 1_000;
     private static readonly TimeSpan CountingTime = TimeSpan.FromSeconds(10);
 
-    // One just started is not ended again, so a restart asked for twice, or handed over twice, happens once.
-    public static readonly TimeSpan LeastUp = TimeSpan.FromMinutes(10);
-
     private static readonly EnumerationOptions NoLinks = new() { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
     private static readonly EnumerationOptions NoLinksBelow = new() { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint, RecurseSubdirectories = true };
 
-    private readonly long _started = Stopwatch.GetTimestamp();
-
-    public static RunHearthJob On(string drive) => new(ClosedFolder.RootOn(drive), TimeSpan.Zero);
+    public static RunHearthJob On(string drive) => new(ClosedFolder.RootOn(drive));
 
     public JsonObject Answer(JsonObject work)
     {
@@ -34,12 +28,9 @@ public sealed class RunHearthJob(string root, TimeSpan upFor, Func<string, int, 
             HearthJobs.ListFolder => ListFolder(request[HearthJobs.FolderField]!.GetValue<string>()),
             HearthJobs.ReadDiskRoom => ReadDiskRoom(),
             HearthJobs.ReadSyncApps => ReadSyncApps(Process.GetProcesses().Select(Named)),
-            HearthJobs.ReadEventErrors => ReadEventErrors(request[HearthJobs.LogField]!.GetValue<string>(), request[HearthJobs.CountField]!.GetValue<int>()),
-            _ => Restart(),
+            _ => ReadEventErrors(request[HearthJobs.LogField]!.GetValue<string>(), request[HearthJobs.CountField]!.GetValue<int>()),
         };
     }
-
-    public static bool AsksRestart(JsonNode answer) => answer is JsonObject said && said[RestartingField] is JsonValue value && value.TryGetValue(out bool restarting) && restarting;
 
     private JsonObject ListFolder(string folder)
     {
@@ -154,10 +145,4 @@ public sealed class RunHearthJob(string root, TimeSpan upFor, Func<string, int, 
         words = string.IsNullOrWhiteSpace(words) ? "no words kept for it" : words.Trim();
         return words.Length <= MostWordsAnEvent ? words : words[..MostWordsAnEvent] + " (cut)";
     }
-
-    // Said first and done by the caller once eve has heard it, since a service that has ended can say nothing.
-    private JsonObject Restart()
-        => upFor + Stopwatch.GetElapsedTime(_started) is var up && up < LeastUp
-            ? throw new ArgumentException($"eve's service started {up.TotalMinutes:0} minutes ago, so it is not restarted again within {LeastUp.TotalMinutes:0}.")
-            : new JsonObject { [RestartingField] = true, ["back"] = "within five minutes, when Windows next looks for it" };
 }

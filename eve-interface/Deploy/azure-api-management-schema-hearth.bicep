@@ -52,7 +52,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             properties: {
               job: {
                 type: 'string'
-                enum: ['list_folder', 'read_disk_room', 'read_sync_apps', 'read_event_errors', 'restart_service']
+                enum: ['list_folder', 'read_disk_room', 'read_sync_apps', 'read_event_errors']
                 description: 'The job, by name.'
               }
               folder: {

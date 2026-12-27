@@ -6,14 +6,13 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // The jobs run_hearth_job may ask of Hearth, each by name with inputs of its own, checked before Hearth is asked and again by Hearth, which trusts no
-// request. A new job is a line here and its work in eve-service's RunHearthJob, never a command from a chat.
+// request. Each only reads: one that acts could be asked for by words a chat read in an event log, so it starts from a press on the web page instead.
 public static class HearthJobs
 {
     public const string ListFolder = "list_folder";
     public const string ReadDiskRoom = "read_disk_room";
     public const string ReadSyncApps = "read_sync_apps";
     public const string ReadEventErrors = "read_event_errors";
-    public const string RestartService = "restart_service";
 
     public const string FolderField = "folder";
     public const string LogField = "log";
@@ -30,10 +29,9 @@ public static class HearthJobs
         [ReadDiskRoom] = [],
         [ReadSyncApps] = [],
         [ReadEventErrors] = [LogField, CountField],
-        [RestartService] = [],
     };
 
-    public static IReadOnlyList<string> Names { get; } = [ListFolder, ReadDiskRoom, ReadSyncApps, ReadEventErrors, RestartService];
+    public static IReadOnlyList<string> Names { get; } = [ListFolder, ReadDiskRoom, ReadSyncApps, ReadEventErrors];
 
     // eve's own folders in C:\Hearth. The others there hold the owner's files, and looking in those is a permission of its own.
     public static IReadOnlyList<string> Folders { get; } = ["Backup", "Code", "Eve"];
