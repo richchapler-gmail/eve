@@ -93,7 +93,7 @@ function Set-Value([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord'
 	return "$Name $Value"
 }
 
-# One status part per row: "Look unchanged", "Look: TaskbarAl 0, AccentColor 4282165224", or under -Check "Look would change: ...".
+# One status part per row: "Look unchanged", "Look: TaskbarAl 0, AccentColor 4282164200", or under -Check "Look would change: ...".
 function Format-Row([string]$Row, [object[]]$Changes) {
 	$made = @($Changes | Where-Object { $_ })
 	if ($made.Count -eq 0) { return "$Row unchanged" }
