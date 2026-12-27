@@ -23,6 +23,9 @@ public static class ManagerAsks
 
     private static readonly Regex Asked = new($@"^{AskOpening}(?: with (?<family>[A-Za-z]+))?: read #(?<pull>[1-9][0-9]{{0,6}})\b(?<words>[^\r\n]*)", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     private static readonly Regex Answered = new($@"^{SecurityManager}(?: with (?<family>[A-Za-z]+))? answers #(?<pull>[1-9][0-9]{{0,6}})\b", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex ReadAt = new($@"\A{SecurityManager}(?: with (?<family>[A-Za-z]+))? answers #(?<pull>[1-9][0-9]{{0,6}}): (?<verdict>[a-z ]+)\. Read at (?<commit>[0-9a-f]{{40}})\.", RegexOptions.CultureInvariant);
+    private static readonly Regex Finding = new(@"^  [1-9]\. \(", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex LeftUnread = new("^  Not read: ", RegexOptions.Multiline | RegexOptions.CultureInvariant);
     // Whatever parts the words, bold marks or a dash, a run reading them takes them for a yes, so only letters and digits keep them apart.
     private static readonly Regex ApprovalWords = new(@"(?<![^\W_])(approved|sniffed)[\W_]+by(?![^\W_])", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
@@ -56,6 +59,24 @@ public static class ManagerAsks
             ?? ask.AskedAt;
 
     public static string AnswerOpening(ManagerAsk ask) => $"{SecurityManager}{(ask.Family.Length == 0 ? "" : $" with {ask.Family}")} answers #{ask.Pull.ToString(CultureInfo.InvariantCulture)}";
+
+    // Every answer the clock wrote on one pull request, wherever it was asked; the sign-in that saved each row is the function app's to name and no chat's.
+    public static string ReadingsQuery(int pull)
+        => $"{EveTables.QueueItems} | where SavedBy == {KustoText.Quote(SecurityManager)} and Comment contains {KustoText.Quote($"answers #{pull.ToString(CultureInfo.InvariantCulture)}:")} | order by SavedAt asc | project {QueueTable.Columns}";
+
+    // Why this commit's reading is not clean, or nothing when it is: a plain yes, from the model the owner chose, with nothing found by any reading of that commit
+    // and nothing left unread by the newest. decision-the-owner-says-yes-to-a-kind-once
+    public static string NotClean(IReadOnlyList<QueueItem> rows, int pull, string commit)
+    {
+        // Only the last note on a row is its saver's own; the ones above it were there already and may be anybody's.
+        var readings = rows.Where(row => row.SavedBy == SecurityManager).OrderBy(row => row.SavedAt).Select(row => row.Comment.Split("\n\n")[^1])
+            .Select(note => (Note: note, Opening: ReadAt.Match(note)))
+            .Where(each => each.Opening.Success && each.Opening.Groups["pull"].Value == pull.ToString(CultureInfo.InvariantCulture) && each.Opening.Groups["commit"].Value == commit).ToList();
+        if (readings.Any(each => each.Opening.Groups["verdict"].Value != "yes" || Finding.IsMatch(each.Note)))
+            return "the security reading found something in it";
+        return readings.LastOrDefault(each => !each.Opening.Groups["family"].Success) is not { Note: not null } newest ? "no security reading was made of its newest version"
+            : LeftUnread.IsMatch(newest.Note) ? "the security reading left part of it unread" : "";
+    }
 
     // What a model wrote, as it may stand on the queue: each line set in, so none reads as an ask or an answer, and no words of approval, which are
     // never a model's to write.

@@ -283,6 +283,9 @@ public sealed class RunWaitingJobs
         })).ConfigureAwait(false);
     }
 
+    // The check GitHub gives try-hearth-rebuild.yml's one job.
+    private const string HearthsTry = "try-hearth-rebuild";
+
     // One finished change held against what he said: the plain tests first, which no model can pass over, then one reading of the whole difference. Its yes is a
     // row of its own on the question, which GitHub's workflow reads as it reads his press. decision-what-he-asked-for-goes-live-without-a-press
     private Work YesWork(QueueItem item, int pull)
@@ -303,6 +306,11 @@ public sealed class RunWaitingJobs
                     return His("GitHub did not give the whole of the change.");
                 if (ApprovedFromWords.StaysHis(files) is { Length: > 0 } his)
                     return His($"This one is yours alone: {his}.");
+                if (ApprovedFromWords.TouchesHearth(files)
+                    && ManagerAsks.NotClean(QueueTable.Read(await _query(ManagerAsks.ReadingsQuery(pull), token).ConfigureAwait(false)), pull, change.Commit) is { Length: > 0 } open)
+                    return His($"It changes Hearth, and {open}.");
+                if (ApprovedFromWords.TouchesHearthsRebuild(files) && await repository.PassedAsync(change.Commit, HearthsTry, token).ConfigureAwait(false) is null)
+                    return His("It changes how Hearth is built, and its newest version was not tried on a Windows machine.");
                 if (ApproveFromWords.Whole(files) is not { } whole)
                     return His("It is too big to be read whole in one sitting.");
                 return reading with
@@ -665,7 +673,7 @@ public sealed class RunWaitingJobs
         string verdict = (JsonKinds.StringOrNull(said["verdict"]) ?? "").Trim().ToLowerInvariant().Replace(",", "", StringComparison.Ordinal);
         if (verdict is not ("yes" or "yes with changes" or "no"))
             return null;
-        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"{ManagerAsks.AnswerOpening(ask)}: {verdict}. Read at {reading.Commit[..Math.Min(8, reading.Commit.Length)]}.\n"));
+        var text = new StringBuilder(string.Create(CultureInfo.InvariantCulture, $"{ManagerAsks.AnswerOpening(ask)}: {verdict}. Read at {reading.Commit}.\n"));
         text.Append(ManagerAsks.Quoted(JsonKinds.StringOrNull(said["why"])));
         int number = 0;
         foreach (var finding in (said["findings"] as JsonArray ?? []).OfType<JsonObject>().Take(5))
@@ -673,7 +681,7 @@ public sealed class RunWaitingJobs
             string Of(string name) => JsonKinds.StringOrNull(finding[name]) ?? "";
             text.Append('\n').Append(ManagerAsks.Quoted($"{++number}. ({Of("rule")}) {Of("where")}: {Of("wayIn")} Smallest fix: {Of("fix")}"));
         }
-        if (ManagerAsks.Quoted(JsonKinds.StringOrNull(said["notRead"])) is { Length: > 0 } notRead)
+        if (ManagerAsks.Quoted(JsonKinds.StringOrNull(said["notRead"])) is { Length: > 0 } notRead && notRead.Trim(' ', '.').ToLowerInvariant() is not ("nothing" or "none" or "empty"))
             text.Append("\n  Not read: ").Append(notRead.TrimStart());
         return text.ToString();
     }
