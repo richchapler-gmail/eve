@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.1434 · Interface: Dials Do Nothing
+
+Queue item q-6b58d97862. The packing settings show only dials that change what is packed. The assistant's words weigh and Pack Deviations are gone from the page, the tools and the settings, since recall read both and used neither; nothing about which memories are packed changes.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -91 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.1201 · Memory: Tone, Not Truth
 
 Queue item q-d94da5299b. When the cheap model looks for old jokes kept as facts, it is asked how a line was said and never whether it is so. Asked for the untrue part, it took whatever it found no record of, a dream told back or a cat's history, for invention. What the new words score is measured on the same pages once they are live.
