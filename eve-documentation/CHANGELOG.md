@@ -6,6 +6,20 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-5dbba2ae2a. Nothing on GitHub looks for a worker's drafts any more, since no worker writes them: the workflow open proposed changes, eve-deploy's proposed-changes and apply-change commands, their scripts and their tests are gone. The rules of which questions one Approve All may answer are the same, under the name ApproveAllRules.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -253 lines more; tests as the pull request lists.
+### 2026-12-27 · Build 1.2026.1227.17 · Queue: Hearth Without A Press
+
+Queue item q-88538b67ee. A change to Hearth that the owner asked for can go live on his own words, with no press, once the Security Manager's reading of that very commit said yes, found nothing and left nothing unread. Plain code reads that from the queue rows only the clock writes. What guards Hearth, deletes, changes a protection or looks in his own folders is still his, and CLAUDE.md says the same.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 46 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.2323 · DevOps: Every Part Installed First
+
+Queue item q-b7251c55e9. A run of eve's own on a fresh machine passes its whole test run the first time. ASP.NET 8, which the function app runs on, is installed with the rest, and one script installs what both the start of a change and the checks before a push need, so neither can be missing what the other has.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 4 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.2227 · Queue: Two Names
+
+Queue item q-5dbba2ae2a. The Queue in the side bar has two names, the owner's and eve's. What a manager, developer or tester still owns is in eve's, so Everyone, See More and each one's own name are gone, and an old link to any of them opens eve's. An item opened from another page opens under whichever name holds it, and a job that is switched off is under Blockers and no longer among Recurring Jobs.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -22 lines more; tests as the pull request lists.
 
 ### 2026-12-26 · Build 1.2026.1226.1925 · Hearth: Jobs By Name
 
