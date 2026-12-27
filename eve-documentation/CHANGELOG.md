@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-26 · Build 1.2026.1226.2323 · DevOps: Every Part Installed First
+
+Queue item q-b7251c55e9. A run of eve's own on a fresh machine passes its whole test run the first time. ASP.NET 8, which the function app runs on, is installed with the rest, and one script installs what both the start of a change and the checks before a push need, so neither can be missing what the other has.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 4 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.2227 · Queue: Two Names
 
 Queue item q-5dbba2ae2a. The Queue in the side bar has two names, the owner's and eve's. What a manager, developer or tester still owns is in eve's, so Everyone, See More and each one's own name are gone, and an old link to any of them opens eve's. An item opened from another page opens under whichever name holds it, and a job that is switched off is under Blockers and no longer among Recurring Jobs.
