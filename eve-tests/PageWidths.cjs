@@ -132,5 +132,24 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     // A key other than Active shows the queue as it was last read, and says when that was.
     await evaluate("queueReadAt = new Date(2026, 0, 5, 7, 8, 9); setQueueState('todo')");
     widgets.toDo = await evaluate("$('headerUpdated').textContent");
-    console.log(JSON.stringify({ past, headings, desk, phone, widgets }));
+    // A turn's Packed Prompt, its legend against its pills, at a desk and on a phone.
+    const packed = {};
+    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
+        await size(width);
+        packed[name] = await evaluate(`(() => {
+            const side = { text: 'Words', entities: [], chunks: [], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
+            host.style.cssText = 'position: fixed; inset: 0; overflow: auto';
+            document.body.appendChild(host);
+            drawTurn({ headline: '', timestamp: '2026-12-24T12:00:00Z', footer: [], prompt: side, response: side, timeline: { rows: [], stretches: [] },
+                packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill('An instruction of several words, as long as most are'), instructionsFor: [], memories: [{ chunk: 'A shed', kind: 'plan' }] } }, host);
+            const at = element => element.getBoundingClientRect(), size = selector => parseFloat(getComputedStyle(host.querySelector(selector)).fontSize);
+            const legend = at(host.querySelector('.packed > .legend')), box = at(host.querySelector('.packed')), pills = [...host.querySelectorAll('.packed > .pills > .pill')].map(at);
+            const answer = { besideTheFirstRow: pills[0].top < legend.bottom, atTheRight: Math.abs(legend.right - box.right) < 1,
+                covered: pills.filter(pill => pill.right > legend.left && pill.left < legend.right && pill.bottom > legend.top && pill.top < legend.bottom).length,
+                smallerSubItem: size('.label.sub') < size('.label:not(.sub)') };
+            host.remove();
+            return answer;
+        })()`);
+    }
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed }));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));

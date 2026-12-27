@@ -3473,7 +3473,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         foreach (string kind in maas.Data.ChunkKinds.All.Where(kind => kind != maas.Data.ChunkKinds.Summary))
         {
             string worn = System.Text.RegularExpressions.Regex.Match(await RunWebInterfaceAsync($"kindBadge(\"{kind}\")"), "kind-[a-z]+").Value;
-            Assert.True(worn.Length > 0 && page.Contains($".pill .pill.{worn} {{ background: #", StringComparison.Ordinal), $"{kind}: {worn}");
+            Assert.True(worn.Length > 0 && page.Contains($".pill .pill.{worn} {{ background: var(--{worn}); }}", StringComparison.Ordinal), $"{kind}: {worn}");
         }
         Assert.DoesNotContain("kind-", await RunWebInterfaceAsync("kindBadge(\"summary\")"), StringComparison.Ordinal);
     }
@@ -3706,23 +3706,45 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // The words on every tier's metal, and on the light fill of a pill inside a pill, are read at 4.5 to 1 or better, the contrast WCAG asks of small text.
     [Theory]
-    [InlineData("bronze")]
-    [InlineData("silver")]
-    [InlineData("gold")]
-    [InlineData("transcripts")]
-    [InlineData("sub-pill")]
-    public void ATiersWordsAreReadOnItsMetal(string fill)
-    {
-        string page = WebInterface.Page("o", "m", "h");
+    [InlineData("bronze", "bronze-ink")]
+    [InlineData("silver", "metal-ink")]
+    [InlineData("gold", "metal-ink")]
+    [InlineData("transcripts", "metal-ink")]
+    [InlineData("sub-pill", "metal-ink")]
+    public void ATiersWordsAreReadOnItsMetal(string fill, string ink)
+        => Assert.InRange(Contrast(fill, ink), 4.5, 21);
 
-        Assert.InRange((Luminance(fill) + .05) / (Luminance("metal-ink") + .05), 4.5, 21);
+    // A kind's badge is seen on every part's fill, plan's green on a chunk's green among them, and its words are read on it.
+    [Fact]
+    public async Task AKindsBadgeShowsOnEveryPartsFill()
+    {
+        string[] shades = System.Text.Json.JsonSerializer.Deserialize<string[]>(await RunWebInterfaceAsync("[...new Set(Object.values(KIND_PASTELS))]"))!;
+        string[] parts = System.Text.Json.JsonSerializer.Deserialize<string[]>(await RunWebInterfaceAsync("Object.keys(PACKED_ROLE_NAMES)"))!;
+
+        Assert.All(shades, shade => Assert.InRange(Contrast("kind-" + shade, "metal-ink"), 4.5, 21));
+        Assert.All(shades, shade => Assert.All(parts, part => Assert.InRange(Apart("kind-" + shade, "packed-" + part), 40, 442)));
+    }
+
+    // How far apart two of the page's named colors are, as WCAG counts it, from 1 to 21.
+    private static double Contrast(string one, string other)
+    {
+        double[] both = [Luminance(one), Luminance(other)];
+        return (both.Max() + .05) / (both.Min() + .05);
 
         double Luminance(string name)
         {
-            string hex = System.Text.RegularExpressions.Regex.Match(page, $"--{name}: #([0-9a-f]{{6}});").Groups[1].Value;
-            double[] parts = [.. Enumerable.Range(0, 3).Select(at => Convert.ToInt32(hex.Substring(at * 2, 2), 16) / 255d).Select(part => part <= .04045 ? part / 12.92 : Math.Pow((part + .055) / 1.055, 2.4))];
+            double[] parts = [.. ColorOf(name).Select(part => part / 255d).Select(part => part <= .04045 ? part / 12.92 : Math.Pow((part + .055) / 1.055, 2.4))];
             return .2126 * parts[0] + .7152 * parts[1] + .0722 * parts[2];
         }
+    }
+
+    // How far apart two of the page's named colors are in red, green and blue, since two as light as each other can still be told apart by their hue.
+    private static double Apart(string one, string other) => Math.Sqrt(ColorOf(one).Zip(ColorOf(other), (a, b) => Math.Pow(a - b, 2)).Sum());
+
+    private static double[] ColorOf(string name)
+    {
+        string hex = System.Text.RegularExpressions.Regex.Match(WebInterface.Page("o", "m", "h"), $"--{name}: #([0-9a-f]{{6}});").Groups[1].Value;
+        return [.. Enumerable.Range(0, 3).Select(at => (double)Convert.ToInt32(hex.Substring(at * 2, 2), 16))];
     }
 
     // A phone shows one thing at a time and reaches every control: the side bar took half the screen and could not be closed, and 12 of 19 pages ran
@@ -4358,6 +4380,30 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("input.detail-title { font-size: var(--font-body); min-width: 0; }", page, StringComparison.Ordinal);
     }
 
+    // A chunk is one pill wherever it shows: a packed one's press opens its why, any other's copies its words, and nothing else differs.
+    [Theory]
+    [InlineData("kindPill(\"A shed\", \"plan\", { tier: \"Bronze\" })", "data-copy=\"A shed\"", "Press to copy")]
+    [InlineData("packedPill({ chunk: \"A shed\", kind: \"plan\", why: { tier: \"Bronze\", name: \"M\", numbers: \"\" } }, 0, \"chunk\")", "data-why=\"0\"", "Press for why")]
+    public async Task AChunkIsOnePillWhereverItShows(string drawnBy, string press, string hover)
+    {
+        string drawn = System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync(drawnBy))!;
+
+        Assert.Contains(press, drawn, StringComparison.Ordinal);
+        Assert.Contains(hover, drawn, StringComparison.Ordinal);
+        Assert.EndsWith("<span class=\"words\">A shed</span><span class=\"pill kindbox kind-green\">plan</span><span class=\"pill kindbox tier-Bronze\">Bronze</span></span>", drawn, StringComparison.Ordinal);
+    }
+
+    // Packed's legend takes no line of its own at a desk, no pill runs beneath it, and on a phone it has its own line; a sub-item's name is a size
+    // smaller than its parent's.
+    [Fact]
+    public async Task PackedsLegendSitsInItsCorner()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"besideTheFirstRow":true,"atTheRight":true,"covered":0,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("desk").GetRawText());
+        Assert.Equal("""{"besideTheFirstRow":false,"atTheRight":false,"covered":0,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("phone").GetRawText());
+    }
+
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
     [Fact]
     public void ThePackedPromptColoursEachPartByWhatItIsWithALegend()
@@ -4367,7 +4413,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("const PACKED_ROLE_NAMES = { instruction: \"Instruction\", chunk: \"Chunk\", conversation: \"Conversation\", prompt: \"Prompt\" };", page, StringComparison.Ordinal);
         Assert.Contains("textPill(text, true, \"instruction\")", page, StringComparison.Ordinal);
         Assert.Contains("packedPill(memory, index, memoryRole(memory))", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"packed-legend\">", page, StringComparison.Ordinal);
         Assert.Contains(".tpill.packed-instruction,", page, StringComparison.Ordinal);
     }
 
