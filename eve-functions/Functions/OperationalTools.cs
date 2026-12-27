@@ -26,11 +26,15 @@ public sealed class OperationalTools
     private readonly EmbedTexts _embed;
     private readonly Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>> _readPortraits;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
+    // Sends records in one batch or not at all; false when one batch can't hold them.
+    private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
     // The field a failed Re-Chunk names its reason in, so a scheduled run tells it from nothing left to read.
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
 
     private readonly Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _judgeNodes;
+
+    private readonly Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _suspectJokes;
 
     private readonly Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>> _readRuns;
 
@@ -42,8 +46,11 @@ public sealed class OperationalTools
         Func<ModelJob, CancellationToken, Task<string>>? modelFor = null, Func<Task<string?>>? clusterState = null, EmbedTexts? embed = null,
         Func<string, CancellationToken, Task<IReadOnlyDictionary<string, string>>>? readPortraits = null,
         Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null,
-        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null)
+        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null,
+        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? suspectJokes = null,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null)
     {
+        _suspectJokes = suspectJokes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _judgeNodes = judgeNodes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _readRuns = readRuns ?? (static _ => Task.FromResult<(IReadOnlyList<JobRun>, string?)>(([], null)));
         _embed = embed ?? ((texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding(null, "no embedding model is known to the function app")).ToList()));
@@ -54,6 +61,7 @@ public sealed class OperationalTools
         _rechunk = rechunk ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _distill = distill ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _sendRecords = sendRecords ?? ((_, _) => Task.CompletedTask);
+        _sendWhole = sendWhole ?? ((_, _) => Task.FromResult(true));
         _readNightly = readNightly ?? (_ => Task.FromResult<JsonNode?>(new JsonObject { ["message"] = "no factory is known to the function app" }));
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _text = text ?? ((_, _) => Task.FromResult("{}"));
@@ -320,6 +328,157 @@ public sealed class OperationalTools
             ["model"] = model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens,
         };
     }
+
+    // MCP tool: a page of the person asking's turns, newest first before a moment, whose kept lines the chunking model reads for jokes filed as something else; it only
+    // names them, each with its key, and writes nothing.
+    public async Task<JsonNode?> SuspectJokesAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so no chunks are read." };
+        string from = GraphDrawing.Text(body, KeptJokes.BeforeField).Trim();
+        DateTimeOffset before = _now();
+        if (from.Length > 0 && !DateTimeOffset.TryParse(from, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out before))
+            return new JsonObject { ["message"] = $"{KeptJokes.BeforeField} is not a moment, so no chunks are read." };
+        int turns = KeptJokes.TurnsAsked(body[KeptJokes.TurnsField] is JsonValue asked && asked.TryGetValue(out int given) ? given : null);
+        var rows = await _query(KeptJokes.PageQuery(userId, before, turns), cancellationToken).ConfigureAwait(false);
+        var chunks = rows.Select(row => new KeptJokes.Kept(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
+            row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty, row.Time("Created") ?? DateTimeOffset.MinValue)).ToList();
+        if (chunks.Count == 0)
+            return new JsonObject { ["message"] = "No older chunk is left to read." };
+
+        var words = (await _query(KeptJokes.WordsQuery(chunks.Select(chunk => chunk.TranscriptId).ToList()), cancellationToken).ConfigureAwait(false))
+            .ToDictionary(row => row.Text("TranscriptId") ?? string.Empty, row => new KeptJokes.Words(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty), StringComparer.Ordinal);
+        string model = await _modelFor(JobModels.Chunk, cancellationToken).ConfigureAwait(false);
+        using var gate = new SemaphoreSlim(KeptJokes.MostAsksAtOnce);
+        async Task<(IReadOnlyList<KeptJokes.Suspect> Named, string Error, long Input, long Output)> Ask(IReadOnlyList<KeptJokes.Kept> part)
+        {
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                var (text, error, input, output) = await _suspectJokes(model, KeptJokes.Instruction, KeptJokes.Prompt(part, words), cancellationToken).ConfigureAwait(false);
+                return error.Length > 0 ? ([], error, input, output)
+                    : KeptJokes.Suspects(part, text) is { } named ? (named, string.Empty, input, output)
+                    : ([], "an answer could not be read", input, output);
+            }
+            finally { gate.Release(); }
+        }
+        var answers = await Task.WhenAll(KeptJokes.Asks(chunks).Select(Ask)).ConfigureAwait(false);
+        var suspects = answers.SelectMany(answer => answer.Named).ToList();
+        string failure = answers.Select(answer => answer.Error).FirstOrDefault(error => error.Length > 0) ?? string.Empty;
+        string At(DateTimeOffset moment) => moment.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+        // The counts alone, since a person's words are theirs and Logs is read by others.
+        AnswerInvoke.FailureLog?.Info($"{KeptJokes.SuspectFunctionName}: {chunks.Count} chunks read, {suspects.Count} suspected, on {model}", LogTypes.Function);
+        return new JsonObject
+        {
+            ["message"] = failure.Length > 0 ? $"Part of this page was not read, so ask for it again: {failure}" : $"{chunks.Count} chunks read, {suspects.Count} suspected of being jokes; nothing was changed",
+            ["turns"] = new JsonArray(suspects.GroupBy(suspect => suspect.Chunk.TranscriptId, StringComparer.Ordinal).Select(turn => (JsonNode)new JsonObject
+            {
+                ["said"] = At(turn.First().Chunk.Said),
+                ["prompt"] = words.TryGetValue(turn.Key, out var said) ? said.Prompt : string.Empty,
+                ["response"] = said?.Response ?? string.Empty,
+                ["suspects"] = new JsonArray(turn.Select(suspect => (JsonNode)new JsonObject
+                {
+                    ["key"] = suspect.Chunk.Key, ["kind"] = suspect.Chunk.Kind, ["chunk"] = suspect.Chunk.Chunk, ["why"] = suspect.Why,
+                }).ToArray()),
+            }).ToArray()),
+            ["read"] = chunks.Count, ["left"] = rows[0].Int("Held") - chunks.Count,
+            ["next"] = At(failure.Length > 0 ? before : chunks.Min(chunk => chunk.Said)),
+            ["model"] = model, ["inputTokens"] = answers.Sum(answer => answer.Input), ["outputTokens"] = answers.Sum(answer => answer.Output),
+        };
+    }
+
+    // MCP tool: the person asking's chunks named by key filed as jokes, or as another kind to take one back, each turn written again whole through the Event Hub with
+    // nothing else changed; Silver standing on jokes alone is ended, and Gold standing on one is named for distill_chunks. A turn goes in one batch, since half a turn
+    // written would hide its other half, and the first send that fails stops the call: asked again, it goes on from there.
+    public async Task<JsonNode?> MarkJokesAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (Person(body) is not { } userId)
+            return new JsonObject { ["message"] = "No person was named, so nothing is changed." };
+        string kind = GraphDrawing.Text(body, KeptJokes.KindField).Trim().ToLowerInvariant() is { Length: > 0 } given ? given : ChunkKinds.Joke;
+        if (!ChunkKinds.All.Contains(kind) || kind == ChunkKinds.Summary)
+            return new JsonObject { ["message"] = $"{kind} is not a kind a chunk is filed as, so nothing is changed." };
+        var keys = OperationalAnswer.Strings(body, KeptJokes.KeysField).ToHashSet(StringComparer.Ordinal);
+        var turnIds = keys.Select(key => key.Split('|')[0]).Distinct(StringComparer.Ordinal).ToList();
+        if (keys.Count == 0 || turnIds.Count > KeptJokes.MostTurnsMarked)
+            return new JsonObject { ["message"] = $"Name the chunks by key, from 1 to {KeptJokes.MostTurnsMarked} turns' at a time; nothing is changed." };
+
+        var marked = new List<IReadOnlyList<ChunkRecord>>();
+        var found = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var part in turnIds.Chunk(KeptJokes.TurnsPerRead))
+            foreach (var turn in (await _query(KeptJokes.TurnsQuery(userId, part), cancellationToken).ConfigureAwait(false))
+                .Select(row => new ChunkRecord(row.Text("TranscriptId") ?? string.Empty, userId, row.Text("Author") ?? string.Empty, row.Int("Position"), row.Text("Chunk") ?? string.Empty,
+                    Vector(row.Raw("Embedding")), row.Time("Created") ?? DateTimeOffset.MinValue, row.Text("Kind") ?? string.Empty))
+                .GroupBy(row => row.TranscriptId, StringComparer.Ordinal))
+            {
+                found.UnionWith(turn.Select(KeptJokes.KeyOf).Where(keys.Contains));
+                if (KeptJokes.Marked(turn.ToList(), keys, kind) is { Count: > 0 } rows)
+                    marked.Add(rows);
+            }
+
+        IReadOnlyList<ChunkRechunking.SilverRow> ended = [];
+        IReadOnlyList<KustoRow> gold = [];
+        if (kind == ChunkKinds.Joke && found.Count > 0)
+        {
+            var earlier = (await _query(KeptJokes.EarlierQuery(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("Key") ?? string.Empty);
+            ended = ChunkRechunking.Ended(await SilverRowsAsync(userId, ChunkRechunking.StandingOnQuery(userId, found.ToList(), found.Concat(earlier).ToList()), cancellationToken).ConfigureAwait(false),
+                [], _now().UtcDateTime);
+            gold = await _query(KeptJokes.GoldQuery(userId, found.ToList()), cancellationToken).ConfigureAwait(false);
+        }
+        var notFiled = new Dictionary<string, string>(StringComparer.Ordinal);
+        string failure = string.Empty;
+        foreach (var turn in marked)
+            if (failure.Length > 0)
+                notFiled[turn[0].TranscriptId] = "not sent, since the send before it failed";
+            else
+                try
+                {
+                    if (!await _sendWhole(turn.Select(row => SendEvent.Encode(row, SendEvent.ChunkKind)).ToList(), cancellationToken).ConfigureAwait(false))
+                        notFiled[turn[0].TranscriptId] = "too large to be written in one piece, so none of it was sent";
+                }
+                catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+                {
+                    failure = exception.Message;
+                    notFiled[turn[0].TranscriptId] = $"the send failed: {failure}";
+                }
+
+        // Silver and Gold that touch a turn not filed are left as they are until it is.
+        bool Filed(IEnumerable<string> chunkKeys) => !chunkKeys.Any(key => notFiled.ContainsKey(key.Split('|')[0]));
+        ended = failure.Length > 0 ? [] : ended.Where(row => Filed(row.BronzeKeys)).ToList();
+        gold = failure.Length > 0 ? [] : gold.Where(row => Filed(row.Strings("ChunkKeys"))).ToList();
+        if (ended.Count > 0)
+            try
+            {
+                await _sendRecords(ended.Select(row => SendEvent.Encode(row, SendEvent.SilverChunkKind)).ToList(), cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                failure = $"the Silver was not all ended: {exception.Message}";
+                ended = [];
+            }
+
+        var filed = found.Where(key => Filed([key])).ToList();
+        string message = $"{filed.Count} chunks filed as {kind}, {ended.Count} Silver ended"
+            + (gold.Count > 0 ? $"; {gold.Count} Gold stand on one, so distill their subjects again" : string.Empty)
+            + (notFiled.Count > 0 ? $"; {notFiled.Count} turns not filed" : string.Empty)
+            + (failure.Length > 0 ? $"; stopped, {failure}. Ask again with the same keys to finish" : string.Empty);
+        if (notFiled.Count > 0 || failure.Length > 0)
+            AnswerInvoke.FailureLog?.Warn($"{KeptJokes.MarkFunctionName}: {message}", LogTypes.Function);
+        else
+            AnswerInvoke.FailureLog?.Info($"{KeptJokes.MarkFunctionName}: {message}", LogTypes.Function);
+        return new JsonObject
+        {
+            ["message"] = message,
+            ["filedTurns"] = new JsonArray(filed.Select(key => key.Split('|')[0]).Distinct(StringComparer.Ordinal).Select(id => (JsonNode)JsonValue.Create(id)!).ToArray()),
+            ["notFiledTurns"] = new JsonArray(notFiled.Select(pair => (JsonNode)new JsonObject { ["turn"] = pair.Key, ["why"] = pair.Value }).ToArray()),
+            ["notFound"] = new JsonArray(keys.Except(found).Order(StringComparer.Ordinal).Select(key => (JsonNode)JsonValue.Create(key)!).ToArray()),
+            ["endedSilver"] = new JsonArray(ended.Select(row => (JsonNode)JsonValue.Create(row.Chunk)!).ToArray()),
+            ["gold"] = new JsonArray(gold.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Text("Subject"), ["chunk"] = row.Text("Chunk") }).ToArray()),
+        };
+    }
+
+    // A chunk's vector as it is kept, to the places a prompt's is; one that is not there is written back as none.
+    private static IReadOnlyList<double> Vector(string raw)
+        => raw.StartsWith('[') ? (System.Text.Json.JsonSerializer.Deserialize<double[]>(raw) ?? []).Select(value => Math.Round(value, RecallQueries.VectorPlaces)).ToArray() : [];
 
     private Task MarkDistilledAsync(string userId, string subject, IReadOnlyList<ChunkDistilling.Statement> statements, string model, CancellationToken cancellationToken)
         => _sendRecords([SendEvent.Encode(ChunkDistilling.DistilledThrough(userId, subject, statements, _now().UtcDateTime, model), SendEvent.GoldChunkKind)], cancellationToken);

@@ -89,6 +89,18 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeJudging.FunctionName, _operational.JudgeNodesAsync, context.CancellationToken, adminOnly: true);
 
+    [Function(KeptJokes.SuspectFunctionName)]
+    public Task<IActionResult> SuspectJokesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + KeptJokes.SuspectFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, KeptJokes.SuspectFunctionName, _operational.SuspectJokesAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(KeptJokes.MarkFunctionName)]
+    public Task<IActionResult> MarkJokesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + KeptJokes.MarkFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, KeptJokes.MarkFunctionName, _operational.MarkJokesAsync, context.CancellationToken, adminOnly: true);
+
     // refine_chunks, Private, run by Data Factory's medallion pipeline every quarter hour as the factory's identity.
     [Function(ChunkRefining.FunctionName)]
     [Description("Private, run by Data Factory every quarter hour: refines new chunks from Bronze to Silver and from Silver to Gold.")]

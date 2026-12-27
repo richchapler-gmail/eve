@@ -210,6 +210,46 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          SuspectJokesRequest: {
+            type: 'object'
+            properties: {
+              before: {
+                type: 'string'
+                description: 'Read the turns said before this moment, as the answer before gave it in next; now when left out.'
+              }
+              turns: {
+                type: 'integer'
+                description: 'The most turns to read; 100 when left out, which is the most there is.'
+              }
+            }
+          }
+          MarkJokesRequest: {
+            type: 'object'
+            required: [
+              'keys'
+            ]
+            properties: {
+              keys: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The chunks, each by the key suspect_jokes gave it, from up to 40 turns; send all of one turn\'s together.'
+              }
+              kind: {
+                type: 'string'
+                enum: [
+                  'joke'
+                  'fact'
+                  'opinion'
+                  'preference'
+                  'plan'
+                  'question'
+                ]
+                description: 'joke when left out; another kind takes back a chunk that was meant after all.'
+              }
+            }
+          }
           GetLogsRequest: {
             type: 'object'
             properties: {
