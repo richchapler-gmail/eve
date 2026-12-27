@@ -1331,6 +1331,68 @@ public sealed class ServiceTests
         finally { Directory.Delete(top, recursive: true); }
     }
 
+    // The owner opens and makes folders on Hearth's own screen, and File Explorer writes his account on them: as a member of his group he never shuts eve out
+    // of her files. An account outside the group does, and so does he once he is taken out of it.
+    [SkippableFact]
+    public void AMemberOfTheOwnersGroupNeverClosesHearth()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Windows' own accounts are what is read");
+        if (!OperatingSystem.IsWindows())
+            return;
+        static bool Net(params string[] arguments)
+        {
+            using var net = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("net", arguments) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
+            net.WaitForExit();
+            return net.ExitCode == 0;
+        }
+        string tail = Guid.NewGuid().ToString("N")[..8], owner = "evetry" + tail, stranger = "evenot" + tail, group = "Eve Try " + tail, administrators = $"{Environment.MachineName}\\{group}";
+        string root = Path.Combine(Path.GetTempPath(), "eve-owner-" + tail, "Hearth"), memory = Path.Combine(root, "Eve", "Memory"), photos = Path.Combine(root, "Photos");
+        try
+        {
+            Skip.IfNot(Net("localgroup", group, "/add"), "only an administrator makes an account to try this with");
+            Assert.True(Net("user", owner, "Aa1!" + Guid.NewGuid().ToString("N")[..9], "/add"));
+            Assert.True(Net("user", stranger, "Aa1!" + Guid.NewGuid().ToString("N")[..9], "/add"));
+            Assert.True(Net("localgroup", group, owner, "/add"));
+            void Give(string folder, string account, bool own)
+            {
+                var info = new DirectoryInfo(folder);
+                var rights = info.GetAccessControl();
+                var who = new System.Security.Principal.NTAccount(Environment.MachineName, account);
+                rights.AddAccessRule(new(who, System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+                info.SetAccessControl(rights);
+                if (own)
+                    Assert.Equal(0, RunIcacls(folder, account));
+            }
+            static int RunIcacls(string folder, string account)
+            {
+                using var icacls = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("icacls", [folder, "/setowner", account]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
+                icacls.WaitForExit();
+                return icacls.ExitCode;
+            }
+
+            ClosedFolder.Make(root, memory);
+            ClosedFolder.Make(root, photos);
+            Give(root, owner, own: false);
+            Give(photos, owner, own: true);
+            Assert.Null(ClosedFolder.WhyOpen(root, memory, administrators));
+            Assert.Null(ClosedFolder.WhyOpen(root, photos, administrators));
+
+            Give(memory, stranger, own: false);
+            Assert.Contains(stranger, ClosedFolder.WhyOpen(root, memory, administrators), StringComparison.OrdinalIgnoreCase);
+
+            Assert.True(Net("localgroup", group, owner, "/delete"));
+            Assert.Contains(owner, ClosedFolder.WhyOpen(root, photos, administrators), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Net("user", owner, "/delete");
+            Net("user", stranger, "/delete");
+            Net("localgroup", group, "/delete");
+            if (Directory.Exists(Path.GetDirectoryName(root)!))
+                Directory.Delete(Path.GetDirectoryName(root)!, recursive: true);
+        }
+    }
+
     // eve's repository on Hearth outlives GitHub's: a branch deleted there stays, and where one was rewritten, a tag was moved, or a new name needs the
     // place of an old one, the old end is still held under a name.
     [Fact]

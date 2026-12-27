@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 
@@ -7,7 +8,8 @@ namespace maas.Service;
 // account on Windows may otherwise change what stands at a drive's root. decision-hearth-s-files-live-in-one-folder-and-not-a-partition
 public static class ClosedFolder
 {
-    // The owner's own group, let in beside them by deploy-hearth.ps1's row Storage: Windows drops the built-in administrators' rights over a network.
+    // The owner's own group, let in beside them by deploy-hearth.ps1's row Storage: Windows drops the built-in administrators' rights over a network. Its
+    // members are let in by themselves too, since File Explorer writes the owner's own account on a folder he opens or makes on Hearth.
     public static string Administrators => $"{Environment.MachineName}\\Hearth Administrators";
 
     public static string RootOn(string drive) => Path.Combine(drive, "Hearth");
@@ -82,11 +84,52 @@ public static class ClosedFolder
         catch (IdentityNotMappedException) { return null; }
     }
 
+    // The people in the group, by number and never by name; a group inside it is not one of them, and a list that can't be read lets nobody in.
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static List<SecurityIdentifier> Members(string group)
+    {
+        var members = new List<SecurityIdentifier>();
+        IntPtr list = IntPtr.Zero;
+        try
+        {
+            if (NetLocalGroupGetMembers(null, group[(group.IndexOf('\\') + 1)..], 1, out list, -1, out int read, out _, IntPtr.Zero) != 0)
+                return members;
+            for (int at = 0; at < read; at++)
+            {
+                var member = Marshal.PtrToStructure<GroupMember>(list + at * Marshal.SizeOf<GroupMember>());
+                if (member.Kind == GroupMember.Person)
+                    members.Add(new SecurityIdentifier(member.Number));
+            }
+            return members;
+        }
+        finally
+        {
+            if (list != IntPtr.Zero)
+                _ = NetApiBufferFree(list);
+        }
+    }
+
+    // Windows' LOCALGROUP_MEMBERS_INFO_1.
+    [StructLayout(LayoutKind.Sequential)]
+    private struct GroupMember
+    {
+        public const int Person = 1;
+        public IntPtr Number;
+        public int Kind;
+        public IntPtr Name;
+    }
+
+    [DllImport("netapi32.dll", CharSet = CharSet.Unicode)]
+    private static extern int NetLocalGroupGetMembers(string? server, string group, int level, out IntPtr list, int mostBytes, out int read, out int total, IntPtr resume);
+
+    [DllImport("netapi32.dll")]
+    private static extern int NetApiBufferFree(IntPtr list);
+
     // Every other account given any right here, and its owner, who may give himself all of them.
     [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static List<string> Others(DirectoryInfo folder, string administrators)
     {
-        var allowed = Allowed().Append(Group(administrators)).OfType<SecurityIdentifier>().ToList();
+        var allowed = Allowed().Append(Group(administrators)).OfType<SecurityIdentifier>().Concat(Members(administrators)).ToList();
         var security = folder.GetAccessControl(AccessControlSections.Access | AccessControlSections.Owner);
         return security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier)).Cast<FileSystemAccessRule>()
             .Where(rule => rule.AccessControlType == AccessControlType.Allow).Select(rule => rule.IdentityReference)
