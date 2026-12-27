@@ -1351,6 +1351,18 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public void AReplyIsWholeOnlyWhenItsJsonCloses(string reply, bool whole)
         => Assert.Equal(whole, ChunkRechunking.IsWhole(reply));
 
+    // Haiku wrote "wrong" twice in one reply, and the whole quarter hour's refine_chunks failed on it with nothing written.
+    [Theory]
+    [InlineData("""{"wrong":[{"chunk":1,"fact":"A."}],"wrong":[{"chunk":2,"fact":"B."}],"facts":[]}""", "1,2", "")]                                            // two lists are one
+    [InlineData("""{"wrong":[{"chunk":1,"fact":"A."}],"facts":[],"wrong":[]}""", "1", "")]                                                                      // an empty second list takes nothing away
+    [InlineData("""{"wrong":[],"facts":[{"fact":"C.","kind":"plan","kind":"fact","chunks":[1],"chunks":[3]}]}""", "", "C. fact 1 3")]                           // inside a fact, its lists joined and its last word standing
+    public void AReplyThatNamesAThingTwiceIsReadWhole(string reply, string wrong, string facts)
+    {
+        Assert.True(ChunkRechunking.IsWhole(reply));
+        Assert.Equal(wrong, string.Join(",", ChunkRechunking.ParseWrong(reply).Select(misreading => misreading.Chunk)));
+        Assert.Equal(facts, string.Join(",", ChunkRechunking.Parse(reply).Select(fact => $"{fact.Fact} {fact.Kind} {string.Join(" ", fact.Chunks)}")));
+    }
+
     // Plain facts were refused as two sentences for the full stop in "Mr.": an abbreviation's or an initial's stop ends no sentence.
     [Theory]
     [InlineData("Mr. Lee got the keys in December 2016.", 1)]           // a title
