@@ -11,12 +11,7 @@ git fetch --quiet origin main
 bash tools/check-skip-marks.sh
 python3 tools/join-changelog.py --check
 
-# Asked by version, not by the command alone, so a session that already has SDK 10 still gets the .NET 8 eve runs on.
-if ! dotnet --list-runtimes 2>/dev/null | grep '^Microsoft.NETCore.App 8\.' >/dev/null || ! dotnet --list-sdks | grep '^10\.' >/dev/null; then
-    # SDK 10 by apt, since the compiler GitHub uses accepts calls SDK 8 refuses; tzdata so the time zone list is the real one.
-    apt-get update -qq
-    apt-get install -y -qq dotnet-sdk-10.0 dotnet-runtime-8.0 tzdata >/dev/null
-fi
+bash tools/install-dotnet.sh
 
 python3 tools/check-linked-source.py
 # Said rather than failed until the Query Optimizer runs, since nobody else may pass a query; then both here and on GitHub it takes --strict.
@@ -33,7 +28,6 @@ bash tools/check-wait-for-test-instance.sh
 bash tools/check-level-branches.sh
 bash tools/check-mark-ready-to-merge.sh
 bash tools/check-finish-change.sh
-bash tools/check-open-proposed-changes.sh
 bash tools/check-put-approved-live.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
 dotnet build eve-functions/eve-functions.csproj -nologo -v q

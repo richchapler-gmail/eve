@@ -7,7 +7,7 @@ using System.Text.RegularExpressions;
 namespace maas.Data;
 
 // Which finished changes one press may say yes to together, by the words of their questions alone; the web page and the panel by the clock both ask here.
-public static class ReadyWork
+public static class ApproveAllRules
 {
     private const RegexOptions Plain = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     private static readonly Regex Careful = new(@"\bsign(?:s|ed|ing)?[- ]?ins?\b|\bpermissions?\b|\broles?\b|\bdelet|\berase|\bpurge|\bgateway\b|\bsecurity\b|\bsecrets?\b|\bkey vault\b", Plain);
