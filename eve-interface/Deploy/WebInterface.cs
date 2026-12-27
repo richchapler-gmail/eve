@@ -511,13 +511,20 @@ window.addEventListener("message", event => {
   .score .equation { grid-column: 2 / span 3; font-size: var(--font-label); color: var(--panel-quiet); margin-bottom: var(--gap-small); user-select: text; }
   .score .equation .total { font-weight: 400; font-size: var(--font-body); color: var(--panel-ink); }
   /* A prompt of several Prompt Chunks shows its math: a column of scores for each chunk, the sum last, the chunk a memory was packed for in bold. */
-  .chunk-math { display: grid; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
+  .chunk-math { display: grid; grid-template-columns: fit-content(560px) repeat(var(--prompt-chunks), auto) auto; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
   .chunk-math .said { grid-column: 1 / -1; color: var(--panel-ink); font-weight: 600; margin-top: var(--gap-small); }
   .chunk-math .tpill { max-width: 560px; justify-self: start; }
   .chunk-math .number { text-align: right; color: var(--panel-quiet); font-variant-numeric: tabular-nums; }
   .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
   .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
   .chunk-math .heading { text-align: right; color: var(--panel-quiet); }
+  /* On a phone a memory has its own line and its scores the next, going on to another when there are many, headings and scores alike. */
+  @media (max-width: 700px) {
+    .tpill.half { max-width: 100%; }
+    .chunk-math { grid-template-columns: repeat(auto-fill, 50px); column-gap: var(--gap-small); }
+    .chunk-math > .tpill { grid-column: 1 / -1; max-width: 100%; } .chunk-math > span:empty:first-child { display: none; }
+    .chunk-math .number.sum { padding-left: 0; }
+  }
   .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; align-items: flex-start; min-width: 0; }
   .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .timeline .lane { position: relative; height: 16px; }
@@ -3751,7 +3758,7 @@ function promptChunkMath(chunks, memories, role) {
       + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")
       + `<span class="number sum">${escapeText(memory.sum)}</span>`).join("")
       : `<div class="text missing" style="grid-column: 1 / -1">Nothing was packed for it</div>`)).join("");
-  return `<div class="chunk-math" style="grid-template-columns: fit-content(560px) repeat(${count}, auto) auto">${headings}${rows}</div>`;
+  return `<div class="chunk-math" style="--prompt-chunks: ${count}">${headings}${rows}</div>`;
 }
 
 // The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above

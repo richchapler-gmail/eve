@@ -132,20 +132,25 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     // A key other than Active shows the queue as it was last read, and says when that was.
     await evaluate("queueReadAt = new Date(2026, 0, 5, 7, 8, 9); setQueueState('todo')");
     widgets.toDo = await evaluate("$('headerUpdated').textContent");
-    // A turn's Packed Prompt, its legend against its pills, at a desk and on a phone.
+    // A turn's Packed Prompt, its legend against its pills, and whether a pill or a score runs past its box, at a desk and on a phone.
     const packed = {};
     for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
         await size(width);
         packed[name] = await evaluate(`(() => {
-            const side = { text: 'Words', entities: [], chunks: [], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
+            const long = 'A shed by the back fence with a green door and a roof that leaks', side = { text: 'Words', entities: [], chunks: [{ chunk: long, kind: 'preference', tier: 'Bronze' }], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
             host.style.cssText = 'position: fixed; inset: 0; overflow: auto';
             document.body.appendChild(host);
             drawTurn({ headline: '', timestamp: '2026-12-24T12:00:00Z', footer: [], prompt: side, response: side, timeline: { rows: [], stretches: [] },
-                packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill('An instruction of several words, as long as most are'), instructionsFor: [], memories: [{ chunk: 'A shed', kind: 'plan' }] } }, host);
+                packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill('An instruction of several words, as long as most are'), instructionsFor: [], memories: [{ chunk: 'A shed', kind: 'plan' }, { chunk: long, kind: 'preference', why: { tier: 'Bronze', name: 'Memory 2', numbers: '' } }],
+                    promptChunks: Array.from({ length: 8 }, (_, index) => ({ number: index + 1, text: 'What of the shed?', memories: index ? [] : [{ chunk: long, kind: 'preference', scores: Array(8).fill('0.6234'), sum: '4.9872' }] })) } }, host);
             const at = element => element.getBoundingClientRect(), size = selector => parseFloat(getComputedStyle(host.querySelector(selector)).fontSize);
             const legend = at(host.querySelector('.packed > .legend')), box = at(host.querySelector('.packed')), pills = [...host.querySelectorAll('.packed > .pills > .pill')].map(at);
             const answer = { besideTheFirstRow: pills[0].top < legend.bottom, atTheRight: Math.abs(legend.right - box.right) < 1,
                 covered: pills.filter(pill => pill.right > legend.left && pill.left < legend.right && pill.bottom > legend.top && pill.top < legend.bottom).length,
+                past: [...host.querySelectorAll('.value .pill, .chunk-math > span')].filter(element => element.offsetParent && at(element).right > at(element.parentElement.closest('.pill, .pills, .packed')).right + 1).length,
+                wordsSeen: [...host.querySelectorAll('.pill > .words')].every(words => at(words).width >= Math.min(40, words.scrollWidth) - 1),
+                scoresApart: [...host.querySelectorAll('.chunk-math > .number')].every(number => { const words = document.createRange(); words.selectNodeContents(number); return at(words).width < at(number).width + 1; }),
+                scoresUnderTheirHeadings: [...host.querySelectorAll('.chunk-math > .heading')].every((heading, index) => Math.abs(at(heading).right - at(host.querySelectorAll('.chunk-math > .number:not(.heading)')[index]).right) < 1),
                 smallerSubItem: size('.label.sub') < size('.label:not(.sub)') };
             host.remove();
             return answer;
