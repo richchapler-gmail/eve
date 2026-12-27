@@ -1488,16 +1488,49 @@ public sealed class TranscribeFunctionTests
         var turn = new maas.Data.ChunkingComparison.Turn("t-1", DateTime.UnixEpoch, "Alex", "Blu is a husky.", "", "Noted: Blu is a husky.");
         var rates = new maas.Data.CostRateTable([new maas.Data.CostRate("claude-haiku-5-5", DateTimeOffset.UnixEpoch, 1m, 0m, 0m, 1m)]);
 
-        var pieces = maas.Data.ChunkingComparison.Pieces(turn, "Alex");
+        var questions = maas.Data.ChunkingComparison.Questions(turn, "Alex", []);
         var answered = maas.Data.ChunkingComparison.Tally([
             ("fact: Alex says Blu is a husky\npreference: Alex likes Blu", "", 500_000L, 500_000L),
             ("NONE", "", 500_000L, 500_000L),
             ("", "overloaded", 0L, 0L)], 1200);
 
-        Assert.Equal(new[] { "Speaking: Alex\nBlu is a husky.", "Speaking: the answer\nNoted: Blu is a husky." }, pieces);
+        Assert.Equal(new[] { "Speaking: Alex\nBlu is a husky.", "Speaking: the answer\nNoted: Blu is a husky." }, questions.Select(question => question.Prompt));
+        Assert.All(questions, question => Assert.Equal(maas.Data.TurnSummary.Instruction, question.Instruction));
         Assert.Equal((2, 1, "overloaded", "preference"), (answered.Chunks.Count, answered.NoneAnswers, answered.Error, answered.Chunks[1].Kind));
         // a million tokens in and a million out at a dollar a million each
         Assert.Equal(2m, maas.Data.ChunkingComparison.Cost(rates, "claude-haiku-5-5", DateTimeOffset.UnixEpoch.AddDays(1), answered.InputTokens, answered.OutputTokens));
         Assert.Null(maas.Data.ChunkingComparison.Cost(rates, "claude-sonnet-5-6", DateTimeOffset.UnixEpoch.AddDays(1), 1, 1));
+    }
+
+    // With wording, compare_chunking_models asks each turn twice, with the words before it as a live turn has them: the live words, and the proposed ones,
+    // which name both speakers and give eve's side what she was answering. The live side must stay what embed_turn asks, or nothing is measured.
+    [Fact]
+    public async Task Compare_chunking_models_asks_the_words_in_force_beside_the_words_proposed()
+    {
+        static IReadOnlyList<maas.Data.KustoRow> Rows(string columns, params string[] row) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns.Split(' '), [row.Select(cell => (JsonNode?)cell).ToArray()]));
+        var asked = new List<(string Instruction, string Prompt)>();
+        var tools = new maas.Functions.OperationalTools(
+            (query, _) => Task.FromResult(query.Contains("Place <= Count", StringComparison.Ordinal)
+                ? Rows("Timestamp Prompt Response", "2026-12-22T10:00:00Z", "What about the shed?", "It is still green.")
+                : query.Contains("ExchangeId", StringComparison.Ordinal)
+                    ? Rows("TranscriptId Timestamp Person Prompt Pasted Response ConversationId", "t-1", "2026-12-22T10:05:00Z", "Sam", "Is anything left out of the shed?", "", "Nope.", "c-1")
+                    : []),
+            compare: (_, _, instruction, prompt, _) =>
+            {
+                lock (asked) asked.Add((instruction, prompt));
+                return Task.FromResult((instruction == maas.Data.ChunkQuestions.RestateInstruction ? "Asked: Sam asked about the shed. Answered: Nothing is left out." : "NONE", string.Empty, 1L, 1L));
+            });
+
+        var answer = await tools.CompareChunkingModelsAsync(new JsonObject { ["userId"] = "person-1", [maas.Data.ChunkingComparison.WordingField] = true }, CancellationToken.None);
+
+        const string live = maas.Data.ChunkPadding.Heading + "\n  person: What about the shed? | eve: It is still green.\n\n" + maas.Data.ChunkPadding.SaidNow + ":\nSpeaking: the answer\nNope.";
+        const string proposed = maas.Data.ChunkPadding.Heading + "\n  Sam: What about the shed?\n  Eve: It is still green.\n  Sam: Is anything left out of the shed?\n\n"
+            + maas.Data.ChunkPadding.SaidNow + ":\nSpeaking: Eve\nSpeaking to: Sam\nNope.";
+        Assert.Equal(6, asked.Count);
+        Assert.Contains((maas.Data.TurnSummary.Instruction, live), asked);
+        Assert.Contains((maas.Data.ChunkQuestions.Instruction, proposed), asked);
+        var wordings = answer!["turns"]![0]!["models"]!.AsArray();
+        Assert.Equal(new[] { "Words in force", "Words proposed" }, wordings.Select(wording => wording!["model"]!.GetValue<string>()));
+        Assert.Equal("summary: Asked: Sam asked about the shed. Answered: Nothing is left out.", Assert.Single(wordings[1]!["chunks"]!.AsArray())!.GetValue<string>());
     }
 }

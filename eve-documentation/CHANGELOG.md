@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.1607 · Memory: Try Words First
+
+Queue item q-b2bc33932c. New words for how eve remembers a talk can now be tried beside the ones she uses, on the same turns, before anything she keeps changes. compare_chunking_models takes wording, asks each turn both ways with the words before it as a live turn has them, and shows its one-line summary too. No live turn is asked anything new.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 118 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.1505 · Memory: Vectors For Every Tier
 
 Queue item q-43b0f88322. Every Silver and Gold memory gets a vector of its own, kept with the other texts' in EntityVectors, so both can be found by meaning as Bronze is. Each quarter hour's refine_chunks gives the newest thousand without one theirs, about five cents for all 19,900, and erasing somebody's turns still takes the vectors of what only they said. What is recalled does not change yet: that comes once every memory has its vector.

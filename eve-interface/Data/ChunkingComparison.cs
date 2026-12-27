@@ -13,14 +13,15 @@ public static class ChunkingComparison
     public const string Caller = "compare-chunking";
     public const string TurnsField = "turns";
     public const string TranscriptIdsField = "transcriptIds";
+    public const string WordingField = "wording";
     public const int DefaultTurns = 5;
     public const int MostTurns = 10;
     // Calls in flight at once, so ten turns on three models finish inside the gateway's wait without a burst the API refuses.
     public const int MostCallsAtOnce = 6;
 
-    public sealed record Variant(string Name, string Model, string Thinking);
+    public sealed record Variant(string Name, string Model, string Thinking, ChunkWording Wording = ChunkWording.Live);
 
-    // Haiku as live turns run it, Haiku at its lowest effort with thinking left on, and Sonnet 5.6, which always thinks, at its lowest effort.
+    // Haiku with thinking off, Haiku at its lowest effort as live turns run it, and Sonnet 5.6, which always thinks, at its lowest effort.
     public static readonly IReadOnlyList<Variant> Variants =
     [
         new("Haiku 5.5, thinking off", TurnSummary.SummarizeModel, ModelThinking.Off),
@@ -28,7 +29,14 @@ public static class ChunkingComparison
         new("Sonnet 5.6, low effort", "claude-sonnet-5-6", ModelThinking.Low),
     ];
 
-    public sealed record Turn(string TranscriptId, DateTime Said, string Person, string Prompt, string Pasted, string Response);
+    // The words in force beside the words proposed, each on the model live turns run, so a change to the words is measured before it is live.
+    public static readonly IReadOnlyList<Variant> Wordings =
+    [
+        new("Words in force", TurnSummary.SummarizeModel, ModelThinking.Low),
+        new("Words proposed", TurnSummary.SummarizeModel, ModelThinking.Low, ChunkWording.Proposed),
+    ];
+
+    public sealed record Turn(string TranscriptId, DateTime Said, string Person, string Prompt, string Pasted, string Response, string ConversationId = "");
 
     public static int TurnsAsked(int? asked) => Math.Clamp(asked is > 0 ? asked.Value : DefaultTurns, 1, MostTurns);
 
@@ -40,21 +48,22 @@ public static class ChunkingComparison
                 ? $"| where TranscriptId in ({string.Join(", ", transcriptIds.Distinct(StringComparer.Ordinal).Select(KustoText.Quote))})"
                 : string.Empty,
             "| extend Person = tostring(Payload.UserDisplayName), Pasted = tostring(Payload.Pasted)",
-            "| summarize arg_min(Timestamp, TranscriptId, Prompt, Pasted, Response, Person) by ExchangeId",
+            "| summarize arg_min(Timestamp, TranscriptId, Prompt, Pasted, Response, Person, ConversationId) by ExchangeId",
             $"| top {(transcriptIds.Count > 0 ? MostTurns : turns).ToString(CultureInfo.InvariantCulture)} by Timestamp desc",
-            "| project TranscriptId, Timestamp, Person, Prompt, Pasted, Response");
+            "| project TranscriptId, Timestamp, Person, Prompt, Pasted, Response, ConversationId");
 
-    // Each piece the live summarize call would be asked, both sides, the prompt side skipped when it says nothing, as transcribe skips it.
-    public static IReadOnlyList<string> Pieces(Turn turn, string person)
+    // Each question the live turn is asked, with the exchanges read before it, both sides; its restatement too when the words are what is compared.
+    public static IReadOnlyList<ChunkQuestion> Questions(Turn turn, string person, IReadOnlyList<ChunkRechunking.PriorTurn> before, ChunkWording wording = ChunkWording.Live, bool restated = false)
     {
-        string said = TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted);
-        var pieces = new List<string>();
-        if (!string.IsNullOrWhiteSpace(said) && !TurnSummary.HoldsNothing(said))
-            pieces.AddRange(TurnSummary.Prompts(said, person));
-        if (!string.IsNullOrWhiteSpace(turn.Response))
-            pieces.AddRange(TurnSummary.Prompts(turn.Response, TurnSummary.AnswerSpeaker));
-        return pieces;
+        var asked = new ChunkQuestions.Turn(person, TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted), turn.Response, before);
+        var questions = ChunkQuestions.OfPerson(asked, wording).Concat(ChunkQuestions.OfAnswer(asked, wording));
+        return (restated && ChunkQuestions.Restatement(asked, wording) is { } whole ? questions.Append(whole) : questions).ToArray();
     }
+
+    // A restatement is one line with no kind of its own, so it is given its kind before it is counted with the chunks.
+    public static string Reply(ChunkQuestion question, string reply)
+        => question.Instruction is not (TurnSummary.RestateInstruction or ChunkQuestions.RestateInstruction) ? reply
+            : TurnSummary.Restatement(reply) is { Length: > 0 } line ? $"{ChunkKinds.Summary}: {line}" : TurnSummary.NoFacts;
 
     // One model's replies to one turn's pieces: its chunks with their kinds, how many pieces it answered NONE, the first failure and its tokens.
     public sealed record Outcome(IReadOnlyList<ChunkLine> Chunks, int NoneAnswers, string Error, long InputTokens, long OutputTokens, long Milliseconds);
