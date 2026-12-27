@@ -6,10 +6,7 @@ cd "$(dirname "$0")/.."
 if [ -n "$(git status --porcelain)" ]; then
     echo "start-change: there is unfinished work here; finish it or put it aside first"; exit 1
 fi
-if ! command -v dotnet >/dev/null 2>&1; then
-    apt-get update -qq
-    apt-get install -y -qq dotnet-sdk-10.0 dotnet-runtime-8.0 tzdata >/dev/null
-fi
+bash tools/install-dotnet.sh
 git fetch --quiet origin main
 
 # Several start in one minute, and two on one branch would write over each other.
