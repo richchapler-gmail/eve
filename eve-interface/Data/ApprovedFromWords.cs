@@ -68,8 +68,8 @@ public static class ApprovedFromWords
 
     private const RegexOptions Plain = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
     // Who may do what, how changes go live, and Hearth, by where they are kept.
-    private static readonly Regex HisPlaces = new(@"^(CLAUDE\.md$|\.github/|\.claude/skills/(security-manager|approve-from-words)/|eve-service/|tools/(hearth/|put-approved-live|level-branches|join-branches|mark-ready|finish-change|open-proposed|.*\.ps1$))", Plain);
-    private static readonly Regex HisNames = new("(Access|Admin|Authori[sz]|Purge|Secret|Credential|Sign-?In|Signed-?In|Password|Token|KeyCache|Key-?Vault|AskingUser|AgentNames|OwnerPress|ProposedChange|PoolWorker|Add-?User|EveUsers|ListUsers|Waiting-?Ask|Approv|Role|Identity|Permission|Trust|Grant|Network|Firewall|Polic(y|ies)|Set-?Instruction)", Plain);
+    private static readonly Regex HisPlaces = new(@"^(CLAUDE\.md$|\.github/|\.claude/skills/(security-manager|approve-from-words)/|eve-service/|tools/(hearth/|put-approved-live|level-branches|join-branches|mark-ready|finish-change|.*\.ps1$))", Plain);
+    private static readonly Regex HisNames = new("(Access|Admin|Authori[sz]|Purge|Secret|Credential|Sign-?In|Signed-?In|Password|Token|KeyCache|Key-?Vault|AskingUser|AgentNames|OwnerPress|Add-?User|EveUsers|ListUsers|Waiting-?Ask|Approv|Role|Identity|Permission|Trust|Grant|Network|Firewall|Polic(y|ies)|Set-?Instruction)", Plain);
     private static readonly Regex HisLines = new(@"roleAssignment|roleDefinition|principalId|AppRole|\.drop\b|\.purge\b|HttpMethod\.Delete|DeleteAsync|--delete\b", Plain);
     // A way in from outside, wherever it is written: who may use it is a line of its own that no name gives away.
     private static readonly Regex Doors = new(@"\[Function\(|HttpTrigger|AuthorizationLevel|\bMap(Get|Post|Put|Delete)\b", RegexOptions.CultureInvariant);

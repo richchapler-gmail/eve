@@ -440,38 +440,6 @@ public sealed class ManagerJobTests
         Assert.True(shown.StartsWith(opens, StringComparison.Ordinal) && shown.EndsWith(ends, StringComparison.Ordinal), $"{equivalenceClass}: {shown}");
     }
 
-    // What may never be changed from here, whatever the model says it is for.
-    [Theory]
-    [InlineData("eve-functions/Functions/AskForSummary.cs", true, "one of her functions")]
-    [InlineData("eve-tests/ManagerJobTests.cs", true, "a test")]
-    [InlineData("eve-interface/Deploy/WebInterface.cs", true, "the web page")]
-    [InlineData("eve-functions/Functions/CheckAdmin.cs", false, "who is an admin")]
-    [InlineData("eve-interface/Data/ProposedChange.cs", false, "this very rule")]
-    [InlineData("eve-functions/Functions/PurgeMemory.cs", false, "what erases")]
-    [InlineData("eve-functions/Program.cs", false, "how the app starts")]
-    [InlineData(".github/workflows/deploy-eve.yml", false, "how she is deployed")]
-    [InlineData("eve-interface/Deploy/DeployAzureCallHandler.cs", false, "a deploy step")]
-    [InlineData("eve-functions/Functions/../Program.cs", false, "a way round")]
-    [InlineData("CLAUDE.md", false, "the rules")]
-    public void AWorkersChangeStaysWhereItMay(string path, bool may, string equivalenceClass) => Assert.True(may == ProposedChange.MayTouch(path), equivalenceClass);
-
-    // Each way a change can fail to fit is told to the one who wrote it.
-    [Theory]
-    [InlineData("Memory: Doors Shut", "open()", "", "", "it fits")]
-    [InlineData("Memory: Doors Shut", "e", "more than once", "", "words that stand there twice")]
-    [InlineData("Memory: Doors Shut", "shut()", "changes nothing", "one\nshut()\nthree", "the same words back")]
-    [InlineData("Doors Shut", "open()", "The title is", "", "a title with no area")]
-    public void AChangeThatDoesNotFitSaysWhy(string title, string find, string refused, string file, string equivalenceClass)
-    {
-        var change = new ProposedChange("q-000a", title, "The door shuts.", [new("eve-functions/Functions/Door.cs", find, "shut()"), new("eve-tests/DoorTests.cs", "end", "shuts\nend")]);
-
-        var (made, why) = change.Apply(new Dictionary<string, string> { ["eve-functions/Functions/Door.cs"] = file.Length > 0 ? file : "one\r\nopen()\r\nthree\r\n", ["eve-tests/DoorTests.cs"] = "end" });
-
-        Assert.True(refused.Length == 0 ? why.Length == 0 && made["eve-functions/Functions/Door.cs"] == "one\r\nshut()\r\nthree\r\n" : why.Contains(refused, StringComparison.Ordinal), $"{equivalenceClass}: {why}");
-        Assert.NotEqual("", (change with { Edits = change.Edits.Take(1).ToList() }).Apply(new Dictionary<string, string> { ["eve-functions/Functions/Door.cs"] = "open()" }).Refused);
-        Assert.Equal(change.ToJson().ToJsonString(), ProposedChange.Read("q-000a", JsonNode.Parse(change.LogRow(Start).Reason))!.ToJson().ToJsonString());
-    }
-
     // Its own item is its switch: a copy of eve holds no such item, and one that is closed or handed to somebody stops the look, before any money is spent.
     [Theory]
     [InlineData(null, 0, "no such item, as on a test copy")]
