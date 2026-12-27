@@ -1443,11 +1443,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("13:45:00", "13:47:00", "", "", null, "too new to judge")]
     [InlineData("13:15:00", "13:17:00", "", "13:50:00", null, "Data Explorer was stopped a moment ago, so its line may still be on its way")]
     [InlineData("11:15:00", "11:17:00", "", "", null, "older than the two hours read")]
+    [InlineData("13:15:00", "13:17:00", "13:16:58 refine_chunks failed: ArgumentException: a key was there twice", "", null, "it failed and said so, which is an error of its own")]
+    [InlineData("13:15:00", "13:17:00", "13:02:06 refine_chunks failed: ArgumentException: a key was there twice", "", "a job ran and wrote nothing", "only the run before said it failed")]
+    [InlineData("13:15:00", "13:17:00", "13:16:58 triage_errors failed: TimeoutException: no answer", "", "a job ran and wrote nothing", "another job's failure is not its own")]
     public void AJobThatRanAndWroteNothingIsAnError(string start, string end, string line, string stopped, string? cause, string equivalenceClass)
     {
         static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}Z", System.Globalization.CultureInfo.InvariantCulture);
         ErrorRow[] lines = line.Length == 0 ? [] : [new ErrorRow(At(line[..8]), "function", "eve-functions", line[9..])];
-        ErrorRow[] errors = stopped.Length == 0 ? [] : [new ErrorRow(At(stopped), "function", "eve-functions", maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Stopped"))];
+        // A failure is read among Logs' errors, never among the lines of success.
+        ErrorRow[] errors = [.. lines.Where(row => row.Message.Contains(" failed: ", StringComparison.Ordinal)),
+            .. stopped.Length == 0 ? [] : new[] { new ErrorRow(At(stopped), "function", "eve-functions", maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Stopped")) }];
 
         var silent = QuietJobs.Silent([new JobRun("evepipeline_medallion", At(start), At(end))], lines, errors, At("14:00:00"));
 

@@ -4,7 +4,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 ### 2026-12-27 · Build 1.2026.1227.404 · Error: A Name Written Twice
 
-Queue item q-6b0c902e34. When the model writes one name twice in a reply, Re-Chunk, Distill and the word judge now read the whole reply: two lists of one name are one list, and of anything else the last stands. Before, the reply was refused only when it was read, so one doubled "wrong" failed the 1:46 AM run of December 27 with nothing written.
+Queue item q-6b0c902e34. When the model writes one name twice in a reply, Re-Chunk, Distill and the word judge now read the whole reply: two lists of one name are one list, and of anything else the last stands. Before, the reply was refused only when it was read, so one doubled "wrong" failed the 1:46 AM run of December 27 with nothing written. The same failure was also filed as a job that wrote nothing (q-8158f45614): a run whose function said it failed has left its word, so only a run with neither line is called silent now.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 16 lines more; tests as the pull request lists.
 
 ### 2026-12-27 · Build 1.2026.1227.104 · Error: Refused Is Not Failed
