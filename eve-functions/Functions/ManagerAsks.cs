@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using maas.Data;
 
@@ -60,16 +61,33 @@ public static class ManagerAsks
 
     public static string AnswerOpening(ManagerAsk ask) => $"{SecurityManager}{(ask.Family.Length == 0 ? "" : $" with {ask.Family}")} answers #{ask.Pull.ToString(CultureInfo.InvariantCulture)}";
 
-    // Every answer the clock wrote on one pull request, wherever it was asked; the sign-in that saved each row is the function app's to name and no chat's.
+    // Every row of each item that holds an answer on one pull request, wherever it was asked, so what a row added is told from what stood on it.
     public static string ReadingsQuery(int pull)
-        => $"{EveTables.QueueItems} | where SavedBy == {KustoText.Quote(SecurityManager)} and Comment contains {KustoText.Quote($"answers #{pull.ToString(CultureInfo.InvariantCulture)}:")} | order by SavedAt asc | project {QueueTable.Columns}";
+        => $"let Answered = {EveTables.QueueItems} | where SavedBy == {KustoText.Quote(SecurityManager)} and Comment contains {KustoText.Quote($"answers #{pull.ToString(CultureInfo.InvariantCulture)}:")} | distinct ItemId;\n"
+            + $"{EveTables.QueueItems} | where ItemId in (Answered) | project ItemId, SavedAt, SavedBy, Comment | order by ItemId asc, SavedAt asc";
+
+    // Why a call from outside is not saved, or null: only the clock saves a reading, so nobody may write as one of eve's own by naming it in the body, nor may
+    // the Security Manager's own sign-in write one by hand.
+    public static string? OutsideRefusal(JsonObject body, IEnumerable<JsonObject> changes)
+    {
+        string by = NameAskingUser.SavedBy(body);
+        if (AgentAccess.Asking(body) is null)
+            return by != QueueTable.Eve && QueueTable.IsEves(by) ? $"Not saved: {by} is one of eve's own and writes only through its own sign-in." : null;
+        return by == SecurityManager && changes.Prepend(body).SelectMany(each => new[] { each["comment"], each["addComment"] }).Any(note => Answered.IsMatch(note?.ToString() ?? ""))
+                ? "Not saved: a reading's answer is written only by the clock that made it. Ask for one with \"" + AskOpening + ": read #\" and the number." : null;
+    }
 
     // Why this commit's reading is not clean, or nothing when it is: a plain yes, from the model the owner chose, with nothing found by any reading of that commit
     // and nothing left unread by the newest. decision-the-owner-says-yes-to-a-kind-once
     public static string NotClean(IReadOnlyList<QueueItem> rows, int pull, string commit)
     {
-        // Only the last note on a row is its saver's own; the ones above it were there already and may be anybody's.
-        var readings = rows.Where(row => row.SavedBy == SecurityManager).OrderBy(row => row.SavedAt).Select(row => row.Comment.Split("\n\n")[^1])
+        // Only the last note, on a row that added one, is its saver's own; what stood there already may be anybody's.
+        var readings = rows.GroupBy(row => row.ItemId).SelectMany(item => item.OrderBy(row => row.SavedAt).Aggregate((Stood: "", Added: new List<QueueItem>()), (so, row) =>
+            {
+                if (row.SavedBy == SecurityManager && LastNote(row) != so.Stood)
+                    so.Added.Add(row with { Comment = LastNote(row) });
+                return (LastNote(row), so.Added);
+            }).Added).OrderBy(row => row.SavedAt).Select(row => row.Comment)
             .Select(note => (Note: note, Opening: ReadAt.Match(note)))
             .Where(each => each.Opening.Success && each.Opening.Groups["pull"].Value == pull.ToString(CultureInfo.InvariantCulture) && each.Opening.Groups["commit"].Value == commit).ToList();
         if (readings.Any(each => each.Opening.Groups["verdict"].Value != "yes" || Finding.IsMatch(each.Note)))
@@ -77,6 +95,8 @@ public static class ManagerAsks
         return readings.LastOrDefault(each => !each.Opening.Groups["family"].Success) is not { Note: not null } newest ? "no security reading was made of its newest version"
             : LeftUnread.IsMatch(newest.Note) ? "the security reading left part of it unread" : "";
     }
+
+    private static string LastNote(QueueItem row) => row.Comment.Split("\n\n")[^1];
 
     // What a model wrote, as it may stand on the queue: each line set in, so none reads as an ask or an answer, and no words of approval, which are
     // never a model's to write.

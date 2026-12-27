@@ -194,6 +194,11 @@ public sealed class QueueItems
         return answer;
     }
 
+    // The tool as it is called from outside; the clock's own saves go straight to SetAsync, since only they may write as one of eve's own.
+    public async Task<JsonNode?> SetAskedAsync(JsonObject body, CancellationToken cancellationToken)
+        => ManagerAsks.OutsideRefusal(body, (ListIn(body["items"]) ?? []).OfType<JsonObject>()) is { } refusal ? new JsonObject { ["saved"] = false, ["message"] = refusal }
+            : await SetAsync(body, cancellationToken).ConfigureAwait(false);
+
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string savedBy = NameAskingUser.SavedBy(body);

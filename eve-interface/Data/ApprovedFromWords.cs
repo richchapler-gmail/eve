@@ -81,9 +81,10 @@ public static class ApprovedFromWords
     private static readonly Regex OnHearth = new("^(eve-service|tools/hearth)/", Plain);
     // There, the files that hold a lock, the backup, the door eve asks through, the stop, or what gets installed.
     private static readonly Regex HisNamesOnHearth = new("(ClosedFolder|DeviceKey|DeviceJobs|HearthStop|TakeHearthWork|UpdateSelf|UpdateDesktop|InstalledFiles|GitHubMain|PersonRows|RunDeploy|Backup|autounattend|deploy-hearth)", Plain);
-    // And, in any file there, a line that deletes or writes over, changes a right or a protection, listens, or looks in his own synced folders.
+    // And, in any file there, a line that deletes or writes over, changes a right, a protection or a proof, reaches out or listens, or looks in his own synced folders.
     private static readonly Regex HisLinesOnHearth = new(@"Delete|overwrite|Remove-|Clear-|Disable-|\b(rm|rmdir|del|erase)\b|icacls|takeown|Set-Acl|AccessControl|AccessRule|LocalUser|LocalGroup|\bnet1? (user|localgroup|share)|SmbShare|RunAs|Firewall|netsh|Listener|"
-        + @"(New|Set|Stop)-Service|\bsc(\.exe)? |Defender|MpPreference|BitLocker|manage-bde|ExecutionPolicy|RegistryKey|\breg(\.exe)? |ItemProperty|HK(LM|CU)|schtasks|ScheduledTask|iCloud|OneDrive|Google ?Drive|UserProfile|SpecialFolder\.", Plain);
+        + @"(New|Set|Stop)-Service|\bsc(\.exe)? |Defender|MpPreference|BitLocker|manage-bde|ExecutionPolicy|RegistryKey|\breg(\.exe)? |ItemProperty|HK(LM|CU)|schtasks|ScheduledTask|iCloud|OneDrive|Google ?Drive|UserProfile|SpecialFolder\."
+        + @"|https?://|HttpClient|WebRequest|Invoke-(Web|Rest)|Socket|Process\.Start|Start-Process|Certificate|Verif|Signature|\bRSA|\bskip", Plain);
 
     public static bool TouchesHearth(IReadOnlyList<(string Path, string Changes)> files) => files.Any(file => OnHearth.IsMatch(file.Path));
 
