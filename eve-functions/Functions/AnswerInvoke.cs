@@ -143,9 +143,11 @@ public static class AnswerInvoke
         Func<JsonObject, CancellationToken, Task<JsonNode?>> work,
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? ask,
         CancellationToken cancellationToken,
-        bool ownRowsOnly = false)
+        bool ownRowsOnly = false,
+        bool signedInPersonOnly = false)
     {
-        bool chat = CheckAdmin.ComesFromAChat(forwardedUser, forwardedChannel, signedInFrom);
+        // The owner's own pictures are nobody's but a person's at the page, so a call that names no one is refused there as a chat's is.
+        bool chat = CheckAdmin.ComesFromAChat(forwardedUser, forwardedChannel, signedInFrom) || (signedInPersonOnly && string.IsNullOrWhiteSpace(forwardedUser));
         if (chat && ask is null && CheckCaller.Run(principalHeader, requiredRole).Allowed)
             return Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(OnlyFromThePageReason), null));
         return RunAdminAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, forwardedAdmin, bodyText, chat && ask is not null ? ask : work, cancellationToken, ownRowsOnly);

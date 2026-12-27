@@ -1354,6 +1354,22 @@ public sealed class GenerateFunctionTests
         Assert.True(did == expected && answer.StatusCode == status, equivalenceClass);
     }
 
+    // The owner's own pictures are shown to an admin signed in at the page and to nobody else, eve's own identities included.
+    [Theory]
+    [InlineData("4c2b6e1a", "claude", "true", "page", true, "an admin on eve's web page")]
+    [InlineData("4c2b6e1a", "claude", "true", "chat", false, "an admin's chat")]
+    [InlineData("4c2b6e1a", "claude", "false", "page", false, "someone on the page who is no admin")]
+    [InlineData(null, null, null, null, false, "a call that names no one")]
+    [InlineData(" ", null, "true", "page", false, "a call that says it is the page's and names no one")]
+    public async Task His_own_pictures_are_shown_to_a_signed_in_person_alone(string? user, string? channel, string? admin, string? from, bool shown, string equivalenceClass)
+    {
+        bool ran = false;
+        var answer = await AnswerInvoke.RunPageAsync(Principal(("roles", Invoke), ("azp", "gateway")), Invoke, user, channel, admin, from, "{}",
+            (_, _) => { ran = true; return Task.FromResult<JsonNode?>(null); }, null, CancellationToken.None, signedInPersonOnly: true);
+
+        Assert.True(ran == shown && answer.StatusCode == (shown ? 200 : 403), equivalenceClass);
+    }
+
     // Letting somebody in waits for a press, and the try's pretend person, asked for by eve's own identity, is still made.
     [Fact]
     public async Task A_try_still_adds_its_pretend_person()
