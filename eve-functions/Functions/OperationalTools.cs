@@ -835,8 +835,7 @@ public sealed class OperationalTools
         string person = turns.Select(turn => turn.Person.Trim()).LastOrDefault(name => name.Length > 0) ?? string.Empty;
 
         using var gate = new SemaphoreSlim(ChunkingComparison.MostCallsAtOnce);
-        bool words = body[ChunkingComparison.WordingField] is JsonValue asksWords && asksWords.TryGetValue(out bool wording) && wording;
-        var variants = words ? ChunkingComparison.Wordings : ChunkingComparison.Variants;
+        var variants = ChunkingComparison.Variants;
         async Task<IReadOnlyList<ChunkRechunking.PriorTurn>> Before(ChunkingComparison.Turn turn)
             => (await _query(ChunkPadding.BronzeQuery(userId, turn.ConversationId, turn.TranscriptId, new DateTimeOffset(DateTime.SpecifyKind(turn.Said, DateTimeKind.Utc))), cancellationToken).ConfigureAwait(false))
                 .Select(row => new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime))
@@ -847,14 +846,14 @@ public sealed class OperationalTools
             try
             {
                 var (reply, error, input, output) = await _compare(variant.Model, variant.Thinking, question.Instruction, question.Prompt, cancellationToken).ConfigureAwait(false);
-                return (ChunkingComparison.Reply(question, reply), error, input, output);
+                return (reply, error, input, output);
             }
             finally { gate.Release(); }
         }
         async Task<ChunkingComparison.Outcome> Chunk(ChunkingComparison.Variant variant, ChunkingComparison.Turn turn, IReadOnlyList<ChunkRechunking.PriorTurn> before)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var replies = await Task.WhenAll(ChunkingComparison.Questions(turn, person, before, variant.Wording, restated: words).Select(question => Ask(variant, question))).ConfigureAwait(false);
+            var replies = await Task.WhenAll(ChunkingComparison.Questions(turn, person, before).Select(question => Ask(variant, question))).ConfigureAwait(false);
             return ChunkingComparison.Tally(replies, clock.ElapsedMilliseconds);
         }
         var outcomes = await Task.WhenAll(turns.Select(async turn =>
@@ -885,7 +884,7 @@ public sealed class OperationalTools
         }).ToArray();
         return new JsonObject
         {
-            ["message"] = $"Compared {turns.Count} transcripts on {variants.Count} {(words ? "wordings" : "models")}; nothing was written to Chunks",
+            ["message"] = $"Compared {turns.Count} transcripts on {variants.Count} models; nothing was written to Chunks",
             ["models"] = new JsonArray(totals),
             ["turns"] = new JsonArray(outcomes.Select(outcome => (JsonNode)new JsonObject
             {
