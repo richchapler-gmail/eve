@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.606 · Interface: Lists Say When Read
+
+Queue item q-0d4c4e0f12. In Flight, What's Next, What's New and every other list of work now say when they were last updated, read themselves again every 20 seconds and the moment you come back to the tab, and move the time at the top of the page with them. An item that comes back on its own wears a small refresh wheel that says when.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 25 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.504 · Error: Waited Out Is Fine
 
 Queue item q-ac46794e4c. When a deploy meets Data Explorer's nightly stop, waits it out and ends well, it leaves warnings and no errors, so nothing lands on the queue. The function app's settings are written even during the stop, since they only need the database's address. If the stop does end a deploy, Azure's own words for it count as that one stop. Also closes q-5356c0b4b0.
