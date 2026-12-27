@@ -52,9 +52,10 @@ public static class DataExplorerStoppedFailure
     // The states a cluster passes through on its nightly stop and back, in none of which it can be read.
     public static bool IsStopState(string? clusterState) => StopStates.Contains(clusterState, StringComparer.OrdinalIgnoreCase);
 
-    // A deploy row that met the stop. A deleted cluster is worded the same but for its state, and is no stop.
+    // A deploy row that met the stop, in eve's words or in Azure's when it refuses a schema script. A deleted cluster is worded the same but for its state, and is no stop.
     public static bool NamesStop(string? message)
-        => StopStates.Any(state => (message ?? string.Empty).Contains($" is {state}; {UntilRunning}", StringComparison.Ordinal));
+        => StopStates.Any(state => (message ?? string.Empty).Contains($" is {state}; {UntilRunning}", StringComparison.Ordinal)
+            || (message ?? string.Empty).Contains($"Cannot fetch databases while resource is in state '{state}'", StringComparison.Ordinal));
 
     private static bool NamesNoSuchHost(string? message)
         => NoSuchHost.Any(words => (message ?? string.Empty).Contains(words, StringComparison.OrdinalIgnoreCase));

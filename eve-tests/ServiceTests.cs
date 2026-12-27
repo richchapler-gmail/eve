@@ -120,6 +120,22 @@ public sealed class ServiceTests
                 maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Info, "done")
             ], whole).Select(entry => entry.Message));
 
+    // A deploy that waited out Data Explorer's nightly stop and ended well still filed two errors on the queue, from its rows' first tries.
+    [Fact]
+    public void ARowTriedAgainKeepsItsFirstTrysErrorsAsWarnings()
+    {
+        var narration = new List<maas.Diagnostics.LogEntry>
+        {
+            maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Info, "writing"),
+            maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Error, "first try refused")
+        };
+        maas.DeployFromGitHub.DeployAll.LeaveToTheSecondTry(narration);
+        narration.Add(maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Error, "second try refused"));
+
+        Assert.Equal([(maas.Data.LogLevels.Info, "writing"), (maas.Data.LogLevels.Warn, "first try refused"), (maas.Data.LogLevels.Error, "second try refused")],
+            narration.Select(entry => (entry.Level, entry.Message)));
+    }
+
     // The service shows a failed person run's last line on standard error, so it names the first row that failed, not "Sent 53 lines to Logs".
     [Theory]
     [InlineData("Failed", "Deploy of eve as the person: 5 of 31 rows done, 26 not, first GitHub Deploy Identity: group eve could not be found")] // a row failed
