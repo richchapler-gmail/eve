@@ -38,6 +38,11 @@
     </None>
   </ItemGroup>
 
+  <!-- The owner's two backup scripts beside the code they compile themselves, so a test runs them as he does. -->
+  <ItemGroup>
+    <None Include="..\tools\hearth\make-backup-key.ps1;..\tools\hearth\restore-backup.ps1;..\tools\hearth\RestoreBackup.cs" LinkBase="Hearth" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The linked eve-interface and eve-functions source is compiled once, in eve-deploy, and referenced here, so a run does not compile it twice.
        decision-each-project-builds-on-its-own-before-the-tests -->
   <ItemGroup>

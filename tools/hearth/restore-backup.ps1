@@ -32,7 +32,8 @@ try {
 	}
 	try { Stop-Transcript | Out-Null; Write-Host 'A transcript was running and is stopped' } catch { }
 
-	$library = @{ Path = (Join-Path $PSScriptRoot 'RestoreBackup.cs') }
+	# Windows PowerShell 5.1's compiler does not know the file's pragma numbers, and Add-Type takes that warning as an error.
+	$library = @{ Path = (Join-Path $PSScriptRoot 'RestoreBackup.cs'); IgnoreWarnings = $true }
 	if ($PSVersionTable.PSEdition -ne 'Core') { $library.ReferencedAssemblies = 'System.Core' }
 	Add-Type @library
 

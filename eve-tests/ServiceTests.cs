@@ -2991,6 +2991,61 @@ public sealed class ServiceTests
         Assert.Contains("already there", Assert.Throws<maas.Restore.RestoreStoppedException>(() => Restore(copy, into)).Message, StringComparison.Ordinal);
     }
 
+    // The owner's two scripts, run whole by the Windows PowerShell his computer has: the key one shows opens a night locked to the certificate it named.
+    // Only on GitHub's machine, since they clear the clipboard and refuse a computer that keeps its history.
+    [SkippableFact]
+    public async Task TheOwnersScriptsMakeAKeyAndOpenACopyWithIt()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "Windows PowerShell 5.1, on a machine whose clipboard is nobody's");
+
+        using var copy = new HomeCopy();
+        string settings = Path.Combine(copy.Drive, "settings.json"), signing = Path.Combine(copy.Drive, "signing.pem"), into = Path.Combine(copy.Drive, "restored");
+        File.WriteAllText(settings, "{\"kept\":\"as it was\"}");
+
+        string pem = "";
+        var (made, saidMaking) = await RunOwnersScriptAsync("make-backup-key.ps1", ["-SettingsFile", settings], async script =>
+        {
+            while (!pem.Contains("-----END", StringComparison.Ordinal) && await script.StandardOutput.ReadLineAsync() is { } line)
+                if (pem.Length > 0 || line.StartsWith("-----BEGIN", StringComparison.Ordinal))
+                    pem += line + "\n";
+            return pem;
+        });
+
+        Assert.True(made == 0, saidMaking);
+        using var written = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings));
+        Assert.Equal("as it was", written.RootElement.GetProperty("kept").GetString());
+
+        copy.Azure.Certificate = written.RootElement.GetProperty("backupCertificate").GetString();
+        copy.Put("Journal/a.parquet", 40, 1);
+        await copy.NightAsync();
+        File.WriteAllText(signing, copy.Azure.Key.Key.ExportSubjectPublicKeyInfoPem());
+        var (restored, saidRestoring) = await RunOwnersScriptAsync("restore-backup.ps1",
+            ["-BackupFolder", copy.Folder, "-SigningKeyFile", signing, "-OutputFolder", into, "-KeepOutput"], _ => Task.FromResult(pem));
+
+        Assert.True(restored == 0, saidRestoring);
+        Assert.Equal(copy.Azure.Export.Files["Journal/a.parquet"], File.ReadAllBytes(Path.Combine(into, "Journal", "a.parquet")));
+    }
+
+    // Runs one of the two as the README says to, pasting what the test gives it; its exit code, and all it said but a key.
+    private static async Task<(int ExitCode, string Said)> RunOwnersScriptAsync(string script, string[] arguments, Func<System.Diagnostics.Process, Task<string>> paste)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("powershell.exe") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in (string[])["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(AppContext.BaseDirectory, "Hearth", script), .. arguments])
+            start.ArgumentList.Add(argument);
+        // The newer PowerShell that runs test.ps1 leaves its own modules here, which this one cannot load.
+        start.Environment.Remove("PSModulePath");
+
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var process = System.Diagnostics.Process.Start(start)!;
+        using var ended = limit.Token.Register(() => process.Kill(entireProcessTree: true));
+        var errors = process.StandardError.ReadToEndAsync();
+        await process.StandardInput.WriteAsync(await paste(process));
+        process.StandardInput.Close();
+        string said = await process.StandardOutput.ReadToEndAsync() + await errors;
+        await process.WaitForExitAsync();
+        return (process.ExitCode, said);
+    }
+
     // The two key files the owner's scripts read and write are the ones openssl and .NET read.
     [Fact]
     public void TheOwnersKeyIsWrittenAsOthersReadIt()
