@@ -1465,7 +1465,7 @@ public sealed class ServiceTests
         Assert.Equal("""[{"app":"iCloud","running":true},{"app":"OneDrive","running":false}]""", RunHearthJob.ReadSyncApps(["explorer", "iCloudPhotos", "iCloudDrive"])["apps"]!.ToJsonString());
     }
 
-    // Windows' own log read for real, which only a Windows machine can show.
+    // Windows' own log read for real, which only a Windows machine can show, and none of an event's words brought back.
     [SkippableFact]
     public void HearthReadsWindowsOwnLog()
     {
@@ -1473,7 +1473,7 @@ public sealed class ServiceTests
         var answer = new RunHearthJob(Path.GetTempPath()).Answer(new System.Text.Json.Nodes.JsonObject { ["job"] = "read_event_errors", ["count"] = 5 });
         var errors = answer["errors"]!.AsArray();
         Assert.InRange(errors.Count, 1, 5);
-        Assert.All(errors, one => Assert.True(one!["at"] is not null && one["words"]!.GetValue<string>().Length > 0));
+        Assert.All(errors, one => Assert.True(one!["at"] is not null && one["source"]!.GetValue<string>().Length > 0 && one["words"] is null));
     }
 
     // A write Hearth was handed may have been made though nobody heard, so Logs names the file and says it is not known, and never that it was not done.

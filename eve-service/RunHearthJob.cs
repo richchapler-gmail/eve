@@ -12,7 +12,6 @@ public sealed class RunHearthJob(string root, Func<string, int, IReadOnlyList<Js
 {
     public const int MostEntries = 300;
     private const int MostCounted = 100_000;
-    private const int MostWordsAnEvent = 1_000;
     private static readonly TimeSpan CountingTime = TimeSpan.FromSeconds(10);
 
     private static readonly EnumerationOptions NoLinks = new() { IgnoreInaccessible = true, AttributesToSkip = FileAttributes.ReparsePoint };
@@ -116,7 +115,8 @@ public sealed class RunHearthJob(string root, Func<string, int, IReadOnlyList<Js
     private JsonObject ReadEventErrors(string log, int count)
         => new() { [HearthJobs.LogField] = log, ["errors"] = new JsonArray((readEvents ?? ReadWindowsEvents)(log, count).Select(found => (JsonNode)found).ToArray()) };
 
-    // Windows' own log, newest first, critical and error alone.
+    // Windows' own log, newest first, critical and error alone. An event's words are left on Hearth, since any program there can write them and a chat would read
+    // them beside tools that act; its source and number say what it was.
     private static IReadOnlyList<JsonObject> ReadWindowsEvents(string log, int count)
     {
         if (!OperatingSystem.IsWindows())
@@ -130,19 +130,8 @@ public sealed class RunHearthJob(string root, Func<string, int, IReadOnlyList<Js
                     ["at"] = one.TimeCreated?.ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture),
                     ["source"] = one.ProviderName,
                     ["id"] = one.Id,
-                    ["words"] = Words(one),
+                    ["level"] = one.Level == 1 ? "critical" : "error",
                 });
         return found;
-    }
-
-    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
-    private static string Words(EventRecord one)
-    {
-        string? words;
-        // An event whose program is gone has no words left to read, and is told all the same.
-        try { words = one.FormatDescription(); }
-        catch (EventLogException) { words = null; }
-        words = string.IsNullOrWhiteSpace(words) ? "no words kept for it" : words.Trim();
-        return words.Length <= MostWordsAnEvent ? words : words[..MostWordsAnEvent] + " (cut)";
     }
 }

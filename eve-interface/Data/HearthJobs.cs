@@ -6,7 +6,7 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // The jobs run_hearth_job may ask of Hearth, each by name with inputs of its own, checked before Hearth is asked and again by Hearth, which trusts no
-// request. Each only reads: one that acts could be asked for by words a chat read in an event log, so it starts from a press on the web page instead.
+// request. Each only reads: one that acts starts from a press on the web page instead.
 public static class HearthJobs
 {
     public const string ListFolder = "list_folder";
