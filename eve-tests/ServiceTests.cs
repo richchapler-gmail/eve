@@ -1018,7 +1018,7 @@ public sealed class ServiceTests
                 store.Records[maas.Data.HearthWork.LastCalledRecord] = _now.ToString("O");
                 if ((await hearth!.TakeAsync(await SignedAsync(hearth), token))?["work"] is not System.Text.Json.Nodes.JsonObject work)
                     return;
-                var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), token, null, files);
+                var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), token, null, files, new RunHearthJob(Root, (log, count) => [new() { ["source"] = $"{log} {count}" }]));
                 await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = work["id"]!.GetValue<string>(), ["answer"] = answer }), token);
             }, Logged.Add);
         }
@@ -1029,6 +1029,7 @@ public sealed class ServiceTests
             var said = tool switch
             {
                 "list" => await _hearth.ListMemoryFilesAsync(asked, CancellationToken.None),
+                "job" => await _hearth.RunJobAsync(asked, CancellationToken.None),
                 "read" => await _hearth.ReadMemoryFileAsync(asked, CancellationToken.None),
                 _ => await _hearth.WriteMemoryFileAsync(asked, CancellationToken.None),
             };
@@ -1397,6 +1398,82 @@ public sealed class ServiceTests
         var kept = await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = late, ["answer"] = "private" }), CancellationToken.None);
         Assert.Null(kept!["kept"]);
         Assert.Empty(store.Answers);
+    }
+
+    // eve's own folders are listed with what they hold, the owner's are named and never looked in, and a link is neither followed nor told of.
+    [Fact]
+    public async Task HearthListsEvesFoldersAndOnlyNamesTheOwners()
+    {
+        using var hearth = new MemoryFolders();
+        hearth.Put("Memory/pets.md", "a lamp");
+        hearth.Put("Memory/music.md", "lamp");
+        Directory.CreateDirectory(Path.Combine(hearth.Root, "Photos"));
+        File.WriteAllText(Path.Combine(hearth.Root, "Photos", "beach.jpg"), "a beach");
+
+        var top = await hearth.AskAsync("job", """{"job":"list_folder"}""");
+        var memory = await hearth.AskAsync("job", """{"job":"list_folder","folder":"Eve/Memory"}""");
+
+        var eve = top["entries"]!.AsArray().Single(entry => entry!["name"]!.GetValue<string>() == "Eve")!;
+        Assert.Equal((2, 10L), (eve["files"]!.GetValue<int>(), eve["bytes"]!.GetValue<long>()));
+        Assert.Equal("""{"name":"Photos","kind":"folder"}""", top["entries"]!.AsArray().Single(entry => entry!["name"]!.GetValue<string>() == "Photos")!.ToJsonString());
+        Assert.DoesNotContain("beach", top.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal(["music.md 4", "pets.md 6"], memory["entries"]!.AsArray().Select(entry => $"{entry!["name"]} {entry["bytes"]}"));
+        Assert.Contains(hearth.Logged, line => line.StartsWith("run_hearth_job list_folder: Eve/Memory, asked by", StringComparison.Ordinal) && line.EndsWith("done", StringComparison.Ordinal));
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(hearth.At("Away"), Path.Combine(hearth.Root, "Photos"));
+            Assert.DoesNotContain("Away", (await hearth.AskAsync("job", """{"job":"list_folder","folder":"Eve"}""")).ToJsonString(), StringComparison.Ordinal);
+            Assert.Contains("leads to another place", (await hearth.AskAsync("job", """{"job":"list_folder","folder":"Eve/Away"}"""))["failed"]!.GetValue<string>(), StringComparison.Ordinal);
+        }
+    }
+
+    // Refused by eve before Hearth is asked, and by Hearth itself when it is handed the same.
+    [Theory]
+    [InlineData("""{"job":"restart_service"}""", "a job not on the list")]
+    [InlineData("""{}""", "no job")]
+    [InlineData("""{"job":"read_disk_room","folder":"Eve"}""", "an input the job does not take")]
+    [InlineData("""{"job":"list_folder","folder":"Photos"}""", "a folder of the owner's")]
+    [InlineData("""{"job":"list_folder","folder":"Eve/../Photos"}""", "a step that climbs")]
+    [InlineData("""{"job":"list_folder","folder":"Eve\\..\\Photos"}""", "a step that climbs, parted as Windows does")]
+    [InlineData("""{"job":"list_folder","folder":"C:\\Users"}""", "a drive")]
+    [InlineData("""{"job":"list_folder","folder":"/Eve"}""", "a path from the root")]
+    [InlineData("""{"job":"list_folder","folder":"Eve/PHOTOS~1"}""", "Windows' short name for another")]
+    [InlineData("""{"job":"read_event_errors","log":"Security"}""", "the log of who signed in")]
+    [InlineData("""{"job":"read_event_errors","count":51}""", "more than may be asked for")]
+    public async Task AJobHearthDoesNotDoIsRefusedOnBothSides(string body, string equivalenceClass)
+    {
+        using var hearth = new MemoryFolders();
+        Directory.CreateDirectory(hearth.At("Memory"));
+        await Assert.ThrowsAsync<ArgumentException>(() => hearth.AskAsync("job", body));
+
+        var work = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(body)!;
+        var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), CancellationToken.None, null, null, new RunHearthJob(hearth.Root));
+        Assert.True((answer["failed"] ?? answer["refused"]) is not null, equivalenceClass);
+        Assert.Empty(hearth.Logged);
+    }
+
+    // The jobs that read the machine, each answered with what it was asked for and nothing it cannot know.
+    [Fact]
+    public async Task HearthReadsItsDisksItsAppsAndItsErrors()
+    {
+        using var hearth = new MemoryFolders();
+        Assert.All((await hearth.AskAsync("job", """{"job":"read_disk_room"}"""))["disks"]!.AsArray(), disk => Assert.True(disk!["bytes"]!.GetValue<long>() >= disk["freeBytes"]!.GetValue<long>()));
+        Assert.Equal("System 10", (await hearth.AskAsync("job", """{"job":"read_event_errors"}"""))["errors"]![0]!["source"]!.GetValue<string>());
+        Assert.Equal("Application 3", (await hearth.AskAsync("job", """{"job":"read_event_errors","log":"Application","count":3}"""))["errors"]![0]!["source"]!.GetValue<string>());
+        Assert.StartsWith("not known", (await hearth.AskAsync("job", """{"job":"read_sync_apps"}"""))["finished"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("""[{"app":"iCloud","running":true},{"app":"OneDrive","running":false}]""", RunHearthJob.ReadSyncApps(["explorer", "iCloudPhotos", "iCloudDrive"])["apps"]!.ToJsonString());
+    }
+
+    // Windows' own log read for real, which only a Windows machine can show, and none of an event's words brought back.
+    [SkippableFact]
+    public void HearthReadsWindowsOwnLog()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "only Windows keeps this log");
+        var answer = new RunHearthJob(Path.GetTempPath()).Answer(new System.Text.Json.Nodes.JsonObject { ["job"] = "read_event_errors", ["count"] = 5 });
+        var errors = answer["errors"]!.AsArray();
+        Assert.InRange(errors.Count, 1, 5);
+        Assert.All(errors, one => Assert.True(one!["at"] is not null && one["source"]!.GetValue<string>().Length > 0 && one["words"] is null));
     }
 
     // A write Hearth was handed may have been made though nobody heard, so Logs names the file and says it is not known, and never that it was not done.

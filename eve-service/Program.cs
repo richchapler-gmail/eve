@@ -90,6 +90,7 @@ if (planned.Contains(DeviceJobs.PollHearthWork))
     builder.Services.AddHostedService(provider => new PollHearthWork(deviceRoute!, Token, Status, new HttpClient { Timeout = TimeSpan.FromSeconds(30) }, hearthStop!,
         repository is null ? null : ReadChange.Of(repository, installFolder).GatherAsync,
         memoryFiles,
+        RunHearthJob.On(Path.GetPathRoot(installFolder)!),
         provider.GetRequiredService<Microsoft.Extensions.Logging.ILogger<PollHearthWork>>()));
     if (KeepBackup.RunsHere(Environment.MachineName, Environment.UserName))
         builder.Services.AddHostedService(provider => new RunBackup(Path.GetPathRoot(installFolder)!, deviceRoute!, Token, hearthStop!.Held,
