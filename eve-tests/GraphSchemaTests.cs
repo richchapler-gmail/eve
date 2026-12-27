@@ -3730,6 +3730,49 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [Fact]
     public async Task EveryPageOfTheWebInterfaceFitsAPhone()
     {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+        Assert.Empty(seen.RootElement.GetProperty("past").EnumerateArray().Select(control => control.GetString()));
+        // The side bar's headings are small, yet never smaller than what they hold nor too short for a finger.
+        var headings = seen.RootElement.GetProperty("headings");
+        Assert.InRange(headings.GetProperty("smallest").GetDouble(), headings.GetProperty("largestItem").GetDouble(), 100);
+        Assert.InRange(headings.GetProperty("shortestOnAPhone").GetDouble(), 40, 100);
+        Assert.Equal("""{"menu":false,"sideBar":true}""", seen.RootElement.GetProperty("desk").GetRawText());
+        Assert.Equal(
+        [
+            """{"sideBar":false,"list":true,"details":false}""", // the Queue opens on its list
+            """{"sideBar":true,"list":false,"details":false}""", // Menu puts the side bar in the page's place
+            """{"sideBar":false,"list":true,"details":false}""", // a page picked closes it
+            """{"sideBar":false,"list":false,"details":true}""", // an item pressed takes the list's place
+            """{"sideBar":false,"list":true,"details":false}""" // and closing it brings the list back
+        ], seen.RootElement.GetProperty("phone").EnumerateArray().Select(step => step.GetRawText()));
+    }
+
+    // A list of work says when it last read, and only a reading that worked moves it, since one that looks newer than it is can't be trusted; what
+    // comes back on its own wears a wheel. decision-everything-refreshes-itself-and-shows-that-it-does
+    [Fact]
+    public async Task AQueueWidgetSaysWhenItLastReadAndOnlyAReadingMovesIt()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+        var widgets = seen.RootElement.GetProperty("widgets");
+        string Said(string step, string where) => widgets.GetProperty(step).GetProperty(where).GetString()!;
+
+        Assert.StartsWith("Last Updated: ", Said("first", "next"), StringComparison.Ordinal);
+        Assert.StartsWith("Last Updated: ", Said("first", "whatsNew"), StringComparison.Ordinal);
+        Assert.Equal(["", "Recurring: nightly after 2 AM Central"], widgets.GetProperty("wheels").EnumerateArray().Select(wheel => wheel.GetString()));
+        Assert.StartsWith("Last Updated: ", Said("tick", "next"), StringComparison.Ordinal);
+        Assert.Contains("Last Updated: ", Said("tick", "page"), StringComparison.Ordinal); // the header moves with the lists
+        Assert.True(widgets.GetProperty("sameRow").GetBoolean());
+        Assert.Equal("old", Said("failed", "next"));
+        Assert.EndsWith("old", Said("failed", "page"), StringComparison.Ordinal);
+        Assert.Equal(2, widgets.GetProperty("rowsAfterFailing").GetInt32());
+        Assert.Contains("Newer", widgets.GetProperty("overtaken").GetString(), StringComparison.Ordinal);
+        Assert.EndsWith("Last Updated: 7:08:09 AM", widgets.GetProperty("toDo").GetString(), StringComparison.Ordinal);
+    }
+
+    // One walk through the pages in a real browser, which each test of what a person sees there reads.
+    private static readonly Lazy<Task<string>> PagesWalked = new(WalkPagesAsync);
+    private static async Task<string> WalkPagesAsync()
+    {
         string folder = Directory.CreateTempSubdirectory("eve-page-widths-").FullName;
         try
         {
@@ -3746,22 +3789,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             string drawn = await process.StandardOutput.ReadToEndAsync();
             await process.WaitForExitAsync();
             Assert.True(process.ExitCode == 0, await thrown);
-
-            using var seen = System.Text.Json.JsonDocument.Parse(drawn);
-            Assert.Empty(seen.RootElement.GetProperty("past").EnumerateArray().Select(control => control.GetString()));
-            // The side bar's headings are small, yet never smaller than what they hold nor too short for a finger.
-            var headings = seen.RootElement.GetProperty("headings");
-            Assert.InRange(headings.GetProperty("smallest").GetDouble(), headings.GetProperty("largestItem").GetDouble(), 100);
-            Assert.InRange(headings.GetProperty("shortestOnAPhone").GetDouble(), 40, 100);
-            Assert.Equal("""{"menu":false,"sideBar":true}""", seen.RootElement.GetProperty("desk").GetRawText());
-            Assert.Equal(
-            [
-                """{"sideBar":false,"list":true,"details":false}""", // the Queue opens on its list
-                """{"sideBar":true,"list":false,"details":false}""", // Menu puts the side bar in the page's place
-                """{"sideBar":false,"list":true,"details":false}""", // a page picked closes it
-                """{"sideBar":false,"list":false,"details":true}""", // an item pressed takes the list's place
-                """{"sideBar":false,"list":true,"details":false}""" // and closing it brings the list back
-            ], seen.RootElement.GetProperty("phone").EnumerateArray().Select(step => step.GetRawText()));
+            return drawn;
         }
         finally
         {
