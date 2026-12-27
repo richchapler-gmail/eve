@@ -99,3 +99,37 @@ jobs:
           if (-not ($again -match '^Service unchanged')) { $wrong += 'a second look finds something to change' }
           if ($wrong.Count -gt 0) { Write-Host "::error::eve's service on Hearth: $($wrong -join ', ')"; exit 1 }
           exit 0
+      # This change's own picture put where eve-service's next build brings it, then another in its place, each looked for in Windows' own copy.
+      - name: show eve's picture
+        shell: powershell
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $wrong = @()
+          $picture = "$env:ProgramData\eve\Service\service\kitchen-table.jpg"
+          $shown = "$env:APPDATA\Microsoft\Windows\Themes\TranscodedWallpaper"
+          Copy-Item .\tools\hearth\kitchen-table.jpg $picture -Force
+          $first = @(& .\tools\hearth\deploy-hearth.ps1 -Only Picture 6>&1 | ForEach-Object { "$_" })
+          $again = @(& .\tools\hearth\deploy-hearth.ps1 -Check -Only Picture 6>&1 | ForEach-Object { "$_" })
+          ($first + $again) | ForEach-Object { Write-Host $_ }
+          if (-not ($first -match '^Picture: .*on the desktop$')) { $wrong += 'it was not shown' }
+          if (-not ($again -match '^Picture unchanged')) { $wrong += 'a second look finds something to change' }
+          if ((Get-ItemProperty 'HKCU:\Control Panel\Desktop').WallPaper -ne $picture) { $wrong += 'the desktop points elsewhere' }
+          $until = (Get-Date).AddSeconds(30)
+          while (-not (Test-Path $shown) -and (Get-Date) -lt $until) { Start-Sleep -Seconds 1 }
+          $before = if (Test-Path $shown) { (Get-FileHash $shown).Hash } else { 'none' }
+          $drawing = New-Object Drawing.Bitmap 640, 360
+          [Drawing.Graphics]::FromImage($drawing).Clear([Drawing.Color]::Teal)
+          $drawing.Save("$env:TEMP\next.jpg", [Drawing.Imaging.ImageFormat]::Jpeg)
+          Copy-Item "$env:TEMP\next.jpg" $picture -Force
+          Start-ScheduledTask 'eve picture'
+          $next = (Get-FileHash $picture).Hash
+          $until = (Get-Date).AddMinutes(1)
+          while ((Get-Item 'HKCU:\Software\eve').GetValue('ShownPicture') -ne $next -and (Get-Date) -lt $until) { Start-Sleep -Seconds 1 }
+          Write-Host "Session $((Get-Process -Id $PID).SessionId), task result $((Get-ScheduledTaskInfo 'eve picture').LastTaskResult), Windows' copy before $before"
+          if ((Get-Item 'HKCU:\Software\eve').GetValue('ShownPicture') -ne $next) { $wrong += 'the task did not show the next picture' }
+          Start-Sleep -Seconds 5
+          $after = if (Test-Path $shown) { (Get-FileHash $shown).Hash } else { 'none' }
+          Write-Host "Windows' copy after $after"
+          if ($before -eq $after) { $wrong += "Windows kept its copy of the old picture" }
+          if ($wrong.Count -gt 0) { Write-Host "::error::eve's picture on Hearth: $($wrong -join ', ')"; exit 1 }
+          exit 0

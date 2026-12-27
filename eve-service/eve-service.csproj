@@ -44,6 +44,11 @@
     <Compile Include="..\eve-interface\Deploy\SubjectIcons.cs" Link="Deploy\SubjectIcons.cs" />
   </ItemGroup>
 
+  <!-- The picture Hearth shows, beside the service so a new one arrives with its build; tools/hearth/deploy-hearth.ps1's row Picture points Windows at it. -->
+  <ItemGroup>
+    <None Include="..\tools\hearth\kitchen-table.jpg" Link="kitchen-table.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <ItemGroup>
     <EmbeddedResource Include="..\eve-interface\Icons\eve.ico" LogicalName="eve.ico" />
   </ItemGroup>
