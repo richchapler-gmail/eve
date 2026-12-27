@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.1711 · Memory: Kept As Meant
+
+Queue item q-b2bc33932c. What eve keeps from a talk names who said it and who it was about. The model that writes it down is told who is speaking and to whom, reads what was said before under each one's own name, and reads the question eve was answering. Asked of the same 40 turns twice each way, about 1 line in 14 was kept wrong, down from about 1 in 4.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -81 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.1607 · Memory: Try Words First
 
 Queue item q-b2bc33932c. New words for how eve remembers a talk can now be tried beside the ones she uses, on the same turns, before anything she keeps changes. compare_chunking_models takes wording, asks each turn both ways with the words before it as a live turn has them, and shows its one-line summary too. No live turn is asked anything new.
