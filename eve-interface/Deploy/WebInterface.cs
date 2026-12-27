@@ -482,7 +482,7 @@ window.addEventListener("message", event => {
   .tpill.kind { background: var(--field); padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) var(--gap-medium); } .tpill.kind > .words { margin-right: var(--gap-small); }
   /* A badge wears a pastel by its kind, the words' beside the facts', so what a pill holds is seen before it is read. */
   .pill .pill.kind-blue { background: #dbe8f7; } .pill .pill.kind-green { background: #dcefdc; } .pill .pill.kind-lavender { background: #ece0f5; } .pill .pill.kind-yellow { background: #fdf3d0; }
-  .pill .pill.kind-peach { background: #fbe0d0; } .pill .pill.kind-pink { background: #f9dce6; } .pill .pill.kind-teal { background: #d5efec; }
+  .pill .pill.kind-peach { background: #fbe0d0; } .pill .pill.kind-pink { background: #f9dce6; } .pill .pill.kind-teal { background: #d5efec; } .pill .pill.kind-orange { background: #ffd6a5; }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
   /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
@@ -3638,7 +3638,7 @@ const turnWhen = iso => formatWhen(iso);
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
 const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
 // Each kind's pastel, by name, a chunk's and a word's alike; one not named here stays near white.
-const KIND_PASTELS = { fact: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
+const KIND_PASTELS = { fact: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
 const kindBadge = kind => `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
 const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
 // Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.

@@ -112,8 +112,8 @@ public static class ChunkRecall
             "| project-away Embedding);",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
             $"| summarize arg_max(Written, Created, Chunk, {(chunked ? Columns() : "PromptSimilarity")}, Kind, Author) by TranscriptId, Position",
-            // A question asked before matches a question best and answers nothing, so it never comes back as a memory.
-            $"| where Kind != \"{ChunkKinds.Question}\");",
+            // A question asked before matches a question best and answers nothing, and a joke is no fact, so neither comes back as a memory.
+            $"| where {ChunkKinds.Recalled("Kind")});",
             // An answer is trusted as far as it was sure: a 0 was "I don't know" and is not recalled; one from before confidence was kept is read from
             // its words, 0 when it said it did not know and Unrated otherwise.
             // decision-every-answer-carries-its-confidence

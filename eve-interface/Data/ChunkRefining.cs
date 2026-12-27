@@ -41,8 +41,8 @@ public static class ChunkRefining
         => string.Join("\n",
             $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ChunkRechunking.ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
             $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
-            "| summarize arg_max(Written, Created) by TranscriptId, Author, Position",
-            "| where Created > Since",
+            "| summarize arg_max(Written, Created, Kind) by TranscriptId, Author, Position",
+            $"| where Created > Since and Kind != {KustoText.Quote(ChunkKinds.Joke)}",
             "| count");
 
     // How much of an hour's Bronze may be called misread before it is a failure, in a hundred, and the fewest chunks an hour is judged on, so a small run

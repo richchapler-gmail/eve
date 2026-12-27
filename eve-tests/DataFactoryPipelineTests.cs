@@ -723,6 +723,12 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains("set_intersect(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))", ChunkTiers.SourceSilverQuery(["t1|UserSummary|0"], "u1"));
     }
 
+    // A joke stays in Bronze: Re-Chunk reads none, by turn or by subject, and what it leaves is not counted as waiting, or a backlog would never empty.
+    [Fact]
+    public void AJokeIsNeverReadForSilverNorCountedAsLeft()
+        => Assert.All([ChunkRechunking.BronzeQuery("u1"), ChunkRechunking.BronzeQuery("u1", "Rex"), ChunkRefining.BronzeLeftQuery("u1")],
+            query => Assert.Contains("Kind != \"joke\"", query));
+
     // The medallion's order: a distilled subject is picked again once Silver is rechunked after its newest Gold, by when it was rechunked rather
     // than when it was said, ahead of subjects never distilled, which go busiest first; a call with no subject takes the first of the same order.
     [Fact]

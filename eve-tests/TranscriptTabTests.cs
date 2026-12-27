@@ -172,8 +172,8 @@ public sealed class TranscriptTabTests
     // heading such as "Salient facts:" left out, so no chunk is a heading.
     [Fact]
     public void ASummarysChunksAreItsLinesWithTheirKinds()
-        => Assert.Equal(["fact Rex is a bloodhound.", "opinion Alex thinks Max is the smartest.", "fact Max is a husky."],
-            maas.Data.Chunks.Lines("Salient facts:\n- fact: Rex is a bloodhound.\n\n* Opinion: Alex thinks Max is the smartest.\nMax is a husky.\n").Select(line => $"{line.Kind} {line.Text}"));
+        => Assert.Equal(["fact Rex is a bloodhound.", "opinion Alex thinks Max is the smartest.", "fact Max is a husky.", "joke Max runs the harbor."],
+            maas.Data.Chunks.Lines("Salient facts:\n- fact: Rex is a bloodhound.\n\n* Opinion: Alex thinks Max is the smartest.\nMax is a husky.\njoke: Max runs the harbor.\n").Select(line => $"{line.Kind} {line.Text}"));
 
     // The chunking model once wrote its own thinking as chunks, about one a day, and said a line twice; neither is a memory, and a true one using its words is.
     [Theory]
