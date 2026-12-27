@@ -144,10 +144,11 @@ public static class AnswerInvoke
         Func<JsonObject, CancellationToken, Task<JsonNode?>>? ask,
         CancellationToken cancellationToken,
         bool ownRowsOnly = false,
-        bool signedInPersonOnly = false)
+        Func<string?>? gatewayOnly = null)
     {
-        // The owner's own pictures are nobody's but a person's at the page, so a call that names no one is refused there as a chat's is.
-        bool chat = CheckAdmin.ComesFromAChat(forwardedUser, forwardedChannel, signedInFrom) || (signedInPersonOnly && string.IsNullOrWhiteSpace(forwardedUser));
+        // The owner's own pictures are nobody's but a person's at the page, and only the gateway's word names one; every other identity is refused as a chat is.
+        bool chat = CheckAdmin.ComesFromAChat(forwardedUser, forwardedChannel, signedInFrom) || (gatewayOnly is not null
+            && (string.IsNullOrWhiteSpace(forwardedUser) || !CheckCaller.IsIdentity(principalHeader, gatewayOnly(), requiredRole ?? "")));
         if (chat && ask is null && CheckCaller.Run(principalHeader, requiredRole).Allowed)
             return Task.FromResult(new InvokeAnswer(403, InvokeEnvelope.Refused(OnlyFromThePageReason), null));
         return RunAdminAsync(principalHeader, requiredRole, forwardedUser, forwardedChannel, forwardedAdmin, bodyText, chat && ask is not null ? ask : work, cancellationToken, ownRowsOnly);
