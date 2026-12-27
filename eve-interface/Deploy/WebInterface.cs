@@ -3070,7 +3070,7 @@ async function setExclusions(words, excluded, because) {
 }
 
 
-// Configure as the desktop drew it: Packing, Enrich's five settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
+// Configure as the desktop drew it: Packing, Enrich's three settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
 // set_enrich_settings; Models, the model each of eve's own jobs runs on, through get_models and set_model; and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
 // set_instruction; each change a new version as the desktop saved it.
 let configureTab = "packing";

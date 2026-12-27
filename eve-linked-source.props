@@ -243,7 +243,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSimilarity.cs" Link="Analyze\RecallSimilarity.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallPackedTurns.cs" Link="Analyze\RecallPackedTurns.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSettingHistory.cs" Link="Analyze\RecallSettingHistory.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallEveWeight.cs" Link="Analyze\RecallEveWeight.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallSetting.cs" Link="Analyze\RecallSetting.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallRankSetting.cs" Link="Analyze\RecallRankSetting.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TableColumnWidths.cs" Link="Analyze\TableColumnWidths.cs" />

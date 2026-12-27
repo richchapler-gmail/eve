@@ -310,8 +310,7 @@ public sealed class ConfigureTabTests
     [Fact]
     public void EnrichReadsEverySettingThroughTheSharedLiveRead()
     {
-        string[] ids = [RecallSimilarity.HeuristicId, RecallPackedTurns.HeuristicId, RecallEveWeight.HeuristicId,
-            RecallRankSetting.RarityBar.HeuristicId, RecallRankSetting.PackDeviations.HeuristicId];
+        string[] ids = [RecallSimilarity.HeuristicId, RecallPackedTurns.HeuristicId, RecallRankSetting.RarityBar.HeuristicId];
 
         foreach (string id in ids)
             Assert.Contains(RecallSetting.LiveThresholdKql(id), PackFunction.SettingsKql);
@@ -328,36 +327,17 @@ public sealed class ConfigureTabTests
         Assert.Contains("real(3)", RecallPackedTurns.AppendCommand(3, "fewer", DateTimeOffset.UnixEpoch));
     }
 
-    // Eve's weight saves only a value in range with a reason.
+    // The rarity bar saves only a value in its range, as its own Heuristics row.
     [Theory]
-    [InlineData("0.5", "user first", null)] // a weight inside the range saves
-    [InlineData("1.5", "eve first", "The weight is eve's share of a word's count, so it must be between 0.0 and 1.0.")] // above the user's own 1
-    [InlineData("half", "words", "\"half\" is not a number, so the weight cannot be saved.")] // not a number
-    public void TheEveWeightSavesOnlyAReasonedWeightInRange(string typed, string reason, string? expected)
-        => Assert.Equal(expected, RecallEveWeight.Problem(typed, reason, out _));
-
-    // The rarity bar and the pack deviations save only a value in their range, each as its own Heuristics row.
-    [Theory]
-    [InlineData("recallRarityBar", "0.95", null)]                                 // a near-exact bar saves
-    [InlineData("recallRarityBar", "1.5", "The rarity bar must be from 0.0 to 1.0.")] // over a similarity's most
-    [InlineData("recallPackDeviations", "4", "The pack deviations must be from 0.0 to 3.0.")] // further than the slider goes
-    [InlineData("recallPackDeviations", "many", "\"many\" is not a number, so the pack deviations cannot be saved.")] // not a number
-    public void A_rank_setting_saves_only_a_value_in_range(string heuristicId, string typed, string? expected)
+    [InlineData("0.95", null)] // a near-exact bar saves
+    [InlineData("1.5", "The rarity bar must be from 0.0 to 1.0.")] // over a similarity's most
+    [InlineData("many", "\"many\" is not a number, so the rarity bar cannot be saved.")] // not a number
+    public void A_rank_setting_saves_only_a_value_in_range(string typed, string? expected)
     {
-        var setting = heuristicId == RecallRankSetting.RarityBar.HeuristicId ? RecallRankSetting.RarityBar : RecallRankSetting.PackDeviations;
+        var setting = RecallRankSetting.RarityBar;
 
         Assert.Equal(expected, setting.Problem(typed, "trying it", out _));
-        Assert.Contains($"\"{heuristicId}\"", setting.AppendCommand(0.5, "trying it", DateTimeOffset.UnixEpoch));
-    }
-
-    // With nothing saved both speakers count the same, so typing 1 changes nothing, and a saved weight is appended as Enrich's Threshold.
-    [Fact]
-    public void TheEveWeightIsUnchangedAtTheDefaultAndAppendsAsAThreshold()
-    {
-        Assert.True(RecallEveWeight.IsUnchanged("1", live: null));
-        Assert.False(RecallEveWeight.IsUnchanged("0.5", live: null));
-        Assert.Contains("\"recallEveWeight\"", RecallEveWeight.AppendCommand(0.5, "user first", DateTimeOffset.UnixEpoch));
-        Assert.Contains("real(0.5)", RecallEveWeight.AppendCommand(0.5, "user first", DateTimeOffset.UnixEpoch));
+        Assert.Contains("\"recallRarityBar\"", setting.AppendCommand(0.5, "trying it", DateTimeOffset.UnixEpoch));
     }
 
     // A saved threshold appends one Heuristics row with its value, time and reason, so its history is kept rather than overwritten.
@@ -459,6 +439,19 @@ public sealed class InstructionsTabTests
         Assert.Contains("\"a1b2\"\n]", InstructionTable.AppendCommand(new Instruction("roast", 2, Now, "a1b2", "Roast.", false, "a1b2")).Replace("\r", ""));
     }
 
+    // Each setting on the page reads the row its own query asked for, and only what recall or a chunker reads is offered.
+    [Fact]
+    public void EachSettingShowsTheValueItsOwnQueryReads()
+    {
+        var answered = ConfigureAnswer.SettingQueries.Select((_, index) => (IReadOnlyList<KustoRow>)[SavedThreshold(index + 1)]).ToList();
+        string[] queries = [RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery, RecallRankSetting.RarityBar.LiveQuery,
+            RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery];
+
+        Assert.Equal(queries, ConfigureAnswer.SettingQueries);
+        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("rarityBar", 3), ("bronzePadding", 4), ("silverPaddingBefore", 5), ("silverPaddingAfter", 6)],
+            ConfigureAnswer.Settings(answered).Select(setting => (setting.Key, setting.Value)));
+    }
+
     // set_enrich_settings writes a row only for a setting that differs from the live one, and refuses the whole change when one is out of bounds.
     [Fact]
     public void SetEnrichSettingsWritesOnlyWhatChangedAndRefusesOutOfBounds()
@@ -517,6 +510,9 @@ public sealed class InstructionsTabTests
 
         Assert.Equal(new[] { "no-closing-question" }, read.Select(instruction => instruction.Id));
     }
+
+    private static KustoRow SavedThreshold(double value) => KustoTable.Read(
+        $$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"Timestamp"},{"ColumnName":"Threshold"},{"ColumnName":"Reason"},{"ColumnName":"Source"}],"Rows":[["2026-12-24T12:00:00Z",{{value}},"trying it","owner"]]}]""").Single();
 
     private static KustoRow ModelRow(string id, string family) => KustoTable.Read(
         $$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"Id"},{"ColumnName":"Text"},{"ColumnName":"Timestamp"},{"ColumnName":"Source"}],"Rows":[["{{id}}","{{family}}","2026-12-24T12:00:00Z","owner"]]}]""").Single();

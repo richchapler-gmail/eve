@@ -563,7 +563,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync("Ask", null, new ScriptedKusto().QueryAsync, userId: User, embed: new ScriptedKusto().EmbedAsync);
 
         Assert.Equal(
-            ["ok", "prompt", "promptEmbedding", "lookup", "nounEmbeddings", "similarityThreshold", "packedTurnCap", "eveWeight", "packedChunks", "notPacked", "enrichedPrompt", "steps", "totalMs", "instructionsStartMs", "instructionsMs"],
+            ["ok", "prompt", "promptEmbedding", "lookup", "nounEmbeddings", "similarityThreshold", "packedTurnCap", "packedChunks", "notPacked", "enrichedPrompt", "steps", "totalMs", "instructionsStartMs", "instructionsMs"],
             result.Select(property => property.Key).ToArray());
         Assert.Empty(result["nounEmbeddings"]!.AsArray());
     }
@@ -1148,7 +1148,7 @@ public sealed class EnrichFunctionTests
         maas.Data.ChunkCandidate Memory(string id, string text, double[] close, params maas.Data.ChunkTerm[] terms)
             => new(id, 1, null, text, maas.Data.ChunkKinds.Fact, close.Max(), terms) { PromptSimilarities = close };
         string[] promptChunks = ["how are my dogs doing", "is the lease signed yet", "nothing matches this one"];
-        var read = new EnrichPrompt.PackRead([], [], 0.5, 1, 1.0)
+        var read = new EnrichPrompt.PackRead([], [], 0.5, 1)
         {
             PromptChunks = promptChunks,
             Words = [new("dogs", "Noun", new JsonArray(0.5), ""), new("lease", "Noun", new JsonArray(0.5), "")],
@@ -1228,7 +1228,7 @@ public sealed class EnrichFunctionTests
     public void A_question_for_a_count_packs_more_memories(string prompt, int matching, int packed)
     {
         var pile = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Kit {index}.", maas.Data.ChunkKinds.Fact, index < matching ? 0.8 : 0.1, [])).ToArray();
-        var read = new EnrichPrompt.PackRead([], [], 0.5, 3, 1.0) { PromptChunks = [prompt] };
+        var read = new EnrichPrompt.PackRead([], [], 0.5, 3) { PromptChunks = [prompt] };
 
         var (chunks, _) = EnrichPrompt.PackList(read, pile);
 
@@ -1921,14 +1921,14 @@ public sealed class EnrichFunctionTests
 
     // A run that names its own settings is ranked with them; one that names none reads Packing's.
     [Theory]
-    [InlineData(0.25, 8, 0.5, "real(0.25)|8|real(0.5)")] // a run's own settings, every one
-    [InlineData(null, null, null, "real(-1.0)|0|real(-1.0)")] // chat, which names none
-    public void A_runs_own_settings_are_what_recall_reads(double? similarity, int? cap, double? eveWeight, string settings)
+    [InlineData(0.25, 8, "real(0.25)|8")] // a run's own settings, every one
+    [InlineData(null, null, "real(-1.0)|0")] // chat, which names none
+    public void A_runs_own_settings_are_what_recall_reads(double? similarity, int? cap, string settings)
     {
-        var lines = maas.Data.RecallQueries.Settings(new maas.Data.RecallOverrides(similarity, cap, eveWeight)).Split('\n');
+        var lines = maas.Data.RecallQueries.Settings(new maas.Data.RecallOverrides(similarity, cap)).Split('\n');
         var values = settings.Split('|');
 
-        Assert.Equal([$"let similarity = {values[0]};", $"let packedTurns = {values[1]};", $"let eveWeight = {values[2]};"], lines.Take(3));
+        Assert.Equal([$"let similarity = {values[0]};", $"let packedTurns = {values[1]};"], lines.Take(2));
     }
 
     // A run's recall settings are read from the request and Chat's absent ones are none, so a trial can override recall and Chat uses Configure's.
@@ -1937,7 +1937,7 @@ public sealed class EnrichFunctionTests
     {
         var read = EnrichEntryPoints.ReadRecallOverrides(new JsonObject { ["prompt"] = "p", ["recallSimilarity"] = 0.25, ["recallPackedTurns"] = 8, ["recallEveWeight"] = 0.5, ["recallTurnsBefore"] = 1, ["recallMethod"] = "both" });
 
-        Assert.Equal(new maas.Data.RecallOverrides(0.25, 8, 0.5), read); // a method or a count of turns before sent by an older client is not read
+        Assert.Equal(new maas.Data.RecallOverrides(0.25, 8), read); // a method, a weight or a count of turns before sent by an older client is not read
         Assert.Null(EnrichEntryPoints.ReadRecallOverrides(new JsonObject { ["prompt"] = "chat sends neither" }));
     }
 
@@ -2164,7 +2164,7 @@ public sealed class EnrichFunctionTests
             kusto.Reply(csl => csl.Contains("parse_nouns(Texts)", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(["Noun"], [["frog"]]));
             kusto.Reply(csl => csl.Contains("parse_locations(Texts)", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(["Name", "Location"], []));
             kusto.Reply(csl => csl.Contains("print Bar = ", StringComparison.Ordinal), 200,
-                RoutedKustoScript.Frames(["Bar", "Cap", "EveWeight"], [[0.5, 5, 1.0]]));
+                RoutedKustoScript.Frames(["Bar", "Cap"], [[0.5, 5]]));
             kusto.Reply(csl => csl.Contains("let Again = Said", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(
                 ["TurnId", "Timestamp", "Prompt", "Response"],
                 [["past-1", "2026-10-10T18:00:00Z", "A frog visited", "I remember it"]]));
@@ -2226,7 +2226,7 @@ public sealed class EnrichFunctionTests
                 : query.Contains("parse_locations(Texts)", StringComparison.Ordinal)
                     ? Words.Where(word => word.Kind == maas.Data.TranscriptEntities.LocationKind).Select(word => new JsonObject { ["Name"] = word.Noun, ["Location"] = "" }).ToList()
                 : query.Contains("print Bar = ", StringComparison.Ordinal)
-                    ? [new JsonObject { ["Bar"] = 0.5, ["Cap"] = 5, ["EveWeight"] = 1.0 }]
+                    ? [new JsonObject { ["Bar"] = 0.5, ["Cap"] = 5 }]
                 : query.Contains("let Again = Said", StringComparison.Ordinal) ? Copy(Said)
                 : query.StartsWith(maas.Data.InstructionTable.ActiveQuery, StringComparison.Ordinal) ? Copy(Instructions)
                 : [];

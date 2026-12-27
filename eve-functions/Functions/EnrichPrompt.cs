@@ -542,7 +542,7 @@ public static class EnrichPrompt
         => error is OperationCanceledException && cancellationToken.IsCancellationRequested;
 
     // What recall read before the chunks: the prompt's nouns, each with the vector embed_text gave it, and the settings the chunks are chosen by.
-    public sealed record PackRead(List<string> Nouns, List<JsonObject> NounEmbeddings, double Threshold, int Cap, double EveWeight)
+    public sealed record PackRead(List<string> Nouns, List<JsonObject> NounEmbeddings, double Threshold, int Cap)
     {
         // The prompt's words parse_locations found as places, each with the place GeoNames matched, so the record says them apart from the nouns.
         public IReadOnlyList<(string Name, string Location)> Places { get; init; } = [];
@@ -600,8 +600,7 @@ public static class EnrichPrompt
             words.OrderBy(word => word.Noun, StringComparer.Ordinal)
                 .Select(word => new JsonObject { ["noun"] = word.Noun, ["embedding"] = word.Embedding?.DeepClone(), ["embeddingError"] = word.EmbeddingError }).ToList(),
             Number(settingsRow, "Bar") ?? maas.Data.RecallSimilarity.Default,
-            Math.Max(1, (int)Math.Round(Number(settingsRow, "Cap") ?? maas.Data.RecallPackedTurns.Default, MidpointRounding.ToEven)),
-            Number(settingsRow, "EveWeight") ?? maas.Data.RecallEveWeight.Default)
+            Math.Max(1, (int)Math.Round(Number(settingsRow, "Cap") ?? maas.Data.RecallPackedTurns.Default, MidpointRounding.ToEven)))
         {
             NounShares = nounShares,
             Places = terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
@@ -771,14 +770,12 @@ public static class EnrichPrompt
             var nouns = read.Nouns;
             double threshold = read.Threshold;
             int cap = maas.Data.RecallList.Places(read.PromptChunks, read.Cap);
-            double eveWeight = read.EveWeight;
             // The prompt's metadata, Analyze's when-lines, is not packed: the chunks carry their own times. decision-enrich-prompt-is-the-one-enrichment
             string enriched = PackPrompt(original, null, timeZone, instructions, chunks, promptChunks);
             clock.Mark(StepEnrich, started, new JsonObject
             {
                 ["packedPrompt"] = enriched,
                 ["packedTurnCap"] = cap,
-                ["eveWeight"] = eveWeight,
                 ["chunkCount"] = chunks.Count,
                 ["promptChunkCount"] = promptChunks.Count,
                 ["chunksError"] = chunksError,
@@ -803,7 +800,6 @@ public static class EnrichPrompt
                 ["nounEmbeddings"] = new JsonArray(read.NounEmbeddings.Select(noun => (JsonNode?)noun.DeepClone()).ToArray()),
                 ["similarityThreshold"] = threshold,
                 ["packedTurnCap"] = cap,
-                ["eveWeight"] = eveWeight,
                 ["packedChunks"] = new JsonArray(chunks.Select(chunk => (JsonNode?)maas.Data.ChunkRecall.ToJson(chunk)).ToArray()),
                 ["notPacked"] = notPacked,
                 ["enrichedPrompt"] = enriched,
@@ -854,7 +850,6 @@ public static class EnrichPrompt
                 ["lookup"] = null,
                 ["similarityThreshold"] = null,
                 ["packedTurnCap"] = null,
-                ["eveWeight"] = null,
                 ["enrichedPrompt"] = prompt ?? string.Empty,
                 ["steps"] = steps.DeepClone(),
                 ["totalMs"] = steps.OfType<JsonObject>().Sum(step => JsonKinds.TryReadInteger(step["ms"], out long ms) ? ms : 0),

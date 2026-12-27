@@ -165,7 +165,7 @@ public sealed class EnrichClient
         string requestBody = JsonSerializer.Serialize(new EnrichInvokeRequest(
             prompt ?? string.Empty, channel ?? string.Empty, turnId ?? string.Empty,
             SearchFindingsJson(analysis), timeZone ?? string.Empty, userId ?? string.Empty,
-            recall?.Similarity, recall?.PackedTurns, recall?.EveWeight));
+            recall?.Similarity, recall?.PackedTurns));
 
         string? streamed = onStatus is null ? null : await StreamAsync(requestBody, token, onStatus, cancellationToken).ConfigureAwait(false);
         string body;
@@ -267,7 +267,6 @@ public sealed class EnrichClient
             MatchedTurns = ReadArray(output, "turns", ReadMatchedTurn),
             NounCandidates = ReadArray(output, "nounCandidates", ReadNounCandidate),
             NounEmbeddings = ReadArray(output, "nounEmbeddings", ReadNounEmbedding),
-            EveWeight = ReadOptionalDouble(output, "eveWeight"),
             RecallMethod = ReadOptionalText(output, "recallMethod"),
             FunctionMilliseconds = output.TryGetProperty("totalMs", out var total) && total.ValueKind == JsonValueKind.Number ? total.GetInt64() : null,
             InstructionsStartMilliseconds = ReadOptionalDouble(output, "instructionsStartMs") is double instructionsStart ? (int)instructionsStart : null,
@@ -456,7 +455,6 @@ public sealed class EnrichClient
         string userId,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? recallSimilarity,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? recallPackedTurns,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] double? recallEveWeight,
         // The whole record, every step and turn weighed, which the prompt bubble draws; a tool call leaves it out and gets the few lines Claude reads.
         bool detail = true);
 }
@@ -546,9 +544,10 @@ public sealed record Enrichment(
 {
     public IReadOnlyList<MatchedTurn> MatchedTurns { get; init; } = [];
 
-    // Every noun-matched turn Enrich ranked, up to ten, the recalled ones first; and the Eve weight it ranked with.
+    // Every noun-matched turn Enrich ranked, up to ten, the recalled ones first.
     public IReadOnlyList<NounCandidate> NounCandidates { get; init; } = [];
 
+    // The weight eve's words were given in a trial recorded when recall still weighed them.
     public double? EveWeight { get; init; }
 
     // Each of the prompt's nouns parse_nouns kept and embed_text embedded, with its vector, in the order Enrich returned them.
