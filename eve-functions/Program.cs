@@ -166,7 +166,7 @@ public static class Program
         services.AddSingleton(provider => new JobModelTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
                 : job == JobModels.SecurityManager ? EvaluationTools.EmbeddedCatalog().DefaultModel
-                : job == JobModels.ManagerReviews ? EvaluationTools.EmbeddedCatalog().Newest("Haiku").Model : settings.RestateModelInForce,
+                : settings.RestateModelInForce,
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
         static Task<string> SummaryModelAsync(IServiceProvider provider, string instruction, CancellationToken token)
