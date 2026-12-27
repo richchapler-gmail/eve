@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.104 · Error: Refused Is Not Failed
+
+Queue item q-1b9953d0d8. When somebody asks one of Hearth's tools for something it doesn't take, such as a folder outside eve's own, they are told why and Logs warns of it. It no longer lands on the queue as an error of eve's. A real failure inside still does.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 18 lines more; tests as the pull request lists.
+
 ### 2026-12-26 · Build 1.2026.1226.2307 · Hearth: Eve's Own Picture
 
 Queue item q-8082fb0a95. Hearth's desktop and lock screen show the kitchen eve drew, in place of the lamp. The picture comes with each build of eve's service, so when she draws a new one it reaches the screen by itself within about an hour of going live; a picture the owner sets himself stays until then.

@@ -1445,12 +1445,36 @@ public sealed class ServiceTests
     {
         using var hearth = new MemoryFolders();
         Directory.CreateDirectory(hearth.At("Memory"));
-        await Assert.ThrowsAsync<ArgumentException>(() => hearth.AskAsync("job", body));
+        await Assert.ThrowsAsync<maas.Data.RefusedInputException>(() => hearth.AskAsync("job", body));
 
         var work = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(body)!;
         var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), CancellationToken.None, null, null, new RunHearthJob(hearth.Root));
         Assert.True((answer["failed"] ?? answer["refused"]) is not null, equivalenceClass);
         Assert.Empty(hearth.Logged);
+    }
+
+    // What a caller sent wrongly is told to it in plain words and carries no fault, so it is never put on the queue as an error; the same kind of
+    // exception from inside the work still is.
+    [Theory]
+    [InlineData("run_hearth_job", """{"job":"list_folder","folder":"Eve/../Photos"}""", "folder is plain folder names parted by a slash, such as Eve/Memory.")]
+    [InlineData("read_memory_file", """{"name":"Pets"}""", "name is a memory file's plain name, lowercase letters and hyphens and .md, such as pets.md.")]
+    [InlineData("write_memory_file", """{"name":"pets.md","text":"a","sha256":"short"}""", "sha256 is the whole file's SHA-256 over its UTF-8 bytes, 64 lowercase hexadecimal digits.")]
+    [InlineData("a fault inside", "{}", null)]
+    public async Task ARefusedInputIsNotAFailure(string function, string body, string? says)
+    {
+        var hearth = new maas.Data.HearthWork(new HeldHearthWork(), () => DateTimeOffset.UnixEpoch, (_, _) => Task.CompletedTask);
+        var answer = await maas.Functions.AnswerInvoke.RunNodeAsync(GenerateFunctionTests.Principal(("roles", "Functions.Invoke")), "Functions.Invoke", null, null, body, (sent, token) => function switch
+        {
+            "run_hearth_job" => hearth.RunJobAsync(sent, token),
+            "read_memory_file" => hearth.ReadMemoryFileAsync(sent, token),
+            "write_memory_file" => hearth.WriteMemoryFileAsync(sent, token),
+            _ => throw new ArgumentException("a key added twice"),
+        }, CancellationToken.None);
+
+        Assert.Equal(says is null ? 500 : maas.Functions.InvokeAnswer.InputRefused, answer.StatusCode);
+        Assert.Equal(says is null, answer.Fault is not null);
+        if (says is not null)
+            Assert.Equal(says, answer.Envelope["errors"]![0]!["message"]!.GetValue<string>());
     }
 
     // The jobs that read the machine, each answered with what it was asked for and nothing it cannot know.
