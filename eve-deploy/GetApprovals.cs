@@ -48,7 +48,7 @@ public static class GetApprovals
         {
             var marked = (JsonArray)questions.DeepClone();
             foreach (var question in marked.OfType<JsonObject>())
-                question[ApprovalList.InApproveAllField] = ReadyWork.IsInApproveAll(question["question"]?.ToString() ?? "", question["words"]?.ToString() ?? "");
+                question[ApprovalList.InApproveAllField] = ApproveAllRules.IsInApproveAll(question["question"]?.ToString() ?? "", question["words"]?.ToString() ?? "");
             return marked;
         }
         throw new InvalidOperationException($"eve did not give the questions waiting on you: {envelope?["errors"]?[0]?["message"]?.ToString() ?? $"it answered {status}"}");
