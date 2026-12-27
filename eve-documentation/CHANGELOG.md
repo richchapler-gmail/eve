@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.413 · Error: A Name Written Twice
+
+Queue item q-6b0c902e34. When the model writes one name twice in a reply, Re-Chunk, Distill and the word judge now read the whole reply: two lists of one name are one list, and of anything else the last stands. Before, the reply was refused only when it was read, so one doubled "wrong" failed the 1:46 AM run of December 27 with nothing written. The same failure was also filed as a job that wrote nothing (q-8158f45614): a run whose function said it failed has left its word, so only a run with neither line is called silent now.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 16 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.301 · DevOps: One Substrate Count
 
 Queue item q-252749ecab. Housekeeping 33, part 0. One script counts what eve is made of, on any commit, the same way every time, so two rows of BACKLOG's table compare to the line. The count tonight: since December 23, code grew 25 percent, test lines 31 percent and test cases 44 percent, to 4,722. A test helper nothing used is gone.

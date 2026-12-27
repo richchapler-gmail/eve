@@ -67,6 +67,11 @@ public static class QuietJobs
 
     public static string AnsweredLine(string function) => function + AnsweredWords;
 
+    // How every function's line of failure reads after its name. Data Factory calls such a run succeeded, since the function did answer it.
+    public const string FailedWord = "failed";
+
+    private static string FailedLine(string function) => $"{function} {FailedWord}: ";
+
     // Every run of the quarter hour's pipelines, however it ended, since one that failed did start, as Data Factory's queryPipelineRuns takes it.
     public static JsonObject RunsBody(string prefix, DateTimeOffset now) => new()
     {
@@ -141,7 +146,7 @@ public static class QuietJobs
 
     private const string DeployVerdict = "Deploy of ";
 
-    // One error row for each run whose function left no line inside it, dated to the run's end; a run a deploy overlapped is a cause of its own,
+    // One error row for each run whose function left no line inside it, that it answered or that it failed, dated to the run's end; a run a deploy overlapped is a cause of its own,
     // since a worker being replaced may lose its last lines.
     public static IReadOnlyList<ErrorRow> Silent(IReadOnlyList<JobRun> runs, IReadOnlyList<ErrorRow> lines, IReadOnlyList<ErrorRow> errors, DateTimeOffset now)
     {
@@ -152,8 +157,9 @@ public static class QuietJobs
                 let job = Jobs.FirstOrDefault(job => run.Pipeline.EndsWith(job.Pipeline, StringComparison.Ordinal))
                 where job.Function is not null
                 where run.End > now - ErrorTriage.Window && Later(run.End, stopped) <= now - Settle
-                where !lines.Any(line => line.Message.Contains(AnsweredLine(job.Function), StringComparison.Ordinal)
-                                         && line.Timestamp >= run.Start - Slack && line.Timestamp <= run.End + Slack)
+                where !lines.Where(line => line.Message.Contains(AnsweredLine(job.Function), StringComparison.Ordinal))
+                    .Concat(errors.Where(row => row.Message.StartsWith(FailedLine(job.Function), StringComparison.Ordinal)))
+                    .Any(line => line.Timestamp >= run.Start - Slack && line.Timestamp <= run.End + Slack)
                 let instance = run.Pipeline[..^job.Pipeline.Length]
                 let updating = lines.Any(line => line.Message.StartsWith($"{DeployVerdict}{instance}:", StringComparison.Ordinal)
                                                  && line.Timestamp - BeforeVerdict <= run.End && line.Timestamp + AfterVerdict >= run.Start)

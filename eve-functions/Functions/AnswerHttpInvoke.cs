@@ -109,7 +109,7 @@ public static class AnswerHttpInvoke
         else if (answer.Fault is not null)
         {
             log.LogError(answer.Fault, "{Function} failed.", functionName);
-            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, "failed", answer.Fault), LogTypes.Function);
+            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, maas.Data.QuietJobs.FailedWord, answer.Fault), LogTypes.Function);
         }
         else if (FunctionFailureLine.Answered(functionName, clock.Elapsed) is { } answered)
             AnswerInvoke.FailureLog?.Info(answered, LogTypes.Function);
@@ -184,7 +184,7 @@ public static class AnswerHttpInvoke
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             log.LogError(exception, "{Function} failed.", functionName);
-            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, "failed", exception), LogTypes.Function);
+            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, maas.Data.QuietJobs.FailedWord, exception), LogTypes.Function);
             envelope = InvokeEnvelope.Failed(exception);
         }
 

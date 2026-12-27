@@ -172,8 +172,24 @@ public static class ChunkDistilling
         int end = response.LastIndexOf('}');
         if (start < 0 || end <= start)
             return null;
-        try { return JsonNode.Parse(response[start..(end + 1)]) as JsonObject; }
+        try { return NamedOnce(System.Text.Json.JsonSerializer.Deserialize<System.Text.Json.JsonElement>(response[start..(end + 1)])) as JsonObject; }
         catch (System.Text.Json.JsonException) { return null; }
+    }
+
+    // A model now and then writes one name twice in a reply, which a JsonObject refuses only once it is read, and the whole run fails with it: two lists
+    // of one name are one list, so nothing the reply says is lost, and of anything else the last stands.
+    private static JsonNode? NamedOnce(System.Text.Json.JsonElement element)
+    {
+        if (element.ValueKind == System.Text.Json.JsonValueKind.Array)
+            return new JsonArray(element.EnumerateArray().Select(NamedOnce).ToArray());
+        if (element.ValueKind != System.Text.Json.JsonValueKind.Object)
+            return JsonValue.Create(element);
+        var whole = new JsonObject();
+        foreach (var named in element.EnumerateObject())
+            whole[named.Name] = named.Value.ValueKind == System.Text.Json.JsonValueKind.Array && whole[named.Name] is JsonArray earlier
+                ? new JsonArray(earlier.Select(item => item?.DeepClone()).Concat(named.Value.EnumerateArray().Select(NamedOnce)).ToArray())
+                : NamedOnce(named.Value);
+        return whole;
     }
 
     internal static IReadOnlyList<int> Numbers(JsonNode? node)
