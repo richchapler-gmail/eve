@@ -26,7 +26,7 @@ public static class KeptJokes
     public const int MaxTokens = 8000;
     private const int MostCharactersOfWords = 2000;
 
-    // A turn's chunks are written again with their vectors, about 40 KB each, so a call holds few turns and one read fewer still.
+    // A turn's chunks are read and written again with their vectors, so a call holds few turns and one read fewer still.
     public const int MostTurnsMarked = 40;
     public const int TurnsPerRead = 8;
 
@@ -140,7 +140,7 @@ public static class KeptJokes
         => string.Join("\n",
             $"{ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
             $"| where array_length(set_intersect(ChunkKeys, dynamic([{Quoted(keys)}]))) > 0",
-            "| project Subject, Chunk");
+            "| project Subject, Chunk, ChunkKeys");
 
     // A turn's rows with the named ones given the kind, or none when each has it already; everything else goes back as it was.
     public static IReadOnlyList<ChunkRecord> Marked(IReadOnlyList<ChunkRecord> turn, IReadOnlySet<string> keys, string kind)

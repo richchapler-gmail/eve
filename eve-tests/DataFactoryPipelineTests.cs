@@ -1221,7 +1221,8 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                 : csl.Contains("Embedding", StringComparison.Ordinal) ? Rows($"{{{turn},\"Position\":1,\"Chunk\":\"Eve says the cat fired the mailman\",\"Embedding\":[0.1000001,0.2]}}", $"{{{turn},\"Position\":2,\"Chunk\":\"Eve says the cat is nine\",\"Embedding\":[0.3,0.4]}}")
                 : Rows())),
             now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero),
-            sendRecords: (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.CompletedTask; });
+            sendRecords: (records, _) => { Take(records); return Task.CompletedTask; }, sendWhole: (records, _) => { Take(records); return Task.FromResult(true); });
+        void Take(IReadOnlyList<byte[]> records) => sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!));
 
         var answer = await tools.MarkJokesAsync(new System.Text.Json.Nodes.JsonObject
         {
@@ -1232,6 +1233,59 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             .Select(row => $"{row["Position"]}:{row["Kind"]}:{row["Embedding"]!.ToJsonString()}:{row["UserId"]}"));
         Assert.Equal(silverEnded, sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverChunkKind && !row["IsCurrent"]!.GetValue<bool>()));
         Assert.Equal((2 + silverEnded, silverEnded, "t9|EveSummary|1"), (sent.Count, answer!["gold"]!.AsArray().Count, answer["notFound"]!.AsArray().Single()!.GetValue<string>()));
+    }
+
+    // Half a turn written hides its other half for good, so each turn goes in one piece; what did not go is named, and its Silver stands until it has.
+    [Theory]
+    [InlineData("fails", "t1", "t2,t3", 1, 0, "a send that fails stops the call, the turns before it whole")]
+    [InlineData("too large", "t1,t3", "t2", 2, 1, "a turn no batch holds is passed over, and the rest are filed")]
+    [InlineData("silver fails", "t1,t2,t3", "", 3, 0, "every turn is filed and the Silver is asked for again")]
+    public async Task ATurnIsFiledWholeOrNotAtAll(string trouble, string filed, string notFiled, int turnsSent, int silverEnded, string equivalenceClass)
+    {
+        var sent = new List<string[]>();
+        IEnumerable<string> Turn(int turn) => Enumerable.Range(1, 2).Select(position =>
+            $"{{\"TranscriptId\":\"t{turn}\",\"Author\":\"EveSummary\",\"Kind\":\"fact\",\"Created\":\"2026-12-01T00:00:00Z\",\"Position\":{position},\"Chunk\":\"c\",\"Embedding\":[0.1]}}");
+        string Silver(int turn) => $"{{\"SilverId\":\"s{turn}\",\"Subject\":\"cat\",\"Chunk\":\"silver {turn}\",\"BronzeKeys\":[\"t{turn}|EveSummary|1\"],\"TranscriptIds\":[\"t{turn}\"]}}";
+        var tools = new maas.Functions.OperationalTools(
+            (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
+                csl.StartsWith("let Read", StringComparison.Ordinal) ? Rows(Silver(2), Silver(3))
+                : csl.Contains(EveTables.GoldChunks, StringComparison.Ordinal) ? Rows()
+                : csl.Contains("Embedding", StringComparison.Ordinal) ? Rows([.. Turn(1), .. Turn(2), .. Turn(3)])
+                : Rows())),
+            sendRecords: (_, _) => trouble == "silver fails" ? throw new InvalidOperationException("the hub is busy") : Task.CompletedTask,
+            sendWhole: (records, _) =>
+            {
+                var rows = records.Select(record => System.Text.Json.Nodes.JsonNode.Parse(record)!["TranscriptId"]!.GetValue<string>()).ToArray();
+                if (rows[0] == "t2" && trouble == "fails")
+                    throw new InvalidOperationException("the hub is busy");
+                if (rows[0] == "t2" && trouble == "too large")
+                    return Task.FromResult(false);
+                sent.Add(rows);
+                return Task.FromResult(true);
+            });
+
+        var answer = await tools.MarkJokesAsync(new System.Text.Json.Nodes.JsonObject
+        {
+            [maas.Functions.NameAskingUser.UserIdField] = "u1", [KeptJokes.KeysField] = new System.Text.Json.Nodes.JsonArray("t1|EveSummary|1", "t2|EveSummary|1", "t3|EveSummary|1"),
+        }, CancellationToken.None);
+
+        Assert.True(sent.Count == turnsSent && sent.All(rows => rows.Length == 2 && rows[0] == rows[1]), equivalenceClass);
+        Assert.Equal(filed, string.Join(",", answer!["filedTurns"]!.AsArray().Select(turn => turn!.GetValue<string>())));
+        Assert.Equal(notFiled, string.Join(",", answer["notFiledTurns"]!.AsArray().Select(turn => turn!["turn"]!.GetValue<string>())));
+        Assert.Equal(silverEnded, answer["endedSilver"]!.AsArray().Count);
+        Assert.Equal(trouble != "too large", answer["message"]!.GetValue<string>().Contains("Ask again", StringComparison.Ordinal));
+    }
+
+    // The batch a turn goes in is given up the moment it is full, so what no batch holds is never sent in part.
+    [Theory]
+    [InlineData(3, true)]  // the batch holds them all
+    [InlineData(2, false)] // the last one doesn't fit
+    public void ABatchHoldsAllOrIsNotSent(int room, bool holds)
+    {
+        var held = new List<global::Azure.Messaging.EventHubs.EventData>();
+        var batch = global::Azure.Messaging.EventHubs.EventHubsModelFactory.EventDataBatch(1000, held, tryAddCallback: _ => held.Count < room);
+
+        Assert.Equal(holds, SendEvent.HoldsAll(batch, [[1], [2], [3]]));
     }
 
     // Nothing is written for a call that names no chunk, a kind there is not, or more turns than one call holds.

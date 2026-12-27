@@ -350,6 +350,7 @@ public static class Program
             readNightly: token => EvaluationTools.ReadNightlyAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             distill: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkDistilling.MaxTokens, ChunkDistilling.Caller)(instruction, prompt, token),
             sendRecords: provider.GetRequiredService<SendEvent>().SendAsync,
+            sendWhole: provider.GetRequiredService<SendEvent>().SendWholeAsync,
             rechunk: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkRechunking.MaxTokens, ChunkRechunking.Caller)(instruction, prompt, token),
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
             judgeNodes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeJudging.MaxTokens, NodeJudging.Caller)(instruction, prompt, token),
