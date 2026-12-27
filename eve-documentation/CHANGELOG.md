@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.1136 · Interface: Scores Fit A Phone
+
+Queue item q-18461b92d1. On a phone, each packed memory on Transcripts has its own line with its scores beneath it, inside the box, where they ran off the right edge. A chunk takes the row's whole width there, so its words can be read beside its badges. A desk is as it was.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 7 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.1107 · Interface: Bronze In White
 
 Queue item q-3b1ad81456. Bronze is a deeper brown with white words wherever it shows. On Transcripts, the names beneath Prompt and Response are a size smaller, Packed's legend sits in one pill in its upper right corner, a chunk is drawn by one function wherever it shows and ends where its badges end, and every badge has a shade that shows on every pill. On the graph, a node's icon is half its dot's width, down from most of it, and is left out where it is too small to read. Also closes q-68eb1176b0, q-9c86cf7d8e, q-c1ad9b8a4f and q-5ae4393c25.
