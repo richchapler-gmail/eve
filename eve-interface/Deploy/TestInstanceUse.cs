@@ -260,6 +260,33 @@ public static class TestInstanceUse
             $"| where tostring(Payload.Channel) == {KustoText.Quote(CostChannels.Automated)}",
             "| order by Timestamp asc | project Timestamp, Prompt, Response");
 
+    // A plain fact, and an answer with nothing in it but a joke, so the kinds the copy files them under can be read back. On the automated channel, so
+    // they are paid for again only when the chunk prompt changes. decision-a-joke-is-kept-and-never-remembered
+    public const string PlainFactWord = "nine";
+    public const string JokeWord = "gulls";
+
+    public static Call Joke() => new("send_event", new JsonObject
+    {
+        ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100,
+        ["prompt"] = "My parrot Biscuit turned nine today.",
+        ["response"] = "Happy birthday to Biscuit, who now runs the whole harbor and has started charging the gulls rent.",
+    });
+
+    public static string JokeQuery(DateTimeOffset said)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= {KustoText.Time(said)} and (Chunk has {KustoText.Quote(PlainFactWord)} or Chunk has {KustoText.Quote(JokeWord)}) | project Chunk, Kind";
+
+    // Null while either is still to land. A true thing called a joke is forgotten, so it fails the try; a joke missed is only said, since it costs one odd memory.
+    public static (Outcome Outcome, string Detail)? JudgeJoke(IReadOnlyList<KustoRow> rows)
+    {
+        string[] Kinds(string word) => rows.Where(row => row.Text("Chunk")?.Contains(word, StringComparison.OrdinalIgnoreCase) == true).Select(row => row.Text("Kind") ?? string.Empty).ToArray();
+        var (plain, joke) = (Kinds(PlainFactWord), Kinds(JokeWord));
+        if (plain.Length == 0 || joke.Length == 0)
+            return null;
+        return plain.Contains(ChunkKinds.Joke)
+            ? (Outcome.Failed, "a plain fact was filed as a joke, so it would be forgotten")
+            : (Outcome.Answered, $"a plain fact was kept as a {plain[0]} and a joke was filed as a {joke[0]}");
+    }
+
     // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.
     public static string CallPaddingQuery(IReadOnlyList<DateTimeOffset> times)
         => ChunkPadding.BronzeQuery(UserId, "no such conversation", "none", times[^1],

@@ -671,6 +671,22 @@ public class DeploySurfaceTests
         Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeCallRead([rows[1], rows[0], rows[2]], times)!.Value.Outcome);
     }
 
+    // A true thing filed as a joke is forgotten, so it fails a try; a joke filed as a fact is only said, and nothing is judged until both have landed.
+    [Theory]
+    [InlineData("fact", "joke", TestInstanceUse.Outcome.Answered)] // each its own kind
+    [InlineData("fact", "fact", TestInstanceUse.Outcome.Answered)] // the joke missed
+    [InlineData("joke", "joke", TestInstanceUse.Outcome.Failed)]   // the plain fact lost
+    [InlineData("fact", null, null)]                               // the answer's chunks still to land
+    public void ATryFailsWhenAPlainFactIsFiledAsAJoke(string plain, string? joke, TestInstanceUse.Outcome? expected)
+    {
+        var rows = new List<System.Text.Json.Nodes.JsonNode?[]> { new System.Text.Json.Nodes.JsonNode?[] { "Biscuit turned nine.", plain } };
+        if (joke is not null)
+            rows.Add(["Eve says Biscuit charges the gulls rent.", joke]);
+
+        Assert.Equal(expected, TestInstanceUse.JudgeJoke(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Chunk", "Kind"], rows.ToArray())))?.Outcome);
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.JokeQuery(DateTimeOffset.UnixEpoch)));
+    }
+
     // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.
     [Theory]
     [InlineData("""{"wrong":[{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Answered)] // the misread one alone

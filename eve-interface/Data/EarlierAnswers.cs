@@ -49,7 +49,7 @@ public static class EarlierAnswers
         return stem.Length >= 4 ? stem : word;
     }
 
-    // What the person said, by meaning, each turn once with its whole prompt; their own questions answer nothing.
+    // What the person said, by meaning, each turn once with its whole prompt; their own questions and jokes answer nothing.
     public static string SaidQuery(string userId, IReadOnlyList<double> question, DateTimeOffset? before = null)
         => string.Join("\n",
             $"let QuestionVector = dynamic({RecallQueries.Shortened(new System.Text.Json.Nodes.JsonArray(question.Select(value => (System.Text.Json.Nodes.JsonNode?)System.Text.Json.Nodes.JsonValue.Create(value)).ToArray()))});",
@@ -58,7 +58,7 @@ public static class EarlierAnswers
             "| extend Written = ingestion_time(), Similarity = series_cosine_similarity(Embedding, QuestionVector)",
             "| project TranscriptId, Written, Created, Kind, Chunk, Similarity);",
             $"let Closest = materialize({Chunks.LatestWrite("Mine")}",
-            $"| where Kind != {KustoText.Quote(ChunkKinds.Question)} and Similarity >= {Near.ToString("0.0#", CultureInfo.InvariantCulture)}",
+            $"| where {ChunkKinds.Recalled("Kind")} and Similarity >= {Near.ToString("0.0#", CultureInfo.InvariantCulture)}",
             "| summarize arg_max(Similarity, Chunk, Created) by TranscriptId",
             $"| top {MostSaid.ToString(CultureInfo.InvariantCulture)} by Similarity desc);",
             "Closest",

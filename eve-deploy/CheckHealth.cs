@@ -100,6 +100,7 @@ public static class CheckHealth
         var learning = Task.FromResult(0);
         var judging = Task.FromResult(0);
         var spoken = Task.FromResult(0);
+        var joking = Task.FromResult(0);
         var said = DateTimeOffset.UtcNow;
         string? token = null;
         string ship = TestInstanceUse.Ship(said);
@@ -123,6 +124,7 @@ public static class CheckHealth
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
+                joking = ReadJokeBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
                     var (status, body) = await CallAsync(context, TestInstanceUse.AddPretendPerson(), token);
@@ -151,6 +153,7 @@ public static class CheckHealth
             failed += await ReadLivePromptsAsync(credential, context);
         failed += await judging;
         failed += await spoken;
+        failed += await joking;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         failed += await line;
@@ -402,6 +405,39 @@ public static class CheckHealth
         }
         Console.WriteLine($"::error title=Health::a spoken call sent to {context.PermanentPrefix} did not read back in {watch.Elapsed.TotalSeconds:0}s; it answered {status}: {said}");
         return 1;
+    }
+
+    // A plain fact and a joke told to the copy, and the kinds it filed them under; chunks that never land are said and not failed, since the fact told
+    // above already fails a copy that writes nothing down. decision-a-joke-is-kept-and-never-remembered
+    private static async Task<int> ReadJokeBackAsync(TokenCredential credential, DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var said = DateTimeOffset.UtcNow.AddSeconds(-5);
+        var (status, body) = await CallAsync(context, TestInstanceUse.Joke(), token);
+        string why = $"it answered {status}: {OneLine(body)}";
+        try
+        {
+            var client = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database
+                ? new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog())
+                : throw new InvalidOperationException("no database was found");
+            while (status == 200 && watch.Elapsed < BronzeWait)
+            {
+                if (TestInstanceUse.JudgeJoke(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.JokeQuery(said), CancellationToken.None))) is { } verdict)
+                {
+                    bool ok = verdict.Outcome == TestInstanceUse.Outcome.Answered;
+                    string found = $"{context.PermanentPrefix}, {verdict.Detail}, {watch.Elapsed.TotalSeconds:0}s";
+                    Console.WriteLine(ok ? $"Healthy: {found}" : $"::error title=Health::{found}");
+                    return ok ? 0 : 1;
+                }
+                await Task.Delay(TimeSpan.FromSeconds(5));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            why = OneLine(ex.Message);
+        }
+        Console.WriteLine($"::warning title=Health::a plain fact and a joke told to {context.PermanentPrefix} did not both read back in {watch.Elapsed.TotalSeconds:0}s; {why}");
+        return 0;
     }
 
     // A model's answer varies, so sayings judged wrongly are judged once more before the deploy fails. decision-a-try-has-the-copy-judge-chunks-with-known-answers

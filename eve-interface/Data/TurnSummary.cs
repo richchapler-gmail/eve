@@ -37,7 +37,7 @@ public static class TurnSummary
         "\"Alex thinks the Purge page should be named Governance\", never \"Alex thinks it should be Governance\". " +
         "A reply word such as agreed, yes, okay or no says what it answers: \"agreed the page should be named Governance\", never \"Agreed\" alone. ";
 
-    // The chunk prompt: best effort, a joke kept since it was said, judged by whether recall finds the turn. decision-a-chunk-leads-back-to-what-was-said
+    // The chunk prompt: best effort, a joke kept as one since it was said, judged by whether recall finds the turn. decision-a-chunk-leads-back-to-what-was-said
     public const string Instruction =
         "A line \"Speaking:\" says who is speaking. Break the rest of the text into its salient chunks, one per line, each a short plain sentence: the nouns, " +
         "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. Name the person each chunk " +
@@ -46,8 +46,11 @@ public static class TurnSummary
         "speaker begins with their name and says: \"fact: Alex says there is a squirrel in the backyard\" and \"fact: Alex says the squirrel teases " +
         "Blu\", never \"fact: A squirrel is in the backyard and teases Blu\". " +
         "Begin each line with its kind and a colon: fact for something that is so, opinion for something someone thinks, preference for something " +
-        "someone likes or wants, plan for something someone means to do, question for something someone asked; such as \"opinion: Alex thinks the " +
+        "someone likes or wants, plan for something someone means to do, question for something someone asked, joke for something said only to be funny; such as \"opinion: Alex thinks the " +
         "answers would be easier to see in bold\" or \"question: Alex asked whether instructions should come before the prompt\". " +
+        "A joke is teasing, sarcasm, a made-up picture or an exaggeration nobody means as true, and is marked so later nobody takes it for a fact: \"joke: Alex says " +
+        "the cat has fired the mailman\". A true thing told in a funny way is two lines, the true thing with its own kind and the joke with its. When a line " +
+        "may be meant, it is not a joke. " +
         "Write no date or time into a chunk unless the text itself names one: \"Alex was working through a checklist\", never " +
         "\"On 2026-12-07 Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
         "\"Alex was asked to press Run\", never \"eve will press Run\". When the speaker is \"" + AnswerSpeaker + "\", write each chunk as the claim " +
