@@ -1017,6 +1017,8 @@ public sealed class ServiceTests
     {
         public readonly string Folder = Path.Combine(Path.GetTempPath(), "eve-memory-" + Guid.NewGuid().ToString("N"));
         public readonly List<string> Logged = [];
+        // Every answer as the store held it.
+        public readonly List<string> Crossed = [];
         public string Parts => Path.Combine(Folder, "install", "parts");
         public string Root => Path.Combine(Folder, "Hearth");
         public KeepMemoryFiles Files { get; }
@@ -1026,6 +1028,8 @@ public sealed class ServiceTests
         public MemoryFolders()
         {
             var store = new HeldHearthWork { Clock = () => _now };
+            store.Answered = id => Crossed.Add(store.Answers[id]);
+            var photos = new ShowPhotos(Root, (file, across, _) => new StreamReader(file).ReadToEnd() == "torn" ? throw new ArgumentException("torn") : new(System.Text.Encoding.UTF8.GetBytes($"drawn at {across}"), ""));
             var files = Files = new KeepMemoryFiles(Root, Parts, () => _now);
             maas.Data.HearthWork? hearth = null;
             hearth = _hearth = new maas.Data.HearthWork(store, () => _now, async (wait, token) =>
@@ -1034,7 +1038,7 @@ public sealed class ServiceTests
                 store.Records[maas.Data.HearthWork.LastCalledRecord] = _now.ToString("O");
                 if ((await hearth!.TakeAsync(await SignedAsync(hearth), token))?["work"] is not System.Text.Json.Nodes.JsonObject work)
                     return;
-                var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), token, null, files, new RunHearthJob(Root, (log, count) => [new() { ["source"] = $"{log} {count}" }]));
+                var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), token, null, files, new RunHearthJob(Root, (log, count) => [new() { ["source"] = $"{log} {count}" }]), photos);
                 await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = work["id"]!.GetValue<string>(), ["answer"] = answer }), token);
             }, Logged.Add);
         }
@@ -1047,6 +1051,8 @@ public sealed class ServiceTests
                 "list" => await _hearth.ListMemoryFilesAsync(asked, CancellationToken.None),
                 "job" => await _hearth.RunJobAsync(asked, CancellationToken.None),
                 "read" => await _hearth.ReadMemoryFileAsync(asked, CancellationToken.None),
+                "photos" => await _hearth.ListPhotosAsync(asked, CancellationToken.None),
+                "photo" => await _hearth.GetPhotoAsync(asked, CancellationToken.None),
                 _ => await _hearth.WriteMemoryFileAsync(asked, CancellationToken.None),
             };
             return (System.Text.Json.Nodes.JsonObject)said!["answer"]!;
@@ -1565,6 +1571,95 @@ public sealed class ServiceTests
         Assert.Equal("Application 3", (await hearth.AskAsync("job", """{"job":"read_event_errors","log":"Application","count":3}"""))["errors"]![0]!["source"]!.GetValue<string>());
         Assert.StartsWith("not known", (await hearth.AskAsync("job", """{"job":"read_sync_apps"}"""))["finished"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.Equal("""[{"app":"iCloud","running":true},{"app":"OneDrive","running":false}]""", RunHearthJob.ReadSyncApps(["explorer", "iCloudPhotos", "iCloudDrive"])["apps"]!.ToJsonString());
+    }
+
+    // The pictures standing in Photos are shown newest first, eight at a time; what is set aside in a folder, hidden by a link or no picture is not, one that can't
+    // be drawn says why, and what crosses the store can't be read there nor its names in Logs.
+    [Fact]
+    public async Task HearthShowsThePicturesInPhotosAndLeavesNoneInTheStore()
+    {
+        using var hearth = new MemoryFolders();
+        string photos = Path.Combine(hearth.Root, "Photos"), aside = Path.Combine(photos, "Set Aside");
+        Directory.CreateDirectory(aside);
+        void Put(string folder, string name, int day, string text = "drawn") { File.WriteAllText(Path.Combine(folder, name), text); File.SetLastWriteTimeUtc(Path.Combine(folder, name), new DateTime(2026, 11, day, 0, 0, 0, DateTimeKind.Utc)); }
+        for (int day = 1; day <= 9; day++)
+            Put(photos, $"beach-{day}.JPG", day);
+        Put(photos, "lake.heic", 20);
+        Put(photos, "torn.png", 19, "torn");
+        Put(photos, "notes.txt", 21);
+        Put(aside, "hidden.jpg", 22);
+        if (!OperatingSystem.IsWindows())
+            File.CreateSymbolicLink(Path.Combine(photos, "link.jpg"), Path.Combine(aside, "hidden.jpg"));
+
+        var first = await hearth.AskAsync("photos", "{}");
+        var second = await hearth.AskAsync("photos", """{"page":2}""");
+        var whole = await hearth.AskAsync("photo", """{"name":"beach-1.JPG"}""");
+        var set = await hearth.AskAsync("photo", """{"name":"hidden.jpg"}""");
+
+        string[] Names(System.Text.Json.Nodes.JsonObject page) => page["photos"]!.AsArray().Select(photo => photo!["name"]!.GetValue<string>()).ToArray();
+        Assert.Equal(["lake.heic", "torn.png", "beach-9.JPG", "beach-8.JPG", "beach-7.JPG", "beach-6.JPG", "beach-5.JPG", "beach-4.JPG"], Names(first));
+        Assert.Equal(["beach-3.JPG", "beach-2.JPG", "beach-1.JPG"], Names(second));
+        Assert.Equal((8, 11, 2), (first["through"]!.GetValue<int>(), first["held"]!.GetValue<int>(), first["pages"]!.GetValue<int>()));
+        Assert.Equal(["Hearth can't draw a HEIC picture yet", "Hearth can't read this picture"], first["photos"]!.AsArray().Take(2).Select(photo => photo!["why"]!.GetValue<string>()));
+        Assert.Equal(("drawn at 360", "drawn at 1600"), (Drawn(first["photos"]![2]!), Drawn(whole)));
+        Assert.Contains("no picture of that name", set["failed"]!.GetValue<string>(), StringComparison.Ordinal);
+        static string Drawn(System.Text.Json.Nodes.JsonNode photo) => System.Text.Encoding.UTF8.GetString(Convert.FromBase64String(photo["picture"]!.GetValue<string>()));
+
+        Assert.Equal(4, hearth.Crossed.Count);
+        Assert.All(hearth.Crossed, crossed => Assert.False(crossed.Contains("beach", StringComparison.Ordinal) || crossed.Contains("picture\"", StringComparison.Ordinal)));
+        Assert.All(hearth.Logged, line => Assert.DoesNotContain("beach", line, StringComparison.Ordinal));
+    }
+
+    // Refused by eve before Hearth is asked, and by Hearth itself, which also sends nothing it is given no key to lock.
+    [Theory]
+    [InlineData("list_hearth_photos", """{"page":0}""", "a page before the first")]
+    [InlineData("get_hearth_photo", "{}", "no name")]
+    [InlineData("get_hearth_photo", """{"name":"../Set Aside/hidden.jpg"}""", "a name that climbs")]
+    [InlineData("get_hearth_photo", """{"name":"C:hidden.jpg"}""", "a name with a drive")]
+    [InlineData("list_hearth_photos", null, "no key to lock the answer to")]
+    public async Task APictureAskedForWronglyIsRefusedOnBothSides(string job, string? body, string equivalenceClass)
+    {
+        using var hearth = new MemoryFolders();
+        Directory.CreateDirectory(Path.Combine(hearth.Root, "Photos"));
+        if (body is not null)
+            await Assert.ThrowsAsync<maas.Data.RefusedInputException>(() => hearth.AskAsync(job == "get_hearth_photo" ? "photo" : "photos", body));
+
+        var work = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(body ?? "{}")!;
+        work["job"] = job;
+        using var key = new maas.Data.SealedAnswer();
+        if (body is not null)
+            work[maas.Data.SealedAnswer.KeyField] = key.PublicKey;
+        var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), CancellationToken.None, photos: new ShowPhotos(hearth.Root, (_, _, _) => new([], "")));
+        Assert.True(answer["failed"] is not null, equivalenceClass);
+    }
+
+    // A real picture drawn by Windows: turned the way its camera was held, dated by the camera, without the file's own record, and small enough to send.
+    [SkippableTheory]
+    [InlineData(1, 24, 16)] // held level
+    [InlineData(6, 16, 24)] // held on its side
+    public void APictureIsDrawnTheRightWayUpAndCarriesNoRecord(int held, int width, int height)
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "only Windows draws a picture this way");
+        if (!OperatingSystem.IsWindowsVersionAtLeast(6, 1))
+            return;
+        byte[] picture = [.. PhotosTests.Drawn];
+        int at = picture.AsSpan().IndexOf((ReadOnlySpan<byte>)[0x01, 0x12, 0x00, 0x03, 0x00, 0x00, 0x00, 0x01]);
+        picture[at + 9] = (byte)held;
+
+        var drawn = DrawPhoto.Draw(new MemoryStream(picture), 360, 28 * 1024);
+
+        using var read = System.Drawing.Image.FromStream(new MemoryStream(drawn.Jpeg));
+        Assert.Equal((width, height, "2026-12-20T14:30:05"), (read.Width, read.Height, drawn.Taken));
+        Assert.DoesNotContain(0x9003, read.PropertyIdList);
+
+        using var noise = new System.Drawing.Bitmap(900, 700);
+        var random = new Random(1);
+        for (int x = 0; x < noise.Width; x++)
+            for (int y = 0; y < noise.Height; y++)
+                noise.SetPixel(x, y, System.Drawing.Color.FromArgb(random.Next(256), random.Next(256), random.Next(256)));
+        using var busy = new MemoryStream();
+        noise.Save(busy, System.Drawing.Imaging.ImageFormat.Png);
+        Assert.InRange(DrawPhoto.Draw(new MemoryStream(busy.ToArray()), 360, 28 * 1024).Jpeg.Length, 1, 28 * 1024);
     }
 
     // Windows' own log read for real, which only a Windows machine can show, and none of an event's words brought back.

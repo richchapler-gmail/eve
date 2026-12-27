@@ -132,5 +132,33 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     // A key other than Active shows the queue as it was last read, and says when that was.
     await evaluate("queueReadAt = new Date(2026, 0, 5, 7, 8, 9); setQueueState('todo')");
     widgets.toDo = await evaluate("$('headerUpdated').textContent");
-    console.log(JSON.stringify({ past, headings, desk, phone, widgets }));
+    // Photos: Hearth's pictures arrive a page at a time, one eve has words for on its own card, and one pressed is drawn larger and then small again.
+    await evaluate(`(() => {
+        const tall = Object.assign(document.createElement('canvas'), { width: 270, height: 360 }), dot = tall.toDataURL('image/jpeg').split(',')[1], at = '2026-12-01T00:00:00Z';
+        window.asked = [];
+        callTool = async (name, args) => {
+            window.asked.push(name + ' ' + (args.page || args.name || ''));
+            if (name === 'find_photos') return { photos: [{ photoId: 'p', name: 'Lake Day', people: [], pets: ['Rex'], place: '', taken: '', description: 'Rex swims', savedAt: at, storedIn: 'Hearth', keptAt: 'Photos/lake.jpg' }] };
+            if (name === 'get_hearth_photo') return { answered: true, answer: { name: args.name, picture: dot + 'AAAA' } };
+            return { answered: true, answer: args.page === 1 ? { photos: [{ name: 'lake.jpg', changed: at, taken: '', picture: dot }, { name: '<b>.heic', changed: at, why: 'Not drawn' }], pages: 2, through: 2, held: 3 }
+                : { photos: [{ name: 'dock.jpg', changed: at, taken: '2026-11-02T08:30:00', picture: dot }], pages: 2, through: 3, held: 3 } };
+        };
+        location.hash = 'photos';
+    })()`);
+    const status = "$('photosStatus').textContent";
+    await until(`${status}.endsWith('2 of 3')`);
+    const photos = { first: await evaluate("[...document.querySelectorAll('#photoCards .panel')].map(card => [card.querySelector('img').hidden, card.textContent.includes('Rex swims'), card.textContent.includes('Not drawn')])") };
+    await press('#photosMore');
+    await until(`${status}.endsWith('3 of 3')`);
+    photos.status = await evaluate(status);
+    photos.more = await shows('#photosMore');
+    photos.last = await evaluate("document.querySelector('#photoCards .panel:last-child').textContent");
+    await press('#photoCards .panel:last-child img');
+    await until("document.querySelector('#photoCards .panel:last-child img').src.endsWith('AAAA')");
+    photos.expanded = await evaluate("document.querySelectorAll('#photoCards .panel.expanded').length");
+    await press('#photoCards .panel:last-child img');
+    photos.collapsed = await evaluate("!document.querySelector('#photoCards .panel.expanded') && !document.querySelector('#photoCards .panel:last-child img').src.endsWith('AAAA')");
+    photos.spilling = await evaluate("[...document.querySelectorAll('#photoCards .panel')].filter(card => card.scrollHeight > card.clientHeight + 1).length");
+    photos.asked = await evaluate("asked.filter(each => each.includes('hearth'))");
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, photos }));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));

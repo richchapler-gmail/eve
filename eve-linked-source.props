@@ -698,6 +698,8 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryFileRules.cs" Link="Data\MemoryFileRules.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthJobs.cs" Link="Data\HearthJobs.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\HearthPhotos.cs" Link="Data\HearthPhotos.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\SealedAnswer.cs" Link="Data\SealedAnswer.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\StorageContainers.cs" Link="Data\StorageContainers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\OwnerPress.cs" Link="Data\OwnerPress.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\JournalTable.cs" Link="Data\JournalTable.cs" />

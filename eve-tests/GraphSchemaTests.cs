@@ -3769,6 +3769,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.EndsWith("Last Updated: 7:08:09 AM", widgets.GetProperty("toDo").GetString(), StringComparison.Ordinal);
     }
 
+    // Hearth's pictures come a page at a time after the photos eve has words for, one with both on one card, and one pressed is drawn larger until pressed again.
+    [Fact]
+    public async Task ThePhotosPageShowsThePicturesOnHearth()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+        var photos = seen.RootElement.GetProperty("photos");
+
+        Assert.Equal("[[false,true,false],[true,false,true]]", photos.GetProperty("first").GetRawText()); // each card's picture hidden, words, and why not drawn
+        Assert.Equal(("Photos: 1 | On Hearth: 3 of 3", false), (photos.GetProperty("status").GetString(), photos.GetProperty("more").GetBoolean()));
+        Assert.Equal("2026-11-02 08:30dock.jpg", photos.GetProperty("last").GetString());
+        Assert.Equal((1, true), (photos.GetProperty("expanded").GetInt32(), photos.GetProperty("collapsed").GetBoolean()));
+        Assert.Equal(0, photos.GetProperty("spilling").GetInt32()); // no card runs over the one beneath it
+        Assert.Equal(["list_hearth_photos 1", "list_hearth_photos 2", "get_hearth_photo dock.jpg"], photos.GetProperty("asked").EnumerateArray().Select(each => each.GetString()));
+    }
+
     // One walk through the pages in a real browser, which each test of what a person sees there reads.
     private static readonly Lazy<Task<string>> PagesWalked = new(WalkPagesAsync);
     private static async Task<string> WalkPagesAsync()

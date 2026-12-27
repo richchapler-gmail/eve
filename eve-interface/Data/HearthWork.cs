@@ -220,6 +220,26 @@ public sealed class HearthWork
         return await AskAndTellAsync(body, request, HearthJobs.Describe(request), cancellationToken).ConfigureAwait(false);
     }
 
+    // MCP tool: list_hearth_photos, a page of the pictures in Hearth's Photos folder, each drawn small.
+    public Task<JsonNode?> ListPhotosAsync(JsonObject body, CancellationToken cancellationToken)
+        => AskSealedAsync(body, HearthPhotos.ListFunctionName, "a page of small pictures", cancellationToken);
+
+    // MCP tool: get_hearth_photo, one of them drawn large enough to see whole.
+    public Task<JsonNode?> GetPhotoAsync(JsonObject body, CancellationToken cancellationToken)
+        => AskSealedAsync(body, HearthPhotos.GetFunctionName, "one picture", cancellationToken);
+
+    // Hearth locks these answers to a key held here alone, and Logs are told no picture's name.
+    private async Task<JsonNode?> AskSealedAsync(JsonObject body, string job, string what, CancellationToken cancellationToken)
+    {
+        var request = Checked(() => HearthPhotos.Request(job, body));
+        using var seal = new SealedAnswer();
+        request[SealedAnswer.KeyField] = seal.PublicKey;
+        var said = await AskAndTellAsync(body, request, what, cancellationToken).ConfigureAwait(false);
+        if (said?[AnswerField] is JsonObject answer && answer[SealedAnswer.WordsField] is not null)
+            said[AnswerField] = seal.Open(answer);
+        return said;
+    }
+
     // A check of what the caller sent, before Hearth is asked; Hearth runs the same checks, where a failure is not a caller's to mend.
     private static T Checked<T>(Func<T> check)
     {

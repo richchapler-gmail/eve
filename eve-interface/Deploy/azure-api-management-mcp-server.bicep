@@ -1299,6 +1299,30 @@ module toolRunHearthJob 'azure-api-management-tool-run-hearth-job.bicep' = {
   ]
 }
 
+module toolListHearthPhotos 'azure-api-management-tool-list-hearth-photos.bicep' = {
+  name: '${namePrefix}-mcp-tool-list-hearth-photos'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolRunHearthJob
+  ]
+}
+
+module toolGetHearthPhoto 'azure-api-management-tool-get-hearth-photo.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-hearth-photo'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolListHearthPhotos
+  ]
+}
+
 module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
   name: '${namePrefix}-mcp-schema-owner-press'
   params: {
@@ -1306,7 +1330,7 @@ module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolRunHearthJob
+    toolGetHearthPhoto
   ]
 }
 

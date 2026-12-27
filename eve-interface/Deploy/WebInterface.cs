@@ -420,9 +420,11 @@ window.addEventListener("message", event => {
   .test-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-body); }
   .test-title { font-weight: 400; color: var(--panel-ink); }
   #page-photos .test-row { flex-wrap: wrap; } #page-photos .test-row input { flex: 1 1 130px; } #page-photos input { box-sizing: border-box; min-width: 0; max-width: 100%; }
-  .photo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: var(--gap-medium); align-content: start; }
+  .photo-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); grid-auto-rows: max-content; gap: var(--gap-medium); align-content: start; }
   .photo-cards .dim { color: var(--panel-quiet); }
   .photo-frame { position: relative; }
+  .photo-cards img[role="button"] { cursor: pointer; max-height: 280px; }
+  .photo-cards .panel.expanded { grid-column: 1 / -1; } .photo-cards .panel.expanded img[role="button"] { max-height: 85vh; }
   .portrait-circle { position: absolute; box-sizing: border-box; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 0 0 2px rgba(0, 0, 0, .6); pointer-events: none; }
   .portrait-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--gap-small); margin-top: var(--gap-small); }
   .photo-cards img { width: 100%; max-height: 60vh; object-fit: contain; border-radius: var(--corner-radius); margin-bottom: var(--gap-small); }
@@ -1086,7 +1088,7 @@ __BORROWED__
     <section id="page-photos" class="page" hidden>
       <div class="toolbar"><span data-refresh="photosRefresh" data-what="your photos"></span><span data-filter="photosSearch"></span></div>
       <div class="fill scroll photo-cards" id="photoCards"></div>
-      <div class="table-footer"><span class="status" id="photosStatus"></span></div>
+      <div class="table-footer"><span class="status" id="photosStatus"></span><button class="std small" id="photosMore" title="Show the next pictures from Hearth" hidden>More</button></div>
       <div class="test-box"><div class="test-title">Test: add_photo</div>
         <div class="test-row"><input id="photoFile" type="file" accept="image/jpeg"><input id="photoDescription" placeholder="What is going on in it"></div>
         <div class="test-row"><input id="photoPeople" placeholder="People, a comma between"><input id="photoPets" placeholder="Pets, a comma between"><input id="photoPlace" placeholder="Where"><input id="photoTaken" placeholder="When, such as 2026-12-20, if the camera did not say"><button id="photoAdd" class="std small accent">＋ Add</button></div>
@@ -2361,9 +2363,11 @@ async function photoPicture(photo) {
   return photoPictures[key] = URL.createObjectURL(new Blob(pieces, { type: "image/jpeg" }));
 }
 
+let photosLoads = 0;
 async function loadPhotos() {
-  const search = $("photosSearch").value.trim();
+  const search = $("photosSearch").value.trim(), load = ++photosLoads;
   let photos = [];
+  $("photosMore").hidden = true;
   await readPage($("photosStatus"), "your photos", async () => {
     photos = (await callNewest("find_photos", { search: search, count: 20 })).photos || [];
     if (photos.length && !photosHeld) keepPhotosHeld();
@@ -2374,6 +2378,8 @@ async function loadPhotos() {
     return photos.length ? `Photos: ${photos.length}` : search ? "No photo found" : "No photos yet";
   });
   const images = [...$("photoCards").querySelectorAll("img")];
+  // A search is over the words eve holds, and most pictures on Hearth have none yet.
+  if (!search) loadHearthPhotos(1, load, photos.map((photo, index) => ({ file: photo.storedIn === "Hearth" ? photo.keptAt.split("/").pop() : "", image: images[index] })));
   for (let index = 0; index < photos.length; index++) {
     if (!images[index].isConnected) return;
     // Nothing to fetch for a picture that stays on Hearth: its card says where it is.
@@ -2385,6 +2391,59 @@ async function loadPhotos() {
     }
     catch (error) { sayFailed($("photosStatus"), notRead($("photosStatus"), photos[index].name), error); }
   }
+}
+
+// The pictures in Hearth's Photos folder, a page of small ones at a time, straight from Hearth and kept nowhere else. One eve already has words for shows on
+// its own card.
+async function loadHearthPhotos(page, load, cards) {
+  const status = $("photosStatus"), more = $("photosMore");
+  more.disabled = true;
+  const before = status.textContent.split(" | ")[0], say = words => { status.textContent = `${before} | ${words}`; };
+  say("Reading Hearth's pictures");
+  try {
+    const said = await callTool("list_hearth_photos", { page: page });
+    if (load !== photosLoads) return;
+    const answer = said.answer || {}, why = answer.failed || answer.refused || said.reason;
+    if (!answer.photos) { say(`Hearth's pictures not read: ${why || "Hearth did not answer"}`); more.disabled = false; return; }
+    for (const photo of answer.photos) {
+      let image = (cards.find(card => card.file && card.file === photo.name) || {}).image;
+      if (!image) {
+        $("photoCards").insertAdjacentHTML("beforeend", hearthPhotoCard(photo));
+        image = $("photoCards").lastElementChild.querySelector("img");
+      }
+      if (photo.picture) showHearthPhoto(image, photo);
+    }
+    say(`On Hearth: ${answer.through} of ${answer.held}`);
+    more.hidden = page >= answer.pages; more.disabled = false;
+    more.onclick = () => loadHearthPhotos(page + 1, load, cards);
+  } catch (error) { if (load === photosLoads) { more.disabled = false; sayFailed(status, notRead(status, "Hearth's pictures"), error); } }
+}
+
+// When it was taken is the camera's own word; without one the file's time is said to be that.
+function hearthPhotoCard(photo) {
+  const when = photo.taken ? photo.taken.replace("T", " ").slice(0, 16) : `File from ${photo.changed.slice(0, 10)}`;
+  return `<div class="panel"><div class="photo-frame"><img alt="${escapeText(photo.name)}" hidden></div><div>${escapeText(when)}</div><div class="dim">${escapeText(photo.name)}</div>${photo.why ? `<div class="dim">${escapeText(photo.why)}</div>` : ""}</div>`;
+}
+
+// Pressed, a picture expands to the whole of it, drawn larger by Hearth; pressed again, it collapses.
+function showHearthPhoto(image, photo) {
+  const card = image.closest(".panel"), small = "data:image/jpeg;base64," + photo.picture;
+  let large = "";
+  image.src = small; image.hidden = false; image.tabIndex = 0; image.setAttribute("role", "button"); image.title = "See it whole";
+  const press = async () => {
+    const expanded = card.classList.toggle("expanded");
+    image.title = expanded ? "Make it small again" : "See it whole";
+    image.src = expanded && large ? large : small;
+    if (!expanded || large) return;
+    try {
+      const said = await callTool("get_hearth_photo", { name: photo.name }), answer = said.answer || {};
+      if (!answer.picture) throw new Error(answer.why || answer.failed || answer.refused || said.reason || "Hearth did not answer");
+      large = "data:image/jpeg;base64," + answer.picture;
+      if (card.classList.contains("expanded")) image.src = large;
+    } catch (error) { image.title = "The larger picture could not be read: " + error.message; }
+  };
+  image.onclick = press;
+  image.onkeydown = event => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); press(); } };
 }
 
 // A face put on the graph: the person presses it on the photo, sizes the circle and says which node it is; eve never picks a face or names one.
