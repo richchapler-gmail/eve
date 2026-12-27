@@ -1256,6 +1256,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         {
             Row("06:45:56", "deploy", "Data Factory Errors Pipeline: The errors pipeline evetestpipeline_errors failed: " + maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Stopping")),
             Row("06:46:00", "deploy", "Data Factory Deploy Pipeline: The deploy pipeline evetestpipeline_deploy failed: " + maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Stopping")),
+            Row("06:46:02", "deploy", "Data Explorer Schema: The schema script failed: ARM Failed at scripts evededb/eveschema: BadRequest: Cannot fetch databases while resource is in state 'Stopping'.; deployment eve-evedec-eveschema, DeploymentFailed"),
             Row("06:47:14", "function", "refine_chunks " + timeout),
             Row("06:48:00", "function", "set_decision " + timeout),
             Row("06:48:13", "function", "get_queue_items " + timeout),
@@ -1268,7 +1269,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var change = Assert.Single(ErrorTriage.Changes(rows, [], DateTimeOffset.Parse("2026-12-24T07:00:00Z", System.Globalization.CultureInfo.InvariantCulture)));
 
         Assert.Equal(ErrorTriage.DataExplorerStoppedTitle, change["title"]!.ToString());
-        Assert.Contains("seen 9 times", change["description"]!.ToString());
+        Assert.Contains("seen 10 times", change["description"]!.ToString());
         Assert.False(maas.Diagnostics.DataExplorerStoppedFailure.NamesStop(maas.Diagnostics.DataExplorerStoppedFailure.NotRunning("evedec", "Deleted")));
     }
 
@@ -4485,6 +4486,22 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("Stopping", false, "the host name is being withdrawn")]
     public void ADeployRowReadsTheDatabaseOnlyWhenTheClusterCanAnswer(string state, bool answers, string equivalenceClass)
         => Assert.True(DeployAzureDataExplorer.HostAnswers(state) == answers, equivalenceClass);
+
+    // The function app's settings only write the address down, so a deploy that meets the nightly stop still writes it; a row that asks the database is told of the stop.
+    [Theory]
+    [InlineData("Stopping", "https://x.kusto.windows.net", false, "https://x.kusto.windows.net", "an address wanted during the stop")]
+    [InlineData("Stopping", "https://x.kusto.windows.net", true, "stopped", "a database to be asked during the stop")]
+    [InlineData("Stopped", "", false, "stopped", "an address Azure leaves out during the stop")]
+    [InlineData("Running", "https://x.kusto.windows.net", true, "https://x.kusto.windows.net", "a running cluster")]
+    [InlineData("Creating", "", false, null, "a cluster with no address yet")]
+    public void OnlyARowThatAsksTheDatabaseMeetsTheStop(string state, string uri, bool toBeQueried, string? expected, string equivalenceClass)
+    {
+        string? found;
+        try { found = DataExplorerDatabase.QueryUri("evedec", $$$"""{"properties":{"state":"{{{state}}}","uri":"{{{uri}}}"}}""", toBeQueried); }
+        catch (InvalidOperationException failure) when (maas.Diagnostics.DataExplorerStoppedFailure.NamesStop(failure.Message)) { found = "stopped"; }
+
+        Assert.True(expected == found, $"{equivalenceClass}: {found}");
+    }
 
     // Each template travels inside its deployment with the names this deployment composes, exactly the parameters the compiled file declares,
     // since ARM refuses a parameter a template does not declare.

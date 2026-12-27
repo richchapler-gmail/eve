@@ -13,9 +13,17 @@ public static class DataExplorerDatabase
 {
     private const string ClusterApiVersion = "2023-08-15";
 
-    public static async Task<(string QueryUri, string DatabaseName)?> LocateAsync(
+    public static Task<(string QueryUri, string DatabaseName)?> LocateAsync(TokenCredential credential, DeployContext context, CancellationToken cancellationToken)
+        => ReadAsync(credential, context, toBeQueried: true, cancellationToken);
+
+    // The database's address alone, for a row that writes it down and asks the database nothing, so the nightly stop does not concern it.
+    public static Task<(string QueryUri, string DatabaseName)?> AddressAsync(TokenCredential credential, DeployContext context, CancellationToken cancellationToken)
+        => ReadAsync(credential, context, toBeQueried: false, cancellationToken);
+
+    private static async Task<(string QueryUri, string DatabaseName)?> ReadAsync(
         TokenCredential credential,
         DeployContext context,
+        bool toBeQueried,
         CancellationToken cancellationToken)
     {
         using var http = await DeployArmCredential.CreateClientAsync(credential, TimeSpan.FromSeconds(30), cancellationToken);
@@ -28,12 +36,19 @@ public static class DataExplorerDatabase
         if (!response.IsSuccessStatusCode)
             throw new InvalidOperationException($"{DeployAzureDataExplorer.ClusterName(context)} could not be read: {(int)response.StatusCode} {response.ReasonPhrase}");
 
-        var (state, queryUri) = DeployAzureDataExplorer.ReadCluster(await response.Content.ReadAsStringAsync(cancellationToken));
+        return QueryUri(DeployAzureDataExplorer.ClusterName(context), await response.Content.ReadAsStringAsync(cancellationToken), toBeQueried) is { } queryUri
+            ? (queryUri, DeployAzureDataExplorer.DatabaseName(context))
+            : null;
+    }
 
-        // Said once from ARM's answer, rather than learned by every row's probe retrying a host name that is not there.
-        if (!DeployAzureDataExplorer.HostAnswers(state))
-            throw new InvalidOperationException(maas.Diagnostics.DataExplorerStoppedFailure.NotRunning(DeployAzureDataExplorer.ClusterName(context), state));
+    // The query URI in ARM's answer. A stop is said once from that answer, rather than learned by every row's probe retrying a host name that is not there.
+    public static string? QueryUri(string clusterName, string body, bool toBeQueried)
+    {
+        var (state, queryUri) = DeployAzureDataExplorer.ReadCluster(body);
+        bool absent = string.IsNullOrWhiteSpace(queryUri);
+        if ((toBeQueried || absent) && !DeployAzureDataExplorer.HostAnswers(state))
+            throw new InvalidOperationException(maas.Diagnostics.DataExplorerStoppedFailure.NotRunning(clusterName, state));
 
-        return string.IsNullOrWhiteSpace(queryUri) ? null : (queryUri, DeployAzureDataExplorer.DatabaseName(context));
+        return absent ? null : queryUri;
     }
 }
