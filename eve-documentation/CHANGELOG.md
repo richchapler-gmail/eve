@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.805 · Memory: Old Jokes Found
+
+Queue item q-d94da5299b. Two tools for the jokes eve kept as facts before a joke was a kind of its own. suspect_jokes has the cheap model read a page of old turns and name what was probably only a joke, changing nothing. mark_jokes files the ones that were read and judged a joke, so they are never recalled again, and ends the Silver made from jokes alone; nothing is deleted, and one can be taken back.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 283 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.705 · Memory: Jokes Aren't Facts
 
 Queue item q-d94da5299b. A joke is a kind of its own, with a badge of its own color. It stays in Bronze, where it can be seen and searched, and is never recalled, never made into Silver or Gold, and never brought up by find_answer. Jokes already filed as facts, and words on the graph said only in a joke, are the next pieces.
