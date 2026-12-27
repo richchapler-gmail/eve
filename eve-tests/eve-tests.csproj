@@ -69,6 +69,7 @@
     <Compile Include="..\eve-service\MakeDeviceKey.cs" Link="Service\MakeDeviceKey.cs" />
     <Compile Include="..\eve-service\HearthStop.cs" Link="Service\HearthStop.cs" />
     <Compile Include="..\eve-service\TakeHearthWork.cs" Link="Service\TakeHearthWork.cs" />
+    <Compile Include="..\eve-service\RunHearthJob.cs" Link="Service\RunHearthJob.cs" />
     <Compile Include="..\eve-service\SendHearthLog.cs" Link="Service\SendHearthLog.cs" />
     <Compile Include="..\eve-service\RunHearthLog.cs" Link="Service\RunHearthLog.cs" />
     <Compile Include="..\eve-service\KeepBackup.cs" Link="Service\KeepBackup.cs" />
@@ -89,6 +90,7 @@
   <!-- What Hearth picks from a change for its reader, with the package it reads C# by. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="8.0.1" />
     <Compile Include="..\eve-service\GatherChange.cs" Link="Service\GatherChange.cs" />
     <Compile Include="..\eve-service\ReadChange.cs" Link="Service\ReadChange.cs" />
   </ItemGroup>

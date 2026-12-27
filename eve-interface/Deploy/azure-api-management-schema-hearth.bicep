@@ -46,6 +46,30 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          RunHearthJobRequest: {
+            type: 'object'
+            required: ['job']
+            properties: {
+              job: {
+                type: 'string'
+                enum: ['list_folder', 'read_disk_room', 'read_sync_apps', 'read_event_errors']
+                description: 'The job, by name.'
+              }
+              folder: {
+                type: 'string'
+                description: 'For list_folder: a folder under Backup, Code or Eve, such as Eve/Memory; the names in the top folder when left out.'
+              }
+              log: {
+                type: 'string'
+                enum: ['System', 'Application']
+                description: 'For read_event_errors: which Windows log; System when left out.'
+              }
+              count: {
+                type: 'integer'
+                description: 'For read_event_errors: how many, newest first, from 1 to 50; 10 when left out.'
+              }
+            }
+          }
           WriteMemoryFileRequest: {
             type: 'object'
             required: ['name', 'text', 'sha256']

@@ -4198,7 +4198,26 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("const queueWho = whoName;", page, StringComparison.Ordinal);
     }
 
-    // The Queue is one name's at a time, chosen in the side bar, or everyone's in groups, rather than an owner pill on each item, a group expands from anywhere on its pill and opens when an item
+    // Two names in the side bar hold the whole queue between them, so nothing one of eve's own still owns goes unseen.
+    [Fact]
+    public async Task TheQueueHasTwoNamesAndEveryItemIsUnderOne()
+        => Assert.Equal("\"me,eve | eve,eve,eve,me,me\"", await RunWebInterfaceAsync("""
+            queueNames().map(([key]) => key).join(",") + " | " + ["Eve", "Security Manager", "Developer 1", "Owner", "a-sign-in-id"].map(queueOwnerKey).join(",")
+            """));
+
+    // Saving an item sends its owner, so one of eve's own that holds it stays the one chosen, or a save of anything else would take it away.
+    [Theory]
+    [InlineData("Security Manager", "Security Manager", 3, "one of eve's own keeps what it holds")]
+    [InlineData("Eve", "Eve", 2, "eve's")]
+    [InlineData("Owner", "Owner", 2, "the person's")]
+    public async Task AnItemsOwnerIsTheOneChosen(string owner, string chosen, int choices, string equivalenceClass)
+    {
+        string options = System.Text.Json.JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"queueOwnerChoices(\"{owner}\")"))!;
+
+        Assert.True(options.Contains($"value=\"{chosen}\" selected", StringComparison.Ordinal) && options.Split("<option").Length - 1 == choices, $"{equivalenceClass}: {options}");
+    }
+
+    // The Queue is one name's at a time, chosen in the side bar, rather than an owner pill on each item, a group expands from anywhere on its pill and opens when an item
     // is dropped or added into it, a row carries no Last Modified badge, and an item saved as Done or Dropped leaves the details pane.
     [Fact]
     public void TheQueueGroupsByWhoAndOpensAGroupAnItemLandsIn()

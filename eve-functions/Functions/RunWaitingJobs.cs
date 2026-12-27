@@ -25,7 +25,7 @@ public interface IReadingStore
 }
 
 // Private, run by Data Factory's clock: run_waiting_jobs wakes Data Explorer, then does whatever waits for a manager whose job lives here: a Security
-// Manager's reading of a pull request, asked for on an item, or a manager's own look when it is due or something happened that wakes it. One loop does both. Nothing waiting asks no model. A
+// Manager's reading of a pull request, asked for on an item, or a manager's own look when it is due. One loop does both. Nothing waiting asks no model. A
 // reading outlasts a web call, so each tick does what fits in one and leaves the rest in storage. decision-a-managers-job-runs-a-slice-a-tick-on-the-factorys-clock
 public sealed class RunWaitingJobs
 {
@@ -137,8 +137,6 @@ public sealed class RunWaitingJobs
         public int ItemsSaved { get; init; }
         // What a reading against his own words came to.
         public string Verdict { get; init; } = "";
-        // The newest of what woke a look, from which the next one goes on.
-        public DateTimeOffset UpTo { get; init; }
         public bool Done { get; init; }
     }
 
@@ -150,8 +148,6 @@ public sealed class RunWaitingJobs
         Func<Reading, ReadRepository, CancellationToken, Task<Reading>> Open, Func<Reading, JsonObject, Reading?> Conclude, Func<string, string> NotRead,
         Func<Reading, Func<Reading, Task>, CancellationToken, Task<string>> Save, bool StaysWithItsModel = false)
     {
-        // As it is before any tick has had it.
-        public Reading Begins { get; init; } = new();
         public int MostCalls { get; init; } = RunWaitingJobs.MostCalls;
     }
 
@@ -233,7 +229,7 @@ public sealed class RunWaitingJobs
         {
             try
             {
-                if ((await DueLookAsync(job, cancellationToken).ConfigureAwait(false) ?? await WokenLookAsync(job, cancellationToken).ConfigureAwait(false)) is { } look)
+                if (await DueLookAsync(job, cancellationToken).ConfigureAwait(false) is { } look)
                     looks.Add((job.Name, look));
             }
             catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
@@ -355,7 +351,7 @@ public sealed class RunWaitingJobs
         if (await _store.ReadAsync(looked, cancellationToken).ConfigureAwait(false) is not null
             || await _store.WriteAsync(looked, "{}", null, cancellationToken).ConfigureAwait(false) is null)
             return;
-        if (await _readCosts(new JsonObject { ["days"] = 1 }, cancellationToken).ConfigureAwait(false) is not JsonObject costs || ManagerFigures.ClaudeWarning(costs) is not { } warning
+        if (await _readCosts(new JsonObject { ["days"] = 1 }, cancellationToken).ConfigureAwait(false) is not JsonObject costs || ClaudeSpending.Warning(costs) is not { } warning
             || await _store.ReadAsync(told, cancellationToken).ConfigureAwait(false) is not null)
             return;
         if (Refused(await _setItem(warning, cancellationToken).ConfigureAwait(false)) is { Length: > 0 } refused)
@@ -379,64 +375,26 @@ public sealed class RunWaitingJobs
         if (job.LastDue(_now()) is not { } due)
             return null;
         string id = job.LookId(due);
-        return (await KeptAsync(id, cancellationToken).ConfigureAwait(false))?.Done == true ? null : await LookAsync(job, id, [], cancellationToken).ConfigureAwait(false);
+        return await _store.ReadAsync(id, cancellationToken).ConfigureAwait(false) is { } kept && JsonSerializer.Deserialize<Reading>(kept.Text)?.Done == true ? null : await LookAsync(job, id, cancellationToken).ConfigureAwait(false);
     }
-
-    // A manager's look at what happened since its last one, or null while nothing has or it is still gathering. Asked with a query and no model.
-    private async Task<Work?> WokenLookAsync(ManagerJob job, CancellationToken cancellationToken)
-    {
-        if (job.Wake is not { } wake)
-            return null;
-        var now = _now();
-        if (await _store.ReadAsync(job.WokenId, cancellationToken).ConfigureAwait(false) is not { } leftOff)
-        {
-            await _store.WriteAsync(job.WokenId, Moment(now - ManagerWake.Longest), null, cancellationToken).ConfigureAwait(false);
-            return null;
-        }
-        var after = DateTimeOffset.Parse(leftOff.Text, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
-        var kept = await KeptAsync(job.WokenLookId(after), cancellationToken).ConfigureAwait(false);
-        if (kept?.Done == true)
-        {
-            after = kept.UpTo;
-            if (await _store.WriteAsync(job.WokenId, Moment(after), leftOff.Version, cancellationToken).ConfigureAwait(false) is null)
-                return null;
-            kept = null;
-        }
-        // One already begun was told what happened, so it goes on without asking again.
-        if (kept is { Model.Length: > 0 } or { Answer.Length: > 0 })
-            return await LookAsync(job, job.WokenLookId(after), [], cancellationToken).ConfigureAwait(false);
-        var happened = ManagerWakes.Read(await _query(wake.Query(after, now - ManagerWakes.Settle), cancellationToken).ConfigureAwait(false));
-        return wake.IsReady(happened, now) ? await LookAsync(job, job.WokenLookId(after), happened, cancellationToken).ConfigureAwait(false) : null;
-    }
-
-    private static string Moment(DateTimeOffset moment) => moment.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture);
-
-    private async Task<Reading?> KeptAsync(string id, CancellationToken cancellationToken)
-        => await _store.ReadAsync(id, cancellationToken).ConfigureAwait(false) is { } kept ? JsonSerializer.Deserialize<Reading>(kept.Text) : null;
 
     // Its own item is its switch: one that is missing, as on a test copy, or not open stops the look before any model is asked.
-    private async Task<Work?> LookAsync(ManagerJob job, string id, IReadOnlyList<Happening> happened, CancellationToken cancellationToken)
+    private async Task<Work?> LookAsync(ManagerJob job, string id, CancellationToken cancellationToken)
     {
         var history = QueueTable.Read(await _query(QueueTable.HistoryQuery(job.ItemId), cancellationToken).ConfigureAwait(false));
         if (QueueTable.LatestWithItsComment(history) is not { Status: "Open" or "Waiting" } item)
             return null;
-        var upTo = happened.Count == 0 ? default : happened.Max(each => each.At);
         return new Work(job, id, 0, "look", "note", "\"note\" holds what you have to say, in words. Reply again with the one JSON object.",
             async (reading, repository, token) => reading with
             {
                 Model = await _modelFor(job, "", token).ConfigureAwait(false) ?? throw new InvalidOperationException("no model is chosen for it"),
                 Commit = "main",
                 Instruction = ManagerLooks.Instruction(job, await repository.FileAsync(job.GroundingPath, "main", token).ConfigureAwait(false), await repository.FileAsync(job.InstructionsPath, "main", token).ConfigureAwait(false)),
-                Next = ManagerLooks.Opening(_now(), ItemText(item), happened),
-                UpTo = upTo,
+                Next = ManagerLooks.Opening(_now(), ItemText(item)),
             },
             (reading, said) => ManagerLooks.Conclude(job, reading, said),
             reason => $"Not looked. {ManagerAsks.Quoted(reason).TrimStart()}",
-            (reading, keep, token) => SaveLookAsync(job, reading, keep, token))
-        {
-            // Kept from the first, so a look that cannot begin is given up aloud once and the next goes on past it.
-            Begins = new Reading { UpTo = upTo },
-        };
+            (reading, keep, token) => SaveLookAsync(job, reading, keep, token));
     }
 
     // The items first, each kept as saved before the next, then the note with the Progress, so a tick that dies goes on where it stopped.
@@ -458,7 +416,7 @@ public sealed class RunWaitingJobs
     private async Task<string> AdvanceAsync(Work work, JsonObject body, Stopwatch clock, CancellationToken cancellationToken)
     {
         var kept = await _store.ReadAsync(work.Id, cancellationToken).ConfigureAwait(false);
-        var reading = kept is null ? work.Begins : JsonSerializer.Deserialize<Reading>(kept.Value.Text) ?? work.Begins;
+        var reading = kept is null ? new Reading() : JsonSerializer.Deserialize<Reading>(kept.Value.Text) ?? new Reading();
         if (reading.Done)
             return "answered before";
         if (reading.HeldUntil > _now())
@@ -658,10 +616,7 @@ public sealed class RunWaitingJobs
                         : "An item's id is q- and then letters and digits.",
                     ManagerJobs.ListItems => ItemLines(QueueTable.Read(await _query(QueueTable.LatestQuery(null, null, Field("status")), cancellationToken).ConfigureAwait(false)), Field("words") ?? ""),
                     ManagerJobs.ReadPull => JsonKinds.TryReadInteger(read["pull"], out long pull) && pull is > 0 and < 10_000_000 ? Fitting(await repository.ChangesAsync((int)pull, cancellationToken).ConfigureAwait(false)) : "Name the pull request by its number.",
-                    ManagerJobs.ListFailedRuns => await repository.FailedRunsAsync(Whole(read["count"], 20), cancellationToken).ConfigureAwait(false),
-                    ManagerJobs.ReadFailedRun => JsonKinds.TryReadInteger(read["run"], out long run) && run > 0 ? await repository.FailedRunAsync(run, cancellationToken).ConfigureAwait(false) : "Name the run by its number.",
                     ManagerJobs.ListCommits => await repository.CommitsAsync(Whole(read["count"], 30), cancellationToken).ConfigureAwait(false),
-                    ManagerJobs.ReadCosts when _readCosts is not null => await _readCosts(new JsonObject { ["days"] = Whole(read["days"], 14) }, cancellationToken).ConfigureAwait(false) is JsonObject costs ? ManagerFigures.Costs(costs).ToJsonString(Lean) : "No costs came.",
                     // Read as the manager and not as eve, so Logs gives it the work of eve and never a line of what a person said.
                     ManagerJobs.ReadLogs when _readLogs is not null => JsonKinds.StringOrNull(await _readLogs(ManagerLooks.LogsBody(job, read), cancellationToken).ConfigureAwait(false)) ?? "",
                     _ => "That cannot be read here.",
