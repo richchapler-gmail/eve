@@ -5,14 +5,15 @@ Deploy Hearth: what makes an empty Windows 11 Pro box into Hearth, eve's home ma
 - **autounattend.xml**: the answers for the USB stick; it erases the first disk without asking, installs Windows 11 Pro, names the machine Hearth and sets Central time
 - **deploy-hearth.ps1**: the rows, each checking, changing only what differs and saying what it did, safe to run again; `-Check` says what would change and changes nothing, `-Only Look,Lean` runs those rows alone, and `-DeployExecutable` sends the run's outcome to eve's Logs as an INFO row of Type service
   - **Machine**: the name, Central time and clock sync, never sleep, Wi-Fi at full power and never turned off to save it, updates restart it only between midnight and 6 AM, privacy choices off
-  - **Look**: eve's lamp on the desktop and the lock screen, dark, amber accent, taskbar to the left, search box and task view off
+  - **Look**: dark, amber accent, taskbar to the left, search box and task view off
   - **Lean**: the 32 apps taken off on December 23, widgets and the weather among them, for every account, new ones included
   - **Locks**: Remote Desktop on with sign-in first and the home network only, every firewall on, Windows asking before administrator commands; disk encryption and Secure Boot are read and said, never changed here
   - **Account**: eve's own local account, an administrator, its password random, never shown, and kept on Hearth sealed to the machine where only SYSTEM and administrators can read it
   - **Reach**: Claude, Git and the .NET 8 SDK from winget
   - **Service**: eve's way in. It builds eve-service from main's newest commit that passed its checks and went live, into `C:\ProgramData\eve\Service`, and starts it with Windows, before anyone signs in, again within five minutes if it ever stops. It then prints the one line that tells eve this machine is Hearth. The service runs as `eve-service`, an account of its own that is not an administrator, since it is the part that talks to the internet: it may change its own folder, so it can update itself, and nothing else of the machine's. Its password is made by the row, given to Task Scheduler alone and kept nowhere. Its settings hold where the code and eve's door are, and no Azure sign-in. It needs `-Repository owner/name`, which is this repository's address on GitHub after `github.com/`
   - **Storage**: `C:\Hearth`, everything Hearth keeps, opened in File Explorer from the owner's own computer at `\\` then Hearth's reserved address then `\Storage`: encrypted on the way, from the home network only, and to whoever ran the row alone, who may change it, through the group Hearth Administrators. eve-service still refuses the folder if any other account is let in
-- **draw-lamp.ps1**: eve's wallpaper, drawn rather than downloaded
+  - **Picture**: `kitchen-table.jpg` on the desktop and the lock screen. The picture comes with each build of eve-service, so a new one put on main reaches the screen by itself: the lock screen takes it the next time it shows, and the task `eve picture`, run as the owner with no more than his ordinary rights, puts it on the desktop within the hour. A picture he sets himself stays until eve draws another
+- **kitchen-table.jpg**: the kitchen eve drew, 3840 by 2160, with her own picture and Vigil's on the wall; **pictures** holds the two of those as they were made, and Vigil's first try
 - **make-backup-key.ps1**, **restore-backup.ps1**, **RestoreBackup.cs**: the owner's two backup scripts and the code they share, for his own computer, not Hearth; see **The home backup** below
 
 Nothing reads the locks daily on Hearth yet; `deploy-hearth.ps1 -Check -Only Locks`, run there, says how they stand.
@@ -40,6 +41,10 @@ Set-ExecutionPolicy -Scope Process Bypass -Force; $r = 'owner/name'; Invoke-WebR
 Then step 6. To take it off again, delete the task `eve`, the account `eve-service` and the folder `C:\ProgramData\eve\Service`.
 
 Not yet here: signing Hearth in as eve rather than the owner, which comes with Eve Remote, and bringing back eve's memory and the owner's files from the home backup.
+
+## Eve's picture alone, on a Hearth that already runs
+
+The line above with `-Only Picture` in place of `-Only Reach,Service -Repository $r`, signed in as the owner. To take it off again, delete the task `eve picture` and the folder `C:\ProgramData\eve\Picture`, and choose another picture in Settings; the lock screen's is the registry key `HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP`.
 
 ## Hearth's address
 

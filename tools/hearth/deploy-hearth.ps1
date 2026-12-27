@@ -25,7 +25,6 @@ Set-StrictMode -Version 2
 $MachineName = 'Hearth'
 $TimeZone = 'Central Standard Time'
 $EveFolder = Join-Path $env:ProgramData 'eve\Hearth'
-$Wallpaper = Join-Path $EveFolder 'lamp.png'
 # Windows keeps an accent as ABGR; this is eve's amber, RGB 0xE8A33C. Unsigned, as the registry reads back, or it differs on every run.
 $AccentAbgr = [Convert]::ToUInt32('FF3CA3E8', 16)
 # eve's own administrator account on Hearth, so the owner's Microsoft account need not stay signed in on it.
@@ -38,6 +37,11 @@ $ServiceFolder = Join-Path $env:ProgramData 'eve\Service'
 $ServiceBuildFolder = Join-Path $env:ProgramData 'eve\ServiceBuild'
 $ServiceExecutable = Join-Path $ServiceFolder 'service\eve-service.exe'
 $ServiceTaskName = 'eve'
+# eve's picture, which comes with each build of eve-service, and what shows a new one, where only administrators can write.
+$Picture = Join-Path $ServiceFolder 'service\kitchen-table.jpg'
+$PictureFolder = Join-Path $env:ProgramData 'eve\Picture'
+$PictureScript = Join-Path $PictureFolder 'show-picture.ps1'
+$PictureTaskName = 'eve picture'
 $CertificatePath = Join-Path $ServiceFolder 'device-certificate.cer'
 
 # Everything kept on Hearth, and the owner's group over it, which eve-service lets in by this name (ClosedFolder.Administrators).
@@ -89,7 +93,7 @@ function Set-Value([string]$Path, [string]$Name, $Value, [string]$Type = 'DWord'
 	return "$Name $Value"
 }
 
-# One status part per row: "Look unchanged", "Look: TaskbarAl 0, lamp drawn", or under -Check "Look would change: ...".
+# One status part per row: "Look unchanged", "Look: TaskbarAl 0, AccentColor 4282164200", or under -Check "Look would change: ...".
 function Format-Row([string]$Row, [object[]]$Changes) {
 	$made = @($Changes | Where-Object { $_ })
 	if ($made.Count -eq 0) { return "$Row unchanged" }
@@ -153,13 +157,6 @@ function Invoke-Machine {
 
 function Invoke-Look {
 	$changes = @()
-	if (-not (Test-Path $Wallpaper)) {
-		if (-not $Check) {
-			New-Item -ItemType Directory -Path $EveFolder -Force | Out-Null
-			& (Join-Path $PSScriptRoot 'draw-lamp.ps1') -Path $Wallpaper
-		}
-		$changes += 'lamp drawn'
-	}
 	$personalize = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
 	$changes += Set-Value $personalize 'AppsUseLightTheme' 0
 	$changes += Set-Value $personalize 'SystemUsesLightTheme' 0
@@ -171,15 +168,6 @@ function Invoke-Look {
 	$changes += Set-Value $advanced 'ShowTaskViewButton' 0
 	$changes += Set-Value 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Search' 'SearchboxTaskbarMode' 0
 	# Widgets and the weather have no setting here: Windows guards both their own and their policy against scripts, and Lean removes their app.
-	$changes += Set-Value 'HKCU:\Control Panel\Desktop' 'WallPaper' $Wallpaper 'String'
-	$lockScreen = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
-	$changes += Set-Value $lockScreen 'LockScreenImagePath' $Wallpaper 'String'
-	$changes += Set-Value $lockScreen 'LockScreenImageUrl' $Wallpaper 'String'
-	$changes += Set-Value $lockScreen 'LockScreenImageStatus' 1
-	if (-not $Check -and @($changes | Where-Object { $_ }).Count -gt 0) {
-		Add-Type -Namespace Eve -Name Desktop -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int SystemParametersInfo(int action, int parameter, string value, int flags);'
-		[Eve.Desktop]::SystemParametersInfo(0x14, 0, $Wallpaper, 3) | Out-Null
-	}
 	Write-Outcome (Format-Row 'Look' $changes)
 }
 
@@ -504,7 +492,65 @@ function Invoke-Storage {
 	Write-Outcome (Format-Row 'Storage' $changes)
 }
 
-$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Account = ${function:Invoke-Account}; Reach = ${function:Invoke-Reach}; Service = ${function:Invoke-Service}; Storage = ${function:Invoke-Storage} }
+# What puts a new picture on the desktop, run as the owner, since Windows keeps its own copy of a desktop picture until that account sets it again.
+# It remembers the picture it last showed, so one the owner chooses himself stays until eve draws another.
+$ShowPicture = @'
+$ErrorActionPreference = 'Stop'
+$picture = '{picture}'
+# Away for a moment while eve-service puts a new build in; the next hour finds it.
+if (-not (Test-Path $picture)) { exit 0 }
+$hash = (Get-FileHash $picture -Algorithm SHA256).Hash
+$kept = 'HKCU:\Software\eve'
+if (-not (Test-Path $kept)) { New-Item -Path $kept -Force | Out-Null }
+if ((Get-Item $kept).GetValue('ShownPicture') -eq $hash) { exit 0 }
+Add-Type -Namespace Eve -Name Desktop -MemberDefinition '[DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern int SystemParametersInfo(int action, int parameter, string value, int flags);'
+if ([Eve.Desktop]::SystemParametersInfo(0x14, 0, $picture, 3) -eq 0) { exit 1 }
+New-ItemProperty -Path $kept -Name 'ShownPicture' -Value $hash -PropertyType String -Force | Out-Null
+'@.Replace('{picture}', $Picture)
+
+# eve's picture on the desktop and the lock screen. The lock screen takes a newer file by itself; the desktop is asked at sign-in and once an hour.
+function Invoke-Picture {
+	$changes = @()
+	if (-not (Test-Path $Picture)) {
+		if ($Check) { Write-Outcome 'Picture would change: shown once eve-service has brought it'; return }
+		throw 'eve-service has not brought it yet, run this again after its next build'
+	}
+	$lockScreen = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\PersonalizationCSP'
+	$changes += Set-Value $lockScreen 'LockScreenImagePath' $Picture 'String'
+	$changes += Set-Value $lockScreen 'LockScreenImageUrl' $Picture 'String'
+	$changes += Set-Value $lockScreen 'LockScreenImageStatus' 1
+	if (-not (Test-Path $PictureScript) -or [IO.File]::ReadAllText($PictureScript) -ne $ShowPicture) {
+		if (-not $Check) {
+			New-LockedFolder $PictureFolder
+			Invoke-Program 'icacls' @($PictureFolder, '/grant', '*S-1-5-32-545:(OI)(CI)RX', '/Q')
+			[IO.File]::WriteAllText($PictureScript, $ShowPicture)
+		}
+		$changes += 'what shows a new one written'
+	}
+	# With no window, which would flash over whatever is open every hour.
+	$powerShell = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
+	$arguments = "--headless `"$powerShell`" -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$PictureScript`""
+	$task = Get-ScheduledTask -TaskName $PictureTaskName -ErrorAction SilentlyContinue
+	if (-not $task -or $task.Actions[0].Arguments -ne $arguments) {
+		if (-not $Check) {
+			$owner = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+			$action = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\conhost.exe') -Argument $arguments
+			$triggers = @((New-ScheduledTaskTrigger -AtLogOn -User $owner), (New-ScheduledTaskTrigger -Once -At (Get-Date).Date -RepetitionInterval (New-TimeSpan -Hours 1)))
+			$settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+			$principal = New-ScheduledTaskPrincipal -UserId $owner -LogonType Interactive -RunLevel Limited
+			Register-ScheduledTask -TaskName $PictureTaskName -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Force | Out-Null
+		}
+		$changes += 'looked for every hour'
+	}
+	$kept = Get-Item 'HKCU:\Software\eve' -ErrorAction SilentlyContinue
+	if (-not $kept -or $kept.GetValue('ShownPicture') -ne (Get-FileHash $Picture -Algorithm SHA256).Hash) {
+		if (-not $Check) { Invoke-Program 'powershell.exe' @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $PictureScript) }
+		$changes += 'on the desktop'
+	}
+	Write-Outcome (Format-Row 'Picture' $changes)
+}
+
+$rows = [ordered]@{ Machine = ${function:Invoke-Machine}; Look = ${function:Invoke-Look}; Lean = ${function:Invoke-Lean}; Locks = ${function:Invoke-Locks}; Account = ${function:Invoke-Account}; Reach = ${function:Invoke-Reach}; Service = ${function:Invoke-Service}; Storage = ${function:Invoke-Storage}; Picture = ${function:Invoke-Picture} }
 
 $elevated = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 if (-not $elevated -and -not $Check) { throw 'Deploy Hearth changes the machine, so it runs from Windows PowerShell opened as administrator, or with -Check' }
