@@ -182,6 +182,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 }
                 description: 'The turns to chunk again, as an earlier comparison named them, so a comparison can be run again on the same turns; up to ten.'
               }
+              wording: {
+                type: 'boolean'
+                description: 'True compares the chunk prompt in force with the one proposed, on the model live turns run and with each turn\'s restatement, instead of the models; false when left out.'
+              }
             }
           }
           DistillChunksRequest: {
