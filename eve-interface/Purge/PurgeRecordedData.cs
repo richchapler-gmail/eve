@@ -231,11 +231,11 @@ public static class PurgeRecordedData
         return commands;
     }
 
-    // The cached texts no turn's nouns or places hold, as their hashes, so no command and no Logs row carries the words: every sentence and piece
+    // The cached texts no turn's nouns or places and no Silver or Gold memory hold, as their hashes, so no command and no Logs row carries the words: every sentence and piece
     // of one, whoever typed it, since a piece is kept with its spelling corrected and so cannot be found by the prompt it came from.
     // decision-an-erase-empties-the-cache-of-every-text-the-graph-does-not-hold
-    public const string UnheldTextsQuery =
-        $"{EveTables.EntityVectors} | distinct Entity | join kind=leftanti ({EveTables.TranscriptEntities} | distinct Entity) on Entity | project Id = hash_sha256(Entity)";
+    public static string UnheldTextsQuery =>
+        $"{EveTables.EntityVectors} | distinct Entity | join kind=leftanti (union ({EveTables.TranscriptEntities} | project Entity), ({maas.Data.MemoryVectors.TextsQuery} | project Entity) | distinct Entity) on Entity | project Id = hash_sha256(Entity)";
 
     // The landing table's copies go whole, since each was routed as it landed.
     public static IReadOnlyList<(string Description, string Command)> UnheldTextCommands(IReadOnlyList<string> hashes)

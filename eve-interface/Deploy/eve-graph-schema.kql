@@ -130,7 +130,7 @@
 	Created: datetime
 )
 
-// Each distinct text a turn said, embedded once, so a word said in many turns has one vector.
+// Each distinct text a turn said, and each Silver and Gold memory's words, embedded once, so a word said in many turns has one vector.
 .create-merge table EntityVectors (
 	Entity: string,
 	Embedding: dynamic,
@@ -993,7 +993,7 @@ Heuristics
 .alter table GoldChunks docstring "Gold: each fact two or more of a person's chunks about one subject support, a subject's newest rows current."
 .alter table PackedPrompts docstring "What enrich_prompt packed for each prompt, a row each."
 .alter table SummaryCache docstring "A model's summary of a benchmark's history turn, kept so it is summarized once ever."
-.alter table EntityVectors docstring "Each distinct text a turn said, with its vector once."
+.alter table EntityVectors docstring "Each distinct text a turn said and each Silver and Gold memory's words, with its vector once."
 .alter table Words_Wiktionary docstring "Wiktionary's words and the parts it gives them, loaded by Import."
 .alter table Words_Brown docstring "The Brown corpus's words and the parts it gives them, loaded by Import."
 .alter table ExcludedWords docstring "The words kept out of the graph, a row per change, a word's newest row in force."

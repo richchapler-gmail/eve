@@ -560,12 +560,55 @@ public sealed class OperationalTools
             results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["rechunk"] = lastRechunk?.DeepClone(), ["distilled"] = distilled, ["bronzeLeft"] = personLeft });
         }
 
+        var (given, waiting) = await EmbedMemoriesAsync(started, cancellationToken).ConfigureAwait(false);
         return new JsonObject
         {
             ["people"] = results,
+            ["vectorsGiven"] = given,
+            ["vectorsWaiting"] = waiting,
             ["seconds"] = Math.Round((_now() - started).TotalSeconds),
             ["message"] = ChunkRefining.Summary(calls, read, silver, subjects, gold, left),
         };
+    }
+
+    // The newest Silver and Gold with no vector given one, a piece at a time while the run has time, and how many still wait. What fails waits for the next
+    // run and is said in Logs, never failing the run, since the memories themselves are already written.
+    private async Task<(int Given, int Waiting)> EmbedMemoriesAsync(DateTimeOffset started, CancellationToken cancellationToken)
+    {
+        int given = 0, waiting = 0;
+        string failure = string.Empty;
+        try
+        {
+            var missing = await _query(MemoryVectors.MissingQuery, cancellationToken).ConfigureAwait(false);
+            waiting = missing.Count == 0 ? 0 : missing[0].Int("Waiting");
+            foreach (var piece in missing.Select(row => row.Text("Entity") ?? string.Empty).Where(text => text.Length > 0).Chunk(MemoryVectors.TextsPerPiece))
+            {
+                if (!ChunkRefining.MayStart(_now() - started, ChunkRefining.RunBudget))
+                    break;
+                if (given > 0)
+                    await Task.Delay(MemoryVectors.PieceEvery, cancellationToken).ConfigureAwait(false);
+                var vectors = await _embed(piece, cancellationToken).ConfigureAwait(false);
+                var made = piece.Zip(vectors).Where(pair => pair.Second.Vector is { Count: > 0 }).Select(pair => MemoryVectors.Record(pair.First, pair.Second.Vector!, _now())).ToList();
+                if (made.Count > 0)
+                    await _sendRecords(made.Select(record => SendEvent.Encode(record, SendEvent.EntityVectorKind)).ToList(), cancellationToken).ConfigureAwait(false);
+                given += made.Count;
+                if (made.Count < piece.Length)
+                    failure = vectors.First(vector => vector.Vector is not { Count: > 0 }).Refusal;
+                // Refused whole is the allowance spent, which the next piece would only meet again.
+                if (made.Count == 0)
+                    break;
+            }
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            failure = ExceptionText.Of(error);
+        }
+        waiting = Math.Max(0, waiting - given);
+        if (failure.Length > 0)
+            AnswerInvoke.FailureLog?.Warn($"{ChunkRefining.FunctionName}: {given} memories given a vector, {waiting} waiting for the next run: {failure}", LogTypes.Function);
+        else if (given > 0)
+            AnswerInvoke.FailureLog?.Info($"{ChunkRefining.FunctionName}: {given} memories given a vector, {waiting} waiting", LogTypes.Function);
+        return (given, waiting);
     }
 
     private async Task<DateTimeOffset?> ReadThroughAsync(string userId, CancellationToken cancellationToken)

@@ -898,6 +898,38 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Empty(KustoReservedWords.ReservedNamesBound(people));
     }
 
+    // Silver and Gold had no vector, so neither could be found by meaning; every run gives the newest that lack one theirs, and one that fails waits for the next
+    // run without failing this one, whose memories are written.
+    [Theory]
+    [InlineData(2, "", 2, 5)]             // both given one, five of seven still waiting
+    [InlineData(1, "", 1, 6)]             // one refused, so it waits too
+    [InlineData(0, "", 0, 7)]             // the allowance is spent
+    [InlineData(2, "hub is full", 0, 7)]  // the send failed, so none counts as given
+    public async Task ARefineRunGivesMemoriesTheirVectors(int embedded, string sendFails, int given, int waiting)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var tools = new maas.Functions.OperationalTools(
+            (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(csl == MemoryVectors.MissingQuery
+                ? Rows("{\"Entity\":\"Rex loves snow.\",\"Waiting\":7}", "{\"Entity\":\"the ship sails at noon\",\"Waiting\":7}") : Rows())),
+            now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero),
+            sendRecords: (bodies, _) =>
+            {
+                if (sendFails.Length > 0)
+                    throw new InvalidOperationException(sendFails);
+                sent.AddRange(bodies.Select(body => System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject()));
+                return Task.CompletedTask;
+            },
+            embed: (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select((_, index) =>
+                index < embedded ? new maas.Functions.TextEmbedding([0.1234567, 1], "") : new maas.Functions.TextEmbedding(null, "slow down")).ToArray()));
+
+        var answer = await tools.RefineChunksAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.Equal((given, waiting), (answer!["vectorsGiven"]!.GetValue<int>(), answer["vectorsWaiting"]!.GetValue<int>()));
+        Assert.Equal(new[] { "Rex loves snow.", "the ship sails at noon" }.Take(given), sent.Select(row => row["Entity"]!.GetValue<string>()));
+        Assert.All(sent, row => Assert.Equal((SendEvent.EntityVectorKind, 0.12346), (row[SendEvent.RecordKindField]!.GetValue<string>(), row["Embedding"]![0]!.GetValue<double>())));
+        Assert.Empty(KustoReservedWords.ReservedNamesBound(MemoryVectors.MissingQuery));
+    }
+
     // Re-Chunk runs on the restate model Deploy All wrote, not a constant, so a Silver row and the read-through mark name the model that made them.
     [Fact]
     public void ARechunkedRowNamesTheModelItWasMadeBy()
