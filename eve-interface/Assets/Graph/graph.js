@@ -237,9 +237,10 @@
     }
 
     // NODE ICONS What a node is, drawn on its dot and held to the side facing the camera, so it reads from any angle.
-    var ICON_MIN_PX = 14;           // apparent width below which an icon is a smudge and only the dot is drawn
+    var ICON_MIN_PX = 12;           // apparent width below which an icon is a smudge and only the dot is drawn
     var ICON_MAX_DISTANCE = LABEL_MAX_DISTANCE;
-    var ICON_SHARE = 0.86;          // of the dot's width, so its speaker's colour still shows as a ring
+    var ICON_SHARE = 0.5;           // of the dot's width, so the dot is what is seen, with its speaker's colour, and the icon is a mark on it
+    var DOT_ROOM_MIN_PX = 14;       // apparent width from which an edge's words keep off a dot
 
     var PORTRAIT_SHARE = 2;         // a face wider than its dot, since it is what the eye looks for
 
@@ -491,10 +492,10 @@
         for (var i = 0; i < candidates.length; i++) {
             var candidate = candidates[i];
 
-            // The names are placed, so the edges' words keep off the icons as well as off the names.
+            // The names are placed, so the edges' words keep off the dots as well as off the names.
             if (dots && candidate.rank === 0) {
                 dots.forEach(function (dot) {
-                    if (dot.behind || dot.px < ICON_MIN_PX) return;
+                    if (dot.behind || dot.px < DOT_ROOM_MIN_PX) return;
                     var x = (dot.x * 0.5 + 0.5) * viewportWidth, y = (-dot.y * 0.5 + 0.5) * viewportHeight, half = dot.px * 0.4;
                     kept.push({ left: x - half, right: x + half, top: y - half, bottom: y + half });
                 });

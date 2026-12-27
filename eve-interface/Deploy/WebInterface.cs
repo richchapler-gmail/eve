@@ -261,7 +261,11 @@ window.addEventListener("message", event => {
           --font-navigation-heading: var(--font-medium); --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
           --font-control: var(--font-small); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
           /* The three tiers of memory are the metals they are named for, in Dark and Light alike, and Transcripts a pale blue that is none of them. */
-          --bronze: #cd7f32; --silver: #c0c0c0; --gold: #d4af37; --transcripts: #dbe8f7; --metal-ink: #0f1720;
+          --bronze: #9c5f26; --bronze-ink: #ffffff; --silver: #c0c0c0; --gold: #d4af37; --transcripts: #dbe8f7; --metal-ink: #0f1720;
+          /* A kind's badge is a shade deeper than any pill's fill, so it shows on every one: decision-a-pill-inside-a-pill-is-light-with-a-black-line */
+          --kind-blue: #a9c8ee; --kind-green: #a8d8a8; --kind-lavender: #d2b4ea; --kind-yellow: #f7da7c; --kind-peach: #f6bd9c; --kind-pink: #f2aec6; --kind-teal: #97d9d2; --kind-orange: #ffb45c;
+          /* Packed Prompt's parts, each a pale fill by what it is, its legend's dots and its pills alike. */
+          --packed-instruction: #dbe8f7; --packed-chunk: #dcefdc; --packed-conversation: #ece0f5; --packed-prompt: #fdf3d0;
           /* A pill inside a pill is near white with near black words and a black hairline, so it stands out from any parent in either theme. */
           --sub-pill: #f6f8fa; --sub-pill-line: .5px solid #000; --lift: rgba(255, 255, 255, .12);
           /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
@@ -456,12 +460,13 @@ window.addEventListener("message", event => {
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
   .tier-pills > .pill { cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--foreground); outline-offset: 1px; }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
-  .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
+  .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); color: var(--bronze-ink); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
   .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
   .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.375; font-weight: 400; color: #fff; }
   .turn .sections { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: var(--gap-medium); row-gap: var(--gap-small); }
   .turn .label { font-size: var(--font-label); line-height: 1.15; color: #d6e2ee; margin-top: 2px; }
-  .turn .label.sub { margin-left: var(--gap-small); }
+  /* A name beneath another is a size down, which is also the size of the words it stands beside. */
+  .turn .label.sub { margin-left: var(--gap-small); font-size: var(--font-caption); }
   /* A turn holds hundreds of pills, so its pills are a size down, and the one inside each a size below that. */
   .turn, .turn-why { --font-pill: var(--font-extra-small); --font-pill-inside-pill: var(--font-extra-extra-small); }
   .turn-why { display: flex; flex-direction: column; gap: var(--gap-medium); font-size: var(--font-label); }
@@ -481,15 +486,21 @@ window.addEventListener("message", event => {
   /* As much room before the words as between them and the first badge. */
   .tpill.kind { background: var(--field); padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) var(--gap-medium); } .tpill.kind > .words { margin-right: var(--gap-small); }
   /* A badge wears a pastel by its kind, the words' beside the facts', so what a pill holds is seen before it is read. */
-  .pill .pill.kind-blue { background: #dbe8f7; } .pill .pill.kind-green { background: #dcefdc; } .pill .pill.kind-lavender { background: #ece0f5; } .pill .pill.kind-yellow { background: #fdf3d0; }
-  .pill .pill.kind-peach { background: #fbe0d0; } .pill .pill.kind-pink { background: #f9dce6; } .pill .pill.kind-teal { background: #d5efec; } .pill .pill.kind-orange { background: #ffd6a5; }
+  .pill .pill.kind-blue { background: var(--kind-blue); } .pill .pill.kind-green { background: var(--kind-green); } .pill .pill.kind-lavender { background: var(--kind-lavender); } .pill .pill.kind-yellow { background: var(--kind-yellow); }
+  .pill .pill.kind-peach { background: var(--kind-peach); } .pill .pill.kind-pink { background: var(--kind-pink); } .pill .pill.kind-teal { background: var(--kind-teal); } .pill .pill.kind-orange { background: var(--kind-orange); }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
-  /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
-  .tpill.packed-instruction, .packed-legend .packed-instruction { background: #dbe8f7; } .tpill.packed-chunk, .packed-legend .packed-chunk { background: #dcefdc; }
-  .tpill.packed-conversation, .packed-legend .packed-conversation { background: #ece0f5; } .tpill.packed-prompt, .packed-legend .packed-prompt { background: #fdf3d0; }
-  .packed-legend { display: flex; flex-wrap: wrap; gap: var(--gap-medium); font-size: var(--font-caption); color: var(--panel-quiet); }
-  .packed-legend i { display: inline-block; width: 10px; height: 10px; border: var(--outline); border-radius: var(--corner-radius); margin-right: var(--gap-small); vertical-align: -1px; }
+  /* Packed Prompt's parts in a pastel by what each is, named by the legend in the corner, so an instruction never reads as a memory. */
+  .tpill.packed-instruction { background: var(--packed-instruction); } .tpill.packed-chunk { background: var(--packed-chunk); }
+  .tpill.packed-conversation { background: var(--packed-conversation); } .tpill.packed-prompt { background: var(--packed-prompt); }
+  /* A legend is one outlined pill of dots and their names, wherever one shows. */
+  .legend { display: flex; flex-wrap: wrap; column-gap: var(--gap-medium); box-sizing: border-box; border: var(--outline); border-radius: var(--corner-radius); padding: 1px var(--gap-small) 2px; font-size: var(--font-caption); line-height: 1.3; color: var(--panel-ink); white-space: nowrap; max-width: 100%; }
+  .legend i { display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border: var(--outline); border-radius: var(--corner-radius); margin-right: 3px; vertical-align: middle; }
+  /* Packed's legend sits in its upper right corner. Its pills are laid as words are, so only the rows beside the legend stop short of it. */
+  .turn .packed { flex: 1; min-width: 0; } .turn .packed > .legend { float: right; margin: 1px 0 var(--gap-small) var(--gap-medium); }
+  .turn .packed > .pills { display: block; line-height: 0; margin: 1px 0 0; } .turn .packed > .pills > .pill { vertical-align: top; margin: 0 var(--gap-small) var(--gap-small) 0; }
+  .turn .packed > .chunk-math { margin-bottom: var(--gap-small); }
+  @media (max-width: 700px) { .turn .packed > .legend { float: none; width: fit-content; margin-left: 0; } }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: var(--gap-medium); align-items: center; font-size: var(--font-label); line-height: 1.15; }
@@ -502,7 +513,7 @@ window.addEventListener("message", event => {
   /* A prompt of several Prompt Chunks shows its math: a column of scores for each chunk, the sum last, the chunk a memory was packed for in bold. */
   .chunk-math { display: grid; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
   .chunk-math .said { grid-column: 1 / -1; color: var(--panel-ink); font-weight: 600; margin-top: var(--gap-small); }
-  .chunk-math .tpill { max-width: 560px; }
+  .chunk-math .tpill { max-width: 560px; justify-self: start; }
   .chunk-math .number { text-align: right; color: var(--panel-quiet); font-variant-numeric: tabular-nums; }
   .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
   .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
@@ -515,8 +526,7 @@ window.addEventListener("message", event => {
   .timeline .ticks { position: relative; height: 13px; font-size: var(--font-caption); color: var(--panel-quiet); }
   .timeline .ticks span { position: absolute; top: 1px; white-space: nowrap; }
   .timeline .break { width: 52px; flex: none; display: flex; flex-direction: column; align-items: center; font-size: var(--font-caption); color: var(--panel-quiet); }
-  .timeline .legend { align-self: center; display: flex; gap: var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); padding: 1px var(--gap-small) 2px; margin-top: 2px; font-size: var(--font-caption); color: var(--panel-ink); white-space: nowrap; max-width: 100%; overflow: hidden; }
-  .timeline .legend i { display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-radius); margin-right: 3px; vertical-align: middle; }
+  .timeline .legend { align-self: center; margin-top: 2px; }
   .turn .lanes .label { height: 16px; padding-top: 3px; box-sizing: border-box; margin-top: 0; }
   .turn .footer { display: flex; flex-wrap: wrap; gap: var(--gap-small); margin: var(--gap-small) 0 0 120px; }
   .turn .when { position: absolute; right: -5px; bottom: -5px; background: var(--field); border-radius: var(--corner-radius); }
@@ -859,10 +869,11 @@ window.addEventListener("message", event => {
     --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: var(--control-line); color: var(--panel-ink);
   }
   /* A pale box keeps the dark ink in Dark and Light alike, since its own colour does not change with them. */
-  .tier-Transcripts, .tier-Bronze, .tier-Silver, .tier-Gold, .tpill.packed-instruction, .tpill.packed-chunk, .tpill.packed-conversation, .tpill.packed-prompt, .tpill.copied, .location-pill, .exclusion-area.excluded,
+  .tier-Transcripts, .tier-Silver, .tier-Gold, .tpill.packed-instruction, .tpill.packed-chunk, .tpill.packed-conversation, .tpill.packed-prompt, .tpill.copied, .location-pill, .exclusion-area.excluded,
   .exclusion-area.proposed, .contest-box, .callout, .instruction-card, .rules .match {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: var(--control-line); --link: #0f4c93; color: var(--panel-ink);
   }
+  .tier-Bronze { --panel-ink: var(--bronze-ink); --panel-quiet: var(--bronze-ink); color: var(--panel-ink); }
   /* What is pressed takes Selected and white ink, a queue item and its subject's heading as a question set is. */
   .qs-row.set.chosen, .subject-head.chosen, .pill-full.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; --mark-good: #8fe0b0; --mark-late: #f2c063; --mark-bad: #ffa9a0; color: #fff; }
   /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold; it sits on Surface, not a white sheet. */
@@ -3642,11 +3653,19 @@ const KIND_PASTELS = { fact: "blue", preference: "pink", opinion: "lavender", pl
 const kindBadge = kind => `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
 const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
 // Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.
-const instructionPill = (text, whose) => whose ? kindPill(text, whose === "me" ? queueMe() : whose, "", false, true, "instruction") : textPill(text, true, "instruction");
-const kindPill = (words, kind, tip, bold, half, role, tier) => `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span>${kindBadge(kind)}${tierBadge(tier)}</span>`;
+const instructionPill = (text, whose) => whose ? kindPill(text, whose === "me" ? queueMe() : whose, { half: true, role: "instruction" }) : textPill(text, true, "instruction");
+// The one pill of a chunk or a word with its badges. Of its options, role is its part of a Packed Prompt, and why, a packed memory's place, has a press
+// open its why instead of copying its words.
+function kindPill(words, kind, options = {}) {
+  const { tip, bold, half, role, tier, why } = options, opens = why !== undefined, said = escapeText(words);
+  return `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" ${opens ? `data-why="${why}"` : `data-copy="${said}"`} title="${said}${tip ? "\n\n" + escapeText(tip) : ""}\n\n${opens ? "Press for why" : "Press to copy"}">`
+    + `<span class="words">${bold ? `<b>${said}</b>` : said}</span>${kindBadge(kind)}${tierBadge(tier)}</span>`;
+}
+// A legend in its one pill, each entry a color and its name.
+const legendPill = entries => `<div class="legend">${entries.map(([color, name]) => `<span><i style="background:${color}"></i>${escapeText(name)}</span>`).join("")}</div>`;
 // A packed memory's pill carries its own why: resting on it shows the why as its tooltip, and pressing it opens the same why until Close is pressed.
 const whyTip = why => why ? `${why.name}: ${why.numbers}${why.equation && why.equation.formula ? "\n" + why.equation.formula + " = " + why.equation.score : ""}` : "";
-const packedPill = (memory, index, role) => `<span class="pill pill-fit tpill kind packed-${role}" data-why="${index}" title="${escapeText(memory.chunk)}${memory.why ? "\n\n" + escapeText(whyTip(memory.why)) : ""}\n\nPress for why"><span class="words">${escapeText(memory.chunk)}</span>${kindBadge(memory.kind)}${tierBadge(memory.why && memory.why.tier)}</span>`;
+const packedPill = (memory, index, role) => kindPill(memory.chunk, memory.kind, { tip: whyTip(memory.why), role, tier: memory.why && memory.why.tier, why: index });
 document.addEventListener("click", event => {
   const pill = event.target.closest && event.target.closest(".tpill[data-why]");
   if (!pill || !turnShown) return;
@@ -3697,10 +3716,10 @@ document.addEventListener("click", event => {
 // A side reads its text, then Corrected on the Prompt, then Parsed, then Chunked, its Bronze then the Silver and Gold made from them, each with its tier badge; the Prompt adds Packed past Chunked.
 function turnSide(side, label, response, packed) {
   const entities = side.entities.length
-    ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, entity.tip, true)).join("")}</div>`
+    ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, { tip: entity.tip, bold: true })).join("")}</div>`
     : `<div class="text missing">No nouns or locations found</div>`;
   const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
-    ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, chunk.tip, false, true, null, chunk.tier)).join("")}</div>`
+    ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, { tip: chunk.tip, half: true, tier: chunk.tier })).join("")}</div>`
     : `<div class="text one missing">${escapeText(side.chunksText)}</div>`);
   return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
     + (side.corrected ? turnSection("└ Corrected", true, turnCorrected(side.corrected)) : "")
@@ -3715,7 +3734,7 @@ function turnScores(scores) {
       ? `<b>Words (W) </b>${escapeText(score.equation.words)}<b>  |  Meaning (M) </b>${escapeText(score.equation.meaning)}<b>  |  Score (S) </b>${escapeText(score.equation.formula)}`
       : escapeText(score.equation.words)}<span class="total">${escapeText(score.equation.score)}</span></div>` : "";
     return `<div class="score"><span>${escapeText(score.name)}</span><div class="bar"><span style="width:${score.share * 100}%"></span></div>`
-      + `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(score.pulled)}</span>${kindBadge(score.kind)}${tierBadge(score.tier)}</span>`
+      + kindPill(score.pulled, score.kind, { tier: score.tier })
       + `<span class="numbers">${escapeText(score.numbers)}</span>${equation}</div>`;
   }).join("");
 }
@@ -3754,9 +3773,9 @@ function turnTimeline(timeline) {
       return ticks + `<div class="lane">${rules}${steps}</div>`;
     }).join("");
     const legend = timeline.rows.flatMap(row => row.steps).filter(step => step.startMs >= stretch.fromMs && step.startMs < stretch.toMs)
-      .sort((a, b) => a.startMs - b.startMs).map(step => `<span><i style="background:${step.color}"></i>${escapeText(step.name + " " + step.seconds)}</span>`).join("");
+      .sort((a, b) => a.startMs - b.startMs).map(step => [step.color, step.name + " " + step.seconds]);
     const cut = index > 0 ? `<div class="break"><svg width="52" height="45"><line x1="26" y1="2" x2="18" y2="43" stroke="#9ca3af" stroke-width="1.5"/><line x1="33" y1="2" x2="25" y2="43" stroke="#9ca3af" stroke-width="1.5"/></svg>${escapeText(stretch.cut)}</div>` : "";
-    return cut + `<div class="stretch">${lanes}<div class="legend">${legend}</div></div>`;
+    return cut + `<div class="stretch">${lanes}${legendPill(legend)}</div>`;
   }).join("");
   return `<div class="timeline">${parts}</div>`;
 }
@@ -3776,7 +3795,7 @@ function drawTurn(turn, host) {
   const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
   // A memory shown under its Prompt Chunk is not shown again above it.
   const under = new Set((packed.promptChunks || []).flatMap(chunk => chunk.memories.map(memory => packedIndex(memory, packed.memories))));
-  const packedInner = `<div class="stack" title="${escapeText(packed.why)}">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
+  const packedInner = `<div class="packed" title="${escapeText(packed.why)}">${roles.length ? legendPill(roles.map(role => [`var(--packed-${role})`, PACKED_ROLE_NAMES[role]])) : ""}`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map((text, index) => instructionPill(text, (packed.instructionsFor || [])[index])).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
     + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
@@ -4652,9 +4671,10 @@ function openInterfaceTab(tab) {
     const items = [group, example("primitive-example-child-one", "A child", { parentId: group.itemId }),
       example("primitive-example-child-two", "A child that waits", { parentId: group.itemId, status: "Waiting", waitingOn: "An example reason" })];
     $("interfaceView").innerHTML = section("Width fit", "as wide as its words, pressed to copy them", textPill("A pill as wide as its words") + textPill("Another"))
-      + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", "An example kind", false) + kindPill("A bold word", "location", "", true))
-      + ["on the page's own", "on pale green", "on pale blue", "on cream"].map((name, index) => section("Nested, " + name, "a pill inside a pill is light on every parent, a tier in its metal",
-        ["fact", "noun", "all"].map(kind => kindPill("A parent", kind, "", false, false, ["", "chunk", "instruction", "prompt"][index])).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "fact", "", false, false, ["", "chunk", "instruction", "prompt"][index], tier)).join(""))).join("")
+      + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", { tip: "An example kind" }) + kindPill("A bold word", "location", { bold: true }))
+      + section("Legend", "what each color on the page stands for, in one outlined pill", legendPill(Object.entries(PACKED_ROLE_NAMES).map(([role, name]) => [`var(--packed-${role})`, name])))
+      + ["on the page's own", "on pale green", "on pale blue", "on cream", "on pale lavender"].map((name, index) => section("Nested, " + name, "a pill inside a pill is light on every parent, a tier in its metal",
+        [...Object.keys(KIND_PASTELS), "all"].map(kind => kindPill("A parent", kind, { role: ["", "chunk", "instruction", "prompt", "conversation"][index] })).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "fact", { role: ["", "chunk", "instruction", "prompt", "conversation"][index], tier })).join(""))).join("")
       + section("Queue Pill", "a piece of work wherever one shows: its category and a few words, what it does for you, and one quiet line of who, where it stands, when and its number", examplePill({}))
       + section("Queue Pill, Categories", "each category with its icon, and eve's e where nothing says", Object.keys(SUBJECT_ICONS).map(word => examplePill({ icon: word, title: "A Few Words" })).join(""))
       + section("Queue Pill, Approved", "the owner said yes to it", examplePill({ state: "approved" }))
