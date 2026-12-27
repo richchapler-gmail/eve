@@ -170,7 +170,7 @@ namespace maas.Restore
             return pem.Append("-----END " + PrivateLabel + "-----\n").ToString();
         }
 
-        // Spaces and line breaks are passed over, since a key typed back from paper or pasted from a note rarely keeps its lines.
+        // Spaces and line breaks are passed over, since a key pasted from a note rarely keeps its lines.
         private static byte[] Body(string pem, string label)
         {
             string begin = "-----BEGIN " + label + "-----", end = "-----END " + label + "-----";

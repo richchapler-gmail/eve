@@ -61,7 +61,7 @@ Every night Hearth takes a locked copy of eve's memory into `C:\Hearth\Backup`, 
 ### Once: the two keys
 
 1. On your own computer, in Settings, then System, then Clipboard, turn off **Clipboard history**.
-2. Open Windows PowerShell in this folder and run `Set-ExecutionPolicy -Scope Process Bypass; .\make-backup-key.ps1`. It shows the private key once: save it as a note in your password manager, type `print` or otherwise put it on paper, and paste it back when asked. No key file is written. The public certificate goes into `appsettings.local.json` in eve's folder.
+2. Open Windows PowerShell in this folder and run `Set-ExecutionPolicy -Scope Process Bypass; .\make-backup-key.ps1`. It shows the private key once: save it as a note in your password manager, and paste it back when asked. A second copy somewhere outside the password manager is wise. No key file is written. The public certificate goes into `appsettings.local.json` in eve's folder.
 3. Run Deploy All once, so eve has the certificate.
 4. In the Azure portal open **Key vaults**, then eve's vault, then **Keys**, then the key whose name ends `-backup-signing-key`, then its current version, then **Download public key**. Keep that file with your private key, not with the backup. A restore trusts this file and no other.
 

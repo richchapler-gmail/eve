@@ -1,4 +1,4 @@
-# Makes the owner's backup key on his own computer: the private key is shown once for his password manager and paper, and never written to a file;
+# Makes the owner's backup key on his own computer: the private key is shown once for his password manager, and never written to a file;
 # only the public certificate goes into the untracked settings, where the next Deploy All run by him reads it.
 [CmdletBinding()]
 param(
@@ -29,7 +29,8 @@ if ($settings.backupCertificate -and -not $Replace) {
 	throw "A backup certificate is already named in $SettingsFile. Copies made with it open only with its key; to make a new one anyway, add -Replace"
 }
 
-$library = @{ Path = (Join-Path $PSScriptRoot 'RestoreBackup.cs') }
+# Windows PowerShell 5.1's compiler does not know the file's pragma numbers, and Add-Type takes that warning as an error.
+$library = @{ Path = (Join-Path $PSScriptRoot 'RestoreBackup.cs'); IgnoreWarnings = $true }
 if ($PSVersionTable.PSEdition -ne 'Core') { $library.ReferencedAssemblies = 'System.Core' }
 Add-Type @library
 
@@ -57,15 +58,6 @@ try {
 	Write-Host ''
 	[Console]::WriteLine($pem)
 
-	$answer = Read-Host 'Type print to put it on paper with your printer now, or press Enter if you have another way'
-	if ($answer -eq 'print') {
-		$printer = if ($windows) { Get-CimInstance Win32_Printer -Filter 'Default=TRUE' }
-		if (-not $printer -or $printer.Name -match 'PDF|XPS|OneNote|Fax' -or $printer.PortName -match 'FILE:|PORTPROMPT:|nul:') {
-			Write-Host 'The default printer is not a real printer, so nothing is printed; it would leave the key in a file'
-		}
-		else { $pem | Out-Printer; Write-Host "Sent to $($printer.Name)" }
-	}
-
 	# Nothing is named until the saved copy is shown to be the key, so nothing is ever locked to a key nobody kept.
 	for ($try = 1; -not $saved; $try++) {
 		Write-Host 'Now paste the key back from your password manager, to prove it was saved:'
@@ -82,7 +74,6 @@ try {
 			Write-Host 'That is not the key shown above. Save it again and paste it again.'
 		}
 	}
-	if ((Read-Host 'Is it on paper too? Type yes') -ne 'yes') { throw 'Not on paper, so no certificate is named. Run this again when the printer or a pen is at hand' }
 
 	$settings | Add-Member -NotePropertyName backupCertificate -NotePropertyValue ([Convert]::ToBase64String($certificate.RawData)) -Force
 	$temporary = "$SettingsFile.tmp"
@@ -103,4 +94,5 @@ finally {
 }
 
 Write-Host "The public certificate $thumbprint is in $SettingsFile. No key file was written, and the clipboard is cleared."
+Write-Host 'A second copy of the key, somewhere outside your password manager, is wise: if the only one is lost, the copies cannot be opened.'
 Write-Host 'Run Deploy All once so eve has the certificate.'
