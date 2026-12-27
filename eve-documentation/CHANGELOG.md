@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.1402 · Error: No Matching By Sound
+
+Queue item q-db0436293f. A word that only sounds like a name no longer brings that name's memories back: "how" stops finding HOA and "any" stops finding Anie. A subject is matched by its exact name alone, until every memory has its vector and closeness in meaning decides by itself.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -13 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.1201 · Memory: Tone, Not Truth
 
 Queue item q-d94da5299b. When the cheap model looks for old jokes kept as facts, it is asked how a line was said and never whether it is so. Asked for the untrue part, it took whatever it found no record of, a dream told back or a cat's history, for invention. What the new words score is measured on the same pages once they are live.
