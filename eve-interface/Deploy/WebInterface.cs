@@ -384,6 +384,8 @@ window.addEventListener("message", event => {
   .widget .heading-status:empty { display: none; }
   /* Approve All sits at the heading's right, above the Approve buttons it presses. */
   .widget #waitingAsksStatus { order: 0; flex: 0 0 auto; margin-left: auto; }
+  /* When a Queue Widget last read, at the right of its heading, the same on every one. */
+  .state-badge.widget-updated { margin-left: auto; align-self: center; font-weight: 400; }
   /* The Queue page's headings hold one short status, quiet beside the name. */
   .active-heading .heading-status { font-size: var(--font-label); font-weight: 400; color: var(--panel-quiet); margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
@@ -438,6 +440,7 @@ window.addEventListener("message", event => {
      person in one small line, and one quiet line, each line whole on hover. */
   .queue-pill { gap: var(--gap-medium); text-align: left; align-items: flex-start; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
   .subject-icon { flex: none; width: 1.3em; height: 1.3em; } .subject-icon svg { display: block; width: 100%; height: 100%; }
+  .refresh-wheel { width: 1em; height: 1em; margin-top: .15em; color: var(--panel-quiet); }
   .queue-pill .pill-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .queue-pill .pill-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .queue-pill .pill-sentence { font-size: var(--font-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -840,7 +843,7 @@ window.addEventListener("message", event => {
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
   #notes { font-size: var(--font-body); color: var(--panel-quiet); margin: 0; }
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
-  .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; }
+  .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-small); }
   .popover.sources { width: 560px; }
   .popover.sources .dim { color: var(--panel-quiet); }
   .popover.sources .source { padding: var(--gap-small) 0; border-top: 1px solid var(--panel-line); white-space: pre-wrap; }
@@ -1603,12 +1606,12 @@ function showUpdated() {
   $("headerUpdated").textContent = text && (("__BUILD__".length ? " | " : "") + text);
 }
 
-// Each page's foot says when it last read Eve.
-function markUpdated(element) {
+// Each page's foot says when it last read Eve, now unless given when.
+const lastUpdated = when => "Last Updated: " + formatClock(when);
+function markUpdated(element, when) {
   const page = element.closest(".page");
   const foot = page && page.querySelector("[data-updated]");
-  const text = "Last Updated: " + formatClock(new Date());
-  if (foot) foot.textContent = text;
+  if (foot) foot.textContent = lastUpdated(when || new Date());
   if (page && !page.hidden) showUpdated();
 }
 
@@ -1951,7 +1954,7 @@ async function loadActivity() {
       if (!answer.more || !answer.oldest) break;
       before = answer.oldest;
     }
-    const [items, read, tries, nightly] = await Promise.all([callTool("get_queue_items", { owner: "Eve", status: "Open" }).catch(() => ({})), loggedThisWeek("function", CLOCK_READING), loggedThisWeek("deploy", TEST_COPY_TRY), callTool("get_nightly", {}).catch(() => ({ message: "What Data Factory runs could not be read, press Refresh" }))]);
+    const [items, read, tries, nightly] = await Promise.all([callTool("get_queue_items", { owner: "Eve", status: "Open" }).catch(() => ({})), loggedThisWeek("function", CLOCK_READING).catch(() => ({ rows: [] })), loggedThisWeek("deploy", TEST_COPY_TRY).catch(() => ({ rows: [] })), callTool("get_nightly", {}).catch(() => ({ message: "What Data Factory runs could not be read, press Refresh" }))]);
     const runs = activityRuns(logs).concat(clockRuns(read.rows)).sort((a, b) => String(b.When).localeCompare(String(a.When))), hours = activityHours(runs, new Date());
     drawDataFactory(nightly, managersOf(items.items || []), runs);
     stackedBarChart($("activityChart"), hours.labels, hours.series, value => String(value));
@@ -1988,7 +1991,7 @@ function scheduleRow(schedule) {
 // What the five-minute clock wakes, by its last run: each manager with the line it last wrote, which pressed opens its item.
 function clockRow(name, runs, says, manager) {
   const last = runs.find(run => run.Task === name), next = nextRun(manager.recurrence);
-  return { id: manager.itemId, icon: name.replace(/ Manager$/, ""), title: `${name}: ${says}`, hover: manager.purpose,
+  return { id: manager.itemId, icon: name.replace(/ Manager$/, ""), title: `${name}: ${says}`, hover: manager.purpose, recurrence: manager.recurrence,
     parts: [last ? `Ran ${whenShort(last.When)}` : "No run this week", next ? `Next ${whenShort(next.toISOString())}` : ""] };
 }
 
@@ -1999,7 +2002,7 @@ const STUCK_MINUTES = 10;
 function teamRows(items, refused, now) {
   const row = (id, icon, title, sentence, savedAt, recurrence, stuck) => {
     const next = nextRun(recurrence, now);
-    return { id: id, icon: icon, title: title, sentence: stuck ? "Its work is finished, but the queue refused to save it" : sentence, state: stuck ? "failed" : "",
+    return { id: id, icon: icon, title: title, recurrence: recurrence, sentence: stuck ? "Its work is finished, but the queue refused to save it" : sentence, state: stuck ? "failed" : "",
       parts: [stuck ? "Stuck" : "", savedAt ? `Last ${whenShort(savedAt)}` : "", next ? `Next ${whenShort(next.toISOString())}` : ""] };
   };
   const stuck = name => (refused || []).some(log => (log.message || "").includes(`the ${name}'s ${REFUSED_LOOK}`) && now - new Date(log.to) < STUCK_MINUTES * 60000);
@@ -2240,8 +2243,6 @@ async function answerWaitingAsks(asks, yes) {
   const says = told.filter(Boolean).join(" | ");
   drawWaitingAsks(says === askSaid || !askSaid ? says : `${says} | ${askSaid}`);
 }
-
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadWaitingAsks(); });
 
 // Hearth under Hardware: what get_hearth_status says of it, and the one button that stops it and starts it. The side bar shows the page once
 // Hearth has called in or is stopped, asked once a visit until then. Stop acts on the first press; Start is armed by one and done by a second.
@@ -2648,17 +2649,22 @@ const subjectIcon = about => `<span class="subject-icon"${about ? ` role="img" t
 
 // The releases shown and the address of the file they came in. A page open since before a deploy still holds the old ones, so each refresh asks the page as
 // served now which contents file it names and reads the releases there, only when it is another one; no tool is needed, since they are the page's own.
-let whatsNew = WHATS_NEW, whatsNewFrom = (document.querySelector('script[src*="contents.js?content="]') || {}).src || "";
+let whatsNew = WHATS_NEW, whatsNewReadAt = new Date(), whatsNewFrom = (document.querySelector('script[src*="contents.js?content="]') || {}).src || "";
 async function readWhatsNew() {
   const named = /src="([^"]*contents\.js\?content=[0-9a-f]+)"/.exec(await (await fetch(HOME, { cache: "no-store" })).text());
-  if (!named || named[1] === whatsNewFrom) return;
-  const line = /^const WHATS_NEW = (.*);$/m.exec(await (await fetch(named[1])).text());
-  if (line) { whatsNew = JSON.parse(line[1]); whatsNewFrom = named[1]; }
+  if (!named) return;
+  if (named[1] !== whatsNewFrom) {
+    const line = /^const WHATS_NEW = (.*);$/m.exec(await (await fetch(named[1])).text());
+    if (!line) return;
+    whatsNew = JSON.parse(line[1]); whatsNewFrom = named[1];
+  }
+  whatsNewReadAt = new Date();
 }
 
 // What's New as a Queue Widget: a pill a change, its maker, when and build beneath it; one pressed copies its release.
 const whatsNewWidget = {
   empty: "Nothing listed for this build",
+  readAt: () => whatsNewReadAt,
   read: async refreshing => {
     if (refreshing) await readWhatsNew().catch(() => { });
     return whatsNew.flatMap((release, index) => release.notes.map(note => ({ id: String(index), icon: note.about, title: note.title, sentence: note.sentence, hover: "Press to copy", parts: [note.maker, release.at ? formatWhen(release.at).replace(/:\d\d /, " ") : "", release.build] })));
@@ -4390,7 +4396,7 @@ async function loadDashboard() {
 // The Queue: each open item of the chosen owner and subject, most important first, through get_queue_items, in a box per subject that expands and
 // collapses; an item pressed opens in the details pane at the right, whose width is dragged by the bar between them, its fields saved and its
 // history read there; dragged onto another, an item takes that one's position and parent; a child sits under its parent, indented.
-let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "";
+let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "", queueReadAt = null;
 // Two queues, the person's and eve's, which holds what any manager, developer or tester of hers still owns; the keys across the page choose which of its
 // items show. decision-the-queue-has-two-names-the-owners-and-eves
 const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
@@ -4427,6 +4433,8 @@ function setQueueState(state) {
   history.replaceState(null, "", `#queue/${queueWhose}/${state}`);
   showQueueState();
   showQueueFiltered();
+  // Active's lists read themselves again and move the page's time; the other keys show the queue as it was last read.
+  if (state !== "active" && queueReadAt) markUpdated($("queueStatus"), queueReadAt);
 }
 // An item pressed on another page opens in eve's queue, or in the person's once the queue is read and says it is theirs.
 function openOnQueue(id) { queueOpenAfterLoad = id; location.hash = `#queue/${QUEUE_EVE}/todo`; }
@@ -4500,7 +4508,10 @@ function titleParts(title, about) {
 // The Queue Pill, eve's one drawing of a piece of work, in every Queue Widget and on the Queue alike: icon, the category it is about, bold before the title;
 // title, a few words; sentence, what it does for the person, small beneath; hover; parts, the
 // quiet line's, in one order everywhere, who, where it stands, how long or when, then its build or pull request, each words or a time in flight; state,
-// approved or failed, a mark before them; and id, what a press opens.
+// approved or failed, a mark before them; recurrence, when it comes back, a refresh wheel at its right; and id, what a press opens.
+// sync-16 of the Octicons the categories' icons come from, since a phone has no Segoe icons.
+const REFRESH_WHEEL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M1.705 8.005a.75.75 0 0 1 .834.656 5.5 5.5 0 0 0 9.592 2.97l-1.204-1.204a.25.25 0 0 1 .177-.427h3.646a.25.25 0 0 1 .25.25v3.646a.25.25 0 0 1-.427.177l-1.38-1.38A7.002 7.002 0 0 1 1.05 8.84a.75.75 0 0 1 .656-.834ZM8 2.5a5.487 5.487 0 0 0-4.131 1.869l1.204 1.204A.25.25 0 0 1 4.896 6H1.25A.25.25 0 0 1 1 5.75V2.104a.25.25 0 0 1 .427-.177l1.38 1.38A7.002 7.002 0 0 1 14.95 7.16a.75.75 0 0 1-1.49.178A5.5 5.5 0 0 0 8 2.5Z"/></svg>`;
+const refreshWheel = recurrence => `<span class="subject-icon refresh-wheel" role="img" title="Recurring: ${escapeText(recurrence)}" aria-label="Recurring: ${escapeText(recurrence)}">${REFRESH_WHEEL}</span>`;
 const QUEUE_MARKS = { approved: ["\u2713", "The owner said yes to this item"], failed: ["\u2715", "Failed"] };
 function queuePillInside(row) {
   const parts = (row.parts || []).filter(Boolean), mark = QUEUE_MARKS[row.state];
@@ -4508,7 +4519,8 @@ function queuePillInside(row) {
   const whole = row.whole || parts.map(part => part.late || (part.since ? "" : part)).filter(Boolean).join(" | ");
   return subjectIcon(row.icon) + `<span class="pill-text"><span class="pill-title">${row.icon ? `<b>${escapeText(row.icon)}</b>: ` : ""}${escapeText(row.title)}</span>`
     + (row.sentence ? `<span class="pill-sentence" title="${escapeText(row.sentence)}">${escapeText(row.sentence)}</span>` : "")
-    + (drawn || mark ? `<span class="status-line" title="${escapeText(whole)}">${mark ? `<span class="mark ${row.state}" role="img" aria-label="${mark[1]}" title="${mark[1]}">${mark[0]}</span> ` : ""}${drawn}</span>` : "") + `</span>`;
+    + (drawn || mark ? `<span class="status-line" title="${escapeText(whole)}">${mark ? `<span class="mark ${row.state}" role="img" aria-label="${mark[1]}" title="${mark[1]}">${mark[0]}</span> ` : ""}${drawn}</span>` : "") + `</span>`
+    + (row.recurrence ? refreshWheel(row.recurrence) : "");
 }
 const queuePill = (row, chosen, attributes) =>
   `<span class="pill pill-full queue-pill${chosen || ""}"${attributes || ""}${row.id ? ` data-open="${escapeText(row.id)}"` : ""} title="${escapeText(row.hover || "")}">${queuePillInside(row)}</span>`;
@@ -4537,7 +4549,7 @@ function queueItemRow(item, options) {
   const due = item.due ? "Due: " + formatDate(item.due + "T12:00") : ranks ? "Due: ???" : "";
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const title = titleParts(item.title, subjectWord(item.subject)), forThem = ownersPart(item.description).owner;
-  return { id: item.itemId, icon: title.header, title: title.words, sentence: title.short ? forThem.split("\n")[0].replace(/\*\*/g, "").trim() : "", hover: forThem, state: item.approved ? "approved" : "",
+  return { id: item.itemId, icon: title.header, title: title.words, sentence: title.short ? forThem.split("\n")[0].replace(/\*\*/g, "").trim() : "", hover: forThem, state: item.approved ? "approved" : "", recurrence: item.recurrence || "",
     whole: options.inFlight ? item.progress : "",
     parts: [options.owner ? queueOwnerName(item.owner) : "", item.because || "", ...(options.inFlight ? [stands.split(/[\s:]/)[0], { since: item.since, usualMinutes: item.usualMinutes }] : [
       item.status !== "Open" ? item.status : "", stands || (item.status !== "Open" ? item.waitingOn : ""), pending ? "Pending Dependency" : "",
@@ -4646,6 +4658,7 @@ function openInterfaceTab(tab) {
       + section("Queue Pill", "a piece of work wherever one shows: its category and a few words, what it does for you, and one quiet line of who, where it stands, when and its number", examplePill({}))
       + section("Queue Pill, Categories", "each category with its icon, and eve's e where nothing says", Object.keys(SUBJECT_ICONS).map(word => examplePill({ icon: word, title: "A Few Words" })).join(""))
       + section("Queue Pill, Approved", "the owner said yes to it", examplePill({ state: "approved" }))
+      + section("Queue Pill, Recurring", "it comes back on its own, and its wheel says when on hover", examplePill({ recurrence: "nightly after 2 AM Central" }))
       + section("Queue Pill, In Flight", "its time runs, and turns when it is past its usual", examplePill({ parts: ["Developer 4", "Building", { since: new Date(Date.now() - 600000).toISOString(), usualMinutes: 30 }] }) + examplePill({ parts: ["Developer 4", "Testing", { since: new Date(Date.now() - 6000000).toISOString(), usualMinutes: 30 }] }))
       + section("Queue Pill, Failed", "it could not be done", examplePill({ state: "failed" }))
       + section("Queue Pill, Chosen", "the one pressed", examplePill({}, " chosen"))
@@ -4936,10 +4949,12 @@ function showQueueFiltered() {
 
 // The Queue Widget, eve's one list of work: What's New, In Flight, What's Next, the Dashboard's Queue and Active's lists are each a use of it. It is given
 // read, which answers its rows, each a Queue Pill's; and where it needs them, draw, for a list that is a tree; press, what a pressed row does; empty, its
-// words with no rows; and drawn, told how many rows it shows. It reads itself again while it shows.
+// words with no rows; drawn, told how many rows it shows; and readAt, when its rows were read, where read answers from what the page already held. It reads
+// itself again while it shows, and the heading just above it says when it last did.
 async function drawQueueWidget(element, widget, refreshing) {
   element.queueWidget = widget;
   element.dataset.queueWidget = "";
+  const asked = element.queueAsked = (element.queueAsked || 0) + 1;
   let rows;
   try { rows = await widget.read(refreshing); }
   catch (error) {
@@ -4947,7 +4962,11 @@ async function drawQueueWidget(element, widget, refreshing) {
     if (!refreshing && element.queueWidget === widget) { element.queueRows = null; element.innerHTML = `<div class="note">${failedWords("This list could not be read, trying again within a minute", error)}</div>`; if (widget.drawn) widget.drawn(1); }
     return;
   }
-  if (element.queueWidget !== widget) return;
+  // A slow answer to an older reading never draws over a newer one's.
+  if (element.queueWidget !== widget || asked < (element.queueAnswered || 0)) return;
+  element.queueAnswered = asked;
+  showWidgetUpdated(element, widget.readAt ? widget.readAt() : new Date());
+  if (!widget.readAt) markUpdated(element);
   // Drawn again only when it changed, so nothing moves under a finger.
   const now = JSON.stringify(rows);
   if (now !== element.queueRows || !refreshing) {
@@ -4959,21 +4978,26 @@ async function drawQueueWidget(element, widget, refreshing) {
   }
   if (widget.drawn) widget.drawn(rows.length);
 }
+// When a Queue Widget last read, at the right of its heading: every reading moves it, changed or not, and one that failed leaves it standing.
+function showWidgetUpdated(element, when) {
+  const heading = element.previousElementSibling;
+  if (!heading.querySelector(".widget-updated")) heading.firstElementChild.insertAdjacentHTML("afterend", `<span class="state-badge none widget-updated"></span>`);
+  heading.querySelector(".widget-updated").textContent = lastUpdated(when);
+}
 // An item pressed opens in the details pane, or on the Queue when pressed on another page.
 const openQueueRow = id => { if (location.hash.startsWith("#queue")) openQueueDetail(id); else openOnQueue(id); };
 
-// Every Queue Widget on the page, and Pending Approval, is read again on every third tick of the one Auto Refresh interval while it shows, and each time in
-// flight moves each tick.
-let queueWidgetTicks = 0;
+// Every Queue Widget on the page, Pending Approval and each time in flight move on every tick of the one Auto Refresh interval while they show, and at
+// once when the tab comes back into view.
 function refreshQueueWidgets() {
   if (document.hidden) return;
   document.querySelectorAll(".in-flight-time").forEach(showInFlightTime);
-  if (++queueWidgetTicks % 3 !== 0) return;
   // A first press on what cannot be undone is left waiting for its second, not drawn over.
   if ($("waitingAsks") && $("waitingAsks").offsetParent !== null && !askArmed) loadWaitingAsks();
   document.querySelectorAll("[data-queue-widget]").forEach(element => { if (element.queueWidget && element.offsetParent !== null) drawQueueWidget(element, element.queueWidget, true); });
 }
 setInterval(refreshQueueWidgets, AUTO_REFRESH_MILLISECONDS);
+document.addEventListener("visibilitychange", refreshQueueWidgets);
 
 // Active, the first key: what is In Flight, what is next and the Recurring Jobs of the name shown, each a Queue Widget under a large heading in one list
 // box; a part with nothing in it is left out, but for eve's, whose empty In Flight and What's Next say something.
@@ -4987,7 +5011,7 @@ function drawActive(container) {
   part("activeInFlight", inFlightWidget(whose), builds);
   part("activeNext", whatsNextWidget(whose), builds || !jobs.length);
   part("activePending", pendingChangesWidget(whose));
-  part("activeJobs", { read: async () => jobs.map(item => queueItemRow(item)) });
+  part("activeJobs", { readAt: () => queueReadAt, read: async () => jobs.map(item => queueItemRow(item)) });
 }
 
 // What's Next, on the Dashboard and on Active: the items get_queue_items gives as next, eve's in the order she builds, the one list the hourly runs read too,
@@ -5000,7 +5024,7 @@ const whatsNextWidget = whose => ({ read: async () => {
   return (answer.items || []).map(item => queueItemRow(item, { owner: eves }));
 } });
 
-const loggedThisWeek = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }));
+const loggedThisWeek = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() });
 
 // In Flight, on the Dashboard and on Active: the work under way, each item as get_queue_items gives it and each open pull request, with how long it has run
 // and has left. Who does it, a scheduled job or an agent, is on Activity and never here. A pull request an item under way already names is the same work
@@ -5068,6 +5092,7 @@ async function loadQueue() {
   await readPage($("queueStatus"), "your queue", async () => {
     const answer = await callTool("get_queue_items", {});
     queueYou = answer.you || "";
+    queueReadAt = new Date();
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
     queueDone = (answer.items || []).filter(item => item.status === "Done" || item.status === "Dropped").sort((a, b) => b.savedAt.localeCompare(a.savedAt));
     const asked = queueAll.concat(queueDone).find(item => item.itemId === queueOpenAfterLoad);
