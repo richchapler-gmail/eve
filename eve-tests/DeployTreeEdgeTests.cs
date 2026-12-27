@@ -349,20 +349,6 @@ public sealed class DeployTreeEdgeTests
             new HashSet<string>(), failed, titles));
     }
 
-    // No row waits on Configure yet, so a stand-in step does: a step whose probe waits on a Configure value.
-    private sealed class DeployNothingUntilConfigured : IDeployStep
-    {
-        public const string Reason = "no value is set on Configure";
-
-        public string Id => "deploy-nothing-until-configured";
-
-        public Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
-            => Task.FromResult(DeployStepResult.Skipped(Reason));
-
-        public Task<DeployStepPresence> CheckAsync(DeployContext context, CancellationToken cancellationToken)
-            => Task.FromResult(DeployStepPresence.AwaitingConfiguration(Reason));
-    }
-
     // A row waits for a ticked dependency, and a dependency that fails now blocks it whatever it did before.
     [Fact]
     public void SelectedDependencyWaitsAndFailureOverridesPreviousSuccess()
