@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.1002 · Memory: Fewer Wrong Suspects
+
+Queue item q-d94da5299b. When the cheap model looks for old jokes kept as facts, it is told to name only a line somebody would wrongly believe, and to leave alone dreams, nicknames, warmth, plain figures of speech and anything that may be meant. On the first 110 turns it read, 13 of the 38 lines it named were jokes. What the new words score is measured on the same turns, and on ones they were not written from, once they are live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.910 · Documentation: No Account Named
 
 Queue item q-7558bcf63d. The README says which accounts may sign in to eve without naming either one. Both addresses there were already made-up ones, so no real address was showing.
