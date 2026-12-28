@@ -14,7 +14,7 @@ using maas.Data;
 namespace maas.Functions;
 
 // Azure Data Explorer's REST routes as the function app's managed identity, sending each request exactly once.
-// KustoStore retries, and a retried .set-or-append can write a Costs or HeuristicScores row twice: decision-fngenerate-is-the-one-model-door-and-never-retries.
+// KustoStore retries, and a retried .set-or-append can write a Costs row twice: decision-fngenerate-is-the-one-model-door-and-never-retries.
 public sealed class NonRetryingKustoClient
 {
     public const string QueryV2Path = "/v2/rest/query";

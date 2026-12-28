@@ -108,10 +108,6 @@ public static class PurgeRecordedData
     // Benchmarks takes a set's with its questions. decision-a-benchmark-is-staged-once-and-copied-on-demand
     public static readonly IReadOnlyList<string> StagedTables = [EveTables.StagedBenchmarkTurns, EveTables.SummaryCache, EveTables.Code];
 
-    // What Learn wrote, kept whole and unread until Learn comes back, so no box empties it.
-    // decision-learn-is-buried-until-it-comes-back-with-a-purpose
-    public static readonly IReadOnlyList<string> BuriedTables = [EveTables.Learnings, EveTables.LearnState, EveTables.HeuristicScores];
-
     // The view over Nodes keeps its own materialized rows, so the graph would still show the old nouns without this.
     public const string NodesView = EveTables.NodeFirstAndLastSeen;
 

@@ -70,9 +70,6 @@ public static class EveTables
 
     public const string ExcludedWords = "ExcludedWords";
 
-    // Learn's watermark, left unread with Learnings and HeuristicScores while Learn is buried.
-    public const string LearnState = "LearnState";
-
     // One row per model API call, holding token counts and no money: decision-costs-store-tokens-and-money-is-derived-on-read.
     public const string Costs = "Costs";
 
@@ -97,12 +94,6 @@ public static class EveTables
     // One row per entry per heuristic version, so a word list is rows a query joins to rather than a literal it carries.
     // Position keeps the order the person saved.
     public const string HeuristicEntries = "HeuristicEntries";
-
-    // What Learn scored each turn against each heuristic, left unread while Learn is buried.
-    public const string HeuristicScores = "HeuristicScores";
-
-    // What Learn suggested about each turn it scored, left unread while Learn is buried.
-    public const string Learnings = "Learnings";
 
     // Every saved version of every instruction packed into each prompt, written through set_instruction and seeded by the deploy.
     // decision-instructions-are-packed-into-every-prompt

@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure.Core;
+using maas.Data;
 using maas.Diagnostics;
 
 
@@ -106,6 +107,41 @@ public sealed class DeployDataExplorerSchema : IDeployStep
         }
     }
 
+    // What the owner said yes to deleting, each counted at the moment it goes, since a count made earlier says nothing of what has been written since.
+    private async Task DropRetiredAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
+    {
+        var credential = _credentialFactory(context.TenantId);
+        if (await DataExplorerDatabase.LocateAsync(credential, context, cancellationToken) is not { } located)
+            return;
+        var kusto = new DataExplorerClient(located.QueryUri, located.DatabaseName, credential, log);
+        async Task<long> CountAsync(string query) => long.Parse(KustoTable.Read(await kusto.QueryAsync(query, cancellationToken)).First().Raw("Rows"), System.Globalization.CultureInfo.InvariantCulture);
+
+        await kusto.ExecuteAsync($"Dropping {DataExplorerSchemaScript.RetiredFunction}, as the owner agreed", DataExplorerSchemaScript.RetiredFunctionCommand, cancellationToken);
+
+        if (await kusto.ReadExistingSchemaAsync(EveTables.SilverChunks, cancellationToken) is not null)
+        {
+            long rows = await CountAsync(DataExplorerSchemaScript.RetiredSilverCount);
+            var (command, refusal) = DataExplorerSchemaScript.RetiredSilverCommand(rows);
+            if (refusal is not null)
+                log.Warning(refusal);
+            if (command is not null)
+                await kusto.ExecuteAsync($"Deleting {rows} old rows from {EveTables.SilverChunks}, as the owner agreed", command, cancellationToken);
+        }
+
+        IReadOnlyList<string>? exports = null;
+        foreach (string table in DataExplorerSchemaScript.RetiredTables)
+        {
+            if (await kusto.ReadExistingSchemaAsync(table, cancellationToken) is null)
+                continue;
+            exports ??= KustoTable.Read(await kusto.ShowAsync(".show continuous-exports | project Name", cancellationToken)).Select(row => row.Text("Name") ?? "").ToList();
+            var (commands, refusal) = DataExplorerSchemaScript.RetiredTableCommands(table, await CountAsync($"{table} | summarize Rows = count()"), exports);
+            if (refusal is not null)
+                log.Warning(refusal);
+            foreach (string command in commands)
+                await kusto.ExecuteAsync($"Dropping the empty {table}, as the owner agreed", command, cancellationToken);
+        }
+    }
+
     public async Task<DeployStepResult> RunAsync(DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {
         context.Validate();
@@ -113,6 +149,7 @@ public sealed class DeployDataExplorerSchema : IDeployStep
         try
         {
             await RenameColumnsAsync(context, log, cancellationToken);
+            await DropRetiredAsync(context, log, cancellationToken);
 
             using var http = await DeployArmCredential.CreateClientAsync(_credentialFactory(context.TenantId), TimeSpan.FromMinutes(2), cancellationToken);
             var commands = DataExplorerSchemaScript.Commands(context.FoundryAccountName);
