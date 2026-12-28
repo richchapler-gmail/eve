@@ -42,8 +42,8 @@ public static class RecallList
     public static double Line(ScoreSpread? spread)
         => spread is null || spread.Count < FewestToMeasure ? 0 : Math.Min(1, Math.Round(spread.Mean + PackDeviations * spread.Deviation, 4));
 
-    // For each Prompt Chunk, the cap closest memories at its line and at the bar or over. One that two want stands once, under the closer; the closest are
-    // placed first, and a tie goes to the purer tier, then to the most said. decision-each-prompt-chunk-is-recalled-for
+    // For each Prompt Chunk, the cap closest memories at its line and at the bar or over. One that two want stands once, under the closer; what a
+    // matching one was made from is left out; the closest are placed first, and a tie goes to the purer tier, then to the most said. decision-each-prompt-chunk-is-recalled-for
     public static RecallPacked Pack(IReadOnlyList<ChunkCandidate> chunks, IReadOnlyList<ScoreSpread> spreads, int promptChunks, double bar, int cap)
     {
         int each = Math.Max(1, promptChunks);
@@ -51,7 +51,7 @@ public static class RecallList
         var room = Enumerable.Repeat(cap, each).ToArray();
         var packed = new Dictionary<ChunkCandidate, (RecalledChunk Chunk, RecallEntry Entry)>(ReferenceEqualityComparer.Instance);
         var why = new Dictionary<ChunkCandidate, string>(ReferenceEqualityComparer.Instance);
-        var covered = new[] { new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal) };
+        var covered = Covered((chunks ?? []).Where(chunk => Enumerable.Range(0, each).Any(index => Score(chunk, index) >= bar && Score(chunk, index) >= lines[index])));
         foreach (var (chunk, index, score) in (chunks ?? []).SelectMany(chunk => Enumerable.Range(0, each).Select(index => (Chunk: chunk, Index: index, Score: Score(chunk, index))))
             .OrderByDescending(pair => pair.Score).ThenBy(pair => ChunkRecall.Tier(pair.Chunk.Position)).ThenBy(pair => ChunkRecall.Rank(pair.Chunk.Position))
             .ThenBy(pair => pair.Chunk.TurnId, StringComparer.Ordinal).ThenBy(pair => pair.Index))
@@ -60,7 +60,7 @@ public static class RecallList
                 continue;
             string left = score < bar ? $"under the {Text(bar)} bar"
                 : score < lines[index] ? each > 1 ? $"under Prompt Chunk {index + 1}'s line of {Text(lines[index])}" : $"under the line of {Text(lines[index])}"
-                : Covered(chunk, covered) ? "said by a closer memory made from it"
+                : covered.Contains(chunk) ? "its parent came back"
                 : room[index] <= 0 ? $"past the {cap} packed" + (each > 1 ? $" for Prompt Chunk {index + 1}" : string.Empty) : string.Empty;
             if (left.Length > 0)
             {
@@ -69,9 +69,6 @@ public static class RecallList
                 continue;
             }
             room[index]--;
-            int tier = ChunkRecall.Tier(chunk.Position);
-            if (tier < covered.Length)
-                covered[tier].UnionWith(chunk.Evidence);
             var entry = new RecallEntry(chunk.TurnId, chunk.Position, score, Equation(chunk, index, each));
             packed[chunk] = (new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, score, chunk.Kind)
             {
@@ -84,15 +81,19 @@ public static class RecallList
         return new RecallPacked(packed.Values.Select(item => item.Chunk).ToList(), [.. packed.Values.Select(item => (item.Entry, true, string.Empty)), .. missed]);
     }
 
-    // A memory hides only what it was made from and is no closer than it is, since the closest are placed first: Gold hides the Silver whose every chunk it
-    // stands on, and either hides its Bronze. Whether anything hides anything is the owner's to say, q-7aad305056; this is the one place it is done.
-    private static bool Covered(ChunkCandidate chunk, HashSet<string>[] covered)
-        => chunk.Evidence.Count > 0 && ChunkRecall.Tier(chunk.Position) switch
+    // Matched in the page's order, Gold 1st, Silver 2nd, Bronze 3rd: a memory whose parent matches is not brought back beside it, whichever is closer. A parent
+    // stands on every Bronze chunk of its child. decision-recall-uses-only-what-the-recall-rule-set-shows
+    private static HashSet<ChunkCandidate> Covered(IEnumerable<ChunkCandidate> matching)
+    {
+        var covered = new HashSet<ChunkCandidate>(ReferenceEqualityComparer.Instance);
+        var above = new List<HashSet<string>>();
+        foreach (var tier in matching.Where(chunk => chunk.Evidence.Count > 0).GroupBy(chunk => ChunkRecall.Tier(chunk.Position)).OrderBy(tier => tier.Key))
         {
-            0 => false,
-            1 => chunk.Evidence.All(covered[0].Contains),
-            _ => chunk.Evidence.All(key => covered[0].Contains(key) || covered[1].Contains(key)),
-        };
+            covered.UnionWith(tier.Where(chunk => above.Any(from => chunk.Evidence.All(from.Contains))));
+            above.AddRange(tier.Select(chunk => chunk.Evidence.ToHashSet(StringComparer.Ordinal)).ToArray());
+        }
+        return covered;
+    }
 
     private static double Score(ChunkCandidate chunk, int index) => index < chunk.PromptSimilarities.Count ? chunk.PromptSimilarities[index] : 0;
 

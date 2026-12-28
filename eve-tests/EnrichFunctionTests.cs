@@ -1150,13 +1150,13 @@ public sealed class EnrichFunctionTests
         Assert.Equal("the whole prompt", maas.Data.PackedMemories.Lead(packed));
     }
 
-    // A packed Gold or Silver hides what it was made from only where that is no closer, so the sentence that fits the question better still comes.
+    // A Gold or Silver that matches comes back alone for what it was made from, whichever is closer. decision-recall-uses-only-what-the-recall-rule-set-shows
     [Theory]
-    [InlineData(0.8, 0.8, 0.7, "gold", "as close as what it was made from, which it hides")]
-    [InlineData(0.6, 0.7, 0.8, "bronze,silver,gold", "each less close than what it was made from, so none is hidden")]
-    [InlineData(0.6, 0.8, 0.7, "silver,gold", "Silver hides its Bronze, and Gold comes after both")]
-    [InlineData(0.4, 0.4, 0.7, "bronze", "one that is not packed hides nothing")]
-    public void A_memory_hides_only_what_is_no_closer(double gold, double silver, double bronze, string packed, string equivalenceClass)
+    [InlineData(0.8, 0.8, 0.7, "gold", "Gold as close as what it was made from")]
+    [InlineData(0.6, 0.7, 0.8, "gold", "Gold less close than all it was made from")]
+    [InlineData(0.4, 0.7, 0.8, "silver", "Gold does not match, so Silver stands in for its Bronze")]
+    [InlineData(0.4, 0.4, 0.7, "bronze", "neither matches, so the Bronze comes back itself")]
+    public void A_memory_stands_in_for_what_it_was_made_from(double gold, double silver, double bronze, string packed, string equivalenceClass)
     {
         maas.Data.ChunkCandidate[] pile =
         [
@@ -1168,6 +1168,23 @@ public sealed class EnrichFunctionTests
         var result = maas.Data.RecallList.Pack(pile, [], 1, 0.5, 3);
 
         Assert.True(string.Join(",", result.Chunks.Select(chunk => chunk.TurnId)) == packed, $"{equivalenceClass}: {string.Join(",", result.Chunks.Select(chunk => chunk.TurnId))}");
+    }
+
+    // Gold and a Silver it was not made from both come back, even where they share a chunk.
+    [Theory]
+    [InlineData("c|UserSummary|1", "nothing shared")]
+    [InlineData("a|UserSummary|1,c|UserSummary|1", "one chunk shared and one of its own")]
+    public void A_memory_made_from_something_else_comes_back_too(string evidence, string equivalenceClass)
+    {
+        maas.Data.ChunkCandidate[] pile =
+        [
+            new("silver", maas.Data.ChunkRecall.SilverPositions + 1, null, "Alex walks the dogs.", "fact", [0.8]) { Evidence = evidence.Split(',') },
+            new("gold", maas.Data.ChunkRecall.GoldPositions + 1, null, "Alex has two dogs.", "fact", [0.6]) { Evidence = ["a|UserSummary|1", "b|UserSummary|1"] },
+        ];
+
+        var result = maas.Data.RecallList.Pack(pile, [], 1, 0.5, 3);
+
+        Assert.True(string.Join(",", result.Chunks.Select(chunk => chunk.TurnId)) == "silver,gold", equivalenceClass);
     }
 
     // A prompt of one chunk goes by the same line, the same bar and the same cap, whatever it asks for. decision-recall-uses-only-what-the-recall-rule-set-shows
