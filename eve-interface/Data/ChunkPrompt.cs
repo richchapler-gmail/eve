@@ -99,8 +99,4 @@ public static class ChunkPrompt
             .MinBy(join => Math.Abs(join.Index - sentence.Length / 2));
         return cut is null ? [sentence] : Shorter(sentence[..(cut.Index + cut.Length)].Trim()).Concat(Shorter(sentence[(cut.Index + cut.Length)..].Trim()));
     }
-
-    // Whether a chunk says a word, standing on its own, so each of the prompt's nouns and places counts only toward the chunk it was said in.
-    public static bool Says(string chunk, string word)
-        => word.Length > 0 && Regex.IsMatch(chunk, $@"(?<![\p{{L}}\p{{N}}]){Regex.Escape(word)}(?![\p{{L}}\p{{N}}])", RegexOptions.CultureInvariant | RegexOptions.IgnoreCase);
 }

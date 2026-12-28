@@ -2,19 +2,6 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-27 · Build 1.2026.1227.2101 · Memory: Lists Get Three
-
-Queue item q-0743c3ed67. Asking eve for a list, a count, a sum or an order brings back the top 3 memories for each part of what was said, like any other question, as the Recall Rule Set says. The words that spotted such a question, its nine places and its lower bar are gone, so nothing but closeness decides how many are packed.
-Substrate: Azure unchanged; Data Explorer unchanged; code about -46 lines more; tests as the pull request lists.
-### 2026-12-28 · Build 1.2026.1228.4 · Memory: Guessed Confidence
-
-Queue item q-ba924bc1ac. What eve said before is remembered by how close it is to what is asked, and by nothing else. Recall no longer weighs her answers by how sure she was, no longer gives an old answer a confidence of 50 nobody gave it, and no longer leaves one out because a list of phrases reads as not knowing. An answer recorded as not known is still left out.
-Substrate: Azure unchanged; Data Explorer unchanged; code about -12 lines more; tests as the pull request lists.
-### 2026-12-27 · Build 1.2026.1227.2316 · Interface: Match Reason Column
-
-Queue item q-dbf07a1314. On Transcripts each packed memory says what matched it, in a Match Reason column right of its Sum and beneath its scores on a phone: Cosine Similarity, or the rule and its words, such as Subject Name: dogs or Similar Word: how as hoa, and Best For Prompt Chunk 2 when it was packed only as that chunk's best. S1 and S2 read Prompt Chunk 1 and Prompt Chunk 2, and a turn from before shows what its kept text can say. It holds the phone layout of pull request 915.
-Substrate: Azure unchanged; Data Explorer unchanged; code about 75 lines more; tests as the pull request lists.
-
 ### 2026-12-27 · Build 1.2026.1227.1810 · Memory: Silver Catches Up
 
 Queue item q-17e84abd9e. What is said becomes Silver within about a quarter hour instead of three days: each run reads ten Re-Chunk calls side by side where it read one at a time, and a call that fails keeps back only its own turns and those after. Each run also writes to Logs how far behind Silver and Gold are, as a warning past an hour.
@@ -39,10 +26,6 @@ Substrate: Azure unchanged; Data Explorer unchanged; code about 81 lines more; t
 
 Queue item q-db0436293f. A word that only sounds like a name no longer brings that name's memories back: "how" stops finding HOA and "any" stops finding Anie. A subject is matched by its exact name alone, until every memory has its vector and closeness in meaning decides by itself.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -13 lines more; tests as the pull request lists.
-### 2026-12-27 · Build 1.2026.1227.1434 · Interface: Dials Do Nothing
-
-Queue item q-6b58d97862. The packing settings show only dials that change what is packed. The assistant's words weigh and Pack Deviations are gone from the page, the tools and the settings, since recall read both and used neither; nothing about which memories are packed changes.
-Substrate: Azure unchanged; Data Explorer unchanged; code about -91 lines more; tests as the pull request lists.
 
 ### 2026-12-27 · Build 1.2026.1227.1201 · Memory: Tone, Not Truth
 

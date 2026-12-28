@@ -9,10 +9,9 @@ public static class PackFunction
 
     private static string Number(double value) => value.ToString("0.0###", CultureInfo.InvariantCulture);
 
-    // The bar, the cap and the rarity bar, each the call's own or Packing's when below zero, as enrich_prompt reads
+    // The bar and the cap, each the call's own or Packing's when below zero, as enrich_prompt reads
     // them before choosing.
     public static string SettingsKql => string.Join("\n",
         $"let SimilarityBar = iff(similarity >= 0.0, similarity, coalesce({RecallSetting.LiveThresholdKql(RecallSimilarity.HeuristicId)}, {Number(RecallSimilarity.Default)}));",
-        $"let PackedTurnCap = max_of(1, iff(packedTurns > 0, packedTurns, toint(round(coalesce({RecallSetting.LiveThresholdKql(RecallPackedTurns.HeuristicId)}, {Number(RecallPackedTurns.Default)})))));",
-        $"let RarityBar = iff(rarityBar >= 0.0, rarityBar, coalesce({RecallSetting.LiveThresholdKql(RecallRankSetting.RarityBar.HeuristicId)}, {Number(RecallRankSetting.RarityBar.Default)}));");
+        $"let PackedTurnCap = max_of(1, iff(packedTurns > 0, packedTurns, toint(round(coalesce({RecallSetting.LiveThresholdKql(RecallPackedTurns.HeuristicId)}, {Number(RecallPackedTurns.Default)})))));");
 }

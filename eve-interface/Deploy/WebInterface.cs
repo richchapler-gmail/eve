@@ -3087,7 +3087,7 @@ async function setExclusions(words, excluded, because) {
 }
 
 
-// Configure as the desktop drew it: Packing, Enrich's three settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
+// Configure as the desktop drew it: Packing, Enrich's two settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
 // set_enrich_settings; Models, the model each of eve's own jobs runs on, through get_models and set_model; and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
 // set_instruction; each change a new version as the desktop saved it.
 let configureTab = "packing";
@@ -3758,11 +3758,11 @@ function turnScores(scores) {
 
 const packedIndex = (memory, memories) => memories.findIndex(packed => packed.chunk === memory.chunk);
 
-// Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk, their sum and what matched it, so the
-// pack's ranking reads as arithmetic; a memory packed before scores were added up shows its score as its sum. Each is the one pill it has on the page.
+// Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk, the one it was packed for and what
+// matched it; a turn packed while scores were added up shows their Sum instead. Each is the one pill it has on the page.
 function promptChunkMath(chunks, memories, role) {
   const count = chunks.length;
-  const headings = `<span></span>${chunks.map(chunk => `<span class="heading each" title="${escapeText(chunk.text)}">Prompt Chunk&nbsp;${chunk.number}</span>`).join("")}<span class="heading number sum">Sum</span><span class="reason named">Match Reason</span>`;
+  const headings = `<span></span>${chunks.map(chunk => `<span class="heading each" title="${escapeText(chunk.text)}">Prompt Chunk&nbsp;${chunk.number}</span>`).join("")}<span class="heading number sum">${chunks.some(chunk => chunk.memories.some(memory => memory.summed)) ? "Sum" : "Score"}</span><span class="reason named">Match Reason</span>`;
   const rows = chunks.map(chunk => `<div class="said">Prompt Chunk ${chunk.number}: ${escapeText(chunk.text)}</div>`
     + (chunk.memories.length ? chunk.memories.map(memory => packedPill(memories[packedIndex(memory, memories)] || memory, packedIndex(memory, memories), role(memory))
       + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")

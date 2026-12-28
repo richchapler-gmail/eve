@@ -562,7 +562,6 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkPrompt.cs" Link="Deploy\ChunkPrompt.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\RecallList.cs" Link="Deploy\RecallList.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ReplacedTurns.cs" Link="Deploy\ReplacedTurns.cs" />
-    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\AskedFor.cs" Link="Deploy\AskedFor.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NameWords.cs" Link="Deploy\NameWords.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackOutcome.cs" Link="Deploy\PackOutcome.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PackRanking.cs" Link="Deploy\PackRanking.cs" />

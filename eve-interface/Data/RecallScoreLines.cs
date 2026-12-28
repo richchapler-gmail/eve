@@ -43,7 +43,7 @@ public static class RecallScoreLines
     private static readonly Regex WordsLine = new(@"^Its words: (?<value>[\d.]+)(?:, closest words (?<closest>.+))?");
     private static readonly Regex WordsSum = new(@"(?<sum>[\d.]+ ÷ [\d.]+) = (?<value>[\d.]+)$");
     private static readonly Regex MeaningLine = new(@"^Its meaning: (?<value>[\d.]+)");
-    private static readonly Regex NotPackedLine = new(@"^(?<score>[\d.]+), a saved fact(?: from .+?)?: ""(?<text>.*)""; words .*?; (?<why>.+)$");
+    private static readonly Regex NotPackedLine = new(@"^(?<score>[\d.]+), a saved fact(?: from .+?)?: ""(?<text>.*)""; (?:words|meaning) .*?; (?<why>.+)$");
 
     public static IReadOnlyList<RecallScoreLine> Read(string? notSent)
     {

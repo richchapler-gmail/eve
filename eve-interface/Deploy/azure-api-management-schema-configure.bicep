@@ -103,10 +103,6 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'number'
                 description: 'How many transcripts and chunks are packed at most.'
               }
-              rarityBar: {
-                type: 'number'
-                description: 'How close a word must be to count as found when its rarity is weighed, 0 to 1.'
-              }
               bronzePadding: {
                 type: 'integer'
                 description: 'Bronze Padding: how many transcripts before a new one the live chunker reads beside it, never chunked, 0 to 3.'

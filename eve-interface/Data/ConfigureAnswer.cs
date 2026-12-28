@@ -67,7 +67,6 @@ public static class ConfigureAnswer
     public static IReadOnlyList<string> SettingQueries { get; } =
     [
         RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
-        RecallRankSetting.RarityBar.LiveQuery,
         RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery,
     ];
 
@@ -75,18 +74,15 @@ public static class ConfigureAnswer
     {
         var similarity = RecallSimilarity.Read(live[0]);
         var packed = RecallPackedTurns.Read(live[1]);
-        var rarity = RecallRankSetting.RarityBar.Read(live[2]);
-        var bronze = RecallRankSetting.BronzePadding.Read(live[3]);
-        var silverBefore = RecallRankSetting.SilverPaddingBefore.Read(live[4]);
-        var silverAfter = RecallRankSetting.SilverPaddingAfter.Read(live[5]);
+        var bronze = RecallRankSetting.BronzePadding.Read(live[2]);
+        var silverBefore = RecallRankSetting.SilverPaddingBefore.Read(live[3]);
+        var silverAfter = RecallRankSetting.SilverPaddingAfter.Read(live[4]);
         return
         [
             new("similarityThreshold", "Similarity threshold", similarity?.Threshold ?? RecallSimilarity.Default, 0, 1, 0.01,
                 "High packs only close matches. Low packs loose ones too.", true, "similarity threshold", similarity?.Timestamp, similarity?.Source ?? ""),
             new("mostPacked", "Most packed", packed?.Cap ?? RecallPackedTurns.Default, 1, 20, 1,
                 "The best memories for each Prompt Chunk, a sentence or so of what you typed. High packs more. Low keeps the prompt short.", false, "most packed", packed?.Timestamp, packed?.Source ?? ""),
-            new("rarityBar", "Rarity Bar", rarity?.Value ?? RecallRankSetting.RarityBar.Default, 0, 1, 0.01,
-                "How close a word must be to count as found when its rarity is weighed. High makes rare words count more.", true, "rarity bar", rarity?.Timestamp, rarity?.Source ?? ""),
             Padding("bronzePadding", "Bronze Padding", RecallRankSetting.BronzePadding, bronze,
                 "Transcripts before each new one the live chunker reads, so it, them and yes say what they mean. Zero reads none."),
             Padding("silverPaddingBefore", "Silver Padding Before", RecallRankSetting.SilverPaddingBefore, silverBefore,
@@ -126,7 +122,6 @@ public static class ConfigureAnswer
                 "similarityThreshold" => RecallSimilarity.Problem(typed, SavedOnWeb, RecallSimilarity.Read(rows[0]), out double threshold)
                     ?? Add(RecallSimilarity.AppendCommand(threshold, SavedOnWeb, now)),
                 "mostPacked" => RecallPackedTurns.Problem(typed, SavedOnWeb, out int cap) ?? Add(RecallPackedTurns.AppendCommand(cap, SavedOnWeb, now)),
-                "rarityBar" => RecallRankSetting.RarityBar.Problem(typed, SavedOnWeb, out double rarity) ?? Add(RecallRankSetting.RarityBar.AppendCommand(rarity, SavedOnWeb, now)),
                 "bronzePadding" => Rank(RecallRankSetting.BronzePadding, typed),
                 "silverPaddingBefore" => Rank(RecallRankSetting.SilverPaddingBefore, typed),
                 "silverPaddingAfter" => Rank(RecallRankSetting.SilverPaddingAfter, typed),

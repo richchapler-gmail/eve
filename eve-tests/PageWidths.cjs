@@ -161,7 +161,7 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
         await size(width);
         matched[name] = await evaluate(`(() => {
-            const memory = { chunk: 'A shed by the back fence', kind: 'plan', scores: ['0.71', '0.2'], sum: '0.91', matchReason: 'Subject Name: shed | Best For Prompt Chunk 1' };
+            const memory = { chunk: 'A shed by the back fence', kind: 'plan', scores: ['0.71', '0.2'], sum: '0.91', summed: true, matchReason: 'Subject Name: shed | Best For Prompt Chunk 1' };
             const side = { text: 'Words', entities: [], chunks: [], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
             host.style.cssText = 'position: fixed; inset: 0; overflow: auto';
             document.body.appendChild(host);

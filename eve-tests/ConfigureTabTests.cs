@@ -310,7 +310,7 @@ public sealed class ConfigureTabTests
     [Fact]
     public void EnrichReadsEverySettingThroughTheSharedLiveRead()
     {
-        string[] ids = [RecallSimilarity.HeuristicId, RecallPackedTurns.HeuristicId, RecallRankSetting.RarityBar.HeuristicId];
+        string[] ids = [RecallSimilarity.HeuristicId, RecallPackedTurns.HeuristicId];
 
         foreach (string id in ids)
             Assert.Contains(RecallSetting.LiveThresholdKql(id), PackFunction.SettingsKql);
@@ -325,19 +325,6 @@ public sealed class ConfigureTabTests
         Assert.True(RecallPackedTurns.IsUnchanged("3", new RecallPackedTurns.Version(3, null, "seed", "seed")));
         Assert.Contains("\"recallPackedTurns\"", RecallPackedTurns.AppendCommand(3, "fewer", DateTimeOffset.UnixEpoch));
         Assert.Contains("real(3)", RecallPackedTurns.AppendCommand(3, "fewer", DateTimeOffset.UnixEpoch));
-    }
-
-    // The rarity bar saves only a value in its range, as its own Heuristics row.
-    [Theory]
-    [InlineData("0.95", null)] // a near-exact bar saves
-    [InlineData("1.5", "The rarity bar must be from 0.0 to 1.0.")] // over a similarity's most
-    [InlineData("many", "\"many\" is not a number, so the rarity bar cannot be saved.")] // not a number
-    public void A_rank_setting_saves_only_a_value_in_range(string typed, string? expected)
-    {
-        var setting = RecallRankSetting.RarityBar;
-
-        Assert.Equal(expected, setting.Problem(typed, "trying it", out _));
-        Assert.Contains("\"recallRarityBar\"", setting.AppendCommand(0.5, "trying it", DateTimeOffset.UnixEpoch));
     }
 
     // A saved threshold appends one Heuristics row with its value, time and reason, so its history is kept rather than overwritten.
@@ -444,11 +431,11 @@ public sealed class InstructionsTabTests
     public void EachSettingShowsTheValueItsOwnQueryReads()
     {
         var answered = ConfigureAnswer.SettingQueries.Select((_, index) => (IReadOnlyList<KustoRow>)[SavedThreshold(index + 1)]).ToList();
-        string[] queries = [RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery, RecallRankSetting.RarityBar.LiveQuery,
+        string[] queries = [RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
             RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery];
 
         Assert.Equal(queries, ConfigureAnswer.SettingQueries);
-        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("rarityBar", 3), ("bronzePadding", 4), ("silverPaddingBefore", 5), ("silverPaddingAfter", 6)],
+        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("bronzePadding", 3), ("silverPaddingBefore", 4), ("silverPaddingAfter", 5)],
             ConfigureAnswer.Settings(answered).Select(setting => (setting.Key, setting.Value)));
     }
 

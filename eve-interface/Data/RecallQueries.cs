@@ -12,14 +12,13 @@ public static class RecallQueries
 
     private static string Real(double? value) => value is double known ? $"real({known.ToString("R", Invariant)})" : "real(-1.0)";
 
-    // The bar, the cap and the rarity bar.
+    // The bar and the cap.
     public static string Settings(RecallOverrides? overrides)
         => string.Join("\n",
             $"let similarity = {Real(overrides?.Similarity)};",
             $"let packedTurns = {(overrides?.PackedTurns ?? 0).ToString(Invariant)};",
-            $"let rarityBar = {Real(null)};",
             PackFunction.SettingsKql,
-            "print Bar = SimilarityBar, Cap = PackedTurnCap, RarityBar = RarityBar");
+            "print Bar = SimilarityBar, Cap = PackedTurnCap");
 
     // parse_nouns' read, the Data Explorer function of the same name; what a word that is also a place is belongs to the step after parsing,
     // since a parse only parses. Each noun's Noun Share is the lexicons that call it a noun over those that know it, so no one lexicon decides
@@ -62,8 +61,7 @@ public static class RecallQueries
             "| summarize arg_max(Timestamp, Prompt, Response) by TurnId = TranscriptId",
             "| project TurnId, Timestamp, Prompt, Response");
 
-    // Each vector is inline in ChunkRecall's read, so words are capped and cut to five places, or the query passes 2 MB.
-    public const int MostWordsSearched = 30;
+    // Each Prompt Chunk's vector is inline in ChunkRecall's read, so it is cut to five places, or the query grows long.
     public const int VectorPlaces = 5;
 
     // A vector as a short JSON array, each number to VectorPlaces places, close enough that a cosine moves in its fourth place at most.

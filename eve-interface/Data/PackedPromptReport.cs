@@ -293,8 +293,15 @@ public sealed class PackedPromptReport
     // Not Sent is read only by a person, so it says how each score was made in plain arithmetic: a line per memory, then each word's part of it, best
     // first, indented; nothing is padded into columns, since a chat wraps lines where it likes.
     // The first line of Not Sent: how memories are picked, in one plain sentence, with the bar and the count this run used.
-    public static IEnumerable<string> HowPicked(int? cap, double? bar, bool eachChunk = false)
+    public static IEnumerable<string> HowPicked(int? cap, double? bar, bool eachChunk = false, bool byWords = false)
     {
+        if (!byWords)
+        {
+            string over = bar is double lowest ? $"at least {lowest.ToString("0.00", CultureInfo.InvariantCulture)} and " : string.Empty;
+            yield return $"How memories were picked: every memory was scored from 0 to 1 by how close it is in meaning to {(eachChunk ? "each chunk of your message" : "your message")}, and one was packed when it scored "
+                + $"{over}well over the rest, two standard deviations above their average{(cap is int top ? $", {top.ToString(CultureInfo.InvariantCulture)} at most{(eachChunk ? " for each chunk" : string.Empty)}" : string.Empty)}.";
+            yield break;
+        }
         string best = cap is int most ? $"the {most.ToString(CultureInfo.InvariantCulture)} best" : "the best";
         string least = bar is double floor ? $" that scored at least {floor.ToString("0.00", CultureInfo.InvariantCulture)}" : string.Empty;
         if (eachChunk)
@@ -327,7 +334,7 @@ public sealed class PackedPromptReport
         if (Memories.Count == 0)
             lines.Add("Nothing was packed.");
         else
-            lines.AddRange(HowPicked(Cap, Bar, Memories.Any(memory => memory.PromptChunk.Length > 0)));
+            lines.AddRange(HowPicked(Cap, Bar, Memories.Any(memory => memory.PromptChunk.Length > 0), byWords: selections.Count > 0 || Chunks.Any(chunk => chunk.WordScore is not null)));
         bool explained = false;
         foreach (var memory in Memories)
         {
@@ -340,7 +347,9 @@ public sealed class PackedPromptReport
                 lines.Add($"{place}, a saved fact: score {Number(chunk?.Similarity)}, from {Winner(chunk?.WordScore, chunk?.PromptScore, chunk?.Reason)}");
                 if (memory.PromptChunk.Length > 0)
                     lines.Add($"  Recalled for {memory.PromptChunk}");
-                lines.Add($"  Its words: {Number(chunk?.WordScore)}{closest}");
+                // Kept only by a memory packed before cosine alone matched it.
+                if (chunk?.WordScore is not null)
+                    lines.Add($"  Its words: {Number(chunk.WordScore)}{closest}");
                 lines.Add($"  Its meaning: {Number(chunk?.PromptScore)}");
                 if (chunk?.Equation is { Length: > 0 } equation)
                     lines.Add($"  {EquationLabel} {equation}");
@@ -385,7 +394,7 @@ public sealed class PackedPromptReport
             foreach (var next in NotPackedNext)
             {
                 lines.Add($"  {Number(next.Score)}, {(next.IsChunk ? "a saved fact" : "a past conversation")}{(next.Said.Length > 0 ? " from " + next.Said : string.Empty)}: "
-                    + $"\"{Clip(next.Text)}\"; words {Number(next.WordScore)}, meaning {Number(next.PromptScore)}; {next.Why}");
+                    + $"\"{Clip(next.Text)}\"; {(next.WordScore is null ? string.Empty : $"words {Number(next.WordScore)}, ")}meaning {Number(next.PromptScore)}; {next.Why}");
                 if (next.Equation.Length > 0)
                     lines.Add($"    {EquationLabel} {next.Equation}");
             }

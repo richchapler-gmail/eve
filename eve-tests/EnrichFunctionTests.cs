@@ -30,24 +30,18 @@ public sealed class EnrichFunctionTests
 
     [Theory]
     [InlineData("Not packed, the next 1:\n  0.5421, a saved fact: \"Rex barks.\"; words 0.3755, meaning 0.5421; past the 3 packed", 1)] // no 'from' date
+    [InlineData("Not packed, the next 1:\n  0.5421, a saved fact: \"Rex barks.\"; meaning 0.5421; past the 3 packed", 1)] // scored by its meaning alone
     [InlineData("Memory 1, a saved fact: score 0.5421, from its words", 0)] // text with no Not packed section
     public void Not_packed_lines_read_with_or_without_a_date(string notSent, int count)
         => Assert.Equal(count, maas.Data.RecallScoreLines.ReadNotPacked(notSent).Count);
 
-    // The line is the mean plus that many population standard deviations of the scores.
-    [Fact]
-    public void The_pack_line_is_the_mean_plus_the_deviations()
-        => Assert.Equal(3.0, maas.Data.RecallList.PackLine([1.0, 3.0], 1.0));
-
-    // A noun counts as much as the lexicons agree it is one: a word one lexicon in five calls a noun weighs a fifth of one all five do; a word with
-    // no share counts whole.
-    [Fact]
-    public void A_noun_counts_as_much_as_the_lexicons_agree()
-    {
-        var weights = maas.Data.RecallList.ChunkWeights([], ["maria", "european"], 0.9, new Dictionary<string, double> { ["maria"] = 0.2 });
-
-        Assert.Equal(0.2, weights["maria"] / weights["european"], 6);
-    }
+    // The line is two standard deviations over the mean, never past 1, which no cosine could reach, and none where too few were scored to say what stands out.
+    [Theory]
+    [InlineData(30, 0.3, 0.1, 0.5, "enough to measure")]
+    [InlineData(29, 0.3, 0.1, 0, "too few to measure")]
+    [InlineData(500, 0.8, 0.2, 1, "a line past 1")]
+    public void The_line_is_two_deviations_over_the_mean(int count, double mean, double deviation, double line, string equivalenceClass)
+        => Assert.True(Math.Abs(maas.Data.RecallList.Line(new maas.Data.ScoreSpread(count, mean, deviation)) - line) < 0.0001, equivalenceClass);
 
     // A caller that asks for progress hears from Enrich as it runs, and last of all a status with every step that ran marked done.
     [Fact]
@@ -884,7 +878,7 @@ public sealed class EnrichFunctionTests
     {
         var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
         var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
-            query.Contains("union Bronze, Silver, Gold", StringComparison.Ordinal)
+            query.Contains("let CurrentGold", StringComparison.Ordinal)
                 ? throw new EnrichFailure(EnrichPrompt.StepQuery, "Data Explorer did not finish the query.", "Runaway query (E_RUNAWAY_QUERY)")
                 : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
 
@@ -1039,72 +1033,59 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(
             $"===== Packed Prompt: sent to the model, {packed.Length:N0} characters =====\n" + packed + "\n\n===== Not sent to the model =====\n"
-            + string.Join("\n", maas.Data.PackedPromptReport.HowPicked(5, 0.5)) + "\n"
+            + string.Join("\n", maas.Data.PackedPromptReport.HowPicked(5, 0.5, byWords: true)) + "\n"
             + "\nMemory 1, a saved fact: score 0.9000, from its words\n  Its words: 0.9000, closest words dogs 1\n  Its meaning: 0.4000\n"
             + "\nMemory 2, a past conversation: score 0.7000, from its meaning\n  Its words: 0.3000\n  Its meaning: 0.7000\n"
             + "\nNot packed, the next 1:\n  0.4500, a past conversation from 2026-10-09 08:00 UTC: \"My cat\"; words 0.4500, meaning 0.2000; under the 0.5 bar",
             maas.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());
     }
-    // The chunk pile reads only the person's own chunks, never this turn's, and scores each by the prompt's words and by the whole prompt.
-    [Fact]
-    public void The_chunk_pile_reads_the_persons_own_chunks_by_words_and_by_prompt()
+    // The chunk pile reads only the person's own memories, never this turn's, scores every tier by cosine and nothing else, and measures them all before any goes.
+    [Theory]
+    [InlineData(1)] // one thing said
+    [InlineData(3)] // several, the second with no vector
+    public void The_chunk_pile_scores_every_tier_by_cosine_alone(int promptChunks)
     {
-        var words = new[] { new maas.Data.PromptWord("Remender", "Noun", new JsonArray(0.5, 0.5), string.Empty) };
-        string query = maas.Data.ChunkRecall.Pile([0.1, -0.2], words, "ash", "current", 0.9, "What is blue like?");
+        var vectors = Enumerable.Range(0, promptChunks).Select(index => index == 1 ? Array.Empty<double>() : (IReadOnlyList<double>)new[] { 0.1, -0.2 }).ToList();
 
+        string query = maas.Data.ChunkRecall.Pile(vectors, "ash", "current");
+
+        Assert.StartsWith("let PromptVector1 = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
         Assert.Contains("| where UserId == \"ash\" and Author in (\"UserSummary\", \"EveSummary\") and TranscriptId != \"current\"", query, StringComparison.Ordinal);
-        Assert.Contains("let PromptVector = dynamic([0.1,-0.2]);", query, StringComparison.Ordinal);
-        Assert.Contains("let WordVector0 = dynamic([0.5,0.5]);\nlet Words = datatable(Index:long, Noun:string, Kind:string) [0, \"Remender\", \"Noun\"];", query, StringComparison.Ordinal);
-        Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);
-        Assert.Contains("| where Chunk contains Entity", query, StringComparison.Ordinal);
-        // A subject's current Gold joins the pile when a prompt word is that subject by its exact name, its positions past both sides' Bronze.
-        // Gold and Silver each join on the whole name: a word that only sounds like one, "how" for HOA or "any" for Anie, once outscored every real match.
-        Assert.Equal(2, query.Split("| join kind=inner SubjectWords on $left.Subject == $right.Word\n").Length - 1);
-        // The prompt's own words join a subject too, a prompt noun keeping its spelling, since the parse makes no noun of "blue" in "What is blue like?".
-        Assert.Contains("let SaidWords = datatable(Noun:string) [\"what\", \"is\", \"blue\", \"like\"];", query, StringComparison.Ordinal);
-        Assert.Contains("| summarize arg_min(First, Noun) by Word", query, StringComparison.Ordinal);
-        Assert.Contains($"Position = toint({maas.Data.ChunkRecall.GoldPositions} + row_number())", query, StringComparison.Ordinal);
-        // A subject's Gold and Silver are numbered best-known first, by the Bronze behind each, so a tie among them goes to what was said most.
-        Assert.Contains($"| order by array_length(TranscriptIds) desc, LastSaid desc\n| serialize Position = toint({maas.Data.ChunkRecall.GoldPositions}", query, StringComparison.Ordinal);
-        Assert.Contains($"| order by array_length(TranscriptIds) desc, ValidFrom desc\n| serialize Position = toint({maas.Data.ChunkRecall.SilverPositions}", query, StringComparison.Ordinal);
-        Assert.EndsWith("union Bronze, Silver, Gold", query, StringComparison.Ordinal);
-        // A subject's current Silver joins the same way, past Gold's positions, less what a recalled Gold row already holds.
-        Assert.Contains($"Position = toint({maas.Data.ChunkRecall.SilverPositions} + row_number())", query, StringComparison.Ordinal);
-        Assert.Contains("| where array_length(set_difference(BronzeKeys, coalesce(UnderGold, dynamic([])))) > 0", query, StringComparison.Ordinal);
-        // A recalled Gold or Silver row's Bronze leave the pile, keyed as rechunk_chunks and distill_chunks key them, the answer's by their own position.
-        Assert.Contains("let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;", query, StringComparison.Ordinal);
-        Assert.Contains("| extend Key = strcat(TranscriptId, \"|\", Author, \"|\", tostring(iff(Author == \"EveSummary\", Position - 1000, Position)))\n| where Key !in (Beneath)", query, StringComparison.Ordinal);
+        // Bronze by its own vector, Gold and Silver by the one kept for their words, and no other score anywhere.
+        Assert.Equal(2, query.Split("P1 = round(coalesce(series_cosine_similarity(Embedding, PromptVector1), 0.0), 4)").Length - 1);
+        Assert.Equal(2 * vectors.Count(vector => vector.Count > 0), query.Split("series_cosine_similarity(").Length - 1);
+        Assert.Contains($"Entity = {maas.Data.MemoryVectors.Text("Chunk")}", query, StringComparison.Ordinal);
+        // Every vector is dropped before the tiers are joined; carried on, they once ran the cluster out of memory.
+        Assert.DoesNotContain("Embedding", query[query.IndexOf("| project-away Embedding);", StringComparison.Ordinal)..].Replace("| project-away Embedding);", string.Empty, StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.True(query.IndexOf("let Spread = Memories", StringComparison.Ordinal) < query.IndexOf("| top ", StringComparison.Ordinal));
         // A chunk Re-Chunk found its turn does not bear out is never recalled, whether or not the Silver that mends it is.
         Assert.Contains($"let Misread = {maas.Data.ChunkRechunking.MisreadRows("ash")} | project Key, ChunkText;", query, StringComparison.Ordinal);
         Assert.Contains("| join kind=leftanti Misread on Key, ChunkText", query, StringComparison.Ordinal);
-        // Its mend is found by its own meaning and by the prompt's words it says, where other Silver is found by its subject alone.
-        Assert.Contains("PromptSimilarity = iff(Mended, round(coalesce(series_cosine_similarity(Embedding, PromptVector), 0.0), 4), 0.0)", query, StringComparison.Ordinal);
-        Assert.Contains("let SilverSaid = CurrentSilver | where Mended", query, StringComparison.Ordinal);
-        Assert.Contains("| where array_length(Terms) > 0 or PromptSimilarity >= 0.45", query, StringComparison.Ordinal);
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
         Assert.DoesNotContain("\n\n", query, StringComparison.Ordinal);
     }
 
-    // Every closeness is worked out where the vectors are read and none is carried on, for one thing said or several, with words to match or none;
-    // carried through the joins they once ran the cluster out of memory, and later were most of a prompt's wait.
+    // The most rows a prompt of the most chunks brings back number within their own tier, so a Gold row is never read as Silver.
+    [Fact]
+    public void A_full_pile_keeps_its_tiers_apart()
+        => Assert.True(maas.Data.ChunkRecall.GoldPositions + maas.Data.ChunkRecall.MostShown * maas.Data.ChunkPrompt.MostChunks < maas.Data.ChunkRecall.SilverPositions);
+
+    // A pile row reads back with its cosines, what it stands on and how every score spread, sent as arrays or, as the cluster may, as their text.
     [Theory]
-    [InlineData(1, 0, "one thing said, no word to match")]
-    [InlineData(1, 2, "one thing said, words matched")]
-    [InlineData(3, 2, "several things said, one of them naming nothing")]
-    public void The_chunk_pile_drops_its_vectors_before_it_joins(int promptChunks, int wordCount, string equivalenceClass)
+    [InlineData(false)] // arrays
+    [InlineData(true)]  // their text
+    public void A_pile_row_reads_back_with_its_scores_and_their_spread(bool asText)
     {
-        var words = Enumerable.Range(0, wordCount).Select(index => new maas.Data.PromptWord($"word{index}", "Noun", new JsonArray(0.5, 0.5), string.Empty)).ToList();
-        var each = Enumerable.Range(0, promptChunks).Select(index => index == 1 ? Array.Empty<double>() : (IReadOnlyList<double>)new[] { 0.1, 0.2 }).ToList();
+        JsonNode Sent(string json) => asText ? JsonValue.Create(json)! : JsonNode.Parse(json)!;
+        var row = new JsonObject { ["TurnId"] = "t1", ["Position"] = 2001, ["Chunk"] = "Rex is a husky.", ["Kind"] = "fact", ["PromptSimilarities"] = Sent("[0.62,0.4]"),
+            ["Evidence"] = Sent("[\"t1|UserSummary|1\"]"), ["Spreads"] = Sent("[[40,0.2,0.1],[40,0.3,0.05]]") };
 
-        string query = maas.Data.ChunkRecall.Pile([0.1, 0.2], words, "ash", "current", 0.9, "", each);
+        var memory = Assert.Single(maas.Data.ChunkRecall.ReadPile([row]));
 
-        int dropped = query.IndexOf("| project-away Embedding);", StringComparison.Ordinal);
-        Assert.True(dropped > 0 && dropped < query.IndexOf("join", StringComparison.Ordinal), equivalenceClass);
-        // After the drop the word vectors are read once more, a similarity for each word and nothing else kept of them.
-        Assert.True(query[dropped..].Split("series_cosine_similarity(").Length - 1 == wordCount, equivalenceClass);
-        Assert.Contains(wordCount == 0 ? "Similarities = dynamic([])" : "Similarities = pack_array(series_cosine_similarity(Embedding, WordVector0), series_cosine_similarity(Embedding, WordVector1))", query, StringComparison.Ordinal);
-        if (promptChunks > 1)
-            Assert.Contains("P2 = 0.0", query, StringComparison.Ordinal);
+        Assert.Equal([0.62, 0.4], memory.PromptSimilarities);
+        Assert.Equal(["t1|UserSummary|1"], memory.Evidence);
+        Assert.Equal([new(40, 0.2, 0.1), new(40, 0.3, 0.05)], maas.Data.ChunkRecall.ReadSpreads([row]));
+        Assert.Empty(maas.Data.ChunkRecall.ReadSpreads([]));
     }
 
     // A rambling prompt is cut where its speaker paused, no word lost, so each thing said can be recalled for on its own.
@@ -1139,82 +1120,71 @@ public sealed class EnrichFunctionTests
         Assert.Equal(page, string.Join(" ", chunks));
     }
 
-    // A memory's score is its scores against every Prompt Chunk added up, and the highest sums are packed after each chunk's own best, so one that two chunks
-    // find rises and one that a single chunk finds is never crowded out by memories vaguely about them all; each is set under the chunk it came closest to, once, one under the bar on every chunk is left out, and a chunk with no memory is set out too.
+    // Each Prompt Chunk gets the memories closest to it, with nothing added across them: one that two want stands once, under the closer, or under the other when
+    // the closer has no place left; a chunk's own best is held to the same line as any other; a chunk with no memory is set out too.
     [Fact]
-    public void A_memorys_scores_add_up_over_the_prompt_chunks()
+    public void Each_prompt_chunk_gets_its_own_closest_memories()
     {
-        maas.Data.ChunkCandidate Memory(string id, string text, double[] close, params maas.Data.ChunkTerm[] terms)
-            => new(id, 1, null, text, maas.Data.ChunkKinds.Fact, close.Max(), terms) { PromptSimilarities = close };
+        maas.Data.ChunkCandidate Memory(string id, string text, params double[] close) => new(id, 1, null, text, maas.Data.ChunkKinds.Fact, close);
         string[] promptChunks = ["how are my dogs doing", "is the lease signed yet", "nothing matches this one"];
-        var read = new EnrichPrompt.PackRead([], [], 0.5, 1)
-        {
-            PromptChunks = promptChunks,
-            Words = [new("dogs", "Noun", new JsonArray(0.5), ""), new("lease", "Noun", new JsonArray(0.5), "")],
-        };
+        var read = new EnrichPrompt.PackRead([], [], 0.5, 1) { PromptChunks = promptChunks };
         maas.Data.ChunkCandidate[] pile =
         [
-            Memory("d1", "Moose is a dog.", [0.9, 0.1, 0.1]), Memory("d2", "Blu is a dog.", [0.85, 0.1, 0.1]), Memory("d3", "XOXO is a dog.", [0.8, 0.1, 0.1]),
-            Memory("both", "The lease allows dogs.", [0.95, 0.7, 0.1]),
-            Memory("vague", "Something was signed.", [0.45, 0.45, 0.45]), Memory("broad", "Everything is somewhat fine.", [0.5, 0.5, 0.49]),
-            Memory("l1", "The lease runs a year.", [0.1, 0.2, 0.1], new maas.Data.ChunkTerm("lease", 1.0, "lease")),
+            Memory("d1", "Moose is a dog.", 0.9, 0.1, 0.1), Memory("both", "The lease allows dogs.", 0.85, 0.7, 0.1),
+            Memory("l1", "The lease runs a year.", 0.1, 0.65, 0.1), Memory("broad", "Everything is somewhat fine.", 0.5, 0.5, 0.49), Memory("lone", "Nothing is here.", 0.1, 0.1, 0.6),
         ];
+        maas.Data.ScoreSpread[] spreads = [new(40, 0.3, 0.1), new(40, 0.3, 0.1), new(40, 0.5, 0.1)];
 
-        var (chunks, notPacked) = EnrichPrompt.PackList(read, pile);
+        var (chunks, notPacked) = EnrichPrompt.PackList(read, pile, spreads);
 
-        Assert.Equal(new[] { ("both", 1, 1.65), ("l1", 2, 1.1) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
-        Assert.Equal("Σ Sᵢ = 0.1 + 1 + 0 = 1.1", chunks[1].Equation); // the lease chunk's own best, packed though its sum is lower; its Word Score counts the lease chunk's own word alone, not dogs, and chunk 3 names nothing so adds 0
-        Assert.Equal(new[] { "Moose is a dog.", "Everything is somewhat fine.", "Blu is a dog.", "XOXO is a dog.", "Something was signed." }, notPacked.Select(memory => memory!["text"]!.ToString()));
+        Assert.Equal(new[] { ("d1", 1, 0.9), ("both", 2, 0.7) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
+        Assert.Equal("Sᵢ = 0.85, 0.7, 0.1 | S2 = 0.7", chunks[1].Equation);
+        Assert.Equal(new[] { "The lease runs a year.: past the 1 packed for Prompt Chunk 2", "Nothing is here.: under Prompt Chunk 3's line of 0.7", "Everything is somewhat fine.: past the 1 packed for Prompt Chunk 1" },
+            notPacked.Select(memory => $"{memory!["text"]}: {memory["why"]}"));
 
         string packed = EnrichPrompt.PackPrompt("the whole prompt", chunks: chunks, promptChunks: promptChunks);
-        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n"
-            + "Prompt Chunk 2: is the lease signed yet\n\n#2, Fact (undated): The lease runs a year.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
+        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): Moose is a dog.\n\n"
+            + "Prompt Chunk 2: is the lease signed yet\n\n#2, Fact (undated): The lease allows dogs.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
         Assert.Equal(new[] { "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 2: is the lease signed yet" },
             maas.Data.PackedMemories.Read(packed).Select(memory => memory.PromptChunk));
         Assert.Equal("the whole prompt", maas.Data.PackedMemories.Lead(packed));
     }
 
-    // A Prompt Chunk that says none of the prompt's nouns or places brings back nothing, unless no chunk names anything, when all recall as before.
+    // A packed Gold or Silver hides what it was made from only where that is no closer, so the sentence that fits the question better still comes.
     [Theory]
-    [InlineData("Uh, anyway, it doesn't matter|How are the dogs doing?", "dogs", "false|true", "a filler chunk beside one that names something")]
-    [InlineData("How are they doing?|Tell me more.", "", "true|true", "no chunk names anything, so all recall")]
-    [InlineData("The DOGS are fine|and the lease?", "dogs|lease", "true|true", "every chunk names its own noun, case aside")]
-    [InlineData("the hotdogs are cold|ok then", "dogs", "true|true", "a noun inside a longer word is not said, so no chunk names anything")]
-    public void A_prompt_chunk_that_names_nothing_recalls_nothing(string chunks, string nouns, string expected, string equivalenceClass)
+    [InlineData(0.8, 0.8, 0.7, "gold", "as close as what it was made from, which it hides")]
+    [InlineData(0.6, 0.7, 0.8, "bronze,silver,gold", "each less close than what it was made from, so none is hidden")]
+    [InlineData(0.6, 0.8, 0.7, "silver,gold", "Silver hides its Bronze, and Gold comes after both")]
+    [InlineData(0.4, 0.4, 0.7, "bronze", "one that is not packed hides nothing")]
+    public void A_memory_hides_only_what_is_no_closer(double gold, double silver, double bronze, string packed, string equivalenceClass)
     {
-        var names = maas.Data.RecallList.NamesSomething(chunks.Split('|'), nouns.Length == 0 ? Array.Empty<string>() : nouns.Split('|'));
-        Assert.True(string.Join("|", names.Select(name => name ? "true" : "false")) == expected, equivalenceClass);
+        maas.Data.ChunkCandidate[] pile =
+        [
+            new("bronze", 1, null, "Alex's dogs are Rex and Bella.", "fact", [bronze]) { Evidence = ["a|UserSummary|1"] },
+            new("silver", maas.Data.ChunkRecall.SilverPositions + 1, null, "Alex has the dogs Rex and Bella.", "fact", [silver]) { Evidence = ["a|UserSummary|1"] },
+            new("gold", maas.Data.ChunkRecall.GoldPositions + 1, null, "Alex has two dogs.", "fact", [gold]) { Evidence = ["a|UserSummary|1", "b|UserSummary|1"] },
+        ];
+
+        var result = maas.Data.RecallList.Pack(pile, [], 1, 0.5, 3);
+
+        Assert.True(string.Join(",", result.Chunks.Select(chunk => chunk.TurnId)) == packed, $"{equivalenceClass}: {string.Join(",", result.Chunks.Select(chunk => chunk.TurnId))}");
     }
 
-    // At most cap memories are packed under one Prompt Chunk however many match it, and past its own best a memory must stand two standard deviations
-    // over that chunk's mean, so a word half the memories share packs one and a rare match packs the cap.
+    // A prompt of one chunk goes by the same line, the same bar and the same cap, whatever it asks for. decision-recall-uses-only-what-the-recall-rule-set-shows
     [Theory]
-    [InlineData(5, 3)]  // five of forty stand out: the cap of them
-    [InlineData(20, 1)] // half match, so none stands out: its own best alone
-    public void One_prompt_chunk_packs_the_few_that_stand_out(int matching, int packed)
+    [InlineData(12, 0.8, 0.2, 3, "more stand out than there are places")]
+    [InlineData(2, 0.8, 0.2, 2, "fewer than there are places")]
+    [InlineData(12, 0.8, 0.7, 0, "none stands out from the rest, the best among them")]
+    [InlineData(12, 0.45, 0.1, 0, "standing out from a bad list is not enough")]
+    public void A_prompt_of_one_chunk_packs_the_top_three_that_stand_out(int matching, double close, double mean, int packed, string equivalenceClass)
     {
-        var chunks = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Memory {index}.", maas.Data.ChunkKinds.Fact, 0, [])).ToArray();
-        maas.Data.RecallEntry[] List(Func<int, double> score) => chunks.Select((chunk, index) => maas.Data.RecallList.Chunk(chunk with { PromptSimilarity = score(index) }, new Dictionary<string, double>())).ToArray();
+        var pile = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Kit {index}.", maas.Data.ChunkKinds.Fact, [index < matching ? close : 0.1])).ToArray();
+        var read = new EnrichPrompt.PackRead([], [], 0.5, 3) { PromptChunks = ["How many model kits have I bought?"] };
 
-        var result = maas.Data.RecallList.PackSum([List(index => index < matching ? 0.9 : 0.1), List(_ => 0.1)], chunks, 0.5, 3);
+        var (chunks, _) = EnrichPrompt.PackList(read, pile, [new(40, mean, 0.1)]);
 
-        Assert.Equal(packed, result.Chunks.Count);
-        Assert.All(result.Chunks, chunk => Assert.Equal(1, chunk.PromptChunk));
-    }
-
-    // A prompt of one chunk packs Most Packed and no more, whatever it asks for. decision-recall-uses-only-what-the-recall-rule-set-shows
-    [Theory]
-    [InlineData("How many model kits have I bought?", 12, 3)] // a list, and more match than there are places
-    [InlineData("How many model kits have I bought?", 2, 2)]  // only what is over the bar
-    [InlineData("Which model kit came last?", 12, 3)]         // one thing
-    public void A_prompt_of_one_chunk_packs_the_top_three(string prompt, int matching, int packed)
-    {
-        var pile = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Kit {index}.", maas.Data.ChunkKinds.Fact, index < matching ? 0.8 : 0.1, [])).ToArray();
-        var read = new EnrichPrompt.PackRead([], [], 0.5, 3) { PromptChunks = [prompt] };
-
-        var (chunks, _) = EnrichPrompt.PackList(read, pile);
-
-        Assert.Equal(packed, chunks.Count);
+        Assert.True(chunks.Count == packed, $"{equivalenceClass}: {chunks.Count}");
+        Assert.All(chunks, chunk => Assert.Equal((0, "S = cos(P, M) = 0.8", "Cosine Similarity"), (chunk.PromptChunk, chunk.Equation, chunk.MatchReason)));
     }
 
     // A prompt of several chunks is embedded whole and chunk by chunk in one call, and the one pile read scores every chunk.
@@ -1227,7 +1197,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync(rambling, null, kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
         Assert.Equal([rambling, "How are my dogs doing?", "Is the lease signed yet?"], kusto.Embedded.ToArray());
-        Assert.Contains("PromptSimilarities = pack_array(P1, P2), PromptSimilarity = max_of(P1, P2)", kusto.Query("let PromptVector1 = "), StringComparison.Ordinal);
+        Assert.Contains("PromptSimilarities = pack_array(P1, P2)", kusto.Query("let PromptVector1 = "), StringComparison.Ordinal);
         Assert.Contains("Prompt Chunk 2: Is the lease signed yet?", result["enrichedPrompt"]!.GetValue<string>(), StringComparison.Ordinal);
         Assert.EndsWith(rambling, result["enrichedPrompt"]!.GetValue<string>(), StringComparison.Ordinal);
     }
@@ -1264,7 +1234,7 @@ public sealed class EnrichFunctionTests
         };
         static JsonObject Pile(string turn, int position, string chunk, params string[] turns) => new()
         {
-            ["TurnId"] = turn, ["Position"] = position, ["Created"] = "2026-12-24T22:48:11Z", ["Chunk"] = chunk, ["Kind"] = "fact", ["PromptSimilarity"] = 0.9,
+            ["TurnId"] = turn, ["Position"] = position, ["Created"] = "2026-12-24T22:48:11Z", ["Chunk"] = chunk, ["Kind"] = "fact", ["PromptSimilarities"] = new JsonArray(0.9),
             ["TurnIds"] = turns.Length == 0 ? null : new JsonArray(turns.Select(id => (JsonNode?)id).ToArray()),
         };
         Task<IReadOnlyList<JsonObject>> Query(string query, CancellationToken token) => !query.StartsWith("let PromptVector", StringComparison.Ordinal) ? kusto.QueryAsync(query, token)
@@ -1286,162 +1256,56 @@ public sealed class EnrichFunctionTests
         Assert.DoesNotContain("I just woke him up.", packed, StringComparison.Ordinal);
     }
 
-    // A word that named a recalled Gold or Silver row weighs in the chunks' Word Score; a word that only reached a Bronze chunk is already a prompt noun or nothing.
-    [Theory]
-    [InlineData(2001, true, "a Gold row")]
-    [InlineData(5001, true, "a Silver row")]
-    [InlineData(1001, false, "an answer's Bronze chunk")]
-    [InlineData(3, false, "the person's Bronze chunk")]
-    public void A_word_that_names_a_recalled_subject_weighs_in_its_word_score(int position, bool weighs, string equivalenceClass)
-    {
-        var chunk = new maas.Data.ChunkCandidate("t", position, null, "Blu is a husky.", "fact", 0, [new maas.Data.ChunkTerm("blu", 1.0, "blu")]);
-        Assert.True(maas.Data.ChunkRecall.SubjectWords([chunk]).Contains("blu") == weighs, equivalenceClass);
-    }
-
-    // In a question, the noun another noun leads into is what is asked for, and recall weighs it down to look for its owner instead.
-    [Theory]
-    [InlineData("What are my dogs' names?", "names", "a plural possessive")]
-    [InlineData("What are my dogs names", "names", "no apostrophe, a question by its first word")]
-    [InlineData("What is my dog's name?", "name", "a singular possessive")]
-    [InlineData("When is my daughter's birthday?", "birthday", "another attribute")]
-    [InlineData("My dogs names are Moose and XOXO.", "", "a statement asks for nothing")]
-    public void A_question_weighs_down_what_it_asks_for(string prompt, string askedFor, string equivalenceClass)
-    {
-        string[] nouns = ["dogs", "dog", "names", "name", "daughter", "birthday"];
-        var weighed = maas.Data.AskedFor.Weighed(prompt, nouns, new Dictionary<string, double> { ["dogs"] = 0.9 });
-
-        Assert.True(string.Join(",", maas.Data.AskedFor.Heads(prompt, nouns).OrderBy(noun => noun, StringComparer.Ordinal)) == askedFor, equivalenceClass);
-        if (askedFor.Length > 0)
-            Assert.Equal(maas.Data.AskedFor.AskedForShare, weighed[askedFor]);
-        Assert.Equal(0.9, weighed["dogs"]);
-    }
-
-    // Both sides number their chunks from 1, so the answer's are moved past the person's, and an answer's chunks are ranked by closeness alone, however
-    // sure it was; one recorded as not known, a question or a joke is never a memory.
+    // Both sides number their chunks from 1, so the answer's are moved past the person's; one recorded as not known, a question or a joke is never a memory.
     [Fact]
-    public void The_chunk_pile_keeps_both_sides_and_ranks_an_answer_by_its_closeness_alone()
+    public void The_chunk_pile_keeps_both_sides_and_leaves_out_what_is_no_memory()
     {
-        string query = maas.Data.ChunkRecall.Pile([0.1], [], "ash", "current", 0.9);
+        string query = maas.Data.ChunkRecall.Pile([[0.1]], "ash", "current");
 
         Assert.Contains("Position = iff(Author == \"EveSummary\", Position + 1000, Position)", query, StringComparison.Ordinal);
         Assert.Contains("| where Kind !in (\"question\", \"joke\"));", query, StringComparison.Ordinal);
         Assert.Contains("and Answered == false | distinct TranscriptId;", query, StringComparison.Ordinal);
         Assert.Contains("| where Author != \"EveSummary\" or TranscriptId !in (NotKnown)", query, StringComparison.Ordinal);
-        Assert.Contains("| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0))\n", query.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         Assert.DoesNotContain("Payload", query, StringComparison.Ordinal);
     }
 
-    // A Word Score is the Word Sum over what every prompt word could add, so it reads on a cosine's 0 to 1.
-    [Theory]
-    [InlineData(1.0, 1.0, 1.0, "every word found exactly")]
-    [InlineData(1.0, 0.0, 0.8, "the rarer word found, the common one not")]
-    [InlineData(0.0, 1.0, 0.2, "the common word found, the rarer one not")]
-    public void A_word_score_is_its_word_sum_over_every_words_weight(double rare, double common, double expected, string equivalenceClass)
-    {
-        var weights = new Dictionary<string, double>(StringComparer.Ordinal) { ["remender"] = 0.8, ["citizen"] = 0.2 };
-
-        double score = maas.Data.RecallList.WordScore([("remender", rare), ("citizen", common)], weights);
-
-        Assert.True(Math.Abs(score - expected) < 0.0001, $"{equivalenceClass}: {score}");
-    }
-
-    // One list, each chunk by the better of its two comparisons, the best Cap packed and nothing under the bar.
+    // One list, the closest first, the best Cap packed and nothing under the bar, each left out saying why.
     [Fact]
     public void The_recall_list_packs_the_best_of_the_chunks()
     {
         var chunks = new[]
         {
-            new maas.Data.ChunkCandidate("t1", 1, null, "Rick Remender is a citizen of Italy.", "fact", 0.30, [new("remender", 0.7, "remender")]),
-            new maas.Data.ChunkCandidate("t2", 4, null, "Hal Erickson is a citizen of the United States.", "fact", 0.40, []),
-            new maas.Data.ChunkCandidate("t3", 1, null, "Hal Erickson writes films.", "fact", 0.55, []),
-            new maas.Data.ChunkCandidate("t4", 1, null, "A citizen votes.", "fact", 0.51, []),
+            new maas.Data.ChunkCandidate("t1", 1, null, "Rick Remender is a citizen of Italy.", "fact", [0.70]),
+            new maas.Data.ChunkCandidate("t2", 4, null, "Hal Erickson is a citizen of the United States.", "fact", [0.40]),
+            new maas.Data.ChunkCandidate("t3", 1, null, "Hal Erickson writes films.", "fact", [0.55]),
+            new maas.Data.ChunkCandidate("t4", 1, null, "A citizen votes.", "fact", [0.51]),
         };
-        var weights = new Dictionary<string, double> { ["remender"] = 1.0 };
 
-        var packed = maas.Data.RecallList.Pack(chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, weights)).ToList(), chunks, 0.5, 2);
+        var packed = maas.Data.RecallList.Pack(chunks, [], 1, 0.5, 2);
 
         Assert.Equal(["t1", "t3"], packed.Chunks.Select(chunk => chunk.TurnId));
-        Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "t4").Why);
-        Assert.Equal("under the 0.5 bar", packed.Entries.Single(item => item.Entry.TurnId == "t2").Why);
-        Assert.Equal((0.70, 0.30), (packed.Entries[0].Entry.WordScore, packed.Entries[0].Entry.PromptScore));
-        Assert.Equal(("Word Score 0.7 by remender 0.7", "prompt 0.55"), (packed.Chunks[0].Reason, packed.Chunks[1].Reason));
+        Assert.Equal(["", "", "past the 2 packed", "under the 0.5 bar"], packed.Entries.Select(item => item.Why));
+        // The cosine is its one score, carried through the recall record to the page.
+        var kept = maas.Data.ChunkRecall.Read(new JsonArray(maas.Data.ChunkRecall.ToJson(packed.Chunks[0])))[0];
+        Assert.Equal((0.70, null, "prompt 0.7", "Cosine Similarity"), (kept.PromptScore, kept.WordScore, kept.Reason, kept.MatchReason));
     }
 
-    // A Gold row matched by its subject's name ties a Bronze chunk that merely names the subject; the tie goes Gold, then Silver, then Bronze,
-    // whatever the turn ids, so a subject's distilled facts are packed ahead of chatter about it.
+    // A tie goes Gold, then Silver, then Bronze, whatever the turn ids, and among Gold to the one the most turns said, which the pile numbers first.
     [Fact]
     public void A_tie_in_the_recall_list_goes_to_the_purer_tier()
     {
-        var subject = new[] { new maas.Data.ChunkTerm("Blu", 1.0, "blu") };
         var chunks = new[]
         {
-            new maas.Data.ChunkCandidate("a-bronze", 3, null, "Typing Blu on the Chunks page shows only chunks with Blu in them.", "fact", 0.2, subject),
-            new maas.Data.ChunkCandidate("b-silver", maas.Data.ChunkRecall.SilverPositions + 1, null, "Blu will be asked about.", "plan", 0.0, subject),
-            new maas.Data.ChunkCandidate("c-gold", maas.Data.ChunkRecall.GoldPositions + 1, null, "Blu is a husky.", "fact", 0.0, subject),
+            new maas.Data.ChunkCandidate("a-bronze", 3, null, "Typing Blu shows only chunks with Blu in them.", "fact", [0.6]),
+            new maas.Data.ChunkCandidate("b-silver", maas.Data.ChunkRecall.SilverPositions + 1, null, "Blu will be asked about.", "plan", [0.6]),
+            new maas.Data.ChunkCandidate("c-gold", maas.Data.ChunkRecall.GoldPositions + 2, null, "Blu is not obedient.", "fact", [0.6]),
+            new maas.Data.ChunkCandidate("z-gold", maas.Data.ChunkRecall.GoldPositions + 1, null, "Blu is a husky.", "fact", [0.6]),
         };
-        var weights = new Dictionary<string, double> { ["Blu"] = 1.0 };
-        var entries = chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, weights)).ToList();
 
-        var packed = maas.Data.RecallList.Pack(entries, chunks, 0.5, 2);
+        var packed = maas.Data.RecallList.Pack(chunks, [], 1, 0.5, 3);
 
-        Assert.Equal(["Blu is a husky.", "Blu will be asked about."], packed.Chunks.Select(chunk => chunk.Chunk));
-        Assert.Equal(["Gold", "Silver"], packed.Chunks.Select(chunk => chunk.Tier));
-        Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "a-bronze").Why);
-    }
-
-    // Every Gold fact of a subject scores the same by its name, so the tie goes to its position, the fact with the most Bronze behind it first,
-    // never to its turn id: "Blu is a husky", said seven times, is packed ahead of a one-off plan whose turn id happens to sort first.
-    [Fact]
-    public void A_tie_among_a_subjects_Gold_goes_to_the_best_known_fact()
-    {
-        var subject = new[] { new maas.Data.ChunkTerm("Blu", 1.0, "blu") };
-        var chunks = new[]
-        {
-            new maas.Data.ChunkCandidate("a-plan", maas.Data.ChunkRecall.GoldPositions + 3, null, "Blu's owner should ask how she did after boarding.", "plan", 0.0, subject),
-            new maas.Data.ChunkCandidate("b-trait", maas.Data.ChunkRecall.GoldPositions + 2, null, "Blu is not obedient.", "fact", 0.0, subject),
-            new maas.Data.ChunkCandidate("z-breed", maas.Data.ChunkRecall.GoldPositions + 1, null, "Blu is a husky.", "fact", 0.0, subject),
-        };
-        var weights = new Dictionary<string, double> { ["Blu"] = 1.0 };
-        var entries = chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, weights)).ToList();
-
-        var packed = maas.Data.RecallList.Pack(entries, chunks, 0.5, 2);
-
-        Assert.Equal(["Blu is a husky.", "Blu is not obedient."], packed.Chunks.Select(chunk => chunk.Chunk));
-        Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "a-plan").Why);
-    }
-
-    // Bronze matched by the one word a prompt says all scores 1, so the tie goes to the closest in meaning, for a prompt of one chunk and of several.
-    [Fact]
-    public void A_tie_among_Bronze_goes_to_the_closest_in_meaning()
-    {
-        var word = new[] { new maas.Data.ChunkTerm("instance", 1.0, "instance") };
-        var chunks = new[]
-        {
-            new maas.Data.ChunkCandidate("a-far", 1, null, "An instance of rust was found on the gate.", "fact", 0.2, word),
-            new maas.Data.ChunkCandidate("z-near", 1, null, "A second instance runs only where it is needed.", "fact", 0.4, word),
-        };
-        var entries = chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, new Dictionary<string, double> { ["instance"] = 1.0 })).ToList();
-
-        Assert.Equal("z-near", Assert.Single(maas.Data.RecallList.Pack(entries, chunks, 0.5, 1).Chunks).TurnId);
-        Assert.Equal("z-near", Assert.Single(maas.Data.RecallList.PackSum([entries, []], chunks, 0.5, 1).Chunks).TurnId);
-    }
-
-    // A word no memory holds is weighed as the held ones are on average, so it cannot sink a memory that holds the rest of the prompt; one word
-    // held by few still outweighs one held by many, and where none is held all weigh alike.
-    [Theory]
-    [InlineData("goodness|security|cost", "security|cost", 0.6667, "the words held carry the score, not the one that is nowhere")]
-    [InlineData("goodness|security", "", 0, "a memory holding none of the words")]
-    [InlineData("security|cost", "security|cost", 1, "every word held")]
-    [InlineData("devops|cost", "cost", 0.2, "the rare word, held by one, still leads the common one, held by four")]
-    public void A_word_no_memory_holds_does_not_sink_the_rest(string prompt, string held, double expected, string equivalenceClass)
-    {
-        maas.Data.ChunkCandidate Memory(string id, string words) => new(id, 1, null, id, maas.Data.ChunkKinds.Fact, 0,
-            words.Split('|', StringSplitOptions.RemoveEmptyEntries).Select(word => new maas.Data.ChunkTerm(word, 1.0, word)).ToArray());
-        maas.Data.ChunkCandidate[] pile = [Memory("asked", held), .. Enumerable.Range(1, 4 - (held.Contains("cost") ? 1 : 0)).Select(index => Memory($"m{index}", "security|cost")), Memory("rare", "devops")];
-
-        double score = maas.Data.RecallList.Chunk(pile[0], maas.Data.RecallList.ChunkWeights(pile, prompt.Split('|'), 0.9)).Score;
-
-        Assert.True(Math.Abs(score - expected) < 0.001, $"{equivalenceClass}: {score}");
+        Assert.Equal(["z-gold", "c-gold", "b-silver"], packed.Chunks.Select(chunk => chunk.TurnId));
+        Assert.Equal(["Gold", "Gold", "Silver"], packed.Chunks.Select(chunk => chunk.Tier));
     }
 
     // A kept report reads back in two halves, so the Transcript page shows what the model was sent apart from why, the times and what failed.
@@ -1464,7 +1328,7 @@ public sealed class EnrichFunctionTests
 
     // The Transcript page names each part of a score, Words (W), Meaning (P) and Score (S), from the equation as written; one in another shape is drawn as written.
     [Theory]
-    [InlineData("W = (0.9·0.8 + 0.5·0.2) / 2 = 0.41 | P = 0.61 | S = max(W, P) = 0.61", "= (0.9·0.8 + 0.5·0.2) / 2 = 0.41|= 0.61|= max(W, P) = |0.61")] // as RecallList writes it
+    [InlineData("W = (0.9·0.8 + 0.5·0.2) / 2 = 0.41 | P = 0.61 | S = max(W, P) = 0.61", "= (0.9·0.8 + 0.5·0.2) / 2 = 0.41|= 0.61|= max(W, P) = |0.61")] // as an older turn kept it
     [InlineData("score 0.61", null)] // an older turn's text, not in three parts
     public void A_score_is_drawn_in_its_named_parts(string equation, string? expected)
         => Assert.Equal(expected, maas.Data.RecallEquation.Parts(equation) is { } parts ? $"{parts.Words}|{parts.Meaning}|{parts.Formula}|{parts.Score}" : null);
@@ -1488,17 +1352,16 @@ public sealed class EnrichFunctionTests
         Assert.Equal(["1 what about the dogs: #1 preference the dogs eat at six 0.9+0.4+0=1.3 Subject Name: dogs", "2 and the lease: #2 fact the lease ends in May =1.2 Cosine Similarity", "3 and the weather: "],
             chunks.Select(chunk => $"{chunk.Number} {chunk.Text}: " + string.Join(" ", chunk.Memories.Select(memory => $"#{memory.Place} {memory.Kind} {memory.Chunk} {string.Join("+", memory.Scores)}={memory.Sum} {memory.MatchReason}"))));
         Assert.Empty(maas.Data.PromptChunkSums.Of("Prompt Chunk 1: what about the dogs\n\n#1, Preference (202612061706): the dogs eat at six", []));
+        Assert.Equal(("0.62+0.41", "0.41"), maas.Data.PromptChunkSums.Parts("Sᵢ = 0.62, 0.41 | S2 = 0.41") is { } parts ? (string.Join("+", parts.Scores), parts.Sum) : default);
         Assert.Null(maas.Data.PromptChunkSums.Parts("W = 0.41 | P = 0.61 | S = max(W, P) = 0.61"));
     }
 
-    // A score written as its sum, each matched word's similarity times its rarity over every word's rarity, beside the prompt's cosine, and read
+    // The sum an older turn kept, each matched word's similarity times its rarity over every word's rarity, beside the prompt's cosine, is read
     // back onto the packed memory it sits under with its tier, never onto one left out, so the Transcript page shows how each score was made.
     [Fact]
-    public void Each_score_is_written_as_its_equation_and_read_back()
+    public void An_older_turns_equation_is_read_back()
     {
-        var weights = new Dictionary<string, double>(StringComparer.Ordinal) { ["remender"] = 0.8, ["citizen"] = 0.2, ["unmatched"] = 1.0 };
-        string equation = maas.Data.RecallList.Equation([("citizen", 0.5), ("remender", 0.9)], weights, 0.61);
-        Assert.Equal("W = (0.9·0.8 + 0.5·0.2) / 2 = 0.41 | P = 0.61 | S = max(W, P) = 0.61", equation);
+        const string equation = "W = (0.9·0.8 + 0.5·0.2) / 2 = 0.41 | P = 0.61 | S = max(W, P) = 0.61";
 
         string notSent = "Memory 1, a saved fact: score 0.6100, from its meaning\n"
             + "  Its words: 0.4100\n  Its meaning: 0.6100\n  Equation: " + equation + "\n  Tier: Gold\n  Match Reason: Cosine Similarity\n\n"
@@ -1508,42 +1371,6 @@ public sealed class EnrichFunctionTests
         var lines = maas.Data.RecallScoreLines.Read(notSent);
         Assert.Equal(equation, Assert.Single(lines).Equation);
         Assert.Equal(("Gold", "Cosine Similarity"), (lines[0].Tier, lines[0].MatchReason));
-    }
-
-    // What matched a memory is said by the rule that gave its score, so a match by anything but the prompt's own cosine can be seen for what it is.
-    [Theory]
-    [InlineData("dogs/dogs/1/Subject Name", 0.4, "Subject Name: dogs", "a Gold or Silver subject, by name")]
-    [InlineData("how/hoa/0.9/", 0.4, "Similar Word: how as hoa", "a word close to another")]
-    [InlineData("dogs/Dogs/1/", 0.4, "Same Word: dogs", "the word itself, whatever its case")]
-    [InlineData("dogs/dogs/1/Subject Name;beach/shore/0.8/", 0.4, "Subject Name: dogs | Similar Word: beach as shore", "two rules, the one that added most first")]
-    [InlineData("a/a/1/;b/b/0.9/;c/c/0.8/;d/d/0.7/", 0.4, "Same Word: a, b, c", "more words than are named")]
-    [InlineData("dogs/dogs/0.6/", 0.9, "Cosine Similarity", "the prompt came closer than its words")]
-    [InlineData("", 0.9, "Cosine Similarity", "no word matched")]
-    public void A_packed_memory_says_what_matched_it(string terms, double prompt, string expected, string equivalenceClass)
-    {
-        var matched = terms.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(term => term.Split('/'))
-            .Select(term => new maas.Data.ChunkTerm(term[0], double.Parse(term[2], System.Globalization.CultureInfo.InvariantCulture), term[1]) { Rule = term[3] }).ToArray();
-        var chunk = new maas.Data.ChunkCandidate("t1", 1, null, "A memory.", maas.Data.ChunkKinds.Fact, prompt, matched);
-
-        var entry = maas.Data.RecallList.Chunk(chunk, matched.ToDictionary(term => term.Noun, _ => 1.0));
-
-        Assert.True(entry.MatchReason == expected, $"{equivalenceClass}: {entry.MatchReason}");
-    }
-
-    // A memory under its Prompt Chunk's line is packed only for being that chunk's best, so its reason says so; one over the line does not. The reason
-    // is carried through the recall record to the page.
-    [Fact]
-    public void A_memory_packed_only_as_the_best_says_so()
-    {
-        var pile = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Memory {index}.", maas.Data.ChunkKinds.Fact, 0, [])).ToArray();
-        // Forty memories half near and half far put the first chunk's line over its best; one alone stands far over the second's.
-        var spread = pile.Select((chunk, index) => maas.Data.RecallList.Chunk(chunk with { PromptSimilarity = index == 0 ? 0.71 : index < 20 ? 0.7 : 0.1 }, new Dictionary<string, double>())).ToArray();
-        var alone = pile.Select((chunk, index) => maas.Data.RecallList.Chunk(chunk with { PromptSimilarity = index == 39 ? 0.9 : 0.1 }, new Dictionary<string, double>())).ToArray();
-
-        var packed = maas.Data.RecallList.PackSum([spread, alone], pile, 0.5, 3).Chunks;
-
-        Assert.Equal([("t00", "Cosine Similarity | Best For Prompt Chunk 1"), ("t39", "Cosine Similarity")], packed.Select(chunk => (chunk.TurnId, chunk.MatchReason)).Order());
-        Assert.Equal(packed.Select(chunk => chunk.MatchReason), maas.Data.ChunkRecall.Read(new JsonArray(packed.Select(chunk => (JsonNode?)maas.Data.ChunkRecall.ToJson(chunk)).ToArray())).Select(chunk => chunk.MatchReason));
     }
 
     // Not Sent's scores read back from the kept text, a line per memory packed and none for those left out, so the Transcript page draws them.
@@ -1876,17 +1703,15 @@ public sealed class EnrichFunctionTests
         Assert.Equal(text.Replace("\n", string.Empty), string.Concat(pieces).Replace("\n", string.Empty));
     }
 
-    // A long prompt's pile stays under Data Explorer's request size: at most MostWordsSearched words, each vector's numbers cut to five places.
+    // A long prompt's pile stays under Data Explorer's request size: each vector's numbers are cut to five places.
     [Fact]
-    public void A_long_prompts_pile_is_capped_and_its_vectors_shortened()
+    public void A_long_prompts_pile_keeps_its_vectors_short()
     {
-        var vector = new JsonArray(Enumerable.Range(0, 3072).Select(index => (JsonNode?)JsonValue.Create(-0.0123456789 + index * 1e-9)).ToArray());
-        var words = Enumerable.Range(0, 40).Select(index => new maas.Data.PromptWord($"word{index}", "Noun", vector.DeepClone(), string.Empty)).ToList();
+        double[] vector = Enumerable.Range(0, 3072).Select(index => -0.0123456789 + index * 1e-9).ToArray();
 
-        string pile = maas.Data.ChunkRecall.Pile([0.1], words, "ash", "current", 0.9);
+        string pile = maas.Data.ChunkRecall.Pile(Enumerable.Repeat<IReadOnlyList<double>>(vector, maas.Data.ChunkPrompt.MostChunks).ToList(), "ash", "current");
 
-        Assert.Equal(maas.Data.RecallQueries.MostWordsSearched, pile.Split("dynamic([-0.01235,", StringSplitOptions.None).Length - 1);
-        Assert.DoesNotContain("word30", pile, StringComparison.Ordinal);
+        Assert.Equal(maas.Data.ChunkPrompt.MostChunks, pile.Split("dynamic([-0.01235,", StringSplitOptions.None).Length - 1);
         Assert.True(pile.Length < 1_200_000, $"{pile.Length:N0} characters");
     }
 
