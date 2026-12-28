@@ -399,6 +399,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(NightlyRuns.Scheduled.Count, schedules.Count);
         Assert.All(schedules.Skip(1), schedule => Assert.Null(schedule!["error"]));
         Assert.EndsWith(reason ?? "", (string?)schedules[0]!["error"] ?? "", StringComparison.Ordinal);
+        Assert.All(schedules, schedule => Assert.Equal(NightlyRuns.Paused((string)schedule!["pipeline"]!), (string?)schedule["paused"]));
         Assert.Equal(reason is null, schedules[0]!["error"] is null);
     }
 
@@ -2313,22 +2314,28 @@ public sealed class ProvingRunGuardTests
             .ToArray();
     }
 
-    // The one five-minute clock: a call to run_waiting_jobs as the factory's identity, and beside it, depending on nothing, the quarter hour's two pipelines
-    // started and not waited for, so a function app that does not answer still has the errors job start and one long job holds up no other.
-    [Fact]
-    public void TheClockRunsWhatWaitsEveryFiveMinutesAndStartsTheQuarterHoursJobsBesideIt()
+    // The one five-minute clock: a call to run_waiting_jobs as the factory's identity, and beside it, depending on nothing, the quarter hour's pipelines
+    // started and not waited for, so a function app that does not answer still has the errors job start and one long job holds up no other. While the
+    // medallion is paused the errors job is started alone.
+    [Theory]
+    [InlineData(false)] // both on the clock
+    [InlineData(true)] // Silver and Gold paused
+    public void TheClockRunsWhatWaitsEveryFiveMinutesAndStartsTheQuarterHoursJobsBesideIt(bool medallionPaused)
     {
-        string content = DataFactoryPipelinePublication.BuildWakeContent(DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id"));
+        string content = DataFactoryPipelinePublication.BuildWakeContent(
+            DeployDataFactoryWakePipeline.Settings(DeployContexts.Create(), "evefunc.azurewebsites.net", "client-id") with { MedallionPaused = medallionPaused });
+        string[] medallion = medallionPaused ? [] : [DataFactoryPipelinePublication.StartMedallionActivity];
         Assert.Equal(
-            new[] { DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.QuarterHourActivity, DataFactoryPipelinePublication.StartErrorsActivity, DataFactoryPipelinePublication.StartMedallionActivity,
-                DataFactoryPipelinePublication.JustApprovedActivity, DataFactoryPipelinePublication.ReadGitHubTokenActivity, DataFactoryPipelinePublication.PutApprovedLiveActivity },
+            [DataFactoryPipelinePublication.WakeActivity, DataFactoryPipelinePublication.QuarterHourActivity, DataFactoryPipelinePublication.StartErrorsActivity, .. medallion,
+                DataFactoryPipelinePublication.JustApprovedActivity, DataFactoryPipelinePublication.ReadGitHubTokenActivity, DataFactoryPipelinePublication.PutApprovedLiveActivity],
             DataFactoryPipelinePublication.ActivitiesIn(content).Select(activity => activity.Name));
         Assert.Contains("https://evefunc.azurewebsites.net/api/functions/run_waiting_jobs/invoke", content, StringComparison.Ordinal);
         using var document = JsonDocument.Parse(content);
         var activities = document.RootElement.GetProperty("properties").GetProperty("activities").EnumerateArray().ToArray();
         Assert.All(activities.Take(2), activity => Assert.Equal(0, activity.GetProperty("dependsOn").GetArrayLength()));
         var started = activities[1].GetProperty("typeProperties").GetProperty("ifTrueActivities").EnumerateArray().Select(activity => activity.GetProperty("typeProperties")).ToArray();
-        Assert.Equal(new[] { DeployDataFactoryErrorsPipeline.PipelineName(DeployContexts.Create()), DeployDataFactoryMedallionPipeline.PipelineName(DeployContexts.Create()) },
+        string[] medallionPipeline = medallionPaused ? [] : [DeployDataFactoryMedallionPipeline.PipelineName(DeployContexts.Create())];
+        Assert.Equal([DeployDataFactoryErrorsPipeline.PipelineName(DeployContexts.Create()), .. medallionPipeline],
             started.Select(job => job.GetProperty("pipeline").GetProperty("referenceName").GetString()));
         Assert.All(started, job => Assert.False(job.GetProperty("waitOnCompletion").GetBoolean()));
         var parameters = DeployDataFactoryWakePipeline.TriggerParameters(null, DateTimeOffset.Parse("2026-12-16T10:14:30Z", System.Globalization.CultureInfo.InvariantCulture));

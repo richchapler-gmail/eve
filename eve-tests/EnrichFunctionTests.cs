@@ -40,6 +40,7 @@ public sealed class EnrichFunctionTests
     [InlineData(30, 0.3, 0.1, 0.5, "enough to measure")]
     [InlineData(29, 0.3, 0.1, 0, "too few to measure")]
     [InlineData(500, 0.8, 0.2, 1, "a line past 1")]
+    [InlineData(100, 0.45, 0.25, 0.95, "half the memories at 0.7 and half at 0.2, a line the closest at 0.9 does not reach")]
     public void The_line_is_two_deviations_over_the_mean(int count, double mean, double deviation, double line, string equivalenceClass)
         => Assert.True(Math.Abs(maas.Data.RecallList.Line(new maas.Data.ScoreSpread(count, mean, deviation)) - line) < 0.0001, equivalenceClass);
 

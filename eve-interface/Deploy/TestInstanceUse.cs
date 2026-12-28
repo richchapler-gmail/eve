@@ -38,19 +38,25 @@ public static class TestInstanceUse
     public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
 
     // send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
-    public static Call Say(string ship) => new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = $"{Response} The lamp aboard the ship {ship} is {ShipLamp}.", ["confidence"] = 100 });
+    public static Call Say() => new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = Response, ["confidence"] = 100 });
+
+    // The ship is told to somebody new each try. The standing person has heard of a lamp on every try, and where more than one memory in five is as close to a
+    // question, none can stand two deviations over the rest. A trial's id, so nothing learns from it and no list shows it. decision-a-try-asks-for-the-fact-it-told
+    public static string Newcomer(string ship) => $"{TrialRequests.TrialIdPrefix}try-{ship.Replace(' ', '-').ToLowerInvariant()}";
+
+    public static Call Tell(string ship) => new("send_event", new JsonObject { ["UserId"] = Newcomer(ship), ["prompt"] = Prompt, ["response"] = $"The lamp aboard the ship {ship} is {ShipLamp}.", ["confidence"] = 100 });
 
     public static string Question(string ship) => $"What colour is the lamp aboard the ship {ship}?";
 
-    public static Call Remember(string ship) => new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Question(ship) });
+    public static Call Remember(string ship) => new("enrich_prompt", new JsonObject { ["userId"] = Newcomer(ship), ["prompt"] = Question(ship) });
 
     // Counts the chunks that hold the fact, which stands in Bronze alone until the learning run reads it.
     public static string LandedQuery(string ship)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Chunk contains {KustoText.Quote(ship)} | count";
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(Newcomer(ship))} and Chunk contains {KustoText.Quote(ship)} | count";
 
     // What the copy wrote down in place of the fact, read when it never landed, so a failed try says whether it was reworded, left out or lost.
-    public static string WrittenQuery(DateTimeOffset said)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= datetime({said.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
+    public static string WrittenQuery(string ship, DateTimeOffset said)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(Newcomer(ship))} and Created >= datetime({said.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
 
     // Kept in Logs, since a telling that passes on the second time would else hide how often the first is lost, on the live eve too.
     public static string ToldAgainLine(string prefix, string ship, bool landed, IEnumerable<string> written)
@@ -424,6 +430,14 @@ public static class TestInstanceUse
     // Counts the lines a function wrote since a moment. decision-a-job-that-leaves-no-line-counts-as-an-error
     public static string LineQuery(string function, DateTimeOffset since)
         => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(QuietJobs.AnsweredLine(function))} | count";
+
+    // What refine_chunks runs, by file.
+    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "KnownSilver.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
+
+    // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
+    public static bool Learns(string? changedFiles, bool paused)
+        => !paused || string.IsNullOrWhiteSpace(changedFiles)
+            || changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => LearningFiles.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
 
     // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Re-Chunk and Distill, so what it says of each is read.
     public static (Outcome Outcome, string Detail) JudgeLearning(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)

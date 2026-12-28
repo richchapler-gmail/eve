@@ -21,6 +21,12 @@ public static class NightlyRuns
         ("pipeline_medallion", "trigger_wake", "makes Silver from what was said and Gold from Silver, and works down what is left"),
     ];
 
+    // Why Silver and Gold are not made on the clock, as get_nightly says it; null starts them again. decision-the-medallion-runs-on-a-schedule-until-it-catches-up
+    public static readonly string? MedallionPaused = "paused by the owner, December 28, 2026";
+
+    // Why the clock does not start this pipeline, or null for one it starts.
+    public static string? Paused(string pipeline) => pipeline.EndsWith("pipeline_medallion", StringComparison.Ordinal) ? MedallionPaused : null;
+
     // How far back a latest run is looked for; a pipeline with no run in this window says so.
     public static readonly TimeSpan Window = TimeSpan.FromDays(3);
 

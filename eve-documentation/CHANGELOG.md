@@ -6,6 +6,15 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-43b0f88322. What eve remembers is picked by how close it is in meaning to what you said, and by nothing else: Gold and Silver are found by their own vectors now, no word, name, rarity or added-up score counts, and a memory is packed only when it scores 0.5 or over and stands two standard deviations over the rest, three at most for each part of what you said. The Rarity Bar setting is gone with the rule it set. Gold is matched first, then Silver, then Bronze, as the owner's page has it: when a Gold memory matches, the Silver and Bronze it was made from are not brought back beside it, and one it was not made from still is. It holds #918, #925, #927 and #928 inside it, so it goes live in their place.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -405 lines more; tests as the pull request lists.
+### 2026-12-27 · Build 1.2026.1227.2001 · Documentation: Your Page On Diagrams
+
+Queue item q-7dcbbfc6c9. The Recall Rule Set is the first tab on the Diagrams page, drawn exactly as the owner and eve finished it. The README says it is the design recall is being built toward, not all of it built yet.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.609 · Cost: Pause Silver And Gold
+
+Queue item q-61a6409405. No Silver or Gold is made on the clock until the owner has seen small tries and likes them: the five-minute clock no longer starts pipeline_medallion, a deploy proves it with no run, and nothing raises an alarm for its silence. Get Nightly and the Activity page say it was paused by the owner, December 28, 2026. The test copy is made to learn only for a change to the files that learn, and is still asked for the fact it was told.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests as the pull request lists.
 
 ### 2026-12-27 · Build 1.2026.1227.1810 · Memory: Silver Catches Up
 

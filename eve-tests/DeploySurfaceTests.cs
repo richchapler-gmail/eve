@@ -628,6 +628,16 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]).Outcome);
     }
 
+    // While learning is paused a try pays for none, unless the change touches what learns or nobody can say what it touches.
+    [Theory]
+    [InlineData("eve-interface/Deploy/WebInterface.cs", false, true)] // not paused, so every try learns
+    [InlineData("eve-interface/Deploy/WebInterface.cs\nREADME.md", true, false)] // paused, and the change is elsewhere
+    [InlineData("README.md\neve-interface/Data/ChunkRechunking.cs", true, true)] // paused, and the change is to what learns
+    [InlineData("eve-tests/NotChunkRechunking.cs", true, false)] // a longer name that ends alike
+    [InlineData("", true, true)] // the files could not be read
+    public void APausedCopyLearnsOnlyForAChangeToWhatLearns(string changedFiles, bool paused, bool learns)
+        => Assert.Equal(learns, TestInstanceUse.Learns(changedFiles, paused));
+
     // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.
     [Theory]
     [InlineData(0, TestInstanceUse.Outcome.Failed)]   // nothing new had been said to it
@@ -651,10 +661,16 @@ public class DeploySurfaceTests
     [Fact]
     public void WhatATrySaysIsTheMadeUpPersons()
     {
-        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say("Brave Lisbon Otter").Body, null, null, DateTimeOffset.UnixEpoch);
+        static (string, string) Turn(TestInstanceUse.Call call)
+        {
+            var turn = maas.Functions.TranscribeTurn.CompleteTurn(call.Body, null, null, DateTimeOffset.UnixEpoch);
+            return (turn["UserId"]!.GetValue<string>(), turn["Response"]!.GetValue<string>());
+        }
 
-        Assert.Equal(TestInstanceUse.UserId, turn["UserId"]!.GetValue<string>());
-        Assert.Equal("The harbor lamp is green. The lamp aboard the ship Brave Lisbon Otter is amber.", turn["Response"]!.GetValue<string>());
+        Assert.Equal((TestInstanceUse.UserId, "The harbor lamp is green."), Turn(TestInstanceUse.Say()));
+        // The ship is told to somebody new, who is then the one asked, and whom nothing learns from.
+        Assert.Equal(("tr-try-brave-lisbon-otter", "The lamp aboard the ship Brave Lisbon Otter is amber."), Turn(TestInstanceUse.Tell("Brave Lisbon Otter")));
+        Assert.Equal("tr-try-brave-lisbon-otter", TestInstanceUse.Remember("Brave Lisbon Otter").Body["userId"]!.GetValue<string>());
     }
 
     // The call a try sends is one send_event reads, and only every saying once, in order, with its answer and time passes it.
