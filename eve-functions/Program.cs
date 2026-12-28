@@ -340,6 +340,10 @@ public static class Program
             (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, NodeMaking.Caller)(instruction, prompt, token),
             provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync));
+        // Each call names a size, small unless a comparison asks otherwise, whatever model Re-Chunk is set to; all at the lowest effort, so sizes are compared alike.
+        services.AddSingleton(provider => new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+            (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low)(instruction, prompt, token),
+            size => JobModels.OfSize(size, EvaluationTools.EmbeddedCatalog()), new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync));
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
