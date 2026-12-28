@@ -48,6 +48,12 @@ public static class JobModels
     public static IReadOnlyList<string> Steps { get; } = ["Haiku", "Sonnet", "Opus"];
     public const int FailuresOnAStep = 2;
 
+    // The same kinds by size, small to large, which is how a call asks for one, so another vendor's models are named here and nowhere else.
+    public static IReadOnlyList<string> Sizes { get; } = ["small", "medium", "large"];
+
+    public static string? OfSize(string size, ModelCatalog catalog)
+        => Steps.Zip(Sizes).Where(each => string.Equals(each.Second, size, StringComparison.OrdinalIgnoreCase)).Select(each => catalog.Newest(each.First).Model).FirstOrDefault();
+
     // The kind so many steps above this one, or null past the top and for a kind that is none of them.
     public static string? Above(string? family, int steps)
         => Steps.TakeWhile(step => !string.Equals(step, family, StringComparison.OrdinalIgnoreCase)).Count() is var at && at < Steps.Count && at + steps < Steps.Count ? Steps[at + steps] : null;

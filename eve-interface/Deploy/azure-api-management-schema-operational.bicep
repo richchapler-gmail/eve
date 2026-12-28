@@ -292,6 +292,42 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          MakeSilverChunksRequest: {
+            type: 'object'
+            properties: {
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The turns to read, by transcript id, at most 100; leave out when conversation is given.'
+              }
+              conversation: {
+                type: 'string'
+                description: 'In place of turns, a whole conversation, by the transcript id of any turn in it. It is every turn of one channel on one UTC day.'
+              }
+              piece: {
+                type: 'integer'
+                description: 'Which piece of a conversation of more than 100 turns, from 1, the first when left out; it is cut at its longest pauses and the answer says how many pieces there are.'
+              }
+              size: {
+                type: 'string'
+                description: 'The size of model every call goes to: small, medium or large; small when left out.'
+              }
+              once: {
+                type: 'boolean'
+                description: 'True to ask one model once with every rule in place of the many small calls, for comparison; never with write.'
+              }
+              timeZone: {
+                type: 'string'
+                description: 'The person\'s IANA time zone, such as America/Chicago, so each day is the day it was for them.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what this call makes; left out, it is only returned. A second call makes its own memories anew, never the first call\'s.'
+              }
+            }
+          }
           GetNodeLineageRequest: {
             type: 'object'
             properties: {

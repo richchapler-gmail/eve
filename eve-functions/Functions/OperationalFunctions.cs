@@ -14,13 +14,15 @@ public sealed class OperationalFunctions
 {
     private readonly OperationalTools _operational;
     private readonly NodeTools _nodes;
+    private readonly SilverTools _silver;
     private readonly FunctionSettings _settings;
     private readonly ILogger<OperationalFunctions> _log;
 
-    public OperationalFunctions(OperationalTools operational, NodeTools nodes, FunctionSettings settings, ILogger<OperationalFunctions> log)
+    public OperationalFunctions(OperationalTools operational, NodeTools nodes, SilverTools silver, FunctionSettings settings, ILogger<OperationalFunctions> log)
     {
         _operational = operational;
         _nodes = nodes;
+        _silver = silver;
         _settings = settings;
         _log = log;
     }
@@ -108,6 +110,12 @@ public sealed class OperationalFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeMaking.LineageFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeMaking.LineageFunctionName, _nodes.GetNodeLineageAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(SilverMaking.FunctionName)]
+    public Task<IActionResult> MakeSilverChunksAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + SilverMaking.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, SilverMaking.FunctionName, _silver.MakeSilverChunksAsync, context.CancellationToken, adminOnly: true);
 
     [Function(KeptJokes.SuspectFunctionName)]
     public Task<IActionResult> SuspectJokesAsync(
