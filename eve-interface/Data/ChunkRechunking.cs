@@ -9,13 +9,12 @@ using System.Threading.Tasks;
 
 namespace maas.Data;
 
-// Silver, Re-Chunk: Haiku reads each Bronze chunk beside its own turn and the turns around it, Silver Padding, and rewrites it to stand alone, its subject named and
+// Silver, Re-Chunk: a model reads each Bronze chunk beside its own turn and the turns around it, Silver Padding, and rewrites it to stand alone, its subject named and
 // only a detail those turns hold added; a row that fails a gate is quarantined with its reason. decision-silver-is-a-bronze-chunk-made-to-stand-alone
 public static class ChunkRechunking
 {
     public const string FunctionName = "rechunk_chunks";
     public const string Caller = "rechunk-chunks";
-    public const string Model = TurnSummary.RestateModel;
     public const int MostChunksPerCall = 40;
     // Silver Padding's defaults, the turns read before and after a chunk's own when none is saved.
     public const int TurnsBefore = 2;
@@ -239,7 +238,7 @@ public static class ChunkRechunking
         => standing.Where(held => !made.Any(row => row.SilverId == held.SilverId))
             .Select(held => held with { Count = held.BronzeKeys.Count, ValidTo = rechunked, IsCurrent = false, Rechunked = rechunked }).ToList();
 
-    // Each chunk given its own turn and the turns said around it, `before` ahead and `after` past, so Haiku can tell who or what a pronoun means.
+    // Each chunk given its own turn and the turns said around it, `before` ahead and `after` past, so the model can tell who or what a pronoun means.
     public static IReadOnlyList<Bronze> WithTurnsAround(IReadOnlyList<Bronze> chunks, IReadOnlyDictionary<string, OwnTurn> ownTurn, IReadOnlyList<PriorTurn> turns,
         int before = TurnsBefore, int after = TurnsAfter)
         => chunks.Select(chunk =>
@@ -272,10 +271,10 @@ public static class ChunkRechunking
 
     public static IReadOnlyList<SilverRow> GivenKnown(string userId, System.Text.Json.Nodes.JsonArray? known, DateTime now)
         => (known ?? []).OfType<System.Text.Json.Nodes.JsonObject>().Select((item, index) => Row(userId, Subject(ChunkDistilling.Text(item["subject"])), ChunkDistilling.Text(item["fact"]), ChunkKinds.Fact, true,
-            [($"known-{index + 1}|{ChunkDistilling.Text(item["author"])}|1", $"known-{index + 1}", now.AddDays(-1))], now.AddDays(-1), Model)).ToList();
+            [($"known-{index + 1}|{ChunkDistilling.Text(item["author"])}|1", $"known-{index + 1}", now.AddDays(-1))], now.AddDays(-1), string.Empty)).ToList();
 
     // The mark the next call starts after: the newest Bronze this call read, written as a Silver row of no subject that no reader counts.
-    public static SilverRow ReadThrough(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked, string model = Model)
+    public static SilverRow ReadThrough(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked, string model)
         => new(userId, ReadThroughId, string.Empty, string.Empty, string.Empty, false, 0, [], [], chunks.Max(chunk => chunk.Created), null, false, model, rechunked);
 
     // A version is current unless it was written to end its fact.
@@ -387,7 +386,7 @@ public static class ChunkRechunking
     // one that fails is quarantined with its reason rather than lost, and facts that say the same thing become one row listing every chunk. A misread
     // chunk is quarantined itself, stands behind what was meant alone, and leaves any other fact that cites it. A fact that repeats a known one takes its words,
     // so its row is a new version of that one. decision-a-fact-said-again-joins-the-silver-that-says-it
-    public static Outcome Gate(string userId, IReadOnlyList<Bronze> chunks, IReadOnlyList<Refinement> refinements, DateTime rechunked, string model = Model,
+    public static Outcome Gate(string userId, IReadOnlyList<Bronze> chunks, IReadOnlyList<Refinement> refinements, DateTime rechunked, string model,
         IReadOnlyList<Misreading>? misreadings = null, IReadOnlyList<SilverRow>? known = null)
     {
         var made = new List<SilverRow>();
@@ -432,7 +431,7 @@ public static class ChunkRechunking
             : BuildTermIn(fact, subject).Length > 0 ? AboutEve
             : null;
 
-    // A turn's summary retells what both sides said, so Haiku cites it beside the chunk it retells: it is left out where one side's own chunk stands behind
+    // A turn's summary retells what both sides said, so a small model cites it beside the chunk it retells: it is left out where one side's own chunk stands behind
     // the fact, and the fact is joined across speakers only when the person's words and eve's both do.
     private static List<Bronze> OneSpeaker(List<Bronze> behind)
     {

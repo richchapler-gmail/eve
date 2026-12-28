@@ -521,12 +521,13 @@ public sealed class InstructionsTabTests
     private static KustoRow ModelRow(string id, string family) => KustoTable.Read(
         $$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"Id"},{"ColumnName":"Text"},{"ColumnName":"Timestamp"},{"ColumnName":"Source"}],"Rows":[["{{id}}","{{family}}","2026-12-24T12:00:00Z","owner"]]}]""").Single();
 
-    // A job runs the newest model of the kind chosen for it, and what Deploy All set while none is chosen, so the page and the job read one answer.
+    // A job runs the model behind the size chosen for it, and what Deploy All set while none is chosen, so the page and the job read one answer.
     [Theory]
-    [InlineData(null, "deployed-model", "nothing chosen runs the deployed model")]
-    [InlineData("Sonnet", "claude-sonnet-5-6", "a kind chosen runs its newest, not the older one the judge is held to")]
-    [InlineData("Gone", "deployed-model", "a kind the catalog no longer holds is no choice")]
-    public async System.Threading.Tasks.Task A_job_runs_the_model_chosen_for_it(string? chosen, string runs, string equivalenceClass)
+    [InlineData(null, "deployed-model", "", "nothing chosen runs the deployed model")]
+    [InlineData("Medium", "claude-sonnet-5-6", "Medium", "a size chosen runs its family's newest, not the older one the judge is held to")]
+    [InlineData("Opus", "claude-opus-5-6", "Large", "a choice kept as a family before sizes is still in force")]
+    [InlineData("Gone", "deployed-model", "", "what is behind no size is no choice")]
+    public async System.Threading.Tasks.Task A_job_runs_the_model_chosen_for_it(string? chosen, string runs, string size, string equivalenceClass)
     {
         var tools = new maas.Functions.JobModelTools(
             (_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>(chosen is null ? [] : [ModelRow(JobModels.Rechunk.Id, chosen)]),
@@ -535,7 +536,7 @@ public sealed class InstructionsTabTests
         Assert.True(runs == await tools.ForAsync(JobModels.Rechunk, default), equivalenceClass);
         Assert.Equal("deployed-model", await tools.ForAsync(JobModels.Distill, default));
         var shown = (await tools.GetAsync(new System.Text.Json.Nodes.JsonObject(), default))!["jobs"]!.AsArray().Single(job => job!["job"]!.GetValue<string>() == JobModels.Rechunk.Id)!;
-        Assert.True(runs == shown["model"]!.GetValue<string>(), equivalenceClass);
+        Assert.True((runs, size) == (shown["model"]!.GetValue<string>(), shown["size"]!.GetValue<string>()), equivalenceClass);
     }
 
     // The choices are read once a minute rather than on every call, and a read that fails keeps the last ones, so a busy database moves no job.
@@ -545,7 +546,7 @@ public sealed class InstructionsTabTests
         int reads = 0;
         var now = Now;
         var tools = new maas.Functions.JobModelTools(
-            (_, _) => ++reads == 1 ? System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([ModelRow(JobModels.Chunk.Id, "Opus")]) : throw new System.InvalidOperationException("busy"),
+            (_, _) => ++reads == 1 ? System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([ModelRow(JobModels.Chunk.Id, "Large")]) : throw new System.InvalidOperationException("busy"),
             (_, _) => System.Threading.Tasks.Task.CompletedTask, maas.Functions.EvaluationTools.EmbeddedCatalog(), _ => "deployed-model", () => now);
 
         string first = await tools.ForAsync(JobModels.Chunk, default);
@@ -556,23 +557,23 @@ public sealed class InstructionsTabTests
         Assert.NotEqual("deployed-model", first);
     }
 
-    // set_model writes one row for a real change to a job and a kind eve knows, and refuses anything else without writing.
+    // set_model writes one row for a real change to a job and a size eve knows, and refuses anything else without writing.
     [Theory]
-    [InlineData("Re-Chunk", "sonnet", true, "a job by its name and a kind in any case")]
-    [InlineData("modelRechunk", "Haiku", false, "the kind it already runs on")]
-    [InlineData("Judge", "Opus", false, "a job that is not chosen here")]
-    [InlineData("Re-Chunk", "claude-made-up", false, "a kind the catalog does not hold, which nothing would price")]
-    public async System.Threading.Tasks.Task A_model_is_saved_only_for_a_job_and_a_kind_eve_knows(string job, string family, bool saved, string equivalenceClass)
+    [InlineData("Re-Chunk", "medium", true, "a job by its name and a size in any case")]
+    [InlineData("modelRechunk", "Small", false, "the size it already runs on")]
+    [InlineData("Judge", "Large", false, "a job that is not chosen here")]
+    [InlineData("Re-Chunk", "Sonnet", false, "a model named where a size is asked for")]
+    public async System.Threading.Tasks.Task A_model_is_saved_only_for_a_job_and_a_size_eve_knows(string job, string size, bool saved, string equivalenceClass)
     {
         var commands = new List<string>();
         var tools = new maas.Functions.JobModelTools((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([]),
             (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, maas.Functions.EvaluationTools.EmbeddedCatalog(), _ => "claude-haiku-5-5", () => Now);
 
-        var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["job"] = job, ["family"] = family }, default))!;
+        var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["job"] = job, ["size"] = size }, default))!;
 
         Assert.True(saved == (bool)answer["saved"]!, equivalenceClass);
         Assert.True(commands.Count == (saved ? 1 : 0), equivalenceClass);
-        Assert.True(!saved || commands[0].Contains("\"modelRechunk\", \"Sonnet\"", System.StringComparison.Ordinal), equivalenceClass);
+        Assert.True(!saved || commands[0].Contains("\"modelRechunk\", \"Medium\"", System.StringComparison.Ordinal), equivalenceClass);
     }
 
     // set_dictionary_words writes the asking person's own words lowercased and once each, takes one out by a later row, and writes nothing for a phrase, for no

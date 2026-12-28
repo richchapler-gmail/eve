@@ -660,7 +660,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string reply = "Here: {\"facts\":[{\"fact\":\"Rex is a beagle.\",\"kind\":\"fact\",\"statements\":[1,2]},"
             + "{\"fact\":\"Rex was born in March.\",\"kind\":\"fact\",\"statements\":[2,3]},{\"fact\":\"Rex is stubborn.\",\"kind\":\"opinion\",\"statements\":[3,9]}]} done";
 
-        var rows = ChunkDistilling.Rows("u1", " Rex ", statements, ChunkDistilling.Parse(reply), day.AddDays(6));
+        var rows = ChunkDistilling.Rows("u1", " Rex ", statements, ChunkDistilling.Parse(reply), day.AddDays(6), "a-model");
 
         Assert.Equal(["Rex is a beagle.", "Rex was born in March."], rows.Select(row => row.Chunk));
         Assert.Equal(("rex", 2L, day, day.AddDays(3)), (rows[0].Subject, rows[0].Count, rows[0].FirstSaid, rows[0].LastSaid));
@@ -687,7 +687,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             + "{\"fact\":\"Short training sessions suit Rex.\",\"kind\":\"plan\",\"statements\":[2,3]},"
             + "{\"fact\":\"Rex needs short training sessions.\",\"kind\":\"plan\",\"statements\":[1,2]}]}";
 
-        var rows = ChunkDistilling.Rows("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(2));
+        var rows = ChunkDistilling.Rows("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(2), "a-model");
 
         Assert.Equal(["Rex pulls on the leash.", "Short training sessions suit Rex."], rows.Select(row => row.Chunk));
         Assert.Equal(["eve", "both", "person"], new[] { TranscriptLanes.EveSummaryAuthor, TranscriptLanes.TurnSummaryAuthor, TranscriptLanes.UserSummaryAuthor }.Select(ChunkDistilling.Speaker));
@@ -708,7 +708,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         };
         string reply = "{\"facts\":[{\"fact\":\"Rex is a beagle.\",\"kind\":\"fact\",\"statements\":[1]},{\"fact\":\"Rex was born in March.\",\"kind\":\"fact\",\"statements\":[2]}]}";
 
-        var golds = ChunkDistilling.Distill("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(3));
+        var golds = ChunkDistilling.Distill("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(3), "a-model");
         var rows = golds.Select(gold => gold.Row).ToList();
 
         Assert.Equal(["Rex is a beagle."], rows.Select(row => row.Chunk));
@@ -792,7 +792,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string reply = "Here: {\"facts\":[{\"subject\":\"Rex\",\"fact\":\"Rex loves snow.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[1]},"
             + "{\"subject\":\"the Rex\",\"fact\":\"rex loves  snow\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[3]}]} done";
 
-        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day.AddDays(5));
+        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day.AddDays(5), "a-model");
 
         var row = Assert.Single(outcome.Rows);
         Assert.Equal(("rex", "Rex loves snow.", 2L, day, true), (row.Subject, row.Chunk, row.Count, row.ValidFrom, row.Lasting));
@@ -827,7 +827,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             new("Rex", "Rex is an example of a Gold fact.", "fact", true, [1]),               // talk of eve's build with the dog as its example
         };
 
-        var outcome = ChunkRechunking.Gate("u1", chunks, refinements, day);
+        var outcome = ChunkRechunking.Gate("u1", chunks, refinements, day, "a-model");
 
         Assert.Empty(outcome.Rows);
         Assert.Equal([ChunkRechunking.NoSubject, ChunkRechunking.NoBronze, ChunkRechunking.MixedSpeakers, ChunkRechunking.SubjectUnnamed, ChunkRechunking.MoreThanOneFact,
@@ -851,7 +851,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             new("t1", TranscriptLanes.TurnSummaryAuthor, 0, "summary", "They talked about Rex and snow.", day, []),
         };
 
-        var outcome = ChunkRechunking.Gate("u1", chunks, [new("Rex", "Rex loves snow.", "fact", true, cited)], day);
+        var outcome = ChunkRechunking.Gate("u1", chunks, [new("Rex", "Rex loves snow.", "fact", true, cited)], day, "a-model");
 
         Assert.Equal(behind, outcome.Rows.SelectMany(row => row.BronzeKeys));
         Assert.Equal(behind.Length == 0 ? [ChunkRechunking.MixedSpeakers] : Array.Empty<string>(), outcome.Quarantine.Select(row => row.Reason));
@@ -882,7 +882,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
         var refused = authors.Split(',').Select(author => new ChunkRegating.Refused(subject, fact, new ChunkRechunking.Bronze("t1", author, 0, "plan", "", day, []))).ToList();
 
-        var outcome = ChunkRegating.Judge("u1", refused, day.AddDays(9));
+        var outcome = ChunkRegating.Judge("u1", refused, day.AddDays(9), "a-model");
 
         Assert.Equal(reason.Length > 0 ? [reason] : Array.Empty<string>(), outcome.Quarantine.Select(row => row.Reason));
         Assert.Equal(reason.Length > 0 ? [] : new[] { (fact, "plan", day, "t1|UserSummary|0") }, outcome.Rows.Select(row => (row.Chunk, row.Kind, row.ValidFrom, row.BronzeKeys.Single())));
@@ -1016,8 +1016,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         var row = Assert.Single(ChunkRechunking.Gate("u1", chunks, refinements, day, "claude-sonnet-5-5").Rows);
 
-        Assert.Equal(("claude-sonnet-5-5", "claude-sonnet-5-5", ChunkRechunking.Model),
-            (row.Model, ChunkRechunking.ReadThrough("u1", chunks, day, "claude-sonnet-5-5").Model, Assert.Single(ChunkRechunking.Gate("u1", chunks, refinements, day).Rows).Model));
+        Assert.Equal(("claude-sonnet-5-5", "claude-sonnet-5-5"), (row.Model, ChunkRechunking.ReadThrough("u1", chunks, day, "claude-sonnet-5-5").Model));
     }
 
     // "Blu was born on a certain date" reached Gold: a fact whose detail a placeholder stands in for is matched as whole words, never inside another word.
@@ -1054,7 +1053,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Rex's birthday reaches Gold.\",\"statements\":[1,3]},{\"fact\":\"Rex is a beagle.\",\"statements\":[1,3]}]}");
 
         Assert.Equal(["Rex is a beagle.", "Rex is a beagle born in spring."], ChunkDistilling.AboutTheSubject(statements, "Rex").Select(statement => statement.Chunk));
-        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day, "a-model").Select(row => row.Chunk));
         Assert.Equal(new[] { ("Rex's birthday reaches Gold.", ChunkRechunking.AboutEve + ": Gold") }, ChunkDistilling.LeftOut(distillates, "Rex"));
     }
 
@@ -1074,7 +1073,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Filing advice about Rex under the asker's name is a defect.\",\"statements\":[1,2]},"
             + "{\"fact\":\"Rex is a beagle.\",\"statements\":[3,4]}]}");
 
-        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day, "a-model").Select(row => row.Chunk));
         Assert.Equal(new[] { ("Filing advice about Rex under the asker's name is a defect.", ChunkDistilling.OneTurn) }, ChunkDistilling.LeftOut(distillates, "Rex", statements));
         Assert.Empty(ChunkDistilling.LeftOut(distillates, "Rex"));
     }
@@ -1091,7 +1090,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         };
         var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Rex was born on a certain date.\",\"statements\":[1,2]},{\"fact\":\"Rex is a beagle.\",\"statements\":[1,2]}]}");
 
-        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day, "a-model").Select(row => row.Chunk));
         Assert.Equal(new[] { ("Rex was born on a certain date.", ChunkRechunking.Placeholder + ": a certain") }, ChunkDistilling.LeftOut(distillates));
     }
 
@@ -1103,7 +1102,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
         string id = ChunkRechunking.SilverIdOf("u1", "rex", "Rex loves snow.");
         Assert.Equal(id, ChunkRechunking.SilverIdOf("u1", ChunkRechunking.Subject("The Rex."), "rex  loves snow"));
-        var held = new ChunkRechunking.SilverRow("u1", id, "rex", "Rex loves snow.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day.AddDays(2), null, true, ChunkRechunking.Model, day.AddDays(3));
+        var held = new ChunkRechunking.SilverRow("u1", id, "rex", "Rex loves snow.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day.AddDays(2), null, true, "a-model", day.AddDays(3));
         var late = held with { BronzeKeys = ["t0|UserSummary|2"], TranscriptIds = ["t0"], ValidFrom = day, Rechunked = day.AddDays(4) };
 
         var written = ChunkRechunking.Revise([held], [late, held with { Rechunked = day.AddDays(4) }]);
@@ -1135,7 +1134,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var chunks = new List<ChunkRechunking.Bronze> { new("t1", author, 1, "fact", fact, day, []) };
         string reply = $$"""{"facts":[{"subject":"sheet","fact":"{{fact}}","kind":"fact","lasting":false,"chunks":[1],"known":{{number}}}]}""";
 
-        var made = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, known: [held]).Rows;
+        var made = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, "a-model", known: [held]).Rows;
         var written = Assert.Single(ChunkRechunking.Revise(made.Any(row => row.SilverId == held.SilverId) ? [held] : [], made));
 
         Assert.Equal(joins ? (words, 2, day.AddDays(-3)) : (fact, 1, day), (written.Chunk, written.TranscriptIds.Count, written.ValidFrom));
@@ -1171,7 +1170,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string reply = "{\"wrong\":[" + wrong + "],\"facts\":[{\"subject\":\"Alex\",\"fact\":\"Alex wants the cats thrown out.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[1]},"
             + "{\"subject\":\"Alex\",\"fact\":\"Alex asked how the cats are.\",\"kind\":\"fact\",\"lasting\":false,\"chunks\":[1,2]}]}";
 
-        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, misreadings: ChunkRechunking.ParseWrong(reply));
+        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, "a-model", misreadings: ChunkRechunking.ParseWrong(reply));
 
         Assert.Equal(silver.Split(';'), outcome.Rows.Select(row => row.Chunk));
         Assert.Equal(misread == 0 ? 2 : 1, outcome.Rows[^1].Count);
@@ -1189,7 +1188,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public void SilverStandingOnMisreadChunksIsEndedUnlessMadeAgain()
     {
         var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
-        var wrong = new ChunkRechunking.SilverRow("u1", "s1", "alex", "Alex wants the cats thrown out.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day, null, true, ChunkRechunking.Model, day);
+        var wrong = new ChunkRechunking.SilverRow("u1", "s1", "alex", "Alex wants the cats thrown out.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day, null, true, "a-model", day);
         var again = wrong with { SilverId = "s2", Chunk = "Alex wants the old toys thrown out." };
 
         var ended = Assert.Single(ChunkRechunking.Ended([wrong, again], [again with { Rechunked = day.AddDays(1) }], day.AddDays(1)));
@@ -1526,7 +1525,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
                     _ => "{\"verdicts\":[" + string.Join(",", Enumerable.Range(1, shown).Select(n => $"{{\"n\":{n},\"keep\":true,\"why\":\"\"}}")) + "]}",
                 };
                 return Task.FromResult((reply, string.Empty, 1000L, 100L));
-            }, size => size == "small" ? "a-model" : size == "large" ? "a-large-model" : null,
+            }, size => size == "Small" ? "a-model" : size == "large" ? "a-large-model" : null,
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(text => new maas.Functions.TextEmbedding(embeds ? (text.Contains("boat", StringComparison.Ordinal) ? [0, 1] : [1, 0]) : null, embeds ? string.Empty : "busy")).ToList()),
             (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.FromResult(true); },
             () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
@@ -1663,7 +1662,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         // A model with no price costs an unknown sum, never nothing.
         Assert.Null(answer["dollars"]);
         Assert.Contains("only for comparison", written!["message"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Contains("small, medium, large", sized!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Contains("Small, Medium, Large", sized!["message"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     // A long talk is cut where it paused and no turn is lost, or a matter would be split between two calls that each hold half of it.
@@ -1931,7 +1930,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         var given = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, ChunkRechunking.OwnTurn> { ["t2"] = new(day.AddDays(2), "e2") }, turns);
         var padded = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, ChunkRechunking.OwnTurn> { ["t2"] = new(day.AddDays(2), "e2") }, turns, before: 1, after: 1);
-        var mark = ChunkRechunking.ReadThrough("u1", chunks, day.AddDays(10));
+        var mark = ChunkRechunking.ReadThrough("u1", chunks, day.AddDays(10), "a-model");
 
         Assert.Equal(["b", "c"], given[0].Before.Select(turn => turn.Prompt));
         Assert.Equal(["own", "d"], given[1].Before.Select(turn => turn.Prompt));
@@ -1972,7 +1971,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             return Task.FromResult((given <= mostAnswered ? "{\"facts\":[" + facts + "]}" : "{\"facts\":[" + facts + ",{\"subj", string.Empty));
         }
 
-        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, ChunkRechunking.Model, Ask, CancellationToken.None);
+        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, "a-model", Ask, CancellationToken.None);
 
         Assert.Equal(made, outcome is not null);
         Assert.Equal(made, error.Length == 0);
@@ -1990,7 +1989,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
         var chunks = Enumerable.Range(0, 80).Select(index => new ChunkRechunking.Bronze("t1", TranscriptLanes.UserSummaryAuthor, index, "fact", $"Chunk {index}.", day, [])).ToList();
 
-        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, ChunkRechunking.Model,
+        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, "a-model",
             (_, prompt, _) => Task.FromResult(prompt.Contains("Chunk 79.", StringComparison.Ordinal) ? (string.Empty, "overloaded") : ("{\"facts\":[]}", string.Empty)), CancellationToken.None);
 
         Assert.Null(outcome);

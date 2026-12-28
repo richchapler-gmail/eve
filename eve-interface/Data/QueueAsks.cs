@@ -8,13 +8,12 @@ using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
-// The queue manager's one turn: Haiku reads what the person said beside the open items' titles and names each ask, correction or decision in
+// The queue manager's one turn: a small model reads what the person said beside the open items' titles and names each ask, correction or decision in
 // it, quoted in their own words, so it is entered on the item it belongs to or as a new one. decision-the-queue-manager-quotes-the-owner-never-paraphrases
 public static class QueueAsks
 {
     public const string FunctionName = "enter_queue_asks";
     public const string Caller = "enter-queue-asks";
-    public const string Model = TurnSummary.RestateModel;
     public const int MaxTokens = 2000;
 
     public static readonly string Instruction =

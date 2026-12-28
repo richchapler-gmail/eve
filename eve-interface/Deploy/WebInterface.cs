@@ -803,7 +803,7 @@ window.addEventListener("message", event => {
   .callout label.slider { flex: none; } .callout label.slider > span:first-child { width: 190px; color: #000; }
   .callout .meaning { font-size: var(--font-label); color: #000; opacity: .65; max-width: 560px; }
   .callout .model { width: 270px; flex: none; font-size: var(--font-body); color: #000; }
-  #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #heldModels { margin-top: var(--gap-medium); }
+  #modelSizes, #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #jobModels, #heldModels { margin-top: var(--gap-medium); }
   .callout select { width: 270px; max-width: none; flex: none; }
   @media (max-width: 700px) { .callout select { flex: 0 1 270px; min-width: 0; max-width: 100%; } .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
   .hint-line { font-size: var(--font-label); color: var(--panel-ink); opacity: .65; }
@@ -994,9 +994,9 @@ __BORROWED__
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configureModels" hidden>
-        <div class="lead">Which model does each of eve's own jobs. Choose one and it is saved, and in use within a minute. The newest of each kind is always the one used.</div>
+        <div class="lead">How big a model each of eve's own jobs runs on: Small, unless there is a reason not to. Choose a size and it is saved, and in use within a minute. The first three lines say which model each size is.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Models</span></div>
-          <div class="white-box"><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
+          <div class="white-box"><div id="modelSizes"></div><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configureInstructions" hidden>
         <div class="lead" id="instructionsStatus" hidden></div>
@@ -3186,13 +3186,15 @@ function drawEnrichSettings(answer) {
 
 function drawModels(answer) {
   const price = choice => `$${choice.inputPerMillion.toFixed(2)} in, $${choice.outputPerMillion.toFixed(2)} out`;
-  const jobs = answer.jobs || [], choices = answer.choices || [];
+  const jobs = answer.jobs || [], sizes = answer.sizes || [], shortName = name => escapeText(name.replace("Claude ", ""));
+  $("modelSizes").innerHTML = sizes.map(size => `<div class="callout"><span class="name">${escapeText(size.size)}</span>`
+    + `<span class="model">${shortName(size.name)}</span><span class="meaning">${price(size)}</span></div>`).join("");
   $("jobModels").innerHTML = jobs.map(job => `<div class="callout"><span class="name">${escapeText(job.name)}</span>`
-    + `<select class="filter-control" data-job="${escapeText(job.job)}" aria-label="${escapeText(job.name)} model">${choices.map(choice =>
-      `<option value="${escapeText(choice.family)}"${choice.family === job.family ? " selected" : ""}>${escapeText(choice.name.replace("Claude ", ""))}, ${price(choice)}</option>`).join("")}</select>`
+    + `<select class="filter-control" data-job="${escapeText(job.job)}" aria-label="${escapeText(job.name)} size">${(sizes.some(size => size.size === job.size) ? "" : `<option value="" selected disabled>${escapeText(job.model)}</option>`)
+      + sizes.map(size => `<option${size.size === job.size ? " selected" : ""}>${escapeText(size.size)}</option>`).join("")}</select>`
     + `<span class="meaning">${escapeText(job.meaning)}</span></div>`).join("");
   $("heldModels").innerHTML = (answer.held || []).map(held => `<div class="callout"><span class="name">${escapeText(held.name)}</span>`
-    + `<span class="model">${escapeText(held.displayName.replace("Claude ", ""))}</span><span class="meaning">${escapeText(held.meaning)}</span></div>`).join("");
+    + `<span class="model">${shortName(held.displayName)}</span><span class="meaning">${escapeText(held.meaning)}</span></div>`).join("");
   $("modelsHistory").textContent = "Last saved: " + jobs.map(job => job.savedAt
     ? `${job.name} ${savedStamp(job.savedAt)} by ${job.source || "nobody named"}` : `${job.name} not saved, its default in force`).join(" · ");
   $("jobModels").querySelectorAll("select").forEach(select => select.onchange = () => saveModel(select.dataset.job, select.value));
@@ -3203,15 +3205,15 @@ async function loadModels() {
 }
 
 // A choice is one press, so nothing else is chosen while it saves; one that fails is drawn again as it stands, never as it was asked.
-async function saveModel(job, family) {
+async function saveModel(job, size) {
   $("jobModels").querySelectorAll("select").forEach(select => select.disabled = true);
   $("modelsStatus").textContent = "Saving";
   try {
-    const answer = await callTool("set_model", { job: job, family: family });
+    const answer = await callTool("set_model", { job: job, size: size });
     drawModels(answer);
     $("modelsStatus").textContent = answer.message || "";
     markUpdated($("modelsStatus"));
-  } catch (error) { await loadModels(); sayFailed($("modelsStatus"), "The model was not saved, choose it again", error); }
+  } catch (error) { await loadModels(); sayFailed($("modelsStatus"), "The size was not saved, choose it again", error); }
 }
 
 async function loadEnrichSettings() {

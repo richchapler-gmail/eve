@@ -183,7 +183,7 @@ public static partial class GenerateModelCall
         bool threaded = false)
     {
         if (string.IsNullOrWhiteSpace(model))
-            throw new GenerateFailure(InvalidRequest, message: "A model id is required, for example claude-sonnet-5-6.");
+            throw new GenerateFailure(InvalidRequest, message: "A model id is required, as get_models gives one for each size.");
 
         var payload = new JsonObject
         {

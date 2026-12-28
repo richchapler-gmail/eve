@@ -13,15 +13,16 @@ public sealed class AnsweringModelTests
     private static IReadOnlyList<AnsweringModel> Choices() => ModelChoices.From(DeployManifest.Catalog());
 
     // A catalog with two Sonnets, listed oldest first as the manifest lists a family, so "newest" has something to choose between.
-    private static ModelCatalog TwoSonnets(string defaultFamily = "Sonnet")
+    private static ModelCatalog TwoSonnets(string defaultFamily = "Sonnet", string? small = null, string? restateSize = null, string vendor = "Anthropic")
         => new(
             [
                 Model("claude-sonnet-5", "Sonnet"),
                 Model("claude-opus-5-5", "Opus"),
                 Model("claude-sonnet-5-5", "Sonnet"),
                 Model("claude-haiku-5-5", "Haiku"),
+                Model("other-1", "Other") with { Vendor = vendor },
             ],
-            defaultFamily);
+            defaultFamily, small is null ? null : new Dictionary<string, string> { ["Small"] = small, ["Medium"] = "Sonnet", ["Large"] = "Opus" }, restateSize);
 
     private static CatalogModel Model(string id, string family)
         => new(id, id, "Anthropic", family, "a test model", new ModelRatePrices(2.0m, 2.5m, 0.2m, 10m),
@@ -75,27 +76,40 @@ public sealed class AnsweringModelTests
     public void ADefaultFamilyTheCatalogDoesNotHoldIsRefused()
         => Assert.Throws<InvalidOperationException>(() => TwoSonnets("Mistral"));
 
-    // The manifest runs restating and chunking on Haiku, the cheapest family, resolved to its newest, so Deploy All writes that id for both.
+    // Every size in the manifest has a model behind it, and both summary jobs run on the small one, so Deploy All writes that id for both.
     [Fact]
-    public void TheManifestRestatesAndSummarizesOnHaiku()
+    public void TheManifestSizesEveryModelAndRestatesAndSummarizesOnASmallOne()
     {
         var catalog = DeployManifest.Catalog();
-        Assert.Equal((catalog.Newest("Haiku").Model, catalog.Newest("Haiku").Model), (catalog.RestateModel, catalog.SummarizeModel));
+        Assert.Equal(["Small", "Medium", "Large"], ModelSizes.All.Where(size => catalog.OfSize(size) is not null));
+        Assert.Equal((catalog.OfSize("Small")!.Model, catalog.OfSize("Small")!.Model), (catalog.RestateModel, catalog.SummarizeModel));
     }
 
-    // A summary job's family is read like a seat's: unnamed runs the default family, any case is the family, and one the catalog lacks stops the deploy.
+    // A summary job names a size, and moving that size to another family moves the job with nothing else changed.
     [Theory]
-    [InlineData(null, "claude-sonnet-5-5")] // unnamed runs the default family's newest
-    [InlineData("haiku", "claude-haiku-5-5")] // a family in another case
-    [InlineData("Sonnet", "claude-sonnet-5-5")] // a family with two models resolves to its newest
-    [InlineData("Mistral", null)] // a family the catalog lacks is refused
-    public void ASummaryJobsFamilyResolvesLikeASeat(string? family, string? model)
-    {
-        if (model is null)
-            Assert.Throws<InvalidOperationException>(() => new ModelCatalog(TwoSonnets().Models, "Sonnet", restateFamily: family));
-        else
-            Assert.Equal(model, new ModelCatalog(TwoSonnets().Models, "Sonnet", restateFamily: family).RestateModel);
-    }
+    [InlineData("Haiku", null, "claude-haiku-5-5")] // unnamed runs on Small
+    [InlineData("Opus", null, "claude-opus-5-5")] // Small moved to another family takes the job with it
+    [InlineData("Haiku", "medium", "claude-sonnet-5-5")] // a size in another case, its family with two models resolving to the newest
+    public void ASummaryJobRunsOnTheModelBehindItsSize(string small, string? size, string model)
+        => Assert.Equal(model, TwoSonnets(small: small, restateSize: size).RestateModel);
+
+    // A size nothing can run stops the deploy, since every job on it would fail on its next call.
+    [Theory]
+    [InlineData("Mistral", null, "Anthropic")] // a family the catalog lacks
+    [InlineData("Other", null, "Elsewhere")] // a maker no code here can call
+    [InlineData("Haiku", "Tiny", "Anthropic")] // a job given a size there is none of
+    public void ASizeNothingCanRunIsRefused(string small, string? size, string vendor)
+        => Assert.Throws<InvalidOperationException>(() => TwoSonnets(small: small, restateSize: size, vendor: vendor));
+
+    // A choice is kept as a size, and one kept as a family before sizes reads as the size that family is behind.
+    [Theory]
+    [InlineData(" large ", "Large")] // a size in another case
+    [InlineData("Haiku", "Small")] // a family, as choices were kept
+    [InlineData("claude-sonnet-5", "Medium")] // a model id, as a deployed job's is
+    [InlineData("Other", null)] // a family behind no size
+    [InlineData(null, null)] // nothing
+    public void AWordIsReadAsTheSizeItNames(string? named, string? size)
+        => Assert.Equal(size, TwoSonnets(small: "Haiku").SizeOf(named));
 
     // Whether a model call ran on the baseline is a fact the desktop and the TurnConfigurations row must agree
     // on, so both read the same two words from here.

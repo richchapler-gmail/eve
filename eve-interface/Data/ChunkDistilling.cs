@@ -7,13 +7,12 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// Gold, Distilled Chunks: Haiku is handed a person's Silver about one subject and writes the atomic facts two or more Bronze chunks in two or more turns support, appended
+// Gold, Distilled Chunks: a model is handed a person's Silver about one subject and writes the atomic facts two or more Bronze chunks in two or more turns support, appended
 // to GoldChunks through the Event Hub, a subject's newest distillation its current Gold. decision-gold-chunks-are-distilled-by-subject
 public static class ChunkDistilling
 {
     public const string FunctionName = "distill_chunks";
     public const string Caller = "distill-chunks";
-    public const string Model = TurnSummary.RestateModel;
     public const int MostChunksPerCall = 200;
     public const int MaxTokens = 4000;
     public const string SubjectField = "subject";
@@ -202,20 +201,20 @@ public static class ChunkDistilling
 
     // The row a distillation that made no fact leaves, a Gold row of no words, so the subject waits for new Silver instead of taking a place in every run.
     // It names the turns it read, so a purge of them takes it too. decision-a-barren-subject-waits-for-new-silver
-    public static GoldRow DistilledThrough(string userId, string subject, IReadOnlyList<Statement> statements, DateTime distilled, string model = Model)
+    public static GoldRow DistilledThrough(string userId, string subject, IReadOnlyList<Statement> statements, DateTime distilled, string model)
         => new(userId, subject.Trim().ToLowerInvariant(), string.Empty, string.Empty, 0, distilled, distilled,
             statements.SelectMany(statement => statement.TranscriptIds).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList(), [], model, distilled);
 
     // Each fact two or more Bronze chunks of one speaker in two or more turns stand behind, through the statements it cites, one row a fact; a statement may stand behind
     // several facts, since a compound one is split; a fact the model joined across speakers is dropped, so eve's advice is never the person's, and so is one
     // standing on a placeholder, which says nothing.
-    public static IReadOnlyList<GoldRow> Rows(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled)
-        => Distill(userId, subject, statements, distillates, distilled).Select(gold => gold.Row).ToList();
+    public static IReadOnlyList<GoldRow> Rows(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled, string model)
+        => Distill(userId, subject, statements, distillates, distilled, model).Select(gold => gold.Row).ToList();
 
     // A Gold row beside the Silver facts it cites, so distill_chunks lists what each fact was made from and never a neighbour sharing one Bronze chunk.
     public sealed record Distilled(GoldRow Row, IReadOnlyList<Statement> Silver);
 
-    public static IReadOnlyList<Distilled> Distill(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled, string model = Model)
+    public static IReadOnlyList<Distilled> Distill(string userId, string subject, IReadOnlyList<Statement> statements, IReadOnlyList<Distillate> distillates, DateTime distilled, string model)
     {
         var rows = new List<Distilled>();
         foreach (var distillate in distillates)
