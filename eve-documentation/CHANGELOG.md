@@ -6,6 +6,11 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-43b0f88322. What eve remembers is picked by how close it is in meaning to what you said, and by nothing else: Gold and Silver are found by their own vectors now, no word, name, rarity or added-up score counts, and a memory is packed only when it scores 0.5 or over and stands two standard deviations over the rest, three at most for each part of what you said. The Rarity Bar setting is gone with the rule it set. Gold is matched first, then Silver, then Bronze, as the owner's page has it: when a Gold memory matches, the Silver and Bronze it was made from are not brought back beside it, and one it was not made from still is. Its first try on the test copy brought back nothing, since the pretend person there has been told about a lamp on every try; the fact a try asks for is now told to somebody new each time. It holds #918, #925, #927 and #928 inside it, so it goes live in their place.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -405 lines more; tests as the pull request lists.
+### 2026-12-28 · Build 1.2026.1228.709 · Graph: Silver And Gold Nodes
+
+Queue item q-c4ce938fc2. There is a place to keep a Silver node and a Gold node, each with every node, chunk and turn it came from, and a change to one is a new version beside the old. They are backed up, and go when any turn behind them is erased. Both are empty. Three tools are there for trying it: make_silver_nodes and make_gold_nodes take a few named turns or nodes, return what they would make and write nothing unless told to, and get_node_lineage shows a word or a node with every chunk and turn behind it. Nothing runs on a schedule, and recall and the graph read none of it.
+Substrate: Azure three MCP tools more; Data Explorer two empty tables more; code about 640 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.2001 · Documentation: Your Page On Diagrams
 
 Queue item q-7dcbbfc6c9. The Recall Rule Set is the first tab on the Diagrams page, drawn exactly as the owner and eve finished it. The README says it is the design recall is being built toward, not all of it built yet.

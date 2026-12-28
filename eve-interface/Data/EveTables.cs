@@ -47,6 +47,10 @@ public static class EveTables
     // Silver's verdict on each word of the graph read where it was said: whether it was a thing there, and why not.
     public const string NodeVerdicts = "NodeVerdicts";
 
+    // The nodes above Bronze, a version a row and an id's newest current: a thing with its duplicates joined, and the thing itself with every name for it.
+    public const string SilverNodes = "SilverNodes";
+    public const string GoldNodes = "GoldNodes";
+
     // One row per verb occurrence with the nearest noun on either side in its sentence.
     public const string Edges = "Edges";
     // The update policy functions that fill Nodes and Edges, named here so a purge in the function app runs the same rule.
