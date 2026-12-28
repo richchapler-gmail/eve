@@ -883,6 +883,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(refused.Length == 0 ? [] : [$"set_decision refused {refused}"], warned);
     }
 
+    // Every run reads the decisions before it proposes anything, so a list that leaves some out has to say so: 86 were missing without a word.
+    [Theory]
+    [InlineData(null, 501, "no count given, every one of more than the old limit")]
+    [InlineData(5, 5, "a count given, only that many and the whole number beside them")]
+    [InlineData(0, 1, "a count below one, the newest")]
+    public async Task DecisionsComeWholeUnlessACountIsAskedFor(int? count, int given, string equivalenceClass)
+    {
+        const int kept = 501;
+        // Stands in for Data Explorer: as many rows as the query's own top lets through, each saying how many match.
+        Task<IReadOnlyList<KustoRow>> Answer(string query, CancellationToken _)
+        {
+            var top = System.Text.RegularExpressions.Regex.Match(query, @"\b(?:top|take) (\d+)");
+            int most = top.Success ? int.Parse(top.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : kept;
+            string rows = string.Join(",", Enumerable.Range(0, Math.Min(most, kept)).Select(at => $$"""["decision-{{at}}","2026-12-24T00:00:00Z",{{kept}}]"""));
+            return Task.FromResult(KustoTable.Read($$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"DecisionId"},{"ColumnName":"SavedAt"},{"ColumnName":"Total"}],"Rows":[{{rows}}]}]"""));
+        }
+        var body = new System.Text.Json.Nodes.JsonObject();
+        if (count is { } asked) body["count"] = asked;
+
+        var answer = await new maas.Functions.Decisions(Answer, (_, _) => Task.CompletedTask).GetAsync(body, CancellationToken.None);
+
+        Assert.True(answer!["decisions"]!.AsArray().Count == given, equivalenceClass);
+        Assert.Equal(kept.ToString(System.Globalization.CultureInfo.InvariantCulture), answer["total"]!.ToJsonString());
+    }
+
     // The owner, and eve, signed in as a person, change any decision and write a yes in one as before.
     [Fact]
     public async Task APersonStillChangesAnyDecision()
