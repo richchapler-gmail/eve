@@ -39,6 +39,10 @@ Substrate: Azure unchanged; Data Explorer unchanged; code about 81 lines more; t
 
 Queue item q-db0436293f. A word that only sounds like a name no longer brings that name's memories back: "how" stops finding HOA and "any" stops finding Anie. A subject is matched by its exact name alone, until every memory has its vector and closeness in meaning decides by itself.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -13 lines more; tests as the pull request lists.
+### 2026-12-27 · Build 1.2026.1227.1434 · Interface: Dials Do Nothing
+
+Queue item q-6b58d97862. The packing settings show only dials that change what is packed. The assistant's words weigh and Pack Deviations are gone from the page, the tools and the settings, since recall read both and used neither; nothing about which memories are packed changes.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -91 lines more; tests as the pull request lists.
 
 ### 2026-12-27 · Build 1.2026.1227.1201 · Memory: Tone, Not Truth
 

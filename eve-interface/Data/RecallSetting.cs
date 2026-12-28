@@ -3,7 +3,7 @@ using System;
 namespace maas.Data;
 
 // One recall setting kept as a Heuristics row read through its Threshold column: the query for its live version and the row that saves a new one,
-// shared by recallSimilarity, recallPackedTurns and recallEveWeight so each saves and reads the same way.
+// shared by recallSimilarity and recallPackedTurns so each saves and reads the same way.
 public static class RecallSetting
 {
     public static string LiveQuery(string heuristicId)

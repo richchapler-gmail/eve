@@ -103,17 +103,9 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'number'
                 description: 'How many transcripts and chunks are packed at most.'
               }
-              assistantWeight: {
-                type: 'number'
-                description: 'How much the assistant\'s words weigh against the person\'s, 0 to 1.'
-              }
               rarityBar: {
                 type: 'number'
                 description: 'How close a word must be to count as found when its rarity is weighed, 0 to 1.'
-              }
-              packDeviations: {
-                type: 'number'
-                description: 'How many standard deviations over the mean a Word Sum must stand to be packed, 0 to 3.'
               }
               bronzePadding: {
                 type: 'integer'

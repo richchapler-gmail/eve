@@ -12,16 +12,14 @@ public static class RecallQueries
 
     private static string Real(double? value) => value is double known ? $"real({known.ToString("R", Invariant)})" : "real(-1.0)";
 
-    // The bar, the cap, Eve's weight, the rarity bar and the pack deviations.
+    // The bar, the cap and the rarity bar.
     public static string Settings(RecallOverrides? overrides)
         => string.Join("\n",
             $"let similarity = {Real(overrides?.Similarity)};",
             $"let packedTurns = {(overrides?.PackedTurns ?? 0).ToString(Invariant)};",
-            $"let eveWeight = {Real(overrides?.EveWeight)};",
             $"let rarityBar = {Real(null)};",
-            $"let packDeviations = {Real(null)};",
             PackFunction.SettingsKql,
-            "print Bar = SimilarityBar, Cap = PackedTurnCap, EveWeight = EveWeighting, RarityBar = RarityBar, PackDeviations = PackDeviations");
+            "print Bar = SimilarityBar, Cap = PackedTurnCap, RarityBar = RarityBar");
 
     // parse_nouns' read, the Data Explorer function of the same name; what a word that is also a place is belongs to the step after parsing,
     // since a parse only parses. Each noun's Noun Share is the lexicons that call it a noun over those that know it, so no one lexicon decides
