@@ -4393,15 +4393,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.EndsWith("<span class=\"words\">A shed</span><span class=\"pill kindbox kind-green\">plan</span><span class=\"pill kindbox tier-Bronze\">Bronze</span></span>", drawn, StringComparison.Ordinal);
     }
 
-    // Packed's legend takes no line of its own at a desk, no pill runs beneath it, and on a phone it has its own line; a sub-item's name is a size
-    // smaller than its parent's.
+    // Packed's legend takes no line of its own at a desk, no pill runs beneath it, and on a phone it has its own line; no pill or score runs past
+    // its box, eight Prompt Chunks' among them, each score is beneath its heading, and a sub-item's name is a size smaller than its parent's.
     [Fact]
-    public async Task PackedsLegendSitsInItsCorner()
+    public async Task PackedsLegendSitsInItsCornerAndItsScoresInTheirBox()
     {
         using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"besideTheFirstRow":true,"atTheRight":true,"covered":0,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("desk").GetRawText());
-        Assert.Equal("""{"besideTheFirstRow":false,"atTheRight":false,"covered":0,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("phone").GetRawText());
+        Assert.Equal("""{"besideTheFirstRow":true,"atTheRight":true,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("desk").GetRawText());
+        Assert.Equal("""{"besideTheFirstRow":false,"atTheRight":false,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("phone").GetRawText());
     }
 
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
