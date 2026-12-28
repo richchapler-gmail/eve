@@ -597,6 +597,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryVectors.cs" Link="Graph\MemoryVectors.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeJudging.cs" Link="Graph\NodeJudging.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTiers.cs" Link="Graph\NodeTiers.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeMaking.cs" Link="Graph\NodeMaking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KeptJokes.cs" Link="Graph\KeptJokes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownSilver.cs" Link="Graph\KnownSilver.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRefining.cs" Link="Graph\ChunkRefining.cs" />
@@ -755,6 +756,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\TrialEntryPoints.cs" Link="Functions\Functions\TrialEntryPoints.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\EvaluationTools.cs" Link="Functions\Functions\EvaluationTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\OperationalTools.cs" Link="Functions\Functions\OperationalTools.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\NodeTools.cs" Link="Functions\Functions\NodeTools.cs" />
     <!-- The assistant's name tools, run here against fake queries as EvaluationTools are. -->
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\ConfigureTools.cs" Link="Functions\Functions\ConfigureTools.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-functions\Functions\DictionaryWords.cs" Link="Functions\Functions\DictionaryWords.cs" />

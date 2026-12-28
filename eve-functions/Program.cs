@@ -336,6 +336,10 @@ public static class Program
             warn: message => AnswerInvoke.FailureLog?.Warn(message, LogTypes.Function)));
         services.AddSingleton(provider => new ExcludedWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new DictionaryWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
+        services.AddSingleton(provider => new NodeTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+            (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, NodeMaking.Caller)(instruction, prompt, token),
+            provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
+            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync));
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));

@@ -43,7 +43,7 @@
 )
 
 // Silver nodes: one thing said in one or more turns, its duplicates joined, with every Bronze node, chunk and turn behind it; a SilverNodeId's newest Made is
-// its current version. Its vector is EntityVectors' for its Words. Nothing writes here yet: decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
+// its current version. Its vector is EntityVectors' for its Words. Written by make_silver_nodes when told to, never on a clock: decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
 .create-merge table SilverNodes (
 	UserId: string,
 	SilverNodeId: string,

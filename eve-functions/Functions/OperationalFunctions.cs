@@ -13,12 +13,14 @@ namespace maas.Functions;
 public sealed class OperationalFunctions
 {
     private readonly OperationalTools _operational;
+    private readonly NodeTools _nodes;
     private readonly FunctionSettings _settings;
     private readonly ILogger<OperationalFunctions> _log;
 
-    public OperationalFunctions(OperationalTools operational, FunctionSettings settings, ILogger<OperationalFunctions> log)
+    public OperationalFunctions(OperationalTools operational, NodeTools nodes, FunctionSettings settings, ILogger<OperationalFunctions> log)
     {
         _operational = operational;
+        _nodes = nodes;
         _settings = settings;
         _log = log;
     }
@@ -88,6 +90,24 @@ public sealed class OperationalFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeJudging.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeJudging.FunctionName, _operational.JudgeNodesAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(NodeMaking.SilverFunctionName)]
+    public Task<IActionResult> MakeSilverNodesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeMaking.SilverFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeMaking.SilverFunctionName, _nodes.MakeSilverNodesAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(NodeMaking.GoldFunctionName)]
+    public Task<IActionResult> MakeGoldNodesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeMaking.GoldFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeMaking.GoldFunctionName, _nodes.MakeGoldNodesAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(NodeMaking.LineageFunctionName)]
+    public Task<IActionResult> GetNodeLineageAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeMaking.LineageFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeMaking.LineageFunctionName, _nodes.GetNodeLineageAsync, context.CancellationToken, adminOnly: true);
 
     [Function(KeptJokes.SuspectFunctionName)]
     public Task<IActionResult> SuspectJokesAsync(

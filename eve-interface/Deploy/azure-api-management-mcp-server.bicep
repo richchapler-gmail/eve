@@ -1050,6 +1050,45 @@ module toolMarkJokes 'azure-api-management-tool-mark-jokes.bicep' = {
   ]
 }
 
+module toolMakeSilverNodes 'azure-api-management-tool-make-silver-nodes.bicep' = {
+  name: '${namePrefix}-mcp-tool-make-silver-nodes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMarkJokes
+  ]
+}
+
+module toolMakeGoldNodes 'azure-api-management-tool-make-gold-nodes.bicep' = {
+  name: '${namePrefix}-mcp-tool-make-gold-nodes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMakeSilverNodes
+  ]
+}
+
+module toolGetNodeLineage 'azure-api-management-tool-get-node-lineage.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-node-lineage'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMakeGoldNodes
+  ]
+}
+
 module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   name: '${namePrefix}-mcp-tool-set-contest'
   params: {
@@ -1493,6 +1532,9 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolJudgeNodes
     toolSuspectJokes
     toolMarkJokes
+    toolMakeSilverNodes
+    toolMakeGoldNodes
+    toolGetNodeLineage
     toolSetContest
     toolAddQuestionSetVersion
     toolGetDecisions
