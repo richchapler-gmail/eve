@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.2001 · Documentation: Your Page On Diagrams
+
+Queue item q-7dcbbfc6c9. The Recall Rule Set is the first tab on the Diagrams page, drawn exactly as the owner and eve finished it. The README says it is the design recall is being built toward, not all of it built yet.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
 ### 2026-12-28 · Build 1.2026.1228.609 · Cost: Pause Silver And Gold
 
 Queue item q-61a6409405. No Silver or Gold is made on the clock until the owner has seen small tries and likes them: the five-minute clock no longer starts pipeline_medallion, a deploy proves it with no run, and nothing raises an alarm for its silence. Get Nightly and the Activity page say it was paused by the owner, December 28, 2026. The test copy is made to learn only for a change to the files that learn, and is still asked for the fact it was told.
