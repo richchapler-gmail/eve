@@ -1872,20 +1872,8 @@ public sealed class EnrichFunctionTests
         Assert.Null(maas.Data.PackedPromptReport.WordSumParts(null));
     }
 
-    // The summarizer is told who spoke, so a fact names the person rather than "the speaker"; with no name the words go alone.
-    [Theory]
-    [InlineData("Alex Doe", "Speaking: Alex Doe\nMy favorite band is the Beatles.")] // a named person
-    [InlineData("", "My favorite band is the Beatles.")] // no name known
-    public void The_summarizer_is_told_who_spoke(string speaker, string expected)
-        => Assert.Equal(expected, maas.Data.TurnSummary.Prompt("My favorite band is the Beatles.", speaker));
-
-    // The day a side was said goes on its own line after who said it, so a chunk about what someone did or planned can say when.
-    [Fact]
-    public void The_summarizer_is_told_the_day_it_was_said()
-        => Assert.Equal("Speaking: Alex\nOn: 2026-12-07\nI am working through a checklist.", maas.Data.TurnSummary.Prompt("I am working through a checklist.", "Alex", "2026-12-07"));
-
     // Chunks are made with no cap: a long side is summarized in pieces that together hold every word, each ending at a line or a space and each
-    // naming who spoke; a short side is one piece.
+    // naming who spoke and to whom; a short side is one piece.
     [Theory]
     [InlineData(1, "a short side")]
     [InlineData(5, "a side five pieces long")]
@@ -1895,11 +1883,11 @@ public sealed class EnrichFunctionTests
         int lines = pieceCount == 1 ? 3 : (maas.Data.TurnSummary.PieceLength / 100) * pieceCount - 1;
         string text = string.Join("\n", Enumerable.Repeat(line, lines));
 
-        var prompts = maas.Data.TurnSummary.Prompts(text, "Alex");
+        var prompts = maas.Data.ChunkQuestions.OfPerson(new maas.Data.ChunkQuestions.Turn("Alex", text, string.Empty, [])).Select(question => question.Prompt).ToArray();
         var pieces = maas.Data.TurnSummary.Pieces(text);
 
-        Assert.True(prompts.Count == pieceCount, $"{equivalenceClass}: {prompts.Count}");
-        Assert.All(prompts, prompt => Assert.StartsWith("Speaking: Alex\n", prompt, StringComparison.Ordinal));
+        Assert.True(prompts.Length == pieceCount, $"{equivalenceClass}: {prompts.Length}");
+        Assert.All(prompts, prompt => Assert.StartsWith("Speaking: Alex\nSpeaking to: Eve\n", prompt, StringComparison.Ordinal));
         Assert.All(pieces, piece => Assert.True(piece.Length <= maas.Data.TurnSummary.PieceLength));
         Assert.Equal(text.Replace("\n", string.Empty), string.Concat(pieces).Replace("\n", string.Empty));
     }
