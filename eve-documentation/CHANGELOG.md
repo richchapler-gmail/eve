@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-27 · Build 1.2026.1227.2311 · Interface: Match Reason Column
+### 2026-12-27 · Build 1.2026.1227.2316 · Interface: Match Reason Column
 
 Queue item q-dbf07a1314. On Transcripts each packed memory says what matched it, in a Match Reason column right of its Sum and beneath its scores on a phone: Cosine Similarity, or the rule and its words, such as Subject Name: dogs or Similar Word: how as hoa, and Best For Prompt Chunk 2 when it was packed only as that chunk's best. S1 and S2 read Prompt Chunk 1 and Prompt Chunk 2, and a turn from before shows what its kept text can say. It holds the phone layout of pull request 915.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 75 lines more; tests as the pull request lists.
