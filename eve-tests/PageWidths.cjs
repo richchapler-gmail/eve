@@ -156,5 +156,23 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
             return answer;
         })()`);
     }
-    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed }));
+    // What matched a memory: right of its Sum at a desk, beneath its scores on a phone, and never past the edge of Packed.
+    const matched = {};
+    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
+        await size(width);
+        matched[name] = await evaluate(`(() => {
+            const memory = { chunk: 'A shed by the back fence', kind: 'plan', scores: ['0.71', '0.2'], sum: '0.91', matchReason: 'Subject Name: shed | Best For Prompt Chunk 1' };
+            const side = { text: 'Words', entities: [], chunks: [], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
+            host.style.cssText = 'position: fixed; inset: 0; overflow: auto';
+            document.body.appendChild(host);
+            drawTurn({ headline: '', timestamp: '2026-12-24T12:00:00Z', footer: [], prompt: side, response: side, timeline: { rows: [], stretches: [] },
+                packed: { why: '', has: true, text: 'A prompt', instructions: [], instructionsFor: [], memories: [memory], promptChunks: [{ number: 1, text: 'What of the shed?', memories: [memory] }, { number: 2, text: 'And the fence?', memories: [] }] } }, host);
+            const at = element => element.getBoundingClientRect(), sum = at(host.querySelector('.number.sum:not(.heading)')), reason = host.querySelector('.reason:not(.named)'), box = at(reason);
+            const answer = { says: reason.textContent, right: box.left >= sum.right, beneath: box.top >= sum.bottom, inside: box.right <= at(host.querySelector('.packed')).right + 1,
+                headings: [...host.querySelectorAll('.chunk-math > .heading, .chunk-math > .named')].filter(heading => heading.offsetParent).map(heading => heading.textContent.replace('\u00a0', ' ')) };
+            host.remove();
+            return answer;
+        })()`);
+    }
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed, matched }));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));

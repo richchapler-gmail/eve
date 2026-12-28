@@ -7,7 +7,11 @@ using System.Text.Json.Nodes;
 namespace maas.Data;
 
 // One prompt word's best score against one chunk: against the chunk's whole vector, or against a noun or place the chunk says.
-public sealed record ChunkTerm(string Noun, double Similarity, string Matched);
+public sealed record ChunkTerm(string Noun, double Similarity, string Matched)
+{
+    // The rule that matched them, where the read gave the score by a rule and not by how close two words came; empty for a cosine.
+    public string Rule { get; init; } = string.Empty;
+}
 
 // One of the person's chunks as the chunk pile read it: how close the whole prompt came, and each prompt word's best match in it.
 public sealed record ChunkCandidate(string TurnId, int Position, DateTimeOffset? Said, string Chunk, string Kind, double PromptSimilarity, IReadOnlyList<ChunkTerm> Terms)
@@ -28,6 +32,9 @@ public sealed record RecallEntry(string TurnId, int Position, double Score, stri
 
     // How its score was made, with its own numbers in: see RecallList.Equation.
     public string Equation { get; init; } = string.Empty;
+
+    // The rule that gave its score, in plain words: see RecallList.MatchReason.
+    public string MatchReason { get; init; } = string.Empty;
 }
 
 // What the list packed: the chunks, and every entry with whether it was packed and why not.
@@ -72,7 +79,31 @@ public static class RecallList
     {
         double words = WordScore(chunk.Terms.Select(term => (term.Noun, term.Similarity)), weights);
         return Best(chunk.TurnId, chunk.Position, words, WordsBy(chunk.Terms.Select(term => (term.Noun, term.Similarity))), chunk.PromptSimilarity)
-            with { Equation = Equation(chunk.Terms.Select(term => (term.Noun, term.Similarity)), weights, chunk.PromptSimilarity) };
+            with
+            {
+                Equation = Equation(chunk.Terms.Select(term => (term.Noun, term.Similarity)), weights, chunk.PromptSimilarity),
+                MatchReason = MatchReason(chunk.Terms, weights, words, chunk.PromptSimilarity),
+            };
+    }
+
+    // The rules a memory can be matched by. decision-recall-uses-only-what-the-recall-rule-set-shows
+    public const string CosineSimilarity = "Cosine Similarity";
+    public const string SubjectName = "Subject Name";
+    public const string SameWord = "Same Word";
+    public const string SimilarWord = "Similar Word";
+
+    // Why a memory scored what it did: the prompt's own cosine, or, when its words won, each rule with the words it matched, the three that added most:
+    // "Subject Name: dogs | Similar Word: how as hoa".
+    public static string MatchReason(IEnumerable<ChunkTerm> terms, IReadOnlyDictionary<string, double> weights, double words, double prompt)
+    {
+        var added = (terms ?? []).Where(term => weights.ContainsKey(term.Noun)).GroupBy(term => term.Noun, StringComparer.Ordinal)
+            .Select(group => group.OrderByDescending(term => term.Similarity).First())
+            .OrderByDescending(term => term.Similarity * weights[term.Noun]).Take(3).ToList();
+        if (words < prompt || added.Count == 0)
+            return CosineSimilarity;
+        bool Same(ChunkTerm term) => string.Equals(term.Noun, term.Matched, StringComparison.OrdinalIgnoreCase);
+        return string.Join(" | ", added.GroupBy(term => term.Rule.Length > 0 ? term.Rule : Same(term) ? SameWord : SimilarWord)
+            .Select(rule => $"{rule.Key}: {string.Join(", ", rule.Select(term => Same(term) || term.Matched.Length == 0 ? term.Noun : $"{term.Noun} as {term.Matched}"))}"));
     }
 
     // The score written as its sum, each matched word's best similarity s times its rarity ρ over every word's ρ, beside the prompt's cosine P, so a
@@ -127,7 +158,7 @@ public static class RecallList
                 continue;
             }
             var chunk = byKey[(entry.TurnId, entry.Position)];
-            packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation, Tier = ChunkRecall.TierName(chunk.Position) });
+            packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation, MatchReason = entry.MatchReason, Tier = ChunkRecall.TierName(chunk.Position) });
             listed.Add((entry, true, string.Empty));
         }
         return new RecallPacked(packedChunks, listed);
@@ -225,11 +256,12 @@ public static class RecallList
             }), item => item.Entry)
             .ToList();
         var own = new HashSet<(string TurnId, int Position)>();
-        foreach (var list in lists)
+        var bestFor = new Dictionary<(string TurnId, int Position), int>();
+        foreach (var (list, number) in lists.Select((list, index) => (list, index + 1)))
         {
             var best = BestFirst(list.Where(entry => entry.Score >= bar && !own.Contains((entry.TurnId, entry.Position))), entry => entry).FirstOrDefault();
-            if (best is not null)
-                own.Add((best.TurnId, best.Position));
+            if (best is not null && own.Add((best.TurnId, best.Position)))
+                bestFor[(best.TurnId, best.Position)] = number;
         }
         var several = promptChunks is null ? lists.Select(_ => false).ToList() : FillsSeveral(promptChunks, lists.Select(list => list.Any(entry => entry.Score >= bar)).ToList());
         var caps = several.Select(more => more ? cap * SeveralTimes : cap).ToList();
@@ -255,6 +287,8 @@ public static class RecallList
             {
                 Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation,
                 Tier = ChunkRecall.TierName(entry.Position), PromptChunk = index + 1,
+                // One under the line is packed only for being a Prompt Chunk's best, so its reason says that too.
+                MatchReason = isOwn && closest < lines[index] ? $"{entry.MatchReason} | Best For Prompt Chunk {bestFor[(entry.TurnId, entry.Position)]}" : entry.MatchReason,
             });
         }
         return new RecallPacked(packedChunks, listed);

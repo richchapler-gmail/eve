@@ -59,7 +59,7 @@ public static class TranscriptTurnView
                     ["number"] = chunk.Number, ["text"] = chunk.Text,
                     ["memories"] = new JsonArray(chunk.Memories.Select(memory => (JsonNode?)new JsonObject
                     {
-                        ["place"] = memory.Place, ["kind"] = memory.Kind, ["chunk"] = memory.Chunk, ["scores"] = Strings(memory.Scores), ["sum"] = memory.Sum
+                        ["place"] = memory.Place, ["kind"] = memory.Kind, ["chunk"] = memory.Chunk, ["scores"] = Strings(memory.Scores), ["sum"] = memory.Sum, ["matchReason"] = memory.MatchReason
                     }).ToArray())
                 }).ToArray()),
                 ["text"] = hasPacked ? RunReview.PackedMarkdown(PackedMemories.Lead(PackedInstructions.Without(sent))) : TranscriptPlaceholders.PackedPromptMissing(exchange.PackerVersion.Length > 0),
@@ -109,6 +109,7 @@ public static class TranscriptTurnView
             ["tier"] = kind == "transcript" ? "" : line.Tier.Length > 0 ? line.Tier : ChunkTiers.Bronze,
             ["pulled"] = text.Length <= PulledLength ? text : text[..PulledLength].TrimEnd() + "…",
             ["numbers"] = Numbers(line),
+            ["matchReason"] = line.MatchReason,
             ["equation"] = line.Equation.Length == 0 ? null : new JsonObject
             {
                 ["words"] = parts is { } some ? some.Words : scoreAt < 0 ? line.Equation : line.Equation[..(scoreAt + 2)],

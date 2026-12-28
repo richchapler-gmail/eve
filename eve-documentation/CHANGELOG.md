@@ -27,10 +27,6 @@ Substrate: Azure unchanged; Data Explorer unchanged; code about 81 lines more; t
 Queue item q-db0436293f. A word that only sounds like a name no longer brings that name's memories back: "how" stops finding HOA and "any" stops finding Anie. A subject is matched by its exact name alone, until every memory has its vector and closeness in meaning decides by itself.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -13 lines more; tests as the pull request lists.
 
-### 2026-12-27 · Build 1.2026.1227.1337 · Interface: Scores Fit A Phone
-
-Queue item q-18461b92d1. On a phone, each packed memory on Transcripts has its own line with its scores beneath it, inside the box, where they ran off the right edge. A chunk takes the row's whole width there, so its words can be read beside its badges. A desk is as it was.
-Substrate: Azure unchanged; Data Explorer unchanged; code about 7 lines more; tests as the pull request lists.
 ### 2026-12-27 · Build 1.2026.1227.1201 · Memory: Tone, Not Truth
 
 Queue item q-d94da5299b. When the cheap model looks for old jokes kept as facts, it is asked how a line was said and never whether it is so. Asked for the untrue part, it took whatever it found no record of, a dream told back or a cat's history, for invention. What the new words score is measured on the same pages once they are live.

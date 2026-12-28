@@ -14,6 +14,9 @@ public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string C
     public double? PromptScore { get; init; }
     public string Equation { get; init; } = string.Empty;
 
+    // The rule that matched it, in plain words; empty for one packed before it was kept.
+    public string MatchReason { get; init; } = string.Empty;
+
     // Gold, Silver or Bronze, read from the pile's position, so the Transcripts page badges a packed memory with the tier it came from.
     public string Tier { get; init; } = string.Empty;
 
@@ -134,13 +137,13 @@ public static class ChunkRecall
             "| order by array_length(TranscriptIds) desc, LastSaid desc",
             $"| serialize Position = toint({GoldPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
-            "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)), Evidence = ChunkKeys, TurnIds = TranscriptIds;",
+            $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject, \"Rule\", {KustoText.Quote(RecallList.SubjectName)})), Evidence = ChunkKeys, TurnIds = TranscriptIds;",
             // A recalled Gold row stands for the Silver and Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
             "let UnderGold = toscalar(Gold | mv-expand BronzeKey = Evidence to typeof(string) | summarize make_set(BronzeKey));",
             // A subject's current Silver joins by name as Gold does, unless a recalled Gold row already holds all its Bronze.
             "let SilverNamed = CurrentSilver | extend Subject = tolower(Subject)",
             "| join kind=inner SubjectWords on $left.Subject == $right.Word",
-            "| summarize NamedTerms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)) by SilverId;",
+            $"| summarize NamedTerms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject, \"Rule\", {KustoText.Quote(RecallList.SubjectName)})) by SilverId;",
             // A mend joins by its meaning and by the prompt's words it says, since the misread chunk that would have led to it is left out of the pile.
             // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
             "let SilverSaid = CurrentSilver | where Mended | extend Every = 1 | join kind=inner (Words | project Noun, Every = 1) on Every | where Chunk has Noun",
@@ -189,7 +192,7 @@ public static class ChunkRecall
 
     private static IReadOnlyList<ChunkTerm> Terms(JsonNode? terms)
         => List(terms).OfType<JsonObject>()
-            .Select(term => new ChunkTerm(term["Noun"]?.ToString() ?? string.Empty, Number(term["Similarity"]), term["Matched"]?.ToString() ?? string.Empty))
+            .Select(term => new ChunkTerm(term["Noun"]?.ToString() ?? string.Empty, Number(term["Similarity"]), term["Matched"]?.ToString() ?? string.Empty) { Rule = term["Rule"]?.ToString() ?? string.Empty })
             .Where(term => term.Noun.Length > 0).ToArray();
 
     // A dynamic column's list, which the cluster returns as an array or as its text.
@@ -230,7 +233,7 @@ public static class ChunkRecall
                 DateTimeOffset.TryParse(chunk["said"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : null,
                 chunk["chunk"]?.ToString() ?? string.Empty,
                 chunk["similarity"] is JsonValue value && value.TryGetValue(out double similarity) ? similarity : 0,
-                chunk["kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact) { Reason = chunk["reason"]?.ToString() ?? string.Empty, WordScore = Score(chunk["wordScore"]), PromptScore = Score(chunk["promptScore"]), Equation = chunk["equation"]?.ToString() ?? string.Empty, Tier = chunk["tier"]?.ToString() ?? string.Empty })
+                chunk["kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact) { Reason = chunk["reason"]?.ToString() ?? string.Empty, WordScore = Score(chunk["wordScore"]), PromptScore = Score(chunk["promptScore"]), Equation = chunk["equation"]?.ToString() ?? string.Empty, MatchReason = chunk["matchReason"]?.ToString() ?? string.Empty, Tier = chunk["tier"]?.ToString() ?? string.Empty })
             .Where(chunk => chunk.Chunk.Length > 0).ToArray();
 
     public static JsonObject ToJson(RecalledChunk chunk) => new()
@@ -244,6 +247,7 @@ public static class ChunkRecall
         ["wordScore"] = chunk.WordScore,
         ["promptScore"] = chunk.PromptScore,
         ["equation"] = chunk.Equation,
+        ["matchReason"] = chunk.MatchReason,
         ["tier"] = chunk.Tier,
     };
 

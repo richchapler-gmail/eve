@@ -4404,6 +4404,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal("""{"besideTheFirstRow":false,"atTheRight":false,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("phone").GetRawText());
     }
 
+    // Each packed memory says what matched it beside its Sum, and beneath its scores on a phone, where a column more would run off the page.
+    [Fact]
+    public async Task APackedMemorySaysWhatMatchedIt()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":true,"beneath":false,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum","Match Reason"]}""", seen.RootElement.GetProperty("matched").GetProperty("desk").GetRawText());
+        Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":false,"beneath":true,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum"]}""", seen.RootElement.GetProperty("matched").GetProperty("phone").GetRawText());
+    }
+
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
     [Fact]
     public void ThePackedPromptColoursEachPartByWhatItIsWithALegend()

@@ -8,7 +8,7 @@ namespace maas.Data;
 
 // One packed memory's score against each Prompt Chunk, in the order said, and their sum, as its Equation line wrote them; Scores is empty where
 // the line kept no sum, a memory packed before Prompt Chunks were added up.
-public sealed record PromptChunkMemory(int Place, string Kind, string Chunk, IReadOnlyList<string> Scores, string Sum);
+public sealed record PromptChunkMemory(int Place, string Kind, string Chunk, IReadOnlyList<string> Scores, string Sum, string MatchReason = "");
 
 // One Prompt Chunk as its line in the Packed Prompt says it, and the memories packed under it.
 public sealed record PromptChunkShown(int Number, string Text, IReadOnlyList<PromptChunkMemory> Memories);
@@ -50,6 +50,6 @@ public static class PromptChunkSums
             : (PackedMemoryPills.ConversationKind, memory.Rows.FirstOrDefault().Said ?? string.Join(" ", memory.Lines));
         var sum = Parts(line?.Equation);
         string total = sum?.Sum ?? (line is null ? string.Empty : line.Score.ToString("0.####", CultureInfo.InvariantCulture));
-        return new PromptChunkMemory(memory.Place, kind, text, sum?.Scores ?? [], total);
+        return new PromptChunkMemory(memory.Place, kind, text, sum?.Scores ?? [], total, line?.MatchReason ?? string.Empty);
     }
 }
