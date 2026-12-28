@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-28 · Build 1.2026.1228.1206 · Memory: Models By Size
+
+Queue item q-d3a2594440. Every job of eve's asks for a Small, Medium or Large model, and one line in the deploy manifest says which model each size is, so swapping a model is one change. Settings, Models shows the three sizes with their models and prices, and each job is set to a size. Every job stays on Small, so nothing runs differently, and the evaluations' judge stays held where it is.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 961 lines more; tests as the pull request lists.
+
 ### 2026-12-28 · Build 1.2026.1228.709 · Graph: Silver And Gold Nodes
 
 Queue item q-c4ce938fc2. There is a place to keep a Silver node and a Gold node, each with every node, chunk and turn it came from, and a change to one is a new version beside the old. They are backed up, and go when any turn behind them is erased. Both are empty. Three tools are there for trying it: make_silver_nodes and make_gold_nodes take a few named turns or nodes, return what they would make and write nothing unless told to, and get_node_lineage shows a word or a node with every chunk and turn behind it. Nothing runs on a schedule, and recall and the graph read none of it.
