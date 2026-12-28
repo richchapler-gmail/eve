@@ -5,7 +5,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 ### 2026-12-28 · Build 1.2026.1228.1309 · Interface: See My Prompts
 
 Queue item q-6c1851173c. Settings has a Prompts tab: every prompt eve sends to a model in her own jobs, 23 of them, each under one line that says what it does, with the size of model it runs on, how long it is and its words. A prompt that does more than one job is marked with the others. The line is part of the prompt itself, so one added without it fails the tests, and get_prompts gives the same list to a chat. No word of any prompt changed. It holds Memory: Models By Size (q-d3a2594440) whole, since the sizes come from there.
-Substrate: Azure unchanged; Data Explorer unchanged; code about 175 lines more; tests as the pull request lists.
+Substrate: Azure one MCP tool more, get_prompts; Data Explorer unchanged; code about 175 lines more; tests 15 cases more.
 
 ### 2026-12-28 · Build 1.2026.1228.1141 · Memory: Silver Made Whole
 
