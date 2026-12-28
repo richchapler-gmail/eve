@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-28 · Build 1.2026.1228.1007 · Memory: Cosine Similarity Alone
+### 2026-12-28 · Build 1.2026.1228.1020 · Memory: Cosine Similarity Alone
 
 Queue item q-43b0f88322. What eve remembers is picked by how close it is in meaning to what you said, and by nothing else: Gold and Silver are found by their own vectors now, no word, name, rarity or added-up score counts, and a memory is packed only when it scores 0.5 or over and stands two standard deviations over the rest, three at most for each part of what you said. The Rarity Bar setting is gone with the rule it set. Gold is matched first, then Silver, then Bronze, as the owner's page has it: when a Gold memory matches, the Silver and Bronze it was made from are not brought back beside it, and one it was not made from still is. Its first try on the test copy brought back nothing, since the pretend person there has been told about a lamp on every try; the fact a try asks for is now told to somebody new each time. It holds #918, #925, #927 and #928 inside it, so it goes live in their place.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -405 lines more; tests as the pull request lists.
