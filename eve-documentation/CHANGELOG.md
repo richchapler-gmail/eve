@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.2207 · Memory: Gold Names Its Silver
+
+Queue item q-f0ba00c650. Each Gold memory keeps the ids of the Silver it was made from, in a new column of GoldChunks, SilverIds, so what stands behind it is read by those ids and never worked out through the Bronze they share. A row made before this has none and is still read the old way until its subject is distilled again. get_chunks gives each Gold row's SourceSilverIds and takes them back.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 11 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.1810 · Memory: Silver Catches Up
 
 Queue item q-17e84abd9e. What is said becomes Silver within about a quarter hour instead of three days: each run reads ten Re-Chunk calls side by side where it read one at a time, and a call that fails keeps back only its own turns and those after. Each run also writes to Logs how far behind Silver and Gold are, as a warning past an hour.
