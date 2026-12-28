@@ -332,10 +332,10 @@ public static class EnrichPrompt
             packed = maas.Data.RecallList.PackSum(said.Select((words, index) => names[index]
                     ? Scored(maas.Data.RecallList.For(chunkCandidates, index, words), nouns.Where(words.Contains))
                     : (IReadOnlyList<maas.Data.RecallEntry>)Array.Empty<maas.Data.RecallEntry>()).ToList(),
-                chunkCandidates, read.Threshold, read.Cap, read.PromptChunks);
+                chunkCandidates, read.Threshold, read.Cap);
         }
         else
-            packed = maas.Data.RecallList.Pack(Scored(chunkCandidates, nouns), chunkCandidates, read.Threshold, maas.Data.RecallList.Places(read.PromptChunks, read.Cap));
+            packed = maas.Data.RecallList.Pack(Scored(chunkCandidates, nouns), chunkCandidates, read.Threshold, read.Cap);
 
         // The next few after what was packed, each with both its scores and why it was left out, so a reader sees what just missed and by how much.
         var chunkText = chunkCandidates.GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());
@@ -770,7 +770,7 @@ public static class EnrichPrompt
             var (chunks, notPacked) = PackList(read, chunkCandidates);
             var nouns = read.Nouns;
             double threshold = read.Threshold;
-            int cap = maas.Data.RecallList.Places(read.PromptChunks, read.Cap);
+            int cap = read.Cap;
             double eveWeight = read.EveWeight;
             // The prompt's metadata, Analyze's when-lines, is not packed: the chunks carry their own times. decision-enrich-prompt-is-the-one-enrichment
             string enriched = PackPrompt(original, null, timeZone, instructions, chunks, promptChunks);
