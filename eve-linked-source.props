@@ -596,6 +596,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRechunking.cs" Link="Graph\ChunkRechunking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\MemoryVectors.cs" Link="Graph\MemoryVectors.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeJudging.cs" Link="Graph\NodeJudging.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTiers.cs" Link="Graph\NodeTiers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KeptJokes.cs" Link="Graph\KeptJokes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownSilver.cs" Link="Graph\KnownSilver.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRefining.cs" Link="Graph\ChunkRefining.cs" />

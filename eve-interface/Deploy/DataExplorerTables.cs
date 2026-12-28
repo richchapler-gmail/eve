@@ -68,6 +68,8 @@ public static class DataExplorerTables
     public const string SilverQuarantineFunction = "route_silver_quarantine";
     public const string PhotosFunction = "route_photos";
     public const string NodeVerdictsFunction = "route_node_verdicts";
+    public const string SilverNodesFunction = "route_silver_nodes";
+    public const string GoldNodesFunction = "route_gold_nodes";
 
     // Each table fed from the Event Hub: the function that takes its kind of record from EventHubRecords, typed by the table's own declared columns.
     private static readonly IReadOnlyDictionary<string, (string Function, string Kind, string Docstring)> RoutedTables = new Dictionary<string, (string, string, string)>(StringComparer.Ordinal)
@@ -84,6 +86,8 @@ public static class DataExplorerTables
         [EveTables.SilverQuarantine] = (SilverQuarantineFunction, SendEvent.SilverQuarantineKind, "Each fact rechunk_chunks kept out of Silver, with the gate it failed, sent through the Event Hub, typed by the SilverQuarantine columns."),
         [EveTables.GoldChunks] = (GoldChunksFunction, SendEvent.GoldChunkKind, "Each Distilled Chunk distill_chunks sent through the Event Hub, appended, typed by the GoldChunks columns."),
         [EveTables.NodeVerdicts] = (NodeVerdictsFunction, SendEvent.NodeVerdictKind, "Each verdict judge_nodes sent through the Event Hub, appended, typed by the NodeVerdicts columns."),
+        [EveTables.SilverNodes] = (SilverNodesFunction, SendEvent.SilverNodeKind, "Each Silver node sent through the Event Hub, appended, typed by the SilverNodes columns."),
+        [EveTables.GoldNodes] = (GoldNodesFunction, SendEvent.GoldNodeKind, "Each Gold node sent through the Event Hub, appended, typed by the GoldNodes columns."),
         [EveTables.Photos] = (PhotosFunction, SendEvent.PhotoKind, "Each photo's words add_photo sent through the Event Hub, appended, typed by the Photos columns."),
         [EveTables.PackedPrompts] = (PackedPromptsFunction, SendEvent.PackedPromptKind, "What enrich_prompt packed for each prompt, sent through the Event Hub, typed by the PackedPrompts columns."),
     };

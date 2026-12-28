@@ -1237,6 +1237,27 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.EndsWith("1 of them misread chunks, 1 chunks once called misread borne out, 1 earlier Silver ended" + (embeds ? string.Empty : $"; mends written without a vector: {refusal}"), answer!["message"]!.GetValue<string>());
     }
 
+    // A Silver or Gold node is routed by its kind and typed by its table's columns, so a field named otherwise than its column would land empty and say nothing.
+    [Theory]
+    [InlineData(false)] // a Silver node
+    [InlineData(true)] // a Gold node
+    public void ANodeAboveBronzeLandsWithItsWholeLineage(bool gold)
+    {
+        var day = new DateTime(2026, 12, 5, 0, 0, 0, DateTimeKind.Utc);
+        string[] bronze = [NodeTiers.BronzeNodeId("t1", "User", "rex"), NodeTiers.BronzeNodeId("t2", "User", "rexy")];
+        object node = gold
+            ? new NodeTiers.GoldNode("u1", "g1", "Rex", ["Rex", "Rexy"], "dog", ["s1"], bronze, ["t1|UserSummary|0"], ["t1", "t2"], true, "a-model", day)
+            : new NodeTiers.SilverNode("u1", "s1", "Rex", ["rex", "rexy"], "name", bronze, ["t1|UserSummary|0"], ["t1", "t2"], true, "a-model", day);
+        var (table, kind) = gold ? (EveTables.GoldNodes, SendEvent.GoldNodeKind) : (EveTables.SilverNodes, SendEvent.SilverNodeKind);
+
+        var sent = System.Text.Json.Nodes.JsonNode.Parse(SendEvent.Encode(node, kind))!.AsObject();
+
+        var definition = Assert.Single(DataExplorerTables.Tables(), each => each.Name == table);
+        Assert.Equal(definition.Columns.Select(column => column.Split(':')[0].Trim()).Append(SendEvent.RecordKindField), sent.Select(field => field.Key));
+        Assert.Contains(definition.Commands, command => command.Command.Contains($"'{kind}'", StringComparison.Ordinal) || command.Command.Contains($"\"{kind}\"", StringComparison.Ordinal));
+        Assert.Equal(["t1|User|rex", "t2|User|rexy"], sent["BronzeNodeIds"]!.AsArray().Select(id => id!.GetValue<string>()));
+    }
+
     // Silver's first job on nodes: a word is judged where it was said, so fall the action is marked and fall the season stands, and a reply that is not whole
     // marks nothing, or a cut one would call every word after it a thing.
     [Theory]
