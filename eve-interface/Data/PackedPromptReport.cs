@@ -101,7 +101,11 @@ public sealed class PackedPromptReport
         }
         var chunks = PackedChunks(recallJson);
         return new PackedPromptReport(PackedTable.WithoutTable(packed), selections, TurnScore.CutInOrder(recallJson),
-            chunks.Count > 0 ? chunks : ChunkRecall.ReadBlock(packed), packed);
+            chunks.Count > 0 ? chunks : ChunkRecall.ReadBlock(packed), packed)
+        {
+            // Where nothing was packed, why the closest was left out is all there is to say.
+            NotPackedNext = LeftOut(ReadRecord(recallJson)),
+        };
     }
 
     // A prompt packed as memories: each transcript's last pair is the turn recall found and the pairs above it its turns before; each chunk keeps the
@@ -151,16 +155,19 @@ public sealed class PackedPromptReport
         {
             Cap = record?["packedTurnCap"] is System.Text.Json.Nodes.JsonValue cap && cap.TryGetValue(out int most) ? most : null,
             Bar = ReadNumber(record?["similarityThreshold"]),
-            NotPackedNext = (record?["notPacked"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>().Select(next => new NotPackedMemory(
-                next["kind"]?.ToString() == "chunk",
-                When(next["said"]?.ToString() ?? string.Empty),
-                next["text"]?.ToString() ?? string.Empty,
-                ReadNumber(next["score"]) ?? 0,
-                ReadNumber(next["wordScore"]),
-                ReadNumber(next["promptScore"]),
-                next["why"]?.ToString() ?? string.Empty) { Equation = next["equation"]?.ToString() ?? string.Empty }).ToArray(),
+            NotPackedNext = LeftOut(record),
         };
     }
+
+    private static IReadOnlyList<NotPackedMemory> LeftOut(System.Text.Json.Nodes.JsonObject? record)
+        => (record?["notPacked"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>().Select(next => new NotPackedMemory(
+            next["kind"]?.ToString() == "chunk",
+            When(next["said"]?.ToString() ?? string.Empty),
+            next["text"]?.ToString() ?? string.Empty,
+            ReadNumber(next["score"]) ?? 0,
+            ReadNumber(next["wordScore"]),
+            ReadNumber(next["promptScore"]),
+            next["why"]?.ToString() ?? string.Empty) { Equation = next["equation"]?.ToString() ?? string.Empty }).ToArray();
 
     private static System.Text.Json.Nodes.JsonObject? ReadRecord(string? recallJson)
     {
