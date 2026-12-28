@@ -260,14 +260,14 @@ public static class TestInstanceUse
             $"| where tostring(Payload.Channel) == {KustoText.Quote(CostChannels.Automated)}",
             "| order by Timestamp asc | project Timestamp, Prompt, Response");
 
-    // A plain fact, and an answer with nothing in it but a joke, so the kinds the copy files them under can be read back. On the automated channel, so
+    // A plain fact, and an answer with nothing in it but a joke, so the kinds the copy files them under can be read back; whole Silver names whose parrot it is, so the person has a name. On the automated channel, so
     // they are paid for again only when the chunk prompt changes. decision-a-joke-is-kept-and-never-remembered
     public const string PlainFactWord = "nine";
     public const string JokeWord = "gulls";
 
     public static Call Joke() => new("send_event", new JsonObject
     {
-        ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100,
+        ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100, ["UserDisplayName"] = "Pretend Person",
         ["prompt"] = "My parrot Biscuit turned nine today.",
         ["response"] = "Happy birthday to Biscuit, who now runs the whole harbor and has started charging the gulls rent.",
     });
@@ -298,7 +298,7 @@ public static class TestInstanceUse
             return verdict;
         if (JsonNode.Parse(body)?["output"] is not JsonObject output || output["kept"] is not JsonArray kept || output["dollars"] is null)
             return (Outcome.Failed, $"200, without whole Silver: {OneLine(JsonNode.Parse(body)?["output"]?.ToString())}");
-        return (Outcome.Answered, OneLine($"{output["message"]}, {output["seconds"]}s, ${output["dollars"]}: {string.Join(" / ", kept.Select(each => each?["memory"]))}"));
+        return (Outcome.Answered, OneLine($"{output["message"]}, {output["seconds"]}s, ${output["dollars"]}: {string.Join(" / ", kept.Select(each => $"kept {each?["memory"]}").Concat((output["dropped"] as JsonArray ?? []).Select(each => $"dropped {each?["about"]}, {each?["why"]}")))}"));
     }
 
     // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.

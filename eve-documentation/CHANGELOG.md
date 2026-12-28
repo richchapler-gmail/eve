@@ -5,7 +5,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 ### 2026-12-28 · Build 1.2026.1228.1125 · Memory: Silver Made Whole
 
 Queue item q-78fef7b4fa. One conversation or a few named turns go in and whole Silver memories come out, each a full account of one matter, made by many small calls: one finds the matters, one writes each, others check them, what was refused, thin or missing is written again, and it is checked again. make_silver_chunks returns what it kept and what it dropped with why, the chunks, turns and known facts behind each, and what every step took in calls, tokens and dollars. It writes nothing unless told to, runs on no schedule and changes nothing about today's Silver; a larger model can be asked once with the same rules, for comparison.
-Substrate: Azure unchanged; Data Explorer unchanged; code about 916 lines more; tests as the pull request lists.
+Substrate: Azure one MCP tool more; Data Explorer unchanged; code about 916 lines more; tests as the pull request lists.
 
 ### 2026-12-28 · Build 1.2026.1228.709 · Graph: Silver And Gold Nodes
 
