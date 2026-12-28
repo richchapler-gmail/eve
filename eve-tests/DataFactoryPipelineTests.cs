@@ -715,12 +715,25 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t1", "t2"], rows[0].TranscriptIds);
         Assert.Equal(["t1|UserSummary|0", "t2|UserSummary|3"], rows[0].ChunkKeys);
         Assert.Equal(["s1"], golds[0].Silver.Select(statement => statement.SilverId));
+        Assert.Equal(["s1"], rows[0].SilverIds);
         Assert.Equal("person", ChunkDistilling.Speaker(statements[0].Author));
         Assert.Contains("Subject =~ \"Rex\" or Chunk has \"Rex\"", ChunkDistilling.SilverQuery("u1", " Rex "));
         Assert.Contains($"order by Naming desc, Created desc | take {ChunkRechunking.MostTurnsPerCall}", ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.Contains($"| top {ChunkRechunking.MostChunksPerCall} by Created desc", ChunkRechunking.BronzeQuery("u1", "Rex"));
         Assert.DoesNotContain(ChunkRechunking.ReadThroughId, ChunkRechunking.BronzeQuery("u1", "Rex"));
-        Assert.Contains("set_intersect(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))", ChunkTiers.SourceSilverQuery(["t1|UserSummary|0"], "u1"));
+        Assert.Contains("set_intersect(BronzeKeys, dynamic([\"t1|UserSummary|0\"]))", ChunkTiers.SourceSilverQuery([], ["t1|UserSummary|0"], "u1"));
+    }
+
+    // A Gold row that names its Silver is read by those ids and never by its Bronze keys, which a neighbour it did not cite may share; ids are quoted
+    // and only the asker's are read.
+    [Fact]
+    public void GoldIsReadBackThroughTheSilverItNames()
+    {
+        string query = ChunkTiers.SourceSilverQuery(["s1", "s\"2"], ["t1|UserSummary|0"], "u1")!;
+
+        Assert.Contains($"UserId == \"u1\" and SilverId in (\"s1\", {KustoText.Quote("s\"2")})", query);
+        Assert.DoesNotContain("BronzeKeys", query);
+        Assert.Null(ChunkTiers.SourceSilverQuery([], [], "u1"));
     }
 
     // A joke stays in Bronze: Re-Chunk reads none, by turn or by subject, and what it leaves is not counted as waiting, or a backlog would never empty.
@@ -1481,7 +1494,25 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Equal(chunk is null ? 0 : 1, sent.Count);
         Assert.All(sent, row => Assert.Equal(("rex", chunk, turns), (row["Subject"]!.GetValue<string>(), row["Chunk"]!.GetValue<string>(), row["TranscriptIds"]!.ToJsonString())));
+        Assert.All(sent, row => Assert.Equal(chunk!.Length > 0 ? "[\"s1\",\"s2\"]" : "[]", row["SilverIds"]!.ToJsonString()));
         Assert.Equal(2, ChunkDistilling.CurrentQuery.Split("| where isnotempty(Chunk)").Length - 1);
+    }
+
+    // A chat that sends back only the Silver ids a Gold row gave is answered with that Silver, not with a page of memories.
+    [Fact]
+    public async Task SilverIdsAloneReadTheirSilver()
+    {
+        var asked = new List<string>();
+        var tools = new maas.Functions.OperationalTools((csl, _) =>
+        {
+            asked.Add(csl);
+            return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("{\"Subject\":\"rex\",\"Kind\":\"fact\",\"Chunk\":\"Rex is a beagle.\"}")));
+        });
+
+        var answer = await tools.GetChunksAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", ["sourceSilverIds"] = new System.Text.Json.Nodes.JsonArray("s1") }, CancellationToken.None);
+
+        Assert.Equal([ChunkTiers.SourceSilverQuery(["s1"], [], "u1")], asked);
+        Assert.Equal("Rex is a beagle.", answer!["silver"]![0]!["Chunk"]!.GetValue<string>());
     }
 
     // Rows as Data Explorer's reply carries them, a column for every name any row holds.
@@ -1678,7 +1709,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string page = ChunkTiers.PageQuery(0, 50, "", tier, sort);
 
         Assert.Contains(order, page);
-        Assert.Equal(tier == ChunkTiers.Gold, page.Contains("SourceSilver = coalesce(SourceSilver, 0)"));
+        Assert.Equal(tier == ChunkTiers.Gold, page.Contains("SourceSilver = coalesce(array_length(SilverIds), SourceSilver, 0)"));
         Assert.Contains("SourceSilver", OperationalAnswer.ChunkColumns);
     }
 

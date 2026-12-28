@@ -99,7 +99,7 @@
 
 // Gold, Distilled Chunks: an atomic fact two or more of a person's chunks about one subject support, how many and when, every turn and chunk
 // behind it; appended through the Event Hub, a subject's rows with the newest Distilled are its current Gold, older ones its history. A row of no
-// words marks a distillation that made nothing, so the subject waits for new Silver.
+// words marks a distillation that made nothing, so the subject waits for new Silver. SilverIds is null on a row made before it was kept.
 .create-merge table GoldChunks (
 	UserId: string,
 	Subject: string,
@@ -111,7 +111,8 @@
 	TranscriptIds: dynamic,
 	ChunkKeys: dynamic,
 	Model: string,
-	Distilled: datetime
+	Distilled: datetime,
+	SilverIds: dynamic
 )
 
 // What enrich_prompt packed for each prompt, kept for the record and shown beside the turn that prompt became.

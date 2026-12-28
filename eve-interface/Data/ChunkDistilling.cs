@@ -198,13 +198,13 @@ public static class ChunkDistilling
     internal static string Text(JsonNode? node) => node is JsonValue value && value.TryGetValue(out string? text) ? text.Trim() : string.Empty;
 
     public sealed record GoldRow(string UserId, string Subject, string Chunk, string Kind, long Count, DateTime FirstSaid, DateTime LastSaid,
-        IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled);
+        IReadOnlyList<string> TranscriptIds, IReadOnlyList<string> ChunkKeys, string Model, DateTime Distilled, IReadOnlyList<string> SilverIds);
 
     // The row a distillation that made no fact leaves, a Gold row of no words, so the subject waits for new Silver instead of taking a place in every run.
     // It names the turns it read, so a purge of them takes it too. decision-a-barren-subject-waits-for-new-silver
     public static GoldRow DistilledThrough(string userId, string subject, IReadOnlyList<Statement> statements, DateTime distilled, string model = Model)
         => new(userId, subject.Trim().ToLowerInvariant(), string.Empty, string.Empty, 0, distilled, distilled,
-            statements.SelectMany(statement => statement.TranscriptIds).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList(), [], model, distilled);
+            statements.SelectMany(statement => statement.TranscriptIds).Where(id => id.Length > 0).Distinct(StringComparer.Ordinal).ToList(), [], model, distilled, []);
 
     // Each fact two or more Bronze chunks of one speaker in two or more turns stand behind, through the statements it cites, one row a fact; a statement may stand behind
     // several facts, since a compound one is split; a fact the model joined across speakers is dropped, so eve's advice is never the person's, and so is one
@@ -224,10 +224,11 @@ public static class ChunkDistilling
             var bronze = behind.SelectMany(statement => statement.BronzeKeys).Distinct(StringComparer.Ordinal).ToList();
             if (bronze.Count < FewestBehind || Turns(behind) < FewestTurns || behind.Select(statement => Speaker(statement.Author)).Distinct().Count() > 1 || Refused(distillate.Fact, subject).Length > 0)
                 continue;
+            var silver = behind.Where(statement => statement.SilverId.Length > 0).Distinct().ToList();
             string kind = distillate.Kind.Length > 0 ? distillate.Kind : behind[^1].Kind;
             rows.Add(new Distilled(new GoldRow(userId, subject.Trim().ToLowerInvariant(), distillate.Fact, kind, bronze.Count, behind.Min(statement => statement.Created),
                 behind.Max(statement => statement.Created), behind.SelectMany(statement => statement.TranscriptIds).Distinct(StringComparer.Ordinal).ToList(),
-                bronze, model, distilled), behind.Where(statement => statement.SilverId.Length > 0).Distinct().ToList()));
+                bronze, model, distilled, silver.Select(statement => statement.SilverId).Distinct(StringComparer.Ordinal).ToList()), silver));
         }
         return rows;
     }

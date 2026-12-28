@@ -65,6 +65,13 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 }
                 description: 'A row\'s SourceKeys, to read the Bronze chunks behind it instead of a page.'
               }
+              sourceSilverIds: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'A Gold row\'s SourceSilverIds, to read the Silver it was made from instead of a page.'
+              }
               sourceTurnIds: {
                 type: 'array'
                 items: {

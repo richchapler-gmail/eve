@@ -44,7 +44,7 @@ public static class ChunkTiers
         $"({CurrentQuarantine}{Of(userId)} | project Tier = '{Silver}', Who = {KeysWho("BronzeKeys")}, Kind = '{Quarantined}', Chunk, SourceBronze = tolong(array_length(BronzeKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = Rechunked, LastTurn = Rechunked, SourceKeys = BronzeKeys, SourceTurnIds = TranscriptIds, Reason),",
         $"({ChunkDistilling.CurrentQuery} {ChunkDistilling.OncePerFact()}{Of(userId)} | project {GoldColumns})");
 
-    private static string GoldColumns => $"Tier = '{Gold}', Who = {KeysWho("ChunkKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(ChunkKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = FirstSaid, LastTurn = LastSaid, SourceKeys = ChunkKeys, SourceTurnIds = TranscriptIds, Reason = ''";
+    private static string GoldColumns => $"Tier = '{Gold}', Who = {KeysWho("ChunkKeys")}, Kind, Chunk, SourceBronze = tolong(array_length(ChunkKeys)), SourceTurns = tolong(array_length(TranscriptIds)), FirstTurn = FirstSaid, LastTurn = LastSaid, SourceKeys = ChunkKeys, SourceSilverIds = SilverIds, SourceTurnIds = TranscriptIds, Reason = ''";
 
     private static string BronzeWho => $"case(Author == '{TranscriptLanes.EveSummaryAuthor}', 'eve', Author == '{TranscriptLanes.TurnSummaryAuthor}', 'both', UserId)";
 
@@ -71,9 +71,17 @@ public static class ChunkTiers
             "| order by Created desc");
     }
 
-    // The current Silver a row's Bronze keys stand behind, only the person asking's, so a Gold row reads back through Silver to Bronze; null when it names none.
-    public static string? SourceSilverQuery(IReadOnlyList<string> keys, string userId)
+    // The Silver a Gold row names, only the person asking's, replaced since or not; one made before Gold named its Silver gives none and is read
+    // through its Bronze keys, the current Silver standing on any of them. Null when it names neither.
+    public static string? SourceSilverQuery(IReadOnlyList<string> silverIds, IReadOnlyList<string> keys, string userId)
     {
+        var named = silverIds.Where(id => id.Length > 0).Distinct().Take(MostSourcesShown).ToList();
+        if (named.Count > 0)
+            return string.Join("\n",
+                $"{EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId in ({string.Join(", ", named.Select(KustoText.Quote))})",
+                "| summarize arg_max(Rechunked, Subject, Kind, Chunk) by SilverId",
+                "| project Subject, Kind, Chunk, Rechunked",
+                "| order by Rechunked desc");
         var shown = keys.Where(key => key.Contains('|', System.StringComparison.Ordinal)).Distinct().Take(MostSourcesShown).ToList();
         if (shown.Count == 0)
             return null;
@@ -109,14 +117,15 @@ public static class ChunkTiers
         _ => string.Empty,
     };
 
-    // Gold alone, each row with how many Silver facts stand on the Bronze it was made from, as a press on its count finds them.
+    // Gold alone, each row with how many Silver facts it names, as a press on its count finds them; only a row made before Gold named its Silver is
+    // joined through its Bronze keys, and once none is left the join goes.
     private static string GoldWithSilver(string userId) => string.Join("\n",
         $"let GoldRows = materialize({ChunkDistilling.CurrentQuery}",
-        $"{ChunkDistilling.OncePerFact()}{Of(userId)} | project UserId, Subject, Chunk, Kind, ChunkKeys, TranscriptIds, FirstSaid, LastSaid);",
-        "let GoldKeys = GoldRows | project UserId, Subject, Chunk, ChunkKeys | mv-expand BronzeKey = ChunkKeys to typeof(string);",
+        $"{ChunkDistilling.OncePerFact()}{Of(userId)} | project UserId, Subject, Chunk, Kind, ChunkKeys, SilverIds, TranscriptIds, FirstSaid, LastSaid);",
+        "let GoldKeys = GoldRows | where isnull(SilverIds) | project UserId, Subject, Chunk, ChunkKeys | mv-expand BronzeKey = ChunkKeys to typeof(string);",
         $"let SilverKeys = {ChunkRechunking.CurrentRows} | project UserId, SilverId, BronzeKeys | mv-expand BronzeKey = BronzeKeys to typeof(string) | project UserId, SilverId, BronzeKey;",
         "let SilverBehind = GoldKeys | join kind=inner SilverKeys on UserId, BronzeKey | summarize SourceSilver = count_distinct(SilverId) by UserId, Subject, Chunk;",
-        $"GoldRows | join kind=leftouter SilverBehind on UserId, Subject, Chunk | project {GoldColumns}, SourceSilver = coalesce(SourceSilver, 0)");
+        $"GoldRows | join kind=leftouter SilverBehind on UserId, Subject, Chunk | project {GoldColumns}, SourceSilver = coalesce(array_length(SilverIds), SourceSilver, 0)");
 
     public static string PageQuery(int skip, int take, string search, string tier = Everyone, string sort = "", string userId = "")
     {

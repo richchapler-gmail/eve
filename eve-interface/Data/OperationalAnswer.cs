@@ -41,11 +41,11 @@ public static class OperationalAnswer
 
     public static string ChunksQuery(JsonObject body, string userId) => ChunkTiers.PageQuery(Page(body) * Paging.RowsPerPage, Paging.RowsPerPage, Search(body), Tier(body), GraphDrawing.Text(body, "sort"), userId);
 
-    public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "SourceSilver", "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn", "SourceKeys", "SourceTurnIds", "Reason", "Lasting"];
+    public static readonly IReadOnlyList<string> ChunkColumns = ["Tier", "Who", "Kind", "Chunk", "SourceSilver", "SourceBronze", "SourceTurns", "FirstTurn", "LastTurn", "SourceKeys", "SourceSilverIds", "SourceTurnIds", "Reason", "Lasting"];
 
-    public static readonly IReadOnlyList<string> ChunkListColumns = ["SourceKeys", "SourceTurnIds"];
+    public static readonly IReadOnlyList<string> ChunkListColumns = ["SourceKeys", "SourceSilverIds", "SourceTurnIds"];
 
-    // The sources a press on a Chunks row asks for: its SourceKeys and SourceTurnIds sent back as the row gave them.
+    // The sources a press on a Chunks row asks for: its SourceKeys, SourceSilverIds and SourceTurnIds sent back as the row gave them.
     public static IReadOnlyList<string> Strings(JsonObject body, string field)
         => body[field] is JsonArray list ? list.Select(item => item is JsonValue value && value.TryGetValue(out string? text) ? text.Trim() : string.Empty).Where(text => text.Length > 0).ToList() : [];
 
