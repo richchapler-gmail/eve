@@ -1481,12 +1481,12 @@ public sealed class EnrichFunctionTests
         string notSent = string.Join("\n",
             "Memory 1, a saved fact: score 1.3000, from its words", "  Recalled for Prompt Chunk 1: what about the dogs", "  Its words: 0.9000", "  Its meaning: 0.5000",
             "  Equation: Σ Sᵢ = 0.9 + 0.4 + 0 = 1.3",
-            "", "Memory 2, a saved fact: score 1.2000, from its meaning", "  Its words: 0.1000", "  Its meaning: 1.0000");
+            "  Match Reason: Subject Name: dogs", "", "Memory 2, a saved fact: score 1.2000, from its meaning", "  Its words: 0.1000", "  Its meaning: 1.0000");
 
         var chunks = maas.Data.PromptChunkSums.Of(packed, maas.Data.RecallScoreLines.Read(notSent));
 
-        Assert.Equal(["1 what about the dogs: #1 preference the dogs eat at six 0.9+0.4+0=1.3", "2 and the lease: #2 fact the lease ends in May =1.2", "3 and the weather: "],
-            chunks.Select(chunk => $"{chunk.Number} {chunk.Text}: " + string.Join(" ", chunk.Memories.Select(memory => $"#{memory.Place} {memory.Kind} {memory.Chunk} {string.Join("+", memory.Scores)}={memory.Sum}"))));
+        Assert.Equal(["1 what about the dogs: #1 preference the dogs eat at six 0.9+0.4+0=1.3 Subject Name: dogs", "2 and the lease: #2 fact the lease ends in May =1.2 Cosine Similarity", "3 and the weather: "],
+            chunks.Select(chunk => $"{chunk.Number} {chunk.Text}: " + string.Join(" ", chunk.Memories.Select(memory => $"#{memory.Place} {memory.Kind} {memory.Chunk} {string.Join("+", memory.Scores)}={memory.Sum} {memory.MatchReason}"))));
         Assert.Empty(maas.Data.PromptChunkSums.Of("Prompt Chunk 1: what about the dogs\n\n#1, Preference (202612061706): the dogs eat at six", []));
         Assert.Null(maas.Data.PromptChunkSums.Parts("W = 0.41 | P = 0.61 | S = max(W, P) = 0.61"));
     }
@@ -1501,13 +1501,49 @@ public sealed class EnrichFunctionTests
         Assert.Equal("W = (0.9·0.8 + 0.5·0.2) / 2 = 0.41 | P = 0.61 | S = max(W, P) = 0.61", equation);
 
         string notSent = "Memory 1, a saved fact: score 0.6100, from its meaning\n"
-            + "  Its words: 0.4100\n  Its meaning: 0.6100\n  Equation: " + equation + "\n  Tier: Gold\n\n"
+            + "  Its words: 0.4100\n  Its meaning: 0.6100\n  Equation: " + equation + "\n  Tier: Gold\n  Match Reason: Cosine Similarity\n\n"
             + "Not packed, the next 1:\n"
             + "  0.3000, a saved fact: \"Alex has a husky.\"; words 0.3000, meaning 0.2000; past the 3 packed\n"
             + "    Equation: W = 0.6·0.5 / 1 = 0.3 | P = 0.2 | S = max(W, P) = 0.3\n";
         var lines = maas.Data.RecallScoreLines.Read(notSent);
         Assert.Equal(equation, Assert.Single(lines).Equation);
-        Assert.Equal("Gold", lines[0].Tier);
+        Assert.Equal(("Gold", "Cosine Similarity"), (lines[0].Tier, lines[0].MatchReason));
+    }
+
+    // What matched a memory is said by the rule that gave its score, so a match by anything but the prompt's own cosine can be seen for what it is.
+    [Theory]
+    [InlineData("dogs/dogs/1/Subject Name", 0.4, "Subject Name: dogs", "a Gold or Silver subject, by name")]
+    [InlineData("how/hoa/0.9/", 0.4, "Similar Word: how as hoa", "a word close to another")]
+    [InlineData("dogs/Dogs/1/", 0.4, "Same Word: dogs", "the word itself, whatever its case")]
+    [InlineData("dogs/dogs/1/Subject Name;beach/shore/0.8/", 0.4, "Subject Name: dogs | Similar Word: beach as shore", "two rules, the one that added most first")]
+    [InlineData("a/a/1/;b/b/0.9/;c/c/0.8/;d/d/0.7/", 0.4, "Same Word: a, b, c", "more words than are named")]
+    [InlineData("dogs/dogs/0.6/", 0.9, "Cosine Similarity", "the prompt came closer than its words")]
+    [InlineData("", 0.9, "Cosine Similarity", "no word matched")]
+    public void A_packed_memory_says_what_matched_it(string terms, double prompt, string expected, string equivalenceClass)
+    {
+        var matched = terms.Split(';', StringSplitOptions.RemoveEmptyEntries).Select(term => term.Split('/'))
+            .Select(term => new maas.Data.ChunkTerm(term[0], double.Parse(term[2], System.Globalization.CultureInfo.InvariantCulture), term[1]) { Rule = term[3] }).ToArray();
+        var chunk = new maas.Data.ChunkCandidate("t1", 1, null, "A memory.", maas.Data.ChunkKinds.Fact, prompt, matched);
+
+        var entry = maas.Data.RecallList.Chunk(chunk, matched.ToDictionary(term => term.Noun, _ => 1.0));
+
+        Assert.True(entry.MatchReason == expected, $"{equivalenceClass}: {entry.MatchReason}");
+    }
+
+    // A memory under its Prompt Chunk's line is packed only for being that chunk's best, so its reason says so; one over the line does not. The reason
+    // is carried through the recall record to the page.
+    [Fact]
+    public void A_memory_packed_only_as_the_best_says_so()
+    {
+        var pile = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Memory {index}.", maas.Data.ChunkKinds.Fact, 0, [])).ToArray();
+        // Forty memories half near and half far put the first chunk's line over its best; one alone stands far over the second's.
+        var spread = pile.Select((chunk, index) => maas.Data.RecallList.Chunk(chunk with { PromptSimilarity = index == 0 ? 0.71 : index < 20 ? 0.7 : 0.1 }, new Dictionary<string, double>())).ToArray();
+        var alone = pile.Select((chunk, index) => maas.Data.RecallList.Chunk(chunk with { PromptSimilarity = index == 39 ? 0.9 : 0.1 }, new Dictionary<string, double>())).ToArray();
+
+        var packed = maas.Data.RecallList.PackSum([spread, alone], pile, 0.5, 3).Chunks;
+
+        Assert.Equal([("t00", "Cosine Similarity | Best For Prompt Chunk 1"), ("t39", "Cosine Similarity")], packed.Select(chunk => (chunk.TurnId, chunk.MatchReason)).Order());
+        Assert.Equal(packed.Select(chunk => chunk.MatchReason), maas.Data.ChunkRecall.Read(new JsonArray(packed.Select(chunk => (JsonNode?)maas.Data.ChunkRecall.ToJson(chunk)).ToArray())).Select(chunk => chunk.MatchReason));
     }
 
     // Not Sent's scores read back from the kept text, a line per memory packed and none for those left out, so the Transcript page draws them.
@@ -1532,9 +1568,9 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(new[]
         {
-            new maas.Data.RecallScoreLine("Memory 1", 0.5963, 0.5963, 0.5242, "its words", "a past conversation", WordsSum: "14.0343 ÷ 23.5339"),
-            new maas.Data.RecallScoreLine("Memory 2", 0.5783, 0.5783, 0.4457, "its words", "a past conversation", WordsSum: "13.6091 ÷ 23.5339"), // a sum on its heading's line
-            new maas.Data.RecallScoreLine("Memory 3", 0.58, 0.58, 0.1521, "its words", "a saved fact"),
+            new maas.Data.RecallScoreLine("Memory 1", 0.5963, 0.5963, 0.5242, "its words", "a past conversation", WordsSum: "14.0343 ÷ 23.5339") { MatchReason = "Words" }, // kept before match reasons, and no closest word named
+            new maas.Data.RecallScoreLine("Memory 2", 0.5783, 0.5783, 0.4457, "its words", "a past conversation", WordsSum: "13.6091 ÷ 23.5339") { MatchReason = "Words" }, // a sum on its heading's line
+            new maas.Data.RecallScoreLine("Memory 3", 0.58, 0.58, 0.1521, "its words", "a saved fact") { MatchReason = "Words: times" }, // the words it names, without their scores
         }, maas.Data.RecallScoreLines.Read(notSent));
     }
 

@@ -10,6 +10,10 @@ Substrate: Azure unchanged; Data Explorer unchanged; code about -46 lines more; 
 
 Queue item q-ba924bc1ac. What eve said before is remembered by how close it is to what is asked, and by nothing else. Recall no longer weighs her answers by how sure she was, no longer gives an old answer a confidence of 50 nobody gave it, and no longer leaves one out because a list of phrases reads as not knowing. An answer recorded as not known is still left out.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -12 lines more; tests as the pull request lists.
+### 2026-12-27 · Build 1.2026.1227.2316 · Interface: Match Reason Column
+
+Queue item q-dbf07a1314. On Transcripts each packed memory says what matched it, in a Match Reason column right of its Sum and beneath its scores on a phone: Cosine Similarity, or the rule and its words, such as Subject Name: dogs or Similar Word: how as hoa, and Best For Prompt Chunk 2 when it was packed only as that chunk's best. S1 and S2 read Prompt Chunk 1 and Prompt Chunk 2, and a turn from before shows what its kept text can say. It holds the phone layout of pull request 915.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 75 lines more; tests as the pull request lists.
 
 ### 2026-12-27 · Build 1.2026.1227.1810 · Memory: Silver Catches Up
 
