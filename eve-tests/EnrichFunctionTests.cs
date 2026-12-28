@@ -265,14 +265,14 @@ public sealed class EnrichFunctionTests
     // A bare "Yes." names nothing to recall, so the Packed Prompt opens with what eve last asked and what waits on the person; a trial and a scheduled
     // run ask for no note, and a queue that cannot be read costs its line alone.
     [Theory]
-    [InlineData(true, false, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Three ideas are waiting. Build all three?\nWaiting on them: Buy the battery\n\n", "a person's prompt")]
-    [InlineData(true, true, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Three ideas are waiting. Build all three?\n\n", "the queue cannot be read")]
+    [InlineData(true, false, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Whether all three ideas should be built.\nWaiting on them: Buy the battery\n\n", "a person's prompt")]
+    [InlineData(true, true, "Where we are, to read the prompt by and not to bring up:\neve last asked, 2026-12-24 07:02: Whether all three ideas should be built.\n\n", "the queue cannot be read")]
     [InlineData(false, false, "", "a trial or a scheduled run")]
     public async Task Enrich_prompt_opens_with_where_we_are(bool asked, bool refused, string note, string equivalenceClass)
     {
         var kusto = new ScriptedKusto
         {
-            Asked = [new JsonObject { ["AskedAt"] = "2026-12-24T13:04:00Z", ["Response"] = "Done." }, new JsonObject { ["AskedAt"] = "2026-12-24T13:02:00Z", ["Response"] = "All live.\n\nThree ideas are waiting. **Build all three?**" }],
+            Asked = [new JsonObject { ["AskedAt"] = "2026-12-24T13:02:00Z", ["Question"] = "Eve says Whether all three ideas should be built." }],
             Waiting = [new JsonObject { ["WaitingTitle"] = "Buy the battery", ["WaitingCount"] = 1 }],
             WaitingRefused = refused,
         };
@@ -283,7 +283,17 @@ public sealed class EnrichFunctionTests
         Assert.True(note.Length == 0 ? !packed.Contains(maas.Data.WhereWeAre.Opening, StringComparison.Ordinal) : packed.StartsWith(note, StringComparison.Ordinal), equivalenceClass + ": " + packed);
         Assert.EndsWith("Yes.", packed, StringComparison.Ordinal);
         Assert.True(refused == EnrichEntryPoints.ChatText(shown).Contains("where we are not read", StringComparison.Ordinal), equivalenceClass);
+        // The note is read from what is kept of a turn, never from the turn. decision-recall-goes-through-nodes-to-chunks
+        Assert.DoesNotContain(kusto.Queries, query => query.Contains("AskedAt", StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(query, @"\bTranscripts\b"));
     }
+
+    // A question chunk says who asked, and the note has already said it.
+    [Theory]
+    [InlineData("Eve says Whether both fixes should be put live.", "Whether both fixes should be put live.", "marked as hers")]
+    [InlineData("Eve asked whether to start at noon", "Eve asked whether to start at noon", "told as what she did")]
+    [InlineData(" ", null, "no words")]
+    public void The_question_a_chunk_kept_is_said_without_its_speaker(string chunk, string? question, string equivalenceClass)
+        => Assert.True(maas.Data.WhereWeAre.QuestionOf(chunk) == question, equivalenceClass + ": " + maas.Data.WhereWeAre.QuestionOf(chunk));
 
     // The question an answer closed with is what a short reply answers, with the sentence it leans on when both fit.
     [Theory]
