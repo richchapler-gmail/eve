@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-27 · Build 1.2026.1227.1810 · Memory: Silver Catches Up
+
+Queue item q-17e84abd9e. What is said becomes Silver within about a quarter hour instead of three days: each run reads ten Re-Chunk calls side by side where it read one at a time, and a call that fails keeps back only its own turns and those after. Each run also writes to Logs how far behind Silver and Gold are, as a warning past an hour.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 94 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.1711 · Memory: Kept As Meant
 
 Queue item q-b2bc33932c. What eve keeps from a talk names who said it and who it was about. The model that writes it down is told who is speaking and to whom, reads what was said before under each one's own name, and reads the question eve was answering. Asked of the same 40 turns twice each way, about 1 line in 14 was kept wrong, down from about 1 in 4.

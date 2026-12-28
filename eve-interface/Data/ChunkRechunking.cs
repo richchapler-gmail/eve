@@ -168,14 +168,14 @@ public static class ChunkRechunking
 
     // The person's Bronze written after their read-through mark, each chunk as recall reads it, its latest write, in whole turns, oldest first; with a
     // subject, the chunks naming it in the turns that name it most, read-through mark or not. A joke is never read, so neither Silver nor Gold is made of one.
-    public static string BronzeQuery(string userId, string subject = "")
+    public static string BronzeQuery(string userId, string subject = "", int batches = 1)
         => subject.Trim().Length == 0 ? string.Join("\n",
             $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
             $"let Latest = {EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and not({Chunks.TalksToItself("Chunk")}) | extend Written = ingestion_time()",
             "  | summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position",
             $"  | where Created > Since and Kind != {KustoText.Quote(ChunkKinds.Joke)};",
             "let Turns = Latest | summarize Held = count() by Created | order by Created asc | extend Through = row_cumsum(Held)",
-            $"  | where Through <= {MostChunksPerCall.ToString(CultureInfo.InvariantCulture)} or Through == Held | take {MostTurnsPerCall.ToString(CultureInfo.InvariantCulture)} | project Created;",
+            $"  | where Through <= {(MostChunksPerCall * batches).ToString(CultureInfo.InvariantCulture)} or Through == Held | take {(MostTurnsPerCall * batches).ToString(CultureInfo.InvariantCulture)} | project Created;",
             "Latest | where Created in (Turns)",
             "| order by Created asc, TranscriptId asc, Author asc, Position asc",
             "| project TranscriptId, Author, Position, Kind, Chunk, Created")
@@ -334,6 +334,25 @@ public static class ChunkRechunking
     // Whether a reply holds its whole JSON: one cut off at MaxTokens never closes it, and read as an answer every chunk would pass as worth nothing alone.
     public static bool IsWhole(string response) => ChunkDistilling.FactList(response) is not null;
 
+    // What one read holds as the calls it is asked in, each of whole turns within a call's limits and a longer turn alone, so the read-through mark can stand
+    // after any of them.
+    public static IReadOnlyList<IReadOnlyList<Bronze>> Batches(IReadOnlyList<Bronze> read)
+    {
+        var batches = new List<List<Bronze>>();
+        int turns = 0;
+        foreach (var turn in read.GroupBy(chunk => chunk.Created).OrderBy(turn => turn.Key).Select(turn => turn.ToList()))
+        {
+            if (batches.Count == 0 || turns == MostTurnsPerCall || batches[^1].Count + turn.Count > MostChunksPerCall)
+            {
+                batches.Add([]);
+                turns = 0;
+            }
+            batches[^1].AddRange(turn);
+            turns++;
+        }
+        return batches;
+    }
+
     // One call's chunks asked in parts of MostChunksPerCall, a part cut off asked again in halves, so a turn of any length is read through and never
     // stops the turns behind it; each part numbers its own chunks and is gated on them, and one part's failure fails the call, which writes nothing.
     public static async Task<(Outcome? Outcome, string Error)> AskInPartsAsync(string userId, IReadOnlyList<Bronze> chunks, DateTime rechunked, string model,
@@ -352,7 +371,7 @@ public static class ChunkRechunking
     }
 
     // The parts as one outcome, a fact two parts made one row listing the chunks behind both, or the first part's error.
-    private static (Outcome? Outcome, string Error) Together(IReadOnlyList<(Outcome? Outcome, string Error)> parts)
+    public static (Outcome? Outcome, string Error) Together(IReadOnlyList<(Outcome? Outcome, string Error)> parts)
     {
         if (parts.FirstOrDefault(part => part.Outcome is null) is { Error.Length: > 0 } failed)
             return failed;

@@ -930,6 +930,81 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Empty(KustoReservedWords.ReservedNamesBound(MemoryVectors.MissingQuery));
     }
 
+    // One read is asked in calls of whole turns side by side, so the mark can stand after any of them; a longer turn is a call of its own.
+    [Theory]
+    [InlineData("10,10,10,10,10", "40,10")]         // full at forty chunks
+    [InlineData("1,1,1,1,1,1,1", "6,1")]            // full at six turns
+    [InlineData("5,90,5", "5,90,5")]                // a turn longer than a call stands alone
+    [InlineData("", "")]                            // nothing to read
+    public void AReadIsAskedInCallsOfWholeTurns(string turns, string calls)
+    {
+        var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var read = turns.Split(',', StringSplitOptions.RemoveEmptyEntries).SelectMany((held, turn) => Enumerable.Range(0, int.Parse(held))
+            .Select(position => new ChunkRechunking.Bronze($"t{turn}", TranscriptLanes.UserSummaryAuthor, position, "fact", "Rex loves snow.", day.AddMinutes(turn), []))).ToList();
+
+        Assert.Equal(calls, string.Join(",", ChunkRechunking.Batches(read).Select(call => call.Count)));
+        Assert.Contains($"| where Through <= {ChunkRechunking.MostChunksPerCall * 3} or Through == Held | take {ChunkRechunking.MostTurnsPerCall * 3} |", ChunkRechunking.BronzeQuery("u1", batches: 3));
+    }
+
+    // Side by side, one call that fails must lose nothing: the turns before it are written and the mark stands there, so the next read starts at the failed one.
+    [Theory]
+    [InlineData("", "Rex 0.,Rex 1.,Rex 2.", 2)]       // every call answered
+    [InlineData("Rex 1.", "Rex 0.", 0)]               // the middle one failed, so the one after it waits too
+    [InlineData("Rex 0.", "", -1)]                    // the first failed, so nothing is written and no mark
+    public async Task ACallThatFailsKeepsBackItsTurnsAndThoseAfter(string fails, string written, int markTurn)
+    {
+        var day = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
+        string bronze = Rows(Enumerable.Range(0, 3).SelectMany(turn => Enumerable.Range(0, ChunkRechunking.MostChunksPerCall).Select(position =>
+            $"{{\"TranscriptId\":\"t{turn}\",\"Author\":\"{TranscriptLanes.UserSummaryAuthor}\",\"Position\":{position},\"Kind\":\"fact\",\"Chunk\":\"Rex {turn}.\",\"Created\":\"{day.AddMinutes(turn):O}\"}}")).ToArray());
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        bool read = false;
+        var logged = new List<string>();
+        var tools = new maas.Functions.OperationalTools(
+            (csl, _) =>
+            {
+                if (csl == ChunkRefining.PeopleQuery)
+                    return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("{\"UserId\":\"u1\"}")));
+                if (csl != ChunkRechunking.BronzeQuery("u1", batches: ChunkRefining.BatchesPerRead) || read)
+                    return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows()));
+                read = true;
+                return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(bronze));
+            },
+            // The clock moves on past the Re-Chunk budget once the read is made, so the run asks once.
+            now: () => read ? day.AddDays(1).AddSeconds(100) : day.AddDays(1),
+            sendRecords: (bodies, _) => { sent.AddRange(bodies.Select(body => System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject())); return Task.CompletedTask; },
+            rechunk: (_, _, prompt, _) =>
+            {
+                string said = Enumerable.Range(0, 3).Select(turn => $"Rex {turn}.").Single(words => prompt.Contains(words, StringComparison.Ordinal));
+                return Task.FromResult(said == fails ? (string.Empty, "overloaded")
+                    : ($"{{\"facts\":[{{\"subject\":\"Rex\",\"fact\":\"Rex likes game {said[4]}.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[1]}}]}}", string.Empty));
+            });
+
+        await tools.RefineChunksAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        var silver = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverChunkKind).ToList();
+        Assert.Equal(written.Replace("Rex ", "Rex likes game ", StringComparison.Ordinal),
+            string.Join(",", silver.Where(row => row["SilverId"]!.GetValue<string>() != ChunkRechunking.ReadThroughId).Select(row => row["Chunk"]!.GetValue<string>())));
+        Assert.Equal(markTurn < 0 ? [] : new[] { day.AddMinutes(markTurn) },
+            silver.Where(row => row["SilverId"]!.GetValue<string>() == ChunkRechunking.ReadThroughId).Select(row => DateTimeOffset.Parse(row["ValidFrom"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)));
+    }
+
+    // Silver ran three days behind and only a person reading the rows by chance saw it: each run says how far behind each tier is, and an hour is a warning.
+    [Theory]
+    [InlineData(20, 5, 30, 20, 25, false)]          // both within the hour
+    [InlineData(90, 5, 30, 90, 25, true)]           // Silver behind
+    [InlineData(0, 5, 200, 0, 195, true)]           // Gold behind while they talk
+    [InlineData(0, 300, 600, 0, 0, false)]          // a quiet night: nothing new to distill
+    public void ARunSaysHowFarBehindMemoryIs(int oldestUnread, int newestSaid, int goldThrough, int silver, int gold, bool warned)
+    {
+        var now = new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
+        var behind = ChunkRefining.Behind(now, oldestUnread == 0 ? null : now.AddMinutes(-oldestUnread), now.AddMinutes(-newestSaid), now.AddMinutes(-goldThrough));
+
+        Assert.Equal((TimeSpan.FromMinutes(silver), TimeSpan.FromMinutes(gold)), behind);
+        Assert.Equal(warned, ChunkRefining.TooFarBehind(behind));
+        Assert.Equal("refine_chunks: Silver 73 h 5 min behind with 17250 Bronze left, Gold 9 min behind, for u1",
+            ChunkRefining.BehindLine("u1", (new TimeSpan(73, 5, 0), TimeSpan.FromMinutes(9)), 17250));
+    }
+
     // Re-Chunk runs on the restate model Deploy All wrote, not a constant, so a Silver row and the read-through mark name the model that made them.
     [Fact]
     public void ARechunkedRowNamesTheModelItWasMadeBy()
