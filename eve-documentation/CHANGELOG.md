@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-28 · Build 1.2026.1228.1206 · Memory: Models By Size
+### 2026-12-28 · Build 1.2026.1228.1245 · Memory: Models By Size
 
 Queue item q-d3a2594440. Every job of eve's asks for a Small, Medium or Large model, and one line in the deploy manifest says which model each size is, so swapping a model is one change. Settings, Models shows the three sizes with their models and prices, and each job is set to a size. Every job stays on Small, so nothing runs differently, and the evaluations' judge stays held where it is.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 30 lines more; tests 8 cases more.
