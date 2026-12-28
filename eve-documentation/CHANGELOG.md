@@ -4,7 +4,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 ### 2026-12-28 · Build 1.2026.1228.410 · Memory: Last Question From Chunks
 
-Queue item q-fc7877fac8. The note that opens a person's own Packed Prompt, what eve last asked them, is read from the question chunk already kept of her answer and no longer from the transcript. Of twelve answers read by hand that closed by asking, eleven had the question among the answer's last two chunks; one as short as "Is that it?" was kept as no chunk and goes unsaid. No table, column or model call is added.
+Queue item q-fc7877fac8. The note that opens a person's own Packed Prompt, what eve last asked them, is read from the question chunk already kept of her answer and no longer from the transcript. Of twelve answers read by hand that closed by asking, ten had the question among the answer's last two chunks; two short ones, "Is that it?" and "Good flight?", were kept as no question and go unsaid. No table, column or model call is added.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 15 lines more; tests as the pull request lists.
 
 ### 2026-12-27 · Build 1.2026.1227.1810 · Memory: Silver Catches Up
