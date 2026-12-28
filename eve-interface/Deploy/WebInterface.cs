@@ -511,13 +511,30 @@ window.addEventListener("message", event => {
   .score .equation { grid-column: 2 / span 3; font-size: var(--font-label); color: var(--panel-quiet); margin-bottom: var(--gap-small); user-select: text; }
   .score .equation .total { font-weight: 400; font-size: var(--font-body); color: var(--panel-ink); }
   /* A prompt of several Prompt Chunks shows its math: a column of scores for each chunk, the sum last, the chunk a memory was packed for in bold. */
-  .chunk-math { display: grid; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
+  .chunk-math { display: grid; grid-template-columns: fit-content(560px) repeat(var(--prompt-chunks), auto) auto; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
   .chunk-math .said { grid-column: 1 / -1; color: var(--panel-ink); font-weight: 600; margin-top: var(--gap-small); }
   .chunk-math .tpill { max-width: 560px; justify-self: start; }
+  .chunk-math > .tpill { grid-column: 1; } .chunk-math .heading { align-self: end; } .chunk-math .heading.each { width: min-content; justify-self: end; }
+  /* What matched a memory, in the column past its Sum; on a phone, beneath its scores and named there, since no heading stands over it. */
+  /* As wide as its columns at least, so one too wide to sit beside the legend goes beneath it rather than under it. */
+  .chunk-math { grid-auto-columns: minmax(180px, auto); min-width: min-content; }
+  .chunk-math .reason { grid-column: calc(var(--prompt-chunks) + 3); justify-self: start; color: var(--panel-ink); overflow-wrap: anywhere; }
+  .chunk-math .reason.named { align-self: end; color: var(--panel-quiet); }
+  @media (max-width: 700px) {
+    .chunk-math { min-width: 0; } .chunk-math .reason { grid-column: 1 / -1; } .chunk-math .reason.named { display: none; }
+    .chunk-math .reason::before { content: "Match Reason: "; color: var(--panel-quiet); }
+  }
   .chunk-math .number { text-align: right; color: var(--panel-quiet); font-variant-numeric: tabular-nums; }
   .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
   .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
   .chunk-math .heading { text-align: right; color: var(--panel-quiet); }
+  /* On a phone a memory has its own line and its scores the next, going on to another when there are many, headings and scores alike. */
+  @media (max-width: 700px) {
+    .tpill.half { max-width: 100%; }
+    .chunk-math { grid-template-columns: repeat(auto-fill, 50px); column-gap: var(--gap-small); }
+    .chunk-math > .tpill { grid-column: 1 / -1; max-width: 100%; } .chunk-math > span:empty:first-child { display: none; }
+    .chunk-math .number.sum { padding-left: 0; }
+  }
   .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; align-items: flex-start; min-width: 0; }
   .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .timeline .lane { position: relative; height: 16px; }
@@ -3070,7 +3087,7 @@ async function setExclusions(words, excluded, because) {
 }
 
 
-// Configure as the desktop drew it: Packing, Enrich's five settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
+// Configure as the desktop drew it: Packing, Enrich's two settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
 // set_enrich_settings; Models, the model each of eve's own jobs runs on, through get_models and set_model; and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
 // set_instruction; each change a new version as the desktop saved it.
 let configureTab = "packing";
@@ -3664,7 +3681,7 @@ function kindPill(words, kind, options = {}) {
 // A legend in its one pill, each entry a color and its name.
 const legendPill = entries => `<div class="legend">${entries.map(([color, name]) => `<span><i style="background:${color}"></i>${escapeText(name)}</span>`).join("")}</div>`;
 // A packed memory's pill carries its own why: resting on it shows the why as its tooltip, and pressing it opens the same why until Close is pressed.
-const whyTip = why => why ? `${why.name}: ${why.numbers}${why.equation && why.equation.formula ? "\n" + why.equation.formula + " = " + why.equation.score : ""}` : "";
+const whyTip = why => why ? `${why.name}: ${why.numbers}${why.matchReason ? "\nMatch Reason: " + why.matchReason : ""}${why.equation && why.equation.formula ? "\n" + why.equation.formula + " = " + why.equation.score : ""}` : "";
 const packedPill = (memory, index, role) => kindPill(memory.chunk, memory.kind, { tip: whyTip(memory.why), role, tier: memory.why && memory.why.tier, why: index });
 document.addEventListener("click", event => {
   const pill = event.target.closest && event.target.closest(".tpill[data-why]");
@@ -3735,23 +3752,23 @@ function turnScores(scores) {
       : escapeText(score.equation.words)}<span class="total">${escapeText(score.equation.score)}</span></div>` : "";
     return `<div class="score"><span>${escapeText(score.name)}</span><div class="bar"><span style="width:${score.share * 100}%"></span></div>`
       + kindPill(score.pulled, score.kind, { tier: score.tier })
-      + `<span class="numbers">${escapeText(score.numbers)}</span>${equation}</div>`;
+      + `<span class="numbers">${escapeText(score.numbers)}</span>${score.matchReason ? `<div class="equation"><b>Match Reason </b>${escapeText(score.matchReason)}</div>` : ""}${equation}</div>`;
   }).join("");
 }
 
 const packedIndex = (memory, memories) => memories.findIndex(packed => packed.chunk === memory.chunk);
 
-// Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk and their sum last, so the pack's
-// ranking reads as arithmetic; a memory packed before scores were added up shows its score as its sum. Each is the one pill it has on the page.
+// Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk, the one it was packed for and what
+// matched it; a turn packed while scores were added up shows their Sum instead. Each is the one pill it has on the page.
 function promptChunkMath(chunks, memories, role) {
   const count = chunks.length;
-  const headings = `<span></span>${chunks.map(chunk => `<span class="heading" title="${escapeText(chunk.text)}">S${chunk.number}</span>`).join("")}<span class="heading number sum">Sum</span>`;
+  const headings = `<span></span>${chunks.map(chunk => `<span class="heading each" title="${escapeText(chunk.text)}">Prompt Chunk&nbsp;${chunk.number}</span>`).join("")}<span class="heading number sum">${chunks.some(chunk => chunk.memories.some(memory => memory.summed)) ? "Sum" : "Score"}</span><span class="reason named">Match Reason</span>`;
   const rows = chunks.map(chunk => `<div class="said">Prompt Chunk ${chunk.number}: ${escapeText(chunk.text)}</div>`
     + (chunk.memories.length ? chunk.memories.map(memory => packedPill(memories[packedIndex(memory, memories)] || memory, packedIndex(memory, memories), role(memory))
       + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")
-      + `<span class="number sum">${escapeText(memory.sum)}</span>`).join("")
+      + `<span class="number sum">${escapeText(memory.sum)}</span><span class="reason">${escapeText(memory.matchReason || "")}</span>`).join("")
       : `<div class="text missing" style="grid-column: 1 / -1">Nothing was packed for it</div>`)).join("");
-  return `<div class="chunk-math" style="grid-template-columns: fit-content(560px) repeat(${count}, auto) auto">${headings}${rows}</div>`;
+  return `<div class="chunk-math" style="--prompt-chunks: ${count}">${headings}${rows}</div>`;
 }
 
 // The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above

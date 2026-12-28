@@ -44,7 +44,7 @@ Eve is being built around staged persistent memory rather than direct transcript
 
 1. **Receive** takes the prompt in on its channel and gives the turn its identity
 2. **Analyze** derives the turn's declared findings before recall; since 1.2026.1203.1914 none of them is packed
-3. **Enrich** embeds the prompt and finds its nouns and places, scores the person's chunks against them by words and by meaning, and packs the instructions in force with the best few. A chunk is one fact cut from a side of a turn, as said (Bronze), made to stand alone (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
+3. **Enrich** embeds the prompt and finds its nouns and places, scores each of the person's memories, Gold, Silver and Bronze, by how close it is in meaning to what was said and by nothing else, and packs the instructions in force with the best few. A chunk is one fact cut from a side of a turn, as said (Bronze), made to stand alone (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
 4. **Submit** sends the person's words and packed prompt to the answering model through fnGenerate
 5. **Deliver** returns the response in the person's channel and logs whether it arrived in full or was interrupted, and where; after delivery it records the completed interaction in `Transcripts`: every channel through send_event, and run_turn and a trial's history load through the same code in process: embed_text embeds the prompt and the response before the send, Data Explorer then finds the turn's nouns and places, and embed_entity_vectors gives each new one its vector
 

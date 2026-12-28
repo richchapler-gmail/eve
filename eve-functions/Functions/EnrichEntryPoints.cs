@@ -470,8 +470,7 @@ public sealed class EnrichEntryPoints
         ArgumentNullException.ThrowIfNull(body);
         double? similarity = body["recallSimilarity"] is JsonValue bar && bar.TryGetValue(out double read) ? read : null;
         int? packed = body["recallPackedTurns"] is JsonValue cap && cap.TryGetValue(out int count) ? count : null;
-        double? eveWeight = body["recallEveWeight"] is JsonValue weight && weight.TryGetValue(out double weighed) ? weighed : null;
-        var overrides = new maas.Data.RecallOverrides(similarity, packed, eveWeight);
+        var overrides = new maas.Data.RecallOverrides(similarity, packed);
         return overrides.IsEmpty ? null : overrides;
     }
 
