@@ -697,6 +697,15 @@ public class DeploySurfaceTests
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.JokeQuery(DateTimeOffset.UnixEpoch)));
     }
 
+    // The try has the copy make whole Silver of one turn: a make that ended early or whose price is unknown fails it, and one that kept nothing does not.
+    [Theory]
+    [InlineData("""{"message":"1 Silver memories from 1 turns","kept":[{"memory":"Biscuit turned nine."}],"dollars":0.001}""", TestInstanceUse.Outcome.Answered)] // made
+    [InlineData("""{"message":"0 Silver memories from 1 turns","kept":[],"dollars":0.001}""", TestInstanceUse.Outcome.Answered)] // the model kept nothing
+    [InlineData("""{"message":"Nothing was made: Find failed: 404","written":false,"dollars":0}""", TestInstanceUse.Outcome.Failed)] // a step did not answer
+    [InlineData("""{"message":"1 Silver memories from 1 turns","kept":[],"dollars":null}""", TestInstanceUse.Outcome.Failed)] // no price for the model
+    public void ATryFailsWhenWholeSilverIsNotMade(string output, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeSilver(200, maas.Functions.InvokeEnvelope.Succeeded(System.Text.Json.Nodes.JsonNode.Parse(output)).ToJsonString()).Outcome);
+
     // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.
     [Theory]
     [InlineData("""{"wrong":[{"chunk":4,"subject":"torn sails","fact":"The person wants the torn sails thrown out.","kind":"plan"}],"facts":[]}""", TestInstanceUse.Outcome.Answered)] // the misread one alone

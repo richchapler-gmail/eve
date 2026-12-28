@@ -273,7 +273,7 @@ public static class TestInstanceUse
     });
 
     public static string JokeQuery(DateTimeOffset said)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= {KustoText.Time(said)} and (Chunk has {KustoText.Quote(PlainFactWord)} or Chunk has {KustoText.Quote(JokeWord)}) | project Chunk, Kind";
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= {KustoText.Time(said)} and (Chunk has {KustoText.Quote(PlainFactWord)} or Chunk has {KustoText.Quote(JokeWord)}) | project TranscriptId, Chunk, Kind";
 
     // Null while either is still to land. A true thing called a joke is forgotten, so it fails the try; a joke missed is only said, since it costs one odd memory.
     public static (Outcome Outcome, string Detail)? JudgeJoke(IReadOnlyList<KustoRow> rows)
@@ -285,6 +285,20 @@ public static class TestInstanceUse
         return plain.Contains(ChunkKinds.Joke)
             ? (Outcome.Failed, "a plain fact was filed as a joke, so it would be forgotten")
             : (Outcome.Answered, $"a plain fact was kept as a {plain[0]} and a joke was filed as a {joke[0]}");
+    }
+
+    // Whole Silver made of that one turn and only returned, so its queries meet a real cluster and its words a real model before they go live.
+    public static Call MakeSilver(string transcriptId) => new(SilverMaking.FunctionName, new JsonObject { ["userId"] = UserId, [SilverMaking.TurnsField] = new JsonArray(transcriptId) });
+
+    // A model's choice of what to keep varies and is only said; no answer, no turn found or a call not priced fails the try.
+    public static (Outcome Outcome, string Detail) JudgeSilver(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if (JsonNode.Parse(body)?["output"] is not JsonObject output || output["kept"] is not JsonArray kept || output["dollars"] is null)
+            return (Outcome.Failed, $"200, without whole Silver: {OneLine(JsonNode.Parse(body)?["output"]?.ToString())}");
+        return (Outcome.Answered, OneLine($"{output["message"]}, {output["seconds"]}s, ${output["dollars"]}: {string.Join(" / ", kept.Select(each => each?["memory"]))}"));
     }
 
     // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.

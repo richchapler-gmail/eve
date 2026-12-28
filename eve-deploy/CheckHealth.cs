@@ -440,12 +440,13 @@ public static class CheckHealth
                 : throw new InvalidOperationException("no database was found");
             while (status == 200 && watch.Elapsed < BronzeWait)
             {
-                if (TestInstanceUse.JudgeJoke(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.JokeQuery(said), CancellationToken.None))) is { } verdict)
+                var landed = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.JokeQuery(said), CancellationToken.None));
+                if (TestInstanceUse.JudgeJoke(landed) is { } verdict)
                 {
                     bool ok = verdict.Outcome == TestInstanceUse.Outcome.Answered;
                     string found = $"{context.PermanentPrefix}, {verdict.Detail}, {watch.Elapsed.TotalSeconds:0}s";
                     Console.WriteLine(ok ? $"Healthy: {found}" : $"::error title=Health::{found}");
-                    return ok ? 0 : 1;
+                    return (ok ? 0 : 1) + await AskBackAsync(context, TestInstanceUse.MakeSilver(landed[0].Text("TranscriptId") ?? string.Empty), TestInstanceUse.JudgeSilver, token);
                 }
                 await Task.Delay(TimeSpan.FromSeconds(5));
             }
