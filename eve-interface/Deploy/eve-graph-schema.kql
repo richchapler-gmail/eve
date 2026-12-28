@@ -42,6 +42,38 @@
 	Judged: datetime
 )
 
+// Silver nodes: one thing said in one or more turns, its duplicates joined, with every Bronze node, chunk and turn behind it; a SilverNodeId's newest Made is
+// its current version. Its vector is EntityVectors' for its Words. Written by make_silver_nodes when told to, never on a clock: decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
+.create-merge table SilverNodes (
+	UserId: string,
+	SilverNodeId: string,
+	Words: string,
+	Forms: dynamic,
+	Type: string,
+	BronzeNodeIds: dynamic,
+	ChunkIds: dynamic,
+	TranscriptIds: dynamic,
+	IsCurrent: bool,
+	Model: string,
+	Made: datetime
+)
+
+// Gold nodes: the thing itself, every name for it joined, made from Silver nodes, versioned and read as they are.
+.create-merge table GoldNodes (
+	UserId: string,
+	GoldNodeId: string,
+	Words: string,
+	Names: dynamic,
+	Type: string,
+	SilverNodeIds: dynamic,
+	BronzeNodeIds: dynamic,
+	ChunkIds: dynamic,
+	TranscriptIds: dynamic,
+	IsCurrent: bool,
+	Model: string,
+	Made: datetime
+)
+
 // Each turn's nouns and places as it said them, a row each, sent by Transcribe as the turn is recorded.
 .create-merge table TranscriptEntities (
 	TranscriptId: string,
@@ -985,7 +1017,9 @@ Heuristics
 
 // What each table is for, in the words the Tables tab on Documentation shows; a table made without one fails a test.
 .alter table Nodes docstring "One row per noun or place occurrence, linked to its turn and speaker."
-.alter table NodeVerdicts docstring "Silver nodes: whether each word read where it was said was a thing there, and why not."
+.alter table NodeVerdicts docstring "Silver's verdicts: whether each word read where it was said was a thing there, and why not."
+.alter table SilverNodes docstring "Silver nodes: one thing said in one or more turns, its duplicates joined, a version a row, the newest current."
+.alter table GoldNodes docstring "Gold nodes: the thing itself, every name for it joined, made from Silver nodes, a version a row, the newest current."
 .alter table TranscriptEntities docstring "Each turn's nouns and places as it said them, a row each."
 .alter table Chunks docstring "Bronze: each fact of each speaker's summary, a row each with its own vector."
 .alter table SilverChunks docstring "Silver: each Bronze chunk made to stand alone, a version a row, the newest current."
