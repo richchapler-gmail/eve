@@ -425,6 +425,14 @@ public static class TestInstanceUse
     public static string LineQuery(string function, DateTimeOffset since)
         => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(QuietJobs.AnsweredLine(function))} | count";
 
+    // What refine_chunks runs, by file.
+    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "KnownSilver.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
+
+    // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
+    public static bool Learns(string? changedFiles, bool paused)
+        => !paused || string.IsNullOrWhiteSpace(changedFiles)
+            || changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => LearningFiles.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
+
     // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Re-Chunk and Distill, so what it says of each is read.
     public static (Outcome Outcome, string Detail) JudgeLearning(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
     {

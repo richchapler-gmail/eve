@@ -169,8 +169,8 @@ public static class QuietJobs
     }
 
     // One error row for each job its schedule did not start in the window. The other jobs' schedules say whether this eve runs any, since the test copy
-    // runs none and a deploy's own runs are no schedule's. Dated to the window's own two hours, so a job that stays stopped is counted once in each.
-    public static IReadOnlyList<ErrorRow> Unstarted(IReadOnlyList<JobRun> runs, DateTimeOffset now)
+    // runs none and a deploy's own runs are no schedule's, and one the owner paused is not missed. Dated to the window's own two hours, so a job that stays stopped is counted once in each.
+    public static IReadOnlyList<ErrorRow> Unstarted(IReadOnlyList<JobRun> runs, DateTimeOffset now, Func<string, string?>? paused = null)
     {
         var scheduled = runs.Where(run => run.Scheduled && run.Start > now - ErrorTriage.Window).ToList();
         // A clock that stood still started none of them, and is one cause and not three.
@@ -182,7 +182,7 @@ public static class QuietJobs
                          select run.Pipeline[..^job.Pipeline.Length]).First();
         var at = new DateTimeOffset(now.UtcTicks - now.UtcTicks % ErrorTriage.Window.Ticks, TimeSpan.Zero);
         return Jobs.Select(job => prefix + job.Pipeline)
-            .Where(pipeline => scheduled.All(run => run.Pipeline != pipeline))
+            .Where(pipeline => (paused ?? NightlyRuns.Paused)(pipeline) is null && scheduled.All(run => run.Pipeline != pipeline))
             .Select(pipeline => new ErrorRow(at, LogsType, pipeline, NeverStarted))
             .ToList();
     }
