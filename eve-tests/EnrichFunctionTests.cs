@@ -807,8 +807,8 @@ public sealed class EnrichFunctionTests
         Assert.Empty(kusto.Queries);
     }
 
-    // Recall uses no transcript: of all it asks, three reads still name the table, the names and words spelling is checked against, the answers taken back and how
-    // sure an answer was, each to go in its turn. The place in the prompt is there since it once sent a fourth. decision-recall-goes-through-nodes-to-chunks
+    // Recall uses no transcript: of all it asks, three reads still name the table, the names and words spelling is checked against, the answers taken back and which
+    // were not known, each to go in its turn. The place in the prompt is there since it once sent a fourth. decision-recall-goes-through-nodes-to-chunks
     [Fact]
     public async Task Only_three_reads_of_recall_still_name_the_transcripts()
     {
@@ -1358,29 +1358,19 @@ public sealed class EnrichFunctionTests
         Assert.Equal(0.9, weighed["dogs"]);
     }
 
-    // An answer from before confidence was kept reads as not knowing only when its words say so; anything else is Unrated.
-    [Theory]
-    [InlineData("I don't know. You've mentioned picking up the dogs, but you've never told me their names.", true, "the dog question's own non-answer")]
-    [InlineData("I do not have that in memory.", true, "not having it, spelled out")]
-    [InlineData("The names of the dogs were never given.", true, "never given")]
-    [InlineData("Moose and XOXO are littermate bloodhounds.", false, "an answer")]
-    [InlineData("Nothing in the notes is known to be wrong.", false, "a negative that is still an answer")]
-    public void An_old_answer_reads_as_not_knowing_only_from_its_words(string response, bool didNotKnow, string equivalenceClass)
-        => Assert.True(System.Text.RegularExpressions.Regex.IsMatch(response, maas.Data.ChunkRecall.DidNotKnow) == didNotKnow, equivalenceClass);
-
-    // Both sides number their chunks from 1, so the answer's are moved past the person's; an answer's chunks count as far as it was sure; a question or a joke is never a memory.
+    // Both sides number their chunks from 1, so the answer's are moved past the person's, and an answer's chunks are ranked by closeness alone, however
+    // sure it was; one recorded as not known, a question or a joke is never a memory.
     [Fact]
-    public void The_chunk_pile_keeps_both_sides_and_trusts_an_answer_as_far_as_it_was_sure()
+    public void The_chunk_pile_keeps_both_sides_and_ranks_an_answer_by_its_closeness_alone()
     {
         string query = maas.Data.ChunkRecall.Pile([0.1], [], "ash", "current", 0.9);
 
         Assert.Contains("Position = iff(Author == \"EveSummary\", Position + 1000, Position)", query, StringComparison.Ordinal);
-        Assert.Contains("Trust = iff(Author == \"EveSummary\", iff(Answered == false, 0.0, Confidence / 100.0), 1.0)", query, StringComparison.Ordinal);
-        Assert.Contains("| extend Confidence = coalesce(Confidence, iff(Response matches regex", query, StringComparison.Ordinal);
-        Assert.Contains($", 0, {maas.Data.ChunkRecall.Unrated}));", query, StringComparison.Ordinal);
-        Assert.Contains("| where Trust > 0", query, StringComparison.Ordinal);
         Assert.Contains("| where Kind !in (\"question\", \"joke\"));", query, StringComparison.Ordinal);
-        Assert.Contains("* Trust", query, StringComparison.Ordinal);
+        Assert.Contains("and Answered == false | distinct TranscriptId;", query, StringComparison.Ordinal);
+        Assert.Contains("| where Author != \"EveSummary\" or TranscriptId !in (NotKnown)", query, StringComparison.Ordinal);
+        Assert.Contains("| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0))\n", query.ReplaceLineEndings("\n"), StringComparison.Ordinal);
+        Assert.DoesNotContain("Payload", query, StringComparison.Ordinal);
     }
 
     // A Word Score is the Word Sum over what every prompt word could add, so it reads on a cosine's 0 to 1.
