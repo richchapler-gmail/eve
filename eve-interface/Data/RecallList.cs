@@ -39,29 +39,33 @@ public static class RecallList
     public const int FewestToMeasure = 30;
 
     // The mean plus two standard deviations of every score a Prompt Chunk was given; zero where there is too little to measure.
-    public static double Line(ScoreSpread? spread)
-        => spread is null || spread.Count < FewestToMeasure ? 0 : Math.Min(1, Math.Round(spread.Mean + PackDeviations * spread.Deviation, 4));
+    public static double Line(ScoreSpread? spread, IReadOnlyList<RecallRule>? rules = null)
+        => !(rules ?? RecallRules.All).Contains(RecallRules.StandsOut) || spread is null
+            || (spread.Count < FewestToMeasure && (rules ?? RecallRules.All).Contains(RecallRules.EnoughToMeasure)) ? 0 : Math.Min(1, Math.Round(spread.Mean + PackDeviations * spread.Deviation, 4));
 
     // For each Prompt Chunk, the cap closest memories at its line and at the bar or over. One that two want stands once, under the closer; the closest are
-    // placed first, and a tie goes to the purer tier, then to the most said. decision-each-prompt-chunk-is-recalled-for
-    public static RecallPacked Pack(IReadOnlyList<ChunkCandidate> chunks, IReadOnlyList<ScoreSpread> spreads, int promptChunks, double bar, int cap)
+    // placed first, and a tie goes to the purer tier, then to the most said. Each acts only while RecallRules lists it. decision-each-prompt-chunk-is-recalled-for
+    public static RecallPacked Pack(IReadOnlyList<ChunkCandidate> chunks, IReadOnlyList<ScoreSpread> spreads, int promptChunks, double bar, int cap, IReadOnlyList<RecallRule>? rules = null)
     {
+        bool Has(RecallRule rule) => (rules ?? RecallRules.All).Contains(rule);
         int each = Math.Max(1, promptChunks);
-        var lines = Enumerable.Range(0, each).Select(index => Line(index < spreads.Count ? spreads[index] : null)).ToArray();
+        var lines = Enumerable.Range(0, each).Select(index => Line(index < spreads.Count ? spreads[index] : null, rules)).ToArray();
         var room = Enumerable.Repeat(cap, each).ToArray();
-        var packed = new Dictionary<ChunkCandidate, (RecalledChunk Chunk, RecallEntry Entry)>(ReferenceEqualityComparer.Instance);
+        var packed = new List<(RecalledChunk Chunk, RecallEntry Entry)>();
+        var stands = new HashSet<ChunkCandidate>(ReferenceEqualityComparer.Instance);
         var why = new Dictionary<ChunkCandidate, string>(ReferenceEqualityComparer.Instance);
         var covered = new[] { new HashSet<string>(StringComparer.Ordinal), new HashSet<string>(StringComparer.Ordinal) };
         foreach (var (chunk, index, score) in (chunks ?? []).SelectMany(chunk => Enumerable.Range(0, each).Select(index => (Chunk: chunk, Index: index, Score: Score(chunk, index))))
-            .OrderByDescending(pair => pair.Score).ThenBy(pair => ChunkRecall.Tier(pair.Chunk.Position)).ThenBy(pair => ChunkRecall.Rank(pair.Chunk.Position))
+            .OrderByDescending(pair => pair.Score).ThenBy(pair => Has(RecallRules.PurerFirst) ? ChunkRecall.Tier(pair.Chunk.Position) : 0)
+            .ThenBy(pair => Has(RecallRules.MostSaidFirst) ? ChunkRecall.Rank(pair.Chunk.Position) : 0)
             .ThenBy(pair => pair.Chunk.TurnId, StringComparer.Ordinal).ThenBy(pair => pair.Index))
         {
-            if (packed.ContainsKey(chunk))
+            if (Has(RecallRules.OnceOnly) && stands.Contains(chunk))
                 continue;
-            string left = score < bar ? $"under the {Text(bar)} bar"
+            string left = Has(RecallRules.Bar) && score < bar ? $"under the {Text(bar)} bar"
                 : score < lines[index] ? each > 1 ? $"under Prompt Chunk {index + 1}'s line of {Text(lines[index])}" : $"under the line of {Text(lines[index])}"
-                : Covered(chunk, covered) ? "said by a closer memory made from it"
-                : room[index] <= 0 ? $"past the {cap} packed" + (each > 1 ? $" for Prompt Chunk {index + 1}" : string.Empty) : string.Empty;
+                : Has(RecallRules.Hides) && Covered(chunk, covered) ? "said by a closer memory made from it"
+                : Has(RecallRules.MostPacked) && room[index] <= 0 ? $"past the {cap} packed" + (each > 1 ? $" for Prompt Chunk {index + 1}" : string.Empty) : string.Empty;
             if (left.Length > 0)
             {
                 // The first reason is its closest Prompt Chunk's.
@@ -73,15 +77,16 @@ public static class RecallList
             if (tier < covered.Length)
                 covered[tier].UnionWith(chunk.Evidence);
             var entry = new RecallEntry(chunk.TurnId, chunk.Position, score, Equation(chunk, index, each));
-            packed[chunk] = (new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, score, chunk.Kind)
+            stands.Add(chunk);
+            packed.Add((new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, score, chunk.Kind)
             {
                 Reason = $"prompt {Text(score)}", PromptScore = score, Equation = entry.Equation, MatchReason = CosineSimilarity,
                 Tier = ChunkRecall.TierName(chunk.Position), PromptChunk = each > 1 ? index + 1 : 0,
-            }, entry);
+            }, entry));
         }
-        var missed = (chunks ?? []).Where(chunk => !packed.ContainsKey(chunk)).OrderByDescending(chunk => chunk.Closest).ThenBy(chunk => ChunkRecall.Tier(chunk.Position))
+        var missed = (chunks ?? []).Where(chunk => !stands.Contains(chunk)).OrderByDescending(chunk => chunk.Closest).ThenBy(chunk => ChunkRecall.Tier(chunk.Position))
             .Select(chunk => (new RecallEntry(chunk.TurnId, chunk.Position, chunk.Closest, Equation(chunk, Home(chunk), each)), false, why.GetValueOrDefault(chunk, string.Empty)));
-        return new RecallPacked(packed.Values.Select(item => item.Chunk).ToList(), [.. packed.Values.Select(item => (item.Entry, true, string.Empty)), .. missed]);
+        return new RecallPacked(packed.Select(item => item.Chunk).ToList(), [.. packed.Select(item => (item.Entry, true, string.Empty)), .. missed]);
     }
 
     // A memory hides only what it was made from and is no closer than it is, since the closest are placed first: Gold hides the Silver whose every chunk it

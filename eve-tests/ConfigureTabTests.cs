@@ -439,6 +439,23 @@ public sealed class InstructionsTabTests
             ConfigureAnswer.Settings(answered).Select(setting => (setting.Key, setting.Value)));
     }
 
+    // The page's list of rules says the live numbers, and shows a decision only while it is in force.
+    [Fact]
+    public void TheRulesSayTheLiveNumbersAndTheDecisionInForce()
+    {
+        static Decision Recorded(RecallRule rule, string status) => new(rule.DecisionId, Now, "eve", "Decision", "A claim", "What was decided", "Why", "", status, "", "recall", "");
+        IReadOnlyList<IReadOnlyList<KustoRow>> live = ConfigureAnswer.SettingQueries.Select((_, index) => (IReadOnlyList<KustoRow>)(index == 1 ? [SavedThreshold(7)] : [])).ToList();
+
+        var rules = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(live), [Recorded(RecallRules.Jokes, DecisionsTable.InForce), Recorded(RecallRules.GoldOnce, DecisionsTable.Replaced)])["rules"]!.AsArray();
+        System.Text.Json.Nodes.JsonNode Shown(RecallRule rule) => rules.Single(each => each!["name"]!.ToString() == rule.Name)!;
+
+        Assert.Equal("At most 7 come back for each part of what you said.", Shown(RecallRules.MostPacked)["does"]!.ToString());
+        Assert.Equal("A memory has to score 0.5 or more.", Shown(RecallRules.Bar)["does"]!.ToString());
+        Assert.Equal("What was decided", Shown(RecallRules.Jokes)["decision"]!["decided"]!.ToString());
+        Assert.Null(Shown(RecallRules.GoldOnce)["decision"]);
+        Assert.Equal("Nobody Has Asked You", Shown(RecallRules.Questions)["word"]!.ToString());
+    }
+
     // set_enrich_settings writes a row only for a setting that differs from the live one, and refuses the whole change when one is out of bounds.
     [Fact]
     public void SetEnrichSettingsWritesOnlyWhatChangedAndRefusesOutOfBounds()

@@ -44,6 +44,10 @@ public static class DecisionsTable
         return $"{EveTables.Decisions} | summarize arg_max(SavedAt, *) by DecisionId{where} | order by SavedAt desc | take {Math.Clamp(count, 1, MostRead).ToString(CultureInfo.InvariantCulture)} | project {Columns}";
     }
 
+    // The latest row of each decision named.
+    public static string NamedQuery(IReadOnlyList<string> decisionIds)
+        => $"{EveTables.Decisions} | where DecisionId in ({string.Join(", ", decisionIds.Select(KustoText.Quote))}) | summarize arg_max(SavedAt, *) by DecisionId | project {Columns}";
+
     public static string HistoryQuery(string decisionId)
         => $"{EveTables.Decisions} | where DecisionId == {KustoText.Quote(decisionId)} | order by SavedAt asc | project {Columns}";
 
