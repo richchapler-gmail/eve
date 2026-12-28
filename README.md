@@ -10,7 +10,7 @@ Eve is a memory that any chat reaches through her MCP tools, with a web interfac
 
 ## Architecture diagrams
 
-The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box means not built yet.
+The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box means not built yet. The first page, recall rule set, is the design recall is being built toward, so some of what it shows is not built yet, though only its Node Attributes box is dashed.
 
 ## Project layout
 
