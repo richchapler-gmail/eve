@@ -97,9 +97,9 @@ public sealed class SilverTools
         if (zoneName.Length > 0 && !TimeZoneInfo.TryFindSystemTimeZoneById(zoneName, out zone!))
             return Said($"{zoneName} is no time zone, and a wrong one would misdate every memory; nothing was read.");
 
-        string size = GraphDrawing.Text(body, SilverMaking.SizeField).Trim() is { Length: > 0 } sized ? sized : JobModels.Sizes[0];
+        string size = GraphDrawing.Text(body, SilverMaking.SizeField).Trim() is { Length: > 0 } sized ? sized : ModelSizes.Small;
         if (_modelOfSize(size) is not { } model)
-            return Said($"{size} is no size: it is one of {string.Join(", ", JobModels.Sizes)}; nothing was read.");
+            return Said($"{size} is no size: it is one of {string.Join(", ", ModelSizes.All)}; nothing was read.");
         bool once = Asked(body, SilverMaking.OnceField), write = Asked(body, SilverMaking.WriteField);
         if (once && write)
             return Said("One call asked once is only for comparison, since nothing checks what it writes; nothing was made.");

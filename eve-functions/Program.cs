@@ -165,7 +165,6 @@ public static class Program
         // The model each of eve's jobs is chosen to run on, the deployed one while none is chosen.
         services.AddSingleton(provider => new JobModelTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
-                : job == JobModels.SecurityManager ? EvaluationTools.EmbeddedCatalog().DefaultModel
                 : settings.RestateModelInForce,
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
@@ -299,7 +298,8 @@ public static class Program
             repository => new ReadRepository(http, repository),
             provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync,
             async (job, family, token) => family.Length == 0 ? await provider.GetRequiredService<JobModelTools>().ForAsync(job.Model, token).ConfigureAwait(false)
-                : EvaluationTools.EmbeddedCatalog() is var catalog && catalog.Families.FirstOrDefault(each => string.Equals(each, family, StringComparison.OrdinalIgnoreCase)) is { } known ? catalog.Newest(known).Model : null,
+                : EvaluationTools.EmbeddedCatalog() is var catalog && catalog.OfSize(family) is { } sized ? sized.Model
+                : catalog.Families.FirstOrDefault(each => string.Equals(each, family, StringComparison.OrdinalIgnoreCase)) is { } known ? catalog.Newest(known).Model : null,
             DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),
             line => provider.GetRequiredService<AppLog>().Info(line, LogTypes.Function),
             line => provider.GetRequiredService<AppLog>().Error(line, LogTypes.Function),
@@ -308,7 +308,7 @@ public static class Program
             looks: ManagerJobs.All,
             shortenNotes: provider.GetRequiredService<QueueItems>().ShortenNotesAsync,
             releaseQuietWork: new ReleaseQuietWork(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<QueueItems>().SetAsync).RunAsync,
-            // No stepUp: every job on the clock stays on the model chosen for it, so one Haiku cannot do comes back to eve and never moves to a dearer one by itself.
+            // No stepUp: every job on the clock stays on the model chosen for it, so one a small model cannot do comes back to eve and never moves to a dearer one by itself.
             readCosts: provider.GetRequiredService<GetCost>().ReadAsync,
             readLogs: provider.GetRequiredService<ReadLogs>().ReadAsync,
             putLive: provider.GetRequiredService<QueueItems>().PutLiveAsync));
@@ -343,7 +343,7 @@ public static class Program
         // Each call names a size, small unless a comparison asks otherwise, whatever model Re-Chunk is set to; all at the lowest effort, so sizes are compared alike.
         services.AddSingleton(provider => new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
             (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low)(instruction, prompt, token),
-            size => JobModels.OfSize(size, EvaluationTools.EmbeddedCatalog()), new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync));
+            size => EvaluationTools.EmbeddedCatalog().OfSize(size)?.Model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync));
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));

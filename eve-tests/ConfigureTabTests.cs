@@ -521,12 +521,13 @@ public sealed class InstructionsTabTests
     private static KustoRow ModelRow(string id, string family) => KustoTable.Read(
         $$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"Id"},{"ColumnName":"Text"},{"ColumnName":"Timestamp"},{"ColumnName":"Source"}],"Rows":[["{{id}}","{{family}}","2026-12-24T12:00:00Z","owner"]]}]""").Single();
 
-    // A job runs the newest model of the kind chosen for it, and what Deploy All set while none is chosen, so the page and the job read one answer.
+    // A job runs the model behind the size chosen for it, and what Deploy All set while none is chosen, so the page and the job read one answer.
     [Theory]
-    [InlineData(null, "deployed-model", "nothing chosen runs the deployed model")]
-    [InlineData("Sonnet", "claude-sonnet-5-6", "a kind chosen runs its newest, not the older one the judge is held to")]
-    [InlineData("Gone", "deployed-model", "a kind the catalog no longer holds is no choice")]
-    public async System.Threading.Tasks.Task A_job_runs_the_model_chosen_for_it(string? chosen, string runs, string equivalenceClass)
+    [InlineData(null, "deployed-model", "", "nothing chosen runs the deployed model")]
+    [InlineData("Medium", "claude-sonnet-5-6", "Medium", "a size chosen runs its family's newest, not the older one the judge is held to")]
+    [InlineData("Opus", "claude-opus-5-6", "Large", "a choice kept as a family before sizes is still in force")]
+    [InlineData("Gone", "deployed-model", "", "what is behind no size is no choice")]
+    public async System.Threading.Tasks.Task A_job_runs_the_model_chosen_for_it(string? chosen, string runs, string size, string equivalenceClass)
     {
         var tools = new maas.Functions.JobModelTools(
             (_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>(chosen is null ? [] : [ModelRow(JobModels.Rechunk.Id, chosen)]),
@@ -535,7 +536,7 @@ public sealed class InstructionsTabTests
         Assert.True(runs == await tools.ForAsync(JobModels.Rechunk, default), equivalenceClass);
         Assert.Equal("deployed-model", await tools.ForAsync(JobModels.Distill, default));
         var shown = (await tools.GetAsync(new System.Text.Json.Nodes.JsonObject(), default))!["jobs"]!.AsArray().Single(job => job!["job"]!.GetValue<string>() == JobModels.Rechunk.Id)!;
-        Assert.True(runs == shown["model"]!.GetValue<string>(), equivalenceClass);
+        Assert.True((runs, size) == (shown["model"]!.GetValue<string>(), shown["size"]!.GetValue<string>()), equivalenceClass);
     }
 
     // The choices are read once a minute rather than on every call, and a read that fails keeps the last ones, so a busy database moves no job.
@@ -545,7 +546,7 @@ public sealed class InstructionsTabTests
         int reads = 0;
         var now = Now;
         var tools = new maas.Functions.JobModelTools(
-            (_, _) => ++reads == 1 ? System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([ModelRow(JobModels.Chunk.Id, "Opus")]) : throw new System.InvalidOperationException("busy"),
+            (_, _) => ++reads == 1 ? System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([ModelRow(JobModels.Chunk.Id, "Large")]) : throw new System.InvalidOperationException("busy"),
             (_, _) => System.Threading.Tasks.Task.CompletedTask, maas.Functions.EvaluationTools.EmbeddedCatalog(), _ => "deployed-model", () => now);
 
         string first = await tools.ForAsync(JobModels.Chunk, default);
@@ -556,23 +557,71 @@ public sealed class InstructionsTabTests
         Assert.NotEqual("deployed-model", first);
     }
 
-    // set_model writes one row for a real change to a job and a kind eve knows, and refuses anything else without writing.
+    // Every prompt written in the code, found by its type, so one added and never listed fails here and not on his page. What is read in as it runs is left out of the match.
+    [Fact]
+    public void Every_prompt_eve_sends_is_on_the_list()
+    {
+        const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+        var types = typeof(ModelPrompt).Assembly.GetTypes().Where(type => type != typeof(ModelPrompt) && type.Namespace?.StartsWith("maas", System.StringComparison.Ordinal) == true).ToList();
+        var written = types.SelectMany(type => type.GetMethods(own)).Where(method => method.ReturnType == typeof(ModelPrompt))
+            .Select(method => (ModelPrompt)method.Invoke(null, method.GetParameters().Select(given => given.ParameterType == typeof(string) ? (object)"given" : maas.Functions.ManagerJobs.SecurityDaily).ToArray())!);
+        var listed = maas.Functions.ModelPrompts.All.SelectMany(group => group.Prompts).ToList();
+        Assert.Equal(written.Select(prompt => prompt.Name).Order(), listed.Select(prompt => prompt.Name).Order());
+
+        // Words kept as a bare string say nothing of what they do. These three are sent by no call today.
+        string[] unsent = ["ChallengeAssessment.Instruction", "DevilsAdvocate.Instruction", "TurnSummary.RestateInstruction"];
+        var bare = types.SelectMany(type => type.GetFields(own).Where(field => field.FieldType == typeof(string)).Select(field => (Name: $"{type.Name}.{field.Name}", Text: (string?)field.GetValue(null))))
+            .Where(field => field.Text?.Length > 200 && field.Name.Replace(">k__BackingField", string.Empty, System.StringComparison.Ordinal).EndsWith("Instruction", System.StringComparison.Ordinal)).Select(field => field.Name);
+        Assert.Equal(unsent, bare.Order(System.StringComparer.Ordinal));
+    }
+
+    // Each says what it does in one short line, and no two share a name, since a name is how one is asked for.
+    [Fact]
+    public void A_prompt_says_what_it_does_in_one_line()
+    {
+        var listed = maas.Functions.ModelPrompts.All.SelectMany(group => group.Prompts).ToList();
+        Assert.Equal(listed.Count, listed.Select(prompt => prompt.Name).Distinct(System.StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Empty(listed.Where(prompt => prompt.Words.Length == 0 || new[] { prompt.Does }.Concat(prompt.Also).Any(line => line.Length is < 10 or > 90 || line.IndexOf('.') != line.Length - 1)).Select(prompt => prompt.Name));
+    }
+
+    // get_prompts gives the words that are sent and the size chosen now, whichever way a prompt's size is settled.
     [Theory]
-    [InlineData("Re-Chunk", "sonnet", true, "a job by its name and a kind in any case")]
-    [InlineData("modelRechunk", "Haiku", false, "the kind it already runs on")]
-    [InlineData("Judge", "Opus", false, "a job that is not chosen here")]
-    [InlineData("Re-Chunk", "claude-made-up", false, "a kind the catalog does not hold, which nothing would price")]
-    public async System.Threading.Tasks.Task A_model_is_saved_only_for_a_job_and_a_kind_eve_knows(string job, string family, bool saved, string equivalenceClass)
+    [InlineData("re-chunk", "Large", "one whose size is chosen in Settings, asked for in any case")]
+    [InlineData("Find", "Small", "one of whole Silver's, Small unless a make names another")]
+    [InlineData("Judge", "Medium", "the judge, held to one model")]
+    [InlineData("Answer", "Named by Each Evaluation", "one with no size of its own")]
+    [InlineData("Nothing", null, "a name no prompt has")]
+    public async System.Threading.Tasks.Task A_prompt_is_read_with_the_size_it_runs_on(string name, string? size, string equivalenceClass)
+    {
+        var tools = new maas.Functions.JobModelTools((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([ModelRow(JobModels.Rechunk.Id, "Large")]),
+            (_, _) => System.Threading.Tasks.Task.CompletedTask, maas.Functions.EvaluationTools.EmbeddedCatalog(), _ => "claude-haiku-5-5", () => Now);
+
+        var answer = (await tools.GetPromptsAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = name }, default))!;
+
+        var read = answer["prompts"]!.AsArray().SingleOrDefault();
+        Assert.True(size == read?["size"]?.GetValue<string>(), equivalenceClass);
+        Assert.Equal(size is null, answer["message"] is not null);
+        if (name == "re-chunk")
+            Assert.Equal(ChunkRechunking.Instruction.Words, read!["words"]!.GetValue<string>());
+    }
+
+    // set_model writes one row for a real change to a job and a size eve knows, and refuses anything else without writing.
+    [Theory]
+    [InlineData("Re-Chunk", "medium", true, "a job by its name and a size in any case")]
+    [InlineData("modelRechunk", "Small", false, "the size it already runs on")]
+    [InlineData("Judge", "Large", false, "a job that is not chosen here")]
+    [InlineData("Re-Chunk", "Sonnet", false, "a model named where a size is asked for")]
+    public async System.Threading.Tasks.Task A_model_is_saved_only_for_a_job_and_a_size_eve_knows(string job, string size, bool saved, string equivalenceClass)
     {
         var commands = new List<string>();
         var tools = new maas.Functions.JobModelTools((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([]),
             (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, maas.Functions.EvaluationTools.EmbeddedCatalog(), _ => "claude-haiku-5-5", () => Now);
 
-        var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["job"] = job, ["family"] = family }, default))!;
+        var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["job"] = job, ["size"] = size }, default))!;
 
         Assert.True(saved == (bool)answer["saved"]!, equivalenceClass);
         Assert.True(commands.Count == (saved ? 1 : 0), equivalenceClass);
-        Assert.True(!saved || commands[0].Contains("\"modelRechunk\", \"Sonnet\"", System.StringComparison.Ordinal), equivalenceClass);
+        Assert.True(!saved || commands[0].Contains("\"modelRechunk\", \"Medium\"", System.StringComparison.Ordinal), equivalenceClass);
     }
 
     // set_dictionary_words writes the asking person's own words lowercased and once each, takes one out by a later row, and writes nothing for a phrase, for no

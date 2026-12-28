@@ -46,20 +46,29 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
+          GetPromptsRequest: {
+            type: 'object'
+            properties: {
+              name: {
+                type: 'string'
+                description: 'One prompt\'s name, such as Re-Chunk; every prompt when left out.'
+              }
+            }
+          }
           SetModelRequest: {
             type: 'object'
             required: [
               'job'
-              'family'
+              'size'
             ]
             properties: {
               job: {
                 type: 'string'
                 description: 'The job to change, as get_models names it, such as Re-Chunk.'
               }
-              family: {
+              size: {
                 type: 'string'
-                description: 'The kind of model it runs on, whose newest is used: Haiku, Sonnet or Opus.'
+                description: 'The size of model it runs on: Small, Medium or Large; get_models says which model each is.'
               }
             }
           }

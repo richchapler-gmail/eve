@@ -312,7 +312,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               size: {
                 type: 'string'
-                description: 'The size of model every call goes to: small, medium or large; small when left out.'
+                description: 'The size of model every call goes to: Small, Medium or Large; Small when left out.'
               }
               once: {
                 type: 'boolean'

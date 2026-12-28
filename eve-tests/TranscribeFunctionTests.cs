@@ -188,10 +188,10 @@ public sealed class TranscribeFunctionTests
     public void A_summary_is_reused_only_for_the_same_question(string model, string instruction, string prompt, bool same)
         => Assert.Equal(same, maas.Data.SummaryCache.Key("claude-sonnet-5-5", "summarize", "Asked: dogs.") == maas.Data.SummaryCache.Key(model, instruction, prompt));
 
-    // Each summary job runs on the model its setting names, TurnSummary's when unset, and writes its own Caller, so the Costs page reads the two apart.
+    // Each summary job runs on the model its setting names, a small one when unset, and writes its own Caller, so the Costs page reads the two apart.
     [Theory]
-    [InlineData(true, null, "claude-haiku-5-5", "restate")] // restating with no setting runs Haiku
-    [InlineData(false, null, "claude-haiku-5-5", "summarize")] // chunking with no setting runs Haiku
+    [InlineData(true, null, "claude-haiku-5-5", "restate")] // restating with no setting runs on a small model
+    [InlineData(false, null, "claude-haiku-5-5", "summarize")] // chunking with no setting runs on a small model
     [InlineData(true, "claude-sonnet-5-5", "claude-sonnet-5-5", "restate")] // a setting moves restating back
     [InlineData(false, "claude-sonnet-5-5", "claude-sonnet-5-5", "summarize")] // a setting moves chunking back
     public void A_summary_job_runs_on_its_settings_model(bool restate, string? setting, string model, string caller)
@@ -1543,8 +1543,8 @@ public sealed class TranscribeFunctionTests
 
         var answer = await tools.CompareChunkingModelsAsync(new JsonObject { ["userId"] = "person-1" }, CancellationToken.None);
 
-        Assert.Equal(2 * maas.Data.ChunkingComparison.Variants.Count, asked.Count);
+        Assert.Equal(2 * maas.Data.ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog()).Count, asked.Count);
         Assert.All(asked, prompt => Assert.Contains("\n  Eve: It is still green.\n", prompt, StringComparison.Ordinal));
-        Assert.Equal(maas.Data.ChunkingComparison.Variants.Select(variant => variant.Name), answer!["turns"]![0]!["models"]!.AsArray().Select(model => model!["model"]!.GetValue<string>()));
+        Assert.Equal(maas.Data.ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog()).Select(variant => variant.Name), answer!["turns"]![0]!["models"]!.AsArray().Select(model => model!["model"]!.GetValue<string>()));
     }
 }

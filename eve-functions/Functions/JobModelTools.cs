@@ -58,6 +58,13 @@ public sealed class JobModelTools
     public async Task<JsonNode?> GetAsync(JsonObject body, CancellationToken cancellationToken)
         => JobModels.Answer(await ReadAsync(cancellationToken).ConfigureAwait(false), _catalog, _deployed);
 
+    // MCP tool: get_prompts, every prompt eve sends to a model with the size it runs on.
+    public async Task<JsonNode?> GetPromptsAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var choices = await ReadAsync(cancellationToken).ConfigureAwait(false);
+        return ModelPrompts.Answer((JsonKinds.StringOrNull(body[JobModels.NameField]) ?? string.Empty).Trim(), job => JobModels.SizeOf(job, choices, _catalog, _deployed));
+    }
+
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         var (command, refusal) = JobModels.Change(body, await ReadAsync(cancellationToken).ConfigureAwait(false), _catalog, _deployed, _now());
