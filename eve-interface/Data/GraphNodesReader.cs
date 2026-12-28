@@ -206,14 +206,14 @@ public sealed class GraphNodesReader
     // One person's nodes are read from Nodes itself, since the view's first and last seen are everyone's.
     public string BuildNodesQuery() => _userIds is null ? BuildEveryonesNodesQuery() : $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{_nodesTable}
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}{GraphUserScope.Join(_joined, "NodeId")}
+{GraphUserScope.Where(_userIds)}{ExcludedWordsTable.LeaveOut("NodeId")}{GraphUserScope.Join(_joined, "NodeId")}
 | summarize Turns = tolong(dcount(TranscriptId)), Occurrences = tolong(count()), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), First = min(Created), Last = max(Created) by Id = NodeId
 | extend Author = case(HasUser == 1 and HasEve == 1, ""Both"", HasEve == 1, ""Eve"", HasUser == 1, ""User"", ""Unknown"")
 | project name = Id, Turns, Occurrences, First, Last, Author
 | order by name asc";
 
     private string BuildEveryonesNodesQuery() => $@"let authors = {_nodesTable}
-{GraphUserScope.SpokenByUser}
+{GraphUserScope.SpokenByUser}{ExcludedWordsTable.LeaveOut("NodeId")}
 | summarize Turns = dcount(TranscriptId), Occurrences = count(), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")) by Id = NodeId;
 {_nodesView}
 | join kind=inner authors on Id

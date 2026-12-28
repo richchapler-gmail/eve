@@ -2559,6 +2559,34 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains(QuestionWords.LeaningQuery(DataExplorerTables.LexiconFunction), DataExplorerTables.RowParserBody(), StringComparison.Ordinal);
     }
 
+    // The noun parser asks the lexicons for the parts that make a word ordinary, or "Queued" at the head of a sentence is untagged and so a name;
+    // and for the name part, since a name a lexicon holds ("Juliet") is still one.
+    [Fact]
+    public void ANameIsAWordNoLexiconKnowsAsAnythingButAName()
+    {
+        string nouns = DataExplorerTables.NounParserBody();
+        Assert.All(new[] { "VERB", "ADJ", "ADV", "NUM", "INTJ", "PROPN", "NOUN", "DET" }, part => Assert.Contains(part, QuestionWords.KnownParts));
+        Assert.Contains($"Tag in ({string.Join(", ", QuestionWords.KnownParts.Select(part => $"\"{part}\""))})", nouns, StringComparison.Ordinal);
+        Assert.Contains($"TaggedBy = {QuestionWords.TaggedByKql}", nouns, StringComparison.Ordinal);
+        Assert.Contains("set_has_element(Tags, \"PROPN\")", QuestionWords.TaggedByKql, StringComparison.Ordinal);
+    }
+
+    // The same rule run live against the fixture lexicons, as the parser cases are.
+    [SkippableTheory]
+    [Trait("Category", "analyze")]
+    [InlineData("Flarnish. Stinky", "", "an adjective or a verb opening a sentence is no name")]
+    [InlineData("Beatles", "beatles", "a word the lexicons hold only as a name is one")]
+    [InlineData("Zyxqvplug", "zyxqvplug", "a word no lexicon holds is a name")]
+    [InlineData("zyxqvplug", "", "without its capital it is not")]
+    [InlineData("Aaaagh", "", "an excluded word is none")]
+    public async Task ParseNamesKeepsNamesAndLeavesOrdinaryWords(string text, string expected, string equivalenceClass)
+    {
+        using var result = JsonDocument.Parse(await ParserClient().QueryAsync(ParserLexiconFixture
+            + $"let {DataExplorerTables.NameParserFunction} = (Texts:(TranscriptId:string, Author:string, Text:string)) {DataExplorerTables.NameParserBody()};\n"
+            + $"{DataExplorerTables.NameParserFunction}((print TranscriptId = \"t\", Author = \"User\", Text = base64_decode_tostring(\"{Base64(text)}\"))) | project Name", CancellationToken.None));
+        Assert.True(expected == string.Join(",", ResultRows(result)), equivalenceClass);
+    }
+
     // A name is a kind of noun: the noun parser and the edge rule both ask the name rule beside the noun rule, and parse_names is the noun parser's
     // own rows narrowed to names, so the two cannot disagree on what a name is.
     [Fact]

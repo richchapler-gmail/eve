@@ -138,7 +138,7 @@ public sealed class GraphTrailsReader
 
     public string BuildTrailsQuery() => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{_edgesTable}
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}{GraphUserScope.Join(_joined, "SourceId", "TargetId")}
+{GraphUserScope.Where(_userIds)}{ExcludedWordsTable.LeaveOutEdges}{GraphUserScope.Join(_joined, "SourceId", "TargetId")}
 | summarize RelationshipCount = count(), Latest = max(Created), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), HasUnknown = max(toint(not(isempty(Author) or tolower(Author) == ""user"" or tolower(Author) == ""eve""))) by SourceId, TargetId, Type
 | project SourceId, TargetId, Type, RelationshipCount, Latest, HasUser, HasEve, HasUnknown
 | order by SourceId asc, TargetId asc, Type asc";
