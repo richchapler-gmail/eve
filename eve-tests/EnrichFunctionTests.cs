@@ -1843,6 +1843,27 @@ public sealed class EnrichFunctionTests
         Assert.Equal("Ask\n" + EnrichEntryPoints.SectionRule + "\nrecall failed: 400", EnrichEntryPoints.ChatText(failed));
     }
 
+    // While the database is stopped a chat hears it once and in plain words, however the stop showed itself; any other failure keeps its own.
+    [Theory]
+    [InlineData("state", true)]       // Azure said it is stopping, so an unanswered read was given up
+    [InlineData("host", true)]        // its host name is withdrawn
+    [InlineData("connection", false)] // it is there and refused the connection
+    public async Task A_chat_hears_the_nightly_stop_in_one_sentence(string fault, bool stopped)
+    {
+        Exception error = fault switch
+        {
+            "state" => new maas.Diagnostics.DataExplorerStoppedException("evedec", "Stopping"),
+            "host" => new HttpRequestException("Name or service not known (evedec.westus3.kusto.windows.net:443)"),
+            _ => new HttpRequestException("Connection refused"),
+        };
+
+        var shown = await EnrichEntryPoints.EnrichPromptCoreAsync(Prompt, (_, _) => throw error, CancellationToken.None, new ScriptedKusto().EmbedAsync, userId: User);
+
+        string sentence = $"{Prompt}\n{EnrichEntryPoints.SectionRule}\n{EnrichEntryPoints.NotReadLabel}: {maas.Diagnostics.DataExplorerStoppedFailure.Sentence}";
+        Assert.Equal(stopped, EnrichEntryPoints.ChatText(shown) == sentence);
+        Assert.Equal("WARN", EnrichEntryPoints.CallLine(shown)["level"]!.GetValue<string>());
+    }
+
     // A transcript's sides read back with the turn's time, whether the time stands on its own line, as packed now, or leads each side, as 559 packed.
     [Theory]
     [InlineData("2026-12-04 01:11 UTC\nyou: How many?\neve: Three: two hounds · one husky")] // the time once, then each side

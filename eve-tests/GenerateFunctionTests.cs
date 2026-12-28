@@ -866,17 +866,54 @@ public sealed class GenerateFunctionTests
         Assert.Contains("403", Assert.Single(logged));
     }
 
-    // The client tells of a stop only when the cluster's host does not resolve, so no other failure asks Azure to start anything.
+    // The client asks at once only when the cluster's host does not resolve, so no other failure asks Azure to start anything.
     [Theory]
     [InlineData("Name or service not known (evedec.westus3.kusto.windows.net:443)", 1, "a stopped cluster, its host withdrawn")]
     [InlineData("Connection refused (evedec.westus3.kusto.windows.net:443)", 0, "a cluster that is there and refused the connection")]
     public async Task The_client_tells_of_a_stopped_cluster_alone(string message, int told, string equivalenceClass)
     {
         int found = 0;
-        var client = new NonRetryingKustoClient(new HttpClient(new FailingHandler(message)), new ScopeEchoCredential(), KustoUri, "evededb") { FoundStopped = () => found++ };
+        var client = new NonRetryingKustoClient(new HttpClient(new FailingHandler(message)), new ScopeEchoCredential(), KustoUri, "evededb") { AskClusterState = () => { found++; return Task.FromResult<string?>(null); } };
 
         await Assert.ThrowsAsync<HttpRequestException>(() => client.QueryV2Async("print 1", TimeSpan.FromSeconds(5), CancellationToken.None));
         Assert.True(found == told, equivalenceClass);
+    }
+
+    // A cluster going down or coming up takes a call and never answers it: the call ends as soon as Azure names the stop, and every other wait runs its time.
+    [Theory]
+    [InlineData("Stopping", true, "on its way down")]
+    [InlineData("Starting", true, "on its way back")]
+    [InlineData("Running", false, "running and only slow")]
+    [InlineData(null, false, "a state Azure did not give")]
+    public async Task An_unanswered_call_ends_early_only_for_the_stop(string? state, bool stopped, string equivalenceClass)
+    {
+        var client = new NonRetryingKustoClient(new HttpClient(new SilentHandler()), new ScopeEchoCredential(), KustoUri, "evededb")
+            { AskClusterState = () => Task.FromResult(state), AskAfter = TimeSpan.FromMilliseconds(20) };
+
+        var failure = await Assert.ThrowsAnyAsync<TimeoutException>(() => client.QueryV2Async("print 1", stopped ? TimeSpan.FromMinutes(5) : TimeSpan.FromMilliseconds(300), CancellationToken.None));
+
+        Assert.True(stopped == maas.Diagnostics.DataExplorerStoppedFailure.Matches(failure), equivalenceClass);
+        Assert.True(stopped == maas.Diagnostics.DataExplorerStoppedFailure.Names(failure.Message), equivalenceClass);
+    }
+
+    // A caller who leaves while the call waits is still told apart from a stop.
+    [Fact]
+    public async Task A_caller_who_leaves_an_unanswered_call_is_no_stop()
+    {
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(50));
+        var client = new NonRetryingKustoClient(new HttpClient(new SilentHandler()), new ScopeEchoCredential(), KustoUri, "evededb")
+            { AskClusterState = () => new TaskCompletionSource<string?>().Task, AskAfter = TimeSpan.FromMilliseconds(5) };
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => client.QueryV2Async("print 1", TimeSpan.FromMinutes(5), caller.Token));
+    }
+
+    private sealed class SilentHandler : HttpMessageHandler
+    {
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            throw new InvalidOperationException("never reached");
+        }
     }
 
     private sealed class FailingHandler(string message) : HttpMessageHandler
