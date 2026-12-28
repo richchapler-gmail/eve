@@ -1995,8 +1995,8 @@ function scheduleRow(schedule) {
   const failedStep = status === "failed" && (latest.steps || []).find(step => (step.status || "").toLowerCase() === "failed");
   const error = schedule.error || (off ? `Switched off: ${schedule.triggerState}` : status === "failed" ? [failedStep && failedStep.name, (failedStep && failedStep.error) || latest.message].filter(Boolean).join(": ") || "Failed" : "");
   return { icon: "DevOps", title: pipelineName(schedule), hover: sentence(schedule.purpose || ""), state: error ? "failed" : "", error: error,
-    parts: [!latest ? "No run in three days" : status === "succeeded" || status === "failed" ? `Ran ${whenShort(latest.start)}, elapsed ${elapsedClock(latest.seconds)}` : `Running since ${whenShort(latest.start)}`,
-      off ? "" : `Next ${whenShort(schedule.next)}`] };
+    parts: [schedule.paused ? sentence(schedule.paused) : "", !latest ? "No run in three days" : status === "succeeded" || status === "failed" ? `Ran ${whenShort(latest.start)}, elapsed ${elapsedClock(latest.seconds)}` : `Running since ${whenShort(latest.start)}`,
+      off || schedule.paused ? "" : `Next ${whenShort(schedule.next)}`] };
 }
 
 // What the five-minute clock wakes, by its last run: each manager with the line it last wrote, which pressed opens its item.

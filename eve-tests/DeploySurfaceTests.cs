@@ -628,6 +628,16 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]).Outcome);
     }
 
+    // While learning is paused a try pays for none, unless the change touches what learns or nobody can say what it touches.
+    [Theory]
+    [InlineData("eve-interface/Deploy/WebInterface.cs", false, true)] // not paused, so every try learns
+    [InlineData("eve-interface/Deploy/WebInterface.cs\nREADME.md", true, false)] // paused, and the change is elsewhere
+    [InlineData("README.md\neve-interface/Data/ChunkRechunking.cs", true, true)] // paused, and the change is to what learns
+    [InlineData("eve-tests/NotChunkRechunking.cs", true, false)] // a longer name that ends alike
+    [InlineData("", true, true)] // the files could not be read
+    public void APausedCopyLearnsOnlyForAChangeToWhatLearns(string changedFiles, bool paused, bool learns)
+        => Assert.Equal(learns, TestInstanceUse.Learns(changedFiles, paused));
+
     // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.
     [Theory]
     [InlineData(0, TestInstanceUse.Outcome.Failed)]   // nothing new had been said to it

@@ -401,7 +401,7 @@ public static class DataFactoryPipelinePublication
     }
 
     // The one clock every five minutes. One call to run_waiting_jobs as the factory's identity, which starts the cluster when it is stopped and runs what waits;
-    // beside it, on the quarter hour, the errors and medallion pipelines are started and not waited for, so a function app that does not answer still has the
+    // beside it, on the quarter hour, the errors pipeline and, unless paused, the medallion's are started and not waited for, so a function app that does not answer still has the
     // errors job start and restart it, and one long job holds up no other. decision-one-clock-for-each-interval-and-every-job-looks-first
     public static string BuildWakeContent(DataFactoryWakeSettings wake)
     {
@@ -422,7 +422,8 @@ public static class DataFactoryPipelinePublication
                 inner =>
                 {
                     WriteExecutePipeline(inner, StartErrorsActivity, wake.ErrorsPipeline, [], wait: false);
-                    WriteExecutePipeline(inner, StartMedallionActivity, wake.MedallionPipeline, [], wait: false);
+                    if (!wake.MedallionPaused)
+                        WriteExecutePipeline(inner, StartMedallionActivity, wake.MedallionPipeline, [], wait: false);
                 },
                 _ => { });
             // Drawn on every instance, since one declaration covers them all, and never true where nothing may be put live.
@@ -1442,6 +1443,7 @@ public sealed record DataFactoryWakeSettings(
     string HttpRequestTimeout,
     string ErrorsPipeline,
     string MedallionPipeline,
+    bool MedallionPaused,
     string Repository = "",
     // False on a test copy, whose queue is a copy too, and where the deploy was given no repository.
     bool PutsApprovedLive = false,
@@ -1471,7 +1473,7 @@ public sealed record DataFactoryRedoSettings(
     string HttpRequestTimeout,
     int Most);
 
-// The medallion job: the call that rechunks and distills every person's memory each hour.
+// The medallion job: the call that rechunks and distills every person's memory.
 public sealed record DataFactoryMedallionSettings(
     DataFactoryReferences References,
     string Description,
