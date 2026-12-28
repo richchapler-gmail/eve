@@ -513,7 +513,7 @@ public sealed class OperationalTools
             while (ChunkRefining.MayStart(_now() - started, ChunkRefining.RechunkBudget))
             {
                 DateTimeOffset? mark = await ReadThroughAsync(userId, cancellationToken).ConfigureAwait(false);
-                var rechunked = await RechunkChunksAsync(asking.DeepClone().AsObject(), cancellationToken).ConfigureAwait(false) as JsonObject;
+                var rechunked = await RechunkAsync(userId, string.Empty, ChunkRefining.BatchesPerRead, cancellationToken).ConfigureAwait(false);
                 lastRechunk = rechunked?["message"];
                 personCalls++;
                 personRead += JsonKinds.TryReadInteger(rechunked?["read"], out long chunks) ? (int)chunks : 0;
@@ -548,8 +548,13 @@ public sealed class OperationalTools
                 distilled.Add((JsonNode)new JsonObject { ["subject"] = subject, ["gold"] = written, ["message"] = answer?["message"]?.DeepClone() });
             }
 
-            long personLeft = (await _query(ChunkRefining.BronzeLeftQuery(userId), cancellationToken).ConfigureAwait(false))
-                .Select(row => (long)row.Int("Count")).FirstOrDefault();
+            var (personLeft, behind) = (await _query(ChunkRefining.BehindQuery(userId), cancellationToken).ConfigureAwait(false))
+                .Select(row => ((long)row.Int("Count"), ChunkRefining.Behind(_now(), row.Time("Oldest"), row.Time("Newest"), row.Time("GoldThrough")))).FirstOrDefault();
+            string behindLine = ChunkRefining.BehindLine(userId, behind, personLeft);
+            if (ChunkRefining.TooFarBehind(behind))
+                AnswerInvoke.FailureLog?.Warn(behindLine, LogTypes.Function);
+            else
+                AnswerInvoke.FailureLog?.Info(behindLine, LogTypes.Function);
             // This run's own rows are still on their way through Event Hub, so the next run counts them.
             foreach (var hour in await _query(ChunkRefining.MisreadLastHourQuery(userId), cancellationToken).ConfigureAwait(false))
                 if (ChunkRefining.TooManySetAside(userId, hour.Int("Misread"), hour.Int("Answered")) is { } setAside)
@@ -560,12 +565,12 @@ public sealed class OperationalTools
             results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["rechunk"] = lastRechunk?.DeepClone(), ["distilled"] = distilled, ["bronzeLeft"] = personLeft });
         }
 
-        var (given, waiting) = await EmbedMemoriesAsync(started, cancellationToken).ConfigureAwait(false);
+        var (given, vectorsWaiting) = await EmbedMemoriesAsync(started, cancellationToken).ConfigureAwait(false);
         return new JsonObject
         {
             ["people"] = results,
             ["vectorsGiven"] = given,
-            ["vectorsWaiting"] = waiting,
+            ["vectorsWaiting"] = vectorsWaiting,
             ["seconds"] = Math.Round((_now() - started).TotalSeconds),
             ["message"] = ChunkRefining.Summary(calls, read, silver, subjects, gold, left),
         };
@@ -637,8 +642,14 @@ public sealed class OperationalTools
             return await PutBackRefusedAsync(userId, cancellationToken).ConfigureAwait(false);
         if (body[ChunkRechunking.SayingsField] is JsonArray sayings)
             return await JudgeSayingsAsync(userId, body, sayings, cancellationToken).ConfigureAwait(false);
-        string subject = GraphDrawing.Text(body, ChunkDistilling.SubjectField).Trim();
-        var read = (await _query(ChunkRechunking.BronzeQuery(userId, subject), cancellationToken).ConfigureAwait(false))
+        return await RechunkAsync(userId, GraphDrawing.Text(body, ChunkDistilling.SubjectField).Trim(), 1, cancellationToken).ConfigureAwait(false);
+    }
+
+    // One read of the person's Bronze and the Silver made of it, asked in as many calls side by side as `batches`, or of one subject's in one call. A call that
+    // fails keeps back its own turns and those after them: what came before it is written, and the mark stands there. decision-refine-reads-ten-batches-side-by-side
+    private async Task<JsonObject> RechunkAsync(string userId, string subject, int batches, CancellationToken cancellationToken)
+    {
+        var read = (await _query(ChunkRechunking.BronzeQuery(userId, subject, batches), cancellationToken).ConfigureAwait(false))
             .Select(row => new ChunkRechunking.Bronze(row.Text("TranscriptId") ?? string.Empty, row.Text("Author") ?? string.Empty, row.Int("Position"),
                 row.Text("Kind") ?? string.Empty, row.Text("Chunk") ?? string.Empty, (row.Time("Created") ?? DateTimeOffset.MinValue).UtcDateTime, []))
             .ToList();
@@ -664,7 +675,7 @@ public sealed class OperationalTools
         turns.RemoveAll(turn => replaced.Contains(turn.ExchangeId));
         var chunks = ChunkRechunking.WithTurnsAround(read.Where(chunk => !(own.TryGetValue(chunk.TranscriptId, out var turn) && replaced.Contains(turn.ExchangeId))).ToList(),
             own, turns, before, after);
-        string leftOut = chunks.Count < read.Count ? $", {read.Count - chunks.Count} left out, their answer taken back" : string.Empty;
+        string LeftOut() => chunks.Count < read.Count ? $", {read.Count - chunks.Count} left out, their answer taken back" : string.Empty;
 
         DateTime rechunked = _now().UtcDateTime;
         string model = await _modelFor(JobModels.Rechunk, cancellationToken).ConfigureAwait(false);
@@ -672,12 +683,41 @@ public sealed class OperationalTools
         {
             if (subject.Length == 0)
                 await _sendRecords([SendEvent.Encode(ChunkRechunking.ReadThrough(userId, read, rechunked, model), SendEvent.SilverChunkKind)], cancellationToken).ConfigureAwait(false);
-            return new JsonObject { ["read"] = read.Count, ["silver"] = new JsonArray(), ["message"] = $"Re-Chunk: {read.Count} Bronze read{leftOut}" };
+            return new JsonObject { ["read"] = read.Count, ["silver"] = new JsonArray(), ["message"] = $"Re-Chunk: {read.Count} Bronze read{LeftOut()}" };
         }
-        var (known, unread) = await KnownAsync(userId, chunks, cancellationToken).ConfigureAwait(false);
-        var (made, error) = await ChunkRechunking.AskInPartsAsync(userId, chunks, rechunked, model, (instruction, prompt, token) => _rechunk(model, instruction, prompt, token), cancellationToken, known).ConfigureAwait(false);
-        if (made is not { } outcome)
-            return new JsonObject { ["read"] = chunks.Count, [RechunkFailure] = error, ["message"] = $"Re-Chunk failed on {chunks.Count} Bronze, so nothing was written: {error}" };
+        var calls = subject.Length > 0 ? [chunks] : ChunkRechunking.Batches(chunks);
+        using var searches = new SemaphoreSlim(ChunkRefining.SearchesAtOnce);
+        var answers = await Task.WhenAll(calls.Select(async call =>
+        {
+            await searches.WaitAsync(cancellationToken).ConfigureAwait(false);
+            (IReadOnlyList<ChunkRechunking.SilverRow> Known, string Error) held;
+            try
+            {
+                held = await KnownAsync(userId, call, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                searches.Release();
+            }
+            var asked = await ChunkRechunking.AskInPartsAsync(userId, call, rechunked, model, (instruction, prompt, token) => _rechunk(model, instruction, prompt, token), cancellationToken, held.Known).ConfigureAwait(false);
+            return (Call: call, held.Known, Unread: held.Error, asked.Outcome, asked.Error);
+        })).ConfigureAwait(false);
+
+        var finished = answers.TakeWhile(answer => answer.Outcome is not null).ToList();
+        string keptBack = string.Empty;
+        if (finished.Count < answers.Length)
+        {
+            var failed = answers[finished.Count];
+            if (finished.Count == 0)
+                return new JsonObject { ["read"] = chunks.Count, [RechunkFailure] = failed.Error, ["message"] = $"Re-Chunk failed on {failed.Call.Count} Bronze, so nothing was written: {failed.Error}" };
+            DateTime stopped = failed.Call.Min(chunk => chunk.Created);
+            keptBack = $"; {read.Count(chunk => chunk.Created >= stopped)} Bronze kept back for the next read, a call having failed: {failed.Error}";
+            read = read.Where(chunk => chunk.Created < stopped).ToList();
+            chunks = chunks.Where(chunk => chunk.Created < stopped).ToList();
+        }
+        var outcome = ChunkRechunking.Together(finished.Select(answer => (answer.Outcome, string.Empty)).ToList()).Outcome!;
+        var known = finished.SelectMany(answer => answer.Known).ToList();
+        string unread = finished.Select(answer => answer.Unread).FirstOrDefault(error => error.Length > 0) ?? string.Empty;
         var (written, unfound) = await WithVectorsAsync(await NewSilverAsync(userId, outcome.Rows, cancellationToken).ConfigureAwait(false), cancellationToken).ConfigureAwait(false);
         var misread = outcome.Quarantine.Where(row => row.Reason == ChunkRechunking.Misread).SelectMany(row => row.BronzeKeys).ToList();
         var answered = misread.Concat(outcome.Rows.SelectMany(row => row.BronzeKeys)).ToList();
@@ -707,13 +747,14 @@ public sealed class OperationalTools
             }).ToArray()),
             ["quarantined"] = QuarantinedRows(outcome),
             ["passed"] = outcome.Passed.Count,
-            ["message"] = $"Re-Chunk: {read.Count} Bronze read{leftOut}, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined"
+            ["message"] = $"Re-Chunk: {read.Count} Bronze read{LeftOut()}, {written.Count} Silver written, {outcome.Quarantine.Count} quarantined"
                 + (misread.Count > 0 ? $", {misread.Count} of them misread chunks" : string.Empty)
                 + (borneOut.Count > 0 ? $", {borneOut.Count} chunks once called misread borne out" : string.Empty)
                 + (ended.Count > 0 ? $", {ended.Count} earlier Silver ended" : string.Empty)
                 + (written.Count(row => known.Any(held => held.SilverId == row.SilverId)) is > 0 and var joined ? $", {joined} joined Silver that said it already" : string.Empty)
                 + (unread.Length > 0 ? $"; known Silver was not read: {unread}" : string.Empty)
-                + (unfound.Length > 0 ? $"; mends written without a vector: {unfound}" : string.Empty),
+                + (unfound.Length > 0 ? $"; mends written without a vector: {unfound}" : string.Empty)
+                + keptBack,
         };
     }
 

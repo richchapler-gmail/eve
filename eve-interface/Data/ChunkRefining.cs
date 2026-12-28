@@ -17,6 +17,16 @@ public static class ChunkRefining
     // No call at all starts after this: one model call takes up to a minute, and App Service ends a request at 230 seconds whatever the factory waits.
     public static readonly TimeSpan RunBudget = TimeSpan.FromSeconds(150);
 
+    // How many Re-Chunk calls one read is asked in, side by side. One at a time read about 60 chunks a run, no more than a day of talk adds, so a backlog
+    // of three days never shrank. decision-refine-reads-ten-batches-side-by-side
+    public const int BatchesPerRead = 10;
+
+    // How many of them search the known Silver at once: each search compares with the whole of a person's Bronze, and live turns share Data Explorer.
+    public const int SearchesAtOnce = 2;
+
+    // How far behind Silver or Gold may be before a run says so as a warning.
+    public static readonly TimeSpan MostBehind = TimeSpan.FromHours(1);
+
     // A handful of subjects a run, the owner's plan, so one run's cost is small enough to measure before the run is widened.
     public const int MostSubjectsPerRun = 5;
 
@@ -36,14 +46,38 @@ public static class ChunkRefining
             "| order by LastRead asc nulls first",
             "| project UserId");
 
-    // The person's Bronze chunks not yet read by Re-Chunk, counted as BronzeQuery reads them, so each run says how much backlog is left.
-    public static string BronzeLeftQuery(string userId)
+    // The person's Bronze chunks not yet read by Re-Chunk, counted as BronzeQuery reads them, with when the oldest was said, the newest of all their Bronze, and
+    // the newest turn their Gold stands on, so each run says how much is left and how far behind each tier is.
+    public static string BehindQuery(string userId)
         => string.Join("\n",
             $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ChunkRechunking.ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
-            $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
+            $"let GoldSaid = toscalar({EveTables.GoldChunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | summarize max(LastSaid));",
+            $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) and not({Chunks.TalksToItself("Chunk")}) | extend Written = ingestion_time()",
             "| summarize arg_max(Written, Created, Kind) by TranscriptId, Author, Position",
-            $"| where Created > Since and Kind != {KustoText.Quote(ChunkKinds.Joke)}",
-            "| count");
+            $"| where Kind != {KustoText.Quote(ChunkKinds.Joke)}",
+            "| extend Unread = Created > Since",
+            "| summarize Count = countif(Unread), Oldest = minif(Created, Unread), Newest = max(Created)",
+            "| extend GoldThrough = GoldSaid");
+
+    // The count of them alone, which a try waits on before it asks a test copy to learn.
+    public static string BronzeLeftQuery(string userId) => BehindQuery(userId) + "\n| project Count";
+
+    // How far behind a person's Silver and Gold are: Silver by its oldest unread chunk, Gold by how much newer their newest chunk is than the newest turn Gold
+    // stands on. Gold is judged only while they are talking, since a quiet night leaves nothing new to distill.
+    public static (TimeSpan Silver, TimeSpan Gold) Behind(DateTimeOffset now, DateTimeOffset? oldest, DateTimeOffset? newest, DateTimeOffset? goldThrough)
+    {
+        static TimeSpan Since(DateTimeOffset later, DateTimeOffset earlier) => later > earlier ? later - earlier : TimeSpan.Zero;
+        return (oldest is { } unread ? Since(now, unread) : TimeSpan.Zero,
+            newest is { } said && goldThrough is { } gold && Since(now, said) <= MostBehind ? Since(said, gold) : TimeSpan.Zero);
+    }
+
+    public static bool TooFarBehind((TimeSpan Silver, TimeSpan Gold) behind) => behind.Silver > MostBehind || behind.Gold > MostBehind;
+
+    public static string BehindLine(string userId, (TimeSpan Silver, TimeSpan Gold) behind, long bronzeLeft)
+        => string.Create(CultureInfo.InvariantCulture, $"{FunctionName}: Silver {Said(behind.Silver)} behind with {bronzeLeft} Bronze left, Gold {Said(behind.Gold)} behind, for {userId}");
+
+    private static string Said(TimeSpan time)
+        => time.TotalHours >= 1 ? string.Create(CultureInfo.InvariantCulture, $"{Math.Floor(time.TotalHours)} h {time.Minutes} min") : string.Create(CultureInfo.InvariantCulture, $"{time.Minutes} min");
 
     // How much of an hour's Bronze may be called misread before it is a failure, in a hundred, and the fewest chunks an hour is judged on, so a small run
     // never is. The morning true memories were set aside read 16 in a hundred; no hour since passed 5. decision-too-many-misread-in-an-hour-is-an-error
