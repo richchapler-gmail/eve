@@ -53,12 +53,6 @@ public static class ChunkRecall
 
     public static string TierName(int position) => Tier(position) switch { 0 => ChunkTiers.Gold, 1 => ChunkTiers.Silver, _ => ChunkTiers.Bronze };
 
-    // The confidence given an answer from before confidence was kept, when its words do not say it did not know.
-    public const int Unrated = 50;
-
-    // An old answer that said it did not know, in the ways eve has said it.
-    public const string DidNotKnow = @"(?i)\bI (don't|do not|didn't|did not) (know|have)\b|\b(never|not) (told|given|mentioned|said)\b|\bno record\b";
-
     // The prompt's own words, lowercase, so a subject named in a word the parse does not call a noun, "What is blue like?", is still found by name.
     public static IReadOnlyList<string> PromptNames(string prompt)
         => System.Text.RegularExpressions.Regex.Matches(prompt ?? string.Empty, @"\p{L}+").Select(match => match.Value.ToLowerInvariant())
@@ -102,12 +96,8 @@ public static class ChunkRecall
             $"| summarize arg_max(Written, Created, Chunk, {(chunked ? Columns() : "PromptSimilarity")}, Kind, Author) by TranscriptId, Position",
             // A question asked before matches a question best and answers nothing, and a joke is no fact, so neither comes back as a memory.
             $"| where {ChunkKinds.Recalled("Kind")});",
-            // An answer is trusted as far as it was sure: a 0 was "I don't know" and is not recalled; one from before confidence was kept is read from
-            // its words, 0 when it said it did not know and Unrated otherwise.
-            // decision-every-answer-carries-its-confidence
-            $"let Sure = {EveTables.Transcripts} | where TranscriptId in ((Latest | distinct TranscriptId)) and Role == '{TranscriptRoles.Exchange}'",
-            "| summarize Answered = take_any(Answered), Confidence = max(toint(Payload.Confidence)), Response = take_any(Response) by TranscriptId",
-            $"| extend Confidence = coalesce(Confidence, iff(Response matches regex {KustoText.Quote(DidNotKnow)}, 0, {Unrated}));",
+            // An answer recorded as not known is no memory; how sure any other was changes nothing. decision-every-answer-carries-its-confidence
+            $"let NotKnown = {EveTables.Transcripts} | where TranscriptId in ((Latest | distinct TranscriptId)) and Role == '{TranscriptRoles.Exchange}' and Answered == false | distinct TranscriptId;",
             // Like is compared with like: a noun with the nouns a chunk says, a place with its places, and the prompt's chunks with the chunk itself.
             // A new turn has no summary, so its entities are the ones found in its own words, and each counts only in a chunk that says it.
             $"let Said = materialize({EveTables.TranscriptEntities} | where TranscriptId in ((Latest | distinct TranscriptId)) | distinct TranscriptId, Entity, Kind);",
@@ -162,10 +152,8 @@ public static class ChunkRecall
                 + (chunked ? $"\n| extend PromptSimilarities = pack_array({Columns()}), PromptSimilarity = max_of({Columns()})" : string.Empty),
             "| join kind=leftouter (Hits | summarize Terms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", round(Similarity, 4), \"Matched\", Matched)), Nearest = max(Similarity) by TranscriptId, Position) on TranscriptId, Position",
             $"| where PromptSimilarity >= {near} or Nearest >= {near}",
-            "| join kind=leftouter Sure on TranscriptId",
-            $"| extend Trust = iff(Author == \"{TranscriptLanes.EveSummaryAuthor}\", iff(Answered == false, 0.0, Confidence / 100.0), 1.0)",
-            "| where Trust > 0",
-            "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0)) * Trust",
+            $"| where Author != \"{TranscriptLanes.EveSummaryAuthor}\" or TranscriptId !in (NotKnown)",
+            "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0))",
             $"| top {(MostShown * each.Count).ToString(CultureInfo.InvariantCulture)} by Closest desc",
             $"| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms{(chunked ? ", PromptSimilarities" : string.Empty)};",
             "union Bronze, Silver, Gold");

@@ -6,6 +6,10 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-0743c3ed67. Asking eve for a list, a count, a sum or an order brings back the top 3 memories for each part of what was said, like any other question, as the Recall Rule Set says. The words that spotted such a question, its nine places and its lower bar are gone, so nothing but closeness decides how many are packed.
 Substrate: Azure unchanged; Data Explorer unchanged; code about -46 lines more; tests as the pull request lists.
+### 2026-12-28 · Build 1.2026.1228.4 · Memory: Guessed Confidence
+
+Queue item q-ba924bc1ac. What eve said before is remembered by how close it is to what is asked, and by nothing else. Recall no longer weighs her answers by how sure she was, no longer gives an old answer a confidence of 50 nobody gave it, and no longer leaves one out because a list of phrases reads as not knowing. An answer recorded as not known is still left out.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -12 lines more; tests as the pull request lists.
 
 ### 2026-12-27 · Build 1.2026.1227.1810 · Memory: Silver Catches Up
 
