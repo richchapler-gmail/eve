@@ -114,7 +114,7 @@ public sealed class EnrichFunctionTests
         var findings = new JsonObject?[] { Finding("when, said", "2026-10-12 14:00"), Finding("when, happens", "Mon 2026-10-19 09:00") };
         var chunk = new maas.Data.RecalledChunk("old-1", new DateTimeOffset(2026, 10, 10, 18, 0, 0, TimeSpan.Zero), "A frog and moose\nwere in the yard.", 0.6, maas.Data.ChunkKinds.Fact);
 
-        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n#1, Fact (202610101800): A frog and moose were in the yard.\n\n"
+        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n#1, Statement (202610101800): A frog and moose were in the yard.\n\n"
             + "**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\nAsk", EnrichPrompt.PackPrompt("Ask", findings, chunks: [chunk]));
     }
 
@@ -1036,7 +1036,7 @@ public sealed class EnrichFunctionTests
         var turn = new JsonObject { ["turnId"] = "t2", ["dateTime"] = "2026-10-10T18:00:00Z", ["prompt"] = "My dog Max", ["response"] = "Noted", ["packScore"] = "0.7000",
             ["packReason"] = "prompt 0.7000", ["packWordScore"] = 0.3, ["packPromptScore"] = 0.7 };
         // A transcript is packed no more, but the prompts kept from when one was are still read.
-        string packed = maas.Data.PackedMemories.Header + "\n\n#1, Fact (202612060900): Moose is a bloodhound.\n\n#2, Transcript (202610101800): you: My dog Max\neve: Noted\n\nhow many dogs";
+        string packed = maas.Data.PackedMemories.Header + "\n\n#1, Statement (202612060900): Moose is a bloodhound.\n\n#2, Transcript (202610101800): you: My dog Max\neve: Noted\n\nhow many dogs";
         var recall = new JsonObject
         {
             ["packedTurnCap"] = 5,
@@ -1177,8 +1177,8 @@ public sealed class EnrichFunctionTests
         Assert.Equal(new[] { "Moose is a dog.", "Everything is somewhat fine.", "Blu is a dog.", "XOXO is a dog.", "Something was signed." }, notPacked.Select(memory => memory!["text"]!.ToString()));
 
         string packed = EnrichPrompt.PackPrompt("the whole prompt", chunks: chunks, promptChunks: promptChunks);
-        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n"
-            + "Prompt Chunk 2: is the lease signed yet\n\n#2, Fact (undated): The lease runs a year.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
+        Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Statement (undated): The lease allows dogs.\n\n"
+            + "Prompt Chunk 2: is the lease signed yet\n\n#2, Statement (undated): The lease runs a year.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
         Assert.Equal(new[] { "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 2: is the lease signed yet" },
             maas.Data.PackedMemories.Read(packed).Select(memory => memory.PromptChunk));
         Assert.Equal("the whole prompt", maas.Data.PackedMemories.Lead(packed));
@@ -1538,7 +1538,7 @@ public sealed class EnrichFunctionTests
     {
         string packed = string.Join("\n", maas.Data.PackedMemories.EachHeader,
             "Prompt Chunk 1: what about the dogs", "", "#1, Preference (202612061706): the dogs eat at six", "",
-            "Prompt Chunk 2: and the lease", "", "#2, Fact (202612070900): the lease ends in May", "",
+            "Prompt Chunk 2: and the lease", "", "#2, Statement (202612070900): the lease ends in May", "",
             "Prompt Chunk 3: and the weather", "");
         string notSent = string.Join("\n",
             "Memory 1, a saved fact: score 1.3000, from its words", "  Recalled for Prompt Chunk 1: what about the dogs", "  Its words: 0.9000", "  Its meaning: 0.5000",
@@ -1547,7 +1547,7 @@ public sealed class EnrichFunctionTests
 
         var chunks = maas.Data.PromptChunkSums.Of(packed, maas.Data.RecallScoreLines.Read(notSent));
 
-        Assert.Equal(["1 what about the dogs: #1 preference the dogs eat at six 0.9+0.4+0=1.3", "2 and the lease: #2 fact the lease ends in May =1.2", "3 and the weather: "],
+        Assert.Equal(["1 what about the dogs: #1 preference the dogs eat at six 0.9+0.4+0=1.3", "2 and the lease: #2 statement the lease ends in May =1.2", "3 and the weather: "],
             chunks.Select(chunk => $"{chunk.Number} {chunk.Text}: " + string.Join(" ", chunk.Memories.Select(memory => $"#{memory.Place} {memory.Kind} {memory.Chunk} {string.Join("+", memory.Scores)}={memory.Sum}"))));
         Assert.Empty(maas.Data.PromptChunkSums.Of("Prompt Chunk 1: what about the dogs\n\n#1, Preference (202612061706): the dogs eat at six", []));
         Assert.Null(maas.Data.PromptChunkSums.Parts("W = 0.41 | P = 0.61 | S = max(W, P) = 0.61"));
@@ -1608,7 +1608,7 @@ public sealed class EnrichFunctionTests
 
         var report = maas.Data.PackedPromptReport.Of(packed, string.Empty);
 
-        Assert.Equal(new[] { ("fact", "Rick Remender is a citizen of Italy.", "2026-12-06"), ("fact", "Rick Remender was born in California.", "2026-12-05") },
+        Assert.Equal(new[] { ("statement", "Rick Remender is a citizen of Italy.", "2026-12-06"), ("statement", "Rick Remender was born in California.", "2026-12-05") },
             report.Chunks.Select(chunk => (chunk.Kind, chunk.Chunk, maas.Data.ChunkRecall.Day(chunk.Said))));
         Assert.Empty(maas.Data.ChunkRecall.ReadBlock("no chunks here"));
     }
@@ -1622,7 +1622,7 @@ public sealed class EnrichFunctionTests
 
         string text = maas.Data.PackedPromptReport.Of("what is my favorite band?\n\nChunks:\n2026-12-06 · fact · Alex's favorite band is the Beatles.", record).Text();
 
-        Assert.Contains("  0.5812 · 2026-12-06 · fact · Alex's favorite band is the Beatles.", text, StringComparison.Ordinal);
+        Assert.Contains("  0.5812 · 2026-12-06 · statement · Alex's favorite band is the Beatles.", text, StringComparison.Ordinal);
         Assert.DoesNotContain("Nothing was packed.", text, StringComparison.Ordinal);
     }
 

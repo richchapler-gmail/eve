@@ -124,7 +124,7 @@ public static class TranscriptTurnView
     {
         int place = Place(line);
         if (memories.FirstOrDefault(memory => memory.Place == place) is not { } memory)
-            return (line.IsFact ? "fact" : "transcript", string.Empty);
+            return (line.IsFact ? ChunkKinds.Statement : "transcript", string.Empty);
         if (memory.IsChunk && memory.Lines[0].Split(" · ", 3) is { Length: 3 } parts)
             return (parts[1], parts[2]);
         return ("transcript", memory.Rows.FirstOrDefault().Said ?? string.Empty);

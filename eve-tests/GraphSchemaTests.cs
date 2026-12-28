@@ -3470,7 +3470,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EveryKindOfChunkWearsAPastel()
     {
         string page = WebInterface.Page("o", "m", "h");
-        foreach (string kind in maas.Data.ChunkKinds.All.Where(kind => kind != maas.Data.ChunkKinds.Summary))
+        foreach (string kind in maas.Data.ChunkKinds.All.Select(maas.Data.ChunkKinds.Shown).Where(kind => kind != maas.Data.ChunkKinds.Summary))
         {
             string worn = System.Text.RegularExpressions.Regex.Match(await RunWebInterfaceAsync($"kindBadge(\"{kind}\")"), "kind-[a-z]+").Value;
             Assert.True(worn.Length > 0 && page.Contains($".pill .pill.{worn} {{ background: var(--{worn}); }}", StringComparison.Ordinal), $"{kind}: {worn}");
