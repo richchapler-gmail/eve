@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.1058 · Testing: Try Counts Its Steps
+
+Follows Try Your Prompts (q-ecb1dadc9a, #951), which is live. Its test of how many asks a try takes failed once on main and passed when run again. The test was wrong and not the code: the two checks of a memory are asked together, so a try whose memory passes takes four asks, or five when one check answers before the other is asked, and the test allowed five or six. It allows four or five now. Nothing eve runs is changed.
+Substrate: Azure, Data Explorer and code the same; tests the same cases.
+
 ### 2026-12-28 · Build 1.2026.1228.2002 · Queue: Your Press Always Counts
 
 Queue item q-3414c91fa6. A question for the owner that names a pull request going live only in its title, or beneath the words he is shown, is not saved, since a press on it would put nothing live; the refusal says which line to move up. A Yes on a question worded that way before is kept as before, and Logs says as an error which pull request it did not put live. What counts as a yes and what a press puts in line are unchanged.

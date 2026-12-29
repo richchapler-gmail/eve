@@ -797,7 +797,7 @@ public sealed class InstructionsTabTests
 
         Assert.Equal("Real-Time Chunk, Find, Write, Who, What, When, Is It Really So", Tried(answer));
         Assert.Equal(5, asked.Count);
-        Assert.InRange(asks, 5, 6); // a check that answers before the other is asked leaves that one to the next ask
+        Assert.InRange(asks, 4, 5); // both checks are one step, unless one answers before the other is asked, which leaves that one to the next ask
         Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"fact","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
         Assert.Equal(PromptTable.All.Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
         // 400 tokens read fresh, 100 written to the cache, 500 read from it and 200 written.
