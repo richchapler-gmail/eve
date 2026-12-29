@@ -315,10 +315,10 @@ public sealed class PackedPromptReport
         {
             string highest = cap is int each ? $"the highest sums of those that stood out for it, {each.ToString(CultureInfo.InvariantCulture)} at most for each chunk" : "the highest sums";
             string leftOut = bar is double under ? $", leaving out any that scored under {under.ToString("0.00", CultureInfo.InvariantCulture)} on every chunk" : string.Empty;
-            yield return $"How memories were picked: every saved fact was scored from 0 to 1 against each chunk of your message, by its words or its meaning, whichever came closer; its scores were added up, and each chunk's own best, then {highest}, were packed{leftOut}.";
+            yield return $"How memories were picked: every saved statement was scored from 0 to 1 against each chunk of your message, by its words or its meaning, whichever came closer; its scores were added up, and each chunk's own best, then {highest}, were packed{leftOut}.";
             yield break;
         }
-        yield return $"How memories were picked: every saved fact was scored from 0 to 1 by its words or its meaning, whichever came closer to your message, and {best}{least} were packed.";
+        yield return $"How memories were picked: every saved statement was scored from 0 to 1 by its words or its meaning, whichever came closer to your message, and {best}{least} were packed.";
     }
 
     // The line under a memory that writes its score as its sum, read back by RecallScoreLines.
@@ -351,7 +351,7 @@ public sealed class PackedPromptReport
             {
                 var chunk = Chunks.FirstOrDefault(chunk => memory.Lines[0].EndsWith(chunk.Chunk, StringComparison.Ordinal));
                 string closest = chunk?.Reason.IndexOf(" by ", StringComparison.Ordinal) is int by and > 0 ? $", closest words {chunk.Reason[(by + 4)..]}" : string.Empty;
-                lines.Add($"{place}, a saved fact: score {Number(chunk?.Similarity)}, from {Winner(chunk?.WordScore, chunk?.PromptScore, chunk?.Reason)}");
+                lines.Add($"{place}, a saved statement: score {Number(chunk?.Similarity)}, from {Winner(chunk?.WordScore, chunk?.PromptScore, chunk?.Reason)}");
                 if (memory.PromptChunk.Length > 0)
                     lines.Add($"  Recalled for {memory.PromptChunk}");
                 // Kept only by a memory packed before cosine alone matched it.
@@ -400,7 +400,7 @@ public sealed class PackedPromptReport
             lines.Add($"Not packed, the next {NotPackedNext.Count.ToString(CultureInfo.InvariantCulture)}:");
             foreach (var next in NotPackedNext)
             {
-                lines.Add($"  {Number(next.Score)}, {(next.IsChunk ? "a saved fact" : "a past conversation")}{(next.Said.Length > 0 ? " from " + next.Said : string.Empty)}: "
+                lines.Add($"  {Number(next.Score)}, {(next.IsChunk ? "a saved statement" : "a past conversation")}{(next.Said.Length > 0 ? " from " + next.Said : string.Empty)}: "
                     + $"\"{Clip(next.Text)}\"; {(next.WordScore is null ? string.Empty : $"words {Number(next.WordScore)}, ")}meaning {Number(next.PromptScore)}; {next.Why}");
                 if (next.Equation.Length > 0)
                     lines.Add($"    {EquationLabel} {next.Equation}");

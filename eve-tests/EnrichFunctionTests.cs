@@ -30,7 +30,7 @@ public sealed class EnrichFunctionTests
 
     [Theory]
     [InlineData("Not packed, the next 1:\n  0.5421, a saved fact: \"Rex barks.\"; words 0.3755, meaning 0.5421; past the 3 packed", 1)] // no 'from' date
-    [InlineData("Not packed, the next 1:\n  0.5421, a saved fact: \"Rex barks.\"; meaning 0.5421; past the 3 packed", 1)] // scored by its meaning alone
+    [InlineData("Not packed, the next 1:\n  0.5421, a saved statement: \"Rex barks.\"; meaning 0.5421; past the 3 packed", 1)] // scored by its meaning alone
     [InlineData("Memory 1, a saved fact: score 0.5421, from its words", 0)] // text with no Not packed section
     public void Not_packed_lines_read_with_or_without_a_date(string notSent, int count)
         => Assert.Equal(count, maas.Data.RecallScoreLines.ReadNotPacked(notSent).Count);
@@ -1045,7 +1045,7 @@ public sealed class EnrichFunctionTests
         Assert.Equal(
             $"===== Packed Prompt: sent to the model, {packed.Length:N0} characters =====\n" + packed + "\n\n===== Not sent to the model =====\n"
             + string.Join("\n", maas.Data.PackedPromptReport.HowPicked(5, 0.5, byWords: true)) + "\n"
-            + "\nMemory 1, a saved fact: score 0.9000, from its words\n  Its words: 0.9000, closest words dogs 1\n  Its meaning: 0.4000\n"
+            + "\nMemory 1, a saved statement: score 0.9000, from its words\n  Its words: 0.9000, closest words dogs 1\n  Its meaning: 0.4000\n"
             + "\nMemory 2, a past conversation: score 0.7000, from its meaning\n  Its words: 0.3000\n  Its meaning: 0.7000\n"
             + "\nNot packed, the next 1:\n  0.4500, a past conversation from 2026-10-09 08:00 UTC: \"My cat\"; words 0.4500, meaning 0.2000; under the 0.5 bar",
             maas.Data.PackedPromptReport.Of(packed, recall.ToJsonString()).Text());
@@ -1416,9 +1416,9 @@ public sealed class EnrichFunctionTests
             "Prompt Chunk 2: and the lease", "", "#2, Statement (202612070900): the lease ends in May", "",
             "Prompt Chunk 3: and the weather", "");
         string notSent = string.Join("\n",
-            "Memory 1, a saved fact: score 1.3000, from its words", "  Recalled for Prompt Chunk 1: what about the dogs", "  Its words: 0.9000", "  Its meaning: 0.5000",
+            "Memory 1, a saved statement: score 1.3000, from its words", "  Recalled for Prompt Chunk 1: what about the dogs", "  Its words: 0.9000", "  Its meaning: 0.5000",
             "  Equation: Σ Sᵢ = 0.9 + 0.4 + 0 = 1.3",
-            "  Match Reason: Subject Name: dogs", "", "Memory 2, a saved fact: score 1.2000, from its meaning", "  Its words: 0.1000", "  Its meaning: 1.0000");
+            "  Match Reason: Subject Name: dogs", "", "Memory 2, a saved statement: score 1.2000, from its meaning", "  Its words: 0.1000", "  Its meaning: 1.0000");
 
         var chunks = maas.Data.PromptChunkSums.Of(packed, maas.Data.RecallScoreLines.Read(notSent));
 
@@ -1459,7 +1459,7 @@ public sealed class EnrichFunctionTests
             + "Memory 2, a past conversation: score 0.5783, from its words\n"
             + "  Its words: 13.6091 ÷ 23.5339 = 0.5783\n"
             + "  Its meaning: 0.4457\n\n"
-            + "Memory 3, a saved fact: score 0.5800, from its words\n"
+            + "Memory 3, a saved statement: score 0.5800, from its words\n"
             + "  Its words: 0.5800, closest words times 1\n"
             + "  Its meaning: 0.1521\n\n"
             + "Not packed, the next 1:\n"
@@ -1470,7 +1470,7 @@ public sealed class EnrichFunctionTests
         {
             new maas.Data.RecallScoreLine("Memory 1", 0.5963, 0.5963, 0.5242, "its words", "a past conversation", WordsSum: "14.0343 ÷ 23.5339") { MatchReason = "Words" }, // kept before match reasons, and no closest word named
             new maas.Data.RecallScoreLine("Memory 2", 0.5783, 0.5783, 0.4457, "its words", "a past conversation", WordsSum: "13.6091 ÷ 23.5339") { MatchReason = "Words" }, // a sum on its heading's line
-            new maas.Data.RecallScoreLine("Memory 3", 0.58, 0.58, 0.1521, "its words", "a saved fact") { MatchReason = "Words: times" }, // the words it names, without their scores
+            new maas.Data.RecallScoreLine("Memory 3", 0.58, 0.58, 0.1521, "its words", "a saved statement") { MatchReason = "Words: times" }, // the words it names, without their scores
         }, maas.Data.RecallScoreLines.Read(notSent));
     }
 
