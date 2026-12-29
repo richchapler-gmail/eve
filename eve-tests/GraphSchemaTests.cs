@@ -23,7 +23,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             .Concat(PurgeRecordedData.SeededTables)
             .Concat(PurgeRecordedData.CapturedTables)
             .Concat(PurgeRecordedData.AuthoredTables)
-            .Concat(PurgeRecordedData.BuriedTables)
             .Concat(PurgeRecordedData.StagedTables)
             .ToArray();
 
@@ -62,7 +61,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.All(PurgeRecordedData.SeededTables, seeded => Assert.DoesNotContain(sent, command => command.Contains($" {seeded} ")));
         Assert.All(PurgeRecordedData.CapturedTables, captured => Assert.DoesNotContain(sent, command => command.Contains($" {captured} ")));
         Assert.All(PurgeRecordedData.AuthoredTables, authored => Assert.DoesNotContain(sent, command => command.Contains($" {authored} ")));
-        Assert.All(PurgeRecordedData.BuriedTables, buried => Assert.DoesNotContain(sent, command => command.Contains($" {buried} ")));
     }
 
     // One refused table is reported by name and the rest are still emptied.
@@ -161,7 +159,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // What a row needs is read from its own commands, and a table named only inside a docstring is not a need.
     [Theory]
-    [InlineData("HeuristicScores", "Learnings", true, "a seed that reads another table")]
+    [InlineData("HeuristicEntries", "Heuristics", true, "a seed that reads another table")]
     [InlineData("Nodes", "Transcripts", true, "an update policy's source")]
     [InlineData("Nodes", "parse_nouns", true, "a shared function the policy calls for its nouns")]
     [InlineData("Transcripts", "EventHubRecords", true, "the records it is routed from")]
@@ -963,62 +961,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True((bool)answer!["saved"]!);
         Assert.Single(saved);
-    }
-
-    // DECISIONS.md is copied into the table word for word, so a section is its body as written, and an index of links under a plain heading is none.
-    [Fact]
-    public void ASectionOfDecisionsMdIsItsNameAndItsBodyAsWritten()
-    {
-        string markdown = "\uFEFF# Decisions\r\n\r\nPreamble.\r\n\r\n## decision-one-thing\r\n\r\n**Bold** first line.\r\n- a point\r\n\r\n---\r\n\r\n## Incidents\r\n\r\n- [incident-x](#incident-x)\r\n\r\n## platform-two-things\r\n\r\nSecond.\r\n";
-
-        Assert.Equal(new[] { ("decision-one-thing", "**Bold** first line.\n- a point"), ("platform-two-things", "Second.") }, DecisionsTable.Sections(markdown));
-        Assert.Equal("One thing", DecisionsTable.TitleOf("decision-one-thing"));
-    }
-
-    // The file follows into the table until it is retired, but a change made with set_decision belongs to the table and is never written over.
-    [Theory]
-    [InlineData(null, null, 1, "a section the table lacks is written")]
-    [InlineData(DecisionsTable.FileSavedBy, "body", 0, "a section the table holds the same is not written again")]
-    [InlineData(DecisionsTable.FileSavedBy, "older body", 1, "a section edited in the file while the table's row is still the file's is written")]
-    [InlineData("owner", "changed body", 0, "a section changed in the table with set_decision is left alone")]
-    public void TheFileWritesOnlyWhatTheTableLacks(string? savedBy, string? decided, int written, string equivalenceClass)
-    {
-        var latest = savedBy is null ? new Dictionary<string, Decision>()
-            : new Dictionary<string, Decision> { ["decision-x"] = new("decision-x", DateTimeOffset.UnixEpoch, savedBy, "Decision", "X", decided!, "", "", DecisionsTable.InForce, "", "", "") };
-        var rows = DecisionsTable.FromFile([("decision-x", "body")], latest, DateTimeOffset.UnixEpoch.AddDays(1));
-
-        Assert.True(rows.Count == written && rows.All(row => row.Decided == "body" && row.Kind == "Decision"), equivalenceClass);
-    }
-
-    // The proof before the file goes: every section the same, and one the table lacks or holds differently is named, apart from one changed since.
-    [Fact]
-    public void TheTableIsComparedWithTheFileSectionBySection()
-    {
-        Decision Row(string id, string savedBy, string decided) => new(id, DateTimeOffset.UnixEpoch, savedBy, "Decision", "T", decided, "", "", DecisionsTable.InForce, "", "", "");
-        var latest = new Dictionary<string, Decision>
-        {
-            ["decision-same"] = Row("decision-same", DecisionsTable.FileSavedBy, "a"),
-            ["decision-differs"] = Row("decision-differs", DecisionsTable.FileSavedBy, "old"),
-            ["decision-changed"] = Row("decision-changed", "owner", "new"),
-        };
-        var (same, missing, changed) = DecisionsTable.Compare([("decision-same", "a"), ("decision-differs", "b"), ("decision-changed", "c"), ("decision-absent", "d")], latest);
-
-        Assert.Equal(1, same);
-        Assert.Equal(new[] { "decision-differs", "decision-absent" }, missing);
-        Assert.Equal(new[] { "decision-changed" }, changed);
-        Assert.Equal("Decisions: 1 of 4 sections in the table word for word, 0 written this run, missing decision-differs, decision-absent, 1 changed in the table since",
-            maas.DeployFromGitHub.LoadDecisions.Verdict(4, same, 0, missing, changed));
-    }
-
-    // The load reads the table back through Data Explorer's REST reply, so a row is read by its columns' names, in any order.
-    [Fact]
-    public void DecisionsAreReadFromDataExplorersReply()
-    {
-        string reply = """{"Tables":[{"Columns":[{"ColumnName":"Decided"},{"ColumnName":"DecisionId"},{"ColumnName":"SavedAt"},{"ColumnName":"SavedBy"}],"Rows":[["says \"so\"\nnext","decision-x","2026-12-23T14:30:00Z","DECISIONS.md"]]}]}""";
-
-        var decision = Assert.Single(DecisionsTable.FromQueryReply(reply));
-        Assert.Equal(("decision-x", "says \"so\"\nnext", DecisionsTable.FileSavedBy, new DateTimeOffset(2026, 12, 23, 14, 30, 0, TimeSpan.Zero)),
-            (decision.DecisionId, decision.Decided, decision.SavedBy, decision.SavedAt));
     }
 
     // A list moved in at once keeps its shape: a child names its parent by the key the parent gave itself, and one bad item adds nothing.
@@ -2183,21 +2125,21 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
     // A rename runs once, against what the table holds now, so a second deploy changes nothing and two filled names are never merged by guess.
     [Theory]
-    [InlineData("Watermark:datetime, TurnId:string, Stage:string", ".rename column LearnState.TurnId to TranscriptId", "the old name alone, renamed")]
-    [InlineData("Watermark:datetime, TranscriptId:string, Stage:string", null, "already renamed, nothing run")]
+    [InlineData("StepId:string, TurnId:string, Stage:string", ".rename column TrialSteps.TurnId to TranscriptId", "the old name alone, renamed")]
+    [InlineData("StepId:string, TranscriptId:string, Stage:string", null, "already renamed, nothing run")]
     [InlineData(null, null, "an absent table, made with the new name by the script")]
     public void AColumnRenameRunsOnlyWhileTheOldNameStands(string? schema, string? expected, string equivalenceClass)
     {
         var live = schema is null ? null : DataExplorerSchemaScript.ColumnNames(schema);
 
-        Assert.True(DataExplorerSchemaScript.RenameCommand(("LearnState", "TurnId", "TranscriptId"), live) == expected, equivalenceClass);
+        Assert.True(DataExplorerSchemaScript.RenameCommand(("TrialSteps", "TurnId", "TranscriptId"), live) == expected, equivalenceClass);
     }
 
     // Both names standing means rows on each side, which a deploy may not join or drop on its own.
     [Fact]
     public void AColumnRenameRefusesWhenBothNamesStand()
         => Assert.Throws<InvalidOperationException>(() => DataExplorerSchemaScript.RenameCommand(
-            ("LearnState", "TurnId", "TranscriptId"), DataExplorerSchemaScript.ColumnNames("TurnId:string, TranscriptId:string")));
+            ("TrialSteps", "TurnId", "TranscriptId"), DataExplorerSchemaScript.ColumnNames("TurnId:string, TranscriptId:string")));
 
     // A rename on a table fed from the Event Hub declares its routing function again at once, so rows routed before the script runs still land.
     [Theory]
@@ -2237,6 +2179,37 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         if (expected > 0)
             Assert.StartsWith($".create-or-alter function with (folder = \"ingestion\"", commands[^1], StringComparison.Ordinal);
     }
+
+    // The owner agreed to about 31 old rows going, so the delete runs for that many and never for a table's worth, and readers' rows are not in its reach.
+    [Theory]
+    [InlineData(0, false, false, "none left, nothing run")]
+    [InlineData(32, true, false, "what he was told, deleted")]
+    [InlineData(DataExplorerSchemaScript.MostRetiredSilverRows + 1, false, true, "more than he was told, kept and said")]
+    public void OldSilverRowsGoOnlyWhenTheyAreAsManyAsTheOwnerWasTold(long rows, bool deletes, bool refuses, string equivalenceClass)
+    {
+        var (command, refusal) = DataExplorerSchemaScript.RetiredSilverCommand(rows);
+
+        Assert.True((command is not null, refusal is not null) == (deletes, refuses), equivalenceClass);
+        if (deletes)
+            Assert.Equal(".delete table SilverChunks records <| SilverChunks | where isempty(SilverId)", command);
+    }
+
+    // A retired table goes only while empty, and its export goes before it, since one left behind fails every hour.
+    [Theory]
+    [InlineData(0, true, ".drop continuous-export ExportLearnings;.drop external table ExportLearnings ifexists;.drop table Learnings ifexists", "empty and exported, as on the live eve")]
+    [InlineData(0, false, ".drop external table ExportLearnings ifexists;.drop table Learnings ifexists", "empty and never exported, as on a test copy")]
+    [InlineData(1, true, "", "a row in it, so it stays")]
+    public void ARetiredTableGoesOnlyWhileItIsEmpty(long rows, bool exported, string expected, string equivalenceClass)
+    {
+        var (commands, refusal) = DataExplorerSchemaScript.RetiredTableCommands("Learnings", rows, exported ? ["ExportLogs", "ExportLearnings"] : ["ExportLogs"]);
+
+        Assert.True(string.Join(";", commands) == expected && (refusal is null) == (expected.Length > 0), equivalenceClass);
+    }
+
+    // The script would make a retired table or function again a moment after it was dropped.
+    [Fact]
+    public void NothingRetiredIsStillDeclared()
+        => Assert.Empty(DataExplorerSchemaScript.Commands("foundry").Select(command => command.Owner).Intersect([.. DataExplorerSchemaScript.RetiredTables, DataExplorerSchemaScript.RetiredFunction]));
 
     // Every ordered drop names a column the schema no longer declares, so the script never adds it back.
     [Fact]

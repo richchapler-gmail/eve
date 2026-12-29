@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-28 · Build 1.2026.1228.1006 · Memory: Clear Old Leftovers
+
+Queue item q-dd5304ca72. Eve clears out leftovers the owner said yes to on December 25: three empty tables, the idle first try at tidying memory and about 31 rows it left, and the finished tool that moved the decisions. Each is counted as it goes, and one that holds more than he was told stays.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -113 lines more; tests as the pull request lists.
+
 ### 2026-12-29 · Build 1.2026.1229.1120 · Interface: See The Rules
 
 Queue item q-67edf3b79d. Settings, Packing now lists every rule that decides which memories come back, 18 of them, cosine similarity first and largest, each in a plain sentence with the day it went in, whose word it stands on and the decision that records it. Recall reads the same list, so a rule taken off it stops acting, and a test catches one that acts without being on it. It stands on #930 and goes live after it.

@@ -50,7 +50,6 @@ public static class DataExplorerTables
     public const string BatchingTimeSpan = "00:00:10";
 
     public const string TranscriptsFunction = "fnTranscriptsFromEventHub";
-    public const string RetiredTranscriptQueryFunction = "query_transcript";
     public const string LogsFunction = "fnLogsFromEventHub";
     public const string CostsFunction = "fnRouteCosts";
     public const string TurnConfigurationsFunction = "fnRouteTurnConfigurations";
@@ -138,9 +137,7 @@ public static class DataExplorerTables
                 .. TranscriptsVectorEncoding.Commands().Select(command => ($"storing {command.Split(' ')[2]} as {TranscriptsVectorEncoding.EncodingType}", command)),
                 PolicyFunction(TranscriptsFunction, "Transcript records from the Event Hub, typed by the Transcripts columns.", TranscriptsFunctionBody()),
                 UpdatePolicyCommand(EveTables.Transcripts, RecordsTable, TranscriptsFunction),
-                ($"describing {EveTables.Transcripts}", $".alter table {EveTables.Transcripts} docstring \"What was said, a row per turn, with its vectors.\""),
-                // The transcript search recall stopped asking for, retired on the owner's word; the drop finds nothing once it has run.
-                ($"dropping the retired {RetiredTranscriptQueryFunction}", $".drop function {RetiredTranscriptQueryFunction} ifexists")
+                ($"describing {EveTables.Transcripts}", $".alter table {EveTables.Transcripts} docstring \"What was said, a row per turn, with its vectors.\"")
             ], (RecordsTable, TranscriptsFunction))
         };
 
