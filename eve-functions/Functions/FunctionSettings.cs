@@ -42,18 +42,18 @@ public sealed record FunctionSettings(
 
     public string? CallHandlerSource { get; init; }
 
-    // The models chunking and restating run on until one is chosen in Settings, as Deploy All resolved deploy-manifest.json's summaryFamilies;
-    // TurnSummary's when unset.
+    // The models chunking and restating run on until one is chosen in Settings, as Deploy All resolved deploy-manifest.json's summarySizes;
+    // the same sizes from the manifest inside the app when unset.
     public string? SummarizeModel { get; init; }
     public string? RestateModel { get; init; }
 
     // What Restate runs on, and Re-Chunk, Distill Chunks and the queue manager until each is given its own in Settings.
-    public string RestateModelInForce => RestateModel ?? maas.Data.TurnSummary.RestateModel;
+    public string RestateModelInForce => RestateModel ?? EvaluationTools.EmbeddedCatalog().RestateModel;
 
     public string SummaryModelFor(string? instruction)
         => maas.Data.TurnSummary.IsRestate(instruction)
             ? RestateModelInForce
-            : SummarizeModel ?? maas.Data.TurnSummary.SummarizeModel;
+            : SummarizeModel ?? EvaluationTools.EmbeddedCatalog().SummarizeModel;
 
     // embed_text's model route on the Foundry account, which the app calls as its own identity.
     public string? FoundryEmbeddingsUri { get; init; }

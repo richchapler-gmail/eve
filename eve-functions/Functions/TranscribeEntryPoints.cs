@@ -52,10 +52,12 @@ public sealed class TranscribeEntryPoints
         EmbedTexts? embed = null,
         bool embedEntitiesAfterSend = false,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendMany = null,
-        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
+        Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
-        Func<string, CancellationToken, Task<string>>? modelFor = null)
+        Func<string, CancellationToken, Task<string>>? modelFor = null,
+        Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null)
     {
+        _chunkPrompt = chunkPrompt ?? (_ => Task.FromResult(TurnSummary.Instruction));
         _modelFor = modelFor ?? ((instruction, _) => Task.FromResult(_settings!.SummaryModelFor(instruction)));
         _summarize = summarize;
         _restate = restate;
@@ -70,8 +72,11 @@ public sealed class TranscribeEntryPoints
         _embedEntitiesAfterSend = embedEntitiesAfterSend;
     }
 
-    // A speaker's words and the turn's id to the model that boils them to chunks; null where no model is reached, as in tests that need none.
-    private readonly Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? _summarize;
+    // The chunk prompt as it is in force, whose words are data; the code's where no table is read, as in tests that need none.
+    private readonly Func<CancellationToken, Task<ModelPrompt>> _chunkPrompt;
+
+    // The instruction, the turn's id and a speaker's words to the model that boils them to chunks; null where no model is reached, as in tests that need none.
+    private readonly Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>>? _summarize;
 
     // The turn's two sides and its id to the model that restates the whole turn in one line; null where no model is reached.
     private readonly Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? _restate;
@@ -272,7 +277,7 @@ public sealed class TranscribeEntryPoints
         long responseEmbedded = clock.ElapsedMilliseconds;
         var promptEmbedding = await TranscribeTurn.EmbedPromptAsync(row, Embed, cancellationToken).ConfigureAwait(false);
         long promptEmbedded = clock.ElapsedMilliseconds;
-        var (summarized, chunks, summarizeMs) = await summaries.ConfigureAwait(false);
+        var (summarized, chunks, summarizeMs, chunkedBy) = await summaries.ConfigureAwait(false);
         foreach (var (column, value) in summarized.Where(column => !column.Column.EndsWith("Error", StringComparison.Ordinal)))
             row[column] = value;
         long summariesDone = clock.ElapsedMilliseconds;
@@ -304,6 +309,8 @@ public sealed class TranscribeEntryPoints
         steps["embedPromptMs"] = promptEmbedded - responseEmbedded;
         if (_summarize is not null)
             steps["summarizeMs"] = summarizeMs;
+        if (chunkedBy.Length > 0)
+            steps["chunkedBy"] = chunkedBy;
         var timingsLog = await WriteTimingsAsync(row, channel, TranscribeTurn.TimingsLine(steps, bytes.Length),
             JsonKinds.TryReadInteger(steps["totalMs"], out long total) ? total : 0, cancellationToken).ConfigureAwait(false);
 
@@ -353,7 +360,7 @@ public sealed class TranscribeEntryPoints
                     ["Payload"] = new JsonObject { ["UserDisplayName"] = JsonKinds.Copy(found["UserDisplayName"]) },
                 };
                 string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
-                var (columns, chunks, _) = await SummarizeAsync(row, cancellationToken).ConfigureAwait(false);
+                var (columns, chunks, _, _) = await SummarizeAsync(row, cancellationToken).ConfigureAwait(false);
                 // Both sides or neither: recall keeps a turn's last summarizing, so one side sent alone would hide the other side's old chunks.
                 string errors = string.Join("; ", columns.Where(column => column.Column.EndsWith("Error", StringComparison.Ordinal) && column.Value?.ToString() is { Length: > 0 })
                     .Select(column => $"{column.Column} {column.Value}"));
@@ -395,14 +402,14 @@ public sealed class TranscribeEntryPoints
     }
 
     // Each speaker's chunks as Chunks rows, each with its own vector, any reason a side made none as an Error column, and how long they took;
-    // nothing when no model is reached. A side that fails makes no chunks and says why, so the turn is still recorded.
-    private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken,
+    // and which words they were chunked by; nothing when no model is reached. A side that fails makes no chunks and says why, so the turn is still recorded.
+    private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms, string ChunkedBy)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken,
         DateTimeOffset? sent = null, JsonArray? before = null)
     {
         var columns = new List<(string Column, JsonNode? Value)>();
         var chunks = new List<ChunkRecord>();
         if (_summarize is null)
-            return (columns, chunks, 0);
+            return (columns, chunks, 0, string.Empty);
         var clock = Stopwatch.StartNew();
         string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
         string userId = JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty;
@@ -412,28 +419,24 @@ public sealed class TranscribeEntryPoints
         // A saying of a call reaches here after later turns may have been refined, and Re-Chunk reads on from the newest date it has read, so its chunks
         // are dated when they were sent; the transcript keeps the time it was said.
         var dated = sent ?? said;
-        // Who spoke each side: the person by the name they signed in with, read from their own turns when this one does not carry it, and the
-        // answer as the answer, since a model wrote it and its chunks are claims; whose claims is written on them after.
+        // The person goes by the name they signed in with, read from their own turns when this one does not carry it.
         string person = JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"])?.Trim() is { Length: > 0 } named ? named
             : await PersonNameAsync(userId, cancellationToken).ConfigureAwait(false);
-        var speakers = new Dictionary<string, string>
+        var chunkPrompt = await _chunkPrompt(cancellationToken).ConfigureAwait(false);
+        var turn = new ChunkQuestions.Turn(person, SaidOf(row), JsonKinds.StringOrNull(row["Response"]) ?? string.Empty,
+            await BronzePaddingAsync(row, turnId, userId, said, before, cancellationToken).ConfigureAwait(false))
+            { Instruction = chunkPrompt };
+        var restated = RestateAsync(row, turnId, userId, turn, dated, cancellationToken);
+        var sides = await Task.WhenAll(new[] { (ChunkQuestions.OfPerson(turn), "PromptSummary", TranscriptLanes.UserSummaryAuthor), (ChunkQuestions.OfAnswer(turn), "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
         {
-            ["Prompt"] = person,
-            ["Response"] = TurnSummary.AnswerSpeaker,
-        };
-        string padding = await BronzePaddingAsync(row, turnId, userId, said, before, cancellationToken).ConfigureAwait(false);
-        var restated = RestateAsync(row, turnId, userId, person, dated, padding, cancellationToken);
-        var sides = await Task.WhenAll(new[] { ("Prompt", "PromptSummary", TranscriptLanes.UserSummaryAuthor), ("Response", "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
-        {
-            string text = side.Item1 == "Prompt" ? SaidOf(row) : JsonKinds.StringOrNull(row[side.Item1]) ?? string.Empty;
-            if (string.IsNullOrWhiteSpace(text) || (side.Item1 == "Prompt" && TurnSummary.HoldsNothing(text)))
+            if (side.Item1.Count == 0)
                 return (side.Item2, Error: string.Empty, Chunks: (IReadOnlyList<ChunkRecord>)[]);
             // Every piece of a long side is summarized, so chunks are made with no cap; a piece with no fact adds nothing, and the first failure is kept.
             var replies = new List<string>();
             string error = string.Empty;
-            foreach (string piece in TurnSummary.Prompts(text, speakers[side.Item1]))
+            foreach (var question in side.Item1)
             {
-                (string pieceReply, string pieceError) = await AskAsync(_summarize, TurnSummary.Instruction, row, turnId, ChunkPadding.Padded(piece, padding, saidByPerson: side.Item1 == "Prompt"), cancellationToken).ConfigureAwait(false);
+                (string pieceReply, string pieceError) = await AskAsync((id, text, token) => _summarize(question.Instruction, id, text, token), question.Instruction, row, turnId, question.Prompt, cancellationToken).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)
                     error = pieceError;
                 if (TurnSummary.Clean(pieceReply).Length > 0)
@@ -457,29 +460,29 @@ public sealed class TranscribeEntryPoints
         chunks.AddRange(summaryChunks);
         if (restateError.Length > 0)
             columns.Add(("TurnSummaryError", restateError));
-        return (columns, chunks, clock.ElapsedMilliseconds);
+        return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.ChunkedBy(chunkPrompt));
     }
 
-    // Bronze Padding's block: the person's transcripts just before this one, a plain read and never a model call; a benchmark's turn is never
+    // Bronze Padding: the person's transcripts just before this one, a plain read and never a model call; a benchmark's turn is never
     // padded, so its summaries stay cached, and a read that fails or finds nothing chunks the turn without it rather than waiting.
-    private async Task<string> BronzePaddingAsync(JsonObject row, string turnId, string userId, DateTimeOffset said, JsonArray? before, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<ChunkRechunking.PriorTurn>> BronzePaddingAsync(JsonObject row, string turnId, string userId, DateTimeOffset said, JsonArray? before, CancellationToken cancellationToken)
     {
         if (userId.Trim().Length == 0 || SummaryCache.Keeps(ChannelOf(row)))
-            return string.Empty;
+            return [];
         try
         {
             var rows = await QueryRowsAsync(ChunkPadding.BronzeQuery(userId, JsonKinds.StringOrNull(row["ConversationId"]) ?? string.Empty, turnId, said, SpokenCall.Turns(before)), cancellationToken).ConfigureAwait(false);
-            return ChunkPadding.Block(rows.Select(found => new ChunkRechunking.PriorTurn(JsonKinds.StringOrNull(found["Prompt"]) ?? string.Empty,
+            return rows.Select(found => new ChunkRechunking.PriorTurn(JsonKinds.StringOrNull(found["Prompt"]) ?? string.Empty,
                 JsonKinds.StringOrNull(found["Response"]) ?? string.Empty,
                 DateTime.TryParse(JsonKinds.StringOrNull(found["Timestamp"]), System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : DateTime.MinValue)));
+                    System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal, out var at) ? at : DateTime.MinValue)).ToArray();
         }
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             // Only up to where the cluster's own answer begins, since that can hold the query, and the query a call's own words.
             string why = exception is TranscribeRecordError ? exception.Message.Split('{', '[')[0].TrimEnd(' ', ':') : exception.GetType().Name;
             await WriteTimingsAsync(row, ChannelOf(row), $"Chunked a turn without what was said before it, which could not be read: {why}", 0, cancellationToken, maas.Data.LogLevels.Warn).ConfigureAwait(false);
-            return string.Empty;
+            return [];
         }
     }
 
@@ -509,14 +512,12 @@ public sealed class TranscribeEntryPoints
     // restate_turn, private, no route and no tool: the whole turn in one line, a chunk of kind summary at Position 0 beside the person's own,
     // so recall finds it as it finds a chunk. decision-every-turn-is-restated-as-one-summary
     private async Task<(IReadOnlyList<ChunkRecord> Chunks, string Error)> RestateAsync(
-        JsonObject row, string turnId, string userId, string person, DateTimeOffset said, string padding, CancellationToken cancellationToken)
+        JsonObject row, string turnId, string userId, ChunkQuestions.Turn turn, DateTimeOffset said, CancellationToken cancellationToken)
     {
         // A turn of only a picture or a paste is still a turn: it is restated from what was attached, and skipped only when neither side said anything.
-        string prompt = SaidOf(row);
-        string response = JsonKinds.StringOrNull(row["Response"]) ?? string.Empty;
-        if (_restate is null || (string.IsNullOrWhiteSpace(prompt) && string.IsNullOrWhiteSpace(response)))
+        if (_restate is null || ChunkQuestions.Restatement(turn) is not { } question)
             return ([], string.Empty);
-        var (reply, error) = await AskAsync(_restate, TurnSummary.RestateInstruction, row, turnId, ChunkPadding.Padded(TurnSummary.RestatePrompt(prompt, response, person), padding), cancellationToken).ConfigureAwait(false);
+        var (reply, error) = await AskAsync(_restate, question.Instruction, row, turnId, question.Prompt, cancellationToken).ConfigureAwait(false);
         string line = TurnSummary.Restatement(reply);
         if (line.Length == 0)
             return ([], error);

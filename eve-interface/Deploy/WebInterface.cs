@@ -513,13 +513,30 @@ window.addEventListener("message", event => {
   .score .equation { grid-column: 2 / span 3; font-size: var(--font-label); color: var(--panel-quiet); margin-bottom: var(--gap-small); user-select: text; }
   .score .equation .total { font-weight: 400; font-size: var(--font-body); color: var(--panel-ink); }
   /* A prompt of several Prompt Chunks shows its math: a column of scores for each chunk, the sum last, the chunk a memory was packed for in bold. */
-  .chunk-math { display: grid; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
+  .chunk-math { display: grid; grid-template-columns: fit-content(560px) repeat(var(--prompt-chunks), auto) auto; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
   .chunk-math .said { grid-column: 1 / -1; color: var(--panel-ink); font-weight: 600; margin-top: var(--gap-small); }
   .chunk-math .tpill { max-width: 560px; justify-self: start; }
+  .chunk-math > .tpill { grid-column: 1; } .chunk-math .heading { align-self: end; } .chunk-math .heading.each { width: min-content; justify-self: end; }
+  /* What matched a memory, in the column past its Sum; on a phone, beneath its scores and named there, since no heading stands over it. */
+  /* As wide as its columns at least, so one too wide to sit beside the legend goes beneath it rather than under it. */
+  .chunk-math { grid-auto-columns: minmax(180px, auto); min-width: min-content; }
+  .chunk-math .reason { grid-column: calc(var(--prompt-chunks) + 3); justify-self: start; color: var(--panel-ink); overflow-wrap: anywhere; }
+  .chunk-math .reason.named { align-self: end; color: var(--panel-quiet); }
+  @media (max-width: 700px) {
+    .chunk-math { min-width: 0; } .chunk-math .reason { grid-column: 1 / -1; } .chunk-math .reason.named { display: none; }
+    .chunk-math .reason::before { content: "Match Reason: "; color: var(--panel-quiet); }
+  }
   .chunk-math .number { text-align: right; color: var(--panel-quiet); font-variant-numeric: tabular-nums; }
   .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
   .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
   .chunk-math .heading { text-align: right; color: var(--panel-quiet); }
+  /* On a phone a memory has its own line and its scores the next, going on to another when there are many, headings and scores alike. */
+  @media (max-width: 700px) {
+    .tpill.half { max-width: 100%; }
+    .chunk-math { grid-template-columns: repeat(auto-fill, 50px); column-gap: var(--gap-small); }
+    .chunk-math > .tpill { grid-column: 1 / -1; max-width: 100%; } .chunk-math > span:empty:first-child { display: none; }
+    .chunk-math .number.sum { padding-left: 0; }
+  }
   .timeline { background: var(--field); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; align-items: flex-start; min-width: 0; }
   .timeline .stretch { flex: 1; min-width: 0; display: flex; flex-direction: column; }
   .timeline .lane { position: relative; height: 16px; }
@@ -805,13 +822,27 @@ window.addEventListener("message", event => {
   .callout label.slider { flex: none; } .callout label.slider > span:first-child { width: 190px; color: #000; }
   .callout .meaning { font-size: var(--font-label); color: #000; opacity: .65; max-width: 560px; }
   .callout .model { width: 270px; flex: none; font-size: var(--font-body); color: #000; }
-  #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #heldModels { margin-top: var(--gap-medium); }
+  #modelSizes, #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #jobModels, #heldModels { margin-top: var(--gap-medium); }
   .callout select { width: 270px; max-width: none; flex: none; }
   @media (max-width: 700px) { .callout select { flex: 0 1 270px; min-width: 0; max-width: 100%; } .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
   .hint-line { font-size: var(--font-label); color: var(--panel-ink); opacity: .65; }
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .add-box input, .instruction-card textarea { flex: 1; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
+  /* The prompts: a box for each tier or team, and in it a prompt's name, what it does and its size, with its words expanded by a press. */
+  #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); } #promptGroups .white-box { display: flex; flex-direction: column; gap: var(--gap-small); }
+  .callout.prompt { flex-wrap: wrap; align-items: baseline; } .callout.prompt .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.prompt .size { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
+  .callout.prompt .also { flex-basis: 100%; font-size: var(--font-label); color: #a33a00; } .callout.prompt .cost { flex-basis: 100%; font-size: var(--font-label); color: #000; }
+  .callout.prompt, .callout.prompt .version { position: relative; padding-right: 34px; } .callout.prompt .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: #000; padding: var(--gap-small); }
+  .callout.prompt .words { flex-basis: 100%; min-width: 0; font-size: var(--font-label); white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; color: #000; }
+  @media (max-width: 700px) { .callout.prompt .name, .callout.prompt .size { width: 100%; } }
+  .callout.prompt .change { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-label); color: #000; } .callout.prompt .foot { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; }
+  .callout.prompt .foot span:first-child, .callout.prompt .foot input { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .callout.prompt .foot button .mdl { flex: none; }
+  .callout.prompt textarea, .callout.prompt .foot input { box-sizing: border-box; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); } .callout.prompt textarea { width: 100%; }
+  #promptTry { margin-bottom: var(--gap-medium); } #tryShown { display: flex; flex-direction: column; gap: var(--gap-small); margin-top: var(--gap-small); } #tryShown:empty { display: none; } #tryStatus { font-size: var(--font-label); color: #000; } .callout.prompt .foot { flex-basis: 100%; }
+  .try-lanes { flex-basis: 100%; min-width: 0; display: grid; gap: var(--gap-medium); font-size: var(--font-label); color: #000; } .try-lanes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .try-lanes > div { min-width: 0; }
+  .try-lanes .gave { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } @media (max-width: 700px) { .try-lanes.two { grid-template-columns: minmax(0, 1fr); } }
+  .callout.prompt .version { border-top: var(--outline); padding-top: var(--gap-small); overflow-wrap: anywhere; } .callout.prompt .version .out { color: #a33a00; } .callout.prompt .version .in { color: #1b6b2f; }
   .instruction-card { margin: 2px 0; padding: var(--gap-small) var(--gap-medium); background: #e8f1fa; border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; gap: var(--gap-small); }
   .instruction-card .row { display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .instruction-card .text { flex: 1; font-size: var(--font-body); color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
@@ -977,7 +1008,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-settings" class="page" hidden>
-      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="models">Models</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button><button data-tab="users">Users</button></div>
+      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="models">Models</button><button data-tab="prompts">Prompts</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button><button data-tab="users">Users</button></div>
       <div class="page-part fill" id="configureUsers" hidden>
         <div class="toolbar"><span>Everybody who has used eve, the latest first</span><button class="std small at-right" id="addUserOpen" title="Give someone new a sign-in to eve">Add a Person</button></div>
         <div class="test-box" id="addUserBox" hidden><div class="test-title">Makes an account for someone new and lets them use eve. The one-time password is shown here once and never kept</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><button id="addUserRun" class="std small accent">▶ Add</button></div><div id="addUserResult" class="test-result"></div></div>
@@ -996,9 +1027,18 @@ __BORROWED__
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configureModels" hidden>
-        <div class="lead">Which model does each of eve's own jobs. Choose one and it is saved, and in use within a minute. The newest of each kind is always the one used.</div>
+        <div class="lead">How big a model each of eve's own jobs runs on: Small, unless there is a reason not to. Choose a size and it is saved, and in use within a minute. The first three lines say which model each size is.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Models</span></div>
-          <div class="white-box"><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
+          <div class="white-box"><div id="modelSizes"></div><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
+      </div>
+      <div class="page-part fill scroll" id="configurePrompts" hidden>
+        <div class="lead">Every prompt eve sends to a model, each with what it does. The caret at the upper right of a box shows its words, exactly as they are sent. One marked in orange does more than one job. One with Edit is changed here and in use within a minute; the others follow.</div>
+        <div class="blue-box" id="promptTry"><div class="box-head"><span class="title">Try</span></div><div class="white-box">
+          <div class="callout prompt"><textarea id="tryWords" rows="3" maxlength="20000" placeholder="Type something, as you would say it to eve" aria-label="Words to try"></textarea>
+            <div class="foot"><span id="tryStatus" role="status">Each prompt that makes a memory is shown with what it was given and what it gave back. Words you are editing below are tried beside the saved ones. Nothing is kept.</span><button class="std small accent" id="tryRun"><span class="mdl">&#xE768;</span>Try</button></div></div>
+          <div id="tryShown"></div></div></div>
+        <div id="promptGroups"></div>
+        <div class="body-line" id="promptsStatus"></div>
       </div>
       <div class="page-part fill scroll" id="configureInstructions" hidden>
         <div class="lead" id="instructionsStatus" hidden></div>
@@ -1997,8 +2037,8 @@ function scheduleRow(schedule) {
   const failedStep = status === "failed" && (latest.steps || []).find(step => (step.status || "").toLowerCase() === "failed");
   const error = schedule.error || (off ? `Switched off: ${schedule.triggerState}` : status === "failed" ? [failedStep && failedStep.name, (failedStep && failedStep.error) || latest.message].filter(Boolean).join(": ") || "Failed" : "");
   return { icon: "DevOps", title: pipelineName(schedule), hover: sentence(schedule.purpose || ""), state: error ? "failed" : "", error: error,
-    parts: [!latest ? "No run in three days" : status === "succeeded" || status === "failed" ? `Ran ${whenShort(latest.start)}, elapsed ${elapsedClock(latest.seconds)}` : `Running since ${whenShort(latest.start)}`,
-      off ? "" : `Next ${whenShort(schedule.next)}`] };
+    parts: [schedule.paused ? sentence(schedule.paused) : "", !latest ? "No run in three days" : status === "succeeded" || status === "failed" ? `Ran ${whenShort(latest.start)}, elapsed ${elapsedClock(latest.seconds)}` : `Running since ${whenShort(latest.start)}`,
+      off || schedule.paused ? "" : `Next ${whenShort(schedule.next)}`] };
 }
 
 // What the five-minute clock wakes, by its last run: each manager with the line it last wrote, which pressed opens its item.
@@ -3129,14 +3169,14 @@ async function setExclusions(words, excluded, because) {
 }
 
 
-// Configure as the desktop drew it: Packing, Enrich's five settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
+// Configure as the desktop drew it: Packing, Enrich's two settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
 // set_enrich_settings; Models, the model each of eve's own jobs runs on, through get_models and set_model; and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
 // set_instruction; each change a new version as the desktop saved it.
 let configureTab = "packing";
 
 function openConfigureTab(tab) {
   configureTab = tab;
-  showTab("configureTabs", tab, { packing: "configurePacking", models: "configureModels", instructions: "configureInstructions", purge: "configurePurge", users: "configureUsers" });
+  showTab("configureTabs", tab, { packing: "configurePacking", models: "configureModels", prompts: "configurePrompts", instructions: "configureInstructions", purge: "configurePurge", users: "configureUsers" });
   loadConfigure();
 }
 
@@ -3170,7 +3210,7 @@ async function runPurge() {
   $("purgeStatus").innerHTML = said.join(" | ");
 }
 
-function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? loadUsers() : loadInstructions(); }
+function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "prompts" ? loadPrompts() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? loadUsers() : loadInstructions(); }
 
 const savedStamp = iso => stamp(iso);
 let instructionsShown = [], instructionEditing = null, instructionAgents = [];
@@ -3245,13 +3285,15 @@ function drawEnrichSettings(answer) {
 
 function drawModels(answer) {
   const price = choice => `$${choice.inputPerMillion.toFixed(2)} in, $${choice.outputPerMillion.toFixed(2)} out`;
-  const jobs = answer.jobs || [], choices = answer.choices || [];
+  const jobs = answer.jobs || [], sizes = answer.sizes || [], shortName = name => escapeText(name.replace("Claude ", ""));
+  $("modelSizes").innerHTML = sizes.map(size => `<div class="callout"><span class="name">${escapeText(size.size)}</span>`
+    + `<span class="model">${shortName(size.name)}</span><span class="meaning">${price(size)}</span></div>`).join("");
   $("jobModels").innerHTML = jobs.map(job => `<div class="callout"><span class="name">${escapeText(job.name)}</span>`
-    + `<select class="filter-control" data-job="${escapeText(job.job)}" aria-label="${escapeText(job.name)} model">${choices.map(choice =>
-      `<option value="${escapeText(choice.family)}"${choice.family === job.family ? " selected" : ""}>${escapeText(choice.name.replace("Claude ", ""))}, ${price(choice)}</option>`).join("")}</select>`
+    + `<select class="filter-control" data-job="${escapeText(job.job)}" aria-label="${escapeText(job.name)} size">${(sizes.some(size => size.size === job.size) ? "" : `<option value="" selected disabled>${escapeText(job.model)}</option>`)
+      + sizes.map(size => `<option${size.size === job.size ? " selected" : ""}>${escapeText(size.size)}</option>`).join("")}</select>`
     + `<span class="meaning">${escapeText(job.meaning)}</span></div>`).join("");
   $("heldModels").innerHTML = (answer.held || []).map(held => `<div class="callout"><span class="name">${escapeText(held.name)}</span>`
-    + `<span class="model">${escapeText(held.displayName.replace("Claude ", ""))}</span><span class="meaning">${escapeText(held.meaning)}</span></div>`).join("");
+    + `<span class="model">${shortName(held.displayName)}</span><span class="meaning">${escapeText(held.meaning)}</span></div>`).join("");
   $("modelsHistory").textContent = "Last saved: " + jobs.map(job => job.savedAt
     ? `${job.name} ${savedStamp(job.savedAt)} by ${job.source || "nobody named"}` : `${job.name} not saved, its default in force`).join(" · ");
   $("jobModels").querySelectorAll("select").forEach(select => select.onchange = () => saveModel(select.dataset.job, select.value));
@@ -3261,16 +3303,152 @@ async function loadModels() {
   await readPage($("modelsStatus"), "the models", async () => drawModels(await callTool("get_models", {})));
 }
 
+// The caret at the upper right of a prompt's box, or of one of its versions, which shows and hides the words beside it.
+const wordsCaret = (name, words) => `<button class="chevron" aria-expanded="false" title="Press to expand or collapse" aria-label="The words of ${escapeText(name)}">&#xE70D;</button><div class="words" hidden>${escapeText(words)}</div>`;
+$("configurePrompts").addEventListener("click", pressed => {
+  const caret = pressed.target.closest(".chevron");
+  if (!caret) return;
+  const words = caret.nextElementSibling;
+  words.hidden = !words.hidden;
+  caret.setAttribute("aria-expanded", String(!words.hidden));
+  caret.innerHTML = words.hidden ? "&#xE70D;" : "&#xE70E;";
+});
+
+// Every prompt as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
+function drawPrompts(prompts) {
+  const groups = [...new Set(prompts.map(prompt => prompt.group))];
+  $("promptGroups").innerHTML = groups.map(group => `<div class="blue-box"><div class="box-head"><span class="title">${escapeText(group)}</span></div><div class="white-box">`
+    + prompts.filter(prompt => prompt.group === group).map(prompt => `<div class="callout prompt"><span class="name">${escapeText(prompt.name)}</span><span class="does">${escapeText(prompt.does)}</span>`
+      + `<span class="size">${escapeText(prompt.size)}, ${Number(prompt.length).toLocaleString()} words</span>`
+      + (prompt.also.length ? `<span class="also">Does ${prompt.also.length + 1} jobs. Also: ${escapeText(prompt.also.join(" "))}</span>` : "")
+      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + (prompt.tried === false ? `<span class="size">Left alone by Try</span>` : "") + wordsCaret(prompt.name, prompt.words)
+      + (prompt.changeable ? `<div class="change" data-prompt="${escapeText(prompt.name)}"></div>` : "") + `</div>`).join("") + `</div></div>`).join("");
+  $("promptGroups").querySelectorAll("[data-prompt]").forEach(box => drawPromptChange(box, prompts.find(prompt => prompt.name === box.dataset.prompt)));
+}
+
+const promptSaver = by => by === "deploy" ? "the deploy" : by === tokenClaims().oid ? "you" : by === "eve" ? "eve, with your press" : "somebody else";
+const promptVersion = version => `Version ${version.version}, saved ${savedStamp(version.savedAt)} by ${promptSaver(version.savedBy)}${version.because ? `: ${version.because}` : ""}`;
+
+// The foot of a prompt that can be changed: its version with Edit and Versions, then its words in a box, or every version with what it changed and Put Back.
+function drawPromptChange(box, prompt, mode, versions, says) {
+  const button = (name, glyph, words, accent) => `<button class="std small${accent ? " accent" : ""}" data-${name}><span class="mdl">&#x${glyph};</span>${words}</button>`;
+  const sentences = (kind, lines) => lines.map(line => `<div class="${kind}">${kind === "out" ? "Out" : "In"}: ${escapeText(line)}</div>`).join("");
+  box.innerHTML = `<div class="foot"><span>${escapeText(prompt.saved ? promptVersion(prompt.saved) : "The words in the code")}</span>`
+    + (mode ? button("cancel", "E711", mode === "edit" ? "Cancel" : "Close") : button("versions", "E81C", "Versions") + button("edit", "E70F", "Edit")) + `</div>`
+    + (mode === "edit" && prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "")
+    + (mode === "edit" ? `<textarea rows="18" aria-label="${escapeText(prompt.name)} words">${escapeText(prompt.words)}</textarea>`
+      + `<div class="foot"><input placeholder="Why, in a few words" maxlength="300" aria-label="Why">${button("try", "E768", "Try")}${button("save", "E74E", "Save", true)}</div>` : "")
+    + (mode === "versions" ? versions.map((version, at) => `<div class="version"><div class="foot"><span>${escapeText(promptVersion(version))}</span>${at ? `<button class="std small" data-back="${version.version}"><span class="mdl">&#xE7A7;</span>Put Back</button>` : "<b>In use</b>"}</div>`
+      + sentences("out", version.out) + sentences("in", version.in) + (at ? wordsCaret(`${prompt.name}, version ${version.version}`, version.words) : "") + `</div>`).join("") : "")
+    + `<div class="says" role="status">${escapeText(says || "")}</div>`;
+  const press = (name, action) => { const found = box.querySelector(`[data-${name}]`); if (found) found.onclick = action; };
+  const status = box.querySelector(".says");
+  press("cancel", () => drawPromptChange(box, prompt));
+  press("edit", () => { drawPromptChange(box, prompt, "edit"); box.querySelector("textarea").focus(); });
+  press("try", () => { $("promptTry").scrollIntoView({ block: "start" }); runTry(); });
+  press("versions", async () => {
+    status.textContent = "Reading the versions";
+    try { drawPromptChange(box, prompt, "versions", (await callTool("get_prompts", { name: prompt.name, history: true })).history || []); }
+    catch (error) { sayFailed(status, "The versions could not be read, press Versions again", error); }
+  });
+  // One that is refused or fails leaves what was typed where it is.
+  const save = async (change, again) => {
+    box.querySelectorAll("button").forEach(each => each.disabled = true);
+    status.textContent = "Saving";
+    try {
+      const answer = await callTool("set_prompt", { name: prompt.name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
+      if (answer.saved) {
+        const now = answer.prompts[0], card = box.closest(".prompt");
+        card.querySelector(".words").textContent = now.words;
+        card.querySelector(".cost").textContent = now.cost ? now.cost.says : "";
+        card.querySelector(".does").textContent = now.does;
+        card.querySelector(".size").textContent = `${now.size}, ${Number(now.length).toLocaleString()} words`;
+        drawPromptChange(box, now, "", [], answer.message);
+        return;
+      }
+      status.textContent = answer.message || "Not saved";
+    } catch (error) { sayFailed(status, `The prompt may not be saved, press ${again} again`, error); }
+    box.querySelectorAll("button").forEach(each => each.disabled = false);
+  };
+  press("save", () => save({ words: box.querySelector("textarea").value, because: box.querySelector("input").value }, "Save"));
+  box.querySelectorAll("[data-back]").forEach(back => back.onclick = () => save({ version: Number(back.dataset.back) }, "Put Back"));
+}
+
+// A model's reply as a person reads it: its JSON as named lines, and anything else as it came.
+const plainLines = (value, pad = "") => Array.isArray(value)
+  ? value.map((each, at) => Object(each) === each ? `${pad}${at + 1}.\n${plainLines(each, pad + "  ")}` : pad + each).join("\n")
+  : Object.entries(value).map(([name, held]) => pad + name + (Object(held) !== held ? `: ${held === "" ? "none" : held}` : !Object.keys(held).length ? ": none"
+    : Array.isArray(held) && held.every(each => Object(each) !== each) ? `: ${held.join(", ")}` : `:\n${plainLines(held, pad + "  ")}`)).join("\n");
+function plainReply(text) {
+  try { return plainLines(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))); }
+  catch (error) { return text; }
+}
+
+// A try as far as it has got: under each prompt what it was given and gave back, the saved words' beside the unsaved ones' where the two differ, then the Silver.
+function drawTry(lanes) {
+  const started = lanes.filter(lane => lane.answer);
+  const call = one => `<div class="version"><div class="gave">${escapeText(one.error ? `Did not answer: ${one.error}` : plainReply(one.gave))}</div>`
+    + `<div>${one.cost === null ? "An unknown price" : "$" + one.cost.toFixed(4)}, ${(one.milliseconds / 1000).toFixed(1)} seconds</div>${wordsCaret(`what ${one.prompt} was given`, `What it was given:\n${one.given}`)}</div>`;
+  const memory = one => `<div class="version"><div class="gave"><b>${escapeText(one.memory)}</b></div><div>${escapeText(one.kind)}</div>`
+    + one.bronze.map(chunk => `<div>From Bronze: ${escapeText(chunk)}</div>`).join("") + one.words.map(words => `<div>From your words: "${escapeText(words)}"</div>`).join("") + `</div>`;
+  // Side by side unless both went the same way, when it is said once.
+  const sides = (drawn, same) => same || started.length < 2 ? `<div class="try-lanes"><div>${lanes.length > 1 && same ? "<b>The same for both</b>" : lanes.length > 1 ? `<b>${started[0].title}</b>` : ""}${drawn(started[0])}</div></div>`
+    : `<div class="try-lanes two">${started.map(lane => `<div><b>${lane.title}</b>${drawn(lane)}</div>`).join("")}</div>`;
+  const card = (tier, name, body) => `<div class="callout prompt"><span class="name">${escapeText(name)}</span><span class="does">${escapeText(tier)}</span>${body}</div>`;
+  $("tryShown").innerHTML = !started.length ? "" : started[0].answer.prompts.map(prompt => {
+    const asked = lane => lane.answer.calls.filter(one => one.prompt === prompt.name);
+    const keys = lane => asked(lane).map(one => one.key).join();
+    return card(prompt.tier, prompt.name, sides(lane => asked(lane).map(call).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`, started.length > 1 && started.every(lane => asked(lane).length && keys(lane) === keys(started[0]))));
+  }).join("") + (started.some(lane => lane.answer.done) ? card("What would be remembered", "Silver", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false)) : "");
+}
+
+// The words being edited that differ from the saved ones, by their prompt.
+const unsavedPrompts = () => Object.fromEntries([...$("promptGroups").querySelectorAll("[data-prompt] textarea")].filter(box => box.value.trim() !== box.defaultValue.trim()).map(box => [box.closest("[data-prompt]").dataset.prompt, box.value]));
+
+// Every reply so far goes back with each ask, so no call is made twice and the unsaved words are held against the very same replies up to where they differ.
+const MOST_TRY_STEPS = 12;
+async function runTry() {
+  const said = $("tryWords").value.trim(), status = $("tryStatus"), unsaved = unsavedPrompts(), saidAt = new Date().toISOString(), replies = [];
+  if ($("tryRun").disabled) return;
+  if (!said) { status.textContent = "Type something to try first"; $("tryWords").focus(); return; }
+  const lanes = [{ title: "The saved words", unsaved: {} }].concat(Object.keys(unsaved).length ? [{ title: "Your words, not saved", unsaved: unsaved }] : []);
+  $("tryRun").disabled = true;
+  drawTry([]);
+  try {
+    for (const lane of lanes) {
+      for (let step = 0; step < MOST_TRY_STEPS && !(lane.answer && lane.answer.done); step++) {
+        const last = lane.answer && lane.answer.calls.at(-1);
+        status.textContent = `Trying ${lanes.length > 1 ? lane.title[0].toLowerCase() + lane.title.slice(1) : "it"}${last ? `: ${last.prompt} answered` : ""}`;
+        const answer = await callTool("try_prompts", { said: said, saidAt: saidAt, unsaved: JSON.stringify(lane.unsaved), replies: JSON.stringify(replies) });
+        if (answer.refused) { status.textContent = answer.message; return; }
+        lane.answer = answer;
+        const held = key => replies.filter(one => one.key === key).length, met = {};
+        for (const { given, ...one } of answer.calls) if ((met[one.key] = (met[one.key] || 0) + 1) > held(one.key)) replies.push(one);
+        drawTry(lanes);
+      }
+    }
+    status.textContent = lanes.length > 1 ? "Tried both ways, nothing kept" : lanes[0].answer.message;
+  } catch (error) { sayFailed(status, "The try stopped, press Try again", error); }
+  finally { $("tryRun").disabled = false; }
+}
+$("tryRun").onclick = runTry;
+
+async function loadPrompts() {
+  // Words being typed are never drawn over.
+  if ($("promptGroups").querySelector("textarea")) return;
+  await readPage($("promptsStatus"), "the prompts", async () => drawPrompts((await callTool("get_prompts", {})).prompts || []));
+}
+
 // A choice is one press, so nothing else is chosen while it saves; one that fails is drawn again as it stands, never as it was asked.
-async function saveModel(job, family) {
+async function saveModel(job, size) {
   $("jobModels").querySelectorAll("select").forEach(select => select.disabled = true);
   $("modelsStatus").textContent = "Saving";
   try {
-    const answer = await callTool("set_model", { job: job, family: family });
+    const answer = await callTool("set_model", { job: job, size: size });
     drawModels(answer);
     $("modelsStatus").textContent = answer.message || "";
     markUpdated($("modelsStatus"));
-  } catch (error) { await loadModels(); sayFailed($("modelsStatus"), "The model was not saved, choose it again", error); }
+  } catch (error) { await loadModels(); sayFailed($("modelsStatus"), "The size was not saved, choose it again", error); }
 }
 
 async function loadEnrichSettings() {
@@ -3723,7 +3901,7 @@ function kindPill(words, kind, options = {}) {
 // A legend in its one pill, each entry a color and its name.
 const legendPill = entries => `<div class="legend">${entries.map(([color, name]) => `<span><i style="background:${color}"></i>${escapeText(name)}</span>`).join("")}</div>`;
 // A packed memory's pill carries its own why: resting on it shows the why as its tooltip, and pressing it opens the same why until Close is pressed.
-const whyTip = why => why ? `${why.name}: ${why.numbers}${why.equation && why.equation.formula ? "\n" + why.equation.formula + " = " + why.equation.score : ""}` : "";
+const whyTip = why => why ? `${why.name}: ${why.numbers}${why.matchReason ? "\nMatch Reason: " + why.matchReason : ""}${why.equation && why.equation.formula ? "\n" + why.equation.formula + " = " + why.equation.score : ""}` : "";
 const packedPill = (memory, index, role) => kindPill(memory.chunk, memory.kind, { tip: whyTip(memory.why), role, tier: memory.why && memory.why.tier, why: index });
 document.addEventListener("click", event => {
   const pill = event.target.closest && event.target.closest(".tpill[data-why]");
@@ -3794,23 +3972,23 @@ function turnScores(scores) {
       : escapeText(score.equation.words)}<span class="total">${escapeText(score.equation.score)}</span></div>` : "";
     return `<div class="score"><span>${escapeText(score.name)}</span><div class="bar"><span style="width:${score.share * 100}%"></span></div>`
       + kindPill(score.pulled, score.kind, { tier: score.tier })
-      + `<span class="numbers">${escapeText(score.numbers)}</span>${equation}</div>`;
+      + `<span class="numbers">${escapeText(score.numbers)}</span>${score.matchReason ? `<div class="equation"><b>Match Reason </b>${escapeText(score.matchReason)}</div>` : ""}${equation}</div>`;
   }).join("");
 }
 
 const packedIndex = (memory, memories) => memories.findIndex(packed => packed.chunk === memory.chunk);
 
-// Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk and their sum last, so the pack's
-// ranking reads as arithmetic; a memory packed before scores were added up shows its score as its sum. Each is the one pill it has on the page.
+// Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk, the one it was packed for and what
+// matched it; a turn packed while scores were added up shows their Sum instead. Each is the one pill it has on the page.
 function promptChunkMath(chunks, memories, role) {
   const count = chunks.length;
-  const headings = `<span></span>${chunks.map(chunk => `<span class="heading" title="${escapeText(chunk.text)}">S${chunk.number}</span>`).join("")}<span class="heading number sum">Sum</span>`;
+  const headings = `<span></span>${chunks.map(chunk => `<span class="heading each" title="${escapeText(chunk.text)}">Prompt Chunk&nbsp;${chunk.number}</span>`).join("")}<span class="heading number sum">${chunks.some(chunk => chunk.memories.some(memory => memory.summed)) ? "Sum" : "Score"}</span><span class="reason named">Match Reason</span>`;
   const rows = chunks.map(chunk => `<div class="said">Prompt Chunk ${chunk.number}: ${escapeText(chunk.text)}</div>`
     + (chunk.memories.length ? chunk.memories.map(memory => packedPill(memories[packedIndex(memory, memories)] || memory, packedIndex(memory, memories), role(memory))
       + chunks.map((_, index) => `<span class="number${index + 1 === chunk.number ? " own" : ""}">${escapeText(memory.scores[index] ?? "")}</span>`).join("")
-      + `<span class="number sum">${escapeText(memory.sum)}</span>`).join("")
+      + `<span class="number sum">${escapeText(memory.sum)}</span><span class="reason">${escapeText(memory.matchReason || "")}</span>`).join("")
       : `<div class="text missing" style="grid-column: 1 / -1">Nothing was packed for it</div>`)).join("");
-  return `<div class="chunk-math" style="grid-template-columns: fit-content(560px) repeat(${count}, auto) auto">${headings}${rows}</div>`;
+  return `<div class="chunk-math" style="--prompt-chunks: ${count}">${headings}${rows}</div>`;
 }
 
 // The turn's clock as the desktop's chart drew it: each stretch at its own scale with the time between cut out, the lanes with Real-Time above

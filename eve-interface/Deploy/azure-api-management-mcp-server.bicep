@@ -1050,6 +1050,45 @@ module toolMarkJokes 'azure-api-management-tool-mark-jokes.bicep' = {
   ]
 }
 
+module toolMakeSilverNodes 'azure-api-management-tool-make-silver-nodes.bicep' = {
+  name: '${namePrefix}-mcp-tool-make-silver-nodes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMarkJokes
+  ]
+}
+
+module toolMakeGoldNodes 'azure-api-management-tool-make-gold-nodes.bicep' = {
+  name: '${namePrefix}-mcp-tool-make-gold-nodes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMakeSilverNodes
+  ]
+}
+
+module toolGetNodeLineage 'azure-api-management-tool-get-node-lineage.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-node-lineage'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMakeGoldNodes
+  ]
+}
+
 module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   name: '${namePrefix}-mcp-tool-set-contest'
   params: {
@@ -1410,6 +1449,45 @@ module toolSetModel 'azure-api-management-tool-set-model.bicep' = {
   ]
 }
 
+module toolGetPrompts 'azure-api-management-tool-get-prompts.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-prompts'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolSetModel
+  ]
+}
+
+module toolSetPrompt 'azure-api-management-tool-set-prompt.bicep' = {
+  name: '${namePrefix}-mcp-tool-set-prompt'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolGetPrompts
+  ]
+}
+
+module toolTryPrompts 'azure-api-management-tool-try-prompts.bicep' = {
+  name: '${namePrefix}-mcp-tool-try-prompts'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolSetPrompt
+  ]
+}
+
 module schemaFindAnswer 'azure-api-management-schema-find-answer.bicep' = {
   name: '${namePrefix}-mcp-schema-find-answer'
   params: {
@@ -1417,7 +1495,7 @@ module schemaFindAnswer 'azure-api-management-schema-find-answer.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolSetModel
+    toolTryPrompts
   ]
 }
 
@@ -1517,6 +1595,9 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolJudgeNodes
     toolSuspectJokes
     toolMarkJokes
+    toolMakeSilverNodes
+    toolMakeGoldNodes
+    toolGetNodeLineage
     toolSetContest
     toolAddQuestionSetVersion
     toolGetDecisions

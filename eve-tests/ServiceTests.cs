@@ -893,6 +893,17 @@ public sealed class ServiceTests
         Assert.Equal([$"set_instruction {asked}"], ran);
     }
 
+    // A prompt changed from a chat says eve wrote it, since the press alone would name the person who allowed it.
+    [Fact]
+    public async Task APromptAskedForInAChatIsStartedAsEves()
+    {
+        var (press, store, ran) = Press(() => DateTimeOffset.UnixEpoch);
+        await press.AskAsync("set_prompt", Body("""{"name":"Find","version":1,"askedInChat":false,"userId":"test-person"}"""), CancellationToken.None);
+        await press.AnswerAsync(Body($$"""{"id":"{{store.Asks.Keys.Single()}}","yes":true,"userId":"test-person"}"""), CancellationToken.None);
+
+        Assert.Equal(["set_prompt {\"name\":\"Find\",\"version\":1,\"askedInChat\":true,\"userId\":\"test-person\"}"], ran);
+    }
+
     // No drops the ask, and a day drops it unanswered, so neither can be started afterwards.
     [Theory]
     [InlineData(false, 0, "turned down")]
@@ -931,6 +942,8 @@ public sealed class ServiceTests
     [InlineData("purge_data", """{"kind":"transcripts"}""", "Erase Transcripts from memory: every past turn: what was said and what it ran on. The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back")] // a kind the backup copies is never said to go for good
     [InlineData("set_instruction", """{"text":"Be brief","for":"Developer 2"}""", "Add an instruction for Developer 2: Be brief")]
     [InlineData("set_instruction", """{"id":"be-brief","retired":true,"text":"a kinder telling"}""", "Delete the instruction be-brief")]
+    [InlineData("set_prompt", """{"name":"find","words":"New words","because":"a kinder telling"}""", "Change the words of the prompt Find")] // the reason is the chat's own, so it isn't said as eve's
+    [InlineData("set_prompt", """{"name":"Find","version":2}""", "Put back version 2 of the prompt Find")]
     [InlineData("add_user", """{"name":"Alex-Phone","displayName":"nobody new"}""", "Let a new person sign in to eve, as the account alex-phone, shown as \"nobody new\"")] // a name shown that tries to say otherwise stands in quotation marks
     [InlineData("add_user", """{"name":"a b"}""", "Add a person to eve under a name no account can have")]
     public void AnAskIsSaidInEvesOwnWords(string action, string input, string says)
@@ -2748,6 +2761,8 @@ public sealed class ServiceTests
         // A memory made from turns goes when any turn behind it was erased.
         Assert.Contains("TranscriptIds", Ids("SilverChunks"));
         Assert.Contains("TranscriptIds", Ids("GoldChunks"));
+        Assert.Contains("TranscriptIds", Ids("SilverNodes"));
+        Assert.Contains("TranscriptIds", Ids("GoldNodes"));
         Assert.Contains("set_intersect(todynamic(tostring(['TranscriptIds'])), Erased)", maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_GoldChunks",
             maas.DeployFromGitHub.LoadBackupCopy.Schema("GoldChunks"), "https://temp.example/a.parquet", ["e1"]), StringComparison.Ordinal);
 

@@ -329,7 +329,10 @@ public sealed class EvaluationTools
             var (trigger, triggerError) = await Send(HttpMethod.Get, NightlyRuns.TriggerUri(pipeline.FactoryId, prefix + triggerSuffix, DataFactoryApiVersion), null).ConfigureAwait(false);
             item["trigger"] = prefix + triggerSuffix;
             item["triggerState"] = triggerError ?? NightlyRuns.TriggerState(trigger);
-            item["next"] = NightlyRuns.NextRun(trigger, now)?.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
+            string? paused = NightlyRuns.Paused(name);
+            if (paused is not null)
+                item["paused"] = paused;
+            item["next"] = paused is not null ? null : NightlyRuns.NextRun(trigger, now)?.UtcDateTime.ToString("O", System.Globalization.CultureInfo.InvariantCulture);
             var (runs, runsError) = await Send(HttpMethod.Post, NightlyRuns.QueryRunsUri(pipeline.FactoryId, DataFactoryApiVersion), NightlyRuns.QueryRunsBody(name, now)).ConfigureAwait(false);
             if (runsError is not null)
                 item["error"] = runsError;

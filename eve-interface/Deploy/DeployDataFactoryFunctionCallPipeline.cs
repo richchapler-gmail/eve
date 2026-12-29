@@ -41,7 +41,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
     private bool RetiresItsTrigger => RunByNightly || RunByClock;
 
     // What starts a job that has no trigger of its own, as the row says it; null for a job on its own schedule.
-    protected virtual string? StartedBy => RunByNightly ? "the nightly pipeline runs it" : RunByClock ? "the five-minute clock starts it" : null;
+    protected virtual string? StartedBy => RunByNightly ? "the nightly pipeline runs it" : RunByClock ? Paused ? "the five-minute clock starts it, once it is no longer paused" : "the five-minute clock starts it" : null;
 
     // True while the job is paused: its pipeline is still written, but no run proves it, since a run is the work the pause stops.
     protected virtual bool Paused => false;
@@ -146,7 +146,7 @@ public abstract class DeployDataFactoryFunctionCallPipeline : IDeployStep
                     $"{context.DataFactoryName}-pipeline-{Job}", Purpose, context, log, cancellationToken);
 
             if (Paused)
-                log.Detail($"the {Job} is paused, so no run proves it and the nightly pipeline leaves it out");
+                log.Detail($"the {Job} is paused, so no run proves it and nothing starts it");
             else
                 await ProveAsync(http, factoryId, pipelineName, content, definitionChanged, log, cancellationToken);
 

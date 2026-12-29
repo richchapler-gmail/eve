@@ -692,6 +692,38 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(string.Join(", ", approved.Select(change => $"{change.Pull} at {change.AskedAt:HH:mm:ss}")) == expected, equivalenceClass);
     }
 
+    // A question that names a pull request where a press does not count it is refused with what to do, and one already kept still takes a note.
+    [Theory]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "new", "854", "named only beneath what he is shown")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "reworded", "854", "an old question changed to that")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "listed", "854", "one of many sent at once")]
+    [InlineData("It starts.", "titled", "854", "named only in the title, which a press does not read")]
+    [InlineData("Pull request 853 goes live.\n\nFor the workers:\npull request 854 goes live", "new", "854", "one shown and another only beneath")]
+    [InlineData("Pull request 854 goes live.\n\nFor the workers:\npull request 854 goes live", "new", null, "shown, and said again beneath")]
+    [InlineData("It starts.\n\nFor the workers:\nsee pull request 854", "new", null, "a number beneath that is not said to go live")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "noted", null, "a note on a question kept before this rule")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "dropped", null, "that question dropped")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "work", null, "an item of work, which nobody presses")]
+    public void AQuestionThatWouldLoseHisYesIsNotSaved(string description, string how, string? pull, string equivalenceClass)
+    {
+        string title = how == "titled" ? "Pull request 854 goes live" : "Memory: Go?";
+        var kept = Asked with { Title = title, Description = how == "reworded" ? "It starts." : description };
+        System.Text.Json.Nodes.JsonObject New(string subject) => new() { ["title"] = title, ["subject"] = subject, ["description"] = description };
+        var (body, latest) = how switch
+        {
+            "reworded" => (new System.Text.Json.Nodes.JsonObject { ["description"] = description }, kept),
+            "noted" => (new System.Text.Json.Nodes.JsonObject { ["addComment"] = "looked at" }, kept),
+            "dropped" => (new System.Text.Json.Nodes.JsonObject { ["status"] = "Dropped" }, kept),
+            "work" => (New("memory"), (QueueItem?)null),
+            _ => (New(QueueTable.ApprovalsSubject), null),
+        };
+
+        string? refusal = how == "listed" ? QueueTable.AddMany([body], "eve", Asked.SavedAt, () => "q-new").Refusal
+            : QueueTable.Change(body, latest, "eve", Asked.SavedAt.AddMinutes(1), () => "q-new").Refusal;
+
+        Assert.True(pull is null ? refusal is null : refusal?.Contains($"\"pull request {pull} goes live\" up into the words he is shown", StringComparison.Ordinal) == true, equivalenceClass + ": " + refusal);
+    }
+
     // The words a press is kept by cannot be written by a chat or a developer, wherever in the comment they are put and in however many saves; a yes
     // said out loud keeps the words it always had.
     [Theory]
@@ -881,6 +913,31 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True((bool)answer!["saved"]! == (refused.Length == 0) && saved.Count == (refused.Length == 0 ? 1 : 0), equivalenceClass);
         Assert.Equal(refused.Length == 0 ? [] : [$"set_decision refused {refused}"], warned);
+    }
+
+    // Every run reads the decisions before it proposes anything, so a list that leaves some out has to say so: 86 were missing without a word.
+    [Theory]
+    [InlineData(null, 501, "no count given, every one of more than the old limit")]
+    [InlineData(5, 5, "a count given, only that many and the whole number beside them")]
+    [InlineData(0, 1, "a count below one, the newest")]
+    public async Task DecisionsComeWholeUnlessACountIsAskedFor(int? count, int given, string equivalenceClass)
+    {
+        const int kept = 501;
+        // Stands in for Data Explorer: as many rows as the query's own top lets through, each saying how many match.
+        Task<IReadOnlyList<KustoRow>> Answer(string query, CancellationToken _)
+        {
+            var top = System.Text.RegularExpressions.Regex.Match(query, @"\b(?:top|take) (\d+)");
+            int most = top.Success ? int.Parse(top.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : kept;
+            string rows = string.Join(",", Enumerable.Range(0, Math.Min(most, kept)).Select(at => $$"""["decision-{{at}}","2026-12-24T00:00:00Z",{{kept}}]"""));
+            return Task.FromResult(KustoTable.Read($$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"DecisionId"},{"ColumnName":"SavedAt"},{"ColumnName":"Total"}],"Rows":[{{rows}}]}]"""));
+        }
+        var body = new System.Text.Json.Nodes.JsonObject();
+        if (count is { } asked) body["count"] = asked;
+
+        var answer = await new maas.Functions.Decisions(Answer, (_, _) => Task.CompletedTask).GetAsync(body, CancellationToken.None);
+
+        Assert.True(answer!["decisions"]!.AsArray().Count == given, equivalenceClass);
+        Assert.Equal(kept.ToString(System.Globalization.CultureInfo.InvariantCulture), answer["total"]!.ToJsonString());
     }
 
     // The owner, and eve, signed in as a person, change any decision and write a yes in one as before.
@@ -1447,6 +1504,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("13:15:00", "13:17:00", "13:16:58 refine_chunks failed: ArgumentException: a key was there twice", "", null, "it failed and said so, which is an error of its own")]
     [InlineData("13:15:00", "13:17:00", "13:02:06 refine_chunks failed: ArgumentException: a key was there twice", "", "a job ran and wrote nothing", "only the run before said it failed")]
     [InlineData("13:15:00", "13:17:00", "13:16:58 triage_errors failed: TimeoutException: no answer", "", "a job ran and wrote nothing", "another job's failure is not its own")]
+    [InlineData("13:15:00", "13:17:00", "13:16:58 refine_chunks stopped after 131762 ms, before it answered: its caller left", "", "a job was cut off before it answered", "it was cut off, which is not silence")]
+    [InlineData("13:15:00", "13:17:00", "13:16:58 refine_chunks stopped after 229986 ms, before it answered: its caller left", "13:20:00", null, "the nightly stop cut it off, which has a cause of its own")]
     public void AJobThatRanAndWroteNothingIsAnError(string start, string end, string line, string stopped, string? cause, string equivalenceClass)
     {
         static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}Z", System.Globalization.CultureInfo.InvariantCulture);
@@ -1483,8 +1542,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
                 : [new JobRun("evepipeline_" + words[1], at, null, words.Length == 2)];
         }).ToList();
 
-        var unstarted = QuietJobs.Unstarted(runs, now);
+        var unstarted = QuietJobs.Unstarted(runs, now, _ => null);
 
+        // One the owner paused is not missed, and the others still are.
+        Assert.Empty(QuietJobs.Unstarted(runs, now, pipeline => pipeline == missing ? "paused by the owner" : null));
         Assert.True(string.Join(", ", unstarted.Select(row => row.Source)) == missing, equivalenceClass);
         // Dated alike all through the two hours, so eight looks count one stopped job once.
         Assert.All(unstarted, row => Assert.Equal(DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture), row.Timestamp));
@@ -1534,13 +1595,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // Each way work waits names the one who holds it and nobody else, by how long that one may take; seven finished changes once waited half a day on a
     // manager who looked once a day, and nothing said so.
     [Theory]
-    [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 80, "Security Manager", "a manager who has had longer than a reading takes")]
-    [InlineData("Finished, and no longer waiting on you: the Security Manager reads it at 5 AM", "", "Open", 80, "Security Manager", "a manager named by what it is to do")]
+    [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 80, "eve", "a reading that never came, which is eve's to ask for again")]
+    [InlineData("Finished, and no longer waiting on you: the Security Manager reads it at 5 AM", "", "Open", 80, "eve", "a manager named by what it was to do, who no longer wakes")]
     [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 30, "", "a manager still inside its time")]
     [InlineData("Read by the Security Manager: real, but not urgent", "", "Open", 600, "", "a manager who has already read it")]
     [InlineData("Finished and checked here, waiting for eve's approval. #2", "", "Open", 25, "eve", "eve, who is not spared")]
     [InlineData("In line to go live, once eve approves it. #3", "", "Open", 60, "", "in line, so it has every yes it needs whatever its item says")]
-    [InlineData("Building on branch 202612240101", "", "Open", 200, "Developer 4", "a claim nobody has written on for three hours")]
+    [InlineData("Building on branch 202612240101", "", "Open", 200, "Vigil", "a claim nobody has written on for three hours, under a name nobody has now")]
     [InlineData("Building on branch 202612240101", "", "Open", 100, "", "a claim still fresh")]
     [InlineData("", "Your yes or no", "Blocked", 300, "The Owner", "the owner, once other work waits on it")]
     [InlineData("", "Your yes or no", "Blocked", 100, "", "the owner, still inside his time")]
@@ -1667,7 +1728,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var held = Bottlenecks.Find(items, [], [], now);
 
-        Assert.True((freeHours == 0 && held.Count == 0) || (held.Count == 1 && held[0].Holder == Bottlenecks.Developers && held[0].Key == "q-freed" && held[0].Since == now.AddHours(-freeHours)),
+        Assert.True((freeHours == 0 && held.Count == 0) || (held.Count == 1 && held[0].Holder == Bottlenecks.Vigil && held[0].Key == "q-freed" && held[0].Since == now.AddHours(-freeHours)),
             $"{equivalenceClass}: {string.Join(", ", held)}");
     }
 
@@ -1696,12 +1757,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void AHoldersItemIsSavedOnlyWhenWhatWaitsOnThemChanges()
     {
         var since = DateTimeOffset.Parse("2026-12-24T20:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
-        Holdup one = new("Security Manager", "q-1", "One (q-1)", since), two = one with { Key = "q-2", What = "Two (q-2)" };
+        Holdup one = new(Bottlenecks.Vigil, "q-1", "One (q-1)", since), two = one with { Key = "q-2", What = "Two (q-2)" };
         QueueItem Saved(System.Text.Json.Nodes.JsonObject change, QueueItem? before) => QueueTable.Change(change, before, Bottlenecks.SavedBy, since, () => "q-new").Item!;
 
         var made = Saved(Assert.Single(Bottlenecks.Changes([one], [])), null);
-        Assert.Equal(("Bottleneck: Security Manager", "Open", "The Security Manager is holding up 1 thing."), (made.Title, made.Status, AgentNames.ForThePerson(made.Description)));
+        Assert.Equal(("Bottleneck: Vigil", "Open", "Vigil is holding up 1 thing."), (made.Title, made.Status, AgentNames.ForThePerson(made.Description)));
         Assert.Empty(Bottlenecks.Changes([one], [made]));
+
+        // An item left under a name nobody has now closes by itself.
+        var gone = made with { ItemId = "q-gone", Title = "Bottleneck: Developers" };
+        Assert.Equal(("q-gone", "Done"), Assert.Single(Bottlenecks.Changes([one], [made, gone])) is var left ? (left["itemId"]!.ToString(), left["status"]!.ToString()) : default);
 
         var grown = Saved(Assert.Single(Bottlenecks.Changes([one, two], [made])), made);
         Assert.Contains("Two (q-2), since 2026-12-24T20:00:00Z", grown.Description, StringComparison.Ordinal);
@@ -3516,11 +3581,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{ triggerState: "Started", latest: { status: "Succeeded", start: "2026-12-25T07:47:00Z", seconds: 409 } }""", "", "it worked")]
     [InlineData("""{ triggerState: "Started", latest: { status: "Failed", message: "Inner activity failed", steps: [{ name: "Capture costs", status: "Failed", error: "Timed out" }] } }""", "Capture costs: Timed out", "a step failed")]
     [InlineData("""{ triggerState: "Stopped" }""", "Switched off: Stopped", "switched off")]
+    [InlineData("""{ triggerState: "Started", paused: "paused by the owner, December 28, 2026" }""", "", "paused by the owner, which is no failure")]
     public async Task APipelineSaysWhatFailed(string schedule, string expected, string equivalenceClass)
     {
         string said = await RunWebInterfaceAsync($"[scheduleRow({schedule})].map(row => row.error).join()");
 
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
+    }
+
+    // A pipeline the owner paused says so first and names no next time, since its clock starts it no more; any other says when it is next.
+    [Theory]
+    [InlineData("paused by the owner, December 28, 2026", "Paused by the owner, December 28, 2026", false, "paused")]
+    [InlineData("", "", true, "on its clock")]
+    public async Task APausedPipelineSaysSoAndNamesNoNextTime(string paused, string first, bool next, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($"[scheduleRow({{ triggerState: \"Started\", next: \"2026-12-28T12:15:00Z\", paused: \"{paused}\" }})].map(row => [row.parts[0], row.parts.some(part => part.startsWith(\"Next \"))].join(\"|\")).join()");
+
+        Assert.True($"\"{first}|{(next ? "true" : "false")}\"" == said, $"{equivalenceClass}: {said}");
     }
 
     // However many developers there are they are one job on Activity, one series, by what a developer's run is called, now or before, and the
@@ -3833,6 +3910,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
             Directory.Delete(folder, recursive: true);
         }
     }
+
+    // A reply is read on the page as named lines, and one that is no JSON as it came, so a model that wrote nonsense shows it.
+    [Theory]
+    [InlineData("{\"matters\":[{\"about\":\"the lake\",\"turns\":[\"T1\",\"T2\"]}],\"dropped\":[]}", "matters:\\n  1.\\n    about: the lake\\n    turns: T1, T2\\ndropped: none")]
+    [InlineData("fact: Rex swam", "fact: Rex swam")]
+    [InlineData("{\"memory\":", "{\\\"memory\\\":")]
+    public async Task AReplyIsShownInPlainLines(string reply, string shown)
+        => Assert.Contains(shown, await RunWebInterfaceAsync($"plainReply({JsonSerializer.Serialize(reply)})"), StringComparison.Ordinal);
 
     // A checkbox says yes, no or partial, and one of three goes round all three, so Approved can still ask for what is not approved.
     [Theory]
@@ -4408,15 +4493,15 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.EndsWith("<span class=\"words\">A shed</span><span class=\"pill kindbox kind-green\">plan</span><span class=\"pill kindbox tier-Bronze\">Bronze</span></span>", drawn, StringComparison.Ordinal);
     }
 
-    // Packed's legend takes no line of its own at a desk, no pill runs beneath it, and on a phone it has its own line; a sub-item's name is a size
-    // smaller than its parent's.
+    // Packed's legend takes no line of its own at a desk, no pill runs beneath it, and on a phone it has its own line; no pill or score runs past
+    // its box, eight Prompt Chunks' among them, each score is beneath its heading, and a sub-item's name is a size smaller than its parent's.
     [Fact]
-    public async Task PackedsLegendSitsInItsCorner()
+    public async Task PackedsLegendSitsInItsCornerAndItsScoresInTheirBox()
     {
         using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
 
-        Assert.Equal("""{"besideTheFirstRow":true,"atTheRight":true,"covered":0,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("desk").GetRawText());
-        Assert.Equal("""{"besideTheFirstRow":false,"atTheRight":false,"covered":0,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("phone").GetRawText());
+        Assert.Equal("""{"besideTheFirstRow":true,"atTheRight":true,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("desk").GetRawText());
+        Assert.Equal("""{"besideTheFirstRow":false,"atTheRight":false,"covered":0,"past":0,"wordsSeen":true,"scoresApart":true,"scoresUnderTheirHeadings":true,"smallerSubItem":true}""", seen.RootElement.GetProperty("packed").GetProperty("phone").GetRawText());
     }
 
     // Packed Prompt's parts each wear a pastel by what they are, instruction, chunk, conversation or the prompt, with a legend naming each.
@@ -4429,6 +4514,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Contains("textPill(text, true, \"instruction\")", page, StringComparison.Ordinal);
         Assert.Contains("packedPill(memory, index, memoryRole(memory))", page, StringComparison.Ordinal);
         Assert.Contains(".tpill.packed-instruction,", page, StringComparison.Ordinal);
+    }
+
+    // Each packed memory says what matched it beside its Sum, and beneath its scores on a phone, where a column more would run off the page.
+    [Fact]
+    public async Task APackedMemorySaysWhatMatchedIt()
+    {
+        using var seen = System.Text.Json.JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":true,"beneath":false,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum","Match Reason"]}""", seen.RootElement.GetProperty("matched").GetProperty("desk").GetRawText());
+        Assert.Equal("""{"says":"Subject Name: shed | Best For Prompt Chunk 1","right":false,"beneath":true,"inside":true,"headings":["Prompt Chunk 1","Prompt Chunk 2","Sum"]}""", seen.RootElement.GetProperty("matched").GetProperty("phone").GetRawText());
     }
 
     // A widget's heading is the largest text in it, bold and above the titles it holds, and a row's quiet line is the smallest.

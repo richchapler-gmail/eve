@@ -188,10 +188,10 @@ public sealed class TranscribeFunctionTests
     public void A_summary_is_reused_only_for_the_same_question(string model, string instruction, string prompt, bool same)
         => Assert.Equal(same, maas.Data.SummaryCache.Key("claude-sonnet-5-5", "summarize", "Asked: dogs.") == maas.Data.SummaryCache.Key(model, instruction, prompt));
 
-    // Each summary job runs on the model its setting names, TurnSummary's when unset, and writes its own Caller, so the Costs page reads the two apart.
+    // Each summary job runs on the model its setting names, a small one when unset, and writes its own Caller, so the Costs page reads the two apart.
     [Theory]
-    [InlineData(true, null, "claude-haiku-5-5", "restate")] // restating with no setting runs Haiku
-    [InlineData(false, null, "claude-haiku-5-5", "summarize")] // chunking with no setting runs Haiku
+    [InlineData(true, null, "claude-haiku-5-5", "restate")] // restating with no setting runs on a small model
+    [InlineData(false, null, "claude-haiku-5-5", "summarize")] // chunking with no setting runs on a small model
     [InlineData(true, "claude-sonnet-5-5", "claude-sonnet-5-5", "restate")] // a setting moves restating back
     [InlineData(false, "claude-sonnet-5-5", "claude-sonnet-5-5", "summarize")] // a setting moves chunking back
     public void A_summary_job_runs_on_its_settings_model(bool restate, string? setting, string model, string caller)
@@ -514,6 +514,22 @@ public sealed class TranscribeFunctionTests
         Assert.Equal((kept, line), (Assert.Single(hers.Chunks).Chunk, Assert.Single(theirs.Chunks).Chunk));
     }
 
+    // Both sides of a turn are chunked by the words in force and the turn's line says which those were, or a change on the page would be saved and never used.
+    [Theory]
+    [InlineData(3, "chunk prompt version 3")] // Words from the Prompts table
+    [InlineData(null, "chunk prompt in the code")] // The code's, where the table gave none
+    public async Task Embed_turn_chunks_by_the_words_in_force(int? version, string says)
+    {
+        var asked = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var host = Host(summarize: (_, _, _) => Task.FromResult(("fact: Alex's father is Harold", string.Empty)), instructed: asked.Add,
+            chunkPrompt: maas.Data.TurnSummary.Instruction with { Version = version, Words = "Words in force." });
+
+        await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "my father is Harold", ["response"] = "Harold it is." }, "claude", CancellationToken.None);
+
+        Assert.Equal(["Words in force.", "Words in force."], asked);
+        Assert.EndsWith(says, JsonNode.Parse(host.Sent[^1])!["Message"]!.GetValue<string>(), StringComparison.Ordinal);
+    }
+
     // Chunks made and then refused by the hub are lost as surely as chunks never made, and are said the same way.
     [Fact]
     public async Task Embed_turn_says_when_its_chunks_could_not_be_sent()
@@ -567,13 +583,13 @@ public sealed class TranscribeFunctionTests
 
         Assert.Equal(3, asked.Count);
         Assert.All(asked, text => Assert.StartsWith(maas.Data.ChunkPadding.Heading
-            + "\n  person: What about the old summaries? | eve: The old summaries are still kept beside the chunks.\n\n", text, StringComparison.Ordinal));
+            + "\n  The person: What about the old summaries?\n  Eve: The old summaries are still kept beside the chunks.\n", text, StringComparison.Ordinal));
         Assert.Contains(asked, text => text.EndsWith("\nGet rid of them.", StringComparison.Ordinal));
         // The new words begin after a line of their own, since a short message had the turn before filed as its own words.
         // Only the person's side is told a short order is worth keeping.
         Assert.EndsWith("\nGet rid of them.", Assert.Single(asked, text => text.Contains(maas.Data.ChunkPadding.OrdersAreKept, StringComparison.Ordinal)), StringComparison.Ordinal);
         Assert.All(asked, text => Assert.DoesNotContain("old summaries are still kept", text.Split(maas.Data.ChunkPadding.SaidNow)[1], StringComparison.Ordinal));
-        Assert.Equal("Speaking: Alex\nyes", maas.Data.ChunkPadding.Padded("Speaking: Alex\nyes", maas.Data.ChunkPadding.Block([])));
+        Assert.Equal("Speaking: Alex\nyes", maas.Data.ChunkPadding.Padded("Speaking: Alex\nyes", string.Empty));
         string query = maas.Data.ChunkPadding.BronzeQuery("person-1", "claude-person-1-20261222", "t-2", DateTimeOffset.Parse("2026-12-22T10:05:00Z"));
         Assert.Contains("ConversationId == \"claude-person-1-20261222\"", query, StringComparison.Ordinal);
         Assert.Contains("| where Place <= Count", query, StringComparison.Ordinal);
@@ -1435,7 +1451,9 @@ public sealed class TranscribeFunctionTests
         Func<string, bool>? failsToSend = null,
         ScriptedFoundry? foundry = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
-        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null)
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
+        maas.Data.ModelPrompt? chunkPrompt = null,
+        Action<string>? instructed = null)
     {
         kusto ??= new FunctionHttpScript().Reply(200, EmbeddingFrames("[0.25, -0.5, 0.125]", ""));
         hub ??= new FunctionHttpScript();
@@ -1459,8 +1477,9 @@ public sealed class TranscribeFunctionTests
                 return sendFailure is null || failsToSend?.Invoke(Encoding.UTF8.GetString(bytes)) == false ? Task.CompletedTask : Task.FromException(sendFailure);
             },
             foundry.Embed(credential),
-            summarize: summarize,
-            restate: restate);
+            summarize: summarize is null ? null : (instruction, turnId, text, token) => { instructed?.Invoke(instruction); return summarize(turnId, text, token); },
+            restate: restate,
+            chunkPrompt: chunkPrompt is null ? null : _ => Task.FromResult(chunkPrompt));
 
         host = new TranscribeHost { EntryPoints = entryPoints, Kusto = kusto, Foundry = foundry, Hub = hub, Credential = credential };
         return host;
@@ -1488,16 +1507,63 @@ public sealed class TranscribeFunctionTests
         var turn = new maas.Data.ChunkingComparison.Turn("t-1", DateTime.UnixEpoch, "Alex", "Blu is a husky.", "", "Noted: Blu is a husky.");
         var rates = new maas.Data.CostRateTable([new maas.Data.CostRate("claude-haiku-5-5", DateTimeOffset.UnixEpoch, 1m, 0m, 0m, 1m)]);
 
-        var pieces = maas.Data.ChunkingComparison.Pieces(turn, "Alex");
+        var questions = maas.Data.ChunkingComparison.Questions(turn, "Alex", []);
         var answered = maas.Data.ChunkingComparison.Tally([
             ("fact: Alex says Blu is a husky\npreference: Alex likes Blu", "", 500_000L, 500_000L),
             ("NONE", "", 500_000L, 500_000L),
             ("", "overloaded", 0L, 0L)], 1200);
 
-        Assert.Equal(new[] { "Speaking: Alex\nBlu is a husky.", "Speaking: the answer\nNoted: Blu is a husky." }, pieces);
+        Assert.Equal(new[]
+        {
+            "Speaking: Alex\nSpeaking to: Eve\nBlu is a husky.",
+            $"{maas.Data.ChunkPadding.Heading}\n  Alex: Blu is a husky.\n\n{maas.Data.ChunkPadding.SaidNow}:\nSpeaking: Eve\nSpeaking to: Alex\nNoted: Blu is a husky.",
+        }, questions.Select(question => question.Prompt));
+        Assert.All(questions, question => Assert.Equal(maas.Data.TurnSummary.Instruction, question.Instruction));
         Assert.Equal((2, 1, "overloaded", "preference"), (answered.Chunks.Count, answered.NoneAnswers, answered.Error, answered.Chunks[1].Kind));
         // a million tokens in and a million out at a dollar a million each
         Assert.Equal(2m, maas.Data.ChunkingComparison.Cost(rates, "claude-haiku-5-5", DateTimeOffset.UnixEpoch.AddDays(1), answered.InputTokens, answered.OutputTokens));
         Assert.Null(maas.Data.ChunkingComparison.Cost(rates, "claude-sonnet-5-6", DateTimeOffset.UnixEpoch.AddDays(1), 1, 1));
+    }
+
+    // Each side is told who speaks and to whom, with what was said before under each one's own name, and eve's side reads what she is answering:
+    // without them "Nope." had nothing to say no to, and a label such as "person" was kept as somebody's name.
+    [Theory]
+    [InlineData("Sam", "Sam")] // a person whose name is known
+    [InlineData(" ", "The person")] // no name known
+    public void Each_side_of_a_turn_is_told_who_speaks_to_whom_and_what_was_said_before(string person, string name)
+    {
+        var turn = new maas.Data.ChunkQuestions.Turn(person, "Is anything left out of the shed?", "Nope.",
+            [new maas.Data.ChunkRechunking.PriorTurn("What about the shed?", "It is still green.", DateTime.UnixEpoch)]);
+        string before = $"{maas.Data.ChunkPadding.Heading}\n  {name}: What about the shed?\n  Eve: It is still green.\n";
+
+        Assert.Equal($"{before}\n{maas.Data.ChunkPadding.SaidNow}{maas.Data.ChunkPadding.OrdersAreKept}:\nSpeaking: {name}\nSpeaking to: Eve\nIs anything left out of the shed?",
+            Assert.Single(maas.Data.ChunkQuestions.OfPerson(turn)).Prompt);
+        Assert.Equal($"{before}  {name}: Is anything left out of the shed?\n\n{maas.Data.ChunkPadding.SaidNow}:\nSpeaking: Eve\nSpeaking to: {name}\nNope.",
+            Assert.Single(maas.Data.ChunkQuestions.OfAnswer(turn)).Prompt);
+    }
+
+    // compare_chunking_models reads each turn's words before it, as a live turn does, or it measures something no live turn is asked.
+    [Fact]
+    public async Task Compare_chunking_models_asks_each_turn_with_what_was_said_before_it()
+    {
+        static IReadOnlyList<maas.Data.KustoRow> Rows(string columns, params string[] row) => maas.Data.KustoTable.Read(RoutedKustoScript.Frames(columns.Split(' '), [row.Select(cell => (JsonNode?)cell).ToArray()]));
+        var asked = new List<string>();
+        var tools = new maas.Functions.OperationalTools(
+            (query, _) => Task.FromResult(query.Contains("Place <= Count", StringComparison.Ordinal)
+                ? Rows("Timestamp Prompt Response", "2026-12-22T10:00:00Z", "What about the shed?", "It is still green.")
+                : query.Contains("ExchangeId", StringComparison.Ordinal)
+                    ? Rows("TranscriptId Timestamp Person Prompt Pasted Response ConversationId", "t-1", "2026-12-22T10:05:00Z", "Sam", "Is anything left out of the shed?", "", "Nope.", "c-1")
+                    : []),
+            compare: (_, _, _, prompt, _) =>
+            {
+                lock (asked) asked.Add(prompt);
+                return Task.FromResult(("NONE", string.Empty, 1L, 1L));
+            });
+
+        var answer = await tools.CompareChunkingModelsAsync(new JsonObject { ["userId"] = "person-1" }, CancellationToken.None);
+
+        Assert.Equal(2 * maas.Data.ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog()).Count, asked.Count);
+        Assert.All(asked, prompt => Assert.Contains("\n  Eve: It is still green.\n", prompt, StringComparison.Ordinal));
+        Assert.Equal(maas.Data.ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog()).Select(variant => variant.Name), answer!["turns"]![0]!["models"]!.AsArray().Select(model => model!["model"]!.GetValue<string>()));
     }
 }

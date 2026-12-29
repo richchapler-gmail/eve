@@ -283,7 +283,7 @@ public static class FunctionFailureLine
         => NotNarrated.Contains(functionName, StringComparer.Ordinal) ? null : $"{maas.Data.QuietJobs.AnsweredLine(functionName)}{elapsed.TotalMilliseconds:0} ms";
 
     public static string CallerLeft(string functionName, TimeSpan elapsed)
-        => $"{functionName} stopped after {elapsed.TotalMilliseconds:0} ms, before it answered: its caller left";
+        => $"{maas.Data.QuietJobs.CutOffLine(functionName)}{elapsed.TotalMilliseconds:0} ms, before it answered: its caller left";
 
     public static string For(string functionName, string what, Exception? fault, string? reason = null)
         => fault is null

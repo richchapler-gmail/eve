@@ -6,6 +6,120 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-d654fac36d. The Photos page shows the pictures in Hearth's Photos folder, newest first, eight at a time, and one pressed is drawn larger. They come straight from Hearth to the signed-in page: no chat can ask for one, and what crosses the cloud is locked to a key held only in memory, so no copy is kept there. No file is changed, and a folder beneath Photos is never looked in.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 359 lines more; tests as the pull request lists.
+### 2026-12-28 · Build 1.2026.1228.1020 · Memory: Cosine Similarity Alone
+
+Queue item q-43b0f88322. What eve remembers is picked by how close it is in meaning to what you said, and by nothing else: Gold and Silver are found by their own vectors now, no word, name, rarity or added-up score counts, and a memory is packed only when it scores 0.5 or over and stands two standard deviations over the rest, three at most for each part of what you said. The Rarity Bar setting is gone with the rule it set. Gold is matched first, then Silver, then Bronze, as the owner's page has it: when a Gold memory matches, the Silver and Bronze it was made from are not brought back beside it, and one it was not made from still is. Its first try on the test copy brought back nothing, since the pretend person there has been told about a lamp on every try; the fact a try asks for is now told to somebody new each time. It holds #918, #925, #927 and #928 inside it, so it goes live in their place.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -405 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.2002 · Queue: Your Press Always Counts
+
+Queue item q-3414c91fa6. A question for the owner that names a pull request going live only in its title, or beneath the words he is shown, is not saved, since a press on it would put nothing live; the refusal says which line to move up. A Yes on a question worded that way before is kept as before, and Logs says as an error which pull request it did not put live. What counts as a yes and what a press puts in line are unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 24 lines more; tests 13 cases more, 2 methods.
+
+### 2026-12-28 · Build 1.2026.1228.1802 · Automation: Bottlenecks Name Nobody Gone
+
+Queue item q-c4a4d0a416. The list of who is holding work up names only those there are: Vigil for building, eve for reading and approving, the owner for what is his, and the line that puts changes live. A reading asked of a manager that never came is eve's to ask for again, and a claim left quiet is Vigil's. The items kept under Developers and the managers close by themselves at the first look after it goes live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 4 lines fewer; tests the same number of cases, one of them checking more.
+
+### 2026-12-28 · Build 1.2026.1228.1704 · Documentation: Every Decision Shows
+
+Queue item q-14d760025e, with q-b5302d4003. get_decisions gives every decision when no count is asked for, and says how many match beside however many it gives, so a list cut short says so. It stopped at 500 without a word: on this day 586 were kept and the 86 oldest reached neither the Decisions page nor a run told to read them first. The page needed no change, since it draws all it is given. Three test cases were added.
+Substrate: Azure unchanged, one input's limit taken off; Data Explorer unchanged; code about 3 lines more; tests 3 cases more.
+
+### 2026-12-28 · Build 1.2026.1228.1503 · Error: Nightly Stop Said Plainly
+
+Queue item q-fa550ccc23. While the database is off for its nightly stop, a chat hears one plain sentence that it is stopped and will be back in a few minutes, after about ten seconds and not after a minute or more. Every such failure is filed as the stop and not as a new error, and a scheduled job that is cut off is said to be cut off, where it was called silent (q-8158f45614).
+Substrate: Azure unchanged; Data Explorer unchanged; code about 79 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1532 · Governance: Never Fix One Result
+
+Queue item q-19dffd9d02. The rules every run works from now say that one bad answer is never fixed by itself: it is written down and left, and what is changed is the bigger question behind several, proven over a whole evaluation.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.1010 · Interface: Try Your Prompts
+
+Queue item q-ecb1dadc9a. At the top of Settings, Prompts, words are typed and Try pressed: they go through Real-Time Chunk and then Silver's five as something said would, and under each prompt stands what it was given, what it gave back, what the call cost and how long it took, each filled in as it ends. The Silver at the end shows its Bronze and the words it rests on. Words being edited and not saved are tried beside the saved ones, on the very same replies up to where the two differ, so what differs is what the change did. A prompt that makes no memory says it is left alone.
+It is a tool of its own, try_prompts, an admin's alone, and runs the code that makes the real Silver, which now takes the model it asks as a parameter. Nothing is written but each call's row in Costs, under Try Prompts. The typed words are tried as the first thing said in a conversation, with no answer from eve, so Bronze Padding and her side are not shown. Gold has no prompt in the table yet and joins when it does. The test copy tries made-up words on a real model at every deploy.
+Substrate: Azure one MCP tool and one function more, try_prompts; Data Explorer the same; code about 460 lines more; tests 15 cases more.
+
+### 2026-12-29 · Build 1.2026.1229.955 · Documentation: Diagram Shows Iteration
+
+Queue item q-fa76864b51. The Recall Rule Set, the first tab on the Diagrams page, is the page the owner and eve finished on December 29, 2026, put in as it stood: what starts each tier, how many turns it reads, its prompts by name, the columns it keeps, and Gold made from close Silver and Gold alike. It is letter paper sideways and prints on one page. The README says beside it which boxes run, which run another way today, which are built and not turned on, and which are not built; two settings differ from the page, one turn read before a Bronze chunk where it says none, and one standard deviation where it says two. The README also counts Silver's prompts as five, which they are, and not four.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests 0 cases more.
+
+### 2026-12-29 · Build 1.2026.1229.915 · Memory: Silver Waits For You
+
+Queue item q-07f038faba. The clock no longer makes Silver: the owner, "we're going to keep massaging this, so don't turn on a job yet". What it made that morning stays. The words that pause it are in NightlyRuns.cs.
+Substrate: Azure one pipeline no longer started; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.810 · Memory: Edit Prompts
+
+Queue item q-d53f627445, the first slice of q-02a9395da1, on top of Silver By Prompts Alone (q-07f038faba). Six prompts, Real-Time Chunk and the five that make Silver, have their words in a table of their own, Prompts, and are changed on Settings, Prompts: Edit, why, Save, in use within a minute with no build and no deploy. Versions lists every one with who, when, why and the sentences that went and came, and Put Back makes an earlier one the newest. The deploy gives a prompt its first version, word for word what the code sent before, and never writes over one that was changed. A save is refused when the words no longer ask for what eve reads the reply by: the names in Silver's replies, and the kinds and NONE in Real-Time Chunk's. Before a change to Real-Time Chunk the page says what it does to the next evaluation. The words the last read gave, or the code's, are used when the table can't be read, and Logs say so.
+Every turn is now chunked by the words in force, read once a minute, and its line in Logs says which version; compare_chunking_models asks the same ones, and a try fails if no turn was chunked by the table's. Each prompt on the page says what a call costs at today's price on the model it runs on, from its own calls this week, with the last day's calls and what they came to. Silver's five are recorded under one name, so theirs is an average, and a prompt not called since its words changed says it is an estimate. A caret at the upper right of a box opens the words, in place of the line Read It.
+get_prompts gives the words in force, the cost and, asked, a prompt's history; set_prompt saves. Asked for in a chat, a change waits for the person's press, as an instruction does. A save goes straight to the table and not through the Event Hub, since the next call must read it. A prompt's size and whether it is in use are not in its row yet, and the other prompts stay in the code, to read on the page: the next slice. A Silver run that is behind now says in Logs what it made.
+Substrate: Azure one MCP tool and one function more, set_prompt; Data Explorer one table more, Prompts; code about 595 lines more; tests 32 cases more.
+
+### 2026-12-29 · Build 1.2026.1229.703 · Memory: Silver By Prompts Alone
+
+Queue item q-07f038faba. Each quarter hour refine_chunks makes Silver of what was said since its last run, on the small model, by five prompts: Find lists the matters, Write writes one from its own turns, Who, What, When and Is It Really So check it, and Rewrite writes it again if either refused, checked once more. The logic is in the prompts; code carries words from one to the next and saves what comes back with its Bronze, its turns and its vector. What is new goes by when its Bronze landed and not by when it was said, so a spoken call written down late is not passed over, and the mark moves in the same send as the memories, so nothing is made twice. Nothing said before December 29, 2026 is made again and nothing old is deleted. Gold stays paused, now by a switch of its own.
+Out came the trial: make_silver_chunks, the check of quoted proof and years by code, the search for known facts, the choice of size, the one call with every rule, the reports of what each step cost, and the prompts What Is Missing, What Is Thin, Fuller and Write Once. The writer now copies a day from its turn's heading, and the checks are shown the words quoted for each statement. The quarter hour no longer runs Re-Chunk; rechunk_chunks still answers when asked, until the owner says it may go. The queries that ask how much was called misread each hour went with it. Not measured: how many matters this tells, since the trial's score had three of those prompts in it.
+Substrate: Azure one MCP tool and one function less, make_silver_chunks; Data Explorer unchanged; code about 575 lines less; tests 18 cases less.
+
+### 2026-12-29 · Build 1.2026.1229.555 · Interface: See My Prompts
+
+Queue item q-6c1851173c. Settings has a Prompts tab: every prompt eve sends to a model in her own jobs, 23 of them, each under one line that says what it does, with the size of model it runs on, how long it is and its words. A prompt that does more than one job is marked with the others. The line is part of the prompt itself, so one added without it fails the tests, and get_prompts gives the same list to a chat. No word of any prompt changed. It holds Memory: Models By Size (q-d3a2594440) whole, since the sizes come from there.
+Substrate: Azure one MCP tool more, get_prompts; Data Explorer unchanged; code about 175 lines more; tests 15 cases more.
+
+### 2026-12-28 · Build 1.2026.1228.2203 · Memory: Check Refuses Too Much
+
+Queue item q-b78c6241d7. When whole Silver is tried, the check called Is It Really So refuses a memory for its own reasons alone: something hoped or planned told as done, something a later turn changed, a joke told as so, or a person or thing nobody could place. A plan told as a plan, a thing put on a list, what somebody said and a true story told with a laugh pass; in the run of the hundred, 18 of the 27 memories refused were good ones. The code that holds quoted proof against the turns takes a turn's heading, a known fact's heading and a quote copied with its label as said, and still refuses words nobody said. The try on the test copy tells its made-up person's plan and funny story too, so a real model meets the new words before they are live. What it keeps of the same 78 turns, and at what price, is measured once it is live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests 5 cases more.
+
+### 2026-12-28 · Build 1.2026.1228.1141 · Memory: Silver Made Whole
+
+Queue item q-78fef7b4fa. One conversation or a few named turns go in and whole Silver memories come out, each a full account of one matter, made by many small calls: one finds the matters, one writes each, others check them, what was refused, thin or missing is written again, and it is checked again. make_silver_chunks returns what it kept and what it dropped with why, the chunks, turns and known facts behind each, and what every step took in calls, tokens and dollars. It writes nothing unless told to, runs on no schedule and changes nothing about today's Silver; a larger model can be asked once with the same rules, for comparison.
+Substrate: Azure one MCP tool more; Data Explorer unchanged; code about 916 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.709 · Graph: Silver And Gold Nodes
+
+Queue item q-c4ce938fc2. There is a place to keep a Silver node and a Gold node, each with every node, chunk and turn it came from, and a change to one is a new version beside the old. They are backed up, and go when any turn behind them is erased. Both are empty. Three tools are there for trying it: make_silver_nodes and make_gold_nodes take a few named turns or nodes, return what they would make and write nothing unless told to, and get_node_lineage shows a word or a node with every chunk and turn behind it. Nothing runs on a schedule, and recall and the graph read none of it.
+Substrate: Azure three MCP tools more; Data Explorer two empty tables more; code about 640 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.2001 · Documentation: Your Page On Diagrams
+
+Queue item q-7dcbbfc6c9. The Recall Rule Set is the first tab on the Diagrams page, drawn exactly as the owner and eve finished it. The README says it is the design recall is being built toward, not all of it built yet.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.609 · Cost: Pause Silver And Gold
+
+Queue item q-61a6409405. No Silver or Gold is made on the clock until the owner has seen small tries and likes them: the five-minute clock no longer starts pipeline_medallion, a deploy proves it with no run, and nothing raises an alarm for its silence. Get Nightly and the Activity page say it was paused by the owner, December 28, 2026. The test copy is made to learn only for a change to the files that learn, and is still asked for the fact it was told.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1810 · Memory: Silver Catches Up
+
+Queue item q-17e84abd9e. What is said becomes Silver within about a quarter hour instead of three days: each run reads ten Re-Chunk calls side by side where it read one at a time, and a call that fails keeps back only its own turns and those after. Each run also writes to Logs how far behind Silver and Gold are, as a warning past an hour.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 94 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1711 · Memory: Kept As Meant
+
+Queue item q-b2bc33932c. What eve keeps from a talk names who said it and who it was about. The model that writes it down is told who is speaking and to whom, reads what was said before under each one's own name, and reads the question eve was answering. Asked of the same 40 turns twice each way, about 1 line in 14 was kept wrong, down from about 1 in 4.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -81 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1607 · Memory: Try Words First
+
+Queue item q-b2bc33932c. New words for how eve remembers a talk can now be tried beside the ones she uses, on the same turns, before anything she keeps changes. compare_chunking_models takes wording, asks each turn both ways with the words before it as a live turn has them, and shows its one-line summary too. No live turn is asked anything new.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 118 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1505 · Memory: Vectors For Every Tier
+
+Queue item q-43b0f88322. Every Silver and Gold memory gets a vector of its own, kept with the other texts' in EntityVectors, so both can be found by meaning as Bronze is. Each quarter hour's refine_chunks gives the newest thousand without one theirs, about five cents for all 19,900, and erasing somebody's turns still takes the vectors of what only they said. What is recalled does not change yet: that comes once every memory has its vector.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 81 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1402 · Error: No Matching By Sound
+
+Queue item q-db0436293f. A word that only sounds like a name no longer brings that name's memories back: "how" stops finding HOA and "any" stops finding Anie. A subject is matched by its exact name alone, until every memory has its vector and closeness in meaning decides by itself.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -13 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.1201 · Memory: Tone, Not Truth
 
 Queue item q-d94da5299b. When the cheap model looks for old jokes kept as facts, it is asked how a line was said and never whether it is so. Asked for the untrue part, it took whatever it found no record of, a dream told back or a cat's history, for invention. What the new words score is measured on the same pages once they are live.

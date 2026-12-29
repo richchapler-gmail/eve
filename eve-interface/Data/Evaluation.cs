@@ -47,10 +47,9 @@ public sealed record Evaluation
     // The run's own recall settings, absent for Configure's live ones, so a run says what it recalled with and two runs can differ only in these.
     [JsonPropertyOrder(19)] public double? RecallSimilarity { get; init; }
     [JsonPropertyOrder(20)] public int? RecallPackedTurns { get; init; }
-    [JsonPropertyOrder(21)] public double? RecallEveWeight { get; init; }
     // Present when the questions are written by hand and asked of the runner's own memory: decision-a-personal-evaluation-asks-your-own-memory
     [JsonPropertyOrder(23)] public PersonalQuestions? Personal { get; init; }
-    [JsonIgnore] public RecallOverrides Recall => new(RecallSimilarity, RecallPackedTurns, RecallEveWeight);
+    [JsonIgnore] public RecallOverrides Recall => new(RecallSimilarity, RecallPackedTurns);
 
     [JsonIgnore] public IReadOnlyList<MemoryParameter> PlayedTrials => EvaluationTrials.Ordered(Trials);
 
