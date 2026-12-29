@@ -1076,6 +1076,55 @@ public sealed class EnrichFunctionTests
         Assert.DoesNotContain("\n\n", query, StringComparison.Ordinal);
     }
 
+    private static maas.Data.NodeRecall.Asked Asked(double bar, params string[] words)
+        => maas.Data.NodeRecall.Asked.Of(words.Select(word => new maas.Data.PromptWord(word, "noun", word.Length == 0 ? null : new JsonArray(0.1, -0.2), string.Empty)), bar);
+
+    // Through nodes, only what stands on a chunk of a matched node is scored, the mean and deviation with it, and no rule the page does not draw takes part.
+    [Fact]
+    public void Through_nodes_only_what_they_lead_to_is_scored()
+    {
+        string query = maas.Data.ChunkRecall.Pile([[0.1, -0.2]], "ash", "current", maas.Data.NodeRecall.PageRules, Asked(0.7, "dogs", "lake", "dogs"));
+
+        Assert.Contains("| where W1 >= 0.7 or W2 >= 0.7 | project Entity", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("WordVector3", query, StringComparison.Ordinal);
+        Assert.True(query.IndexOf("let Memories", StringComparison.Ordinal) < query.IndexOf($"let {maas.Data.NodeRecall.Pulled} =", StringComparison.Ordinal));
+        Assert.Contains($"let Spread = {maas.Data.NodeRecall.Pulled} |", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("let Spread = Memories", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("NotKnown", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("Misread", query, StringComparison.Ordinal);
+        Assert.All(new[] { query, maas.Data.NodeRecall.NearestQuery(Asked(0.7, "dogs", "lake"), "ash") }, each => { Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(each)); Assert.DoesNotContain("\n\n", each, StringComparison.Ordinal); });
+    }
+
+    // The try gives each road's own answer for one prompt, and says so when the prompt names nothing a node could be matched by.
+    [Theory]
+    [InlineData("How are my dogs?", "dogs", "")]
+    [InlineData("How are you?", "", maas.Data.NodeRecall.NamesNothing)]
+    public async Task Both_roads_are_shown_for_one_prompt(string prompt, string noun, string why)
+    {
+        var asked = new List<string>();
+        JsonObject Row(string chunk, double score, int count) => new() { ["TurnId"] = "t1", ["Position"] = 1, ["Chunk"] = chunk, ["Kind"] = "fact", ["PromptSimilarities"] = new JsonArray(score), ["Evidence"] = new JsonArray("t1|UserSummary|1"), ["Spreads"] = new JsonArray(new JsonArray(count, 0.1, 0.1)) };
+        Task<IReadOnlyList<JsonObject>> Kusto(string query, CancellationToken token)
+        {
+            lock (asked)
+                asked.Add(query);
+            IReadOnlyList<JsonObject> rows = query.Contains("let AllNodes", StringComparison.Ordinal)
+                ? [new() { ["Word"] = 1, ["Node"] = "rex", ["Tier"] = 1, ["Score"] = 0.8 }, new() { ["Word"] = 1, ["Node"] = "", ["Tier"] = -1, ["Counts"] = "[9,5,2,1,0]" }]
+                : query.Contains($"let {maas.Data.NodeRecall.Pulled}", StringComparison.Ordinal) ? [Row("Rex is a husky.", 0.7, 4)]
+                : query.Contains("let Spread", StringComparison.Ordinal) ? [Row("Alex asked how the dogs are.", 0.9, 40)]
+                : noun.Length > 0 && query == maas.Data.RecallQueries.ParseNouns(prompt) ? [new() { ["Noun"] = noun }] : [];
+            return Task.FromResult(rows);
+        }
+
+        var answer = await EnrichPrompt.TryRecallAsync(prompt, "ash", 0.75, Kusto, (texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding([0.1, -0.2], string.Empty)).ToList()), CancellationToken.None);
+
+        Assert.Equal("Alex asked how the dogs are.", answer["today"]!["packed"]![0]!["chunk"]!.GetValue<string>());
+        Assert.Equal(why, answer["throughNodes"]!["why"]!.GetValue<string>());
+        Assert.Equal(noun.Length > 0 ? "Rex is a husky." : null, answer["throughNodes"]!["packed"]!.AsArray().FirstOrDefault()?["chunk"]?.GetValue<string>());
+        if (noun.Length > 0)
+            Assert.Equal("""{"word":"dogs","nearest":[{"node":"rex","tier":"Silver","score":0.8}],"nodesAt":{"0.5":9,"0.6":5,"0.7":2,"0.8":1,"0.9":0}}""", answer["words"]![0]!.ToJsonString());
+        Assert.Contains(asked, query => query.Contains("W1 >= 0.75", StringComparison.Ordinal) == (noun.Length > 0));
+    }
+
     // The most rows a prompt of the most chunks brings back number within their own tier, so a Gold row is never read as Silver.
     [Fact]
     public void A_full_pile_keeps_its_tiers_apart()

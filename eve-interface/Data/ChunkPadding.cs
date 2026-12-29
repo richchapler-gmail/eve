@@ -26,13 +26,13 @@ public static class ChunkPadding
 
     // The person's exchanges before this transcript, newest first, as many as Bronze Padding says, read inside the query so no second call is made;
     // the same conversation's alone when the turn names one. Turns sent with this one may not have landed, so they are handed in and joined by their time.
-    public static string BronzeQuery(string userId, string conversationId, string transcriptId, DateTimeOffset said, IReadOnlyList<ChunkRechunking.PriorTurn>? sentWith = null)
+    public static string BronzeQuery(string userId, string conversationId, string transcriptId, DateTimeOffset said, IReadOnlyList<ChunkRechunking.PriorTurn>? sentWith = null, int? turns = null)
     {
         var setting = RecallRankSetting.BronzePadding;
         string at = KustoText.Time(said);
         string conversation = conversationId.Trim().Length > 0 ? $" and ConversationId == {KustoText.Quote(conversationId.Trim())}" : string.Empty;
         return string.Join("\n",
-            $"let Count = toint(coalesce({RecallSetting.LiveThresholdKql(setting.HeuristicId)}, real({setting.Default.ToString(CultureInfo.InvariantCulture)})));",
+            turns is { } given ? $"let Count = {given.ToString(CultureInfo.InvariantCulture)};" : $"let Count = toint(coalesce({RecallSetting.LiveThresholdKql(setting.HeuristicId)}, real({setting.Default.ToString(CultureInfo.InvariantCulture)})));",
             $"{EveTables.Transcripts}",
             $"| where Timestamp < {at} and Timestamp > {at} - {LookBack}",
             $"| where Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))} and TranscriptId != {KustoText.Quote(transcriptId)}{conversation}",

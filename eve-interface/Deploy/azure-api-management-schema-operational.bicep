@@ -269,6 +269,22 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          TryRecallRequest: {
+            type: 'object'
+            required: [
+              'prompt'
+            ]
+            properties: {
+              prompt: {
+                type: 'string'
+                description: 'The words to recall for, as somebody would say them to eve.'
+              }
+              nodeScore: {
+                type: 'number'
+                description: 'How close a node must be to one of the words, 0 to 1, for its memories to be read; the lowest score a memory may have when left out.'
+              }
+            }
+          }
           MakeSilverNodesRequest: {
             type: 'object'
             required: [
