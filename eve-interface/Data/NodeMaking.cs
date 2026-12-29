@@ -8,7 +8,7 @@ using System.Text.Json.Nodes;
 
 namespace maas.Data;
 
-// Silver and Gold nodes made from a named handful, for trying: the queries that read it, the words that judge and what a reply makes. Nothing here runs by itself.
+// Silver and Gold nodes, made from a turn as it lands or from a named handful: the queries that read it, the words that judge and what a reply makes.
 // decision-recall-uses-only-what-the-recall-rule-set-shows, decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
 public static class NodeMaking
 {
@@ -220,7 +220,7 @@ public static class NodeMaking
             + string.Concat(nodes.Select((node, index) => $"{index + 1}. [{Fenced(string.Join(", ", node.Forms.Prepend(node.Words).Distinct(StringComparer.Ordinal)))}] {node.Type}: {Fenced(node.Said)}\n")) + "</things>\n";
 
     // Group Words' reply as nodes, with what of it could not be read, or null when it is not the whole JSON asked for. A number that stands in two nodes, or that the
-    // reply leaves out, is a node of its own, since what was never judged one thing is never joined; the rest of the reply stands.
+    // reply leaves out, is a node of its own, since what was never judged one thing is never joined; it keeps its type where the nodes it stood in agree on one. The rest of the reply stands.
     public static Grouped? ReadGroups(string reply, IReadOnlyList<string> words)
     {
         if (ChunkDistilling.Whole(reply)?["nodes"] is not JsonArray given)
@@ -237,8 +237,17 @@ public static class NodeMaking
         var groups = nodes.Select(node => (node.One, Places: (IReadOnlyList<int>)node.Numbers.Where(number => number >= 1 && number <= words.Count && counted[number] == 1).Select(number => number - 1).ToList()))
             .Where(node => node.Places.Count > 0).Select(node => Named(node.One, node.Places, node.Places.Select(at => words[at]).ToList(), -1)).ToList();
         var used = groups.SelectMany(group => group.Places).ToHashSet();
-        groups.AddRange(Enumerable.Range(0, words.Count).Where(at => !used.Contains(at)).Select(at => new Group(string.Empty, string.Empty, [at], -1)));
+        groups.AddRange(Enumerable.Range(0, words.Count).Where(at => !used.Contains(at)).Select(at => new Group(string.Empty,
+            Agreed(nodes.Where(node => node.Numbers.Contains(at + 1)).Select(node => (Type(ChunkDistilling.Text(node.One["type"])), node.Numbers.Count == 1)).ToList()), [at], -1)));
         return new Grouped(groups, problems);
+    }
+
+    // The type of a word put in several nodes: the one they all give, or the one given where it stood alone; empty where they differ, since either would be a guess.
+    private static string Agreed(IReadOnlyList<(string Type, bool Alone)> given)
+    {
+        var all = given.Select(each => each.Type).Distinct().ToList();
+        var alone = given.Where(each => each.Alone).Select(each => each.Type).Distinct().ToList();
+        return all.Count == 1 ? all[0] : alone.Count == 1 ? alone[0] : string.Empty;
     }
 
     // A name the person never used is the model's own, so the form said most often stands in its place.

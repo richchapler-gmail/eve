@@ -656,7 +656,7 @@ public sealed class ManagerJobTests
     }
 
     // Storage's own rule, a write refused when the version it names is not the one kept.
-    private sealed class Shelf : IReadingStore
+    internal sealed class Shelf : IReadingStore
     {
         public Dictionary<string, string> Kept { get; } = [];
         public int Writes { get; private set; }

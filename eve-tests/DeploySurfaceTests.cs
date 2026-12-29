@@ -657,6 +657,30 @@ public class DeploySurfaceTests
     public void APausedCopyLearnsOnlyForAChangeToWhatLearns(string changedFiles, bool paused, bool learns)
         => Assert.Equal(learns, TestInstanceUse.Learns(changedFiles, paused));
 
+    // A try follows a turn only for a change to what follows one, since it waits minutes for it.
+    [Theory]
+    [InlineData("README.md\neve-functions/Functions/NodeTools.cs", true)] // what makes the nodes
+    [InlineData("eve-interface/Deploy/WebInterface.cs", false)] // elsewhere
+    [InlineData("", true)] // the files could not be read
+    public void ATryFollowsATurnOnlyForAChangeToWhatFollows(string changedFiles, bool follows)
+        => Assert.Equal(follows, TestInstanceUse.Follows(changedFiles));
+
+    // Followed is a line in Logs and a node with its Bronze behind it; while either is to land the try waits, and an error said of the turn ends it.
+    [Theory]
+    [InlineData("INFO", "[\"t1|User|biscuit\"]", TestInstanceUse.Outcome.Answered)] // made, and it leads back
+    [InlineData("INFO", "[]", TestInstanceUse.Outcome.Failed)] // a node with nothing behind it
+    [InlineData("INFO", null, null)] // no node yet
+    [InlineData(null, "[\"t1|User|biscuit\"]", null)] // no line yet
+    [InlineData("ERROR", null, TestInstanceUse.Outcome.Failed)] // given up on
+    public void ATryFailsWhenATurnIsNotFollowed(string? level, string? bronze, TestInstanceUse.Outcome? expected)
+    {
+        var lines = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Level", "Message"], level is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { level, "follow_bronze: turn t1, 9 ms: 1 Silver written; nodes: 1 words judged" } }));
+        var nodes = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Words", "Type", "BronzeNodeIds", "ChunkIds", "TranscriptIds"], bronze is null ? Array.Empty<System.Text.Json.Nodes.JsonNode?[]>() : new[] { new System.Text.Json.Nodes.JsonNode?[] { "biscuit", "animal", bronze, "[]", "[\"t1\"]" } }));
+
+        Assert.Equal(expected, TestInstanceUse.JudgeFollowed(lines, nodes)?.Outcome);
+        Assert.All([TestInstanceUse.FollowedLinesQuery(DateTimeOffset.UnixEpoch), TestInstanceUse.FollowedNodesQuery(DateTimeOffset.UnixEpoch)], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+    }
+
     // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.
     [Theory]
     [InlineData(0, TestInstanceUse.Outcome.Failed)]   // nothing new had been said to it

@@ -23,9 +23,12 @@ public sealed class SilverTools
     private readonly Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> _prompts;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
     private readonly Func<DateTimeOffset> _now;
+    private readonly FollowNodes? _nodes;
+    private readonly TurnClaims? _claims;
 
     public SilverTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Ask ask, string model,
-        EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts, Func<DateTimeOffset>? now = null)
+        EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts, Func<DateTimeOffset>? now = null,
+        FollowNodes? nodes = null, TurnClaims? claims = null)
     {
         _query = query;
         _ask = ask;
@@ -34,6 +37,8 @@ public sealed class SilverTools
         _sendWhole = sendWhole;
         _prompts = prompts;
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        _nodes = nodes;
+        _claims = claims;
     }
 
     // What one read made: how many turns waited and since when, how many it read, and why it wrote nothing where it failed, when the next run reads them again.
@@ -115,53 +120,119 @@ public sealed class SilverTools
     private const int TriesPerTurn = 3;
     public static readonly TimeSpan BetweenTries = TimeSpan.FromSeconds(20);
 
-    // follow_bronze's work for one turn whose Bronze was just kept: its Silver, made once however often the turn is handed over. It never looks at older memories, so two that say nearly the
-    // same both stand until Gold joins them. decision-silver-follows-bronze
-    public async Task<Made> FollowAsync(SilverMaking.Landed turn, Func<TimeSpan, CancellationToken, Task>? wait, CancellationToken cancellationToken)
+    // Work on one turn tried again while a model or Data Explorer is busy, and what `failed` makes of the reason once it is given up.
+    public static async Task<T> TryAsync<T>(Func<Task<T>> work, Func<string, T> failed, Func<TimeSpan, CancellationToken, Task>? wait, CancellationToken cancellationToken)
     {
         for (int tried = 1; ; tried++)
         {
             try
             {
-                var made = _query(SilverMaking.MadeQuery(turn.UserId, [turn.TranscriptId]), cancellationToken);
-                var names = _query(TurnSummary.PersonNameQuery(turn.UserId), cancellationToken);
-                var inForce = _prompts(cancellationToken);
-                int padding = RecallRankSetting.SilverPaddingBefore.Count(await _query(RecallRankSetting.SilverPaddingBefore.LiveQuery, cancellationToken).ConfigureAwait(false));
-                var before = padding == 0 || turn.ConversationId.Length == 0 ? [] : SilverMaking.Turns(await _query(SilverMaking.BeforeQuery(turn, padding), cancellationToken).ConfigureAwait(false)).Before;
-                if ((await made.ConfigureAwait(false)).Count > 0)
-                    return new Made(0, turn.Said, 0, 0, "Its Silver was made already.");
-                var prompts = PromptTable.InUse(PromptTable.SilverChunk, await inForce.ConfigureAwait(false));
-                if (prompts.Count == 0)
-                    return new Made(1, turn.Said, 0, 0, PromptTable.NoneInUse(PromptTable.SilverChunk));
-                var talk = TalkOf(await names.ConfigureAwait(false), [new SilverMaking.Turn("T1", turn.TranscriptId, turn.ConversationId, turn.Said, turn.Prompt, turn.Response)], before, turn.Bronze, padding);
-                var now = _now();
-                var (kept, message) = await KeepAsync(turn.UserId, talk, prompts, SilverMaking.MarkOf(turn.UserId, turn.TranscriptId, now, _model), now, write: true, cancellationToken).ConfigureAwait(false);
-                return new Made(1, turn.Said, 1, kept.Count, message);
+                return await work().ConfigureAwait(false);
             }
             catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
-                string why = error is StepFailed ? error.Message : ExceptionText.Of(error);
                 if (tried == TriesPerTurn)
-                    return new Made(1, turn.Said, 0, 0, $"{SilverMaking.FailedPrefix}{why}", why);
+                    return failed(error is StepFailed ? error.Message : ExceptionText.Of(error));
                 await (wait ?? Task.Delay)(BetweenTries, cancellationToken).ConfigureAwait(false);
             }
         }
     }
 
+    // follow_bronze's memories for one turn whose Bronze was just kept, made once however often the turn is handed over. It never looks at older memories, so two that say nearly the
+    // same both stand until Gold joins them. decision-silver-follows-bronze
+    public Task<Made> FollowAsync(SilverMaking.Landed turn, Func<TimeSpan, CancellationToken, Task>? wait, CancellationToken cancellationToken)
+        => TryAsync(async () =>
+        {
+            var made = _query(SilverMaking.MadeQuery(turn.UserId, [turn.TranscriptId]), cancellationToken);
+            var names = _query(TurnSummary.PersonNameQuery(turn.UserId), cancellationToken);
+            var inForce = _prompts(cancellationToken);
+            int padding = RecallRankSetting.SilverPaddingBefore.Count(await _query(RecallRankSetting.SilverPaddingBefore.LiveQuery, cancellationToken).ConfigureAwait(false));
+            var before = padding == 0 || turn.ConversationId.Length == 0 ? [] : SilverMaking.Turns(await _query(SilverMaking.BeforeQuery(turn, padding), cancellationToken).ConfigureAwait(false)).Before;
+            if ((await made.ConfigureAwait(false)).Count > 0)
+                return new Made(0, turn.Said, 0, 0, "Its Silver was made already.");
+            var prompts = PromptTable.InUse(PromptTable.SilverChunk, await inForce.ConfigureAwait(false));
+            if (prompts.Count == 0)
+                return new Made(1, turn.Said, 0, 0, PromptTable.NoneInUse(PromptTable.SilverChunk));
+            var talk = TalkOf(await names.ConfigureAwait(false), [new SilverMaking.Turn("T1", turn.TranscriptId, turn.ConversationId, turn.Said, turn.Prompt, turn.Response)], before, turn.Bronze, padding);
+            var now = _now();
+            var (kept, message) = await KeepAsync(turn.UserId, talk, prompts, SilverMaking.MarkOf(turn.UserId, turn.TranscriptId, now, _model), now, write: true, cancellationToken).ConfigureAwait(false);
+            return new Made(1, turn.Said, 1, kept.Count, message);
+        }, why => new Made(1, turn.Said, 0, 0, $"{SilverMaking.FailedPrefix}{why}", why), wait, cancellationToken);
+
+    // Two turns at once, since each waits half a minute for its words to land and a spoken call hands over a dozen together.
+    private const int TurnsAtOnce = 2;
+
     // follow_bronze's work over one batch off the hub: each turn handed on, a line in Logs for each; every other record is not its to read.
     public async Task FollowAsync(IEnumerable<string> records, Action<string> info, Action<string> error, CancellationToken cancellationToken, Func<TimeSpan, CancellationToken, Task>? wait = null)
     {
-        foreach (string record in records ?? [])
+        // Nearly every record on the hub is another's, so one is read only where it names this kind.
+        var turns = (records ?? []).Where(record => record.Contains(SendEvent.BronzeLandedKind, StringComparison.Ordinal)).Select(LandedIn).OfType<SilverMaking.Landed>().ToList();
+        await Parallel.ForEachAsync(turns, new ParallelOptions { MaxDegreeOfParallelism = TurnsAtOnce, CancellationToken = cancellationToken },
+            async (turn, token) => await FollowOnceAsync(turn, info, error, wait, token).ConfigureAwait(false)).ConfigureAwait(false);
+    }
+
+    // A turn's memories and its nodes, side by side, so neither waits on the other's failure, and one line for both.
+    private async Task FollowOnceAsync(SilverMaking.Landed turn, Action<string> info, Action<string> error, Func<TimeSpan, CancellationToken, Task>? wait, CancellationToken cancellationToken)
+    {
+        string opening = $"{SilverMaking.FollowFunctionName}: turn {turn.TranscriptId}";
+        bool held = false, finished = false;
+        try
         {
-            // Nearly every record on the hub is another's, so one is read only where it names this kind.
-            if (!record.Contains(SendEvent.BronzeLandedKind, StringComparison.Ordinal) || LandedIn(record) is not { } turn)
-                continue;
+            if (_claims is not null)
+            {
+                if (await _claims.TakeAsync(turn.TranscriptId, wait, cancellationToken).ConfigureAwait(false) == TurnClaims.Standing.Finished)
+                {
+                    info($"{opening}: handed over again, and made already.");
+                    return;
+                }
+                held = true;
+            }
+        }
+        catch (Exception refused) when (refused is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            // Made without a claim: made twice is mended more easily than never made.
+            error($"{opening}: storage could not say whether it is being made: {ExceptionText.Of(refused)}");
+        }
+        try
+        {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var made = await FollowAsync(turn, wait, cancellationToken).ConfigureAwait(false);
-            string line = $"{SilverMaking.FollowFunctionName}: turn {turn.TranscriptId}, {clock.ElapsedMilliseconds} ms: {made.Message}";
-            (made.Failure.Length > 0 ? error : info)(made.Failure.Length > 0 ? $"{line}; {SilverMaking.ToolName} makes it by hand" : line);
+            var chunks = FollowAsync(turn, wait, cancellationToken);
+            var nodes = _nodes is null ? Task.FromResult(new NodesMade(string.Empty)) : _nodes(turn, wait, cancellationToken);
+            await Task.WhenAll(chunks, nodes).ConfigureAwait(false);
+            var (made, things) = (await chunks.ConfigureAwait(false), await nodes.ConfigureAwait(false));
+            var byHand = new[] { made.Failure.Length > 0 ? SilverMaking.ToolName : string.Empty, things.Failed ? NodeMaking.SilverFunctionName : string.Empty }.Where(tool => tool.Length > 0).ToList();
+            string line = $"{opening}, {clock.ElapsedMilliseconds} ms: {made.Message}{(things.Message.Length > 0 ? $"; nodes: {things.Message}" : string.Empty)}";
+            if (byHand.Count == 0)
+                info(line);
+            else
+                error($"{line}; {string.Join(" and ", byHand)} {(byHand.Count == 1 ? "makes it" : "make them")} by hand");
+            finished = true;
+        }
+        finally
+        {
+            // Given back when the app is stopped halfway, so whoever is handed the turn next makes it.
+            if (held)
+                await EndClaimAsync(turn.TranscriptId, finished, error).ConfigureAwait(false);
         }
     }
+
+    private async Task EndClaimAsync(string turnId, bool finished, Action<string> error)
+    {
+        try
+        {
+            await _claims!.EndAsync(turnId, finished, CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception refused)
+        {
+            error($"{SilverMaking.FollowFunctionName}: turn {turnId}: storage could not be told it is over: {ExceptionText.Of(refused)}");
+        }
+    }
+
+    // What following a turn made of its nodes, in words that hold none of the person's.
+    public sealed record NodesMade(string Message, bool Failed = false);
+
+    // The nodes of a turn just landed, as NodeTools makes them.
+    public delegate Task<NodesMade> FollowNodes(SilverMaking.Landed turn, Func<TimeSpan, CancellationToken, Task>? wait, CancellationToken cancellationToken);
 
     private static SilverMaking.Landed? LandedIn(string record)
     {

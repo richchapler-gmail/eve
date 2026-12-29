@@ -202,7 +202,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
               silverFollowsBronze: {
                 type: 'integer'
-                description: 'Silver Follows Bronze: 1 makes the Silver of each thing said as soon as its Bronze is kept, 0 makes none. Turned on only when the person says so in this conversation, since each turn then costs a few model calls.'
+                description: 'Silver Follows Bronze: 1 makes the Silver of each thing said, its memories and its nodes, as soon as its Bronze is kept, 0 makes none. Turned on only when the person says so in this conversation, since each turn then costs a few model calls.'
               }
             }
           }
