@@ -601,7 +601,7 @@ window.addEventListener("message", event => {
   td .row-buttons { display: inline-flex; gap: var(--gap-small); }
   td .row-buttons button { background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: 2px var(--gap-medium); font-size: var(--font-compact-control); }
   /* Configure: an instruction a card with its words and who saved it, and a setting a slider with its value and what it does. */
-  /* The desktop's standard buttons: 28 high at the body size, 22 high a size down inside a row of content, the accent for a box's one action. */
+  /* The Button Primitive, drawn by buttonPrimitive: 28 high at the body size, 22 high a size down inside a row of content, the accent for a box's one action. */
   .std { height: 28px; padding: 0 var(--gap-medium); font-size: var(--font-control); background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); display: inline-flex; align-items: center; gap: var(--gap-small); white-space: nowrap; }
   .std.small { height: 22px; padding: 0 var(--gap-small); font-size: var(--font-compact-control); gap: var(--gap-small); }
   .std.accent { background: var(--accent); border-color: var(--accent); color: #fff; }
@@ -1206,7 +1206,7 @@ __BORROWED__
       <div class="fill" id="functionsRows" hidden></div>
     </section>
     <section id="page-interface" class="page" hidden>
-      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
+      <div class="tabs" id="interfaceTabs"><button class="current" data-tab="spacing">Spacing</button><button data-tab="pill">Pill</button><button data-tab="gap">Gap</button><button data-tab="filter">Filter</button><button data-tab="button">Button</button><button data-tab="font">Fonts</button><button data-tab="colour">Colours</button></div>
       <div class="toolbar"><span class="cassette" id="spacingSteps"><button class="std small" data-step="-1">Tight</button><button class="std small" data-step="0">Normal</button><button class="std small" data-step="1">Roomy</button></span><span class="cassette" id="cornerSteps"><button class="std small" data-step="-1">Square</button><button class="std small" data-step="0">Soft</button><button class="std small" data-step="1">Round</button></span><span class="cassette" id="outlineSteps"><button class="std small" data-step="-1">Thin</button><button class="std small" data-step="0">Fine</button><button class="std small" data-step="1">Bold</button></span><span class="status" id="interfaceStatus"></span></div>
       <div class="fill scroll" id="interfaceView"></div>
     </section>
@@ -2254,11 +2254,12 @@ const askChanges = (ask, instructions) => {
 function drawWaitingAsks(says) {
   const box = $("waitingAsks"), status = $("waitingAsksStatus");
   if (!box) return;
-  const all = waitingAsks.filter(askInAll), held = askBusy ? " disabled" : "";
-  status.innerHTML = all.length > 1 ? `<button class="std small accent"${held}>Approve All</button>` : "";
+  const all = waitingAsks.filter(askInAll);
+  status.innerHTML = all.length > 1 ? buttonPrimitive({ words: "Approve All", main: true, disabled: askBusy }) : "";
   if (all.length > 1) status.querySelector("button").onclick = () => answerWaitingAsks(all, true);
   box.innerHTML = waitingAsks.map(ask => `<div data-ask="${escapeText(ask.id)}"><div class="ask-line"><span class="says" title="${escapeText(ask.says)}">${escapeText(ask.says)}</span>`
-      + `<button class="std small accent" data-yes${held}>${askArmed === ask.id ? "Press again, this cannot be undone" : "Approve"}</button><button class="std small" data-no${held}>No</button></div>`
+      + buttonPrimitive({ words: askArmed === ask.id ? "Press again, this cannot be undone" : "Approve", main: true, disabled: askBusy, data: { yes: "" } })
+      + buttonPrimitive({ words: "No", disabled: askBusy, data: { no: "" } }) + `</div>`
       + `<div class="ask-exact"${asksOpen.has(ask.id) ? "" : " hidden"}><div>${escapeText(ask.says)}</div><div data-now></div>`
       + (ask.action === "question" ? `<div class="says-words">${escapeText(ask.input.words)}</div>` : `<div>Asked in a chat ${escapeText(stamp(ask.askedAt))}, exactly as it would run:</div><pre>${escapeText(ask.action + " " + JSON.stringify(ask.input, null, 2))}</pre>`) + "</div></div>").join("")
     + (says ? `<div class="widget-line">${escapeText(says)}</div>` : waitingAsks.length ? "" : `<div class="note">Nothing is pending.</div>`);
@@ -4865,7 +4866,7 @@ const FONT_ROLES = [["page-heading", "Extra Large", "a page's heading and a figu
   ["pill", "Small", "a pill"], ["pill-inside-pill", "Extra Small", "a pill inside a pill, on every page"], ["control", "Small", "a button or a field"],
   ["compact-control", "Small", "a toolbar's or a row's button"], ["table", "Medium", "a table"], ["code", "Medium", "code and raw text"]];
 // Interface's parts are tabs on its page, never a level of the side bar; the last tab opened is kept in this browser and opens next time.
-const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "font", "colour"];
+const INTERFACE_TABS = ["spacing", "pill", "gap", "filter", "button", "font", "colour"];
 function keptInterfaceTab() {
   try { const kept = localStorage.getItem("eve.interfaceTab"); return INTERFACE_TABS.includes(kept) ? kept : "spacing"; } catch (error) { return "spacing"; }
 }
@@ -4930,6 +4931,15 @@ function openInterfaceTab(tab) {
     let headerValue = "";
     const Header = headerFilter({ title: "Example", choices: ["all", "one", "another"], value: () => headerValue, apply: value => { headerValue = value === "all" ? "" : value; $("primitivesFilterSet").textContent = `Heading: ${headerValue || "all"}`; } });
     const header = new Header(); header.init(); $("primitivesHeader").appendChild(header.getGui());
+    return;
+  }
+  if (tab === "button") {
+    $("interfaceView").innerHTML = section("Plain", "any press beside others", buttonPrimitive({ words: "Example" }) + buttonPrimitive({ words: "Example", icon: "E710" }))
+      + section("Main", "a box's one action", buttonPrimitive({ words: "Example", main: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true }))
+      + section("Tall", "a size up, where it stands alone rather than in a row", buttonPrimitive({ words: "Example", icon: "E710", tall: true }) + buttonPrimitive({ words: "Example", icon: "E710", tall: true, main: true }))
+      + section("Icon", "no words, its name on hover", buttonPrimitive({ icon: "E710", title: "Example" }) + buttonPrimitive({ icon: "E710", title: "Example", main: true }))
+      + section("Disabled", "nothing to press yet", buttonPrimitive({ words: "Example", icon: "E710", disabled: true }) + buttonPrimitive({ words: "Example", icon: "E710", main: true, disabled: true }))
+      + section("Pressed", "the one chosen in a row of keys", `<span class="cassette">${buttonPrimitive({ words: "One", pressed: true })}${buttonPrimitive({ words: "Two" })}${buttonPrimitive({ words: "Three" })}</span>`);
     return;
   }
   if (tab === "gap") {
@@ -5674,6 +5684,15 @@ document.addEventListener("change", event => {
   const box = event.target;
   if (box.matches && box.matches("label.checkbox input")) setCheckbox(box, box.dataset.three === undefined ? checkboxState(box) : CHECKBOX_NEXT[box.dataset.state]);
 }, true);
+
+// The Button Primitive: every button on the web, its words, its icon by its number in Windows' icon font, or both. One with no words is named by its
+// title, which a screen reader says; data is its own data- names, which whoever wires it finds it by.
+function buttonPrimitive(spec) {
+  const title = spec.title ? ` title="${escapeText(spec.title)}"${spec.words ? "" : ` aria-label="${escapeText(spec.title)}"`}` : "";
+  const own = Object.entries(spec.data || {}).map(([name, value]) => ` data-${name}="${escapeText(value)}"`).join("");
+  return `<button class="${["std", spec.tall ? "" : "small", spec.main ? "accent" : "", spec.pressed ? "down" : ""].filter(Boolean).join(" ")}"${spec.id ? ` id="${escapeText(spec.id)}"` : ""}${own}${title}${spec.disabled ? " disabled" : ""}>`
+    + `${spec.icon ? `<span class="mdl">&#x${escapeText(spec.icon)};</span>` : ""}${escapeText(spec.words || "")}</button>`;
+}
 
 function showSliderValue(slider, words) { slider.parentNode.querySelector(".slider-value").textContent = words; }
 // The Refresh Primitive: every button that reads a page again, one arrow, one word and one size, the last of its bar's left-hand buttons.
