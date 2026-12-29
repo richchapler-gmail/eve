@@ -179,8 +179,16 @@ public static class SilverMaking
     public static ModelPrompt IsItReallySo(string person)
         => ModelPrompt.Opening("Is It Really So", "Checks each Silver memory for what is not really so.", JobModels.WholeSilver,
             Reading(person) + Judging
-            + "Is anything offered, planned, promised, asked or hoped written as done? Does any later turn finish, change or correct it? Does it rest on a joke, sarcasm or play? "
-            + "Is it only housekeeping of the moment, a queue item opened or closed, or an account of the talk? Would a reader alone in a month have to ask \"which one?\" or \"what is that?\" Any yes refuses the memory." + JudgingReply) with { Also = ["Refuses one that is only housekeeping.", "Refuses one a reader could not follow alone."] };
+            + "These are the reasons to refuse:\n"
+            + "- It says something was done, happened or was settled, and the turns only offer, suggest, plan, promise, ask or hope for it.\n"
+            + "- A later turn finishes, changes or corrects it, and it tells how things stood before as if they still did.\n"
+            + "- It states a joke, sarcasm or play as if it were so.\n"
+            + "- A reader alone in a month could not tell which person or thing it means.\n"
+            + "Everything else passes, since what is worth a memory was settled before you: a small matter, a thing put on a list or a queue, and what somebody asked or said. These pass too:\n"
+            + "- A plan told as a plan, and an offer, promise, request or hope told as that: \"plans to paint the fence in May\" is right when the turns say no more than that.\n"
+            + $"- \"{person} said\" when the turns hold those words, and \"{person} decided\" when the turns show the choice made or an offer plainly agreed to.\n"
+            + "- A true story told with a laugh: somebody who drew the name Admiral out of a hat at a party did draw it, however funny.\n"
+            + "- A person or thing that the memory itself or a KNOWN fact says enough about to know which is meant." + JudgingReply) with { Also = ["Refuses one a reader could not follow alone."] };
 
     public static ModelPrompt WhatIsMissing(string person)
         => ModelPrompt.Opening("What Is Missing", "Finds what matters in a conversation and no Silver memory tells.", JobModels.WholeSilver,
@@ -313,8 +321,10 @@ public static class SilverMaking
 
     private static string Side(string text) => Fenced(ChunkRechunking.Cut(text, MostCharactersOfOneSide));
 
+    private static string Heading(Talk talk, Turn turn) => TimeZoneInfo.ConvertTime(turn.Said, talk.Zone).ToString("dddd, MMMM d, yyyy, h:mm tt", CultureInfo.InvariantCulture);
+
     private static void Append(StringBuilder text, Talk talk, Turn turn)
-        => text.Append(CultureInfo.InvariantCulture, $"{turn.Label}, {TimeZoneInfo.ConvertTime(turn.Said, talk.Zone).ToString("dddd, MMMM d, yyyy, h:mm tt", CultureInfo.InvariantCulture)}\nR: {Side(turn.Prompt)}\nE: {Side(turn.Response)}\n");
+        => text.Append(CultureInfo.InvariantCulture, $"{turn.Label}, {Heading(talk, turn)}\nR: {Side(turn.Prompt)}\nE: {Side(turn.Response)}\n");
 
     // The talk as every step reads it, word for word the same.
     public static string Told(Talk talk)
@@ -376,16 +386,19 @@ public static class SilverMaking
 
     private static string Plain(string text) => " " + string.Join(' ', Regex.Matches(text.ToLowerInvariant().Replace("\u2019", "'", StringComparison.Ordinal), @"[\p{L}\p{N}']+").Select(word => word.Value)) + " ";
 
-    // The proof held against the turns by code, in place of a look that refused nothing: words quoted must have been said.
+    // The label a quote was copied with, such as "T3, R:", which is no part of what was said.
+    private static readonly Regex QuotedLabel = new(@"^\s*[TBK]\d+\s*[,:]\s*(?:[RE]:)?", RegexOptions.CultureInvariant);
+
+    // The proof held against the turns by code, in place of a look that refused nothing: words quoted must have been said, or stand in a turn's or a known fact's heading, which is what proves a day.
     private static IReadOnlyList<string> Unproven(Talk talk, IReadOnlyList<string> proofs)
     {
         if (proofs.Count == 0)
             return ["No proof was given for it."];
         // In any of them, since a quote with the wrong label beside it is still no guess.
-        var said = talk.Turns.Concat(talk.Before).SelectMany(turn => new[] { turn.Prompt, turn.Response }).Concat(talk.Known.Select(fact => fact.Memory)).Select(Plain).ToList();
+        var said = talk.Turns.Concat(talk.Before).Select(turn => $"{Heading(talk, turn)}\nR: {turn.Prompt}\nE: {turn.Response}").Concat(talk.Known.Select(fact => $"said {talk.DayOf(fact.Said)}: {fact.Memory}")).Select(Plain).ToList();
         return proofs.Where(proof =>
         {
-            var pieces = Regex.Split(proof, @"\.{3}|\u2026").Select(Plain).Where(piece => piece.Trim().Length > 0).ToList();
+            var pieces = Regex.Split(proof, @"\.{3}|\u2026").Select(piece => Plain(QuotedLabel.Replace(piece, string.Empty))).Where(piece => piece.Trim().Length > 0).ToList();
             return pieces.Count == 0 || pieces.Any(piece => !said.Any(words => words.Contains(piece, StringComparison.Ordinal)));
         }).Select(proof => $"Its proof quotes \"{proof}\", which nobody said.").ToList();
     }
