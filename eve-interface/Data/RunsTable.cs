@@ -149,7 +149,7 @@ public static class RunNote
         "Do not score anything again, and do not say which memory is better. " +
         "Answer only in standard bullets, at most five, most important first, each a short bold header, a colon, then one simple sentence, exactly in this form: " +
         "* **Bullet header**: Bullet sentence. " +
-        "No text before or after the bullets, no sub-bullets.");
+        "No text before or after the bullets, no sub-bullets.") { Caller = Caller };
 
     // The note's bullets as header and sentence, for the page to set the header in bold; empty for a note written before bullets, which is shown as
     // it was.

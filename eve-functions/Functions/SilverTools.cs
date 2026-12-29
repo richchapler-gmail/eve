@@ -18,17 +18,19 @@ public sealed class SilverTools
     private readonly Func<string, string, CancellationToken, Task<(string Text, string Error)>> _ask;
     private readonly string _model;
     private readonly EmbedTexts _embed;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> _prompts;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
     private readonly Func<DateTimeOffset> _now;
 
     public SilverTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, string, CancellationToken, Task<(string Text, string Error)>> ask, string model,
-        EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null)
+        EmbedTexts embed, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> prompts, Func<DateTimeOffset>? now = null)
     {
         _query = query;
         _ask = ask;
         _model = model;
         _embed = embed;
         _sendWhole = sendWhole;
+        _prompts = prompts;
         _now = now ?? (() => DateTimeOffset.UtcNow);
     }
 
@@ -75,8 +77,10 @@ public sealed class SilverTools
         string person = (await personRead.ConfigureAwait(false)).Select(row => row.Text("Name")?.Trim()).FirstOrDefault(name => name is { Length: > 0 }) ?? "the person";
         var talk = new SilverMaking.Talk(person, DisplayTimeZoneSettings.ResolveZone(DisplayTimeZoneSettings.DefaultZone) ?? TimeZoneInfo.Utc, turns, before, SilverMaking.BronzeOf(await bronzeRead.ConfigureAwait(false)), padding);
 
+        // Read once a making, so its first call and its last go by the same words.
+        var versions = await _prompts(cancellationToken).ConfigureAwait(false);
         // Every turn's answer may have been taken back, which leaves nothing to ask about and the mark still to move.
-        var (kept, found) = turns.Count == 0 ? ([], 0) : await KeptAsync(talk, cancellationToken).ConfigureAwait(false);
+        var (kept, found) = turns.Count == 0 ? ([], 0) : await KeptAsync(talk, prompt => PromptTable.InForce(prompt, versions).For(person), cancellationToken).ConfigureAwait(false);
         var made = _now();
         var vectors = kept.Count == 0 ? [] : await _embed(kept.Select(draft => MemoryVectors.TextOf(draft.Memory)).ToList(), cancellationToken).ConfigureAwait(false);
         // Recall finds a whole memory by its own vector, so one written without it would be kept and never found.
@@ -87,7 +91,7 @@ public sealed class SilverTools
             SendEvent.Encode(MemoryVectors.Record(MemoryVectors.TextOf(each.First.Memory), each.Second.Vector!, made), SendEvent.EntityVectorKind) });
         if (!await _sendWhole([.. records, SendEvent.Encode(SilverMaking.Mark(userId, read, made, _model), SendEvent.SilverChunkKind)], cancellationToken).ConfigureAwait(false))
             throw new StepFailed("Writing", $"{kept.Count} memories was too large for one send");
-        return (read.Count, kept.Count, $"{read.Count} turns read, {found} matters found, {kept.Count} Silver written");
+        return (read.Count, kept.Count, $"{read.Count} turns read, {found} matters found, {kept.Count} Silver written, {PromptTable.Used(SilverMaking.Prompts, versions)}");
     }
 
     // A memory as it is kept, with the turns and the Bronze it names; one that names no Bronze stands on all of its turns'.
@@ -102,16 +106,16 @@ public sealed class SilverTools
     }
 
     // Find the matters, write each, check them all, write again what a check refused, and check that once more: what is refused twice is dropped.
-    private async Task<(IReadOnlyList<SilverMaking.Draft> Kept, int Found)> KeptAsync(SilverMaking.Talk talk, CancellationToken cancellationToken)
+    private async Task<(IReadOnlyList<SilverMaking.Draft> Kept, int Found)> KeptAsync(SilverMaking.Talk talk, Func<ModelPrompt, ModelPrompt> inForce, CancellationToken cancellationToken)
     {
         using var gate = new SemaphoreSlim(SilverMaking.MostCallsAtOnce);
-        var matters = await AskAsync(gate, SilverMaking.Find(talk.Person), SilverMaking.Told(talk), SilverMaking.ReadFinder, cancellationToken).ConfigureAwait(false);
-        var written = await WriteAsync(gate, talk, SilverMaking.Write(talk.Person), matters.Select(matter => (matter.Cites, (Func<SilverMaking.Talk, string>)(about => SilverMaking.MatterPrompt(about, matter.About)))), cancellationToken).ConfigureAwait(false);
-        var refused = await RefusalsAsync(gate, talk, written, cancellationToken).ConfigureAwait(false);
+        var matters = await AskAsync(gate, inForce(SilverMaking.Find), SilverMaking.Told(talk), SilverMaking.ReadFinder, cancellationToken).ConfigureAwait(false);
+        var written = await WriteAsync(gate, talk, inForce(SilverMaking.Write), matters.Select(matter => (matter.Cites, (Func<SilverMaking.Talk, string>)(about => SilverMaking.MatterPrompt(about, matter.About)))), cancellationToken).ConfigureAwait(false);
+        var refused = await RefusalsAsync(gate, talk, inForce, written, cancellationToken).ConfigureAwait(false);
 
-        var again = await WriteAsync(gate, talk, SilverMaking.Rewrite(talk.Person), written.Select((draft, at) => (draft, at)).Where(each => refused[each.at].Count > 0)
+        var again = await WriteAsync(gate, talk, inForce(SilverMaking.Rewrite), written.Select((draft, at) => (draft, at)).Where(each => refused[each.at].Count > 0)
             .Select(each => (each.draft.Cites, (Func<SilverMaking.Talk, string>)(about => SilverMaking.MendPrompt(about, each.draft.Memory, refused[each.at])))), cancellationToken).ConfigureAwait(false);
-        var refusedAgain = await RefusalsAsync(gate, talk, again, cancellationToken).ConfigureAwait(false);
+        var refusedAgain = await RefusalsAsync(gate, talk, inForce, again, cancellationToken).ConfigureAwait(false);
         return (written.Where((_, at) => refused[at].Count == 0).Concat(again.Where((_, at) => refusedAgain[at].Count == 0)).ToList(), matters.Count);
     }
 
@@ -131,13 +135,13 @@ public sealed class SilverTools
     }
 
     // Why each memory is refused by either check, empty for one that passes.
-    private async Task<IReadOnlyList<IReadOnlyList<string>>> RefusalsAsync(SemaphoreSlim gate, SilverMaking.Talk talk, IReadOnlyList<SilverMaking.Draft> drafts, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<IReadOnlyList<string>>> RefusalsAsync(SemaphoreSlim gate, SilverMaking.Talk talk, Func<ModelPrompt, ModelPrompt> inForce, IReadOnlyList<SilverMaking.Draft> drafts, CancellationToken cancellationToken)
     {
         if (drafts.Count == 0)
             return [];
         string prompt = SilverMaking.LookPrompt(talk, drafts);
-        var looks = await Task.WhenAll(new[] { SilverMaking.WhoWhatWhen(talk.Person), SilverMaking.IsItReallySo(talk.Person) }
-            .Select(look => AskAsync(gate, look, prompt, text => SilverMaking.ReadVerdicts(text, drafts.Count), cancellationToken))).ConfigureAwait(false);
+        var looks = await Task.WhenAll(new[] { SilverMaking.WhoWhatWhen, SilverMaking.IsItReallySo }
+            .Select(look => AskAsync(gate, inForce(look), prompt, text => SilverMaking.ReadVerdicts(text, drafts.Count), cancellationToken))).ConfigureAwait(false);
         return drafts.Select((_, at) => (IReadOnlyList<string>)looks.Where(look => look.ContainsKey(at)).Select(look => look[at]).ToList()).ToList();
     }
 

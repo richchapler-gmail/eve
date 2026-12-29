@@ -48,8 +48,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The prices every call is charged at, read and changed, an admin's alone as cost is.
     public static IReadOnlyList<string> PriceToolNames { get; } = [maas.Data.PriceAnswer.GetFunctionName, maas.Data.PriceAnswer.SetFunctionName];
 
-    // The model each of eve's own jobs runs on, read and chosen, and the prompts they send, an admin's alone as every setting is.
-    public static IReadOnlyList<string> ModelToolNames { get; } = [maas.Data.JobModels.GetFunctionName, maas.Data.JobModels.SetFunctionName, maas.Data.JobModels.PromptsFunctionName];
+    // The model each of eve's own jobs runs on, read and chosen, and the prompts they send, read and changed, an admin's alone as every setting is.
+    public static IReadOnlyList<string> ModelToolNames { get; } = [maas.Data.JobModels.GetFunctionName, maas.Data.JobModels.SetFunctionName, maas.Data.PromptTable.GetFunctionName, maas.Data.PromptTable.SetFunctionName];
 
     // How much eve stores, table by table, an admin's alone as cost is.
     public const string GetDataSizeToolName = maas.Data.DataSize.FunctionName;

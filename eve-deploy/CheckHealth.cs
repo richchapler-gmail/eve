@@ -170,6 +170,9 @@ public static class CheckHealth
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         if (TestInstanceUse.SilverWritten(learned) > 0)
             failed += await ReadSilverBackAsync(credential, context, said);
+        // Words from the code would chunk a turn as well, so only its line says the Prompts table was read.
+        if (token is not null)
+            failed += await ReadLineBackAsync(credential, context, "embed_turn", said, maas.Data.PromptTable.ChunkedByVersion);
         failed += await line;
 
         // Kept in Logs for the page's In Flight, which has no other sight of the test copy: decision-the-test-copys-last-try-is-a-line-in-logs
@@ -252,7 +255,7 @@ public static class CheckHealth
     private static readonly TimeSpan LineWait = TimeSpan.FromMinutes(5);
 
     // An empty Logs page is good news only while eve can write to it, so the line of a call just answered is read back.
-    private static async Task<int> ReadLineBackAsync(TokenCredential credential, DeployContext context, string function, DateTimeOffset since)
+    private static async Task<int> ReadLineBackAsync(TokenCredential credential, DeployContext context, string function, DateTimeOffset since, string? holding = null)
     {
         var watch = System.Diagnostics.Stopwatch.StartNew();
         string answer = string.Empty;
@@ -262,7 +265,7 @@ public static class CheckHealth
             var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
             while (watch.Elapsed < LineWait)
             {
-                answer = await client.QueryAsync(TestInstanceUse.LineQuery(function, since), CancellationToken.None);
+                answer = await client.QueryAsync(TestInstanceUse.LineQuery(function, since, holding), CancellationToken.None);
                 if (OneNumber(answer) is > 0)
                 {
                     Console.WriteLine($"Healthy: {function}'s own line reached {context.PermanentPrefix}'s Logs, {watch.Elapsed.TotalSeconds:0}s");

@@ -435,12 +435,12 @@ public static class TestInstanceUse
     public static (Outcome Outcome, string Detail) JudgeTriage(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
         => JudgeCall(status, message, activities, DataFactoryPipelinePublication.TriageErrorsActivity).Verdict;
 
-    // Counts the lines a function wrote since a moment. decision-a-job-that-leaves-no-line-counts-as-an-error
-    public static string LineQuery(string function, DateTimeOffset since)
-        => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(QuietJobs.AnsweredLine(function))} | count";
+    // Counts the lines a function wrote since a moment, or those of any that hold the words given. decision-a-job-that-leaves-no-line-counts-as-an-error
+    public static string LineQuery(string function, DateTimeOffset since, string? holding = null)
+        => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(holding ?? QuietJobs.AnsweredLine(function))} | count";
 
     // What refine_chunks runs, by file.
-    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
+    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "PromptTable.cs", "PromptTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
 
     // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
     public static bool Learns(string? changedFiles, bool paused)
@@ -457,7 +457,8 @@ public static class TestInstanceUse
         var refined = JsonNode.Parse(output!)?["output"] as JsonObject;
         var said = (refined?["people"] as JsonArray ?? []).SelectMany(person =>
             (person?["distilled"] as JsonArray ?? []).Select(subject => subject?["message"]).Prepend(person?["silver"])).Append(refined?["message"]);
-        if (said.Select(line => line?.ToString() ?? string.Empty).FirstOrDefault(line => FailedToLearn.Any(line.StartsWith)) is { } failure)
+        // Words from the code mean the Prompts table was not read.
+        if (said.Select(line => line?.ToString() ?? string.Empty).FirstOrDefault(line => FailedToLearn.Any(line.StartsWith) || line.Contains(PromptTable.FromTheCode, StringComparison.Ordinal)) is { } failure)
             return (Outcome.Failed, $"200, without learning: {OneLine(failure)}");
 
         // A run that met nothing to read ran none of the code that learns, so it proves nothing.

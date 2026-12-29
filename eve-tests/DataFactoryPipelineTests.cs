@@ -1427,14 +1427,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private const string Boat = """{"memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":["T2"],"chunks":["C2"],"proof":[{"says":"sell","words":"going to sell the boat"}]}""";
 
     // Each step's reply by its name and which time it is asked, "Who, What, When2" the second; a check not named finds nothing wrong with any of the memories it is shown.
-    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true)
+    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null)
     {
         string[] names = ["Find", "Write", "Rewrite", "Who, What, When", "Is It Really So"];
-        ModelPrompt[] prompts = [SilverMaking.Find("Alex Lee"), SilverMaking.Write("Alex Lee"), SilverMaking.Rewrite("Alex Lee"), SilverMaking.WhoWhatWhen("Alex Lee"), SilverMaking.IsItReallySo("Alex Lee")];
+        ModelPrompt[] prompts = [SilverMaking.Find, SilverMaking.Write, SilverMaking.Rewrite, SilverMaking.WhoWhatWhen, SilverMaking.IsItReallySo];
         var times = new Dictionary<string, int>();
         return new(SilverRows(queries, waiting), (instruction, prompt, _) =>
             {
-                string step = names[Array.FindIndex(prompts, each => each.Words == instruction)];
+                string step = names[Array.FindIndex(prompts, each => PromptTable.InForce(each, versions ?? []).For("Alex Lee").Words == instruction)];
                 int time;
                 lock (times)
                 {
@@ -1452,7 +1452,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             }, "a-model",
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(text => new maas.Functions.TextEmbedding(embeds ? [1, 0] : null, embeds ? string.Empty : "busy")).ToList()),
             (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.FromResult(true); },
-            () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+            _ => Task.FromResult(versions ?? []), () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
     }
 
     private static Task<maas.Functions.SilverTools.Made> MakeSilver(maas.Functions.SilverTools maker) => maker.MakeSilverAsync("u1", TimeSpan.FromSeconds(100), CancellationToken.None);
@@ -1549,6 +1549,20 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.True((written < 0) == (made.Failure.Length > 0) && (written < 0) == made.Message.StartsWith(SilverMaking.FailedPrefix, StringComparison.Ordinal), $"{equivalenceClass}: {made}");
         Assert.Equal(written < 0 ? 0 : 1 + 2 * written, sent.Count);
         Assert.Equal(written >= 0, MarkIn(sent) is not null);
+    }
+
+    // A prompt changed on the page is the one the next making sends, with the person's name in its place, and the line in Logs says which version of each ran.
+    [Fact]
+    public async Task SilverIsMadeByTheWordsInForce()
+    {
+        var asked = new List<(string Step, string Prompt)>();
+        var changed = new PromptTable.Version("find", 3, DateTimeOffset.UnixEpoch, "u1", "", $"Finds what {ModelPrompt.Person} said.");
+
+        var made = await MakeSilver(SilverMaker(new Dictionary<string, string>(), [], asked, versions: [changed]));
+
+        Assert.Equal("Finds what Alex Lee said.", PromptTable.InForce(SilverMaking.Find, [changed]).For("Alex Lee").Words);
+        Assert.Contains(asked, each => each.Step == "Find");
+        Assert.EndsWith("prompts find 3, write in the code, who-what-when in the code, is-it-really-so in the code, rewrite in the code", made.Message);
     }
 
     // Nothing new to read costs one query and no model.
