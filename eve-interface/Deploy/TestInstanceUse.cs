@@ -312,6 +312,35 @@ public static class TestInstanceUse
             : (Outcome.Answered, $"a plain fact was kept as a {plain[0]} and a joke was filed as a {joke[0]}");
     }
 
+    // A small made-up graph standing in for the tables, so the page's own two queries are run by a real cluster and nothing is written: a Silver node made from two
+    // words, one taken apart since, one of another person's, and a word judged no thing.
+    private const string PretendGraph = """
+        let Transcripts = datatable(UserId:string, Payload:dynamic, TranscriptId:string)['u1', dynamic({}), 't1', 'u1', dynamic({}), 't2', 'u2', dynamic({}), 't3'];
+        let Nodes = datatable(NodeId:string, TranscriptId:string, Author:string, Created:datetime)['knob', 't1', 'User', datetime(2026-12-01), 'coat', 't1', 'User', datetime(2026-12-01), 'fall', 't1', 'User', datetime(2026-12-01),
+            'button', 't2', 'User', datetime(2026-12-02), 'coat', 't2', 'User', datetime(2026-12-02), 'lamp', 't2', 'User', datetime(2026-12-02), 'coat', 't3', 'User', datetime(2026-12-03)];
+        let Edges = datatable(SourceId:string, TargetId:string, Type:string, TranscriptId:string, Author:string, Created:datetime)['knob', 'coat', 'on', 't1', 'User', datetime(2026-12-01), 'fall', 'coat', 'on', 't1', 'User', datetime(2026-12-01),
+            'button', 'coat', 'on', 't2', 'User', datetime(2026-12-02)];
+        let NodeVerdicts = datatable(UserId:string, NodeId:string, TranscriptId:string, IsThing:bool, Judged:datetime)['u1', 'fall', 't1', false, datetime(2026-12-03)];
+        let SilverNodes = datatable(UserId:string, SilverNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)['u1', 's1', 'button', dynamic(['t1|User|knob', 't2|User|button']), true, datetime(2026-12-04),
+            'u1', 's2', 'light', dynamic(['t2|User|lamp']), true, datetime(2026-12-04), 'u1', 's2', 'light', dynamic(['t2|User|lamp']), false, datetime(2026-12-05), 'u2', 's3', 'jacket', dynamic(['t1|User|coat', 't2|User|coat']), true, datetime(2026-12-04)];
+        let GoldNodes = datatable(UserId:string, GoldNodeId:string, Words:string, BronzeNodeIds:dynamic, IsCurrent:bool, Made:datetime)[];
+
+        """;
+
+    private static Task<string> NothingRead(string query, CancellationToken token) => Task.FromResult(string.Empty);
+
+    public static string TieredNodesQuery { get; } = PretendGraph + new GraphNodesReader(NothingRead, userIds: ["u1"]).BuildNodesQuery();
+    public static string TieredEdgesQuery { get; } = PretendGraph + new GraphTrailsReader(NothingRead, userIds: ["u1"]).BuildTrailsQuery();
+
+    public static (Outcome Outcome, string Detail) JudgeTiers(IReadOnlyList<KustoRow> nodes, IReadOnlyList<KustoRow> edges)
+    {
+        string drawn = string.Join(", ", nodes.Select(row => $"{row.Text("name")} {GraphTiers.Named(row.Text("Rank"))} of {string.Join("+", row.Strings("Words").Order(StringComparer.Ordinal))}")
+            .Concat(edges.Select(row => $"{row.Text("SourceId")}>{row.Text("TargetId")} {row.Text("RelationshipCount")}")));
+        return drawn == "button Silver of button+knob, coat Bronze of coat, lamp Bronze of lamp, button>coat 2"
+            ? (Outcome.Answered, "a Silver node drawn in place of the two words it was made from, their edges with it")
+            : (Outcome.Failed, $"the graph's tiers drawn wrong: {drawn}");
+    }
+
     // The Silver the copy made since a moment, in its own words, so a try shows what the prompts made of a turn a person can check.
     public static string SilverQuery(DateTimeOffset since)
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";

@@ -722,6 +722,20 @@ public class DeploySurfaceTests
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.JokeQuery(DateTimeOffset.UnixEpoch)));
     }
 
+    // The try draws a made-up graph with the page's own queries: a Silver node takes the place of the words it was made from, and nothing else does.
+    [Theory]
+    [InlineData(1, "[\"knob\",\"button\"]", TestInstanceUse.Outcome.Answered)] // both words in one Silver node
+    [InlineData(0, "[\"button\"]", TestInstanceUse.Outcome.Failed)]             // Silver never drawn
+    public void ATryFailsWhenSilverIsNotDrawn(int rank, string words, TestInstanceUse.Outcome expected)
+    {
+        static System.Text.Json.Nodes.JsonNode?[] Node(string name, int rank, string words) => [name, rank.ToString(System.Globalization.CultureInfo.InvariantCulture), System.Text.Json.Nodes.JsonNode.Parse(words)];
+        var nodes = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["name", "Rank", "Words"], [Node("button", rank, words), Node("coat", 0, "[\"coat\"]"), Node("lamp", 0, "[\"lamp\"]")]));
+        var edges = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["SourceId", "TargetId", "RelationshipCount"], [new System.Text.Json.Nodes.JsonNode?[] { "button", "coat", "2" }]));
+
+        Assert.Equal(expected, TestInstanceUse.JudgeTiers(nodes, edges).Outcome);
+        Assert.All([TestInstanceUse.TieredNodesQuery, TestInstanceUse.TieredEdgesQuery], query => Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query)));
+    }
+
     // The try reads back the Silver its own run made: one that leads back to no turn, or to another turn's Bronze, fails it.
     [Theory]
     [InlineData("[\"t1|UserSummary|0\"]", "[\"t1\"]", TestInstanceUse.Outcome.Answered)] // its own turn's

@@ -54,6 +54,10 @@ public static class NodeJudging
             $"    | where Parts > 1 | project NodeId, Unsure = Other * {OtherOnceIn.ToString(CultureInfo.InvariantCulture)} >= Noun + Other);",
             "let Waiting = Mentions | join kind=leftanti Judged on NodeId, TranscriptId | lookup kind=leftouter Both on NodeId;");
 
+    // Leaves out each word the person said in a turn where it was judged no thing, wherever the graph is drawn; column holds the word.
+    public static string LeaveOut(string column)
+        => $"\n| join kind=leftanti ({EveTables.NodeVerdicts} | summarize arg_max(Judged, IsThing) by NodeId, TranscriptId | where IsThing == false | project {column} = NodeId, TranscriptId) on {column}, TranscriptId";
+
     // How much there is to judge, counted with no model, so what a pass costs is known before it runs.
     public static string CountQuery(string userId)
         => Mentions(userId, string.Empty) + "\n"

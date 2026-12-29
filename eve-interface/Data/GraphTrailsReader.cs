@@ -136,17 +136,24 @@ public sealed class GraphTrailsReader
         _userIds = userIds;
     }
 
-    public string BuildTrailsQuery() => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{_edgesTable}
+    public string BuildTrailsQuery() => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{GraphTiers.TakenLet(_userIds)}{_edgesTable}
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}{ExcludedWordsTable.LeaveOutEdges}{GraphUserScope.Join(_joined, "SourceId", "TargetId")}
+{GraphUserScope.Where(_userIds)}{ExcludedWordsTable.LeaveOutEdges}{DrawAs}
 | summarize RelationshipCount = count(), Latest = max(Created), HasUser = max(toint(isempty(Author) or tolower(Author) == ""user"")), HasEve = max(toint(tolower(Author) == ""eve"")), HasUnknown = max(toint(not(isempty(Author) or tolower(Author) == ""user"" or tolower(Author) == ""eve""))) by SourceId, TargetId, Type
 | project SourceId, TargetId, Type, RelationshipCount, Latest, HasUser, HasEve, HasUnknown
 | order by SourceId asc, TargetId asc, Type asc";
 
-    public string BuildTrailOccurrencesQuery(string sourceId, string targetId) => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{_edgesTable}
-| where SourceId in ({GraphUserScope.Words(sourceId, _joined)}) and TargetId in ({GraphUserScope.Words(targetId, _joined)})
+    // An edge goes with the node each of its ends is drawn as, and leaves with an end judged no thing.
+    private string DrawAs => (_userIds is null ? string.Empty
+        : NodeJudging.LeaveOut("SourceId") + NodeJudging.LeaveOut("TargetId") + GraphTiers.DrawAs("SourceId") + GraphTiers.DrawAs("TargetId")) + GraphUserScope.Join(_joined, "SourceId", "TargetId");
+
+    // The words each end was said by find the rows, its own when left out, and only those drawn between the two nodes are kept.
+    public string BuildTrailOccurrencesQuery(string sourceId, string targetId, IReadOnlyList<string>? sourceWords = null, IReadOnlyList<string>? targetWords = null)
+        => $@"{GraphUserScope.TurnsLet(_userIds, _transcriptsTable)}{GraphTiers.TakenLet(_userIds)}{_edgesTable}
+| where SourceId in ({GraphUserScope.Words(sourceWords ?? [sourceId])}) and TargetId in ({GraphUserScope.Words(targetWords ?? [targetId])})
 {GraphUserScope.SpokenByUser}
-{GraphUserScope.Where(_userIds)}
+{GraphUserScope.Where(_userIds)}{DrawAs}
+| where SourceId == {KustoText.Quote(sourceId)} and TargetId == {KustoText.Quote(targetId)}
 | join kind=leftouter (
     {_transcriptsTable}
     | where Role == ""Exchange""
@@ -216,9 +223,11 @@ public sealed class GraphTrailsReader
     public async Task<IReadOnlyList<GraphTrailOccurrence>> ReadTrailOccurrencesAsync(
         string sourceId,
         string targetId,
+        IReadOnlyList<string>? sourceWords = null,
+        IReadOnlyList<string>? targetWords = null,
         CancellationToken cancellationToken = default)
     {
-        string response = await _executeQuery(BuildTrailOccurrencesQuery(sourceId, targetId), cancellationToken).ConfigureAwait(false);
+        string response = await _executeQuery(BuildTrailOccurrencesQuery(sourceId, targetId, sourceWords, targetWords), cancellationToken).ConfigureAwait(false);
         return KustoTable.Read(response).Select(row => new GraphTrailOccurrence(
             RequiredText(row, "Type"),
             GraphNodeAuthors.Normalize(row.Text("Author") ?? string.Empty),

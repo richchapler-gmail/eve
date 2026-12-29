@@ -18,6 +18,9 @@
     var kinds = Object.create(null);
     var portraits = Object.create(null);
 
+    // Each tier's metal, by its name: the colours a node, its rim and its badge are drawn in.
+    var metals = Object.create(null);
+
     // The authors unchecked in the side bar's legend; the host sends them with every filter.
     var hiddenAuthors = Object.create(null);
 
@@ -190,7 +193,7 @@
     var BADGE_SHARE = 0.72;         // of its label's height
     var BADGE_MIN_PX = 14;          // apparent height below which its word is not readable, so it is not drawn
 
-    function badgeMaterial(word) {
+    function badgeMaterial(word, fill, ink) {
         var canvas = document.createElement("canvas");
         var ctx = canvas.getContext("2d");
         var font = "400 64px 'Segoe UI', system-ui, sans-serif";
@@ -200,7 +203,7 @@
         ctx = canvas.getContext("2d");
         ctx.beginPath();
         ctx.roundRect(3, 3, canvas.width - 6, canvas.height - 6, 24);
-        ctx.fillStyle = "#F6F8FA";
+        ctx.fillStyle = fill || "#F6F8FA";
         ctx.fill();
         ctx.lineWidth = 3;
         ctx.strokeStyle = "#000000";
@@ -208,7 +211,7 @@
         ctx.font = font;
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
-        ctx.fillStyle = "#000000";
+        ctx.fillStyle = ink || "#000000";
         ctx.fillText(word, canvas.width / 2, canvas.height / 2 + 2);
         var texture = new THREE.CanvasTexture(canvas);
         texture.colorSpace = THREE.SRGBColorSpace;
@@ -240,6 +243,10 @@
     var ICON_MIN_PX = 12;           // apparent width below which an icon is a smudge and only the dot is drawn
     var ICON_MAX_DISTANCE = LABEL_MAX_DISTANCE;
     var ICON_SHARE = 0.5;           // of the dot's width, so the dot is what is seen, with its speaker's colour, and the icon is a mark on it
+    var METAL_SHARE = 1.02;         // a metal face covers its dot, which stands in for it where the face is too small to draw
+    var MATCHED_METAL_SHARE = 0.8;  // of a dot a search named, so the match's colour is a rim around the metal
+    var FAINTEST_METAL = 0.4;
+    var STRENGTH_STEPS = 8;         // how many shades of faint the faces share, so each is one material and not one a node
     var DOT_ROOM_MIN_PX = 14;       // apparent width from which an edge's words keep off a dot
 
     var PORTRAIT_SHARE = 2;         // a face wider than its dot, since it is what the eye looks for
@@ -247,22 +254,50 @@
     function readKinds(list) {
         var read = Object.create(null);
         (list || []).forEach(function (kind) {
-            var texture = new THREE.Texture();
-            texture.minFilter = THREE.LinearMipmapLinearFilter;
-            // The graph's own three.js writes sRGB, so the picture says it is sRGB too or it is washed out.
-            if ("colorSpace" in texture) texture.colorSpace = THREE.SRGBColorSpace; else texture.encoding = THREE.sRGBEncoding;
-            var image = new Image();
-            // Hidden until its picture is in, or every dot opens as a black square.
-            var material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, visible: false });
-            image.onload = function () { texture.image = image; texture.needsUpdate = true; material.visible = true; };
-            image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(kind.svg);
-            read[kind.name] = { words: kind.words, counted: kind.counted !== false, material: material, badge: kind.badge ? badgeMaterial(kind.badge) : null };
+            var faces = Object.create(null);
+            if (kind.onMetal) Object.keys(kind.metals || {}).forEach(function (tier) { faces[tier] = pictureMaterials(kind.metals[tier], STRENGTH_STEPS); });
+            read[kind.name] = { words: kind.words, counted: kind.counted !== false, material: pictureMaterials(kind.svg, 1)[0], faces: faces, badge: kind.badge ? badgeMaterial(kind.badge) : null };
         });
         return read;
     }
 
-    // The person's own pictures, each a circle with a light rim, by its node.
-    function readPortraits(pictures) {
+    // One picture as a material for each step of strength, the last of them solid, all sharing the one texture.
+    function pictureMaterials(svg, steps) {
+        var texture = new THREE.Texture();
+        texture.minFilter = THREE.LinearMipmapLinearFilter;
+        // The graph's own three.js writes sRGB, so the picture says it is sRGB too or it is washed out.
+        if ("colorSpace" in texture) texture.colorSpace = THREE.SRGBColorSpace; else texture.encoding = THREE.sRGBEncoding;
+        var materials = [];
+        // Hidden until its picture is in, or every dot opens as a black square.
+        for (var step = 1; step <= steps; step++)
+            materials.push(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, visible: false, opacity: step / steps }));
+        var image = new Image();
+        image.onload = function () { texture.image = image; texture.needsUpdate = true; materials.forEach(function (material) { material.visible = true; }); };
+        image.src = "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
+        return materials;
+    }
+
+    function readMetals(list) {
+        var read = Object.create(null);
+        (list || []).forEach(function (metal) { read[metal.tier] = { color: metal.color, light: metal.light, dark: metal.dark, badge: badgeMaterial(metal.tier, metal.color, metal.ink) }; });
+        return read;
+    }
+
+    // The metal face of a node, as solid as the node is; nothing for a node that keeps the plain icon.
+    function faceOf(node, kind) {
+        var faces = kind && kind.faces[node.tier];
+        return faces ? faces[Math.max(0, Math.min(STRENGTH_STEPS, Math.ceil(metalStrength(node) * STRENGTH_STEPS)) - 1)] : null;
+    }
+
+    // A metal said once is never so faint that it can't be told from another, and one a search named is solid, or its red rim shows through it.
+    function metalStrength(node) {
+        return isMatched(node) ? 1 : FAINTEST_METAL + (1 - FAINTEST_METAL) * strengthFor(node);
+    }
+
+    // The person's own pictures, each a circle by its node, rimmed in its tier's metal or in white where it has none.
+    function readPortraits(pictures, nodes) {
+        var tiers = Object.create(null);
+        nodes.forEach(function (node) { tiers[node.id] = node.tier; });
         var read = Object.create(null);
         Object.keys(pictures || {}).forEach(function (id) {
             // Only a picture carried in the message itself; the frame fetches nothing.
@@ -281,8 +316,15 @@
                 ctx.clip();
                 ctx.drawImage(image, 0, 0, 256, 256);
                 ctx.restore();
-                ctx.lineWidth = 10;
-                ctx.strokeStyle = "#FFFFFF";
+                var metal = metals[tiers[id]], rim = "#FFFFFF";
+                if (metal) {
+                    rim = ctx.createLinearGradient(40, 20, 216, 236);
+                    rim.addColorStop(0, metal.light);
+                    rim.addColorStop(0.45, metal.color);
+                    rim.addColorStop(1, metal.dark);
+                }
+                ctx.lineWidth = metal ? 16 : 10;
+                ctx.strokeStyle = rim;
                 ctx.stroke();
                 texture.needsUpdate = true;
                 material.visible = true;
@@ -303,17 +345,20 @@
         var portrait = portraits[node.id];
         if (!kind && !portrait) return label;
 
-        if (kind && kind.badge) {
-            label.userData.badge = new THREE.Sprite(kind.badge);
-            label.userData.badge.renderOrder = label.renderOrder;
-            label.userData.badge.visible = false;
-        }
+        // What it is, then the tier it stands in.
+        label.userData.badges = [kind && kind.badge, metals[node.tier] && metals[node.tier].badge].filter(Boolean).map(function (material) {
+            var badge = new THREE.Sprite(material);
+            badge.renderOrder = label.renderOrder;
+            badge.visible = false;
+            return badge;
+        });
 
-        var icon = new THREE.Sprite(portrait || kind.material);
+        var metal = portrait ? null : faceOf(node, kind);
+        var icon = new THREE.Sprite(portrait || metal || kind.material);
         icon.renderOrder = 5;
         icon.userData.isEveIcon = true;
         icon.userData.radius = dotRadius(node);
-        icon.userData.width = icon.userData.radius * 2 * (portrait ? PORTRAIT_SHARE : ICON_SHARE);
+        icon.userData.width = icon.userData.radius * 2 * (portrait ? PORTRAIT_SHARE : metal ? (isMatched(node) ? MATCHED_METAL_SHARE : METAL_SHARE) : ICON_SHARE);
         icon.scale.setScalar(icon.userData.width);
         if (portrait) label.position.y = icon.userData.width / 2 + 3;
 
@@ -322,10 +367,10 @@
         face.renderOrder = 11;
         face.add(icon);
         face.add(label);
-        if (label.userData.badge) {
-            label.userData.badge.position.copy(label.position);
-            face.add(label.userData.badge);
-        }
+        label.userData.badges.forEach(function (badge) {
+            badge.position.copy(label.position);
+            face.add(badge);
+        });
         return face;
     }
 
@@ -445,7 +490,7 @@
 
             var node = object.userData.node;
             var hovered = !!node && node.id === hoveredNodeId;
-            if (object.userData.badge) object.userData.badge.visible = false;
+            (object.userData.badges || []).forEach(function (badge) { badge.visible = false; });
 
             if (distance > object.userData.maxDistance && !hovered) {
                 object.visible = false;
@@ -529,7 +574,7 @@
                 continue;
             }
             kept.push(rect);
-            placeBadge(candidate, rect, kept);
+            placeBadges(candidate, rect, kept);
         }
     }
 
@@ -539,24 +584,33 @@
         });
     }
 
-    // Beside its label, where its word can be read and has room, and always on the node under the pointer.
-    function placeBadge(candidate, rect, kept) {
-        var badge = candidate.sprite.userData.badge;
-        if (!badge) return;
+    // Beside its label, one after the other, where its word can be read and has room, and always on the node under the pointer.
+    function placeBadges(candidate, rect, kept) {
+        var from = rect.right;
+        (candidate.sprite.userData.badges || []).every(function (badge) {
+            var to = placeBadge(badge, candidate, rect, from, kept);
+            from = to;
+            return to !== null;
+        });
+    }
+
+    // Where the badge ends, or null when it was not drawn.
+    function placeBadge(badge, candidate, rect, from, kept) {
         var px = candidate.px * BADGE_SHARE;
-        if (px < BADGE_MIN_PX && !candidate.hovered) return;
+        if (px < BADGE_MIN_PX && !candidate.hovered) return null;
         px = Math.max(px, BADGE_MIN_PX);
 
         var width = px * badge.material.userData.aspect;
         var middle = (rect.top + rect.bottom) / 2;
-        var beside = { left: rect.right, right: rect.right + width, top: middle - px / 2, bottom: middle + px / 2 };
-        if (!candidate.hovered && isBlocked({ left: beside.left + 1, right: beside.right, top: beside.top, bottom: beside.bottom }, kept)) return;
+        var beside = { left: from, right: from + width, top: middle - px / 2, bottom: middle + px / 2 };
+        if (!candidate.hovered && isBlocked({ left: beside.left + 1, right: beside.right, top: beside.top, bottom: beside.bottom }, kept)) return null;
 
         kept.push(beside);
         badge.scale.set(width * candidate.worldPerPx, px * candidate.worldPerPx, 1);
         // Held to the label's own point and moved along the screen from it, so it stays beside the label from every angle.
-        badge.center.set(-((rect.right - rect.left) / 2) / width, 0.5);
+        badge.center.set(-(from - (rect.right + rect.left) / 2) / width, 0.5);
         badge.visible = true;
+        return beside.right + 2;
     }
 
     // Driven from the render loop rather than the physics loop: onEngineTick stops firing once the
@@ -892,6 +946,7 @@
         var kind = kinds[node.kind];
         var said = kind && !kind.counted ? "" : " - seen " + occurrences + (occurrences === 1 ? " time" : " times");
         hoverCard.appendChild(line("meta", (kind ? kind.words : node.type || "unknown") + said));
+        if (node.tier) hoverCard.appendChild(line("meta", node.tier));
 
         var attributes = node.attributes || {};
         var keys = Object.keys(attributes).sort();
@@ -973,7 +1028,8 @@
                 if (trailMode) snapshot = completeEndpoints(snapshot);
                 authorLegend = message.authorLegend || [];
                 kinds = readKinds(message.kinds);
-                portraits = readPortraits(message.portraits);
+                metals = readMetals(message.metals);
+                portraits = readPortraits(message.portraits, snapshot.nodes);
                 matchHighlight = message.matchHighlight || null;
                 selectedNodeTypes = null;
                 selectedEdgeTypes = null;
@@ -1077,9 +1133,11 @@
         return typeof count === "number" && count > 1 ? text + " " + count : text;
     }
 
-    // A MATCH IS RED AND EVERYTHING ELSE KEEPS ITS AUTHOR COLOUR.
+    // A MATCH IS RED, A NODE WITH A METAL FACE IS ITS METAL, AND EVERYTHING ELSE KEEPS ITS AUTHOR COLOUR.
     function colorForNode(node) {
-        return isMatched(node) && matchHighlight ? matchHighlight.color : withStrength(colorForAuthor(node.author), strengthFor(node));
+        if (isMatched(node) && matchHighlight) return matchHighlight.color;
+        var metal = faceOf(node, kinds[node.kind]) ? metals[node.tier] : null;
+        return metal ? withStrength(metal.color, metalStrength(node)) : withStrength(colorForAuthor(node.author), strengthFor(node));
     }
 
     // force-graph uses nodeVal for sphere volume; the host supplies Turns as the base value.

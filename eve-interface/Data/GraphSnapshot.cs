@@ -54,6 +54,9 @@ public sealed record GraphSnapshotNode(
     // The words it was said by where they are more than its own, a plural beside its singular.
     public IReadOnlyList<string> SaidAs { get; init; } = [];
 
+    // The tier the node stands in, which is the metal it is drawn in; empty for what a photo made, and where tiers were not read.
+    public string Tier { get; init; } = string.Empty;
+
     // The kind of a node a photo made, which is known whatever the other nodes' kinds could be read as; empty for every other.
     public string Kind { get; init; } = string.Empty;
 
@@ -175,6 +178,7 @@ public static class GraphSnapshotJson
         string KindOf(GraphSnapshotNode node) => node.Kind.Length > 0 ? node.Kind : snapshot.Kinds is { } read ? GraphKinds.Of(node.Id, read) : string.Empty;
         var drawnKinds = snapshot.Nodes.Select(KindOf).ToHashSet(StringComparer.Ordinal);
         var kinds = GraphKinds.All.Where(kind => drawnKinds.Contains(kind.Name)).ToArray();
+        var metals = TierMetals.All.Where(metal => snapshot.Nodes.Any(node => node.Tier == metal.Tier)).ToArray();
         long mostWalkedEdge = snapshot.Edges.Count == 0 ? 1 : snapshot.Edges.Max(edge => EdgeCount(snapshot, edge));
         var payload = new
         {
@@ -203,11 +207,14 @@ public static class GraphSnapshotJson
 
             // Each kind the graph holds with its words and its icon, once, however many nodes are of it.
             // A conversation's node is one many turns can say, so its hover counts them; a photo's is not.
-            kinds = kinds.Select(kind => new { name = kind.Name, words = kind.Words, badge = kind.Badge, svg = kind.Svg, counted = kind.Source == GraphKinds.Conversation }).ToArray(),
+            // Each also in every metal drawn, by its tier.
+            kinds = kinds.Select(kind => new { name = kind.Name, words = kind.Words, badge = kind.Badge, svg = kind.Svg, onMetal = kind.OnMetal, counted = kind.Source == GraphKinds.Conversation,
+                metals = metals.ToDictionary(metal => metal.Tier, kind.SvgOn) }).ToArray(),
+            metals = metals.Select(metal => new { tier = metal.Tier, color = metal.Colour, light = metal.Light, dark = metal.Dark, ink = metal.Ink }).ToArray(),
 
             // Where they came from, the headings they stand under in the side bar, each with its kinds.
             sources = GraphKinds.Sources.Where(source => kinds.Any(kind => kind.Source == source.Name))
-                .Select(source => new { name = source.Name, words = source.Words, svg = source.Svg, kinds = kinds.Where(kind => kind.Source == source.Name).Select(kind => kind.Name).ToArray() }).ToArray(),
+                .Select(source => new { name = source.Name, words = source.Words, svg = metals.Length > 0 ? source.SvgOn(metals[0]) : source.Svg, kinds = kinds.Where(kind => kind.Source == source.Name).Select(kind => kind.Name).ToArray() }).ToArray(),
 
             portraits = snapshot.Portraits ?? new Dictionary<string, string>(),
 
@@ -228,6 +235,7 @@ public static class GraphSnapshotJson
                 saidAs = node.SaidAs,
                 type = node.NodeType,
                 kind = KindOf(node),
+                tier = node.Tier,
                 occurrenceCount = node.OccurrenceCount,
                 turns = node.Turns,
                 occurrences = node.Occurrences,
