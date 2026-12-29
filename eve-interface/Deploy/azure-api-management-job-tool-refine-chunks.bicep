@@ -36,7 +36,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${jobServerName}/${namePrefix}_${refineChunksName}'
   properties: {
     displayName: refineChunksName
-    description: 'Refines everybody\'s memory within a budget: Bronze rechunked to Silver in the order it was said, then the subjects with new Silver distilled to Gold. Run by eve\'s Data Factory each quarter hour.'
+    description: 'Refines everybody\'s memory within a budget: Silver made of what was said since the last run, then, unless Gold is paused, the subjects with new Silver distilled to Gold. Run by eve\'s Data Factory each quarter hour.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, jobApiName, refineChunksName)
   }
   dependsOn: [

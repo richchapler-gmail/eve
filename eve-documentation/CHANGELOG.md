@@ -6,6 +6,38 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-fa550ccc23. While the database is off for its nightly stop, a chat hears one plain sentence that it is stopped and will be back in a few minutes, after about ten seconds and not after a minute or more. Every such failure is filed as the stop and not as a new error, and a scheduled job that is cut off is said to be cut off, where it was called silent (q-8158f45614).
 Substrate: Azure unchanged; Data Explorer unchanged; code about 79 lines more; tests as the pull request lists.
+### 2026-12-29 · Build 1.2026.1229.955 · Documentation: Diagram Shows Iteration
+
+Queue item q-fa76864b51. The Recall Rule Set, the first tab on the Diagrams page, is the page the owner and eve finished on December 29, 2026, put in as it stood: what starts each tier, how many turns it reads, its prompts by name, the columns it keeps, and Gold made from close Silver and Gold alike. It is letter paper sideways and prints on one page. The README says beside it which boxes run, which run another way today, which are built and not turned on, and which are not built; two settings differ from the page, one turn read before a Bronze chunk where it says none, and one standard deviation where it says two. The README also counts Silver's prompts as five, which they are, and not four.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests 0 cases more.
+
+### 2026-12-29 · Build 1.2026.1229.915 · Memory: Silver Waits For You
+
+Queue item q-07f038faba. The clock no longer makes Silver: the owner, "we're going to keep massaging this, so don't turn on a job yet". What it made that morning stays. The words that pause it are in NightlyRuns.cs.
+Substrate: Azure one pipeline no longer started; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.810 · Memory: Edit Prompts
+
+Queue item q-d53f627445, the first slice of q-02a9395da1, on top of Silver By Prompts Alone (q-07f038faba). Six prompts, Real-Time Chunk and the five that make Silver, have their words in a table of their own, Prompts, and are changed on Settings, Prompts: Edit, why, Save, in use within a minute with no build and no deploy. Versions lists every one with who, when, why and the sentences that went and came, and Put Back makes an earlier one the newest. The deploy gives a prompt its first version, word for word what the code sent before, and never writes over one that was changed. A save is refused when the words no longer ask for what eve reads the reply by: the names in Silver's replies, and the kinds and NONE in Real-Time Chunk's. Before a change to Real-Time Chunk the page says what it does to the next evaluation. The words the last read gave, or the code's, are used when the table can't be read, and Logs say so.
+Every turn is now chunked by the words in force, read once a minute, and its line in Logs says which version; compare_chunking_models asks the same ones, and a try fails if no turn was chunked by the table's. Each prompt on the page says what a call costs at today's price on the model it runs on, from its own calls this week, with the last day's calls and what they came to. Silver's five are recorded under one name, so theirs is an average, and a prompt not called since its words changed says it is an estimate. A caret at the upper right of a box opens the words, in place of the line Read It.
+get_prompts gives the words in force, the cost and, asked, a prompt's history; set_prompt saves. Asked for in a chat, a change waits for the person's press, as an instruction does. A save goes straight to the table and not through the Event Hub, since the next call must read it. A prompt's size and whether it is in use are not in its row yet, and the other prompts stay in the code, to read on the page: the next slice. A Silver run that is behind now says in Logs what it made.
+Substrate: Azure one MCP tool and one function more, set_prompt; Data Explorer one table more, Prompts; code about 595 lines more; tests 32 cases more.
+
+### 2026-12-29 · Build 1.2026.1229.703 · Memory: Silver By Prompts Alone
+
+Queue item q-07f038faba. Each quarter hour refine_chunks makes Silver of what was said since its last run, on the small model, by five prompts: Find lists the matters, Write writes one from its own turns, Who, What, When and Is It Really So check it, and Rewrite writes it again if either refused, checked once more. The logic is in the prompts; code carries words from one to the next and saves what comes back with its Bronze, its turns and its vector. What is new goes by when its Bronze landed and not by when it was said, so a spoken call written down late is not passed over, and the mark moves in the same send as the memories, so nothing is made twice. Nothing said before December 29, 2026 is made again and nothing old is deleted. Gold stays paused, now by a switch of its own.
+Out came the trial: make_silver_chunks, the check of quoted proof and years by code, the search for known facts, the choice of size, the one call with every rule, the reports of what each step cost, and the prompts What Is Missing, What Is Thin, Fuller and Write Once. The writer now copies a day from its turn's heading, and the checks are shown the words quoted for each statement. The quarter hour no longer runs Re-Chunk; rechunk_chunks still answers when asked, until the owner says it may go. The queries that ask how much was called misread each hour went with it. Not measured: how many matters this tells, since the trial's score had three of those prompts in it.
+Substrate: Azure one MCP tool and one function less, make_silver_chunks; Data Explorer unchanged; code about 575 lines less; tests 18 cases less.
+
+### 2026-12-29 · Build 1.2026.1229.555 · Interface: See My Prompts
+
+Queue item q-6c1851173c. Settings has a Prompts tab: every prompt eve sends to a model in her own jobs, 23 of them, each under one line that says what it does, with the size of model it runs on, how long it is and its words. A prompt that does more than one job is marked with the others. The line is part of the prompt itself, so one added without it fails the tests, and get_prompts gives the same list to a chat. No word of any prompt changed. It holds Memory: Models By Size (q-d3a2594440) whole, since the sizes come from there.
+Substrate: Azure one MCP tool more, get_prompts; Data Explorer unchanged; code about 175 lines more; tests 15 cases more.
+
+### 2026-12-28 · Build 1.2026.1228.2203 · Memory: Check Refuses Too Much
+
+Queue item q-b78c6241d7. When whole Silver is tried, the check called Is It Really So refuses a memory for its own reasons alone: something hoped or planned told as done, something a later turn changed, a joke told as so, or a person or thing nobody could place. A plan told as a plan, a thing put on a list, what somebody said and a true story told with a laugh pass; in the run of the hundred, 18 of the 27 memories refused were good ones. The code that holds quoted proof against the turns takes a turn's heading, a known fact's heading and a quote copied with its label as said, and still refuses words nobody said. The try on the test copy tells its made-up person's plan and funny story too, so a real model meets the new words before they are live. What it keeps of the same 78 turns, and at what price, is measured once it is live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests 5 cases more.
 
 ### 2026-12-28 · Build 1.2026.1228.1141 · Memory: Silver Made Whole
 
