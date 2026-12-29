@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.900 · Documentation: Diagram Shows Iteration
+
+Queue item q-fa76864b51. The Recall Rule Set, the first tab on the Diagrams page, is the page the owner and eve finished on December 29, 2026, put in as it stood: what starts each tier, how many turns it reads, its prompts by name, the columns it keeps, and Gold made from close Silver and Gold alike. It is letter paper sideways and prints on one page. The README says beside it which boxes run, which run another way today, which are built and not turned on, and which are not built; two settings differ from the page, one turn read before a Bronze chunk where it says none, and one standard deviation where it says two. The README also counts Silver's prompts as five, which they are, and not four.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests 0 cases more.
+
 ### 2026-12-29 · Build 1.2026.1229.810 · Memory: Edit Prompts
 
 Queue item q-d53f627445, the first slice of q-02a9395da1, on top of Silver By Prompts Alone (q-07f038faba). Six prompts, Real-Time Chunk and the five that make Silver, have their words in a table of their own, Prompts, and are changed on Settings, Prompts: Edit, why, Save, in use within a minute with no build and no deploy. Versions lists every one with who, when, why and the sentences that went and came, and Put Back makes an earlier one the newest. The deploy gives a prompt its first version, word for word what the code sent before, and never writes over one that was changed. A save is refused when the words no longer ask for what eve reads the reply by: the names in Silver's replies, and the kinds and NONE in Real-Time Chunk's. Before a change to Real-Time Chunk the page says what it does to the next evaluation. The words the last read gave, or the code's, are used when the table can't be read, and Logs say so.
