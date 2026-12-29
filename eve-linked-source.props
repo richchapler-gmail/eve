@@ -109,6 +109,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphSnapshot.cs" Link="Graph\GraphSnapshot.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\EveIcon.cs" Link="Graph\EveIcon.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphKinds.cs" Link="Graph\GraphKinds.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\TierMetals.cs" Link="Graph\TierMetals.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\PluralForms.cs" Link="Graph\PluralForms.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphPortraits.cs" Link="Graph\GraphPortraits.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\GraphNodesReader.cs" Link="Graph\GraphNodesReader.cs" />

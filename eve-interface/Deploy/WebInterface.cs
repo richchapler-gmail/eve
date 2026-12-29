@@ -225,6 +225,7 @@ window.addEventListener("message", event => {
             .Replace("__DIAGRAM__", DiagramUrl(repository), StringComparison.Ordinal)
             .Replace("__DOCUMENTATION__", DocumentationUrl(repository), StringComparison.Ordinal)
             .Replace("__FONTSIZES__", FontScale.CssSizes(), StringComparison.Ordinal)
+            .Replace("__TIERMETALS__", maas.Data.TierMetals.Css, StringComparison.Ordinal)
             .Replace("__SUBJECTICONS__", SubjectIcons.Json(), StringComparison.Ordinal)
             .Replace("__MAGNIFICATIONS__", FontScale.MagnificationsJson(), StringComparison.Ordinal)
             .Replace("__STORAGELAYOUT__", StorageLayout.Json(), StringComparison.Ordinal)
@@ -261,7 +262,7 @@ window.addEventListener("message", event => {
           --font-navigation-heading: var(--font-medium); --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
           --font-control: var(--font-small); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
           /* The three tiers of memory are the metals they are named for, in Dark and Light alike, and Transcripts a pale blue that is none of them. */
-          --bronze: #9c5f26; --bronze-ink: #ffffff; --silver: #c0c0c0; --gold: #d4af37; --transcripts: #dbe8f7; --metal-ink: #0f1720;
+          __TIERMETALS__ --transcripts: #dbe8f7;
           /* A kind's badge is a shade deeper than any pill's fill, so it shows on every one: decision-a-pill-inside-a-pill-is-light-with-a-black-line */
           --kind-blue: #a9c8ee; --kind-green: #a8d8a8; --kind-lavender: #d2b4ea; --kind-yellow: #f7da7c; --kind-peach: #f6bd9c; --kind-pink: #f2aec6; --kind-teal: #97d9d2; --kind-orange: #ffb45c;
           /* Packed Prompt's parts, each a pale fill by what it is, its legend's dots and its pills alike. */
@@ -4143,7 +4144,11 @@ function drawMostFrequent() {
 }
 
 // Every word a node was said by, so Delete takes a plural out with its singular rather than leaving it a node of its own.
-const wordsOf = (nodes, id) => { const said = (nodes.find(node => node.id === id) || {}).saidAs || []; return said.length ? said : [id]; };
+// A word another node is said by too is that node's as well, so it stays.
+const wordsOf = (nodes, id) => {
+  const said = ((nodes.find(node => node.id === id) || {}).saidAs || []).filter(word => word === id || !nodes.some(node => node.id !== id && (node.id === word || (node.saidAs || []).includes(word))));
+  return said.length ? said : [id];
+};
 
 // A node right-clicked offers Delete: the word is excluded, so no turn captures it again, then purge_data rejected takes it and its edges out.
 function openNodeMenu(message) {

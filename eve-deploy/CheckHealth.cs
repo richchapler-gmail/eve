@@ -144,6 +144,7 @@ public static class CheckHealth
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 failed += await TryPromptsAsync(context, token);
+                failed += await DrawTiersAsync(credential, context);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
@@ -440,6 +441,28 @@ public static class CheckHealth
         }
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Try Prompts::")}{context.PermanentPrefix}, asked to try its prompts: {detail}, {watch.Elapsed.TotalSeconds:0}s");
+        return answered ? 0 : 1;
+    }
+
+    // The graph page's own queries over a made-up graph, since a fake answer can't show which node a word is drawn as.
+    private static async Task<int> DrawTiersAsync(TokenCredential credential, DeployContext context)
+    {
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "no database was found");
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                (outcome, detail) = TestInstanceUse.JudgeTiers(maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.TieredNodesQuery, CancellationToken.None)),
+                    maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.TieredEdgesQuery, CancellationToken.None)));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            detail = OneLine(ex.Message);
+        }
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Graph Tiers::")}{context.PermanentPrefix}, asked to draw a graph: {detail}");
         return answered ? 0 : 1;
     }
 
