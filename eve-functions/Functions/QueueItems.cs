@@ -25,14 +25,14 @@ public sealed class QueueItems
         Action<string>? warn = null)
     {
         _warn = warn ?? (_ => { });
-        _askModel = askModel ?? (_ => Task.FromResult(QueueAsks.Model));
+        _askModel = askModel ?? (_ => Task.FromResult(EvaluationTools.EmbeddedCatalog().RestateModel));
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _ask = ask ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
     }
 
-    // MCP tool: the person asking's newest turn, or the newest holding search, read by Haiku beside the open items' titles; each ask in it, in their
+    // MCP tool: the person asking's newest turn, or the newest holding search, read by a small model beside the open items' titles; each ask in it, in their
     // own words, is appended to the item it belongs to or added as a new item, and the answer says what was entered and what the call used.
     public async Task<JsonNode?> EnterAsksAsync(JsonObject body, CancellationToken cancellationToken)
     {
