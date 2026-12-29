@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-28 · Build 1.2026.1228.1802 · Automation: Bottlenecks Name Nobody Gone
+
+Queue item q-c4a4d0a416. The list of who is holding work up names only those there are: Vigil for building, eve for reading and approving, the owner for what is his, and the line that puts changes live. A reading asked of a manager that never came is eve's to ask for again, and a claim left quiet is Vigil's. The items kept under Developers and the managers close by themselves at the first look after it goes live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 4 lines fewer; tests the same number of cases, one of them checking more.
+
 ### 2026-12-28 · Build 1.2026.1228.1704 · Documentation: Every Decision Shows
 
 Queue item q-14d760025e, with q-b5302d4003. get_decisions gives every decision when no count is asked for, and says how many match beside however many it gives, so a list cut short says so. It stopped at 500 without a word: on this day 586 were kept and the 86 oldest reached neither the Decisions page nor a run told to read them first. The page needed no change, since it draws all it is given. Three test cases were added.

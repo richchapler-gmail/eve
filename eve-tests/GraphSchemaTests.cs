@@ -1563,13 +1563,13 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // Each way work waits names the one who holds it and nobody else, by how long that one may take; seven finished changes once waited half a day on a
     // manager who looked once a day, and nothing said so.
     [Theory]
-    [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 80, "Security Manager", "a manager who has had longer than a reading takes")]
-    [InlineData("Finished, and no longer waiting on you: the Security Manager reads it at 5 AM", "", "Open", 80, "Security Manager", "a manager named by what it is to do")]
+    [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 80, "eve", "a reading that never came, which is eve's to ask for again")]
+    [InlineData("Finished, and no longer waiting on you: the Security Manager reads it at 5 AM", "", "Open", 80, "eve", "a manager named by what it was to do, who no longer wakes")]
     [InlineData("Finished, waiting for the Security Manager to read it. #1", "", "Open", 30, "", "a manager still inside its time")]
     [InlineData("Read by the Security Manager: real, but not urgent", "", "Open", 600, "", "a manager who has already read it")]
     [InlineData("Finished and checked here, waiting for eve's approval. #2", "", "Open", 25, "eve", "eve, who is not spared")]
     [InlineData("In line to go live, once eve approves it. #3", "", "Open", 60, "", "in line, so it has every yes it needs whatever its item says")]
-    [InlineData("Building on branch 202612240101", "", "Open", 200, "Developer 4", "a claim nobody has written on for three hours")]
+    [InlineData("Building on branch 202612240101", "", "Open", 200, "Vigil", "a claim nobody has written on for three hours, under a name nobody has now")]
     [InlineData("Building on branch 202612240101", "", "Open", 100, "", "a claim still fresh")]
     [InlineData("", "Your yes or no", "Blocked", 300, "The Owner", "the owner, once other work waits on it")]
     [InlineData("", "Your yes or no", "Blocked", 100, "", "the owner, still inside his time")]
@@ -1696,7 +1696,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         var held = Bottlenecks.Find(items, [], [], now);
 
-        Assert.True((freeHours == 0 && held.Count == 0) || (held.Count == 1 && held[0].Holder == Bottlenecks.Developers && held[0].Key == "q-freed" && held[0].Since == now.AddHours(-freeHours)),
+        Assert.True((freeHours == 0 && held.Count == 0) || (held.Count == 1 && held[0].Holder == Bottlenecks.Vigil && held[0].Key == "q-freed" && held[0].Since == now.AddHours(-freeHours)),
             $"{equivalenceClass}: {string.Join(", ", held)}");
     }
 
@@ -1725,12 +1725,16 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public void AHoldersItemIsSavedOnlyWhenWhatWaitsOnThemChanges()
     {
         var since = DateTimeOffset.Parse("2026-12-24T20:00:00Z", System.Globalization.CultureInfo.InvariantCulture);
-        Holdup one = new("Security Manager", "q-1", "One (q-1)", since), two = one with { Key = "q-2", What = "Two (q-2)" };
+        Holdup one = new(Bottlenecks.Vigil, "q-1", "One (q-1)", since), two = one with { Key = "q-2", What = "Two (q-2)" };
         QueueItem Saved(System.Text.Json.Nodes.JsonObject change, QueueItem? before) => QueueTable.Change(change, before, Bottlenecks.SavedBy, since, () => "q-new").Item!;
 
         var made = Saved(Assert.Single(Bottlenecks.Changes([one], [])), null);
-        Assert.Equal(("Bottleneck: Security Manager", "Open", "The Security Manager is holding up 1 thing."), (made.Title, made.Status, AgentNames.ForThePerson(made.Description)));
+        Assert.Equal(("Bottleneck: Vigil", "Open", "Vigil is holding up 1 thing."), (made.Title, made.Status, AgentNames.ForThePerson(made.Description)));
         Assert.Empty(Bottlenecks.Changes([one], [made]));
+
+        // An item left under a name nobody has now closes by itself.
+        var gone = made with { ItemId = "q-gone", Title = "Bottleneck: Developers" };
+        Assert.Equal(("q-gone", "Done"), Assert.Single(Bottlenecks.Changes([one], [made, gone])) is var left ? (left["itemId"]!.ToString(), left["status"]!.ToString()) : default);
 
         var grown = Saved(Assert.Single(Bottlenecks.Changes([one, two], [made])), made);
         Assert.Contains("Two (q-2), since 2026-12-24T20:00:00Z", grown.Description, StringComparison.Ordinal);
