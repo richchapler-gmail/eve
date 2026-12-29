@@ -376,10 +376,11 @@ public static class TestInstanceUse
         => (rows.All(row => row.Strings("TranscriptIds").Count > 0 && row.Strings("BronzeKeys") is { Count: > 0 } keys && keys.All(key => row.Strings("TranscriptIds").Any(turn => key.StartsWith(turn + "|", StringComparison.Ordinal)))) ? Outcome.Answered : Outcome.Failed,
             $"{rows.Count} Silver made: {string.Join(" / ", rows.Select(row => $"{row.Text("Chunk")} [{row.Strings("BronzeKeys").Count} Bronze, {row.Strings("TranscriptIds").Count} turns]"))}");
 
-    // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.
+    // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster. One turn is asked for by
+    // name, since the setting shows none until somebody raises it.
     public static string CallPaddingQuery(IReadOnlyList<DateTimeOffset> times)
         => ChunkPadding.BronzeQuery(UserId, "no such conversation", "none", times[^1],
-            [new ChunkRechunking.PriorTurn(CallSayings[^2].Prompt, CallSayings[^2].Response, times[^2].UtcDateTime)]);
+            [new ChunkRechunking.PriorTurn(CallSayings[^2].Prompt, CallSayings[^2].Response, times[^2].UtcDateTime)], turns: 1);
 
     // The Silver a call of two chunks would be shown, run by a real cluster too, since a live call goes on without it when it cannot be read.
     public static string KnownSilverQuery(DateTimeOffset now)
