@@ -14,7 +14,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
   name: '${serviceName}/${restApiName}/${judgeNodesName}'
   properties: {
     displayName: 'judge_nodes'
-    description: 'Whether each word on the person\'s graph that could be something other than a noun was a thing where it was said, judged by Haiku and kept as Silver.'
+    description: 'Whether each word on the person\'s graph that could be something other than a noun was a thing where it was said, judged by a model and kept as Silver.'
     method: 'POST'
     urlTemplate: '/judge_nodes/invoke'
     request: {
@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${judgeNodesName}'
   properties: {
     displayName: 'judge_nodes'
-    description: 'Reads up to 100 of the person asking\'s own words on the graph that the lexicons also know as a verb or a description, each where it was said, newest first, and has Haiku say whether it was a thing there, as fall is not in "let the chips fall". Each verdict is kept by word and turn and no node is changed or taken away. Returns each word with its sentence, verdict and reason, and the tokens used; with countOnly, only how many words wait and how many were judged, with no model. Only an admin may call it. Call it when the person asks which words on the graph are wrong, or to judge or count them.'
+    description: 'Reads up to 100 of the person asking\'s own words on the graph that the lexicons also know as a verb or a description, each where it was said, newest first, and has a model say whether it was a thing there, as fall is not in "let the chips fall". Each verdict is kept by word and turn and no node is changed or taken away. Returns each word with its sentence, verdict and reason, and the tokens used; with countOnly, only how many words wait and how many were judged, with no model. Only an admin may call it. Call it when the person asks which words on the graph are wrong, or to judge or count them.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, judgeNodesName)
   }
   dependsOn: [

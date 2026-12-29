@@ -29,7 +29,7 @@ public static class ChunkRegating
             "| order by Created asc, TranscriptId asc, Author asc, Position asc");
 
     // The quarantine keeps no kind and no lasting, so a fact put back takes its Bronze chunk's kind and is not called lasting.
-    public static ChunkRechunking.Outcome Judge(string userId, IReadOnlyList<Refused> refused, DateTime rechunked, string model = ChunkRechunking.Model)
+    public static ChunkRechunking.Outcome Judge(string userId, IReadOnlyList<Refused> refused, DateTime rechunked, string model)
     {
         var chunks = refused.Select(row => row.Behind).ToList();
         var refinements = refused.Select((row, index) => (row.Subject, row.Fact, Number: index + 1))
