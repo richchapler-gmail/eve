@@ -6,6 +6,15 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-08001f83f7. Silver nodes are made by two prompts, as the Recall Rule Set draws them: Judge Words takes out what names no thing, and Group Words puts together the forms of one word that mean the same one thing. Both are rows of the Prompts table under Silver Node, run on the small model, are changed on the Prompts page and are shown by Try after Silver. judge_nodes asks the same Judge Words, so there is one judge and not two. A reply was thrown away whole for one bad number, which failed two single turns out of three; now that number costs its own word alone, and the answer says what could not be read. Silver no longer matches a thing to a node made before, which is Gold's. A word that is only a piece of a longer name is a fourth reason to leave it out. The test copy checks with a real model that a trip is not joined to the place it goes to. Nothing runs by itself, and recall and the graph read nothing from it. It holds the one line of #952, which mends the count of steps in the test of a try.
 Substrate: Azure unchanged; Data Explorer unchanged, two more rows in Prompts; code about 141 lines more; tests 7 cases more, 4 methods.
+### 2026-12-29 · Build 1.2026.1229.2 · Documentation: Rebuild List Kept True
+
+Queue item q-1091032bac. The README's list of what is set by hand is what is set on December 29, 2026. It now has the GitHub token that starts the nightly check of eve and puts a change live at the owner's press, which was written nowhere and which the rebuild steps said to leave behind. To shut somebody out, the steps now begin with the blocked list, the one thing that ends a sign-in already given.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.1907 · Interface: Four Small Fixes
+
+Queue item q-2c000ab4cd. Four pieces of the old team's changes that were finished and never landed, first opened as #857, #859, #872 and #874 and gathered in #882. A note added to a queue item ends with the time it was saved, on a line of its own, so nobody guesses it. On a phone each Dashboard box takes the whole width, in the order the wide page reads, and the wide layout stays as it was left. Under a turn on Transcripts, Not Packed opens the saved memories that just missed. The Chunks page cuts its rows to the page's end before it numbers them. Left out, with why, on the item: the Gold reader, the code graph's neighborhood, every decision at once, which #940 has, and a cut to saved Packed Prompts that nobody could show was quicker.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 18 lines more; tests eight cases more.
 
 ### 2026-12-28 · Build 1.2026.1228.1020 · Memory: Cosine Similarity Alone
 
