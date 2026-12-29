@@ -142,23 +142,27 @@ public static class SilverMaking
     private const string WriteReply =
         "\nGive every statement its own line in proof. Reply with JSON alone: " + MemoryShape + ", or {\"memory\":\"\",\"why\":\"guess|missing key fact|joke|momentary|worth nothing\"} when no memory should be written.";
 
-    public static string Find(string person)
-        => "Finds the matters in a conversation that are worth remembering in a month.\n" + Reading(person)
+    public static ModelPrompt Find(string person)
+        => ModelPrompt.Opening("Find", "Finds the matters in a conversation that are worth remembering in a month.", JobModels.WholeSilver,
+            Reading(person)
             + "List each matter once, in a few words that say which one it is, with every turn that tells of it, the turns that explain, correct or finish it among them. Write no memory; somebody else does. By these rules:\n"
             + OneMatter + NoJokes + WhoseOpinion + WorthKeeping
-            + "\nReply with JSON alone: {\"matters\":[{\"about\":\"...\",\"turns\":[\"T1\",\"T4\"]}],\"dropped\":[{\"about\":\"...\",\"turns\":[\"T3\"],\"why\":\"joke|momentary|worth nothing\"}]}. List as dropped each matter you considered and left, not each line.";
+            + "\nReply with JSON alone: {\"matters\":[{\"about\":\"...\",\"turns\":[\"T1\",\"T4\"]}],\"dropped\":[{\"about\":\"...\",\"turns\":[\"T3\"],\"why\":\"joke|momentary|worth nothing\"}]}. List as dropped each matter you considered and left, not each line.");
 
-    public static string Write(string person)
-        => "Writes one Silver memory about one matter.\n" + Reading(person) + "The matter is named at the end. Write of it alone, by these rules:\n" + WritingRules(person) + DayRule + WriteReply;
+    public static ModelPrompt Write(string person)
+        => ModelPrompt.Opening("Write", "Writes one Silver memory about one matter.", JobModels.WholeSilver,
+            Reading(person) + "The matter is named at the end. Write of it alone, by these rules:\n" + WritingRules(person) + DayRule + WriteReply);
 
-    public static string Rewrite(string person)
-        => "Writes one refused Silver memory again so that it is right.\n" + Reading(person)
+    public static ModelPrompt Rewrite(string person)
+        => ModelPrompt.Opening("Rewrite", "Writes one refused Silver memory again so that it is right.", JobModels.WholeSilver,
+            Reading(person)
             + "The memory stands at the end with why each checker refused it. Write it again so the reasons no longer hold, or write none when the turns do not hold what is missing. "
-            + "A checker can be wrong: when the turns plainly bear the memory out, say it in their own words so the next checker sees it. By these rules:\n" + WritingRules(person) + DayRule + WriteReply;
+            + "A checker can be wrong: when the turns plainly bear the memory out, say it in their own words so the next checker sees it. By these rules:\n" + WritingRules(person) + DayRule + WriteReply);
 
-    public static string Fuller(string person)
-        => "Writes one thin Silver memory again with what it left out.\n" + Reading(person)
-            + "The memory stands at the end, right as far as it goes, with what the turns say that it leaves out. Keep what it says and work that in, by these rules:\n" + WritingRules(person) + DayRule + WriteReply;
+    public static ModelPrompt Fuller(string person)
+        => ModelPrompt.Opening("Fuller", "Writes one thin Silver memory again with what it left out.", JobModels.WholeSilver,
+            Reading(person)
+            + "The memory stands at the end, right as far as it goes, with what the turns say that it leaves out. Keep what it says and work that in, by these rules:\n" + WritingRules(person) + DayRule + WriteReply);
 
     private const string Judging =
         "The memories stand at the end, numbered, each with its turns. For every memory, go statement by statement, find the exact words in the turns, and only then judge. "
@@ -166,13 +170,15 @@ public static class SilverMaking
 
     private const string JudgingReply = "\nReply with JSON alone: {\"verdicts\":[{\"n\":1,\"keep\":true,\"why\":\"\"}]}, one line for every memory, \"why\" empty when kept.";
 
-    public static string WhoWhatWhen(string person)
-        => "Checks each Silver memory for a wrong name, date, number or place.\n" + Reading(person) + Judging
+    public static ModelPrompt WhoWhatWhen(string person)
+        => ModelPrompt.Opening("Who, What, When", "Checks each Silver memory for a wrong name, date, number or place.", JobModels.WholeSilver,
+            Reading(person) + Judging
             + "Is every name, date, number and place right, and is each act, wish and opinion given to the person who did or held it? "
-            + $"Eve's words given to {person}, or {person}'s to eve, refuse the memory. So does the day something was said given as the day it happened, and a word plainly misheard used as a name." + JudgingReply;
+            + $"Eve's words given to {person}, or {person}'s to eve, refuse the memory. So does the day something was said given as the day it happened, and a word plainly misheard used as a name." + JudgingReply);
 
-    public static string IsItReallySo(string person)
-        => "Checks each Silver memory for what is not really so.\n" + Reading(person) + Judging
+    public static ModelPrompt IsItReallySo(string person)
+        => ModelPrompt.Opening("Is It Really So", "Checks each Silver memory for what is not really so.", JobModels.WholeSilver,
+            Reading(person) + Judging
             + "These are the reasons to refuse:\n"
             + "- It says something was done, happened or was settled, and the turns only offer, suggest, plan, promise, ask or hope for it.\n"
             + "- A later turn finishes, changes or corrects it, and it tells how things stood before as if they still did.\n"
@@ -182,26 +188,29 @@ public static class SilverMaking
             + "- A plan told as a plan, and an offer, promise, request or hope told as that: \"plans to paint the fence in May\" is right when the turns say no more than that.\n"
             + $"- \"{person} said\" when the turns hold those words, and \"{person} decided\" when the turns show the choice made or an offer plainly agreed to.\n"
             + "- A true story told with a laugh: somebody who drew the name Admiral out of a hat at a party did draw it, however funny.\n"
-            + "- A person or thing that the memory itself or a KNOWN fact says enough about to know which is meant." + JudgingReply;
+            + "- A person or thing that the memory itself or a KNOWN fact says enough about to know which is meant." + JudgingReply) with { Also = ["Refuses one a reader could not follow alone."] };
 
-    public static string WhatIsMissing(string person)
-        => "Finds what matters in a conversation and no Silver memory tells.\n" + Reading(person)
+    public static ModelPrompt WhatIsMissing(string person)
+        => ModelPrompt.Opening("What Is Missing", "Finds what matters in a conversation and no Silver memory tells.", JobModels.WholeSilver,
+            Reading(person)
             + "The memories stand at the end. Read every turn and list each matter worth remembering in a month that none of them tells: a thing that happened to somebody, a decision and its why, "
             + "a belief or wish held in earnest, a thing learned. An empty list is a good answer. By these rules:\n" + NoJokes + WorthKeeping
-            + "\nReply with JSON alone: {\"missing\":[{\"about\":\"...\",\"turns\":[\"T3\"]}]}";
+            + "\nReply with JSON alone: {\"missing\":[{\"about\":\"...\",\"turns\":[\"T3\"]}]}");
 
-    public static string WhatIsThin(string person)
-        => "Finds what each Silver memory leaves out.\n" + Reading(person)
+    public static ModelPrompt WhatIsThin(string person)
+        => ModelPrompt.Opening("What Is Thin", "Finds what each Silver memory leaves out.", JobModels.WholeSilver,
+            Reading(person)
             + "The memories stand at the end, numbered, each with its turns. For each, read its turns and those around them, and ask what a reader in a month would miss: the why, another key part, an example that makes it plain, what is still to happen. "
             + "List a memory only when the turns do say what it leaves out and it belongs to the same matter. An empty list is a good answer.\n"
-            + "\nReply with JSON alone: {\"thin\":[{\"n\":2,\"add\":\"what the turns say that it leaves out\",\"turns\":[\"T4\"]}]}";
+            + "\nReply with JSON alone: {\"thin\":[{\"n\":2,\"add\":\"what the turns say that it leaves out\",\"turns\":[\"T4\"]}]}");
 
     // Every rule in one call, which a model of any size is asked once, to hold the small calls against.
-    public static string Once(string person)
-        => "Writes every Silver memory a conversation deserves.\n" + Reading(person) + "Write only about what the turns T1, T2... say, by these rules:\n"
+    public static ModelPrompt Once(string person)
+        => ModelPrompt.Opening("Write Once", "Writes every Silver memory a conversation deserves.", JobModels.WholeSilver,
+            Reading(person) + "Write only about what the turns T1, T2... say, by these rules:\n"
             + WhatItIs + OneMatter + OutcomeNotTalk(person) + Fullness + FullNames + NeverGuess + AsItWasSaid + NoJokes + WhoseOpinion + WorthKeeping + DayRule
             + "\nGive every statement its own line in proof. Reply with JSON alone: {\"silver\":[" + MemoryShape + "],\"dropped\":[{\"about\":\"the matter, in a few words\",\"turns\":[\"T3\"],\"why\":\"guess|missing key fact|joke|momentary|worth nothing\"}]}. "
-            + "List as dropped each matter you considered and left, not each line.";
+            + "List as dropped each matter you considered and left, not each line.") with { Also = ["Decides what is worth a memory.", "Says what it left out."] };
 
     private static string List(IEnumerable<string> values) => string.Join(", ", values.Distinct(StringComparer.Ordinal).Select(KustoText.Quote));
 

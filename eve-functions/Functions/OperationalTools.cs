@@ -56,7 +56,7 @@ public sealed class OperationalTools
         _embed = embed ?? ((texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding(null, "no embedding model is known to the function app")).ToList()));
         _readPortraits = readPortraits ?? ((_, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()));
         _clusterState = clusterState ?? (static () => Task.FromResult<string?>(null));
-        _modelFor = modelFor ?? ((_, _) => Task.FromResult(ChunkRechunking.Model));
+        _modelFor = modelFor ?? ((_, _) => Task.FromResult(EvaluationTools.EmbeddedCatalog().RestateModel));
         _compare = compare ?? ((_, _, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _rechunk = rechunk ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _distill = distill ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
@@ -221,7 +221,7 @@ public sealed class OperationalTools
     // MCP tool: what eve does on a schedule without being asked, each scheduled pipeline's latest run with its steps and its next run.
     public Task<JsonNode?> GetNightlyAsync(JsonObject body, CancellationToken cancellationToken) => _readNightly(cancellationToken);
 
-    // MCP tool: the person asking's Silver about one subject, the one asked or their most rechunked one with no Gold yet, handed to Haiku, and each
+    // MCP tool: the person asking's Silver about one subject, the one asked or their most rechunked one with no Gold yet, handed to the job's model, and each
     // atomic fact two or more Bronze chunks in two or more turns support appended to GoldChunks through the Event Hub; Gold is made from Silver only.
     public async Task<JsonNode?> DistillChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -238,15 +238,15 @@ public sealed class OperationalTools
                 (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, row.Strings("BronzeKeys"), row.Strings("TranscriptIds")))
             .ToList();
         bool hasSilver = statements.Count > 0;
+        string model = await _modelFor(JobModels.Distill, cancellationToken).ConfigureAwait(false);
         statements = ChunkDistilling.AboutTheSubject(statements, subject).ToList();
         if (statements.Sum(statement => statement.BronzeKeys.Count) < ChunkDistilling.FewestBehind)
         {
             if (hasSilver)
-                await MarkDistilledAsync(userId, subject, statements, ChunkDistilling.Model, cancellationToken).ConfigureAwait(false);
+                await MarkDistilledAsync(userId, subject, statements, model, cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkDistilling.FewestBehind} Bronze chunks stand behind {subject}'s Silver, so nothing was distilled; rechunk_chunks with subject {subject} makes its Silver." };
         }
 
-        string model = await _modelFor(JobModels.Distill, cancellationToken).ConfigureAwait(false);
         var (text, error) = await _distill(model, ChunkDistilling.Instruction, ChunkDistilling.Prompt(subject, statements), cancellationToken).ConfigureAwait(false);
         if (error.Length > 0)
             return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = "Distilling failed: " + error };
@@ -632,7 +632,7 @@ public sealed class OperationalTools
         return false;
     }
 
-    // MCP tool: the person asking's next Bronze chunks, in whole turns after their read-through mark, handed to Haiku beside the turns Silver
+    // MCP tool: the person asking's next Bronze chunks, in whole turns after their read-through mark, handed to the job's model beside the turns Silver
     // Padding names around each, gated, and appended to SilverChunks through the Event Hub with what failed a gate to SilverQuarantine.
     public async Task<JsonNode?> RechunkChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -876,7 +876,7 @@ public sealed class OperationalTools
         string person = turns.Select(turn => turn.Person.Trim()).LastOrDefault(name => name.Length > 0) ?? string.Empty;
 
         using var gate = new SemaphoreSlim(ChunkingComparison.MostCallsAtOnce);
-        var variants = ChunkingComparison.Variants;
+        var variants = ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog());
         async Task<IReadOnlyList<ChunkRechunking.PriorTurn>> Before(ChunkingComparison.Turn turn)
             => (await _query(ChunkPadding.BronzeQuery(userId, turn.ConversationId, turn.TranscriptId, new DateTimeOffset(DateTime.SpecifyKind(turn.Said, DateTimeKind.Utc))), cancellationToken).ConfigureAwait(false))
                 .Select(row => new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime))

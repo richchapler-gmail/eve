@@ -35,7 +35,7 @@ public static class ResponseJudge
     public static readonly IReadOnlyList<string> Criteria = [Accuracy, Depth, Groundedness, Concision];
 
     // The anchors are the rubric; the benchmark check is the question's benchmark's own prompt, and the strict check is Eve's, both in the one call.
-    public static readonly string Instruction = string.Join("\n", new[]
+    public static ModelPrompt Instruction { get; } = new("Judge", "Grades one answer of an evaluation the way its benchmark does.", JobModels.Judge, string.Join("\n", new[]
     {
         "You grade one response to one question against the question's correct answer and the user's history, every session the question is asked of. You are not told who or what wrote the response.",
         "Do four things and reply with one JSON object and nothing else.",
@@ -54,7 +54,10 @@ public static class ResponseJudge
         "",
         "Reply in exactly this shape:",
         "{\"verdict\": \"yes\", \"strict\": \"yes\", \"partial\": {\"credit\": 1, \"missed\": [], \"wrong\": []}, \"accuracy\": {\"score\": 3, \"reason\": \"...\"}, \"depth\": {\"score\": 3, \"reason\": \"...\"}, \"groundedness\": {\"score\": 3, \"reason\": \"...\"}, \"concision\": {\"score\": 3, \"reason\": \"...\"}}"
-    });
+    }))
+    {
+        Also = ["Grades it a second time, strictly.", "Works out how much of the right answer it gave.", "Scores it on accuracy, depth, groundedness and concision."],
+    };
 
     public const string LongMemEvalJudge = "LongMemEval";
     public const string LoCoMoJudge = "LoCoMo";

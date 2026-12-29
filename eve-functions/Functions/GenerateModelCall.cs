@@ -33,7 +33,7 @@ public static partial class GenerateModelCall
     public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(120);
 
     // Joined with LF in code so the bytes, and the hash below, do not depend on the checkout's line endings.
-    public static readonly string Instruction = string.Join("\n", new[]
+    public static ModelPrompt Instruction { get; } = new("Answer", "Answers a question from what was remembered, as a test of memory.", JobModels.EvaluationAnswer, string.Join("\n", new[]
     {
         "You are Eve. Answer the user's prompt.",
         "",
@@ -44,7 +44,7 @@ public static partial class GenerateModelCall
         "If the prompt tells you something rather than asks, take it in and reply as a person would.",
         "If it asks something you were never told and cannot answer, say so, and end your reply",
         "with [no answer] on a line of its own.",
-    });
+    }));
 
     // The tag Instruction asks for when Eve cannot answer; fnGenerate takes it off and says answered false, so no reader sees it and recall leaves
     // the turn out. decision-a-turn-eve-could-not-answer-is-not-recalled
@@ -183,7 +183,7 @@ public static partial class GenerateModelCall
         bool threaded = false)
     {
         if (string.IsNullOrWhiteSpace(model))
-            throw new GenerateFailure(InvalidRequest, message: "A model id is required, for example claude-sonnet-5-6.");
+            throw new GenerateFailure(InvalidRequest, message: "A model id is required, as get_models gives one for each size.");
 
         var payload = new JsonObject
         {
