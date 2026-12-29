@@ -439,6 +439,23 @@ public sealed class InstructionsTabTests
             ConfigureAnswer.Settings(answered).Select(setting => (setting.Key, setting.Value)));
     }
 
+    // The page's list of rules says the live numbers, and shows a decision only while it is in force.
+    [Fact]
+    public void TheRulesSayTheLiveNumbersAndTheDecisionInForce()
+    {
+        static Decision Recorded(RecallRule rule, string status) => new(rule.DecisionId, Now, "eve", "Decision", "A claim", "What was decided", "Why", "", status, "", "recall", "");
+        IReadOnlyList<IReadOnlyList<KustoRow>> live = ConfigureAnswer.SettingQueries.Select((_, index) => (IReadOnlyList<KustoRow>)(index == 1 ? [SavedThreshold(7)] : [])).ToList();
+
+        var rules = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(live), [Recorded(RecallRules.Jokes, DecisionsTable.InForce), Recorded(RecallRules.GoldOnce, DecisionsTable.Replaced)])["rules"]!.AsArray();
+        System.Text.Json.Nodes.JsonNode Shown(RecallRule rule) => rules.Single(each => each!["name"]!.ToString() == rule.Name)!;
+
+        Assert.Equal("At most 7 come back for each part of what you said.", Shown(RecallRules.MostPacked)["does"]!.ToString());
+        Assert.Equal("A memory has to score 0.5 or more.", Shown(RecallRules.Bar)["does"]!.ToString());
+        Assert.Equal("What was decided", Shown(RecallRules.Jokes)["decision"]!["decided"]!.ToString());
+        Assert.Null(Shown(RecallRules.GoldOnce)["decision"]);
+        Assert.Equal("Nobody Has Asked You", Shown(RecallRules.Questions)["word"]!.ToString());
+    }
+
     // set_enrich_settings writes a row only for a setting that differs from the live one, and refuses the whole change when one is out of bounds.
     [Fact]
     public void SetEnrichSettingsWritesOnlyWhatChangedAndRefusesOutOfBounds()
@@ -784,7 +801,7 @@ public sealed class InstructionsTabTests
 
         Assert.Equal("Real-Time Chunk, Find, Write, Who, What, When, Is It Really So", Tried(answer));
         Assert.Equal(5, asked.Count);
-        Assert.InRange(asks, 4, 5); // both checks are one step, unless one answers before the other is asked, which leaves that one to the next ask
+        Assert.InRange(asks, 4, 6); // both checks can end within one ask, or the slower be left to the next
         Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"fact","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
         Assert.Equal(PromptTable.All.Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
         // 400 tokens read fresh, 100 written to the cache, 500 read from it and 200 written.

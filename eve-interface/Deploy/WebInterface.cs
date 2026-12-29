@@ -823,6 +823,12 @@ window.addEventListener("message", event => {
   #modelSizes, #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #jobModels, #heldModels { margin-top: var(--gap-medium); }
   .callout select { width: 270px; max-width: none; flex: none; }
   @media (max-width: 700px) { .callout select { flex: 0 1 270px; min-width: 0; max-width: 100%; } .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
+  /* The rules recall goes by: cosine similarity large over the rest, each with whose word it stands on, and the decision behind it expanded by a press. */
+  #recallRules { display: flex; flex-direction: column; gap: var(--gap-small); }
+  .callout.rule { flex-wrap: wrap; } .callout.rule .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.rule .word { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
+  .callout.rule .word.open { color: #a33a00; } .callout.rule .word .since { display: block; opacity: .65; } .callout.rule details { flex-basis: 100%; margin: 0; font-size: var(--font-label); } .callout.rule details div { white-space: pre-line; user-select: text; overflow-wrap: anywhere; }
+  .callout.rule.first .name, .callout.rule.first .does { font-size: var(--font-panel-heading); }
+  @media (max-width: 700px) { .callout.rule .name, .callout.rule .word { width: 100%; } }
   .hint-line { font-size: var(--font-label); color: var(--panel-ink); opacity: .65; }
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
@@ -1023,6 +1029,8 @@ __BORROWED__
         <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next transcript once saved.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Packing</span><button class="std accent" id="packingSave"><span class="mdl">&#xE74E;</span>Save</button></div>
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
+        <div class="blue-box"><div class="box-head"><span class="title">Rules</span></div>
+          <div class="white-box"><div class="hint-line">Everything that decides which memories come back, read from what runs. A rule taken off this list stops acting.</div><div id="recallRules"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configureModels" hidden>
         <div class="lead">How big a model each of eve's own jobs runs on: Small, unless there is a reason not to. Choose a size and it is saved, and in use within a minute. The first three lines say which model each size is.</div>
@@ -3217,6 +3225,7 @@ const settingShown = (setting, value) => setting.percent ? Math.round(value * 10
 
 function drawEnrichSettings(answer) {
   enrichSettings = answer.settings || [];
+  drawRecallRules(answer.rules || []);
   $("packingSettings").innerHTML = enrichSettings.map(setting => `<div class="callout">`
     + sliderPrimitive({ label: setting.name, least: setting.least, most: setting.most, step: setting.step, value: setting.value, key: setting.key, shown: settingShown(setting, setting.value) })
     + `<span class="meaning">${escapeText(setting.meaning)}</span></div>`).join("");
@@ -3227,6 +3236,13 @@ function drawEnrichSettings(answer) {
   });
   $("packingHistory").textContent = "Last saved: " + enrichSettings.map(setting => setting.savedAt
     ? `${setting.historyName} ${savedStamp(setting.savedAt)} by ${setting.source || "nobody named"}` : `${setting.historyName} not saved, its default in force`).join(" · ");
+}
+
+// Every rule recall goes by, from the entries recall reads, with the recorded decision beneath the ones that have one.
+function drawRecallRules(rules) {
+  $("recallRules").innerHTML = rules.map(rule => `<div class="callout rule${rule.first ? " first" : ""}"><span class="name">${escapeText(rule.name)}</span><span class="does">${escapeText(rule.does)}</span>`
+    + `<span class="word${/^(Waiting|Nobody)/.test(rule.word) ? " open" : ""}">${escapeText(rule.word)}<span class="since">${rule.since ? "Since " + escapeText(rule.since) : "Day Not Known"}</span></span>`
+    + (rule.decision ? `<details class="developers-part" title="Press to expand or collapse"><summary>${escapeText(rule.decision.title)}</summary><div>${escapeText(rule.decision.decided + (rule.decision.why ? "\n\nWhy: " + rule.decision.why : ""))}</div></details>` : "") + `</div>`).join("");
 }
 
 function drawModels(answer) {
