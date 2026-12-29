@@ -16,8 +16,9 @@ public static class ModelPrompts
     [
         ("Bronze", [TurnSummary.Instruction, KeptJokes.Instruction]),
         ("Silver", [ChunkRechunking.Instruction, .. SilverMaking.Prompts]),
+        (NodeTiers.SilverNodeTier, NodeMaking.SilverPrompts),
         ("Gold", [ChunkDistilling.Instruction]),
-        ("Nodes", [NodeJudging.Instruction, NodeMaking.SilverInstruction, NodeMaking.GoldInstruction]),
+        ("Gold Node", [NodeMaking.GoldInstruction]),
         ("Team", [QueueAsks.Instruction, RunWaitingJobs.Instruction(ReadAsItRuns(ManagerJobs.Security.GroundingPath)),
             .. ManagerJobs.All.Select(job => ManagerLooks.Instruction(job, ReadAsItRuns(job.GroundingPath), ReadAsItRuns(job.InstructionsPath))),
             ApproveFromWords.Instruction(ReadAsItRuns(ApproveFromWords.Job.GroundingPath))]),

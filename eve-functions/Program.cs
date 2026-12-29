@@ -343,9 +343,9 @@ public static class Program
         services.AddSingleton(provider => new ExcludedWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new DictionaryWords(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new NodeTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
-            (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, NodeMaking.Caller)(instruction, prompt, token),
+            (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, instruction.Caller, ModelThinking.Low)(instruction, prompt, token),
             provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
-            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync));
+            provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync, prompts: provider.GetRequiredService<PromptTools>().InForceAsync));
         // Small, the owner's choice of December 29, 2026, whatever Re-Chunk is set to, at the effort its words were tried at.
         services.AddSingleton(provider =>
         {
@@ -378,7 +378,7 @@ public static class Program
             sendWhole: provider.GetRequiredService<SendEvent>().SendWholeAsync,
             rechunk: (model, instruction, prompt, token) => ModelThrough(provider, model, ChunkRechunking.MaxTokens, ChunkRechunking.Caller)(instruction, prompt, token),
             compare: (model, thinking, instruction, prompt, token) => ModelWithUsageThrough(provider, model, TurnSummary.MaxTokens, ChunkingComparison.Caller, thinking)(instruction, prompt, token),
-            judgeNodes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeJudging.MaxTokens, NodeJudging.Caller)(instruction, prompt, token),
+            judgeNodes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeJudging.MaxTokens, NodeJudging.Caller, ModelThinking.Low)(instruction, prompt, token),
             suspectJokes: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, KeptJokes.MaxTokens, KeptJokes.Caller, ModelThinking.Low)(instruction, prompt, token),
             modelFor: provider.GetRequiredService<JobModelTools>().ForAsync,
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
@@ -386,7 +386,8 @@ public static class Program
             readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync,
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             silver: provider.GetRequiredService<SilverTools>(),
-            chunkPrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(TurnSummary.Instruction, token)));
+            chunkPrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(TurnSummary.Instruction, token),
+            judgePrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(NodeJudging.Instruction, token)));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, such as distill-chunks.

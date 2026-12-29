@@ -483,8 +483,7 @@ public static class DataExplorerTables
     // The one extraction rule over a set of Texts: parse_nouns' nouns and parse_locations' places, each kept whatever the other finds.
     // decision-recall-is-a-scored-pile
     public static string NounsAndPlacesNamed()
-        => $"let PlacesNamed = {GeoNamesLocations.ParserFunction}(Texts);" + "\n"
-            + $"let NounsNamed = {NounParserFunction}(Texts);\n";
+        => maas.Data.RecallQueries.NounsAndPlacesNamed;
 
     // The lets that find a set of Texts' nouns and places, ending in Found, by the rule Nodes is written by; a word both find is kept as both.
     public static string EntitiesFound()

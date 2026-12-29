@@ -36,7 +36,8 @@ public static class PromptTable
     public sealed record Kept(string Kind, string UsedBy, ModelPrompt Prompt);
 
     // The words in the code are each one's first version and what runs if the table can't be read; changing them here changes nothing once a version is saved.
-    public static IReadOnlyList<Kept> All { get; } = [new Kept("Bronze", "embed_turn", TurnSummary.Instruction), .. SilverMaking.Prompts.Select(prompt => new Kept("Silver", ChunkRefining.FunctionName, prompt))];
+    public static IReadOnlyList<Kept> All { get; } = [new Kept("Bronze", "embed_turn", TurnSummary.Instruction), .. SilverMaking.Prompts.Select(prompt => new Kept("Silver", ChunkRefining.FunctionName, prompt)),
+        .. NodeMaking.SilverPrompts.Select(prompt => new Kept(NodeTiers.SilverNodeTier, NodeMaking.SilverFunctionName, prompt))];
 
     public static Kept? Named(string name) => All.FirstOrDefault(each => string.Equals(each.Prompt.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
 
