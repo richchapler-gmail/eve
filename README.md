@@ -140,7 +140,7 @@ In Claude:
 - **The project**: one named eve, with its own instructions and the memory graph files, attached to every scheduled task
 - **The websites a cloud session may reach**: Settings, Capabilities, Allowed websites, with `api.nuget.org` and `globalcdn.nuget.org` added, or no developer can compile or test what it builds: `tools/check-before-push.sh`
 - **GitHub**: the Claude GitHub App installed on the repository, and the owner's GitHub account connected, or no run can push
-- **The scheduled tasks**: one that runs, vigil, every hour at a minute before the hour, Central time, in the project eve, with the connectors eve, Claude Docs and Claude Code Remote, set to run without waiting for approval; and one turned off, Eve Professional. Every other job runs on eve's own clock in Data Factory, which a deploy makes. Each task's prompt is kept word for word on eve's queue rather than here, since one may name or quote the owner and this repository is public
+- **The scheduled tasks**: two, both in the project eve, with the connectors eve, Claude Docs and Claude Code Remote, set to run without waiting for approval: vigil, every hour at a minute before the hour, Central time, which builds; and Eve Professional, every four hours from 2:29 AM Central, which reads and approves what was built and builds nothing. Every other job runs on eve's own clock in Data Factory, which a deploy makes. Each task's prompt is kept word for word on eve's queue rather than here, since one may name or quote the owner and this repository is public
 
 In GitHub, on the repository:
 
