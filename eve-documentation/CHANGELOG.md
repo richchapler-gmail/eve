@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.800 · Memory: Silver Waits For You
+
+Queue item q-07f038faba. The clock no longer makes Silver: the owner, "we're going to keep massaging this, so don't turn on a job yet". What it made that morning stays. The words that pause it are in NightlyRuns.cs.
+Substrate: Azure one pipeline no longer started; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
 ### 2026-12-29 · Build 1.2026.1229.703 · Memory: Silver By Prompts Alone
 
 Queue item q-07f038faba. Each quarter hour refine_chunks makes Silver of what was said since its last run, on the small model, by five prompts: Find lists the matters, Write writes one from its own turns, Who, What, When and Is It Really So check it, and Rewrite writes it again if either refused, checked once more. The logic is in the prompts; code carries words from one to the next and saves what comes back with its Bronze, its turns and its vector. What is new goes by when its Bronze landed and not by when it was said, so a spoken call written down late is not passed over, and the mark moves in the same send as the memories, so nothing is made twice. Nothing said before December 29, 2026 is made again and nothing old is deleted. Gold stays paused, now by a switch of its own.
