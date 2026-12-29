@@ -2760,7 +2760,7 @@ function addWidgets(element, key, widgets) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (error) { saved = {}; }
   const rows = 6;
-  const grid = GridStack.init({ column: 12, columnOpts: WIDGET_COLUMNS, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
+  const grid = GridStack.init({ column: 12, cellHeight: Math.max(60, Math.floor(element.clientHeight / rows)), margin: 5, float: false }, element); // 5 a side, the 10 between panels everywhere
   grid.removeAll();
   let arrived = false;
   // One that belongs at the top is placed last, so it pushes down what was kept there before it.
@@ -2787,6 +2787,8 @@ function addWidgets(element, key, widgets) {
   };
   // A widget just added is kept where it landed at once, so it comes back small on the next visit rather than at its full size.
   if (arrived) keep();
+  // Told once every widget is in its twelve-column place, so a phone stacks them in the order the wide page reads.
+  grid.updateOptions({ columnOpts: WIDGET_COLUMNS });
   grid.off("change");
   grid.on("change", () => {
     keep();
@@ -3742,6 +3744,10 @@ function turnScores(scores) {
   }).join("");
 }
 
+// The memories that just missed the Packed Prompt, collapsed until pressed; nothing when none did.
+const notPackedHtml = missed => !(missed || []).length ? "" : `<details class="developers-part not-packed" title="Press to expand or collapse"><summary>Not Packed (${missed.length})</summary>`
+  + missed.map(memory => `<div class="text">${memory.score.toFixed(2)} ${escapeText(memory.text)}: ${escapeText(memory.why)}</div>`).join("") + `</details>`;
+
 const packedIndex = (memory, memories) => memories.findIndex(packed => packed.chunk === memory.chunk);
 
 // Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk and their sum last, so the pack's
@@ -3802,6 +3808,7 @@ function drawTurn(turn, host) {
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map((text, index) => instructionPill(text, (packed.instructionsFor || [])[index])).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
     + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
+    + notPackedHtml(packed.notPacked)
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
@@ -4919,9 +4926,11 @@ const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: "Dropped",
 // A comment is added beneath what is there, so it wipes out nobody's note; an approval is sent whole, since it counts only at a comment's start.
 const queueCommentChange = (itemId, words) => /^approved/i.test(words) ? { itemId: itemId, comment: words } : { itemId: itemId, addComment: words };
 // Each saved comment with only what it added, oldest first, since a row whose note was added holds the ones before it too.
+// The time a note was saved, which the page already shows beside its writer.
+const SAVED_LINE = /\n\(saved [-0-9T:Z]+\)$/;
 const queueCommentsAdded = rows => rows.filter(row => row.comment).map((row, index, all) => {
   const before = index ? all[index - 1].comment : "";
-  return { savedAt: row.savedAt, savedBy: row.savedBy, comment: before && row.comment.startsWith(before) ? row.comment.slice(before.length).trim() : row.comment };
+  return { savedAt: row.savedAt, savedBy: row.savedBy, comment: (before && row.comment.startsWith(before) ? row.comment.slice(before.length).trim() : row.comment).replace(SAVED_LINE, "") };
 }).filter(row => row.comment);
 // An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
 const queueClosing = (item, status) => (status === "Done" || status === "Dropped") && item.status !== status;

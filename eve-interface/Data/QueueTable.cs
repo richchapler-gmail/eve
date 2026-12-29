@@ -435,7 +435,9 @@ public static class QueueTable
             // An approval counts only where a comment starts with it, so an added one would read as recorded and count for nothing, or start an empty log.
             if (CarriesApproval(note))
                 return (null, "Not saved: an approval is sent as comment, never added.");
-            comment = latest is { Comment.Length: > 0 } ? latest.Comment + "\n\n" + note + $" (saved {Moment(now)})" : note + $" (saved {Moment(now)})";
+            // On a line of its own, or an ask of the Security Manager's would take it for part of the question.
+            note += $"\n(saved {Moment(now)})";
+            comment = latest is { Comment.Length: > 0 } ? latest.Comment + "\n\n" + note : note;
         }
         // The whole comment sent again holds the older notes first, so only what it adds is read for a name.
         string said = Field("addComment")?.Trim() ?? (latest is { Comment.Length: > 0 } && sent?.StartsWith(latest.Comment, StringComparison.Ordinal) == true ? sent[latest.Comment.Length..].Trim() : sent ?? "");

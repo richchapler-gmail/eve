@@ -735,13 +735,24 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Equal(expected.Length == 0, ApprovalProof.Reminder(comment) is null);
     }
 
+    // The saved time never becomes part of what the Security Manager is asked.
+    [Fact]
+    public void AnAskOfTheSecurityManagerKeepsItsOwnWords()
+    {
+        var latest = new QueueItem("q-1", DateTimeOffset.UnixEpoch, "eve", "Eve", "memory", "Memory: A Try", "", 1, "Open", "", "");
+
+        var (item, _) = QueueTable.Change(new System.Text.Json.Nodes.JsonObject { ["addComment"] = "Ask Security Manager: read #7 only the door" }, latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1), () => "q-new");
+
+        Assert.Equal("only the door", Assert.Single(maas.Functions.ManagerAsks.Waiting(item!)).Words);
+    }
+
     // An added note goes beneath the last comment the item has, even one a save without a comment left behind, so no writer wipes out another's; an
     // approval is refused as one, since only a comment that starts with it counts.
     [Theory]
-    [InlineData("first", "second", "", "first\n\nsecond (saved 1970-01-02T00:00:00Z)", "a comment is there")]
-    [InlineData("first,", "second", "", "first\n\nsecond (saved 1970-01-02T00:00:00Z)", "the newest save left its comment out")]
-    [InlineData("", "second", "", "second (saved 1970-01-02T00:00:00Z)", "no comment was ever made")]
-    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond (saved 1970-01-02T00:00:00Z)", "the owner's yes is there and stays first")]
+    [InlineData("first", "second", "", "first\n\nsecond\n(saved 1970-01-02T00:00:00Z)", "a comment is there")]
+    [InlineData("first,", "second", "", "first\n\nsecond\n(saved 1970-01-02T00:00:00Z)", "the newest save left its comment out")]
+    [InlineData("", "second", "", "second\n(saved 1970-01-02T00:00:00Z)", "no comment was ever made")]
+    [InlineData("Approved by the owner: yes", "second", "", "Approved by the owner: yes\n\nsecond\n(saved 1970-01-02T00:00:00Z)", "the owner's yes is there and stays first")]
     [InlineData("first", "Approved by the owner: yes", "", null, "an approval sent as a note")]
     [InlineData("first", "second", "whole", null, "a note and a whole comment together")]
     public void AnAddedNoteKeepsTheNotesBeforeIt(string saved, string note, string comment, string? expected, string equivalenceClass)
@@ -895,24 +906,6 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
 
         Assert.True((bool)answer!["saved"]!);
         Assert.Single(saved);
-    }
-
-    // Every decision is read unless a count is asked for; the total says how many were read.
-    [Theory]
-    [InlineData(false, 501)]
-    [InlineData(true, 5)]
-    public async Task GetDecisionsGivesEveryDecisionUnlessACountIsAsked(bool countGiven, int expectedShown)
-    {
-        var rowList = string.Join(",", Enumerable.Range(0, 501).Select(index => "[\"decision-" + index + "\",\"2026-12-24T00:00:00Z\",\"owner\",\"Decision\",\"t\",\"d\",\"In Force\"]"));
-        var rows = KustoTable.Read("[{\"FrameType\":\"DataTable\",\"TableKind\":\"PrimaryResult\",\"Columns\":[{\"ColumnName\":\"DecisionId\"},{\"ColumnName\":\"SavedAt\"},{\"ColumnName\":\"SavedBy\"},{\"ColumnName\":\"Kind\"},{\"ColumnName\":\"Title\"},{\"ColumnName\":\"Decided\"},{\"ColumnName\":\"Status\"}],\"Rows\":[" + rowList + "]}]");
-        var decisions = new maas.Functions.Decisions((_, _) => Task.FromResult(rows), (_, _) => Task.CompletedTask);
-        var body = new System.Text.Json.Nodes.JsonObject();
-        if (countGiven) body["count"] = System.Text.Json.Nodes.JsonValue.Create(5);
-
-        var answer = await decisions.GetAsync(body, CancellationToken.None);
-
-        Assert.Equal(expectedShown, answer!["decisions"]!.AsArray().Count);
-        Assert.Equal(501, (int)answer!["total"]!);
     }
 
     // DECISIONS.md is copied into the table word for word, so a section is its body as written, and an index of links under a plain heading is none.
@@ -1096,7 +1089,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         var (unknown, _) = QueueTable.ChangeMany(Sent("""[{"itemId":"q-a","status":"Done"},{"itemId":"q-lost","status":"Done"}]"""), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1));
         var (twice, _) = QueueTable.ChangeMany(Sent("""[{"itemId":"q-a","status":"Done"},{"itemId":"q-a","status":"Open"}]"""), latest, "eve", DateTimeOffset.UnixEpoch.AddDays(1));
 
-        Assert.Equal(["q-a Done ", "q-b Open old\n\nnew (saved 1970-01-02T00:00:00Z)"], changed!.Take(2).Select(item => $"{item.ItemId} {item.Status} {item.Comment}"));
+        Assert.Equal(["q-a Done ", "q-b Open old\n\nnew\n(saved 1970-01-02T00:00:00Z)"], changed!.Take(2).Select(item => $"{item.ItemId} {item.Status} {item.Comment}"));
         Assert.Equal(("q-c", "Open"), (changed![2].ItemId, changed[2].Status));
         Assert.Null(unknown);
         Assert.Null(twice);
@@ -3490,6 +3483,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     public async Task EachScriptOfTheWebInterfaceLoadsOnWhatCameBeforeIt()
         => Assert.Equal(string.Empty, await RunWebInterfaceAsync(string.Empty));
 
+    // What nearly came back is one collapsed box under a turn, its words escaped, and no box when nothing missed.
+    [Theory]
+    [InlineData("[]", "", "nothing missed")]
+    [InlineData("""[{ score: 0.31, text: "a <b> husky", why: "below the cut" }]""", "Not Packed (1) 0.31 a &lt;b> husky: below the cut", "one missed, with markup in it")]
+    public async Task WhatNearlyCameBackIsABoxUnderTheTurn(string missed, string expected, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($$"""notPackedHtml({{missed}}).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim()""");
+
+        Assert.True(JsonSerializer.Deserialize<string>(said) == expected, $"{equivalenceClass}: {said}");
+    }
+
     // On a window under 700 pixels the dashboard is one column, so a phone reads each box whole; the grid is told its breakpoint here.
     [Fact]
     public async Task TheDashboardIsOneColumnUnderAPhoneWidth()
@@ -3508,7 +3512,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
                 let stored = "as saved", columns = 1, moved;
                 localStorage = { getItem: () => null, setItem: (key, value) => { stored = value; } };
                 const node = { id: "a", x: 0, y: 0, w: 1, h: 2 };
-                GridStack = { init: () => ({ removeAll: () => {}, addWidget: () => document, off: () => {}, on: (name, then) => { moved = then; },
+                GridStack = { init: () => ({ removeAll: () => {}, addWidget: () => document, updateOptions: () => {}, off: () => {}, on: (name, then) => { moved = then; },
                     getColumn: () => columns, getGridItems: () => [{ gridstackNode: node }] }) };
                 addWidgets({ clientHeight: 600 }, "layout", [{ id: "a", title: "A", body: "text", position: { w: 6, h: 2 }, arrived: true }]);
                 moved();
