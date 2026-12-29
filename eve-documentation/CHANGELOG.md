@@ -2,6 +2,12 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.1010 · Interface: Try Your Prompts
+
+Queue item q-ecb1dadc9a. At the top of Settings, Prompts, words are typed and Try pressed: they go through Real-Time Chunk and then Silver's five as something said would, and under each prompt stands what it was given, what it gave back, what the call cost and how long it took, each filled in as it ends. The Silver at the end shows its Bronze and the words it rests on. Words being edited and not saved are tried beside the saved ones, on the very same replies up to where the two differ, so what differs is what the change did. A prompt that makes no memory says it is left alone.
+It is a tool of its own, try_prompts, an admin's alone, and runs the code that makes the real Silver, which now takes the model it asks as a parameter. Nothing is written but each call's row in Costs, under Try Prompts. The typed words are tried as the first thing said in a conversation, with no answer from eve, so Bronze Padding and her side are not shown. Gold has no prompt in the table yet and joins when it does. The test copy tries made-up words on a real model at every deploy.
+Substrate: Azure one MCP tool and one function more, try_prompts; Data Explorer the same; code about 460 lines more; tests 15 cases more.
+
 ### 2026-12-29 · Build 1.2026.1229.915 · Memory: Silver Waits For You
 
 Queue item q-07f038faba. The clock no longer makes Silver: the owner, "we're going to keep massaging this, so don't turn on a job yet". What it made that morning stays. The words that pause it are in NightlyRuns.cs.

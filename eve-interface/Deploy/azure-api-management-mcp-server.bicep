@@ -1451,6 +1451,19 @@ module toolSetPrompt 'azure-api-management-tool-set-prompt.bicep' = {
   ]
 }
 
+module toolTryPrompts 'azure-api-management-tool-try-prompts.bicep' = {
+  name: '${namePrefix}-mcp-tool-try-prompts'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaConfigure
+    toolSetPrompt
+  ]
+}
+
 module schemaFindAnswer 'azure-api-management-schema-find-answer.bicep' = {
   name: '${namePrefix}-mcp-schema-find-answer'
   params: {
@@ -1458,7 +1471,7 @@ module schemaFindAnswer 'azure-api-management-schema-find-answer.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolSetPrompt
+    toolTryPrompts
   ]
 }
 

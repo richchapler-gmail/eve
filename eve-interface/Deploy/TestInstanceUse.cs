@@ -376,6 +376,33 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"200, a misread memory not caught: {MisreadSaying}");
     }
 
+    // One step of the prompts tried on made-up words, as the Prompts page asks for it, every reply so far handed back.
+    public static Call TryPrompts(DateTimeOffset saidAt, string replies)
+        => new(PromptTrial.FunctionName, new JsonObject
+        {
+            ["userId"] = UserId, [PromptTrial.SaidField] = "Yesterday I sold my boat Marigold to my neighbor because the sails were torn.",
+            [PromptTrial.SaidAtField] = saidAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), [PromptTrial.UnsavedField] = "{}", [PromptTrial.RepliesField] = replies,
+        });
+
+    // More asks than a try's steps, so one that never ends fails.
+    public const int MostTrySteps = 12;
+
+    // Null while steps are left, with the replies to hand back; what a real model makes of the words is its own, but both tiers must have been asked and answered.
+    public static ((Outcome Outcome, string Detail)? Verdict, string Replies) JudgeTryPrompts(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return (verdict, "[]");
+        if (JsonNode.Parse(body)?["output"] is not JsonObject output || output["calls"] is not JsonArray calls)
+            return ((Outcome.Failed, $"200, without trying: {OneLine(JsonNode.Parse(body)?["output"]?.ToString())}"), "[]");
+        if (output["done"]?.GetValue<bool>() != true)
+            return (null, calls.ToJsonString());
+        var asked = calls.OfType<JsonObject>().ToList();
+        string told = $"{asked.Count} calls, {OneLine(output["message"]?.ToString())} {string.Join(" / ", (output["silver"] as JsonArray ?? []).Select(silver => silver?["memory"]?.ToString()))}".Trim();
+        bool ran = asked.Any(call => call["prompt"]?.ToString() == TurnSummary.Instruction.Name) && asked.Any(call => call["prompt"]?.ToString() == SilverMaking.Find.Name) && asked[^1]["error"]?.ToString() == string.Empty;
+        return ((ran ? Outcome.Answered : Outcome.Failed, told), "[]");
+    }
+
     public enum Outcome { Answered, NotGranted, Failed }
 
     // What a try came to, as the page's In Flight reads it back; nothing for a run stopped before its rows settled, which tried nothing.

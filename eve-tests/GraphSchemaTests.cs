@@ -3833,6 +3833,14 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
     }
 
+    // A reply is read on the page as named lines, and one that is no JSON as it came, so a model that wrote nonsense shows it.
+    [Theory]
+    [InlineData("{\"matters\":[{\"about\":\"the lake\",\"turns\":[\"T1\",\"T2\"]}],\"dropped\":[]}", "matters:\\n  1.\\n    about: the lake\\n    turns: T1, T2\\ndropped: none")]
+    [InlineData("fact: Rex swam", "fact: Rex swam")]
+    [InlineData("{\"memory\":", "{\\\"memory\\\":")]
+    public async Task AReplyIsShownInPlainLines(string reply, string shown)
+        => Assert.Contains(shown, await RunWebInterfaceAsync($"plainReply({JsonSerializer.Serialize(reply)})"), StringComparison.Ordinal);
+
     // A checkbox says yes, no or partial, and one of three goes round all three, so Approved can still ask for what is not approved.
     [Theory]
     [InlineData("true", "yes", "yes")]
