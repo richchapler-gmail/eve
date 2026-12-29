@@ -944,6 +944,7 @@ public sealed class ServiceTests
     [InlineData("set_instruction", """{"id":"be-brief","retired":true,"text":"a kinder telling"}""", "Delete the instruction be-brief")]
     [InlineData("set_prompt", """{"name":"find","words":"New words","because":"a kinder telling"}""", "Change the words of the prompt \"find\"")] // the reason is the chat's own, so it isn't said as eve's
     [InlineData("set_prompt", """{"name":"Find","version":2}""", "Put back version 2 of the prompt \"Find\"")]
+    [InlineData("set_prompt", """{"name":"Find","version":2,"inUse":false}""", "Put back version 2 of the prompt \"Find\" and change whether it is in use")] // a second change is never left unsaid
     [InlineData("set_prompt", """{"name":"Find","inUse":false,"position":30}""", "Change the place, whether it is in use of the prompt \"Find\"")]
     [InlineData("set_prompt", """{"name":"Say Less","tier":"Silver Chunk","words":"Shorter."}""", "Add the prompt \"Say Less\" to Silver Chunk")]
     [InlineData("add_user", """{"name":"Alex-Phone","displayName":"nobody new"}""", "Let a new person sign in to eve, as the account alex-phone, shown as \"nobody new\"")] // a name shown that tries to say otherwise stands in quotation marks

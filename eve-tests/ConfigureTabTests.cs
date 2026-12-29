@@ -741,17 +741,18 @@ public sealed class InstructionsTabTests
 
     // set_prompt writes one row for a prompt kept in the table and answers with it, and refuses one whose words are still in the code or that eve does not have.
     [Theory]
-    [InlineData("find", 1, "Saved as version 2", "one kept in the table, in any case")]
-    [InlineData("Judge", 0, "still has its words in eve's code", "one whose words are in the code")]
-    [InlineData("Nothing", 0, "no prompt is named Nothing", "a name no prompt has")]
-    public async System.Threading.Tasks.Task Only_a_prompt_kept_in_the_table_is_changed(string name, int written, string says, string equivalenceClass)
+    [InlineData("find", 1, "Saved as version 2", null, "one kept in the table, in any case")]
+    [InlineData("find", 0, "already has a prompt named Find", "Silver Chunk", "one asked for as new, whose press said it was added")]
+    [InlineData("Judge", 0, "still has its words in eve's code", null, "one whose words are in the code")]
+    [InlineData("Nothing", 0, "no prompt is named Nothing", null, "a name no prompt has")]
+    public async System.Threading.Tasks.Task Only_a_prompt_kept_in_the_table_is_changed(string name, int written, string says, string? tier, string equivalenceClass)
     {
         var commands = new List<string>();
         var row = PromptRows(1, "deploy");
         var tools = new maas.Functions.PromptTools((_, _) => System.Threading.Tasks.Task.FromResult(row),
             (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")), () => Now);
 
-        var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = name, ["words"] = SilverMaking.Find.Words, ["userId"] = "a1b2" }, default))!;
+        var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = name, ["words"] = SilverMaking.Find.Words, ["tier"] = tier, ["userId"] = "a1b2" }, default))!;
 
         Assert.True(written == commands.Count && answer["message"]!.GetValue<string>().Contains(says, System.StringComparison.Ordinal), $"{equivalenceClass}: {answer["message"]}");
         if (written > 0)

@@ -329,6 +329,11 @@ public static class SilverMaking
 
     public static string IdIn(JsonObject given) => ChunkDistilling.Text(given["id"]).ToUpperInvariant();
 
+    private static string RefusalIn(JsonObject given)
+        => given["refused"] is JsonArray reasons ? string.Join(" ", reasons.Select(ChunkDistilling.Text).Where(reason => reason.Length > 0)) : ChunkDistilling.Text(given["refused"]);
+
+    public static bool TurnsDown(JsonObject given) => RefusalIn(given).Length > 0 || ChunkDistilling.Text(given["dropped"]).Length > 0;
+
     // A memory as a reply leaves it, null for one it takes out. A part the reply leaves out stays, and so does a refusal until the words it was made of are changed.
     public static Draft? Changed(Draft held, JsonObject given, Talk talk)
     {
@@ -336,7 +341,7 @@ public static class SilverMaking
             return null;
         string words = ChunkDistilling.Text(given["memory"]) is { Length: > 0 } written ? written : held.Memory;
         bool changed = words != held.Memory;
-        string refusal = given["refused"] is JsonArray reasons ? string.Join(" ", reasons.Select(ChunkDistilling.Text).Where(reason => reason.Length > 0)) : ChunkDistilling.Text(given["refused"]);
+        string refusal = RefusalIn(given);
         // One written again may have its old reasons copied back beside it, which refuse the old words and not the new.
         bool refused = refusal.Length > 0 && !held.Refused.Contains(refusal, StringComparer.Ordinal) && !(changed && refusal == string.Join(" ", held.Refused));
         var cites = Labels(given["turns"]).Where(label => talk.TurnOf(label) is not null).ToList();

@@ -176,9 +176,9 @@ public sealed class OwnerPress
             ConfigureAnswer.SetInstructionFunctionName when id is not null => $"Change the instruction {id}{Whom(whom)}{(text is null ? "" : $" to: {text}")}",
             ConfigureAnswer.SetInstructionFunctionName => $"Add an instruction{Whom(whom)}: {text ?? "with no words"}",
             PromptTable.SetFunctionName when input[PromptTable.VersionField] is JsonValue number && number.TryGetValue(out int version)
-                => $"Put back version {version} of the prompt {NameOf(input)}",
+                => $"Put back version {version} of the prompt {NameOf(input)}{(Changes(input) is { Length: > 0 } more ? $" and change {more}" : string.Empty)}",
             PromptTable.SetFunctionName when TextOf(input, PromptTable.TierField) is { } tier => $"Add the prompt {NameOf(input)} to {tier}",
-            PromptTable.SetFunctionName => $"Change {Changes(input)} of the prompt {NameOf(input)}",
+            PromptTable.SetFunctionName => $"Change {(Changes(input) is { Length: > 0 } changes ? changes : "nothing")} of the prompt {NameOf(input)}",
             AddUser.FunctionName => SaysAdd(AddUser.AccountName(TextOf(input, AddUser.NameField)), TextOf(input, AddUser.DisplayNameField)),
             _ => action,
         };
@@ -189,7 +189,7 @@ public sealed class OwnerPress
 
     private static string Changes(JsonObject input)
         => string.Join(", ", new[] { (PromptTable.WordsField, "the words"), (PromptTable.PositionField, "the place"), (PromptTable.ReadsField, "what is handed to it"), (PromptTable.SizeField, "the size"), (PromptTable.InUseField, "whether it is in use") }
-            .Where(each => input[each.Item1] is not null).Select(each => each.Item2).DefaultIfEmpty("nothing"));
+            .Where(each => input[each.Item1] is not null).Select(each => each.Item2));
 
     // The name shown for them is a chat's to choose, so it stands in quotation marks after what is really given.
     private static string SaysAdd(string? account, string? shownAs)

@@ -1569,6 +1569,23 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.DoesNotContain("\"about\":\"the lake\"", asked.Last(each => each.Step == "Who, What, When").Prompt, StringComparison.Ordinal);
     }
 
+    // A memory no check has passed is never kept, however the replies about it go astray.
+    [Theory]
+    [InlineData("no JSON", """{"memories":[{"id":"M2","refused":"nobody said when"}]}""", "one first written by the rewrite, whose words no check had read")]
+    [InlineData("", """{"memories":[{"refused":"nobody said when"}]}""", "a refusal that names no memory")]
+    [InlineData("", """{"memories":[{"id":"M1","refused":"nobody said when"}]}""", "a refusal that names another")]
+    public async Task ARefusalAlwaysReachesItsMemory(string write, string refusal, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var replies = new Dictionary<string, string> { ["Who, What, When the boat"] = refusal, ["Rewrite"] = Boat.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal) };
+        if (write.Length > 0)
+            replies["Write the boat"] = write;
+
+        await MakeSilver(SilverMaker(replies, sent));
+
+        Assert.True(MemoriesIn(sent).Count == 1 && MemoriesIn(sent)[0].Contains("the lake", StringComparison.Ordinal), $"{equivalenceClass}: {string.Join(" ", MemoriesIn(sent))}");
+    }
+
     private static PromptTable.Version PromptRow(string name, int position, string reads = "", bool off = false) => new(name.ToLowerInvariant().Replace(' ', '-'), 1, DateTimeOffset.UnixEpoch, "u1", "", $"{name}.")
         { Name = name, Tier = PromptTable.SilverChunk.Name, Position = position, Reads = reads, Off = off };
 

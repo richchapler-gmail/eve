@@ -150,10 +150,12 @@ public sealed class SilverTools
             {
                 if (!read)
                     unread.Add($"{prompts[at].Name}'s reply about \"{held.About}\" could not be read, so it changed nothing");
+                // It was handed one memory, so a reply that names it nowhere and only turns down, or gives words to one that had none, is about that one: a refusal that went astray would keep what a check refused.
+                bool unnamed = changes.All(given => SilverMaking.IdIn(given) != held.Id)
+                    && (changes.All(SilverMaking.TurnsDown) || (changes.Count == 1 && held.Memory.Length == 0 && SilverMaking.IdIn(changes[0]).Length == 0));
                 foreach (var given in changes)
                 {
-                    // One reply about a memory with no words yet is about that memory, whether or not it says so.
-                    bool own = SilverMaking.IdIn(given) == held.Id || (SilverMaking.IdIn(given).Length == 0 && held.Memory.Length == 0 && changes.Count == 1);
+                    bool own = unnamed || SilverMaking.IdIn(given) == held.Id;
                     if (!own && SilverMaking.IdIn(given).Length == 0)
                         Add(given, held.Cites, at);
                     else if (own && memories.TryGetValue(held.Id, out var now))
@@ -174,7 +176,8 @@ public sealed class SilverTools
         {
             var before = InOrder().Where(memory => prompts[at].Reads == PromptTable.EveryMemory || memory.Refused.Count > 0).ToDictionary(memory => memory.Id, memory => (memory.Memory, By: writer[memory.Id]), StringComparer.Ordinal);
             await RunAsync(at, [.. before.Keys]).ConfigureAwait(false);
-            var again = before.Where(was => was.Value.Memory.Length > 0 && memories.TryGetValue(was.Key, out var now) && now.Memory != was.Value.Memory).ToList();
+            // One that had no words until now goes past them too, since they had read none.
+            var again = before.Where(was => memories.TryGetValue(was.Key, out var now) && now.Memory != was.Value.Memory).ToList();
             for (int earlier = 1; earlier < at; earlier++)
                 if (prompts[earlier].Reads == PromptTable.EveryMemory && again.Where(was => was.Value.By < earlier).Select(was => was.Key).ToList() is { Count: > 0 } ids)
                     await RunAsync(earlier, ids).ConfigureAwait(false);

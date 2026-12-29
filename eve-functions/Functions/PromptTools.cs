@@ -105,6 +105,9 @@ public sealed class PromptTools
                 : PromptTable.Add(body, all, _now()) is ({ } first, _) ? await SaveAsync(first, [], all, cancellationToken).ConfigureAwait(false)
                 : Refused(PromptTable.Add(body, all, _now()).Refusal!);
         }
+        // The press that let it through was asked to add one, and not to change this.
+        if (JsonKinds.StringOrNull(body[PromptTable.TierField]) is { Length: > 0 })
+            return Refused($"Not saved: eve already has a prompt named {kept.Prompt.Name}. Leave {PromptTable.TierField} out to change it, or give the new one a name of its own.");
         var versions = await HistoryAsync(kept, cancellationToken).ConfigureAwait(false);
         if (versions.Count == 0)
         {
