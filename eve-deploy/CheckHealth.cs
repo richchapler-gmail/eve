@@ -120,7 +120,14 @@ public static class CheckHealth
                     await joking;
                     await Task.Delay(SettleWait);
                     // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
-                    forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
+                    if (forgot is not null)
+                        return;
+                    forgot = await AskBackAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.Newcomer(ship)), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
+                    if (forgot > 0)
+                        Console.WriteLine($"::error title=Use::somebody new, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.Newcomer(ship))}");
+                    // Told and never failed on: what recall does for somebody who has heard nearly the same thing many times.
+                    await CallAsync(context, TestInstanceUse.Remember(ship, TestInstanceUse.UserId), token);
+                    Console.WriteLine($"::notice title=Use::somebody told of a lamp on every try, asked for the {ship}: {await ReadPicksAsync(credential, context, ship, TestInstanceUse.UserId)}");
                 }
 
                 joking = ReadJokeBackAsync(credential, context, token);
@@ -330,6 +337,30 @@ public static class CheckHealth
     // A turn's chunks are made after send_event answers and reach the table through the Event Hub, so a run started at once reads nothing.
     private static readonly TimeSpan BronzeWait = TimeSpan.FromMinutes(3);
 
+    // What recall kept of a question just asked, which reaches its table through the Event Hub some seconds later.
+    private static async Task<string> ReadPicksAsync(TokenCredential credential, DeployContext context, string ship, string person)
+    {
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is not { } database)
+                return TestInstanceUse.Picks(null);
+            var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+            string? kept = null;
+            for (var watch = System.Diagnostics.Stopwatch.StartNew(); kept is null && watch.Elapsed < PicksWait;)
+            {
+                await Task.Delay(TimeSpan.FromSeconds(5));
+                kept = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.KeptQuery(ship, person), CancellationToken.None)).Select(row => row.Text("PackedPrompt")).FirstOrDefault();
+            }
+            return TestInstanceUse.Picks(kept);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            return $"what recall kept of it could not be read: {OneLine(ex.Message)}";
+        }
+    }
+
+    private static readonly TimeSpan PicksWait = TimeSpan.FromSeconds(60);
+
     // Whether the fact was written down as a chunk, which one that cannot be looked for is taken to be.
     private static async Task<bool> WaitForBronzeAsync(TokenCredential credential, DeployContext context, string token, string ship, bool sayAgain)
     {
@@ -352,7 +383,7 @@ public static class CheckHealth
             async () =>
             {
                 toldAgain = true;
-                await CallAsync(context, TestInstanceUse.Say(ship), token);
+                await CallAsync(context, TestInstanceUse.Tell(ship), token);
             },
             () => watch.Elapsed,
             () => Task.Delay(TimeSpan.FromSeconds(5)));
@@ -360,7 +391,7 @@ public static class CheckHealth
         if (!toldAgain)
             return landed;
 
-        var written = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(began), CancellationToken.None)).Select(row => row.Text("Chunk") ?? string.Empty);
+        var written = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.WrittenQuery(ship, began), CancellationToken.None)).Select(row => row.Text("Chunk") ?? string.Empty);
         string line = TestInstanceUse.ToldAgainLine(context.PermanentPrefix, ship, landed, written);
         Console.WriteLine(line);
         await DeployAll.SendToLogsAsync(credential, context, [DeployAll.Entry(maas.Data.LogLevels.Info, line)]);
@@ -612,6 +643,8 @@ public static class CheckHealth
         Console.WriteLine(answered
             ? $"Healthy: {call.Function} on test, {detail}, {watch.Elapsed.TotalSeconds:0.0}s"
             : $"::error title=Use::{call.Function} on test answered {detail}, {watch.Elapsed.TotalSeconds:0.0}s");
+        // Told alone, so the ship's fact is all this person has heard; one that does not land is told once more, and then said not to have.
+        await CallAsync(context, TestInstanceUse.Tell(ship), token);
         return (answered ? 0 : 1, token);
     }
 

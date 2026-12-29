@@ -12,16 +12,13 @@ public static class RecallQueries
 
     private static string Real(double? value) => value is double known ? $"real({known.ToString("R", Invariant)})" : "real(-1.0)";
 
-    // The bar, the cap, Eve's weight, the rarity bar and the pack deviations.
+    // The bar and the cap.
     public static string Settings(RecallOverrides? overrides)
         => string.Join("\n",
             $"let similarity = {Real(overrides?.Similarity)};",
             $"let packedTurns = {(overrides?.PackedTurns ?? 0).ToString(Invariant)};",
-            $"let eveWeight = {Real(overrides?.EveWeight)};",
-            $"let rarityBar = {Real(null)};",
-            $"let packDeviations = {Real(null)};",
             PackFunction.SettingsKql,
-            "print Bar = SimilarityBar, Cap = PackedTurnCap, EveWeight = EveWeighting, RarityBar = RarityBar, PackDeviations = PackDeviations");
+            "print Bar = SimilarityBar, Cap = PackedTurnCap");
 
     // The nouns and the places of a set of Texts, by the one rule Nodes is written by and a try reads its words by.
     public const string NounsAndPlacesNamed = $"let PlacesNamed = {GeoNamesLocations.ParserFunction}(Texts);\nlet NounsNamed = parse_nouns(Texts);\n";
@@ -67,8 +64,7 @@ public static class RecallQueries
             "| summarize arg_max(Timestamp, Prompt, Response) by TurnId = TranscriptId",
             "| project TurnId, Timestamp, Prompt, Response");
 
-    // Each vector is inline in ChunkRecall's read, so words are capped and cut to five places, or the query passes 2 MB.
-    public const int MostWordsSearched = 30;
+    // Each Prompt Chunk's vector is inline in ChunkRecall's read, so it is cut to five places, or the query grows long.
     public const int VectorPlaces = 5;
 
     // A vector as a short JSON array, each number to VectorPlaces places, close enough that a cosine moves in its fourth place at most.
