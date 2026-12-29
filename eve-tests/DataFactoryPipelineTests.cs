@@ -1469,7 +1469,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private const string Boat = """{"memories":[{"id":"M2","memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":["T2"],"chunks":["C2"],"proof":[{"says":"sell","words":"going to sell the boat"}]}]}""";
 
     // Each prompt's reply by its name and the matter it is asked about, "Write the boat", or by its name alone; one not named here changes nothing.
-    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null)
+    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null, Func<DateTimeOffset>? now = null)
     {
         var times = new Dictionary<string, int>();
         return new(SilverRows(queries, waiting), (instruction, prompt, _) =>
@@ -1491,7 +1491,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             }, "a-model",
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(text => new maas.Functions.TextEmbedding(embeds ? [1, 0] : null, embeds ? string.Empty : "busy")).ToList()),
             (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.FromResult(true); },
-            _ => Task.FromResult(versions ?? []), () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+            _ => Task.FromResult(versions ?? []), now ?? (() => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero)));
     }
 
     private static Task<maas.Functions.SilverTools.Made> MakeSilver(maas.Functions.SilverTools maker) => maker.MakeSilverAsync("u1", TimeSpan.FromSeconds(100), CancellationToken.None);
@@ -1661,6 +1661,24 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         Assert.Equal(records, sent.Count);
         Assert.Equal(turns == 1, answer!["turns"]?[0]?["silver"]?[0]?["memory"]?.GetValue<string>() == "Alex Lee plans to sell the boat.");
+    }
+
+    // Turns by hand are made one after another, so when a request's time runs short the rest are named as not begun and what was made still comes back.
+    [Fact]
+    public async Task TurnsThereIsNoTimeForAreSaidAndNotBegun()
+    {
+        var queries = new List<string>();
+        var time = new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
+        var maker = SilverMaker(BoatAlone, [], queries: queries, now: () => time += TimeSpan.FromSeconds(60));
+
+        var answer = await maker.MakeByHandAsync(NodesAsked(SilverMaking.TurnsField, ["t1", "t2", "t3", "t4"]), CancellationToken.None);
+
+        var told = answer!["turns"]!.AsArray();
+        Assert.Equal(4, told.Count);
+        Assert.NotNull(told[0]!["silver"]);
+        Assert.Null(told[3]!["silver"]);
+        Assert.Contains("ask for it again", told[3]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain(queries, csl => csl.Contains("'t4'", StringComparison.Ordinal));
     }
 
     // With every prompt off nothing is asked and the turns wait, so what was said meanwhile is not lost.

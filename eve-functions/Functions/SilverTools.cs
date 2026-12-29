@@ -195,6 +195,7 @@ public sealed class SilverTools
 
         var told = new JsonArray();
         int written = 0;
+        var begun = _now();
         foreach (string id in asked)
         {
             var one = new JsonObject { ["turn"] = id };
@@ -202,6 +203,11 @@ public sealed class SilverTools
             if (already.Contains(id))
             {
                 one["message"] = "Its Silver was made already, so nothing was made again.";
+                continue;
+            }
+            if (_now() - begun > SilverMaking.LongestByHand)
+            {
+                one["message"] = "Not begun, since one call has no more time; ask for it again.";
                 continue;
             }
             var (turns, before) = SilverMaking.Turns(await _query(SilverMaking.TurnsQuery(userId, [id], padding), cancellationToken).ConfigureAwait(false));

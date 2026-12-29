@@ -30,6 +30,8 @@ public static class SilverMaking
     public const string TurnsField = "turns";
     public const string WriteField = "write";
     public const int MostTurnsByHand = 10;
+    // By hand no turn is begun after this, since each takes up to half a minute and a request ends at 230 seconds, its answer lost with it.
+    public static readonly TimeSpan LongestByHand = TimeSpan.FromSeconds(150);
 
     // A turn whose Bronze was just kept, as embed_turn hands it on.
     public sealed record Landed(string UserId, string TranscriptId, string ConversationId, DateTimeOffset Said, string Prompt, string Response, IReadOnlyList<Bronze> Bronze);
