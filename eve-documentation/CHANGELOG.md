@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-29 · Build 1.2026.1229.1404 · Interface: One Button Primitive
+### 2026-12-29 · Build 1.2026.1229.1405 · Interface: One Button Primitive
 
 Queue item q-ed64a485cd, the first piece of the epic q-d7b787db64. One function, buttonPrimitive, draws a button on the web from its words, its icon or both, small or tall, plain or a box's one action, pressed, disabled, with a title, an id and data of its own, and everything it is given is escaped; an icon alone is named by its title for a screen reader. It takes the look the standard button already had, and no style was added. Pending Approval is the first to use it, for Approve All, Approve and No: in Dark, in Light and at a phone's width it is the same picture to the pixel as before. Manage's Interface page has a Button tab with every kind side by side. The rule that what cannot be undone takes a second press is unchanged and is now pressed in a real browser by a test. The buttons still written by hand are the next piece, q-abc7526351, and the green Save on an item of the queue is among them, a third color the primitive leaves out on purpose.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 19 lines more; tests 7 cases more, 2 methods.
