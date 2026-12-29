@@ -188,10 +188,10 @@ public sealed class TranscribeFunctionTests
     public void A_summary_is_reused_only_for_the_same_question(string model, string instruction, string prompt, bool same)
         => Assert.Equal(same, maas.Data.SummaryCache.Key("claude-sonnet-5-5", "summarize", "Asked: dogs.") == maas.Data.SummaryCache.Key(model, instruction, prompt));
 
-    // Each summary job runs on the model its setting names, TurnSummary's when unset, and writes its own Caller, so the Costs page reads the two apart.
+    // Each summary job runs on the model its setting names, a small one when unset, and writes its own Caller, so the Costs page reads the two apart.
     [Theory]
-    [InlineData(true, null, "claude-haiku-5-5", "restate")] // restating with no setting runs Haiku
-    [InlineData(false, null, "claude-haiku-5-5", "summarize")] // chunking with no setting runs Haiku
+    [InlineData(true, null, "claude-haiku-5-5", "restate")] // restating with no setting runs on a small model
+    [InlineData(false, null, "claude-haiku-5-5", "summarize")] // chunking with no setting runs on a small model
     [InlineData(true, "claude-sonnet-5-5", "claude-sonnet-5-5", "restate")] // a setting moves restating back
     [InlineData(false, "claude-sonnet-5-5", "claude-sonnet-5-5", "summarize")] // a setting moves chunking back
     public void A_summary_job_runs_on_its_settings_model(bool restate, string? setting, string model, string caller)
@@ -512,6 +512,22 @@ public sealed class TranscribeFunctionTests
         var hers = await host.EntryPoints.EmbedChunksAsync("t-1", "u-1", maas.Data.TranscriptLanes.EveSummaryAuthor, line, DateTimeOffset.UnixEpoch, CancellationToken.None);
         var theirs = await host.EntryPoints.EmbedChunksAsync("t-1", "u-1", maas.Data.TranscriptLanes.UserSummaryAuthor, line, DateTimeOffset.UnixEpoch, CancellationToken.None);
         Assert.Equal((kept, line), (Assert.Single(hers.Chunks).Chunk, Assert.Single(theirs.Chunks).Chunk));
+    }
+
+    // Both sides of a turn are chunked by the words in force and the turn's line says which those were, or a change on the page would be saved and never used.
+    [Theory]
+    [InlineData(3, "chunk prompt version 3")] // Words from the Prompts table
+    [InlineData(null, "chunk prompt in the code")] // The code's, where the table gave none
+    public async Task Embed_turn_chunks_by_the_words_in_force(int? version, string says)
+    {
+        var asked = new System.Collections.Concurrent.ConcurrentBag<string>();
+        var host = Host(summarize: (_, _, _) => Task.FromResult(("fact: Alex's father is Harold", string.Empty)), instructed: asked.Add,
+            chunkPrompt: maas.Data.TurnSummary.Instruction with { Version = version, Words = "Words in force." });
+
+        await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "my father is Harold", ["response"] = "Harold it is." }, "claude", CancellationToken.None);
+
+        Assert.Equal(["Words in force.", "Words in force."], asked);
+        Assert.EndsWith(says, JsonNode.Parse(host.Sent[^1])!["Message"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
     // Chunks made and then refused by the hub are lost as surely as chunks never made, and are said the same way.
@@ -1435,7 +1451,9 @@ public sealed class TranscribeFunctionTests
         Func<string, bool>? failsToSend = null,
         ScriptedFoundry? foundry = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
-        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null)
+        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
+        maas.Data.ModelPrompt? chunkPrompt = null,
+        Action<string>? instructed = null)
     {
         kusto ??= new FunctionHttpScript().Reply(200, EmbeddingFrames("[0.25, -0.5, 0.125]", ""));
         hub ??= new FunctionHttpScript();
@@ -1459,8 +1477,9 @@ public sealed class TranscribeFunctionTests
                 return sendFailure is null || failsToSend?.Invoke(Encoding.UTF8.GetString(bytes)) == false ? Task.CompletedTask : Task.FromException(sendFailure);
             },
             foundry.Embed(credential),
-            summarize: summarize,
-            restate: restate);
+            summarize: summarize is null ? null : (instruction, turnId, text, token) => { instructed?.Invoke(instruction); return summarize(turnId, text, token); },
+            restate: restate,
+            chunkPrompt: chunkPrompt is null ? null : _ => Task.FromResult(chunkPrompt));
 
         host = new TranscribeHost { EntryPoints = entryPoints, Kusto = kusto, Foundry = foundry, Hub = hub, Credential = credential };
         return host;
@@ -1543,8 +1562,8 @@ public sealed class TranscribeFunctionTests
 
         var answer = await tools.CompareChunkingModelsAsync(new JsonObject { ["userId"] = "person-1" }, CancellationToken.None);
 
-        Assert.Equal(2 * maas.Data.ChunkingComparison.Variants.Count, asked.Count);
+        Assert.Equal(2 * maas.Data.ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog()).Count, asked.Count);
         Assert.All(asked, prompt => Assert.Contains("\n  Eve: It is still green.\n", prompt, StringComparison.Ordinal));
-        Assert.Equal(maas.Data.ChunkingComparison.Variants.Select(variant => variant.Name), answer!["turns"]![0]!["models"]!.AsArray().Select(model => model!["model"]!.GetValue<string>()));
+        Assert.Equal(maas.Data.ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog()).Select(variant => variant.Name), answer!["turns"]![0]!["models"]!.AsArray().Select(model => model!["model"]!.GetValue<string>()));
     }
 }
