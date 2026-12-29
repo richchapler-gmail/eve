@@ -8,23 +8,26 @@ using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
-// The queue manager's one turn: Haiku reads what the person said beside the open items' titles and names each ask, correction or decision in
+// The queue manager's one turn: a small model reads what the person said beside the open items' titles and names each ask, correction or decision in
 // it, quoted in their own words, so it is entered on the item it belongs to or as a new one. decision-the-queue-manager-quotes-the-owner-never-paraphrases
 public static class QueueAsks
 {
     public const string FunctionName = "enter_queue_asks";
     public const string Caller = "enter-queue-asks";
-    public const string Model = TurnSummary.RestateModel;
     public const int MaxTokens = 2000;
 
-    public static readonly string Instruction =
+    public static ModelPrompt Instruction { get; } = new("Queue Manager", "Finds what you asked for in one thing you said.", JobModels.QueueAsks,
         "You are eve's queue manager. You are given the queue's open items, each as its id, subject and title, and then one turn the person said "
         + "to eve. Find every ask, correction or decision in the turn about what eve should do, build, change or stop: leave out questions answered "
         + "on the spot, greetings, thanks and remarks. For each, quote the person's own words exactly as they appear in the turn, never paraphrased, "
         + "and give the id of the open item it belongs to, or an empty id when none fits; for a new one, also a title and a subject of "
         + "lowercase words joined by hyphens. A title is one of these categories, a colon and at most four words, such as Interface: Plain Small "
         + $"Icons: {string.Join(", ", maas.Deploy.SubjectIcons.Words)}. Reply with JSON alone: "
-        + "{\"asks\":[{\"itemId\":\"q-...\",\"words\":\"...\",\"title\":\"...\",\"subject\":\"...\"}]}, and {\"asks\":[]} when the turn holds none.";
+        + "{\"asks\":[{\"itemId\":\"q-...\",\"words\":\"...\",\"title\":\"...\",\"subject\":\"...\"}]}, and {\"asks\":[]} when the turn holds none.")
+    {
+        Caller = Caller,
+        Also = ["Picks the item on the list each one belongs to.", "Titles the new ones."],
+    };
 
     public sealed record Turn(string ExchangeId, string Prompt, DateTime Said);
 

@@ -5,66 +5,47 @@ using System.Threading.Tasks;
 
 namespace maas.Data;
 
-// refine_chunks, run by Data Factory's medallion pipeline every quarter hour: each person's Bronze rechunked to Silver in turn order, then their subjects with
+// refine_chunks, run by Data Factory's medallion pipeline every quarter hour: each person's new talk made into Silver, then, unless Gold is paused, their subjects with
 // new Silver distilled to Gold, within a budget the call outlives. decision-the-medallion-runs-on-a-schedule-until-it-catches-up
 public static class ChunkRefining
 {
     public const string FunctionName = "refine_chunks";
 
-    // No rechunk call starts after this, so distilling keeps its share of the run.
-    public static readonly TimeSpan RechunkBudget = TimeSpan.FromSeconds(90);
+    // Why no Gold is made on the clock; null starts it again.
+    public static readonly string? GoldPaused = "paused by the owner, December 28, 2026";
+
+    // Nobody's Silver is begun after this, so a second person's still has time to end.
+    public static readonly TimeSpan SilverBudget = TimeSpan.FromSeconds(90);
 
     // No call at all starts after this: one model call takes up to a minute, and App Service ends a request at 230 seconds whatever the factory waits.
     public static readonly TimeSpan RunBudget = TimeSpan.FromSeconds(150);
 
+    // How many Re-Chunk calls search the known Silver at once: each search compares with the whole of a person's Bronze, and live turns share Data Explorer.
+    public const int SearchesAtOnce = 2;
+
+    // How far behind Silver may be before a run says so as a warning.
+    public static readonly TimeSpan MostBehind = TimeSpan.FromHours(1);
+
     // A handful of subjects a run, the owner's plan, so one run's cost is small enough to measure before the run is widened.
     public const int MostSubjectsPerRun = 5;
 
-    // How often a run asks whether the read-through mark its last Re-Chunk call wrote has landed.
-    public static readonly TimeSpan MarkPoll = TimeSpan.FromSeconds(5);
-
-    // The person's read-through mark, where Re-Chunk's next call starts reading.
-    public static string ReadThroughQuery(string userId)
-        => $"{EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ChunkRechunking.ReadThroughId}' | summarize Since = max(ValidFrom)";
-
-    // Every real person with Bronze, the one whose Bronze was read longest ago first, since the first with a backlog takes the whole of a run's Re-Chunk
+    // Every real person with Bronze, the one whose Bronze was read longest ago first, since the first with a backlog takes the whole of a run's Silver
     // budget. A trial's made-up people are left out: nothing reads their Silver once it is scored. decision-a-scheduled-refine-leaves-trials-people-out
     public static string PeopleQuery
         => string.Join("\n",
             $"{EveTables.Chunks} | where isnotempty(UserId) and UserId !startswith '{TrialRequests.TrialIdPrefix}' and isnotempty(Chunk) | distinct UserId",
-            $"| join kind=leftouter ({EveTables.SilverChunks} | where SilverId == '{ChunkRechunking.ReadThroughId}' | summarize LastRead = max(Rechunked) by UserId) on UserId",
+            $"| join kind=leftouter ({EveTables.SilverChunks} | where SilverId == '{SilverMaking.MarkId}' | summarize LastRead = max(Rechunked) by UserId) on UserId",
             "| order by LastRead asc nulls first",
             "| project UserId");
 
-    // The person's Bronze chunks not yet read by Re-Chunk, counted as BronzeQuery reads them, so each run says how much backlog is left.
-    public static string BronzeLeftQuery(string userId)
-        => string.Join("\n",
-            $"let Since = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId == '{ChunkRechunking.ReadThroughId}' | summarize max(ValidFrom)), datetime(1900-01-01));",
-            $"{EveTables.Chunks} | where UserId == {KustoText.Quote(userId)} and isnotempty(Chunk) | extend Written = ingestion_time()",
-            "| summarize arg_max(Written, Created, Kind) by TranscriptId, Author, Position",
-            $"| where Created > Since and Kind != {KustoText.Quote(ChunkKinds.Joke)}",
-            "| count");
+    // How long the oldest turn still waiting has waited.
+    public static TimeSpan Behind(DateTimeOffset now, DateTimeOffset? oldest) => oldest is { } landed && now > landed ? now - landed : TimeSpan.Zero;
 
-    // How much of an hour's Bronze may be called misread before it is a failure, in a hundred, and the fewest chunks an hour is judged on, so a small run
-    // never is. The morning true memories were set aside read 16 in a hundred; no hour since passed 5. decision-too-many-misread-in-an-hour-is-an-error
-    public const int MostMisreadInAHundred = 10;
-    public const int FewestChunksJudged = 100;
+    public static string BehindLine(string userId, TimeSpan behind, long turnsLeft)
+        => string.Create(CultureInfo.InvariantCulture, $"{FunctionName}: Silver {Said(behind)} behind with {turnsLeft} turns left, for {userId}");
 
-    // The person's Bronze chunks Re-Chunk answered for in the last hour, each once, and how many of them it called misread. Silver a later call ended
-    // names chunks that call did not read, so it is left out.
-    public static string MisreadLastHourQuery(string userId)
-        => string.Join("\n",
-            $"union ({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and Rechunked > ago(1h) and SilverId !startswith '{ChunkRechunking.ReadThroughPrefix}' and coalesce(IsCurrent, true) | project BronzeKeys, IsMisread = false),",
-            $"  ({EveTables.SilverQuarantine} | where UserId == {KustoText.Quote(userId)} and Rechunked > ago(1h) and Reason != {KustoText.Quote(ChunkRechunking.BorneOut)} | project BronzeKeys, IsMisread = Reason == {KustoText.Quote(ChunkRechunking.Misread)})",
-            "| mv-expand Key = BronzeKeys to typeof(string)",
-            "| summarize IsMisread = max(toint(IsMisread)) by Key",
-            "| summarize Answered = toint(count()), Misread = toint(sum(IsMisread))");
-
-    // What Logs says when too much of an hour's Bronze was called misread, or null when it was not.
-    public static string? TooManySetAside(string userId, int misread, int answered)
-        => answered >= FewestChunksJudged && misread * 100 > answered * MostMisreadInAHundred
-            ? string.Create(CultureInfo.InvariantCulture, $"{FunctionName}: too many memories set aside as misread, {misread} of {answered} in the last hour, for {userId}")
-            : null;
+    private static string Said(TimeSpan time)
+        => time.TotalHours >= 1 ? string.Create(CultureInfo.InvariantCulture, $"{Math.Floor(time.TotalHours)} h {time.Minutes} min") : string.Create(CultureInfo.InvariantCulture, $"{time.Minutes} min");
 
     public const string SkippedPrefix = "Skipped: ";
 
@@ -89,7 +70,7 @@ public static class ChunkRefining
     // Whether another call may start once this much of the run has gone.
     public static bool MayStart(TimeSpan elapsed, TimeSpan budget) => elapsed < budget;
 
-    public static string Summary(int rechunkCalls, int bronzeRead, int silverWritten, int subjectsDistilled, int goldWritten, long bronzeLeft)
+    public static string Summary(int turnsRead, int silverWritten, int subjectsDistilled, int goldWritten, long turnsLeft)
         => string.Create(CultureInfo.InvariantCulture,
-            $"Refined: {bronzeRead} Bronze read in {rechunkCalls} Re-Chunk calls, {silverWritten} Silver written, {subjectsDistilled} subjects distilled to {goldWritten} Gold, {(bronzeLeft < 0 ? "Bronze left not counted" : bronzeLeft + " Bronze left")}");
+            $"Refined: {turnsRead} turns read, {silverWritten} Silver written, {(GoldPaused is null ? $"{subjectsDistilled} subjects distilled to {goldWritten} Gold" : "Gold paused")}, {turnsLeft} turns left");
 }

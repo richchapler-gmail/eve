@@ -47,6 +47,10 @@ public static class EveTables
     // Silver's verdict on each word of the graph read where it was said: whether it was a thing there, and why not.
     public const string NodeVerdicts = "NodeVerdicts";
 
+    // The nodes above Bronze, a version a row and an id's newest current: a thing with its duplicates joined, and the thing itself with every name for it.
+    public const string SilverNodes = "SilverNodes";
+    public const string GoldNodes = "GoldNodes";
+
     // One row per verb occurrence with the nearest noun on either side in its sentence.
     public const string Edges = "Edges";
     // The update policy functions that fill Nodes and Edges, named here so a purge in the function app runs the same rule.
@@ -103,6 +107,9 @@ public static class EveTables
     // Every saved version of every instruction packed into each prompt, written through set_instruction and seeded by the deploy.
     // decision-instructions-are-packed-into-every-prompt
     public const string Instructions = "Instructions";
+
+    // Every saved version of the words of each prompt a job sends, written through set_prompt and given its first version by the deploy: see PromptTable.
+    public const string Prompts = "Prompts";
 
     // The name each person's assistant goes by, written from the header's pencil and read by enrich_prompt: see AssistantNames.
     public const string AssistantNames = "AssistantNames";

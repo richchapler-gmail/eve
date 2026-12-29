@@ -1483,8 +1483,10 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
                 : [new JobRun("evepipeline_" + words[1], at, null, words.Length == 2)];
         }).ToList();
 
-        var unstarted = QuietJobs.Unstarted(runs, now);
+        var unstarted = QuietJobs.Unstarted(runs, now, _ => null);
 
+        // One the owner paused is not missed, and the others still are.
+        Assert.Empty(QuietJobs.Unstarted(runs, now, pipeline => pipeline == missing ? "paused by the owner" : null));
         Assert.True(string.Join(", ", unstarted.Select(row => row.Source)) == missing, equivalenceClass);
         // Dated alike all through the two hours, so eight looks count one stopped job once.
         Assert.All(unstarted, row => Assert.Equal(DateTimeOffset.Parse("2026-12-24T14:00:00Z", System.Globalization.CultureInfo.InvariantCulture), row.Timestamp));
@@ -3516,11 +3518,23 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("""{ triggerState: "Started", latest: { status: "Succeeded", start: "2026-12-25T07:47:00Z", seconds: 409 } }""", "", "it worked")]
     [InlineData("""{ triggerState: "Started", latest: { status: "Failed", message: "Inner activity failed", steps: [{ name: "Capture costs", status: "Failed", error: "Timed out" }] } }""", "Capture costs: Timed out", "a step failed")]
     [InlineData("""{ triggerState: "Stopped" }""", "Switched off: Stopped", "switched off")]
+    [InlineData("""{ triggerState: "Started", paused: "paused by the owner, December 28, 2026" }""", "", "paused by the owner, which is no failure")]
     public async Task APipelineSaysWhatFailed(string schedule, string expected, string equivalenceClass)
     {
         string said = await RunWebInterfaceAsync($"[scheduleRow({schedule})].map(row => row.error).join()");
 
         Assert.True($"\"{expected}\"" == said, $"{equivalenceClass}: {said}");
+    }
+
+    // A pipeline the owner paused says so first and names no next time, since its clock starts it no more; any other says when it is next.
+    [Theory]
+    [InlineData("paused by the owner, December 28, 2026", "Paused by the owner, December 28, 2026", false, "paused")]
+    [InlineData("", "", true, "on its clock")]
+    public async Task APausedPipelineSaysSoAndNamesNoNextTime(string paused, string first, bool next, string equivalenceClass)
+    {
+        string said = await RunWebInterfaceAsync($"[scheduleRow({{ triggerState: \"Started\", next: \"2026-12-28T12:15:00Z\", paused: \"{paused}\" }})].map(row => [row.parts[0], row.parts.some(part => part.startsWith(\"Next \"))].join(\"|\")).join()");
+
+        Assert.True($"\"{first}|{(next ? "true" : "false")}\"" == said, $"{equivalenceClass}: {said}");
     }
 
     // However many developers there are they are one job on Activity, one series, by what a developer's run is called, now or before, and the

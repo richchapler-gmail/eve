@@ -803,13 +803,24 @@ window.addEventListener("message", event => {
   .callout label.slider { flex: none; } .callout label.slider > span:first-child { width: 190px; color: #000; }
   .callout .meaning { font-size: var(--font-label); color: #000; opacity: .65; max-width: 560px; }
   .callout .model { width: 270px; flex: none; font-size: var(--font-body); color: #000; }
-  #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #heldModels { margin-top: var(--gap-medium); }
+  #modelSizes, #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #jobModels, #heldModels { margin-top: var(--gap-medium); }
   .callout select { width: 270px; max-width: none; flex: none; }
   @media (max-width: 700px) { .callout select { flex: 0 1 270px; min-width: 0; max-width: 100%; } .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
   .hint-line { font-size: var(--font-label); color: var(--panel-ink); opacity: .65; }
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .add-box input, .instruction-card textarea { flex: 1; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-small); }
+  /* The prompts: a box for each tier or team, and in it a prompt's name, what it does and its size, with its words expanded by a press. */
+  #promptGroups { display: flex; flex-direction: column; gap: var(--gap-medium); } #promptGroups .white-box { display: flex; flex-direction: column; gap: var(--gap-small); }
+  .callout.prompt { flex-wrap: wrap; align-items: baseline; } .callout.prompt .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.prompt .size { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
+  .callout.prompt .also { flex-basis: 100%; font-size: var(--font-label); color: #a33a00; } .callout.prompt .cost { flex-basis: 100%; font-size: var(--font-label); color: #000; }
+  .callout.prompt, .callout.prompt .version { position: relative; padding-right: 34px; } .callout.prompt .chevron { position: absolute; top: var(--gap-small); right: var(--gap-small); border: 0; background: transparent; cursor: pointer; font-family: "Segoe MDL2 Assets", "Segoe Fluent Icons"; font-size: var(--font-caption); color: #000; padding: var(--gap-small); }
+  .callout.prompt .words { flex-basis: 100%; min-width: 0; font-size: var(--font-label); white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; color: #000; }
+  @media (max-width: 700px) { .callout.prompt .name, .callout.prompt .size { width: 100%; } }
+  .callout.prompt .change { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-label); color: #000; } .callout.prompt .foot { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; }
+  .callout.prompt .foot span:first-child, .callout.prompt .foot input { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .callout.prompt .foot button .mdl { flex: none; }
+  .callout.prompt textarea, .callout.prompt .foot input { box-sizing: border-box; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); } .callout.prompt textarea { width: 100%; }
+  .callout.prompt .version { border-top: var(--outline); padding-top: var(--gap-small); overflow-wrap: anywhere; } .callout.prompt .version .out { color: #a33a00; } .callout.prompt .version .in { color: #1b6b2f; }
   .instruction-card { margin: 2px 0; padding: var(--gap-small) var(--gap-medium); background: #e8f1fa; border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; gap: var(--gap-small); }
   .instruction-card .row { display: flex; gap: var(--gap-medium); align-items: flex-start; }
   .instruction-card .text { flex: 1; font-size: var(--font-body); color: var(--panel-ink); white-space: pre-wrap; user-select: text; }
@@ -975,7 +986,7 @@ __BORROWED__
       <div class="updated" data-updated></div>
     </section>
     <section id="page-settings" class="page" hidden>
-      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="models">Models</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button><button data-tab="users">Users</button></div>
+      <div class="tabs" id="configureTabs"><button class="current" data-tab="packing">Packing</button><button data-tab="models">Models</button><button data-tab="prompts">Prompts</button><button data-tab="instructions">Instructions</button><button data-tab="purge">Purge</button><button data-tab="users">Users</button></div>
       <div class="page-part fill" id="configureUsers" hidden>
         <div class="toolbar"><span>Everybody who has used eve, the latest first</span><button class="std small at-right" id="addUserOpen" title="Give someone new a sign-in to eve">Add a Person</button></div>
         <div class="test-box" id="addUserBox" hidden><div class="test-title">Makes an account for someone new and lets them use eve. The one-time password is shown here once and never kept</div><div class="test-row"><input id="addUserName" placeholder="The account's name before the @, such as alex-phone"><input id="addUserDisplayName" placeholder="The name shown, optional"><button id="addUserRun" class="std small accent">▶ Add</button></div><div id="addUserResult" class="test-result"></div></div>
@@ -994,9 +1005,14 @@ __BORROWED__
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configureModels" hidden>
-        <div class="lead">Which model does each of eve's own jobs. Choose one and it is saved, and in use within a minute. The newest of each kind is always the one used.</div>
+        <div class="lead">How big a model each of eve's own jobs runs on: Small, unless there is a reason not to. Choose a size and it is saved, and in use within a minute. The first three lines say which model each size is.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Models</span></div>
-          <div class="white-box"><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
+          <div class="white-box"><div id="modelSizes"></div><div id="jobModels"></div><div id="heldModels"></div><div class="hint-line">Prices are the maker's list prices for a million tokens, about 750,000 words.</div><div class="hint-line" id="modelsHistory"></div><div class="body-line" id="modelsStatus"></div></div></div>
+      </div>
+      <div class="page-part fill scroll" id="configurePrompts" hidden>
+        <div class="lead">Every prompt eve sends to a model, each with what it does. The caret at the upper right of a box shows its words, exactly as they are sent. One marked in orange does more than one job. One with Edit is changed here and in use within a minute; the others follow.</div>
+        <div id="promptGroups"></div>
+        <div class="body-line" id="promptsStatus"></div>
       </div>
       <div class="page-part fill scroll" id="configureInstructions" hidden>
         <div class="lead" id="instructionsStatus" hidden></div>
@@ -1995,8 +2011,8 @@ function scheduleRow(schedule) {
   const failedStep = status === "failed" && (latest.steps || []).find(step => (step.status || "").toLowerCase() === "failed");
   const error = schedule.error || (off ? `Switched off: ${schedule.triggerState}` : status === "failed" ? [failedStep && failedStep.name, (failedStep && failedStep.error) || latest.message].filter(Boolean).join(": ") || "Failed" : "");
   return { icon: "DevOps", title: pipelineName(schedule), hover: sentence(schedule.purpose || ""), state: error ? "failed" : "", error: error,
-    parts: [!latest ? "No run in three days" : status === "succeeded" || status === "failed" ? `Ran ${whenShort(latest.start)}, elapsed ${elapsedClock(latest.seconds)}` : `Running since ${whenShort(latest.start)}`,
-      off ? "" : `Next ${whenShort(schedule.next)}`] };
+    parts: [schedule.paused ? sentence(schedule.paused) : "", !latest ? "No run in three days" : status === "succeeded" || status === "failed" ? `Ran ${whenShort(latest.start)}, elapsed ${elapsedClock(latest.seconds)}` : `Running since ${whenShort(latest.start)}`,
+      off || schedule.paused ? "" : `Next ${whenShort(schedule.next)}`] };
 }
 
 // What the five-minute clock wakes, by its last run: each manager with the line it last wrote, which pressed opens its item.
@@ -3077,7 +3093,7 @@ let configureTab = "packing";
 
 function openConfigureTab(tab) {
   configureTab = tab;
-  showTab("configureTabs", tab, { packing: "configurePacking", models: "configureModels", instructions: "configureInstructions", purge: "configurePurge", users: "configureUsers" });
+  showTab("configureTabs", tab, { packing: "configurePacking", models: "configureModels", prompts: "configurePrompts", instructions: "configureInstructions", purge: "configurePurge", users: "configureUsers" });
   loadConfigure();
 }
 
@@ -3111,7 +3127,7 @@ async function runPurge() {
   $("purgeStatus").innerHTML = said.join(" | ");
 }
 
-function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? loadUsers() : loadInstructions(); }
+function loadConfigure() { return configureTab === "packing" ? loadEnrichSettings() : configureTab === "models" ? loadModels() : configureTab === "prompts" ? loadPrompts() : configureTab === "purge" ? drawPurge() : configureTab === "users" ? loadUsers() : loadInstructions(); }
 
 const savedStamp = iso => stamp(iso);
 let instructionsShown = [], instructionEditing = null, instructionAgents = [];
@@ -3186,13 +3202,15 @@ function drawEnrichSettings(answer) {
 
 function drawModels(answer) {
   const price = choice => `$${choice.inputPerMillion.toFixed(2)} in, $${choice.outputPerMillion.toFixed(2)} out`;
-  const jobs = answer.jobs || [], choices = answer.choices || [];
+  const jobs = answer.jobs || [], sizes = answer.sizes || [], shortName = name => escapeText(name.replace("Claude ", ""));
+  $("modelSizes").innerHTML = sizes.map(size => `<div class="callout"><span class="name">${escapeText(size.size)}</span>`
+    + `<span class="model">${shortName(size.name)}</span><span class="meaning">${price(size)}</span></div>`).join("");
   $("jobModels").innerHTML = jobs.map(job => `<div class="callout"><span class="name">${escapeText(job.name)}</span>`
-    + `<select class="filter-control" data-job="${escapeText(job.job)}" aria-label="${escapeText(job.name)} model">${choices.map(choice =>
-      `<option value="${escapeText(choice.family)}"${choice.family === job.family ? " selected" : ""}>${escapeText(choice.name.replace("Claude ", ""))}, ${price(choice)}</option>`).join("")}</select>`
+    + `<select class="filter-control" data-job="${escapeText(job.job)}" aria-label="${escapeText(job.name)} size">${(sizes.some(size => size.size === job.size) ? "" : `<option value="" selected disabled>${escapeText(job.model)}</option>`)
+      + sizes.map(size => `<option${size.size === job.size ? " selected" : ""}>${escapeText(size.size)}</option>`).join("")}</select>`
     + `<span class="meaning">${escapeText(job.meaning)}</span></div>`).join("");
   $("heldModels").innerHTML = (answer.held || []).map(held => `<div class="callout"><span class="name">${escapeText(held.name)}</span>`
-    + `<span class="model">${escapeText(held.displayName.replace("Claude ", ""))}</span><span class="meaning">${escapeText(held.meaning)}</span></div>`).join("");
+    + `<span class="model">${shortName(held.displayName)}</span><span class="meaning">${escapeText(held.meaning)}</span></div>`).join("");
   $("modelsHistory").textContent = "Last saved: " + jobs.map(job => job.savedAt
     ? `${job.name} ${savedStamp(job.savedAt)} by ${job.source || "nobody named"}` : `${job.name} not saved, its default in force`).join(" · ");
   $("jobModels").querySelectorAll("select").forEach(select => select.onchange = () => saveModel(select.dataset.job, select.value));
@@ -3202,16 +3220,92 @@ async function loadModels() {
   await readPage($("modelsStatus"), "the models", async () => drawModels(await callTool("get_models", {})));
 }
 
+// The caret at the upper right of a prompt's box, or of one of its versions, which shows and hides the words beside it.
+const wordsCaret = (name, words) => `<button class="chevron" aria-expanded="false" title="Press to expand or collapse" aria-label="The words of ${escapeText(name)}">&#xE70D;</button><div class="words" hidden>${escapeText(words)}</div>`;
+$("promptGroups").addEventListener("click", pressed => {
+  const caret = pressed.target.closest(".chevron");
+  if (!caret) return;
+  const words = caret.nextElementSibling;
+  words.hidden = !words.hidden;
+  caret.setAttribute("aria-expanded", String(!words.hidden));
+  caret.innerHTML = words.hidden ? "&#xE70D;" : "&#xE70E;";
+});
+
+// Every prompt as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
+function drawPrompts(prompts) {
+  const groups = [...new Set(prompts.map(prompt => prompt.group))];
+  $("promptGroups").innerHTML = groups.map(group => `<div class="blue-box"><div class="box-head"><span class="title">${escapeText(group)}</span></div><div class="white-box">`
+    + prompts.filter(prompt => prompt.group === group).map(prompt => `<div class="callout prompt"><span class="name">${escapeText(prompt.name)}</span><span class="does">${escapeText(prompt.does)}</span>`
+      + `<span class="size">${escapeText(prompt.size)}, ${Number(prompt.length).toLocaleString()} words</span>`
+      + (prompt.also.length ? `<span class="also">Does ${prompt.also.length + 1} jobs. Also: ${escapeText(prompt.also.join(" "))}</span>` : "")
+      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + wordsCaret(prompt.name, prompt.words)
+      + (prompt.changeable ? `<div class="change" data-prompt="${escapeText(prompt.name)}"></div>` : "") + `</div>`).join("") + `</div></div>`).join("");
+  $("promptGroups").querySelectorAll("[data-prompt]").forEach(box => drawPromptChange(box, prompts.find(prompt => prompt.name === box.dataset.prompt)));
+}
+
+const promptSaver = by => by === "deploy" ? "the deploy" : by === tokenClaims().oid ? "you" : by === "eve" ? "eve, with your press" : "somebody else";
+const promptVersion = version => `Version ${version.version}, saved ${savedStamp(version.savedAt)} by ${promptSaver(version.savedBy)}${version.because ? `: ${version.because}` : ""}`;
+
+// The foot of a prompt that can be changed: its version with Edit and Versions, then its words in a box, or every version with what it changed and Put Back.
+function drawPromptChange(box, prompt, mode, versions, says) {
+  const button = (name, glyph, words, accent) => `<button class="std small${accent ? " accent" : ""}" data-${name}><span class="mdl">&#x${glyph};</span>${words}</button>`;
+  const sentences = (kind, lines) => lines.map(line => `<div class="${kind}">${kind === "out" ? "Out" : "In"}: ${escapeText(line)}</div>`).join("");
+  box.innerHTML = `<div class="foot"><span>${escapeText(prompt.saved ? promptVersion(prompt.saved) : "The words in the code")}</span>`
+    + (mode ? button("cancel", "E711", mode === "edit" ? "Cancel" : "Close") : button("versions", "E81C", "Versions") + button("edit", "E70F", "Edit")) + `</div>`
+    + (mode === "edit" && prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "")
+    + (mode === "edit" ? `<textarea rows="18" aria-label="${escapeText(prompt.name)} words">${escapeText(prompt.words)}</textarea>`
+      + `<div class="foot"><input placeholder="Why, in a few words" maxlength="300" aria-label="Why">${button("save", "E74E", "Save", true)}</div>` : "")
+    + (mode === "versions" ? versions.map((version, at) => `<div class="version"><div class="foot"><span>${escapeText(promptVersion(version))}</span>${at ? `<button class="std small" data-back="${version.version}"><span class="mdl">&#xE7A7;</span>Put Back</button>` : "<b>In use</b>"}</div>`
+      + sentences("out", version.out) + sentences("in", version.in) + (at ? wordsCaret(`${prompt.name}, version ${version.version}`, version.words) : "") + `</div>`).join("") : "")
+    + `<div class="says" role="status">${escapeText(says || "")}</div>`;
+  const press = (name, action) => { const found = box.querySelector(`[data-${name}]`); if (found) found.onclick = action; };
+  const status = box.querySelector(".says");
+  press("cancel", () => drawPromptChange(box, prompt));
+  press("edit", () => { drawPromptChange(box, prompt, "edit"); box.querySelector("textarea").focus(); });
+  press("versions", async () => {
+    status.textContent = "Reading the versions";
+    try { drawPromptChange(box, prompt, "versions", (await callTool("get_prompts", { name: prompt.name, history: true })).history || []); }
+    catch (error) { sayFailed(status, "The versions could not be read, press Versions again", error); }
+  });
+  // One that is refused or fails leaves what was typed where it is.
+  const save = async (change, again) => {
+    box.querySelectorAll("button").forEach(each => each.disabled = true);
+    status.textContent = "Saving";
+    try {
+      const answer = await callTool("set_prompt", { name: prompt.name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
+      if (answer.saved) {
+        const now = answer.prompts[0], card = box.closest(".prompt");
+        card.querySelector(".words").textContent = now.words;
+        card.querySelector(".cost").textContent = now.cost ? now.cost.says : "";
+        card.querySelector(".does").textContent = now.does;
+        card.querySelector(".size").textContent = `${now.size}, ${Number(now.length).toLocaleString()} words`;
+        drawPromptChange(box, now, "", [], answer.message);
+        return;
+      }
+      status.textContent = answer.message || "Not saved";
+    } catch (error) { sayFailed(status, `The prompt may not be saved, press ${again} again`, error); }
+    box.querySelectorAll("button").forEach(each => each.disabled = false);
+  };
+  press("save", () => save({ words: box.querySelector("textarea").value, because: box.querySelector("input").value }, "Save"));
+  box.querySelectorAll("[data-back]").forEach(back => back.onclick = () => save({ version: Number(back.dataset.back) }, "Put Back"));
+}
+
+async function loadPrompts() {
+  // Words being typed are never drawn over.
+  if ($("promptGroups").querySelector("textarea")) return;
+  await readPage($("promptsStatus"), "the prompts", async () => drawPrompts((await callTool("get_prompts", {})).prompts || []));
+}
+
 // A choice is one press, so nothing else is chosen while it saves; one that fails is drawn again as it stands, never as it was asked.
-async function saveModel(job, family) {
+async function saveModel(job, size) {
   $("jobModels").querySelectorAll("select").forEach(select => select.disabled = true);
   $("modelsStatus").textContent = "Saving";
   try {
-    const answer = await callTool("set_model", { job: job, family: family });
+    const answer = await callTool("set_model", { job: job, size: size });
     drawModels(answer);
     $("modelsStatus").textContent = answer.message || "";
     markUpdated($("modelsStatus"));
-  } catch (error) { await loadModels(); sayFailed($("modelsStatus"), "The model was not saved, choose it again", error); }
+  } catch (error) { await loadModels(); sayFailed($("modelsStatus"), "The size was not saved, choose it again", error); }
 }
 
 async function loadEnrichSettings() {

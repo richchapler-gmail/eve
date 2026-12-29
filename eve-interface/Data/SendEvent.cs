@@ -41,6 +41,8 @@ public sealed class SendEvent : IAsyncDisposable
     public const string SilverQuarantineKind = "silverquarantine";
     public const string PhotoKind = "photo";
     public const string NodeVerdictKind = "nodeverdict";
+    public const string SilverNodeKind = "silvernode";
+    public const string GoldNodeKind = "goldnode";
 
     // embed_turn's own reading of the hub, beside Data Explorer's, and the setting prefix its trigger connects by, EmbedTurnRecords__fullyQualifiedNamespace,
     // so it reads as the function app's identity with no key; Deploy All declares both.

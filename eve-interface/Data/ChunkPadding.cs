@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
-using System.Text;
 
 namespace maas.Data;
 
@@ -48,18 +47,6 @@ public static class ChunkPadding
         => "| union (datatable(Timestamp: datetime, Prompt: string, Response: string) ["
             + string.Join(", ", turns.Select(turn => $"{KustoText.Time(turn.Said)}, {KustoText.Quote(turn.Prompt)}, {KustoText.Quote(turn.Response)}"))
             + "])\n| summarize take_any(Prompt, Response) by Timestamp";
-
-    // The padding block, oldest first, each turn both sides cut short as Re-Chunk cuts them; empty when there is nothing before.
-    public static string Block(IEnumerable<ChunkRechunking.PriorTurn> turns)
-    {
-        var said = turns.Where(turn => turn.Prompt.Trim().Length > 0 || turn.Response.Trim().Length > 0).OrderBy(turn => turn.Said).ToList();
-        if (said.Count == 0)
-            return string.Empty;
-        var text = new StringBuilder(Heading).Append('\n');
-        foreach (var turn in said)
-            text.Append(CultureInfo.InvariantCulture, $"  person: {ChunkRechunking.Cut(turn.Prompt)} | eve: {ChunkRechunking.Cut(turn.Response)}\n");
-        return text.Append('\n').ToString();
-    }
 
     // The words a chunker is asked about with the padding ahead of them, ahead of the Speaking line too, since the chunk instruction reads the text after it.
     public static string Padded(string prompt, string block, bool saidByPerson = false)
