@@ -13,16 +13,18 @@ namespace maas.Functions;
 public sealed class NodeTools
 {
     private readonly Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> _query;
-    private readonly Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
+    private readonly Func<string, ModelPrompt, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
     private readonly Func<ModelJob, CancellationToken, Task<string>> _modelFor;
     private readonly EmbedTexts _embed;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
     private readonly Func<DateTimeOffset> _now;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>> _prompts;
 
     public NodeTools(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query,
-        Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ask, Func<ModelJob, CancellationToken, Task<string>> modelFor, EmbedTexts embed,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null)
+        Func<string, ModelPrompt, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ask, Func<ModelJob, CancellationToken, Task<string>> modelFor, EmbedTexts embed,
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task> sendRecords, Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> sendWhole, Func<DateTimeOffset>? now = null,
+        Func<CancellationToken, Task<IReadOnlyList<PromptTable.Version>>>? prompts = null)
     {
         _query = query;
         _ask = ask;
@@ -31,10 +33,11 @@ public sealed class NodeTools
         _sendRecords = sendRecords;
         _sendWhole = sendWhole;
         _now = now ?? (() => DateTimeOffset.UtcNow);
+        _prompts = prompts ?? (static _ => Task.FromResult<IReadOnlyList<PromptTable.Version>>([]));
     }
 
-    // What one making of Silver came to: the nodes, the words found to be no thing, or why there is neither.
-    private sealed record SilverMade(IReadOnlyList<NodeTiers.SilverNode> Nodes, IReadOnlyList<NodeJudging.NodeVerdict> Verdicts, IReadOnlyDictionary<string, string> Prompts, string Model, long InputTokens, long OutputTokens, string Failure);
+    // What one making of Silver came to: the nodes, the words found to be no thing and what of the replies could not be read, or why there is none of it.
+    private sealed record SilverMade(IReadOnlyList<NodeTiers.SilverNode> Nodes, IReadOnlyList<NodeJudging.NodeVerdict> Verdicts, IReadOnlyDictionary<string, string> Prompts, string Model, long InputTokens, long OutputTokens, IReadOnlyList<string> Problems, string Failure);
 
     private static JsonObject Said(string message) => new() { ["message"] = message };
 
@@ -44,7 +47,7 @@ public sealed class NodeTools
 
     private static string? Person(JsonObject body) => GraphDrawing.Text(body, NameAskingUser.UserIdField) is { Length: > 0 } id ? id : null;
 
-    // MCP tool: the Silver nodes the person's words in up to ten named turns would make, mistakes out and duplicates joined, written only when write is true.
+    // MCP tool: the Silver nodes the person's words in up to ten named turns would make, mistakes out and the forms of one word together, written only when write is true.
     public async Task<JsonNode?> MakeSilverNodesAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (Person(body) is not { } userId)
@@ -63,7 +66,7 @@ public sealed class NodeTools
                 made.Nodes.Select(node => node.Words), cancellationToken).ConfigureAwait(false);
         var wrong = made.Verdicts.Where(verdict => !verdict.IsThing).ToList();
         // The counts alone, since a word of a person's is theirs and Logs is read by others.
-        AnswerInvoke.FailureLog?.Info($"{NodeMaking.SilverFunctionName}: {made.Nodes.Count} Silver nodes from {turns.Count} turns, {wrong.Count} words no thing, {kept}, on {made.Model}", LogTypes.Function);
+        AnswerInvoke.FailureLog?.Info($"{NodeMaking.SilverFunctionName}: {made.Nodes.Count} Silver nodes from {turns.Count} turns, {wrong.Count} words no thing, {made.Problems.Count} parts of a reply not read, {kept}, on {made.Model}", LogTypes.Function);
         return new JsonObject
         {
             ["message"] = $"{made.Nodes.Count} Silver nodes, {wrong.Count} words no thing where they were said, {kept}",
@@ -73,6 +76,7 @@ public sealed class NodeTools
             {
                 ["word"] = verdict.NodeId, ["why"] = verdict.Reason, ["turn"] = verdict.TranscriptId, ["said"] = NodeJudging.Saying(made.Prompts.GetValueOrDefault(verdict.TranscriptId, string.Empty), verdict.NodeId),
             }).ToArray()),
+            ["unread"] = Listed(made.Problems),
             ["model"] = made.Model, ["inputTokens"] = made.InputTokens, ["outputTokens"] = made.OutputTokens,
         };
     }
@@ -210,7 +214,7 @@ public sealed class NodeTools
 
     private async Task<SilverMade> SilverAsync(string userId, IReadOnlyList<string> asked, CancellationToken cancellationToken)
     {
-        static SilverMade Failed(string failure) => new([], [], new Dictionary<string, string>(), string.Empty, 0, 0, failure);
+        static SilverMade Failed(string failure) => new([], [], new Dictionary<string, string>(), string.Empty, 0, 0, [], failure);
         var turns = NodeMaking.Turns(await _query(NodeMaking.TurnsQuery(userId, asked), cancellationToken).ConfigureAwait(false));
         if (turns.Count == 0)
             return Failed("None of those turns is yours with words in it, so no nodes are made.");
@@ -219,9 +223,8 @@ public sealed class NodeTools
         var prompts = turns.ToDictionary(turn => turn.TranscriptId, turn => turn.Prompt, StringComparer.Ordinal);
         var rows = (await _query(NodeMaking.MentionsQuery(userId, ids), cancellationToken).ConfigureAwait(false)).Where(row => (row.Text("Wrong") ?? string.Empty).Length == 0).ToList();
         var chunks = await _query(NodeMaking.ChunksQuery(userId, ids), cancellationToken).ConfigureAwait(false);
-        var known = (await _query(NodeMaking.SilverQuery(userId, [], ids, rows.Select(row => row.Text("NodeId") ?? string.Empty).ToList()), cancellationToken).ConfigureAwait(false)).Select(NodeMaking.Silver).ToList();
         // A mention stands in one Silver node, so one already in a node is not read again.
-        var standing = known.SelectMany(node => node.BronzeNodeIds).ToHashSet(StringComparer.Ordinal);
+        var standing = (await _query(NodeMaking.SilverQuery(userId, [], ids, []), cancellationToken).ConfigureAwait(false)).SelectMany(row => NodeMaking.Silver(row).BronzeNodeIds).ToHashSet(StringComparer.Ordinal);
         var mentions = turns.SelectMany(turn => rows.Where(row => row.Text("TranscriptId") == turn.TranscriptId).Select(row => row.Text("NodeId") ?? string.Empty)
             .Select(word => new NodeMaking.Mention(turn.TranscriptId, word, NodeJudging.Saying(turn.Prompt, word) is { Length: > 0 } said ? said : NodeJudging.NotAsWritten, NodeMaking.ChunkIds(chunks, turn.TranscriptId, word))))
             .Where(mention => !standing.Contains(mention.BronzeNodeId)).ToList();
@@ -230,18 +233,45 @@ public sealed class NodeTools
         if (mentions.Count > NodeMaking.MostNumbered)
             return Failed($"Those turns hold {mentions.Count} words and {NodeMaking.MostNumbered} are read at a time, so name fewer turns; nothing was made.");
 
-        var knownPrompts = await PromptsAsync(userId, known.SelectMany(node => NodeMaking.LastTurns(node.TranscriptIds)), cancellationToken).ConfigureAwait(false);
-        string model = await _modelFor(JobModels.Rechunk, cancellationToken).ConfigureAwait(false);
-        var (text, failure, inputTokens, outputTokens) = await _ask(model, NodeMaking.SilverInstruction, NodeMaking.SilverPrompt(turns, mentions,
-            known.Select(node => (node.Words, node.Forms, node.Type, NodeMaking.Sayings(node.Forms, node.TranscriptIds, knownPrompts))).ToList()), cancellationToken).ConfigureAwait(false);
-        if (failure.Length > 0 || NodeMaking.ReadSilver(text, mentions, known.Count) is not { } reply)
-            return Failed($"Nothing was made: {(failure.Length > 0 ? failure : "the answer could not be read")}");
+        string model = await _modelFor(JobModels.SilverNodes, cancellationToken).ConfigureAwait(false);
+        // Read once a making, so both prompts are of one moment.
+        var versions = await _prompts(cancellationToken).ConfigureAwait(false);
+        long inputTokens = 0, outputTokens = 0;
+        async Task<(string Text, string Error)> ask(ModelPrompt instruction, string given, CancellationToken token)
+        {
+            var (text, error, readTokens, wroteTokens) = await _ask(model, instruction, given, token).ConfigureAwait(false);
+            inputTokens += readTokens;
+            outputTokens += wroteTokens;
+            return (text, error);
+        }
+        NodeMaking.SilverReply reply;
+        try
+        {
+            reply = await SilverStepsAsync(ask, turns, mentions, prompt => PromptTable.InForce(prompt, versions), cancellationToken).ConfigureAwait(false);
+        }
+        catch (SilverTools.StepFailed error)
+        {
+            return Failed($"Nothing was made: {error.Message}");
+        }
         DateTime now = _now().UtcDateTime;
-        foreach (var (turn, prompt) in knownPrompts)
-            prompts.TryAdd(turn, prompt);
-        return new SilverMade(NodeMaking.MakeSilver(userId, reply, mentions, known, model, now),
-            mentions.Select((mention, at) => new NodeJudging.NodeVerdict(userId, mention.Word, mention.TranscriptId, !reply.Wrong.ContainsKey(at), reply.Wrong.GetValueOrDefault(at, string.Empty), model, now)).ToList(),
-            prompts, model, inputTokens, outputTokens, string.Empty);
+        // A word whose verdict could not be read is kept in its node and given no verdict, so judge_nodes still asks about it.
+        return new SilverMade(NodeMaking.MakeSilver(userId, reply.Groups, mentions, model, now),
+            mentions.Select((mention, at) => (mention, at)).Where(each => !reply.Unread.Contains(each.at))
+                .Select(each => new NodeJudging.NodeVerdict(userId, each.mention.Word, each.mention.TranscriptId, !reply.Wrong.ContainsKey(each.at), reply.Wrong.GetValueOrDefault(each.at, string.Empty), model, now)).ToList(),
+            prompts, model, inputTokens, outputTokens, reply.Problems, string.Empty);
+    }
+
+    // Judge the words, then group those that name a thing. Nothing is written here, so try_prompts runs these same steps.
+    public static async Task<NodeMaking.SilverReply> SilverStepsAsync(SilverTools.Ask ask, IReadOnlyList<NodeMaking.Turn> turns, IReadOnlyList<NodeMaking.Mention> mentions, Func<ModelPrompt, ModelPrompt> inForce, CancellationToken cancellationToken)
+    {
+        var judged = await SilverTools.AskAsync(ask, inForce(NodeJudging.Instruction), NodeMaking.SilverPrompt(turns, mentions), text => NodeJudging.Read(text, mentions.Select(mention => mention.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        var places = Enumerable.Range(0, mentions.Count).Where(at => !judged.Wrong.ContainsKey(at)).ToList();
+        if (places.Count == 0)
+            return new NodeMaking.SilverReply([], judged.Wrong, judged.Unread, judged.Problems);
+        var things = places.Select(at => mentions[at]).ToList();
+        var grouped = await SilverTools.AskAsync(ask, inForce(NodeMaking.GroupWords), NodeMaking.SilverPrompt(turns, things), text => NodeMaking.ReadGroups(text, things.Select(thing => thing.Word).ToList()), cancellationToken).ConfigureAwait(false);
+        // The second prompt counts only the things, so each of its places is put back among all the words.
+        return new NodeMaking.SilverReply(grouped.Groups.Select(group => group with { Places = group.Places.Select(at => places[at]).ToList() }).ToList(), judged.Wrong, judged.Unread, [.. judged.Problems, .. grouped.Problems]);
     }
 
     private async Task<IReadOnlyDictionary<string, string>> PromptsAsync(string userId, IEnumerable<string> turns, CancellationToken cancellationToken)
