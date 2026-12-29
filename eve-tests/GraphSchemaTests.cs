@@ -4342,6 +4342,30 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.Single(System.Text.RegularExpressions.Regex.Matches(page, "<input type=\"checkbox\""));
     }
 
+    // One function draws every button, so each kind of it looks one way, what it is given cannot write markup, and an icon alone still has a name.
+    [Theory]
+    [InlineData("{ words: \"No\", data: { no: \"\" } }", "<button class=\"std small\" data-no=\"\">No</button>", "plain, found by its data")]
+    [InlineData("{ words: \"Add\", icon: \"E710\", main: true, id: \"add\", title: \"Add one\" }", "<button class=\"std small accent\" id=\"add\" title=\"Add one\"><span class=\"mdl\">&#xE710;</span>Add</button>", "a box's one action, with its icon")]
+    [InlineData("{ words: \"Save\", tall: true, disabled: true }", "<button class=\"std\" disabled>Save</button>", "tall and held")]
+    [InlineData("{ words: \"One\", pressed: true }", "<button class=\"std small down\">One</button>", "a key that is pressed")]
+    [InlineData("{ icon: \"E711\", title: \"Close\" }", "<button class=\"std small\" title=\"Close\" aria-label=\"Close\"><span class=\"mdl\">&#xE711;</span></button>", "an icon alone")]
+    [InlineData("{ words: \"<b>\", title: \"a\\\"b\", data: { of: \"\\\"><i>\" } }", "<button class=\"std small\" data-of=\"&quot;>&lt;i>\" title=\"a&quot;b\">&lt;b></button>", "markup in everything it is given")]
+    public async Task EveryButtonIsDrawnByTheButtonPrimitive(string spec, string expected, string equivalenceClass)
+    {
+        string? drawn = JsonSerializer.Deserialize<string>(await RunWebInterfaceAsync($"buttonPrimitive({spec})"));
+
+        Assert.True(expected == drawn, $"{equivalenceClass}: {drawn}");
+    }
+
+    // Pending Approval pressed in a real browser: what cannot be undone takes a second press, is left out of Approve All, and nothing is pressed twice while one runs.
+    [Fact]
+    public async Task WhatCannotBeUndoneTakesASecondPress()
+    {
+        using var seen = JsonDocument.Parse(await PagesWalked.Value);
+
+        Assert.Equal("""{"all":"Approve All","first":["Press again, this cannot be undone",0],"held":true,"pressed":["erase true","one false","one true","two true"]}""", seen.RootElement.GetProperty("asks").GetRawText());
+    }
+
     // The six font sizes and Zoom's steps are named once in FontScale for the web and the desktop alike: the page carries the same six and steps,
     // every desktop role takes one of the six, and a kept step that is not one of the five reads as the middle.
     [Fact]
@@ -4517,7 +4541,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         string page = WebInterface.Page("o", "m", "h");
 
         Assert.Contains("{ group: \"Manage\", name: \"Interface\", id: \"interface\", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },", page, StringComparison.Ordinal);
-        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
+        Assert.Contains("<div class=\"tabs\" id=\"interfaceTabs\"><button class=\"current\" data-tab=\"spacing\">Spacing</button><button data-tab=\"pill\">Pill</button><button data-tab=\"gap\">Gap</button><button data-tab=\"filter\">Filter</button><button data-tab=\"button\">Button</button><button data-tab=\"font\">Fonts</button><button data-tab=\"colour\">Colours</button></div>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"cornerSteps\"><button class=\"std small\" data-step=\"-1\">Square</button><button class=\"std small\" data-step=\"0\">Soft</button><button class=\"std small\" data-step=\"1\">Round</button></span>", page, StringComparison.Ordinal);
         Assert.Contains("<span class=\"cassette\" id=\"outlineSteps\"><button class=\"std small\" data-step=\"-1\">Thin</button>", page, StringComparison.Ordinal);
         Assert.Contains("corner: { variable: \"--corner-radius\", steps: { \"-1\": \"0px\", \"0\": \"6px\", \"1\": \"12px\" } },", page, StringComparison.Ordinal);
