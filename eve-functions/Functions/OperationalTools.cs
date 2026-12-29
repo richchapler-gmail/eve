@@ -29,6 +29,8 @@ public sealed class OperationalTools
     // Sends records in one batch or not at all; false when one batch can't hold them.
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
     private readonly SilverTools? _silver;
+    // The chunk prompt in force, so a comparison asks what a live turn is asked.
+    private readonly Func<CancellationToken, Task<ModelPrompt>> _chunkPrompt;
     // The field a failed Re-Chunk names its reason in.
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
@@ -49,8 +51,9 @@ public sealed class OperationalTools
         Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? suspectJokes = null,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null)
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null)
     {
+        _chunkPrompt = chunkPrompt ?? (static _ => Task.FromResult(TurnSummary.Instruction));
         _silver = silver;
         _suspectJokes = suspectJokes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _judgeNodes = judgeNodes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
@@ -521,7 +524,7 @@ public sealed class OperationalTools
                 if (made.Failure.Length > 0)
                     AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(ChunkRefining.FunctionName, "made no Silver for " + userId, null, made.Failure), LogTypes.Function);
                 else if (behind > ChunkRefining.MostBehind)
-                    AnswerInvoke.FailureLog?.Warn(line, LogTypes.Function);
+                    AnswerInvoke.FailureLog?.Warn($"{line}: {made.Message}", LogTypes.Function);
                 else
                     AnswerInvoke.FailureLog?.Info($"{line}: {made.Message}", LogTypes.Function);
                 read += made.TurnsRead;
@@ -844,6 +847,7 @@ public sealed class OperationalTools
         var rates = CostRateTable.FromRateRows(await ratesRead.ConfigureAwait(false));
         string person = turns.Select(turn => turn.Person.Trim()).LastOrDefault(name => name.Length > 0) ?? string.Empty;
 
+        string instruction = await _chunkPrompt(cancellationToken).ConfigureAwait(false);
         using var gate = new SemaphoreSlim(ChunkingComparison.MostCallsAtOnce);
         var variants = ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog());
         async Task<IReadOnlyList<ChunkRechunking.PriorTurn>> Before(ChunkingComparison.Turn turn)
@@ -863,7 +867,7 @@ public sealed class OperationalTools
         async Task<ChunkingComparison.Outcome> Chunk(ChunkingComparison.Variant variant, ChunkingComparison.Turn turn, IReadOnlyList<ChunkRechunking.PriorTurn> before)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var replies = await Task.WhenAll(ChunkingComparison.Questions(turn, person, before).Select(question => Ask(variant, question))).ConfigureAwait(false);
+            var replies = await Task.WhenAll(ChunkingComparison.Questions(turn, person, before, instruction).Select(question => Ask(variant, question))).ConfigureAwait(false);
             return ChunkingComparison.Tally(replies, clock.ElapsedMilliseconds);
         }
         var outcomes = await Task.WhenAll(turns.Select(async turn =>

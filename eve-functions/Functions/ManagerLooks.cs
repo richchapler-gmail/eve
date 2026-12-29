@@ -44,7 +44,7 @@ public static class ManagerLooks
            Files are read as they are live, so leave "at" out.
         2. When you are done: {"note": "your dated note, a line for each thing, each figure with the day it is for", "progress": "one plain sentence for the owner, with no item number", "items": [{"title": "what is wrong or proposed, in at most four plain words", "summary": "what it means for the owner, in plain language", "forDevelopers": "the evidence, the dollars or facts, the rule, and the smallest change", "pressing": false}], "notRead": "what you could not read or check, or empty"}
         At most {{job.MostItems}} items, and none is a good answer: look for one that already says it with list_items first, and name it in the note instead. "pressing" is true only where your instructions give a matter a higher place. You have {{RunWaitingJobs.MostCalls}} replies in all, so ask for several things at once.
-        """);
+        """) { Caller = job.Caller };
 
     public static string Opening(DateTimeOffset now, string ownItem) => $"It is {Moment(now)}.\n\n<queue_item>\n{ownItem}\n</queue_item>\n\nBegin.";
 

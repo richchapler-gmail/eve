@@ -46,9 +46,9 @@ public static class ChunkingComparison
             "| project TranscriptId, Timestamp, Person, Prompt, Pasted, Response, ConversationId");
 
     // Each question the live turn is asked, with the exchanges read before it, both sides.
-    public static IReadOnlyList<ChunkQuestion> Questions(Turn turn, string person, IReadOnlyList<ChunkRechunking.PriorTurn> before)
+    public static IReadOnlyList<ChunkQuestion> Questions(Turn turn, string person, IReadOnlyList<ChunkRechunking.PriorTurn> before, string? instruction = null)
     {
-        var asked = new ChunkQuestions.Turn(person, TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted), turn.Response, before);
+        var asked = new ChunkQuestions.Turn(person, TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted), turn.Response, before) { Instruction = instruction ?? TurnSummary.Instruction };
         return ChunkQuestions.OfPerson(asked).Concat(ChunkQuestions.OfAnswer(asked)).ToArray();
     }
 

@@ -25,6 +25,7 @@ public static class QueueAsks
         + $"Icons: {string.Join(", ", maas.Deploy.SubjectIcons.Words)}. Reply with JSON alone: "
         + "{\"asks\":[{\"itemId\":\"q-...\",\"words\":\"...\",\"title\":\"...\",\"subject\":\"...\"}]}, and {\"asks\":[]} when the turn holds none.")
     {
+        Caller = Caller,
         Also = ["Picks the item on the list each one belongs to.", "Titles the new ones."],
     };
 

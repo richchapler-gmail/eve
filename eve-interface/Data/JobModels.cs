@@ -15,8 +15,6 @@ public static class JobModels
 {
     public const string GetFunctionName = "get_models";
     public const string SetFunctionName = "set_model";
-    public const string PromptsFunctionName = "get_prompts";
-    public const string NameField = "name";
     public const string JobField = "job";
     public const string SizeField = "size";
 
@@ -58,11 +56,18 @@ public static class JobModels
         => (choices.TryGetValue(job.Id, out var choice) ? choice.Size : catalog.SizeOf(deployed(job))) ?? string.Empty;
 
     // The size a prompt of a job goes to, in words where it is no one size.
-    public static string SizeOf(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
+    private static string SizeOf(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
         => job == WholeSilver ? ModelSizes.Small
             : job == EvaluationAnswer ? "Named by Each Evaluation"
             : job == Judge ? catalog.SizeOf(catalog.JudgeModelFor(ResponseJudge.DefaultFamily)) ?? string.Empty
             : SizeNow(job, choices, catalog, deployed);
+
+    // The size a prompt of a job goes to and the model behind it, which is null where each evaluation names its own.
+    public static (string Size, string? Model) RunsOn(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
+        => (SizeOf(job, choices, catalog, deployed), job == WholeSilver ? catalog.OfSize(ModelSizes.Small)?.Model
+            : job == EvaluationAnswer ? null
+            : job == Judge ? catalog.JudgeModelFor(ResponseJudge.DefaultFamily)
+            : ModelFor(job, choices, catalog, deployed));
 
     // get_models' answer: each job with its size and the model it runs, each size with its model and price, and the judge, which is held.
     public static JsonObject Answer(IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)

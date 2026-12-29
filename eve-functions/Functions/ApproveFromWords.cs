@@ -50,7 +50,7 @@ public static class ApproveFromWords
            {{string.Join("\n   ", Job.Tools.Select(tool => ManagerJobs.HowToAsk[tool]))}}
         2. When you know: {"verdict": "yes" or "no", "why": "one plain sentence, to him"}
         You have {{MostCalls}} replies in all. When you are not sure, the answer is no: he is asked, and nothing is lost.
-        """);
+        """) { Caller = Job.Caller };
 
     public static string Opening(QueueItem item, PullRequestRead change, IReadOnlyList<SaidByTheOwner> said, string whole)
     {

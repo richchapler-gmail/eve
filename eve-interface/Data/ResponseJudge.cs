@@ -56,6 +56,7 @@ public static class ResponseJudge
         "{\"verdict\": \"yes\", \"strict\": \"yes\", \"partial\": {\"credit\": 1, \"missed\": [], \"wrong\": []}, \"accuracy\": {\"score\": 3, \"reason\": \"...\"}, \"depth\": {\"score\": 3, \"reason\": \"...\"}, \"groundedness\": {\"score\": 3, \"reason\": \"...\"}, \"concision\": {\"score\": 3, \"reason\": \"...\"}}"
     }))
     {
+        Caller = Caller,
         Also = ["Grades it a second time, strictly.", "Works out how much of the right answer it gave.", "Scores it on accuracy, depth, groundedness and concision."],
     };
 

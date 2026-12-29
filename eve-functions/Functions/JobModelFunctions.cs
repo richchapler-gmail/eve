@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace maas.Functions;
 
-// get_models', set_model's and get_prompts' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as every setting is.
+// get_models' and set_model's HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as every setting is.
 public sealed class JobModelFunctions
 {
     private readonly JobModelTools _models;
@@ -32,10 +32,4 @@ public sealed class JobModelFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + JobModels.SetFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, JobModels.SetFunctionName, _models.SetAsync, context.CancellationToken, adminOnly: true);
-
-    [Function(JobModels.PromptsFunctionName)]
-    public Task<IActionResult> GetPromptsAsync(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + JobModels.PromptsFunctionName + "/invoke")] HttpRequest request,
-        FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, JobModels.PromptsFunctionName, _models.GetPromptsAsync, context.CancellationToken, adminOnly: true);
 }

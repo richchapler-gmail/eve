@@ -168,6 +168,8 @@ public static class DataExplorerTables
                 commands.Add(UpdatePolicyCommand(EveTables.TranscriptEntities, EveTables.Transcripts, TranscriptEntitiesFunction));
                 policy = (EveTables.Transcripts, TranscriptEntitiesFunction);
             }
+            else if (name == EveTables.Prompts)
+                commands.Add(("giving each prompt it does not have its first version", PromptTable.SeedCommand));
             else if (name == EveTables.Nodes)
             {
                 commands.Add(PolicyFunction(NodesFunction, "The nouns of every new Exchange.", NodesBody()));
