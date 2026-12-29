@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-29 · Build 1.2026.1229.410 · Memory: Wrong And Skipped Silver
+### 2026-12-29 · Build 1.2026.1229.404 · Memory: Wrong And Skipped Silver
 
 Queue item q-7df81cf289, following 1.2026.1229.315, whose second run of the same turns kept twice the memories, 6 of 44 of them wrong. When whole Silver is tried, the two checks that can refuse a memory are shown the words its writer quoted for each statement, reasons and numbers among them, and Who, What, When also asks whether each wish is given to the one it was about and whether each "because" is the turns' own. A part the turns don't settle is cut and the rest kept, where the whole memory was dropped. A memory holds one matter, and a matter only weighed is told as weighed. Find keeps what is about people, pets, feelings and beliefs when unsure, and of building software only a decision with its why, a lesson or what a finished piece does. The try on the test copy tells its made-up person's name story and a choice not made. Whether fewer come out wrong is for the same turns to say once it is live, and for turns it has not met.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests one check more in an existing case.
