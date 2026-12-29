@@ -319,8 +319,8 @@ public sealed record RunAnswer(
     public string EnrichError { get; init; } = string.Empty;
 }
 
-// The turns a run's Enrich packed, in its order, and the recall it read, the Eve weight included.
-public sealed record RecordedRecall(IReadOnlyList<string> PackedTurnIds, RecallOverrides Recall, double? EveWeight);
+// The turns a run's Enrich packed, in its order, and the recall it read.
+public sealed record RecordedRecall(IReadOnlyList<string> PackedTurnIds, RecallOverrides Recall);
 
 // One loaded turn's part in a run's recall: its score in words, and whether it was packed, and packed only as the Turn Before another.
 public sealed record TurnScore(string Score, bool Packed, bool TurnBefore)
@@ -364,7 +364,7 @@ public sealed record TurnScore(string Score, bool Packed, bool TurnBefore)
     public static RecordedRecall? Recorded(string? recallJson)
         => Recall(recallJson) is { } recall
             ? new RecordedRecall(recall.PackedTurns.Select(packed => packed.TurnId).ToArray(),
-                new RecallOverrides(recall.SimilarityThreshold, recall.PackedTurnCap, recall.EveWeight), recall.EveWeight)
+                new RecallOverrides(recall.SimilarityThreshold, recall.PackedTurnCap))
             : null;
 
     // The closest turns RankTurns did not pack, best first, each with how it ranked, so Run can show why a turn was left out.

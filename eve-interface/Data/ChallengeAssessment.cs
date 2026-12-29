@@ -50,8 +50,8 @@ public static class ChallengeAssessment
         "How Eve answers, stage by stage, by the names to check. Transcribe records each turn in the Transcripts table with its embedding. " +
         "As a turn lands, an update policy parses it (fnParse) and writes each noun it mentions into the Nodes table and each verb between " +
         "two nouns into the Edges table, the graph recall reads. " +
-        "Enrich recalls for a new prompt: it finds the prompt's nouns, ranks past turns whose graph shares them by how many they share, each noun counting 1 when the user said it and " +
-        "the Heuristics row recallEveWeight when only Eve did, and then newest first, adds turns close in meaning by vector similarity at or above the Heuristics row recallSimilarity, and packs at most " +
+        "Enrich recalls for a new prompt: it finds the prompt's nouns, ranks past turns whose graph shares them by how many they share and then newest first, " +
+        "adds turns close in meaning by vector similarity at or above the Heuristics row recallSimilarity, and packs at most " +
         "recallPackedTurns turns, five by default, cutting the rest. fnGenerate sends what Enrich packed, with the Instructions, to the model, " +
         "which answers. The judge scores the answer against the expected one. In a trial, each question's history is loaded into memory and " +
         "the question asked after the evaluation's pause. ";
