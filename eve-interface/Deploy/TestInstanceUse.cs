@@ -16,7 +16,7 @@ public static class TestInstanceUse
 
     public const string Prompt = "test deploy: does eve answer";
 
-    // One plain fact said on every deploy, so refine_chunks has Bronze to rechunk and, said twice, a subject to distill.
+    // One plain fact said on every deploy, so refine_chunks has something new to make Silver of.
     public const string Response = "The harbor lamp is green.";
 
     // A second fact no earlier try has said, a ship named by the minute from three lists, so only today's memory can answer for it; named alike, an
@@ -288,19 +288,14 @@ public static class TestInstanceUse
             : (Outcome.Answered, $"a plain fact was kept as a {plain[0]} and a joke was filed as a {joke[0]}");
     }
 
-    // Whole Silver made of that one turn and only returned, so its queries meet a real cluster and its words a real model before they go live.
-    public static Call MakeSilver(string transcriptId) => new(SilverMaking.FunctionName, new JsonObject { ["userId"] = UserId, [SilverMaking.TurnsField] = new JsonArray(transcriptId) });
+    // The Silver the copy made since a moment, in its own words, so a try shows what the prompts made of a turn a person can check.
+    public static string SilverQuery(DateTimeOffset since)
+        => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
 
-    // A model's choice of what to keep varies and is only said; no answer, no turn found or a call not priced fails the try.
-    public static (Outcome Outcome, string Detail) JudgeSilver(int status, string body)
-    {
-        var verdict = Judge(status, body);
-        if (verdict.Outcome != Outcome.Answered)
-            return verdict;
-        if (JsonNode.Parse(body)?["output"] is not JsonObject output || output["kept"] is not JsonArray kept || output["dollars"] is null)
-            return (Outcome.Failed, $"200, without whole Silver: {OneLine(JsonNode.Parse(body)?["output"]?.ToString())}");
-        return (Outcome.Answered, OneLine($"{output["message"]}, {output["seconds"]}s, ${output["dollars"]}: {string.Join(" / ", kept.Select(each => $"kept {each?["memory"]}").Concat((output["dropped"] as JsonArray ?? []).Select(each => $"dropped {each?["about"]}, {each?["why"]}")))}"));
-    }
+    // A model's choice of what to keep varies and is only said; a memory that names no turn or no Bronze of its turns fails the try.
+    public static (Outcome Outcome, string Detail) JudgeSilver(IReadOnlyList<KustoRow> rows)
+        => (rows.All(row => row.Strings("TranscriptIds").Count > 0 && row.Strings("BronzeKeys") is { Count: > 0 } keys && keys.All(key => row.Strings("TranscriptIds").Any(turn => key.StartsWith(turn + "|", StringComparison.Ordinal)))) ? Outcome.Answered : Outcome.Failed,
+            $"{rows.Count} Silver made: {string.Join(" / ", rows.Select(row => $"{row.Text("Chunk")} [{row.Strings("BronzeKeys").Count} Bronze, {row.Strings("TranscriptIds").Count} turns]"))}");
 
     // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.
     public static string CallPaddingQuery(IReadOnlyList<DateTimeOffset> times)
@@ -441,14 +436,14 @@ public static class TestInstanceUse
         => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(QuietJobs.AnsweredLine(function))} | count";
 
     // What refine_chunks runs, by file.
-    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "KnownSilver.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
+    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
 
     // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
     public static bool Learns(string? changedFiles, bool paused)
         => !paused || string.IsNullOrWhiteSpace(changedFiles)
             || changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => LearningFiles.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
 
-    // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Re-Chunk and Distill, so what it says of each is read.
+    // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Silver and Gold, so what it says of each is read.
     public static (Outcome Outcome, string Detail) JudgeLearning(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
     {
         var (verdict, output) = JudgeCall(status, message, activities, DataFactoryPipelinePublication.RefineActivity);
@@ -457,19 +452,19 @@ public static class TestInstanceUse
 
         var refined = JsonNode.Parse(output!)?["output"] as JsonObject;
         var said = (refined?["people"] as JsonArray ?? []).SelectMany(person =>
-            (person?["distilled"] as JsonArray ?? []).Select(subject => subject?["message"]).Prepend(person?["rechunk"])).Append(refined?["message"]);
+            (person?["distilled"] as JsonArray ?? []).Select(subject => subject?["message"]).Prepend(person?["silver"])).Append(refined?["message"]);
         if (said.Select(line => line?.ToString() ?? string.Empty).FirstOrDefault(line => FailedToLearn.Any(line.StartsWith)) is { } failure)
             return (Outcome.Failed, $"200, without learning: {OneLine(failure)}");
 
         // A run that met nothing to read ran none of the code that learns, so it proves nothing.
-        long read = (refined?["people"] as JsonArray ?? []).Sum(person => person?["bronzeRead"] is JsonValue value && value.TryGetValue(out long chunks) ? chunks : 0);
+        long read = (refined?["people"] as JsonArray ?? []).Sum(person => person?["turnsRead"] is JsonValue value && value.TryGetValue(out long turns) ? turns : 0);
         return read == 0
             ? (Outcome.Failed, $"200, with nothing to learn from: {OneLine(refined?["message"]?.ToString())}")
             : (Outcome.Answered, OneLine(refined?["message"]?.ToString() is { Length: > 0 } summary ? summary : verdict.Detail));
     }
 
-    // How rechunk_chunks and distill_chunks begin the message of a model call that failed or could not be read, and refine_chunks one it skipped.
-    private static readonly string[] FailedToLearn = ["Re-Chunk failed", "Re-Chunk read no facts", "Distilling failed", ChunkRefining.SkippedPrefix];
+    // How a making of Silver and distill_chunks begin the message of a model call that failed or could not be read, and refine_chunks one it skipped.
+    private static readonly string[] FailedToLearn = [SilverMaking.FailedPrefix, "Distilling failed", ChunkRefining.SkippedPrefix];
 
     private static ((Outcome Outcome, string Detail) Verdict, string? Output) JudgeCall(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities, string activityName)
     {

@@ -1089,19 +1089,6 @@ module toolGetNodeLineage 'azure-api-management-tool-get-node-lineage.bicep' = {
   ]
 }
 
-module toolMakeSilverChunks 'azure-api-management-tool-make-silver-chunks.bicep' = {
-  name: '${namePrefix}-mcp-tool-make-silver-chunks'
-  params: {
-    serviceName: serviceName
-    namePrefix: namePrefix
-    toolNamePrefix: toolNamePrefix
-  }
-  dependsOn: [
-    schemaOperational
-    toolGetNodeLineage
-  ]
-}
-
 module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   name: '${namePrefix}-mcp-tool-set-contest'
   params: {
@@ -1561,7 +1548,6 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolMakeSilverNodes
     toolMakeGoldNodes
     toolGetNodeLineage
-    toolMakeSilverChunks
     toolSetContest
     toolAddQuestionSetVersion
     toolGetDecisions

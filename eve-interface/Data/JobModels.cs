@@ -26,8 +26,8 @@ public static class JobModels
     public static ModelJob QueueAsks { get; } = new("modelEnterQueueAsks", "Queue Manager", "Finds what you asked for in a conversation and puts it on your list.");
     public static ModelJob SecurityManager { get; } = new("modelSecurityManager", "Security Manager", "Reads a finished change for ways in before it goes live.");
 
-    // What a prompt runs on that is no choice of the page's: whole Silver runs Small unless one make names another size, the judge is held, and each evaluation names what answers.
-    public static ModelJob WholeSilver { get; } = new("wholeSilver", "Whole Silver", "Makes whole Silver memories of a conversation, when it is asked to.");
+    // What a prompt runs on that is no choice of the page's: Silver runs Small, the judge is held, and each evaluation names what answers.
+    public static ModelJob WholeSilver { get; } = new("wholeSilver", "Whole Silver", "Makes whole Silver memories of what was said, every quarter hour.");
     public static ModelJob Judge { get; } = new("judge", "Judge", "Grades each evaluation answer. Held where it is, since a different judge's scores cannot be compared with the old ones.");
     public static ModelJob EvaluationAnswer { get; } = new("answer", "Answer", "Answers an evaluation's questions on the model the evaluation names.");
 

@@ -115,10 +115,14 @@ public static class CheckHealth
                 async Task AskForItAsync(int attempt)
                 {
                     bool writtenDown = await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
+                    // The turn with something worth keeping in it lands first, and settles, so the learning run reads it.
+                    await joking;
+                    await Task.Delay(SettleWait);
                     // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
                     forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
                 }
 
+                joking = ReadJokeBackAsync(credential, context, token);
                 learning = TestInstanceUse.Learns(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES"), maas.Data.NightlyRuns.MedallionPaused is not null)
                     ? RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning, AskForItAsync)
                     : AskWithoutLearningAsync(context, AskForItAsync);
@@ -127,7 +131,6 @@ public static class CheckHealth
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
-                joking = ReadJokeBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
                     var (status, body) = await CallAsync(context, TestInstanceUse.AddPretendPerson(), token);
@@ -159,6 +162,8 @@ public static class CheckHealth
         failed += await joking;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
+        if (token is not null)
+            failed += await ReadSilverBackAsync(credential, context, said);
         failed += await line;
 
         // Kept in Logs for the page's In Flight, which has no other sight of the test copy: decision-the-test-copys-last-try-is-a-line-in-logs
@@ -331,7 +336,7 @@ public static class CheckHealth
         bool landed = await TestInstanceUse.WaitForFactAsync(
             async () =>
             {
-                answer = await client.QueryAsync(maas.Data.ChunkRefining.BronzeLeftQuery(TestInstanceUse.UserId), CancellationToken.None);
+                answer = await client.QueryAsync(maas.Data.SilverMaking.UnreadCountQuery(TestInstanceUse.UserId), CancellationToken.None);
                 return OneNumber(answer) is > 0 && OneNumber(await client.QueryAsync(TestInstanceUse.LandedQuery(ship), CancellationToken.None)) is > 0;
             },
             async () =>
@@ -341,7 +346,7 @@ public static class CheckHealth
             },
             () => watch.Elapsed,
             () => Task.Delay(TimeSpan.FromSeconds(5)));
-        Console.WriteLine($"Learning: {OneNumber(answer)?.ToString() ?? "an unreadable count of"} Bronze to read after {watch.Elapsed.TotalSeconds:0}s");
+        Console.WriteLine($"Learning: {OneNumber(answer)?.ToString() ?? "an unreadable count of"} turns to read after {watch.Elapsed.TotalSeconds:0}s");
         if (!toldAgain)
             return landed;
 
@@ -425,6 +430,37 @@ public static class CheckHealth
         return 1;
     }
 
+    // A turn is read for Silver once its Bronze has stood this long, and a little over.
+    private static readonly TimeSpan SettleWait = TimeSpan.FromSeconds(75);
+
+    // The Silver the copy made in this try, said in its own words; none is said and not failed, since what to keep is a model's choice.
+    private static async Task<int> ReadSilverBackAsync(TokenCredential credential, DeployContext context, DateTimeOffset since)
+    {
+        string found = "no database was found";
+        try
+        {
+            if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
+            {
+                var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
+                var rows = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.SilverQuery(since), CancellationToken.None));
+                var (outcome, detail) = TestInstanceUse.JudgeSilver(rows);
+                if (rows.Count > 0)
+                {
+                    bool ok = outcome == TestInstanceUse.Outcome.Answered;
+                    Console.WriteLine(ok ? $"Healthy: {context.PermanentPrefix}, {detail}" : $"::error title=Health::{context.PermanentPrefix}, {detail}");
+                    return ok ? 0 : 1;
+                }
+                found = "none was kept, or none had landed";
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            found = OneLine(ex.Message);
+        }
+        Console.WriteLine($"::warning title=Health::the Silver {context.PermanentPrefix} made could not be read back: {found}");
+        return 0;
+    }
+
     // A plain fact and a joke told to the copy, and the kinds it filed them under; chunks that never land are said and not failed, since the fact told
     // above already fails a copy that writes nothing down. decision-a-joke-is-kept-and-never-remembered
     private static async Task<int> ReadJokeBackAsync(TokenCredential credential, DeployContext context, string token)
@@ -446,7 +482,7 @@ public static class CheckHealth
                     bool ok = verdict.Outcome == TestInstanceUse.Outcome.Answered;
                     string found = $"{context.PermanentPrefix}, {verdict.Detail}, {watch.Elapsed.TotalSeconds:0}s";
                     Console.WriteLine(ok ? $"Healthy: {found}" : $"::error title=Health::{found}");
-                    return (ok ? 0 : 1) + await AskBackAsync(context, TestInstanceUse.MakeSilver(landed[0].Text("TranscriptId") ?? string.Empty), TestInstanceUse.JudgeSilver, token);
+                    return ok ? 0 : 1;
                 }
                 await Task.Delay(TimeSpan.FromSeconds(5));
             }
