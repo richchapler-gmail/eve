@@ -3094,7 +3094,7 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     // A row that deploys one Bicep file per resource sends each exactly the parameters its template declares, under a deployment name of its
     // own, since ARM refuses an undeclared parameter, fails on a missing one, and one name would overwrite the other's record.
     [Theory]
-    [InlineData("event-hub", 6)] // the namespace, three hubs and two consumer groups from three shared files
+    [InlineData("event-hub", 7)] // the namespace, three hubs and three consumer groups from three shared files
     [InlineData("export", 3)] // the private endpoint, the blob service and the container
     public void EveryDeploymentOfARowSuppliesItsTemplatesParameters(string row, int count)
     {

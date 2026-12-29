@@ -160,9 +160,24 @@ public static class Program
                 // No restate model: a turn's memory is its atomic chunks alone, one call per side, since the one-line restatement was compound.
                 // decision-a-turns-memory-is-its-atomic-chunks
                 summarize: SummarizeThrough(provider),
+                silverFollows: Followed(provider),
                 chunkPrompts: token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token),
                 modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
         });
+        // Whether Silver follows Bronze, read once a minute, so a history load costs a read a minute; one that can't be read is off, as it is until the owner turns it on.
+        static Func<CancellationToken, Task<bool>> Followed(IServiceProvider provider)
+        {
+            var query = DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>());
+            (bool On, DateTimeOffset At) last = (false, DateTimeOffset.MinValue);
+            return async token =>
+            {
+                if (DateTimeOffset.UtcNow - last.At < PromptTools.WordsKept)
+                    return last.On;
+                last = (RecallRankSetting.SilverFollowsBronze.Count(await query(RecallRankSetting.SilverFollowsBronze.LiveQuery, token).ConfigureAwait(false)) == 1, DateTimeOffset.UtcNow);
+                return last.On;
+            };
+        }
+
         // The model each of eve's jobs is chosen to run on, the deployed one while none is chosen.
         services.AddSingleton(provider => new JobModelTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)

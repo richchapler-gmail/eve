@@ -3223,7 +3223,7 @@ async function saveInstruction(change) {
 }
 
 let enrichSettings = [];
-const settingShown = (setting, value) => setting.percent ? Math.round(value * 100) + "%" : setting.step >= 1 ? String(Math.round(value)) : String(Math.round(value * 100) / 100);
+const settingShown = (setting, value) => setting.most === 1 && setting.step === 1 ? (value >= 1 ? "On" : "Off") : setting.percent ? Math.round(value * 100) + "%" : setting.step >= 1 ? String(Math.round(value)) : String(Math.round(value * 100) / 100);
 
 function drawEnrichSettings(answer) {
   enrichSettings = answer.settings || [];
