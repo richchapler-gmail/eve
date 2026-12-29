@@ -70,10 +70,11 @@ public static class SilverMaking
             => Turns.Concat(Before).FirstOrDefault(turn => turn.Label == label)?.Said ?? Known.FirstOrDefault(fact => fact.Label == label)?.Said;
     }
 
-    // A memory as it stands between steps; Cites are the labels of what it rests on, and Proofs the words quoted for it.
-    public sealed record Draft(string Memory, string Kind, IReadOnlyList<string> Cites, IReadOnlyList<string> Proofs);
+    // A memory as it stands between steps; Cites are the labels of what it rests on.
+    public sealed record Draft(string Memory, string Kind, IReadOnlyList<string> Cites, IReadOnlyList<Proof> Proofs);
 
-    
+    // One statement of a memory and the words its writer quoted for it.
+    public sealed record Proof(string Says, string Words);
 
     // A matter somebody found, or one left unwritten with why.
     public sealed record Matter(string About, string Why, IReadOnlyList<string> Cites);
@@ -90,14 +91,16 @@ public static class SilverMaking
     private const string WhatItIs =
         "A Silver memory is a full, self-contained account of one matter, in one to three sentences. Somebody who reads it alone a month from now, with no other page, understands it and is glad to have it.\n";
 
-    private const string OneMatter = "- Gather every line about one matter into one memory, across turns. Two matters are two memories, and no matter is written twice.\n";
+    private const string OneMatter = "- Gather every line about one matter into one memory, across turns. Two matters are two memories, and no matter is written twice. "
+        + "Things said in one turn are not one matter for that: they are one only when the second is the first's reason, part or outcome.\n";
 
     private static string OutcomeNotTalk(string person) =>
         "- Write what came of it, not the talk. Never a play-by-play of who asked and who answered. Steps on the way that a later turn finished, replaced or made pointless are left out. "
         + $"Say \"{person} decided\", \"{person} sent\", \"eve found\". Say \"eve said\" only for something eve claimed or promised that no turn shows to be so.\n";
 
     private const string Fullness =
-        "- Ask of it what a lawyer asks a witness: what happened, who, when, where, how, why, and in relation to what. Put in each answer the turns hold, above all the why. The day is enough; give the minute only when it matters. "
+        "- Ask of it what a lawyer asks a witness: what happened, who, when, where, how, why, and in relation to what. Put in each answer the turns hold, above all the why. "
+        + "The why is the reason the turns themselves give for that very thing; one given for something near it, or one that only seems likely, is left out, since a wrong why is worse than none. The day is enough; give the minute only when it matters. "
         + "The day something was said is not the day it happened: for a thing from the past, give its own date if the turns hold it, and otherwise none, or say \"as told to eve on\" that day. "
         + "Not every question needs an answer, but if a key fact is missing, so that a reader would have to ask \"what note?\" or \"which one?\", write no memory.\n";
 
@@ -106,16 +109,16 @@ public static class SilverMaking
         + "so say what they are or write no memory. A KNOWN fact is worked in as a few words saying who or what somebody is, never as a sentence of its own.\n";
 
     private const string NeverGuess =
-        "- Never guess. Every statement must be in the words of a turn or a KNOWN fact. If any part would be a guess, likely, implied or assumed, write no memory of it at all; do not write it with \"probably\". "
-        + "An answer to a question belongs to that question only when the turns show it does. Say who did or wanted a thing exactly as the turns have it: one request about one thing is not a general rule, and what eve did on her own was not asked for. "
+        "- Never guess. Every statement must be in the words of a turn or a KNOWN fact. Leave out any part that would be a guess, likely, implied or assumed, never write it with \"probably\", and keep the rest; write no memory only when what is left tells nothing alone. "
+        + "An answer to a question belongs to that question only when the turns show it does. Say who did or wanted a thing, and for whom, exactly as the turns have it: one request about one thing is not a general rule, and what eve did on her own was not asked for. "
         + "A word that looks misheard, since this is speech, is settled by a later turn or left out.\n";
 
     private const string AsItWasSaid =
-        "- Something offered, suggested, promised, planned or asked for is written as that, and as done only when a turn says it was done. When a later turn corrects an earlier one, write the corrected thing alone.\n";
+        "- Something offered, suggested, promised, planned or asked for is written as that, and as done only when a turn says it was done. Two things weighed side by side are both told, and neither is \"instead of\" the other unless somebody chose. When a later turn corrects an earlier one, write the corrected thing alone.\n";
 
     private const string NoJokes =
         "- A joke, teasing, sarcasm, exaggeration or play is never a memory, and neither is anything resting on one. If you cannot tell whether it is a joke, write no memory. "
-        + "But a true story from somebody's life told with a laugh is still a true story: leave out the laugh and keep what happened.\n";
+        + "But a true story from somebody's life told with a laugh is still a true story, and so is how somebody or something came by a name: leave out the laugh and keep what happened.\n";
 
     private const string WhoseOpinion = "- An opinion may be a memory only when it says whose opinion it is, what it is about and when it was said. Praise and thanks in passing are not worth one.\n";
 
@@ -123,10 +126,14 @@ public static class SilverMaking
         "- Leave out what was true only for the moment or is waiting on an answer: where somebody stood, what was up or running, a meter's reading (but a person's own health reading or result is kept, with its day), what somebody is working on now, "
         + "that somebody is happy with something, how to find a button, a question not answered. An idea for later that somebody is weighing in earnest is not momentary: keep it as an idea. "
         + "Of a day's errand keep the event once, if it matters to somebody's life, and none of its logistics.\n"
-        + "- What happened to people, what was decided and why, and what was learned are worth more than housekeeping. Writing nothing is a good answer. Many lines deserve no memory.\n";
+        + "- What happened to people, what was decided and why, and what was learned are worth more than housekeeping. Writing nothing is a good answer. Many lines deserve no memory.\n"
+        + "- When unsure whether a thing matters, keep what is about people and animals: family, friends and pets, a visit or something done together, planned or past, and what somebody feels, believes or hopes for and why. "
+        + "When unsure of what is about building or running software, leave it out: keep only a decision with its why, a lesson, or what a finished piece now does for somebody, never its steps, counts, versions and checks.\n";
+
+    private const string OnlyThisMatter = "- Write one matter. Nothing goes in because it stood in the same turn; it belongs only as this matter's reason, part or outcome.\n";
 
     // What a small call that writes is held to; what deserves writing was settled before it.
-    private static string WritingRules(string person) => WhatItIs + OutcomeNotTalk(person) + Fullness + FullNames + NeverGuess + AsItWasSaid;
+    private static string WritingRules(string person) => WhatItIs + OnlyThisMatter + OutcomeNotTalk(person) + Fullness + FullNames + NeverGuess + AsItWasSaid;
 
     private static string Reading(string person)
         => $"The talk is between {person} (R) and eve (E), {person}'s assistant. Most lines are speech, so they are short and ragged. Turns are T1, T2..., what was said before them may stand under <before>, and KNOWN facts are K1, K2..., each under its day. "
@@ -140,7 +147,7 @@ public static class SilverMaking
         "{\"memory\":\"...\",\"kind\":\"fact|opinion|plan\",\"turns\":[\"T1\",\"K1\"],\"proof\":[{\"says\":\"one statement in the memory\",\"words\":\"the exact words that say it, copied\"}]}";
 
     private const string WriteReply =
-        "\nGive every statement its own line in proof. Reply with JSON alone: " + MemoryShape + ", or {\"memory\":\"\",\"why\":\"guess|missing key fact|joke|momentary|worth nothing\"} when no memory should be written.";
+        "\nGive every statement its own line in proof, and every reason and every number one too. Reply with JSON alone: " + MemoryShape + ", or {\"memory\":\"\",\"why\":\"guess|missing key fact|joke|momentary|worth nothing\"} when no memory should be written.";
 
     public static string Find(string person)
         => "Finds the matters in a conversation that are worth remembering in a month.\n" + Reading(person)
@@ -149,11 +156,11 @@ public static class SilverMaking
             + "\nReply with JSON alone: {\"matters\":[{\"about\":\"...\",\"turns\":[\"T1\",\"T4\"]}],\"dropped\":[{\"about\":\"...\",\"turns\":[\"T3\"],\"why\":\"joke|momentary|worth nothing\"}]}. List as dropped each matter you considered and left, not each line.";
 
     public static string Write(string person)
-        => "Writes one Silver memory about one matter.\n" + Reading(person) + "The matter is named at the end. Write of it alone, by these rules:\n" + WritingRules(person) + DayRule + WriteReply;
+        => "Writes one Silver memory about one matter.\n" + Reading(person) + "The matter is named at the end, in words that may say more than the turns do, such as \"decided\" for a thing only weighed; tell what the turns bear out. By these rules:\n" + WritingRules(person) + DayRule + WriteReply;
 
     public static string Rewrite(string person)
         => "Writes one refused Silver memory again so that it is right.\n" + Reading(person)
-            + "The memory stands at the end with why each checker refused it. Write it again so the reasons no longer hold, or write none when the turns do not hold what is missing. "
+            + "The memory stands at the end with why each checker refused it. Mend the part each reason names from the turns, or cut that part when they do not settle it, and keep the rest as it is; write none only when what is left tells nothing alone. "
             + "A checker can be wrong: when the turns plainly bear the memory out, say it in their own words so the next checker sees it. By these rules:\n" + WritingRules(person) + DayRule + WriteReply;
 
     public static string Fuller(string person)
@@ -161,20 +168,21 @@ public static class SilverMaking
             + "The memory stands at the end, right as far as it goes, with what the turns say that it leaves out. Keep what it says and work that in, by these rules:\n" + WritingRules(person) + DayRule + WriteReply;
 
     private const string Judging =
-        "The memories stand at the end, numbered, each with its turns. For every memory, go statement by statement, find the exact words in the turns, and only then judge. "
+        "The memories stand at the end, numbered, each with its turns and, beneath it, the words its writer quoted for each statement. For every memory, go statement by statement, read the quoted words where they stand in the turns, since they can be cut short or be about something else, and only then judge. "
         + "Refuse only for the reasons here, name the statement and say what the words really are. Never refuse for style. Never mend.\n";
 
     private const string JudgingReply = "\nReply with JSON alone: {\"verdicts\":[{\"n\":1,\"keep\":true,\"why\":\"\"}]}, one line for every memory, \"why\" empty when kept.";
 
     public static string WhoWhatWhen(string person)
-        => "Checks each Silver memory for a wrong name, date, number or place.\n" + Reading(person) + Judging
-            + "Is every name, date, number and place right, and is each act, wish and opinion given to the person who did or held it? "
+        => "Checks each Silver memory for a wrong name, date, number, place or reason.\n" + Reading(person) + Judging
+            + "Is every name, date, number and place right, and is each act, wish and opinion given to the person who did or held it, and said of the one it was about? "
+            + "Is each reason, after a \"because\", \"so that\" or \"since\", the one the turns give for that very thing? A reason they give for something else, or never give, refuses the memory. "
             + $"Eve's words given to {person}, or {person}'s to eve, refuse the memory. So does the day something was said given as the day it happened, and a word plainly misheard used as a name." + JudgingReply;
 
     public static string IsItReallySo(string person)
         => "Checks each Silver memory for what is not really so.\n" + Reading(person) + Judging
             + "These are the reasons to refuse:\n"
-            + "- It says something was done, happened or was settled, and the turns only offer, suggest, plan, promise, ask or hope for it.\n"
+            + "- It says something was done, happened or was settled, and the turns only offer, suggest, plan, promise, ask or hope for it, or show that it stood so already.\n"
             + "- A later turn finishes, changes or corrects it, and it tells how things stood before as if they still did.\n"
             + "- It states a joke, sarcasm or play as if it were so.\n"
             + "- A reader alone in a month could not tell which person or thing it means.\n"
@@ -200,7 +208,7 @@ public static class SilverMaking
     public static string Once(string person)
         => "Writes every Silver memory a conversation deserves.\n" + Reading(person) + "Write only about what the turns T1, T2... say, by these rules:\n"
             + WhatItIs + OneMatter + OutcomeNotTalk(person) + Fullness + FullNames + NeverGuess + AsItWasSaid + NoJokes + WhoseOpinion + WorthKeeping + DayRule
-            + "\nGive every statement its own line in proof. Reply with JSON alone: {\"silver\":[" + MemoryShape + "],\"dropped\":[{\"about\":\"the matter, in a few words\",\"turns\":[\"T3\"],\"why\":\"guess|missing key fact|joke|momentary|worth nothing\"}]}. "
+            + "\nGive every statement its own line in proof, and every reason and every number one too. Reply with JSON alone: {\"silver\":[" + MemoryShape + "],\"dropped\":[{\"about\":\"the matter, in a few words\",\"turns\":[\"T3\"],\"why\":\"guess|missing key fact|joke|momentary|worth nothing\"}]}. "
             + "List as dropped each matter you considered and left, not each line.";
 
     private static string List(IEnumerable<string> values) => string.Join(", ", values.Distinct(StringComparer.Ordinal).Select(KustoText.Quote));
@@ -340,8 +348,12 @@ public static class SilverMaking
         return text.Append("</conversation>\n").ToString();
     }
 
-    public static string LookPrompt(Talk talk, IReadOnlyList<Draft> drafts)
-        => Told(talk) + "<memories>\n" + string.Concat(drafts.Select((draft, index) => $"{Number(index + 1)}. [{string.Join(", ", draft.Cites)}] {Fenced(draft.Memory)}\n")) + "</memories>\n";
+    // Proofs are shown to a look that refuses, which holds each statement against the words quoted for it.
+    public static string LookPrompt(Talk talk, IReadOnlyList<Draft> drafts, bool proofs = false)
+        => Told(talk) + "<memories>\n" + string.Concat(drafts.Select((draft, index) => $"{Number(index + 1)}. [{string.Join(", ", draft.Cites)}] {Fenced(draft.Memory)}\n"
+            + (proofs ? string.Concat(draft.Proofs.Select(proof => $"- {OneLine(proof.Says)}: \"{OneLine(proof.Words)}\"\n")) : string.Empty))) + "</memories>\n";
+
+    private static string OneLine(string text) => Fenced(string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)));
 
     public static string MatterPrompt(Talk talk, string about) => Told(talk) + $"<matter>\n{Fenced(about)}\n</matter>\n";
 
@@ -372,7 +384,7 @@ public static class SilverMaking
             faults.Add("It names no turn it was made from.");
         string read = string.Join("\n", talk.Turns.Concat(talk.Before).Select(turn => $"{talk.DayOf(turn.Said)}\n{turn.Prompt}\n{turn.Response}").Concat(talk.Known.Select(fact => $"{talk.DayOf(fact.Said)}\n{fact.Memory}")));
         faults.AddRange(Regex.Matches(draft.Memory, @"\b(?:19|20)\d\d\b").Select(year => year.Value).Distinct().Where(year => !read.Contains(year, StringComparison.Ordinal)).Select(year => $"The year {year} is in no turn and no heading."));
-        return faults.Concat(Unproven(talk, draft.Proofs)).ToList();
+        return faults.Concat(Unproven(talk, draft.Proofs.Select(proof => proof.Words).ToList())).ToList();
     }
 
     private static string Plain(string text) => " " + string.Join(' ', Regex.Matches(text.ToLowerInvariant().Replace("\u2019", "'", StringComparison.Ordinal), @"[\p{L}\p{N}']+").Select(word => word.Value)) + " ";
@@ -409,7 +421,7 @@ public static class SilverMaking
     // Null when it says no memory, or marks a day by a turn there isn't.
     private static Draft? Read(Talk talk, JsonObject one)
         => Dated(talk, ChunkDistilling.Text(one["memory"])) is { Length: > 0 } memory ? new Draft(memory, KindOf(one["kind"]), Labels(one["turns"]),
-            (one["proof"] as JsonArray ?? []).OfType<JsonObject>().Select(proof => ChunkDistilling.Text(proof["words"])).ToList()) : null;
+            (one["proof"] as JsonArray ?? []).OfType<JsonObject>().Select(proof => new Proof(ChunkDistilling.Text(proof["says"]), ChunkDistilling.Text(proof["words"]))).ToList()) : null;
 
     private static IReadOnlyList<Matter> Matters(IEnumerable<JsonObject> list)
         => list.Select(one => new Matter(ChunkDistilling.Text(one["about"]), ChunkDistilling.Text(one["why"]), Labels(one["turns"]))).Where(matter => matter.About.Length > 0).ToList();

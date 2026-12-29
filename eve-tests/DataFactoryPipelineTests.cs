@@ -1499,7 +1499,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private static string StepOf(string instruction) => instruction.Split('\n')[0] switch
     {
         "Finds the matters in a conversation that are worth remembering in a month." => "find", "Writes one Silver memory about one matter." => "write", "Writes one refused Silver memory again so that it is right." => "rewrite",
-        "Writes one thin Silver memory again with what it left out." => "fuller", "Checks each Silver memory for a wrong name, date, number or place." => "who", "Checks each Silver memory for what is not really so." => "so",
+        "Writes one thin Silver memory again with what it left out." => "fuller", "Checks each Silver memory for a wrong name, date, number, place or reason." => "who", "Checks each Silver memory for what is not really so." => "so",
         "Finds what matters in a conversation and no Silver memory tells." => "missing", "Finds what each Silver memory leaves out." => "thin", "Writes every Silver memory a conversation deserves." => "once",
         var line => throw new InvalidOperationException(line),
     };
@@ -1607,6 +1607,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(boat.Length == 0, answer["dropped"]!.AsArray().Any(each => each!["why"]!.GetValue<string>() == "refused after mending: still wrong"));
         // The second look is shown what was mended alone, since what passed is not paid for twice, and what is thin is looked for again.
         Assert.DoesNotContain("beagle, to the lake because", asked.Last(each => each.Step == "who").Prompt, StringComparison.Ordinal);
+        // Only a look that refuses is shown the words quoted for each statement, which is what it holds a reason or a number against.
+        Assert.Equal([("missing", false), ("so", true), ("thin", false), ("who", true)], asked.Where(each => each.Prompt.Contains("<memories>", StringComparison.Ordinal))
+            .Select(each => (each.Step, each.Prompt.Contains("- took Rex: \"I took Rex to the lake ... he was restless\"", StringComparison.Ordinal))).DistinctBy(each => each.Step).Order());
         Assert.Equal(2, asked.Count(each => each.Step == "thin"));
     }
 

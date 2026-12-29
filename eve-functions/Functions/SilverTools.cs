@@ -320,7 +320,7 @@ public sealed class SilverTools
     {
         if (drafts.Count == 0)
             return [];
-        string person = make.Talk.Person, prompt = SilverMaking.LookPrompt(make.Talk, drafts);
+        string person = make.Talk.Person, prompt = SilverMaking.LookPrompt(make.Talk, drafts, proofs: true);
         var looks = await Task.WhenAll(new[] { ("Who, What, When", SilverMaking.WhoWhatWhen(person)), ("Is It Really So", SilverMaking.IsItReallySo(person)) }
             .Select(look => AskAsync(make, look.Item1, look.Item2, prompt, text => SilverMaking.ReadVerdicts(text, drafts.Count), cancellationToken))).ConfigureAwait(false);
         return drafts.Select((draft, at) => (IReadOnlyList<string>)SilverMaking.Faults(make.Talk, draft).Concat(looks.Where(look => look.ContainsKey(at)).Select(look => look[at])).ToList()).ToList();
