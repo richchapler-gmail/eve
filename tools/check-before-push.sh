@@ -30,6 +30,8 @@ bash tools/check-mark-ready-to-merge.sh
 bash tools/check-finish-change.sh
 bash tools/check-put-approved-live.sh
 dotnet build eve-tests/eve-tests.csproj -nologo -v q
+# The repository is public, so a private detail or a key is stopped here; once pushed, anybody can read it.
+dotnet run --project eve-deploy/eve-deploy.csproj --no-build -- check-governance
 dotnet build eve-functions/eve-functions.csproj -nologo -v q
 # Compiles on Linux against the Windows reference pack from the package site.
 dotnet build eve-service/eve-service.csproj -nologo -v q -p:EnableWindowsTargeting=true

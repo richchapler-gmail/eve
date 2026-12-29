@@ -9,7 +9,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// MCP tool: try_prompts, one message put through Bronze's prompts in use and then Silver's, by the code that makes the real ones. It holds nothing that writes to memory.
+// MCP tool: try_prompts, one message put through the prompts in use for Bronze and Silver, then Silver Node's, by the code that makes the real ones. It holds nothing that writes to memory.
 // decision-a-try-runs-the-real-prompts-and-keeps-nothing
 public sealed class TryPrompts
 {
@@ -108,12 +108,14 @@ public sealed class TryPrompts
             return new PromptTrial.Call(PromptTrial.KeyOf(prompt, given), prompt.Name, given, reply.Text, reply.Error, cost, clock.ElapsedMilliseconds);
         });
 
-        JsonObject Answer(bool done, string message, IEnumerable<JsonObject>? silver = null) => new()
+        var silver = new JsonArray();
+        var nodes = new JsonObject { ["nodes"] = new JsonArray(), ["wrong"] = new JsonArray(), ["unread"] = new JsonArray(), ["message"] = string.Empty };
+        JsonObject Answer(bool done, string message) => new()
         {
             ["done"] = done, ["message"] = message, [PromptTrial.SaidAtField] = saidAt.ToString("O", CultureInfo.InvariantCulture),
             ["prompts"] = new JsonArray(PromptTrial.Prompts(versions).Select(kept => (JsonNode?)new JsonObject { ["tier"] = kept.Tier.Group, ["name"] = kept.Prompt.Name, ["unsaved"] = unsaved.Any(version => version.PromptId == PromptTable.IdOf(kept.Prompt)) }).ToArray()),
             ["calls"] = new JsonArray(steps.Calls.Select(call => (JsonNode?)PromptTrial.Json(call)).ToArray()),
-            ["silver"] = new JsonArray((silver ?? []).Select(memory => (JsonNode?)memory).ToArray()),
+            ["silver"] = silver, ["graph"] = nodes,
         };
 
         try
@@ -130,18 +132,42 @@ public sealed class TryPrompts
                 replies.Add(text);
             }
             var bronze = PromptTrial.Bronze(replies);
-            if (bronze.Count == 0)
-                return Answer(true, steps.Calls.Count == 0 ? "Too little was said to ask any prompt about it, so nothing would be remembered." : "Bronze kept nothing that Silver reads, so Silver isn't asked.");
-
             string named = person.Length > 0 ? person : "the person";
-            var talk = new SilverMaking.Talk(named, DisplayTimeZoneSettings.ResolveZone(DisplayTimeZoneSettings.DefaultZone) ?? TimeZoneInfo.Utc,
-                [new SilverMaking.Turn("T1", PromptTrial.TranscriptId, PromptTrial.TranscriptId, saidAt, said, string.Empty)], [], bronze);
-            var prompts = PromptTable.InUse(PromptTable.SilverChunk, versions).Select(prompt => prompt.For(named)).ToList();
-            if (prompts.Count == 0)
-                return Answer(true, PromptTable.NoneInUse(PromptTable.SilverChunk));
-            var (kept, found, unread) = await SilverTools.KeptAsync((prompt, given, token) => steps.AskAsync(prompt, given, SilverMaking.MaxTokens, token), talk, prompts, cancellationToken).ConfigureAwait(false);
-            return Answer(true, (found == 0 ? $"{prompts[0].Name} found nothing worth a memory, so no Silver is made." : kept.Count == 0 ? "No memory was written that passed its checks, so no Silver is made."
-                : $"{kept.Count} Silver {(kept.Count == 1 ? "memory" : "memories")}, shown and not kept.") + string.Concat(unread.Select(line => $" {line}.")), kept.Select(draft => PromptTrial.Json(talk, draft)));
+            string message = await SilverAsync().ConfigureAwait(false);
+            await NodesAsync().ConfigureAwait(false);
+            return Answer(true, message);
+
+            async Task<string> SilverAsync()
+            {
+                if (bronze.Count == 0)
+                    return steps.Calls.Count == 0 ? "Too little was said to ask any prompt about it, so nothing would be remembered." : "Bronze kept nothing that Silver reads, so Silver isn't asked.";
+                var talk = new SilverMaking.Talk(named, DisplayTimeZoneSettings.ResolveZone(DisplayTimeZoneSettings.DefaultZone) ?? TimeZoneInfo.Utc,
+                    [new SilverMaking.Turn("T1", PromptTrial.TranscriptId, PromptTrial.TranscriptId, saidAt, said, string.Empty)], [], bronze);
+                var prompts = PromptTable.InUse(PromptTable.SilverChunk, versions).Select(prompt => prompt.For(named)).ToList();
+                if (prompts.Count == 0)
+                    return PromptTable.NoneInUse(PromptTable.SilverChunk);
+                var (kept, found, unread) = await SilverTools.KeptAsync((prompt, given, token) => steps.AskAsync(prompt, given, SilverMaking.MaxTokens, token), talk, prompts, cancellationToken).ConfigureAwait(false);
+                foreach (var draft in kept)
+                    silver.Add((JsonNode)PromptTrial.Json(talk, draft));
+                return (found == 0 ? $"{prompts[0].Name} found nothing worth a memory, so no Silver is made." : kept.Count == 0 ? "No memory was written that passed its checks, so no Silver is made."
+                    : $"{kept.Count} Silver {(kept.Count == 1 ? "memory" : "memories")}, shown and not kept.") + string.Concat(unread.Select(line => $" {line}."));
+            }
+
+            // Nodes are made of the words themselves, so they are tried whether or not a memory was made.
+            async Task NodesAsync()
+            {
+                var words = (await _query(NodeMaking.WordsOfQuery(said), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("NodeId") ?? string.Empty).Where(word => word.Length > 0).ToList();
+                nodes["message"] = words.Count == 0 ? "No word of it would go on the graph." : words.Count > NodeMaking.MostNumbered ? $"It holds {words.Count} words, and {NodeMaking.MostNumbered} are read at a time." : string.Empty;
+                if (words.Count is 0 or > NodeMaking.MostNumbered)
+                    return;
+                var (turn, mentions) = PromptTrial.Nodes(said, saidAt, words, bronze);
+                var reply = await NodeTools.SilverStepsAsync((prompt, given, token) => steps.AskAsync(prompt, given, NodeMaking.MaxTokens, token), [turn], mentions,
+                    prompt => PromptTable.InForce(prompt, versions), cancellationToken).ConfigureAwait(false);
+                nodes["nodes"] = new JsonArray(reply.Groups.Select(group => (JsonNode?)PromptTrial.Json(group, mentions)).ToArray());
+                nodes["wrong"] = PromptTrial.Wrong(reply, mentions);
+                nodes["unread"] = new JsonArray(reply.Problems.Select(problem => (JsonNode?)problem).ToArray());
+                nodes["message"] = reply.Groups.Count == 0 ? "None of its words names a thing." : string.Empty;
+            }
         }
         catch (NextStep)
         {

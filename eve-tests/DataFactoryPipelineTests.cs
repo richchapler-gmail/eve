@@ -1200,14 +1200,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(["t1|User|rex", "t2|User|rexy"], sent["BronzeNodeIds"]!.AsArray().Select(id => id!.GetValue<string>()));
     }
 
-    // Silver's first job on nodes: a word is judged where it was said, so fall the action is marked and fall the season stands, and a reply that is not whole
-    // marks nothing, or a cut one would call every word after it a thing.
+    // Silver's first job on nodes: a word is judged where it was said, so fall the action is marked and fall the season stands. A reply that is not whole marks nothing,
+    // or a cut one would call every word after it a thing; one entry that can't be read costs its own word alone, which waits to be read again.
     [Theory]
     [InlineData("""{"wrong":[{"number":1,"why":"action"}]}""", "", "fall:False:action,fall:True:,europe:True:not said in these letters", "an action is marked, a season stands, and a word not said as written is never asked about")]
     [InlineData("""{"wrong":[]}""", "", "fall:True:,fall:True:,europe:True:not said in these letters", "nothing is wrong")]
     [InlineData("""{"wrong":[{"number":1,"why":"act""", "", "europe:True:not said in these letters", "a reply cut short")]
-    [InlineData("""{"wrong":[{"number":7,"why":"action"}]}""", "", "europe:True:not said in these letters", "a number that was never asked")]
-    [InlineData("""{"wrong":[{"number":1,"why":"because he said so"}]}""", "", "europe:True:not said in these letters", "a reason that is none of the three")]
+    [InlineData("""{"wrong":[{"number":7,"why":"action"}]}""", "", "fall:True:,fall:True:,europe:True:not said in these letters", "a number that was never asked")]
+    [InlineData("""{"wrong":[{"number":1,"why":"because he said so"}]}""", "", "fall:True:,europe:True:not said in these letters", "a reason that is none of the four")]
     [InlineData("", "overloaded", "europe:True:not said in these letters", "the model did not answer")]
     public async Task AWordOnTheGraphIsJudgedWhereItWasSaid(string reply, string failure, string expected, string equivalenceClass)
     {
@@ -1224,11 +1224,11 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         var answer = await tools.JudgeNodesAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeJudging.WordField] = " Fall " }, CancellationToken.None);
 
-        Assert.Equal("1. [fall] Let the chips fall where they may!\n2. [fall] Rex was born last Fall.\n", prompt);
+        Assert.Equal("<words>\n1. [fall] Let the chips fall where they may!\n2. [fall] Rex was born last Fall.\n</words>\n", prompt);
         Assert.Contains("NodeId == \"fall\"", asked, StringComparison.Ordinal);
         Assert.Equal(expected.Split(',').Order(), sent.Select(row => $"{row["NodeId"]}:{(row["IsThing"]!.GetValue<bool>() ? "True" : "False")}:{row["Reason"]}").Order());
         Assert.All(sent, row => Assert.Equal((SendEvent.NodeVerdictKind, "u1"), (row[SendEvent.RecordKindField]!.GetValue<string>(), row["UserId"]!.GetValue<string>())));
-        Assert.True(answer!["message"]!.GetValue<string>().StartsWith(expected.Contains("fall", StringComparison.Ordinal) ? "2 words judged" : "Judging failed", StringComparison.Ordinal), $"{equivalenceClass}: {answer}");
+        Assert.True(answer!["message"]!.GetValue<string>().StartsWith(expected.Split("fall").Length - 1 is > 0 and int judged ? $"{judged} words judged" : "Judging failed", StringComparison.Ordinal), $"{equivalenceClass}: {answer}");
     }
 
     // Asked only to count, it says how many words wait and asks no model, so a pass is priced before it runs.
@@ -1268,10 +1268,10 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(rows));
         };
 
-    private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true)
+    private static maas.Functions.NodeTools NodeMaker(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<ModelPrompt, string, string> reply, List<System.Text.Json.Nodes.JsonObject> sent, bool fits = true)
     {
         void Keep(IReadOnlyList<byte[]> records) => sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!));
-        return new maas.Functions.NodeTools(query, (_, _, prompt, _) => Task.FromResult((reply(prompt), string.Empty, 10L, 2L)), (_, _) => Task.FromResult("a-model"),
+        return new maas.Functions.NodeTools(query, (_, instruction, prompt, _) => Task.FromResult((reply(instruction, prompt), string.Empty, 10L, 2L)), (_, _) => Task.FromResult("a-model"),
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(_ => new maas.Functions.TextEmbedding([0.5], string.Empty)).ToList()),
             (records, _) => { Keep(records); return Task.CompletedTask; }, (records, _) => { if (fits) Keep(records); return Task.FromResult(fits); }, () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
     }
@@ -1279,7 +1279,9 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private static System.Text.Json.Nodes.JsonObject NodesAsked(string field, string[] ids, bool write = false)
         => new() { [maas.Functions.NameAskingUser.UserIdField] = "u1", [field] = new System.Text.Json.Nodes.JsonArray(ids.Select(id => (System.Text.Json.Nodes.JsonNode)id!).ToArray()), [NodeMaking.WriteField] = write };
 
-    private const string SilverOfRexAndTwoDogs = """{"wrong":[{"number":2,"why":"action"}],"nodes":[{"words":"rex","type":"animal","numbers":[3,5]},{"words":"dog","type":"animal","numbers":[1]},{"words":"dog","type":"animal","numbers":[4]}]}""";
+    // The fall is judged no thing, so Group Words is given the four words left, counted from one again.
+    private static string SilverOfRexAndTwoDogs(ModelPrompt instruction) => instruction == NodeJudging.Instruction ? """{"wrong":[{"number":2,"why":"action"}]}"""
+        : """{"nodes":[{"words":"rex","type":"animal","numbers":[2,4]},{"words":"dog","type":"animal","numbers":[1]},{"words":"dog","type":"animal","numbers":[3]}]}""";
 
     // Making Silver nodes returns what it would write and writes nothing until told to, or a try would change the memory it was meant to be tried on.
     [Theory]
@@ -1289,14 +1291,15 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public async Task SilverNodesAreWrittenOnlyWhenToldTo(bool write, bool fits, int records)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
-        string prompt = "";
+        var prompts = new Dictionary<string, string>();
 
-        var answer = await NodeMaker(NodeRows(), asked => { prompt = asked; return SilverOfRexAndTwoDogs; }, sent, fits).MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write), CancellationToken.None);
+        var answer = await NodeMaker(NodeRows(), (instruction, asked) => { prompts[instruction.Name] = asked; return SilverOfRexAndTwoDogs(instruction); }, sent, fits).MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write), CancellationToken.None);
 
         // What was said before is fenced and can't close its tag, and a word already judged no thing is not asked about.
-        Assert.Contains("Person: Guess who \u2039b\u203Achewed", prompt, StringComparison.Ordinal);
-        Assert.Contains("1. [dog] Rex is a good dog.\n2. [fall] Let the chips fall.\n3. [rex] Rex is a good dog.\n", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("[other]", prompt, StringComparison.Ordinal);
+        Assert.All(prompts.Values, prompt => Assert.Contains("Person: Guess who \u2039b\u203Achewed", prompt, StringComparison.Ordinal));
+        Assert.Contains("1. [dog] Rex is a good dog.\n2. [fall] Let the chips fall.\n3. [rex] Rex is a good dog.\n", prompts["Judge Words"], StringComparison.Ordinal);
+        Assert.Contains("1. [dog] Rex is a good dog.\n2. [rex] Rex is a good dog.\n", prompts["Group Words"], StringComparison.Ordinal);
+        Assert.DoesNotContain("[other]", prompts["Judge Words"], StringComparison.Ordinal);
         Assert.Equal(records > 0, answer!["written"]!.GetValue<bool>());
         Assert.Equal(["rex:t1|User|rex,t2|User|rex:t1|UserSummary|0,t2|UserSummary|1", "dog:t1|User|dog:t1|UserSummary|0", "dog:t2|User|dog:"],
             answer["nodes"]!.AsArray().Select(node => $"{node!["words"]}:{string.Join(",", node["bronzeNodeIds"]!.AsArray())}:{string.Join(",", node["chunkIds"]!.AsArray())}"));
@@ -1305,44 +1308,74 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(answer["nodes"]!.AsArray().Select(node => node!["id"]!.GetValue<string>()).Distinct().Count(), answer["nodes"]!.AsArray().Count);
     }
 
-    // A reply is used whole or not at all: a number in two nodes, one never given or a reply cut short would join what nobody judged to be one thing.
+    // One number a reply gets wrong costs that word alone, which stands as a node of its own, and is said; only a reply that is not whole makes nothing.
     [Theory]
-    [InlineData("""{"wrong":[],"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}]}""", "rex:1+2|dog:3", "a number left out stands alone")]
-    [InlineData("""{"wrong":[],"nodes":[{"words":"Fido","type":"wizard","numbers":[1,2,3]}]}""", "rex:1+2+3", "a name never said and a type there isn't are not kept")]
-    [InlineData("""{"wrong":[],"nodes":[{"words":"rex","type":"animal","numbers":[1,2]},{"words":"dog","type":"animal","numbers":[2,3]}]}""", null, "a number in two nodes")]
-    [InlineData("""{"wrong":[{"number":1,"why":"action"}],"nodes":[{"words":"rex","type":"animal","numbers":[1]}]}""", null, "a word both no thing and a node")]
-    [InlineData("""{"wrong":[],"nodes":[{"words":"rex","type":"animal","numbers":[9]}]}""", null, "a number never given")]
-    [InlineData("""{"wrong":[],"nodes":[{"words":"rex","type":"animal","numbers":[1],"known":2}]}""", null, "a known node never shown")]
-    [InlineData("""{"wrong":[],"nodes":[{"words":"rex","ty""", null, "a reply cut short")]
-    public void AReplyOfNodesIsUsedWholeOrNotAtAll(string reply, string? expected, string equivalenceClass)
+    [InlineData("""{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}]}""", "rex:1+2|dog:3", 0, "a number left out stands alone")]
+    [InlineData("""{"nodes":[{"words":"Fido","type":"wizard","numbers":[1,2,3]}]}""", "rex:1+2+3", 0, "a name never said and a type there isn't are not kept")]
+    [InlineData("""{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]},{"words":"dog","type":"animal","numbers":[2,3]}]}""", "rex:1|dog:3|rex:2", 1, "a number in two nodes is in neither")]
+    [InlineData("""{"nodes":[{"words":"rex","type":"animal","numbers":[1,2,9]}]}""", "rex:1+2|dog:3", 1, "a number never given")]
+    [InlineData("""{"nodes":[{"words":"rex","type":"animal"},{"words":"dog","type":"animal","numbers":[3]}]}""", "dog:3|rex:1|rex:2", 1, "a node with no numbers")]
+    [InlineData("""{"nodes":[{"words":"rex","ty""", null, 0, "a reply cut short")]
+    public void OneBadNumberCostsItsOwnWordAlone(string reply, string? expected, int problems, string equivalenceClass)
     {
         var mentions = new[] { ("t1", "rex"), ("t2", "rex"), ("t2", "dog") }.Select(each => new NodeMaking.Mention(each.Item1, each.Item2, "", [])).ToList();
 
-        var read = NodeMaking.ReadSilver(reply, mentions, 1);
+        var read = NodeMaking.ReadGroups(reply, mentions.Select(mention => mention.Word).ToList());
 
-        string? made = read is null ? null : string.Join("|", NodeMaking.MakeSilver("u1", read, mentions, [], "a-model", DateTime.UnixEpoch)
+        string? made = read is null ? null : string.Join("|", NodeMaking.MakeSilver("u1", read.Groups, mentions, "a-model", DateTime.UnixEpoch)
             .Select(node => $"{node.Words}:{string.Join("+", node.BronzeNodeIds.Select(id => mentions.FindIndex(mention => mention.BronzeNodeId == id) + 1))}"));
-        Assert.True(expected == made, $"{equivalenceClass}: {made}");
+        Assert.True(expected == made && problems == (read?.Problems.Count ?? 0), $"{equivalenceClass}: {made}, {string.Join("; ", read?.Problems ?? [])}");
+    }
+
+    // A making says which prompt it could not read, or which word: a verdict with no reason eve knows keeps its word and leaves it to be judged again.
+    [Theory]
+    [InlineData("no JSON", null, 0, "Nothing was made: Judge Words gave an answer that could not be read", "", "a judgment that is not JSON")]
+    [InlineData("""{"wrong":[]}""", "no JSON", 0, "Nothing was made: Group Words gave an answer that could not be read", "", "groups that are not JSON")]
+    [InlineData("""{"wrong":[{"number":2,"why":"verb"}]}""", """{"nodes":[]}""", 4, "5 Silver nodes, 0 words no thing", "\"fall\"", "a reason eve doesn't know")]
+    [InlineData("""{"wrong":[{"number":1,"why":"part"},{"number":2,"why":"action"},{"number":3,"why":"part"},{"number":4,"why":"part"},{"number":5,"why":"part"}]}""", null, 5, "0 Silver nodes, 5 words no thing", "", "every word no thing, so nothing is grouped")]
+    public async Task AMakingSaysWhatItCouldNotRead(string judged, string? grouped, int verdicts, string message, string unread, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        var answer = await NodeMaker(NodeRows(), (instruction, _) => instruction == NodeJudging.Instruction ? judged : grouped ?? throw new InvalidOperationException("nothing is left to group"), sent)
+            .MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write: true), CancellationToken.None);
+
+        Assert.True(answer!["message"]!.GetValue<string>().StartsWith(message, StringComparison.Ordinal), $"{equivalenceClass}: {answer["message"]}");
+        Assert.Contains(unread, string.Join(" ", (answer["unread"]?.AsArray() ?? []).Select(problem => problem!.GetValue<string>())), StringComparison.Ordinal);
+        Assert.Equal(verdicts, sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.NodeVerdictKind));
+    }
+
+    // Words saved on the Prompts page are what both of Silver Node's prompts are asked by.
+    [Fact]
+    public async Task SilverNodesAreMadeByTheSavedWords()
+    {
+        var asked = new List<string>();
+        IReadOnlyList<PromptTable.Version> saved = NodeMaking.SilverPrompts.Select(prompt => new PromptTable.Version(PromptTable.IdOf(prompt), 2, default, "u1", "", $"Saved {prompt.Name}")).ToList();
+        var tools = new maas.Functions.NodeTools(NodeRows(), (_, instruction, _, _) => { asked.Add(instruction.Words); return Task.FromResult((asked.Count == 1 ? """{"wrong":[]}""" : """{"nodes":[]}""", string.Empty, 10L, 2L)); },
+            (_, _) => Task.FromResult("a-model"), new maas.Functions.EmbedTexts((_, _) => throw new InvalidOperationException("nothing is kept")), (_, _) => Task.CompletedTask, (_, _) => Task.FromResult(true), prompts: _ => Task.FromResult(saved));
+
+        await tools.MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1"]), CancellationToken.None);
+
+        Assert.Equal(["Saved Judge Words", "Saved Group Words"], asked);
     }
 
     private const string KnownRex = """{"UserId":"u1","SilverNodeId":"s1","Words":"rex","Forms":["rex"],"Type":"animal","BronzeNodeIds":["t1|User|rex"],"ChunkIds":[],"TranscriptIds":["t1"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""";
     private const string KnownDog = """{"UserId":"u1","SilverNodeId":"s2","Words":"dog","Forms":["dog"],"Type":"animal","BronzeNodeIds":["t2|User|dog"],"ChunkIds":[],"TranscriptIds":["t2"],"Model":"a-model","Made":"2026-12-03T00:00:00Z"}""";
 
-    // A thing said again joins the node already made for it as that node's next version, and a mention already in a node is not judged again, or it would stand in two.
+    // A mention already in a node is not judged again, or it would stand in two; the same thing said since gets a node of its own, which Gold joins to the first.
     [Fact]
-    public async Task AThingSaidAgainIsTheNextVersionOfItsNode()
+    public async Task AMentionStandsInOneSilverNode()
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
-        string prompt = "";
+        var prompts = new List<string>();
 
-        var answer = await NodeMaker(NodeRows(silver: KnownRex), asked => { prompt = asked; return """{"wrong":[],"nodes":[{"words":"rex","type":"object","numbers":[4],"known":1}]}"""; }, sent)
+        var answer = await NodeMaker(NodeRows(silver: KnownRex), (_, asked) => { prompts.Add(asked); return prompts.Count == 1 ? """{"wrong":[]}""" : """{"nodes":[{"words":"rex","type":"animal","numbers":[4]}]}"""; }, sent)
             .MakeSilverNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write: true), CancellationToken.None);
 
-        Assert.StartsWith("<known>\n1. [rex] animal: Rex is a good dog.\n</known>\n", prompt, StringComparison.Ordinal);
-        Assert.Contains("4. [rex] Rex barked.", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("] Rex is a good dog.\n3.", prompt, StringComparison.Ordinal);
-        var rex = Assert.Single(sent, row => row["SilverNodeId"]?.GetValue<string>() == "s1");
-        Assert.Equal(("animal", "t1|User|rex,t2|User|rex"), (rex["Type"]!.GetValue<string>(), string.Join(",", rex["BronzeNodeIds"]!.AsArray())));
+        Assert.Contains("4. [rex] Rex barked.", prompts[0], StringComparison.Ordinal);
+        Assert.DoesNotContain("[rex] Rex is a good dog.", prompts[0], StringComparison.Ordinal);
+        Assert.DoesNotContain(sent, row => row["SilverNodeId"]?.GetValue<string>() == "s1");
+        Assert.Equal("t2|User|rex", string.Join(",", Assert.Single(sent, row => row["Words"]?.GetValue<string>() == "rex")["BronzeNodeIds"]!.AsArray()));
         Assert.Equal(4, answer!["nodes"]!.AsArray().Count);
     }
 
@@ -1356,7 +1389,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
 
-        var answer = await NodeMaker(NodeRows(silver: KnownRex + "\n" + KnownDog, gold: known), _ => reply, sent).MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s1", "s2"], write: true), CancellationToken.None);
+        var answer = await NodeMaker(NodeRows(silver: KnownRex + "\n" + KnownDog, gold: known), (_, _) => reply, sent).MakeGoldNodesAsync(NodesAsked(NodeMaking.NodesField, ["s1", "s2"], write: true), CancellationToken.None);
 
         var rows = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.GoldNodeKind).ToList();
         string made = string.Join("|", rows.Select(row => $"{row["Words"]}:{string.Join(",", row["SilverNodeIds"]!.AsArray())}"));
@@ -1367,14 +1400,14 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // Gold can be tried from turns before any Silver is kept, and never written so, since its Silver would not be there to lead back to.
     [Theory]
-    [InlineData(false, 2)] // a try: the model is asked for Silver, then for Gold
+    [InlineData(false, 3)] // a try: the model is asked for Silver's two prompts, then for Gold
     [InlineData(true, 0)] // told to write, so refused before anything is read
     public async Task GoldFromTurnsIsOnlyEverTried(bool write, int calls)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         int called = 0;
 
-        var answer = await NodeMaker(NodeRows(), prompt => { called++; return prompt.Contains("<things>", StringComparison.Ordinal) ? """{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}],"unsure":[]}""" : SilverOfRexAndTwoDogs; }, sent)
+        var answer = await NodeMaker(NodeRows(), (instruction, _) => { called++; return instruction == NodeMaking.GoldInstruction ? """{"nodes":[{"words":"rex","type":"animal","numbers":[1,2]}],"unsure":[]}""" : SilverOfRexAndTwoDogs(instruction); }, sent)
             .MakeGoldNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"], write), CancellationToken.None);
 
         Assert.Equal(calls, called);
@@ -1386,7 +1419,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [Fact]
     public async Task AWordLeadsBackToItsChunksAndTurns()
     {
-        var tools = NodeMaker(NodeRows(), _ => throw new InvalidOperationException("no model is asked"), []);
+        var tools = NodeMaker(NodeRows(), (_, _) => throw new InvalidOperationException("no model is asked"), []);
 
         var rex = await tools.GetNodeLineageAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeMaking.WordField] = "Rex" }, CancellationToken.None);
         var other = await tools.GetNodeLineageAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeMaking.WordField] = "other" }, CancellationToken.None);
@@ -1401,13 +1434,13 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public async Task TheNodeQueriesBindNoReservedName()
     {
         var asked = new List<string>();
-        var tools = NodeMaker(NodeRows(asked: asked), prompt => prompt.Contains("<things>", StringComparison.Ordinal) ? """{"nodes":[],"unsure":[]}""" : SilverOfRexAndTwoDogs, []);
+        var tools = NodeMaker(NodeRows(asked: asked), (instruction, _) => instruction == NodeMaking.GoldInstruction ? """{"nodes":[],"unsure":[]}""" : SilverOfRexAndTwoDogs(instruction), []);
 
         await tools.MakeGoldNodesAsync(NodesAsked(NodeMaking.TurnsField, ["t1", "t2"]), CancellationToken.None);
         await tools.GetNodeLineageAsync(new System.Text.Json.Nodes.JsonObject { [maas.Functions.NameAskingUser.UserIdField] = "u1", [NodeMaking.WordField] = "rex" }, CancellationToken.None);
 
         Assert.True(asked.Count >= 9);
-        Assert.All(asked.Append(NodeMaking.WithVectorQuery(["rex"])), csl => Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)));
+        Assert.All(asked.Append(NodeMaking.WithVectorQuery(["rex"])).Append(NodeMaking.WordsOfQuery("Rex barked")), csl => Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)));
     }
 
     // Made-up turns of one person that landed in one batch: Rex taken to the lake, then a boat Alex means to sell, with what was said before and three chunks.
@@ -1592,6 +1625,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     [InlineData("""{"name":"Say Less","tier":"silver chunk","words":"Shorter."}""", "60 Every Memory in use", "nothing said of where")]
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk","words":"Shorter.","position":35,"reads":"Refused Memories","inUse":false}""", "35 Refused Memories off", "its place and its use given")]
     [InlineData("""{"name":"Say Less","tier":"Gold Chunk","words":"Shorter."}""", "tier is one of", "a tier that doesn't run from the table")]
+    [InlineData("""{"name":"Say Less","tier":"Silver Node","words":"Shorter."}""", "tier is one of", "a tier whose steps the code still names")]
     [InlineData("""{"name":"find","tier":"Silver Chunk","words":"Shorter."}""", "a short name of its own", "a name taken")]
     [InlineData("""{"name":"Say Less","tier":"Silver Chunk"}""", "there are no words", "no words")]
     [InlineData("""{"name":"Say Less","tier":"Bronze Chunk","words":"Shorter.","size":"Large"}""", "size chosen for Real-Time Chunk", "a size where the tier has one")]
@@ -1603,6 +1637,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.True(said.Contains(expected, StringComparison.Ordinal), $"{equivalenceClass}: {said}");
         if (version is { Off: false })
             Assert.Equal("Say Less", PromptTable.InUse(PromptTable.SilverChunk, [version with { Size = "Large" }])[^1].Name);
+        Assert.Contains("only their words", PromptTable.Change(new System.Text.Json.Nodes.JsonObject { ["inUse"] = false }, PromptTable.Named("Group Words", [])!, [new("group-words", 1, DateTimeOffset.UnixEpoch, "deploy", "", "Words")], DateTimeOffset.UnixEpoch).Refusal, StringComparison.Ordinal);
         Assert.Equal(maas.Functions.EvaluationTools.EmbeddedCatalog().OfSize("Large")!.Model, JobModels.HeldModel(JobModels.AtSize("Large"), maas.Functions.EvaluationTools.EmbeddedCatalog()));
     }
 

@@ -16,9 +16,8 @@ public static class TestReport
         var rows = new List<LogEntry>();
         rows.AddRange(TestRows(Directory.Exists(resultsFolder) ? Directory.GetFiles(resultsFolder, "*.trx").Select(File.ReadAllText) : []));
         rows.Add(PackageRow(PackageAudit.Read(Projects(File.ReadAllText(Path.Combine(root, "eve.slnx"))).Select(project => Run(root, "dotnet", "list", project, "package", "--vulnerable", "--include-transitive")))));
-        string tracked = Run(root, "git", "ls-files");
         // The owner's private values live in an untracked file GitHub never has, so here the audits read for the patterns alone.
-        foreach (var category in GovernanceAudit.Audit(root, tracked.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries), []))
+        foreach (var category in GovernanceAudit.Audit(root, TrackedFiles(root), []))
             rows.Add(Entry(category.Clean ? "INFO" : "ERROR", category.Line));
         foreach (var row in rows)
             Console.WriteLine($"{row.Level} {row.Message.Split('\n')[0]}");
@@ -28,6 +27,10 @@ public static class TestReport
         await DeployAll.SendToLogsAsync(credential, context, rows);
         return 0;
     }
+
+    // Names as they are, since git quotes one with an accent in it and the audit would then find no such file.
+    public static IReadOnlyList<string> TrackedFiles(string root)
+        => Run(root, "git", "-c", "core.quotePath=false", "ls-files").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     // Every project the solution builds, so one added to it is audited without being named again; one it never builds has no packages to read.
     public static IReadOnlyList<string> Projects(string solution)

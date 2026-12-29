@@ -24,15 +24,16 @@ public static class JobModels
     public static ModelJob QueueAsks { get; } = new("modelEnterQueueAsks", "Queue Manager", "Finds what you asked for in a conversation and puts it on your list.");
     public static ModelJob SecurityManager { get; } = new("modelSecurityManager", "Security Manager", "Reads a finished change for ways in before it goes live.");
 
-    // What a prompt runs on that is no choice of the page's: Silver runs Small, the judge is held, and each evaluation names what answers.
+    // What a prompt runs on that is no choice of the page's: Silver and its nodes run Small, the judge is held, and each evaluation names what answers.
     public static ModelJob WholeSilver { get; } = new("wholeSilver", "Whole Silver", "Makes whole Silver memories of what was said, every quarter hour.");
+    public static ModelJob SilverNodes { get; } = new("silverNodes", "Silver Nodes", "Takes out the words that name no thing and puts together the forms of one, for a few turns at a time.");
     public static ModelJob Judge { get; } = new("judge", "Judge", "Grades each evaluation answer. Held where it is, since a different judge's scores cannot be compared with the old ones.");
     public static ModelJob EvaluationAnswer { get; } = new("answer", "Answer", "Answers an evaluation's questions on the model the evaluation names.");
 
     // The work of a prompt whose own row names its size, whatever its tier runs on.
     public static ModelJob AtSize(string size) => new(SizedPrefix + size, size, $"Runs on {size}, as its own row says.");
     private const string SizedPrefix = "size:";
-    private static string? OwnSize(ModelJob job) => job.Id.StartsWith(SizedPrefix, StringComparison.Ordinal) ? job.Id[SizedPrefix.Length..] : job == WholeSilver ? ModelSizes.Small : null;
+    private static string? OwnSize(ModelJob job) => job.Id.StartsWith(SizedPrefix, StringComparison.Ordinal) ? job.Id[SizedPrefix.Length..] : HeldSmall(job) ? ModelSizes.Small : null;
 
     // The model behind a size no choice on the page changes, or null for a job that has one.
     public static string? HeldModel(ModelJob job, ModelCatalog catalog) => OwnSize(job) is { } size ? catalog.OfSize(size)?.Model : null;
@@ -52,9 +53,12 @@ public static class JobModels
             .GroupBy(row => row.Text("Id")!, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => new Choice(catalog.SizeOf(group.First().Text("Text"))!, group.First().Time("Timestamp"), group.First().Text("Source") ?? string.Empty), StringComparer.Ordinal);
 
-    // The exact model a job runs: the one behind its chosen size, or the one Deploy All set while none is chosen.
+    private static bool HeldSmall(ModelJob job) => job == WholeSilver || job == SilverNodes;
+
+    // The exact model a job runs: Small for one held there, the one behind its chosen size, or the one Deploy All set while none is chosen.
     public static string ModelFor(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
-        => choices.TryGetValue(job.Id, out var choice) && catalog.OfSize(choice.Size) is { } sized ? sized.Model : deployed(job);
+        => HeldSmall(job) ? catalog.OfSize(ModelSizes.Small)?.Model ?? deployed(job)
+            : choices.TryGetValue(job.Id, out var choice) && catalog.OfSize(choice.Size) is { } sized ? sized.Model : deployed(job);
 
     // How often one model may fail a piece of work before a bigger one takes it, where a job has one to step up to.
     public const int FailuresOnAStep = 2;

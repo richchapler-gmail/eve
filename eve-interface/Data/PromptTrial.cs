@@ -87,6 +87,26 @@ public static class PromptTrial
         => Chunks.Lines(string.Join("\n", replies.Where(reply => TurnSummary.Clean(reply).Length > 0).Select(reply => reply.Trim()))).Where(line => line.Kind != ChunkKinds.Joke)
             .Select((line, at) => new SilverMaking.Bronze($"C{(at + 1).ToString(CultureInfo.InvariantCulture)}", TranscriptId, $"{TranscriptId}|{at + 1}", line.Text)).ToList();
 
+    // The typed words as the turn a node is made from, and each word the graph would take from them with the Bronze that says it.
+    public static (NodeMaking.Turn Turn, IReadOnlyList<NodeMaking.Mention> Mentions) Nodes(string said, DateTimeOffset saidAt, IEnumerable<string> words, IReadOnlyList<SilverMaking.Bronze> bronze)
+        => (new NodeMaking.Turn(TranscriptId, saidAt, said, []), words.Select(word => new NodeMaking.Mention(TranscriptId, word, NodeJudging.Saying(said, word) is { Length: > 0 } sentence ? sentence : NodeJudging.NotAsWritten,
+            bronze.Where(chunk => NodeJudging.Saying(chunk.Chunk, word).Length > 0).Select(chunk => chunk.Chunk).ToList())).ToList());
+
+    // A node as the page shows it: its words, every form they were said in, its type and the Bronze that says them.
+    public static JsonObject Json(NodeMaking.Group group, IReadOnlyList<NodeMaking.Mention> mentions)
+    {
+        var behind = group.Places.Select(at => mentions[at]).ToList();
+        return new()
+        {
+            ["words"] = group.Words.Length > 0 ? group.Words : behind[0].Word, ["forms"] = Lines(behind.Select(mention => mention.Word).Distinct(StringComparer.Ordinal)),
+            ["type"] = group.Type.Length > 0 ? group.Type : "other", ["bronze"] = Lines(behind.SelectMany(mention => mention.ChunkIds).Distinct(StringComparer.Ordinal)),
+        };
+    }
+
+    // The words left out, each with why, as the page shows them.
+    public static JsonArray Wrong(NodeMaking.SilverReply reply, IReadOnlyList<NodeMaking.Mention> mentions)
+        => new(reply.Wrong.OrderBy(each => each.Key).Select(each => (JsonNode?)new JsonObject { ["word"] = mentions[each.Key].Word, ["why"] = each.Value }).ToArray());
+
     private static JsonArray Lines(IEnumerable<string> lines) => new(lines.Select(line => (JsonNode?)line).ToArray());
 
     // A memory as the page shows it: its words, its kind, the Bronze beneath it and the words said that it rests on.

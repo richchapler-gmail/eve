@@ -44,14 +44,16 @@ public static class PromptTable
     public static IReadOnlyList<string> AllReads { get; } = [EveryMemory, RefusedMemories];
 
     // A tier whose work is done by whichever of its prompts are in use: the job they run on, what Costs calls their calls, the function that sends them, what the code
-    // adds beneath each, and whether each may name a size of its own.
-    public sealed record Tier(string Name, string Group, ModelJob Job, string Caller, string UsedBy, string Adds, bool Sized);
+    // adds beneath each, whether each may name a size of its own, and whether its rows are its list. One whose rows are not has steps the code still names, each with a reply of its own, so its words alone are data.
+    public sealed record Tier(string Name, string Group, ModelJob Job, string Caller, string UsedBy, string Adds, bool Sized, bool Iterated = true);
 
     public static Tier BronzeChunk { get; } = new("Bronze Chunk", "Bronze", JobModels.Chunk, TurnSummary.Caller, "embed_turn", BronzeSteps.Adds, false);
     public static Tier SilverChunk { get; } = new("Silver Chunk", "Silver", JobModels.WholeSilver, SilverMaking.Caller, ChunkRefining.FunctionName, SilverMaking.Adds, true);
 
-    // The tiers that run from the table. Gold's and the nodes' prompts join as their own work is moved to it.
-    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk];
+    public static Tier SilverNode { get; } = new(NodeTiers.SilverNodeTier, NodeTiers.SilverNodeTier, JobModels.SilverNodes, NodeMaking.Caller, NodeMaking.SilverFunctionName, string.Empty, false, Iterated: false);
+
+    // Gold's prompts join as their own work is moved to the table.
+    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk, SilverNode];
 
     // A row written before tiers were named in full holds only its group.
     private static Tier? TierNamed(string name) => Tiers.FirstOrDefault(tier => string.Equals(tier.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(tier.Group, name.Trim(), StringComparison.OrdinalIgnoreCase));
@@ -68,7 +70,8 @@ public static class PromptTable
     public const int LastPosition = 1000;
 
     // The prompts eve was built with, each its row's first version and what runs if the table can't be read; changing one here changes nothing once it is in the table.
-    public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction), .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt))];
+    public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction), .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt)),
+        .. NodeMaking.SilverPrompts.Select((prompt, at) => new Kept(SilverNode, (at + 1) * Gap, prompt))];
 
     // Every prompt there is, in its tier's order: the table's rows, and any built-in one the table has no row for.
     public static IReadOnlyList<Kept> Standing(IReadOnlyList<Version> versions)
@@ -79,6 +82,9 @@ public static class PromptTable
     }
 
     public static IReadOnlyList<ModelPrompt> InUse(Tier tier, IReadOnlyList<Version> versions) => Standing(versions).Where(kept => kept.Tier == tier && kept.InUse).Select(kept => kept.Prompt).ToList();
+
+    // One prompt the code asks for by name, with its words in force.
+    public static ModelPrompt InForce(ModelPrompt prompt, IReadOnlyList<Version> versions) => Named(prompt.Name, versions)?.Prompt ?? prompt;
 
     public static string NoneInUse(Tier tier) => $"No {tier.Name} prompt is in use, so nothing is made.";
 
@@ -206,10 +212,14 @@ public static class PromptTable
         return version with { SavedAt = now, SavedBy = FlagOf(body, AskedInChatField) == true ? Eve : TextOf(body, OwnerPress.UserIdField) ?? Eve, Why = says.Length > MostCharactersOfWhy ? says[..MostCharactersOfWhy] : says };
     }
 
+    private static bool GivesSettings(JsonObject body) => new[] { PositionField, ReadsField, SizeField, InUseField }.Any(name => body[name] is not null);
+
     // The settings given, each on the version, with what was changed in words; or why one of them can't be.
     private static (Version Version, string Did, string? Refusal) WithSettings(JsonObject body, Tier tier, Version version, Kept? was)
     {
         var did = new List<string>();
+        if (!tier.Iterated && GivesSettings(body))
+            return (version, string.Empty, $"Not saved: {tier.Name}'s prompts each have one place in eve's code, so only their words can be changed.");
         if (NumberOf(body, PositionField) is { } position && position != was?.Position)
         {
             if (position is < 1 or > LastPosition)
@@ -248,8 +258,8 @@ public static class PromptTable
     public static (Version? Version, string? Refusal) Add(JsonObject body, IReadOnlyList<Version> versions, DateTimeOffset now)
     {
         string name = TextOf(body, NameField) ?? string.Empty;
-        if (TierNamed(TextOf(body, TierField) ?? string.Empty) is not { } tier)
-            return (null, $"Not saved: {TierField} is one of {string.Join(", ", Tiers.Select(each => each.Name))}, the tiers whose prompts run from the table.");
+        if (TierNamed(TextOf(body, TierField) ?? string.Empty) is not { Iterated: true } tier)
+            return (null, $"Not saved: {TierField} is one of {string.Join(", ", Tiers.Where(each => each.Iterated).Select(each => each.Name))}, the tiers whose prompts run from the table.");
         string id = IdOf(name);
         if (id.Length == 0 || name.Length > 40 || Standing(versions).Any(kept => IdOf(kept.Prompt) == id))
             return (null, "Not saved: a new prompt needs a short name of its own, at most 40 characters, two words as a guide.");
@@ -268,7 +278,7 @@ public static class PromptTable
         var newest = versions[0];
         string? words = TextOf(body, WordsField)?.Replace("\r\n", "\n", StringComparison.Ordinal);
         int? earlier = NumberOf(body, VersionField);
-        bool settings = new[] { PositionField, ReadsField, SizeField, InUseField }.Any(name => body[name] is not null);
+        bool settings = GivesSettings(body);
         if (words is not null && earlier is not null || words is null && earlier is null && !settings)
             return (null, $"Not saved: give {WordsField}, the prompt's new words whole, or {VersionField}, the earlier version to put back, and not both.");
         if (NumberOf(body, ReadVersionField) is { } read && read != newest.Number)

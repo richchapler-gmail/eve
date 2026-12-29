@@ -51,6 +51,10 @@ public sealed class PromptTools
         return _lastRead.Versions;
     }
 
+    // One prompt the code asks for by name, as it is in force, from the table as it was read in the last minute.
+    public async Task<ModelPrompt> KeptAsync(ModelPrompt prompt, CancellationToken cancellationToken)
+        => PromptTable.InForce(prompt, _now() - _lastRead.At < WordsKept ? _lastRead.Versions : await InForceAsync(cancellationToken).ConfigureAwait(false));
+
     // A tier's prompts in use, in their order, from the table as it was read in the last minute.
     public async Task<IReadOnlyList<ModelPrompt>> InUseAsync(PromptTable.Tier tier, CancellationToken cancellationToken)
         => PromptTable.InUse(tier, _now() - _lastRead.At < WordsKept ? _lastRead.Versions : await InForceAsync(cancellationToken).ConfigureAwait(false));

@@ -144,7 +144,7 @@ public sealed class SilverTools
         {
             var asked = ids.Where(memories.ContainsKey).Select(id => memories[id]).ToList();
             var replies = await Task.WhenAll(asked.Select(async held =>
-                await AskAsync(ask, prompts[at], SilverMaking.Handed(talk.About(held.Cites), [held]), SilverMaking.ReadChanges, cancellationToken, unread: []).ConfigureAwait(false))).ConfigureAwait(false);
+                await AskOrAsync(ask, prompts[at], SilverMaking.Handed(talk.About(held.Cites), [held]), SilverMaking.ReadChanges, [], cancellationToken).ConfigureAwait(false))).ConfigureAwait(false);
             // Taken in the order asked, so the same replies always leave the same memories.
             foreach (var (held, (changes, read)) in asked.Zip(replies))
             {
@@ -167,7 +167,7 @@ public sealed class SilverTools
             }
         }
 
-        foreach (var given in (await AskAsync(ask, prompts[0], SilverMaking.Handed(talk, []), SilverMaking.ReadChanges, cancellationToken).ConfigureAwait(false)).Reply)
+        foreach (var given in await AskAsync(ask, prompts[0], SilverMaking.Handed(talk, []), SilverMaking.ReadChanges, cancellationToken).ConfigureAwait(false))
             Add(given, [], 0);
         int found = memories.Count;
         for (int at = 1; at < prompts.Count && memories.Count > 0; at++)
@@ -182,8 +182,12 @@ public sealed class SilverTools
         return new Standing(InOrder().Where(memory => memory.Memory.Length > 0 && memory.Refused.Count == 0).ToList(), found, unread);
     }
 
-    // One call's reply as it is read. One that can't be read twice is `unread` where the caller can go on without it.
-    private static async Task<(TReply Reply, bool Read)> AskAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, CancellationToken cancellationToken, TReply? unread = null) where TReply : class
+    // One call's reply as it is read; one that can't be read twice ends the work.
+    public static async Task<TReply> AskAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, CancellationToken cancellationToken) where TReply : class
+        => (await AskOrAsync(ask, instruction, prompt, read, null, cancellationToken).ConfigureAwait(false)).Reply;
+
+    // The same, but one that can't be read twice is `unread`, and said to be, where the caller can go on without it.
+    private static async Task<(TReply Reply, bool Read)> AskOrAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, TReply? unread, CancellationToken cancellationToken) where TReply : class
     {
         string error = string.Empty;
         for (int attempt = 0; attempt < TriesPerCall; attempt++)
