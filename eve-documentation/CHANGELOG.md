@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-28 · Build 1.2026.1228.1704 · Documentation: Every Decision Shows
+
+Queue item q-14d760025e, with q-b5302d4003. get_decisions gives every decision when no count is asked for, and says how many match beside however many it gives, so a list cut short says so. It stopped at 500 without a word: on this day 586 were kept and the 86 oldest reached neither the Decisions page nor a run told to read them first. The page needed no change, since it draws all it is given. Three test cases were added.
+Substrate: Azure unchanged, one input's limit taken off; Data Explorer unchanged; code about 3 lines more; tests 3 cases more.
+
 ### 2026-12-28 · Build 1.2026.1228.1503 · Error: Nightly Stop Said Plainly
 
 Queue item q-fa550ccc23. While the database is off for its nightly stop, a chat hears one plain sentence that it is stopped and will be back in a few minutes, after about ten seconds and not after a minute or more. Every such failure is filed as the stop and not as a new error, and a scheduled job that is cut off is said to be cut off, where it was called silent (q-8158f45614).
