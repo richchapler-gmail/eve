@@ -10,7 +10,12 @@ Eve is a memory that any chat reaches through her MCP tools, with a web interfac
 
 ## Architecture diagrams
 
-The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box means not built yet. The first page, recall rule set, is the design recall is being built toward, so some of what it shows is not built yet, though only its Node Attributes box is dashed.
+The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box means not built yet. The first page, recall rule set, is the design recall is being built toward, and only its Node Attributes box is dashed though more of it is not built. As of December 29, 2026:
+
+- **Built and running**: User Prompt with its spelling correction, Extract Words, Bronze Chunk, Bronze Node and Response. Bronze Chunk still reads one turn before, where the page says none
+- **Running another way**: Silver Chunk is made by the page's five prompts, by a job on the quarter hour that runs only while the owner has not paused it, rather than as its Bronze lands. Match Nodes, Pull Associated, Match Chunks and Pack Prompt are one step today: every chunk is scored by the prompt's words and by its meaning, whichever is higher, and the best three for each part of the prompt are packed; in a prompt of several parts all but each one's best must stand one standard deviation over the mean, where the page says two for every prompt
+- **Built and not turned on**: Silver Node and Gold Node, made only for a few turns or nodes named by hand, with Silver still doing the matching to earlier nodes that the page gives to Gold; and Gold Chunk, paused, by an older prompt than the two the page names
+- **Not built**: Gold Chunk looking back at similar Silver and Gold, with its two prompts, and Node Attributes
 
 ## Project layout
 
@@ -65,7 +70,7 @@ The current graph is Ant Trails: update policies in Azure Data Explorer produce 
 | Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |
 | Explain | Partial | What enrich_prompt packed and why, and how long each step took, are shown in the chat with every answer |
 | Resolve | Missing | `yes`, `same`, `do that` are not resolved against context before recall |
-| Update | Working, early | Each side of a turn is cut into single facts, Bronze; refine_chunks, which Data Factory asks through MCP each quarter hour unless the owner has paused it, makes whole memories of what was said since, Silver, by four prompts: find the matters, write one, check it, and write it again if refused; Gold, distilled from Silver, is paused; each has its vector |
+| Update | Working, early | Each side of a turn is cut into single facts, Bronze; refine_chunks, which Data Factory asks through MCP each quarter hour unless the owner has paused it, makes whole memories of what was said since, Silver, by five prompts: find the matters, write one, check its details, check that it is so, and write it again if refused; Gold, distilled from Silver, is paused; each has its vector |
 | Govern | Missing | No accepted/rejected/superseded lifecycle |
 | Graph | Working, early | Update policies write `Nodes` and `Edges` from each transcript, `NodeFirstAndLastSeen` materializes nouns |
 
