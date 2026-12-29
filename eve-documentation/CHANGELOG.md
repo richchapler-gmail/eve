@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-28 · Build 1.2026.1228.2201 · Memory: Check Refuses Too Much
+
+Queue item q-b78c6241d7. When whole Silver is tried, the check called Is It Really So refuses a memory for its own reasons alone: something hoped or planned told as done, something a later turn changed, a joke told as so, or a person or thing nobody could place. A plan told as a plan, a thing put on a list, what somebody said and a true story told with a laugh pass; in the run of the hundred, 18 of the 27 memories refused were good ones. The code that holds quoted proof against the turns takes a turn's heading, a known fact's heading and a quote copied with its label as said, and still refuses words nobody said. The try on the test copy tells its made-up person's plan and funny story too, so a real model meets the new words before they are live. What it keeps of the same 78 turns, and at what price, is measured once it is live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests 5 cases more.
+
 ### 2026-12-28 · Build 1.2026.1228.1141 · Memory: Silver Made Whole
 
 Queue item q-78fef7b4fa. One conversation or a few named turns go in and whole Silver memories come out, each a full account of one matter, made by many small calls: one finds the matters, one writes each, others check them, what was refused, thin or missing is written again, and it is checked again. make_silver_chunks returns what it kept and what it dropped with why, the chunks, turns and known facts behind each, and what every step took in calls, tokens and dollars. It writes nothing unless told to, runs on no schedule and changes nothing about today's Silver; a larger model can be asked once with the same rules, for comparison.
