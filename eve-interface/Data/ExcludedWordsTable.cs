@@ -61,6 +61,14 @@ public static class ExcludedWordsTable
         "| where Excluded\n" +
         "| project Word, Excluded, ExcludedBy, ExcludedBecause, ExcludedAt";
 
+    // Leaves an excluded word out where the graph is read, since its rows were written before it was excluded; nothing is deleted, so Include
+    // brings it back whole.
+    public static string LeaveOut(params string[] columns)
+        => string.Concat(columns.Select(column => $"\n| where {column} !in (({StandingFunction}() | project Word))"));
+
+    // An edge goes with either of its ends or its verb. A place's "in" is what holds it and never a verb said, so excluding the word keeps it.
+    public static readonly string LeaveOutEdges = LeaveOut("SourceId", "TargetId") + $"\n| where Type == \"in\" or Type !in (({StandingFunction}() | project Word))";
+
     public static readonly string StandingQuery = $"{StandingFunction}()\n| order by ExcludedAt desc";
 
     public static IReadOnlyList<ExcludedWord> Read(IReadOnlyList<KustoRow> rows)

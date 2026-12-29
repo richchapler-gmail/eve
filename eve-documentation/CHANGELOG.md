@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-28 · Build 1.2026.1228.1605 · Graph: Ordinary Words Aren't Names
+
+Queue item q-ddc92249ad. An ordinary word that opens a sentence with a capital, such as Queued or Fixed, is no longer taken for a name: parse_nouns asked the lexicons only whether a word was a noun or grammar, so a verb or an adverb looked like a word nobody knew. A word the lexicons hold as a name, such as Juliet or London, stays one. A word on the Exclusions leaves the graph, its nodes, its edges and get_graph's lists, as soon as it is excluded, and Include brings it back whole, since nothing is deleted. What this costs: a name that is also an ordinary word and that no lexicon holds as a name, Anthropic and Grok so far, no longer joins the graph from new turns. Ordinary words already on the graph stay there until the owner says they may go.
+Substrate: Azure unchanged; Data Explorer the same functions, one body changed; code about 20 lines more; tests 8 cases more, 5 of them run only against a live parser.
+
 ### 2026-12-28 · Build 1.2026.1228.1006 · Memory: Clear Old Leftovers
 
 Queue item q-dd5304ca72. Eve clears out leftovers the owner said yes to on December 25: three empty tables, the idle first try at tidying memory and about 31 rows it left, and the finished tool that moved the decisions. Each is counted as it goes, and one that holds more than he was told stays.

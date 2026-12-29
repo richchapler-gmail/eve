@@ -991,12 +991,12 @@ __BORROWED__
         <div id="locationsTree" class="location-lines"></div>
       </div>
       <div class="page-part fill" id="metadataNames" hidden>
-        <div class="lead">Names are a kind of noun: a capitalized word no lexicon knows, found in your own transcripts. Press Not a Name on an ordinary word that is here by mistake; it joins the Exclusions and leaves the graph.</div>
+        <div class="lead">Names are a kind of noun: a capitalized word no lexicon knows as anything but a name, found in your own transcripts. Press Not a Name on an ordinary word that is here by mistake; it joins the Exclusions and leaves the graph.</div>
         <div class="body-line quiet-line" id="namesStatus"></div>
         <div class="fill" id="namesTable"></div>
       </div>
       <div class="page-part fill scroll" id="metadataExclusions" hidden>
-        <div class="lead">Words fnParse leaves untagged whatever the lexicons say, so they never become a node or an edge: a shout, a stray letter, anything ridiculous. Found as they come; each row says who excluded it and why, and Include brings it back.</div>
+        <div class="lead">Words fnParse leaves untagged whatever the lexicons say, so they never become a node or an edge: a shout, a stray letter, anything ridiculous. One already on the graph leaves it at once. Found as they come; each row says who excluded it and why, and Include brings it back whole.</div>
         <div class="exclusion-add"><input id="exclusionsWord" placeholder="A word"><input id="exclusionsReason" placeholder="Why it is out, in plain words"><button class="std accent" id="exclusionsAdd"><span class="mdl">&#xE711;</span>Exclude</button></div>
         <div class="lead" id="metadataStatus"></div>
         <div class="exclusion-heading">Excluded</div>
