@@ -823,6 +823,12 @@ window.addEventListener("message", event => {
   #modelSizes, #jobModels, #heldModels { display: flex; flex-direction: column; gap: var(--gap-medium); } #jobModels, #heldModels { margin-top: var(--gap-medium); }
   .callout select { width: 270px; max-width: none; flex: none; }
   @media (max-width: 700px) { .callout select { flex: 0 1 270px; min-width: 0; max-width: 100%; } .callout { flex-wrap: wrap; } .callout .meaning { flex-basis: 100%; } }
+  /* The rules recall goes by: cosine similarity large over the rest, each with whose word it stands on, and the decision behind it expanded by a press. */
+  #recallRules { display: flex; flex-direction: column; gap: var(--gap-small); }
+  .callout.rule { flex-wrap: wrap; } .callout.rule .does { flex: 1 1 320px; min-width: 0; font-size: var(--font-body); color: #000; } .callout.rule .word { flex: none; width: 190px; font-size: var(--font-label); color: #000; }
+  .callout.rule .word.open { color: #a33a00; } .callout.rule .word .since { display: block; opacity: .65; } .callout.rule details { flex-basis: 100%; margin: 0; font-size: var(--font-label); } .callout.rule details div { white-space: pre-line; user-select: text; overflow-wrap: anywhere; }
+  .callout.rule.first .name, .callout.rule.first .does { font-size: var(--font-panel-heading); }
+  @media (max-width: 700px) { .callout.rule .name, .callout.rule .word { width: 100%; } }
   .hint-line { font-size: var(--font-label); color: var(--panel-ink); opacity: .65; }
   .body-line { font-size: var(--font-body); color: var(--panel-ink); }
   .add-box { background: var(--tint); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small) var(--gap-medium); display: flex; gap: var(--gap-medium); align-items: flex-start; }
@@ -1023,6 +1029,8 @@ __BORROWED__
         <div class="lead">How Enrich chooses the memories packed into every prompt after your words. Changes apply on the next transcript once saved.</div>
         <div class="blue-box"><div class="box-head"><span class="title">Packing</span><button class="std accent" id="packingSave"><span class="mdl">&#xE74E;</span>Save</button></div>
           <div class="white-box"><div id="packingSettings"></div><div class="hint-line" id="packingHistory"></div><div class="body-line" id="packingStatus"></div></div></div>
+        <div class="blue-box"><div class="box-head"><span class="title">Rules</span></div>
+          <div class="white-box"><div class="hint-line">Everything that decides which memories come back, read from what runs. A rule taken off this list stops acting.</div><div id="recallRules"></div></div></div>
       </div>
       <div class="page-part fill scroll" id="configureModels" hidden>
         <div class="lead">How big a model each of eve's own jobs runs on: Small, unless there is a reason not to. Choose a size and it is saved, and in use within a minute. The first three lines say which model each size is.</div>
@@ -2794,6 +2802,8 @@ function dataTable(element, columns, rows, options) {
 // Every dashboard is gridstack.js's grid, its widgets panels with a title and a body, placed where the owner last left them in this browser.
 let dashboard = null;
 
+// A phone shows one column, and only the twelve-column layout is kept, so a move there never narrows the widgets on a wide page.
+const WIDGET_COLUMNS = { breakpointForWindow: true, breakpoints: [{ w: 700, c: 1 }] };
 function addWidgets(element, key, widgets) {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem(key) || "{}"); } catch (error) { saved = {}; }
@@ -2818,12 +2828,15 @@ function addWidgets(element, key, widgets) {
     if (widget.remove) content.querySelector(".widget-remove").onclick = () => widget.remove(widget.id);
   });
   const keep = () => {
+    if (grid.getColumn() !== 12) return;
     const positions = {};
     grid.getGridItems().forEach(item => { const node = item.gridstackNode; positions[node.id] = { x: node.x, y: node.y, w: node.w, h: node.h }; });
     try { localStorage.setItem(key, JSON.stringify(positions)); } catch (error) { }
   };
   // A widget just added is kept where it landed at once, so it comes back small on the next visit rather than at its full size.
   if (arrived) keep();
+  // Told once every widget is in its twelve-column place, so a phone stacks them in the order the wide page reads.
+  grid.updateOptions({ columnOpts: WIDGET_COLUMNS });
   grid.off("change");
   grid.on("change", () => {
     keep();
@@ -3212,6 +3225,7 @@ const settingShown = (setting, value) => setting.percent ? Math.round(value * 10
 
 function drawEnrichSettings(answer) {
   enrichSettings = answer.settings || [];
+  drawRecallRules(answer.rules || []);
   $("packingSettings").innerHTML = enrichSettings.map(setting => `<div class="callout">`
     + sliderPrimitive({ label: setting.name, least: setting.least, most: setting.most, step: setting.step, value: setting.value, key: setting.key, shown: settingShown(setting, setting.value) })
     + `<span class="meaning">${escapeText(setting.meaning)}</span></div>`).join("");
@@ -3222,6 +3236,13 @@ function drawEnrichSettings(answer) {
   });
   $("packingHistory").textContent = "Last saved: " + enrichSettings.map(setting => setting.savedAt
     ? `${setting.historyName} ${savedStamp(setting.savedAt)} by ${setting.source || "nobody named"}` : `${setting.historyName} not saved, its default in force`).join(" · ");
+}
+
+// Every rule recall goes by, from the entries recall reads, with the recorded decision beneath the ones that have one.
+function drawRecallRules(rules) {
+  $("recallRules").innerHTML = rules.map(rule => `<div class="callout rule${rule.first ? " first" : ""}"><span class="name">${escapeText(rule.name)}</span><span class="does">${escapeText(rule.does)}</span>`
+    + `<span class="word${/^(Waiting|Nobody)/.test(rule.word) ? " open" : ""}">${escapeText(rule.word)}<span class="since">${rule.since ? "Since " + escapeText(rule.since) : "Day Not Known"}</span></span>`
+    + (rule.decision ? `<details class="developers-part" title="Press to expand or collapse"><summary>${escapeText(rule.decision.title)}</summary><div>${escapeText(rule.decision.decided + (rule.decision.why ? "\n\nWhy: " + rule.decision.why : ""))}</div></details>` : "") + `</div>`).join("");
 }
 
 function drawModels(answer) {
@@ -3917,6 +3938,10 @@ function turnScores(scores) {
   }).join("");
 }
 
+// The memories that just missed the Packed Prompt, collapsed until pressed; nothing when none did.
+const notPackedHtml = missed => !(missed || []).length ? "" : `<details class="developers-part not-packed" title="Press to expand or collapse"><summary>Not Packed (${missed.length})</summary>`
+  + missed.map(memory => `<div class="text">${memory.score.toFixed(2)} ${escapeText(memory.text)}: ${escapeText(memory.why)}</div>`).join("") + `</details>`;
+
 const packedIndex = (memory, memories) => memories.findIndex(packed => packed.chunk === memory.chunk);
 
 // Each Prompt Chunk on its own line, the memories packed for it under it, each with its score for every chunk, the one it was packed for and what
@@ -3977,6 +4002,7 @@ function drawTurn(turn, host) {
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map((text, index) => instructionPill(text, (packed.instructionsFor || [])[index])).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
     + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
+    + notPackedHtml(packed.notPacked)
     + `${packed.text.trim() ? (packed.has ? `<div class="pills">${textPill(packed.text.trim(), false, "prompt")}</div>` : `<div class="text missing">${boldMarkdown(packed.text)}</div>`) : ""}</div>`;
   const lanes = `<div class="lanes" style="padding-top:6px">${turn.timeline.rows.map((row, index) => `<div class="label"${index === 1 ? ' style="margin-top:13px"' : ""}>${escapeText(row.title)}</div>`).join("")}</div>`;
   into.innerHTML = `<div class="turn">${turn.headline ? `<div class="headline" title="From the prompt being complete to the answer reaching the person">${escapeText(turn.headline)}</div>` : ""}`
@@ -5094,9 +5120,11 @@ const queueDeleteChange = (itemId, why) => ({ itemId: itemId, status: "Dropped",
 // A comment is added beneath what is there, so it wipes out nobody's note; an approval is sent whole, since it counts only at a comment's start.
 const queueCommentChange = (itemId, words) => /^approved/i.test(words) ? { itemId: itemId, comment: words } : { itemId: itemId, addComment: words };
 // Each saved comment with only what it added, oldest first, since a row whose note was added holds the ones before it too.
+// The time a note was saved, which the page already shows beside its writer.
+const SAVED_LINE = /\n\(saved [-0-9T:Z]+\)$/;
 const queueCommentsAdded = rows => rows.filter(row => row.comment).map((row, index, all) => {
   const before = index ? all[index - 1].comment : "";
-  return { savedAt: row.savedAt, savedBy: row.savedBy, comment: before && row.comment.startsWith(before) ? row.comment.slice(before.length).trim() : row.comment };
+  return { savedAt: row.savedAt, savedBy: row.savedBy, comment: (before && row.comment.startsWith(before) ? row.comment.slice(before.length).trim() : row.comment).replace(SAVED_LINE, "") };
 }).filter(row => row.comment);
 // An item saved as Done or Dropped from another status leaves the pane and the list together, since the list shows what is still to do.
 const queueClosing = (item, status) => (status === "Done" || status === "Dropped") && item.status !== status;
