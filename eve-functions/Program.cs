@@ -57,7 +57,7 @@ public static class Program
         // Prepare is asked for only once a call meets a stopped cluster, since Prepare is itself built over this client.
         services.AddSingleton(provider => new NonRetryingKustoClient(http, credential, settings.KustoQueryUri, settings.KustoDatabase)
         {
-            FoundStopped = () => _ = provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync(),
+            AskClusterState = () => provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync(),
         });
         services.AddSingleton(_ => new AnthropicKeyCache(CreateKeyVaultSecretReader(settings, credential)));
         services.AddSingleton(_ => SendEvent.WithoutRetries(

@@ -1447,6 +1447,8 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
     [InlineData("13:15:00", "13:17:00", "13:16:58 refine_chunks failed: ArgumentException: a key was there twice", "", null, "it failed and said so, which is an error of its own")]
     [InlineData("13:15:00", "13:17:00", "13:02:06 refine_chunks failed: ArgumentException: a key was there twice", "", "a job ran and wrote nothing", "only the run before said it failed")]
     [InlineData("13:15:00", "13:17:00", "13:16:58 triage_errors failed: TimeoutException: no answer", "", "a job ran and wrote nothing", "another job's failure is not its own")]
+    [InlineData("13:15:00", "13:17:00", "13:16:58 refine_chunks stopped after 131762 ms, before it answered: its caller left", "", "a job was cut off before it answered", "it was cut off, which is not silence")]
+    [InlineData("13:15:00", "13:17:00", "13:16:58 refine_chunks stopped after 229986 ms, before it answered: its caller left", "13:20:00", null, "the nightly stop cut it off, which has a cause of its own")]
     public void AJobThatRanAndWroteNothingIsAnError(string start, string end, string line, string stopped, string? cause, string equivalenceClass)
     {
         static DateTimeOffset At(string time) => DateTimeOffset.Parse($"2026-12-24T{time}Z", System.Globalization.CultureInfo.InvariantCulture);

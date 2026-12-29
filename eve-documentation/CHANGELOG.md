@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-28 · Build 1.2026.1228.1503 · Error: Nightly Stop Said Plainly
+
+Queue item q-fa550ccc23. While the database is off for its nightly stop, a chat hears one plain sentence that it is stopped and will be back in a few minutes, after about ten seconds and not after a minute or more. Every such failure is filed as the stop and not as a new error, and a scheduled job that is cut off is said to be cut off, where it was called silent (q-8158f45614).
+Substrate: Azure unchanged; Data Explorer unchanged; code about 79 lines more; tests as the pull request lists.
+
 ### 2026-12-27 · Build 1.2026.1227.1532 · Governance: Never Fix One Result
 
 Queue item q-19dffd9d02. The rules every run works from now say that one bad answer is never fixed by itself: it is written down and left, and what is changed is the bigger question behind several, proven over a whole evaluation.
