@@ -1469,7 +1469,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     private const string Boat = """{"memories":[{"id":"M2","memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":["T2"],"chunks":["C2"],"proof":[{"says":"sell","words":"going to sell the boat"}]}]}""";
 
     // Each prompt's reply by its name and the matter it is asked about, "Write the boat", or by its name alone; one not named here changes nothing.
-    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null)
+    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null, Func<DateTimeOffset>? now = null)
     {
         var times = new Dictionary<string, int>();
         return new(SilverRows(queries, waiting), (instruction, prompt, _) =>
@@ -1491,7 +1491,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             }, "a-model",
             (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(text => new maas.Functions.TextEmbedding(embeds ? [1, 0] : null, embeds ? string.Empty : "busy")).ToList()),
             (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.FromResult(true); },
-            _ => Task.FromResult(versions ?? []), () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+            _ => Task.FromResult(versions ?? []), now ?? (() => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero)));
     }
 
     private static Task<maas.Functions.SilverTools.Made> MakeSilver(maas.Functions.SilverTools maker) => maker.MakeSilverAsync("u1", TimeSpan.FromSeconds(100), CancellationToken.None);
@@ -1606,6 +1606,79 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(ran, string.Join(", ", asked.Select(each => each.Step)));
         Assert.Contains(MemoriesIn(sent), kept => kept.StartsWith(memory, StringComparison.Ordinal));
         Assert.EndsWith(says, made.Message, StringComparison.Ordinal);
+    }
+
+    private static string LandedRecord(string id = "t2", string conversation = "c1") => System.Text.Encoding.UTF8.GetString(SendEvent.Encode(new SilverMaking.Landed("u1", id, conversation, new DateTimeOffset(2026, 12, 2, 18, 0, 0, TimeSpan.Zero),
+        "I'm going to sell the boat, it leaks.", "Noted.", [new SilverMaking.Bronze("C1", id, $"{id}|UserSummary|0", "Alex will sell the boat")]), SendEvent.BronzeLandedKind));
+
+    private static readonly Dictionary<string, string> BoatAlone = new() { ["Find"] = """{"memories":[{"about":"the boat","turns":["T1"]}]}""", ["Write"] = Boat.Replace("M2", "M1", StringComparison.Ordinal).Replace("T2", "T1", StringComparison.Ordinal).Replace("C2", "C1", StringComparison.Ordinal) };
+
+    // A turn handed on is made into Silver by itself, with its own mark in the same send, and the other records on the hub are left alone.
+    [Fact]
+    public async Task ATurnsSilverIsMadeAsItsBronzeLands()
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var (lines, errors, queries) = (new List<string>(), new List<string>(), new List<string>());
+
+        await SilverMaker(BoatAlone, sent, queries: queries).FollowAsync(["{\"RecordKind\":\"log\",\"Message\":\"bronzelanded\"}", "not json bronzelanded", LandedRecord()], lines.Add, errors.Add, CancellationToken.None);
+
+        Assert.Equal(["Alex Lee plans to sell the boat.|[\"t2|UserSummary|0\"]|[\"t2\"]"], MemoriesIn(sent));
+        Assert.Contains(sent, row => row["SilverId"]?.GetValue<string>() == SilverMaking.MarkIdOf("t2") && row["TranscriptIds"]!.ToJsonString() == "[\"t2\"]");
+        Assert.Contains("1 Silver written", Assert.Single(lines), StringComparison.Ordinal);
+        Assert.Empty(errors);
+        // Nothing older is looked for: only the turns just before it are read.
+        Assert.All(queries, csl => Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)));
+        Assert.DoesNotContain(queries, csl => csl.StartsWith("SilverChunks", StringComparison.Ordinal) && !csl.Contains(SilverMaking.MarkIdOf("t2"), StringComparison.Ordinal));
+    }
+
+    // A model that is busy is asked again, and a turn given up on is said as an error with what makes it by hand; one with every prompt off is said too, since it is not made later.
+    [Theory]
+    [InlineData("refused", 2, false, "tried three times, two waits between")]
+    [InlineData("", 0, true, "every prompt off")]
+    public async Task ATurnThatMakesNoSilverSaysSo(string find, int waits, bool off, string equivalenceClass)
+    {
+        var (lines, errors, waited) = (new List<string>(), new List<string>(), new List<TimeSpan>());
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var versions = off ? SilverMaking.Prompts.Select(prompt => PromptRow(prompt.Name, 1, off: true) with { PromptId = PromptTable.IdOf(prompt) }).ToList() : null;
+
+        await SilverMaker(new Dictionary<string, string> { ["Find"] = find }, sent, versions: versions).FollowAsync([LandedRecord()], lines.Add, errors.Add, CancellationToken.None, (time, _) => { waited.Add(time); return Task.CompletedTask; });
+
+        Assert.True(waits == waited.Count && sent.Count == 0, $"{equivalenceClass}: {waited.Count} waits, {sent.Count} sent");
+        Assert.Equal(off ? PromptTable.NoneInUse(PromptTable.SilverChunk) : "make_silver_chunks makes it by hand", (off ? lines : errors).Single()[^(off ? PromptTable.NoneInUse(PromptTable.SilverChunk).Length : "make_silver_chunks makes it by hand".Length)..]);
+    }
+
+    // By hand the same memories come back and nothing is written until it is asked for; too many turns are refused before any is read.
+    [Theory]
+    [InlineData(false, 1, 0)]
+    [InlineData(true, 1, 3)] // the memory, its vector and the turn's mark
+    [InlineData(true, SilverMaking.MostTurnsByHand + 1, 0)]
+    public async Task SilverIsTriedByHandOnNamedTurns(bool write, int turns, int records)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var body = NodesAsked(SilverMaking.TurnsField, Enumerable.Range(1, turns).Select(at => $"t{at}").ToArray(), write: write);
+
+        var answer = await SilverMaker(BoatAlone, sent).MakeByHandAsync(body, CancellationToken.None);
+
+        Assert.Equal(records, sent.Count);
+        Assert.Equal(turns == 1, answer!["turns"]?[0]?["silver"]?[0]?["memory"]?.GetValue<string>() == "Alex Lee plans to sell the boat.");
+    }
+
+    // Turns by hand are made one after another, so when a request's time runs short the rest are named as not begun and what was made still comes back.
+    [Fact]
+    public async Task TurnsThereIsNoTimeForAreSaidAndNotBegun()
+    {
+        var queries = new List<string>();
+        var time = new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
+        var maker = SilverMaker(BoatAlone, [], queries: queries, now: () => time += TimeSpan.FromSeconds(60));
+
+        var answer = await maker.MakeByHandAsync(NodesAsked(SilverMaking.TurnsField, ["t1", "t2", "t3", "t4"]), CancellationToken.None);
+
+        var told = answer!["turns"]!.AsArray();
+        Assert.Equal(4, told.Count);
+        Assert.NotNull(told[0]!["silver"]);
+        Assert.Null(told[3]!["silver"]);
+        Assert.Contains("ask for it again", told[3]!["message"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.DoesNotContain(queries, csl => csl.Contains("'t4'", StringComparison.Ordinal));
     }
 
     // With every prompt off nothing is asked and the turns wait, so what was said meanwhile is not lost.

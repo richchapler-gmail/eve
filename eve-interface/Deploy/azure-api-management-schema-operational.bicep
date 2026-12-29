@@ -250,6 +250,25 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          MakeSilverChunksRequest: {
+            type: 'object'
+            required: [
+              'turns'
+            ]
+            properties: {
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The turns to make Silver of, by transcript id, at most ten; each is made by itself.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
           MakeSilverNodesRequest: {
             type: 'object'
             required: [
