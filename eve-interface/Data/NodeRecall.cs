@@ -64,7 +64,7 @@ public static class NodeRecall
             .. NodeLets(asked, userId),
             $"let Matched = materialize(Near | where {string.Join(" or ", Numbers(asked).Select(at => $"W{at} >= {asked.Bar.ToString("0.####", CultureInfo.InvariantCulture)}"))} | project Entity);",
             "let ChunkKeys = materialize(union",
-            $"  (Memories | where Tier == 2 | project Key = tostring(Evidence[0]), TranscriptId = tostring(TurnIds[0]), Chunk | extend Theirs = Key has \"|{TranscriptLanes.UserSummaryAuthor}|\"",
+            $"  (Memories | where Tier == 2 | project Key = tostring(Evidence[0]), TranscriptId = tostring(TurnIds[0]), Chunk | extend Theirs = tostring(split(Key, \"|\")[1]) == \"{TranscriptLanes.UserSummaryAuthor}\"",
             "    | join kind=inner (BronzeNodes | where Words in (Matched)) on TranscriptId, Theirs | where Chunk has Words | distinct Key),",
             "  (BetterNodes | where Words in (Matched) | mv-expand Key = ChunkIds to typeof(string) | distinct Key) | distinct Key);",
             "let Named = materialize(Memories | extend MemoryId = hash(strcat(Tier, \"|\", Chunk, \"|\", Created)));",

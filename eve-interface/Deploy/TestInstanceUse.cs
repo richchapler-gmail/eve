@@ -104,6 +104,27 @@ public static class TestInstanceUse
         return false;
     }
 
+    // The same question down the road through nodes: a query only read and never run says nothing of what it leads to.
+    public static Call TryRecall(string ship, string person) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = Question(ship) });
+
+    // The ship's own words are nodes of the turn that told of it, so one is found exactly and leads to the memory that holds it. Whether that is packed is not
+    // judged: over a handful, none can stand two deviations from the rest.
+    public static (Outcome Outcome, string Detail) JudgeTryRecall(int status, string body, string ship)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if (OutputOf(body) is not JsonObject output || output["throughNodes"] is not JsonObject through || output["words"] is not JsonArray words)
+            return (Outcome.Failed, $"200, without both roads: {OneLine(OutputOf(body)?.ToString())}");
+
+        var nearest = words.Select(word => (Word: word?["word"]?.ToString(), Best: (word?["nearest"] as JsonArray)?.FirstOrDefault())).ToList();
+        var led = (through["packed"] as JsonArray ?? []).Select(memory => memory?["chunk"]?.ToString()).Concat((through["notPacked"] as JsonArray ?? []).Select(memory => memory?["text"]?.ToString())).ToList();
+        string told = $"{string.Join(", ", nearest.Select(each => $"{each.Word} nearest {each.Best?["node"]} {each.Best?["score"]}"))}; {through["memories"]} memories through nodes of {output["today"]?["memories"]}; {OneLine(through["why"]?.ToString())}".TrimEnd(' ', ';');
+        return nearest.Any(each => each.Word is not null && each.Word == each.Best?["node"]?.ToString()) && led.Any(memory => memory?.Contains(ship, StringComparison.OrdinalIgnoreCase) == true)
+            ? (Outcome.Answered, told)
+            : (Outcome.Failed, $"200, without the {ship} reached through its nodes: {told}; led to {OneLine(string.Join(" | ", led))}");
+    }
+
     // Searched for by its own words, since the spoken call's turns stand beside it.
     public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });
 
