@@ -3308,7 +3308,13 @@ function plainReply(text) {
   catch (error) { return text; }
 }
 
-// A try as far as it has got: under each prompt what it was given and gave back, the saved words' beside the unsaved ones' where the two differ, then the Silver.
+// What of a try would be on the graph: each thing with its type and the forms it was said in, each word left out with why, and what of a reply could not be read.
+const graphTried = ({ nodes, wrong, unread, message }) => (message ? `<div>${escapeText(message)}</div>` : "")
+  + nodes.map(one => `<div class="version"><div class="gave"><b>${escapeText(one.words)}</b></div><div>${escapeText(one.type)}</div>`
+    + (one.forms.length > 1 ? `<div>Said as: ${escapeText(one.forms.join(", "))}</div>` : "") + one.bronze.map(chunk => `<div>From Bronze: ${escapeText(chunk)}</div>`).join("") + `</div>`).join("")
+  + wrong.map(one => `<div>Left out: ${escapeText(one.word)}, ${escapeText(one.why)}</div>`).join("") + unread.map(problem => `<div>Not read: ${escapeText(problem)}</div>`).join("");
+
+// A try as far as it has got: under each prompt what it was given and gave back, the saved words' beside the unsaved ones' where the two differ, then the Silver and what of it would be on the graph.
 function drawTry(lanes) {
   const started = lanes.filter(lane => lane.answer);
   const call = one => `<div class="version"><div class="gave">${escapeText(one.error ? `Did not answer: ${one.error}` : plainReply(one.gave))}</div>`
@@ -3323,14 +3329,15 @@ function drawTry(lanes) {
     const asked = lane => lane.answer.calls.filter(one => one.prompt === prompt.name);
     const keys = lane => asked(lane).map(one => one.key).join();
     return card(prompt.tier, prompt.name, sides(lane => asked(lane).map(call).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`, started.length > 1 && started.every(lane => asked(lane).length && keys(lane) === keys(started[0]))));
-  }).join("") + (started.some(lane => lane.answer.done) ? card("What would be remembered", "Silver", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false)) : "");
+  }).join("") + (started.some(lane => lane.answer.done) ? card("What would be remembered", "Silver", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false))
+    + card("What would be on the graph", "Silver Node", sides(lane => lane.answer.done ? graphTried(lane.answer.graph) : "<div>Not made yet</div>", false)) : "");
 }
 
 // The words being edited that differ from the saved ones, by their prompt.
 const unsavedPrompts = () => Object.fromEntries([...$("promptGroups").querySelectorAll("[data-prompt] textarea")].filter(box => box.value.trim() !== box.defaultValue.trim()).map(box => [box.closest("[data-prompt]").dataset.prompt, box.value]));
 
 // Every reply so far goes back with each ask, so no call is made twice and the unsaved words are held against the very same replies up to where they differ.
-const MOST_TRY_STEPS = 12;
+const MOST_TRY_STEPS = 16;
 async function runTry() {
   const said = $("tryWords").value.trim(), status = $("tryStatus"), unsaved = unsavedPrompts(), saidAt = new Date().toISOString(), replies = [];
   if ($("tryRun").disabled) return;

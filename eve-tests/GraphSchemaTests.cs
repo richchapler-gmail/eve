@@ -3896,6 +3896,17 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         }
     }
 
+    // A finished try ends with what would be on the graph: each thing with its type and forms, each word left out with why, and what of a reply was not read.
+    [Fact]
+    public async Task ATryEndsWithWhatWouldBeOnTheGraph()
+    {
+        const string answer = """{message:"",nodes:[{words:"button",forms:["button","buttons"],type:"object",bronze:["Alex lost a button"]}],wrong:[{word:"way",why:"filler"}],unread:["Group Words put \"rex\" in 2 nodes"]}""";
+
+        string drawn = await RunWebInterfaceAsync($"graphTried({answer})");
+
+        Assert.All(["<b>button</b>", "Said as: button, buttons", "From Bronze: Alex lost a button", "Left out: way, filler", "Not read: Group Words put"], shown => Assert.Contains(shown, drawn, StringComparison.Ordinal));
+    }
+
     // A reply is read on the page as named lines, and one that is no JSON as it came, so a model that wrote nonsense shows it.
     [Theory]
     [InlineData("{\"matters\":[{\"about\":\"the lake\",\"turns\":[\"T1\",\"T2\"]}],\"dropped\":[]}", "matters:\\n  1.\\n    about: the lake\\n    turns: T1, T2\\ndropped: none")]

@@ -23,6 +23,9 @@ public static class RecallQueries
             PackFunction.SettingsKql,
             "print Bar = SimilarityBar, Cap = PackedTurnCap, EveWeight = EveWeighting, RarityBar = RarityBar, PackDeviations = PackDeviations");
 
+    // The nouns and the places of a set of Texts, by the one rule Nodes is written by and a try reads its words by.
+    public const string NounsAndPlacesNamed = $"let PlacesNamed = {GeoNamesLocations.ParserFunction}(Texts);\nlet NounsNamed = parse_nouns(Texts);\n";
+
     // parse_nouns' read, the Data Explorer function of the same name; what a word that is also a place is belongs to the step after parsing,
     // since a parse only parses. Each noun's Noun Share is the lexicons that call it a noun over those that know it, so no one lexicon decides
     // and one added or taken away only moves the share. decision-a-noun-counts-as-much-as-the-lexicons-agree

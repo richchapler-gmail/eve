@@ -155,7 +155,7 @@ public sealed class SilverTools
     }
 
     // One call's reply as it is read. One that can't be read twice is `unread` where the caller can go on without it.
-    private static async Task<TReply> AskAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, CancellationToken cancellationToken, TReply? unread = null) where TReply : class
+    public static async Task<TReply> AskAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, CancellationToken cancellationToken, TReply? unread = null) where TReply : class
     {
         string error = string.Empty;
         for (int attempt = 0; attempt < TriesPerCall; attempt++)

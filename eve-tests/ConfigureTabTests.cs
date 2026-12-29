@@ -661,7 +661,7 @@ public sealed class InstructionsTabTests
     [InlineData("Real-Time Chunk", true, "$0.0020 a call, 2 calls in the last day for $0.0040", "one with calls since its words were changed")]
     [InlineData("Real-Time Chunk", false, "About $0.0020 a call, an estimate from before its words were changed, 2 calls in the last day for $0.0040", "one not called since")]
     [InlineData("Find", true, "$0.0020 a call, the average of the 5 prompts counted together, 2 calls in the last day for $0.0040", "one whose calls are counted with others'")]
-    [InlineData("Judge Nodes", true, " a call for its words alone, an estimate, not called in the last day", "one not called this week")]
+    [InlineData("Judge Words", true, " a call for its words alone, an estimate, not called in the last day", "one not called this week")]
     [InlineData("Answer", true, null, "one with no model of its own")]
     public void A_prompt_says_what_a_call_costs(string name, bool sinceSaved, string? says, string equivalenceClass)
     {
@@ -754,8 +754,8 @@ public sealed class InstructionsTabTests
     private const string TrySaid = "I took Rex to the lake because he was restless.";
 
     // try_prompts over a model that answers each prompt the same way every time, keeping what it was asked; a reply given here by the prompt's name is said instead, and "refused" fails the call.
-    private static maas.Functions.TryPrompts Trier(List<(string Prompt, string Words)> asked, Dictionary<string, string>? replies = null)
-        => new((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([]), _ => System.Threading.Tasks.Task.FromResult<IReadOnlyList<PromptTable.Version>>([]),
+    private static maas.Functions.TryPrompts Trier(List<(string Prompt, string Words)> asked, Dictionary<string, string>? replies = null, string[]? words = null)
+        => new((query, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>(query == NodeMaking.WordsOfQuery(TrySaid) ? KustoTable.Read(WordRows(words ?? [])) : []), _ => System.Threading.Tasks.Task.FromResult<IReadOnlyList<PromptTable.Version>>([]),
             _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")),
             _ => System.Threading.Tasks.Task.FromResult(new CostRateTable([new CostRate("claude-haiku-5-5", System.DateTimeOffset.UnixEpoch, 1m, 2m, 0.1m, 5m)])),
             async (_, _, words, given, _) =>
@@ -769,10 +769,14 @@ public sealed class InstructionsTabTests
                     "Real-Time Chunk" => "fact: Alex says Rex went to the lake\njoke: Alex says Rex drove",
                     "Find" => """{"matters":[{"about":"the lake","turns":["T1"]}],"dropped":[]}""",
                     "Write" or "Rewrite" or "Unsaved" => """{"memory":"Rex went to the lake.","kind":"fact","turns":["T1"],"chunks":["C1"],"proof":[{"says":"went","words":"I took Rex to the lake"}]}""",
+                    "Judge Words" => """{"wrong":[{"number":2,"why":"filler"}]}""",
+                    "Group Words" => """{"nodes":[{"words":"rex","type":"animal","numbers":[2]}]}""",
                     _ => """{"verdicts":[{"n":1,"keep":true,"why":""}]}""",
                 };
                 return reply == "refused" ? new maas.Functions.TryPrompts.Reply("", "overloaded") : new maas.Functions.TryPrompts.Reply(reply, "", 1000, 100, 500, 200);
             }, () => Now);
+
+    private static string WordRows(string[] words) => $$"""{"Tables":[{"TableName":"T","Columns":[{"ColumnName":"NodeId"}],"Rows":[{{string.Join(",", words.Select(word => $"[\"{word}\"]"))}}]}]}""";
 
     // A try as the page makes one: each ask hands back every reply so far, until it is done.
     private static async System.Threading.Tasks.Task<(System.Text.Json.Nodes.JsonObject Answer, int Asks)> TryAsync(maas.Functions.TryPrompts trier, string said, string unsaved = "{}", string replies = "[]")
@@ -797,12 +801,25 @@ public sealed class InstructionsTabTests
 
         Assert.Equal("Real-Time Chunk, Find, Write, Who, What, When, Is It Really So", Tried(answer));
         Assert.Equal(5, asked.Count);
-        Assert.InRange(asks, 5, 6); // a check that answers before the other is asked leaves that one to the next ask
+        Assert.InRange(asks, 4, 5); // chunk, find, write and both checks; a check that answers before the other is asked leaves that one to the next ask
         Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"fact","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
         Assert.Equal(PromptTable.All.Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
         // 400 tokens read fresh, 100 written to the cache, 500 read from it and 200 written.
         Assert.All(answer["calls"]!.AsArray(), call => Assert.Equal(0.00165m, call!["cost"]!.GetValue<decimal>()));
         Assert.Contains(TrySaid, answer["calls"]![0]!["given"]!.GetValue<string>(), System.StringComparison.Ordinal);
+    }
+
+    // Silver Node's prompts follow Silver's, over the words the graph would take, and are tried though no memory was made of them.
+    [Theory]
+    [InlineData(null, "Real-Time Chunk, Find, Write, Who, What, When, Is It Really So, Judge Words, Group Words", "lake:other:Alex says Rex went to the lake|rex:animal:Alex says Rex went to the lake", "way:filler", "a memory and its nodes")]
+    [InlineData("""{"matters":[]}""", "Real-Time Chunk, Find, Judge Words, Group Words", "lake:other:Alex says Rex went to the lake|rex:animal:Alex says Rex went to the lake", "way:filler", "nothing worth a memory")]
+    public async System.Threading.Tasks.Task A_try_goes_on_to_the_graph(string? find, string tried, string nodes, string wrong, string equivalenceClass)
+    {
+        var (answer, _) = await TryAsync(Trier([], find is null ? null : new() { ["Find"] = find }, ["lake", "way", "rex"]), TrySaid);
+
+        Assert.True(tried == Tried(answer), $"{equivalenceClass}: {Tried(answer)}");
+        Assert.Equal(nodes, string.Join("|", answer["graph"]!["nodes"]!.AsArray().Select(node => $"{node!["words"]}:{node["type"]}:{string.Join(",", node["bronze"]!.AsArray())}").Order()));
+        Assert.Equal(wrong, string.Join("|", answer["graph"]!["wrong"]!.AsArray().Select(word => $"{word!["word"]}:{word["why"]}")));
     }
 
     // Words not saved run in place of the saved ones, on the very replies the saved ones were given up to there, so what differs is what the change did.

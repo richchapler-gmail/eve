@@ -31,6 +31,7 @@ public sealed class OperationalTools
     private readonly SilverTools? _silver;
     // The chunk prompt in force, so a comparison asks what a live turn is asked.
     private readonly Func<CancellationToken, Task<ModelPrompt>> _chunkPrompt;
+    private readonly Func<CancellationToken, Task<ModelPrompt>> _judgePrompt;
     // The field a failed Re-Chunk names its reason in.
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
@@ -51,9 +52,11 @@ public sealed class OperationalTools
         Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? suspectJokes = null,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null)
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null,
+        Func<CancellationToken, Task<ModelPrompt>>? judgePrompt = null)
     {
         _chunkPrompt = chunkPrompt ?? (static _ => Task.FromResult(TurnSummary.Instruction));
+        _judgePrompt = judgePrompt ?? (static _ => Task.FromResult(NodeJudging.Instruction));
         _silver = silver;
         _suspectJokes = suspectJokes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _judgeNodes = judgeNodes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
@@ -278,7 +281,7 @@ public sealed class OperationalTools
         };
     }
 
-    // MCP tool: the person asking's words on the graph that may be no thing, read where each was said by the model Re-Chunk runs on, which makes Silver too,
+    // MCP tool: the person asking's words on the graph that may be no thing, read where each was said by the prompt and the model make_silver_nodes judges by,
     // and each verdict appended to NodeVerdicts through the Event Hub; Nodes is left as it is.
     public async Task<JsonNode?> JudgeNodesAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -302,33 +305,33 @@ public sealed class OperationalTools
             return new JsonObject { ["message"] = "Every word that could be something other than a thing has been judged." };
 
         var mentions = all.Where(mention => mention.Said.Length > 0).ToList();
-        string model = await _modelFor(JobModels.Rechunk, cancellationToken).ConfigureAwait(false);
+        string model = await _modelFor(JobModels.SilverNodes, cancellationToken).ConfigureAwait(false);
         DateTime now = _now().UtcDateTime;
         var verdicts = all.Where(mention => mention.Said.Length == 0)
             .Select(mention => new NodeJudging.NodeVerdict(userId, mention.NodeId, mention.TranscriptId, true, NodeJudging.NotAsWritten, string.Empty, now)).ToList();
         long inputTokens = 0, outputTokens = 0;
         string failure = string.Empty;
-        IReadOnlyList<NodeJudging.NodeVerdict> read = [];
+        IReadOnlyList<(NodeJudging.Mention Mention, NodeJudging.NodeVerdict Verdict)> read = [];
         if (mentions.Count > 0)
         {
-            (string text, failure, inputTokens, outputTokens) = await _judgeNodes(model, NodeJudging.Instruction, NodeJudging.Prompt(mentions), cancellationToken).ConfigureAwait(false);
+            (string text, failure, inputTokens, outputTokens) = await _judgeNodes(model, await _judgePrompt(cancellationToken).ConfigureAwait(false), NodeJudging.Prompt(mentions), cancellationToken).ConfigureAwait(false);
             if (failure.Length == 0 && NodeJudging.Verdicts(userId, mentions, text, model, now) is { } judged)
                 read = judged;
             else if (failure.Length == 0)
                 failure = "the answer could not be read";
         }
-        verdicts.AddRange(read);
+        verdicts.AddRange(read.Select(each => each.Verdict));
         if (verdicts.Count > 0)
             await _sendRecords(verdicts.Select(verdict => SendEvent.Encode(verdict, SendEvent.NodeVerdictKind)).ToList(), cancellationToken).ConfigureAwait(false);
         // The counts alone, since a word of a person's is theirs and Logs is read by others.
         if (read.Count > 0)
-            AnswerInvoke.FailureLog?.Info($"{NodeJudging.FunctionName}: {read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} no thing, on {model}", LogTypes.Function);
+            AnswerInvoke.FailureLog?.Info($"{NodeJudging.FunctionName}: {read.Count} words judged, {read.Count(each => !each.Verdict.IsThing)} no thing, on {model}", LogTypes.Function);
         return new JsonObject
         {
-            ["message"] = failure.Length > 0 ? $"Judging failed, and these words wait to be read again: {failure}" : $"{read.Count} words judged, {read.Count(verdict => !verdict.IsThing)} of them no thing where they were said",
-            ["words"] = new JsonArray(read.Zip(mentions).Select(each => (JsonNode)new JsonObject
+            ["message"] = failure.Length > 0 ? $"Judging failed, and these words wait to be read again: {failure}" : $"{read.Count} words judged, {read.Count(each => !each.Verdict.IsThing)} of them no thing where they were said",
+            ["words"] = new JsonArray(read.Select(each => (JsonNode)new JsonObject
             {
-                ["word"] = each.Second.NodeId, ["said"] = each.Second.Said, ["thing"] = each.First.IsThing, ["why"] = each.First.Reason,
+                ["word"] = each.Mention.NodeId, ["said"] = each.Mention.Said, ["thing"] = each.Verdict.IsThing, ["why"] = each.Verdict.Reason,
             }).ToArray()),
             ["model"] = model, ["inputTokens"] = inputTokens, ["outputTokens"] = outputTokens,
         };
