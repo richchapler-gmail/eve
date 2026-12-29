@@ -2979,6 +2979,11 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.NotEqual(DeployApiManagementMcpServer.Endpoint(context), JobServer.Endpoint(context));
     }
 
+    // Every deploy that writes the gateway deletes the retired names, and only a module that changed is written back, so a name on both lists is a tool gone one deploy later.
+    [Fact]
+    public void NoToolOfferedIsAlsoRetired()
+        => Assert.Empty(DeployApiManagementMcpServer.RetiredToolNames.Intersect(DeployApiManagementMcpServer.ToolNames.Concat(JobServer.Tools)));
+
     // Every grant the manifest declares is deployed from the Bicep file for its scope's type, into the scope's own group, with exactly the
     // parameters that file declares; a scope no file covers is refused rather than PUT another way.
     [Theory]

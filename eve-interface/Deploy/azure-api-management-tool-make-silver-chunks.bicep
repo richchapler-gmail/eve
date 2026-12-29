@@ -14,7 +14,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
   name: '${serviceName}/${restApiName}/${makeSilverChunksName}'
   properties: {
     displayName: 'make_silver_chunks'
-    description: 'The Silver memories the prompts in use would make of named turns, written only when told to.'
+    description: 'The Silver memories that the prompts in use make of named turns, written only when told to.'
     method: 'POST'
     urlTemplate: '/make_silver_chunks/invoke'
     request: {

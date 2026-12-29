@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.1735 · Error: Silver Tool Went Missing
+
+Queue item q-775b7049b8. make_silver_chunks, the tool that makes the Silver of a few named turns by hand, answered Not Found after main's deploy of 1.2026.1229.1712. Its name was retired at 1.2026.1229.710 and offered again at 1.2026.1229.1514 without coming off the retired list, so each deploy that wrote the gateway deleted it, and wrote it back only when its own module had changed. The name is off the list, its module is changed by a word so this deploy writes it again, and a test holds that no name eve offers is a retired one. Silver made as its Bronze lands never went by the tool and was not touched.
+Substrate: Azure, Data Explorer and code unchanged; tests one more.
+
 ### 2026-12-29 · Build 1.2026.1229.1712 · Memory: Recall Through Nodes, Tried
 
 Queue items q-643da75baa and q-4a362d5244. Boxes 3 and 4 of the Recall Rule Set, Match Nodes and Pull Associated, are built and nothing recalls by them yet. try_recall, an admin's tool that writes nothing, shows one prompt both ways: its nouns and places matched to the person's Gold, Silver and Bronze nodes by cosine, the memories standing on a matched node's chunks read, and those alone scored, by the page's rules and no other, beside what comes back today. The page draws no line a node must pass, so the try takes one and counts the nodes at each of five, for the owner to choose by. Bronze Padding is 0 where nobody has set it, as the page has it. Reading it, somebody else mended how a chunk's side is told, and every try on the test copy now asks try_recall for the fact it was told, so both queries are run over real rows and fail the try if the fact isn't reached through its own nodes.
