@@ -707,6 +707,7 @@ public class DeploySurfaceTests
 
         Assert.Equal(expected, TestInstanceUse.JudgeSilver(rows).Outcome);
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.SilverQuery(DateTimeOffset.UnixEpoch)));
+        Assert.Equal((12, 0), (TestInstanceUse.SilverWritten(maas.Data.ChunkRefining.Summary(6, 12, 0, 0, 0)), TestInstanceUse.SilverWritten("nothing in the time allowed")));
     }
 
     // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.

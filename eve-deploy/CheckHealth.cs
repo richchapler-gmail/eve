@@ -106,6 +106,7 @@ public static class CheckHealth
         string ship = TestInstanceUse.Ship(said);
         int sayFailed = 0;
         int? forgot = null;
+        string learned = string.Empty;
         if (test)
         {
             (sayFailed, token) = await SayAsync(credential, context, ship);
@@ -124,7 +125,12 @@ public static class CheckHealth
 
                 joking = ReadJokeBackAsync(credential, context, token);
                 learning = TestInstanceUse.Learns(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES"), maas.Data.NightlyRuns.MedallionPaused is not null)
-                    ? RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning, AskForItAsync)
+                    ? RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", (status, message, activities) =>
+                    {
+                        var verdict = TestInstanceUse.JudgeLearning(status, message, activities);
+                        learned = verdict.Detail;
+                        return verdict;
+                    }, AskForItAsync)
                     : AskWithoutLearningAsync(context, AskForItAsync);
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
@@ -162,7 +168,7 @@ public static class CheckHealth
         failed += await joking;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
-        if (token is not null)
+        if (TestInstanceUse.SilverWritten(learned) > 0)
             failed += await ReadSilverBackAsync(credential, context, said);
         failed += await line;
 
@@ -433,32 +439,38 @@ public static class CheckHealth
     // A turn is read for Silver once its Bronze has stood this long, and a little over.
     private static readonly TimeSpan SettleWait = TimeSpan.FromSeconds(75);
 
-    // The Silver the copy made in this try, said in its own words; none is said and not failed, since what to keep is a model's choice.
+    // The Silver the copy said it wrote, read back in its own words, since a send that never lands moves the mark past the turns and loses them.
     private static async Task<int> ReadSilverBackAsync(TokenCredential credential, DeployContext context, DateTimeOffset since)
     {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
         string found = "no database was found";
         try
         {
             if (await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database)
             {
                 var client = new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog());
-                var rows = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.SilverQuery(since), CancellationToken.None));
-                var (outcome, detail) = TestInstanceUse.JudgeSilver(rows);
-                if (rows.Count > 0)
+                while (watch.Elapsed < BronzeWait)
                 {
-                    bool ok = outcome == TestInstanceUse.Outcome.Answered;
-                    Console.WriteLine(ok ? $"Healthy: {context.PermanentPrefix}, {detail}" : $"::error title=Health::{context.PermanentPrefix}, {detail}");
-                    return ok ? 0 : 1;
+                    var rows = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.SilverQuery(since), CancellationToken.None));
+                    if (rows.Count > 0)
+                    {
+                        var (outcome, detail) = TestInstanceUse.JudgeSilver(rows);
+                        bool ok = outcome == TestInstanceUse.Outcome.Answered;
+                        string made = $"{context.PermanentPrefix}, {detail}, {watch.Elapsed.TotalSeconds:0}s";
+                        Console.WriteLine(ok ? $"Healthy: {made}" : $"::error title=Health::{made}");
+                        return ok ? 0 : 1;
+                    }
+                    await Task.Delay(TimeSpan.FromSeconds(5));
                 }
-                found = "none was kept, or none had landed";
+                found = "none landed";
             }
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             found = OneLine(ex.Message);
         }
-        Console.WriteLine($"::warning title=Health::the Silver {context.PermanentPrefix} made could not be read back: {found}");
-        return 0;
+        Console.WriteLine($"::error title=Health::the Silver {context.PermanentPrefix} wrote did not read back in {watch.Elapsed.TotalSeconds:0}s: {found}");
+        return 1;
     }
 
     // A plain fact and a joke told to the copy, and the kinds it filed them under; chunks that never land are said and not failed, since the fact told

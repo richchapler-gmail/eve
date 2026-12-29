@@ -292,7 +292,11 @@ public static class TestInstanceUse
     public static string SilverQuery(DateTimeOffset since)
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
 
-    // A model's choice of what to keep varies and is only said; a memory that names no turn or no Bronze of its turns fails the try.
+    // How many Silver memories a learning run says it wrote, and 0 when it says none, since what to keep is a model's choice.
+    public static int SilverWritten(string learned)
+        => System.Text.RegularExpressions.Regex.Match(learned, @"(\d+) Silver written") is { Success: true } said ? int.Parse(said.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+
+    // A memory that names no turn or no Bronze of its turns fails the try.
     public static (Outcome Outcome, string Detail) JudgeSilver(IReadOnlyList<KustoRow> rows)
         => (rows.All(row => row.Strings("TranscriptIds").Count > 0 && row.Strings("BronzeKeys") is { Count: > 0 } keys && keys.All(key => row.Strings("TranscriptIds").Any(turn => key.StartsWith(turn + "|", StringComparison.Ordinal)))) ? Outcome.Answered : Outcome.Failed,
             $"{rows.Count} Silver made: {string.Join(" / ", rows.Select(row => $"{row.Text("Chunk")} [{row.Strings("BronzeKeys").Count} Bronze, {row.Strings("TranscriptIds").Count} turns]"))}");
