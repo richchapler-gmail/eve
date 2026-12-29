@@ -143,13 +143,13 @@ public static class RunNote
     public const string Caller = "note";
     public const int MaxTokens = 500;
 
-    public const string Instruction =
+    public static ModelPrompt Instruction { get; } = new("Note Run", "Says why the same question scored differently from one pass to the next.", JobModels.Judge,
         "You read one run of an evaluation: the same questions answered several times by each memory, once per pass, each answer with the judge's score and reasons. " +
         "Say what differs between the passes of each memory that explains the spread of its scores, naming the passes. " +
         "Do not score anything again, and do not say which memory is better. " +
         "Answer only in standard bullets, at most five, most important first, each a short bold header, a colon, then one simple sentence, exactly in this form: " +
         "* **Bullet header**: Bullet sentence. " +
-        "No text before or after the bullets, no sub-bullets.";
+        "No text before or after the bullets, no sub-bullets.") { Caller = Caller };
 
     // The note's bullets as header and sentence, for the page to set the header in bold; empty for a note written before bullets, which is shown as
     // it was.

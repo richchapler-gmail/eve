@@ -14,7 +14,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
   name: '${serviceName}/${restApiName}/${setModelName}'
   properties: {
     displayName: 'set_model'
-    description: 'The model one of eve\'s own jobs runs on, changed.'
+    description: 'The size of model one of eve\'s own jobs runs on, changed.'
     method: 'POST'
     urlTemplate: '/set_model/invoke'
     request: {
@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${setModelName}'
   properties: {
     displayName: 'set_model'
-    description: 'Chooses the kind of model one of eve\'s own jobs runs on, always the newest of that kind, saved as a new version and in use within a minute. It changes what the job costs and how well it is done. Only an admin may call it. Call it only when the person asks to change a job\'s model.'
+    description: 'Chooses the size of model one of eve\'s own jobs runs on, Small, Medium or Large, saved as a new version and in use within a minute. It changes what the job costs and how well it is done. Only an admin may call it. Call it only when the person asks to change a job\'s model.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, setModelName)
   }
   dependsOn: [
