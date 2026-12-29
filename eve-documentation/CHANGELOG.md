@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-28 · Build 1.2026.1228.2000 · Queue: Your Press Always Counts
+### 2026-12-28 · Build 1.2026.1228.2002 · Queue: Your Press Always Counts
 
 Queue item q-3414c91fa6. A question for the owner that names a pull request going live only in its title, or beneath the words he is shown, is not saved, since a press on it would put nothing live; the refusal says which line to move up. A Yes on a question worded that way before is kept as before, and Logs says as an error which pull request it did not put live. What counts as a yes and what a press puts in line are unchanged.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 24 lines more; tests 13 cases more, 2 methods.
