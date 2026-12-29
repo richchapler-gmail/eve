@@ -156,7 +156,7 @@ public static class ChunkRecall
             if (parts.Length < 3)
                 break;
             var said = DateTimeOffset.TryParse(parts[0], CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var at) ? at : (DateTimeOffset?)null;
-            chunks.Add(new RecalledChunk(string.Empty, said, parts[2].Trim(), 0, parts[1].Trim()));
+            chunks.Add(new RecalledChunk(string.Empty, said, parts[2].Trim(), 0, ChunkKinds.Shown(parts[1].Trim())));
         }
         return chunks;
     }

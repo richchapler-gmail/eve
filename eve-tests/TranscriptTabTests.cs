@@ -207,6 +207,19 @@ public sealed class TranscriptTabTests
         Assert.Empty(maas.Data.PackedInstructions.Of("No instructions here"));
     }
 
+    // The owner, on what recall packs: nothing kept is a fact, so a kind kept as fact reads statement everywhere it is shown, and goes back to its row as it was kept.
+    [Theory]
+    [InlineData("fact", "statement", "fact")] // the kind renamed
+    [InlineData("", "statement", "fact")]     // a chunk from before kinds were kept
+    [InlineData("opinion", "opinion", "opinion")] // any other kind keeps its word
+    public void AFactIsShownAsAStatement(string kept, string shown, string back)
+    {
+        Assert.Equal((shown, back), (maas.Data.ChunkKinds.Shown(kept), maas.Data.ChunkKinds.Kept(shown)));
+        Assert.Equal(shown, maas.Data.Chunks.Read($$"""[{"Position":1,"Chunk":"Rex barks.","Kind":"{{kept}}"}]""").Single().Kind);
+        var rows = maas.Data.KustoTable.Read($$"""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Kind","ColumnType":"string"}],"Rows":[["{{kept}}"]]}]""");
+        Assert.Equal(shown, maas.Data.OperationalAnswer.Rows(rows, 0, ["Kind"], [])["rows"]![0]!["Kind"]!.GetValue<string>());
+    }
+
     // The memories packed read as pills of their kind, whole with place and stamp on hover, and the rest of the Packed Prompt without them.
     [Fact]
     public void The_packed_memories_are_pills_and_not_said_twice()
@@ -214,7 +227,7 @@ public sealed class TranscriptTabTests
         const string packed = "#1, Summary (202612100631): Asked: what next?\n#2, Fact (202612100558): The man asks true false questions\n\nnext question?";
 
         var pills = maas.Data.PackedMemoryPills.Of(packed);
-        Assert.Equal(["summary Asked: what next?", "fact The man asks true false questions"], pills.Select(pill => $"{pill.Kind} {pill.Chunk}"));
+        Assert.Equal(["summary Asked: what next?", "statement The man asks true false questions"], pills.Select(pill => $"{pill.Kind} {pill.Chunk}"));
         Assert.StartsWith("#1, ", pills[0].Tip, StringComparison.Ordinal);
         Assert.Equal("next question?", maas.Data.PackedMemories.Lead(packed));
     }

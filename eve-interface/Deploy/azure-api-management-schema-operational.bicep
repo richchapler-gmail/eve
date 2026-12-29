@@ -240,7 +240,7 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'string'
                 enum: [
                   'joke'
-                  'fact'
+                  'statement'
                   'opinion'
                   'preference'
                   'plan'

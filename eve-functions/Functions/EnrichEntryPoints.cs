@@ -333,11 +333,10 @@ public sealed class EnrichEntryPoints
 
         var asked = Read(maas.Data.WhereWeAre.AskedQuery(userId, turnId));
         var waiting = Read(maas.Data.WhereWeAre.WaitingQuery(userId));
-        var (turns, askedError) = await asked.ConfigureAwait(false);
+        var (questions, askedError) = await asked.ConfigureAwait(false);
         var (items, waitingError) = await waiting.ConfigureAwait(false);
-        var last = turns.Select(turn => (At: JsonKinds.PythonText(turn["AskedAt"]), Question: maas.Data.WhereWeAre.QuestionIn(JsonKinds.StringOrNull(turn["Response"]))))
-            .FirstOrDefault(turn => turn.Question is not null);
-        string text = maas.Data.WhereWeAre.Text(last.Question, last.Question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(last.At, timeZone),
+        string? question = questions.Count == 0 ? null : maas.Data.WhereWeAre.QuestionOf(JsonKinds.StringOrNull(questions[0]["Question"]));
+        string text = maas.Data.WhereWeAre.Text(question, question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(JsonKinds.PythonText(questions[0]["AskedAt"]), timeZone),
             maas.Data.WhereWeAre.WaitingIn(items.Select(item => JsonKinds.PythonText(item["WaitingTitle"])).ToList(),
                 items.Count > 0 && JsonKinds.TryReadInteger(items[0]["WaitingCount"], out long all) ? all : items.Count));
         return new WhereRead(text, askedError ?? waitingError, clock.ElapsedMilliseconds);

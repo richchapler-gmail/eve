@@ -10,7 +10,7 @@ public sealed record ChunkRecord(
     string TranscriptId, string UserId, string Author, int Position, string Chunk, IReadOnlyList<double> Embedding, System.DateTimeOffset Created, string Kind);
 
 // One chunk as Transcripts shows it: its place, its words, its kind, its vector's first numbers and its tier, Bronze unless Re-Chunk or Distill made it.
-public sealed record ChunkShown(int Position, string Chunk, string VectorStart, string Kind = ChunkKinds.Fact)
+public sealed record ChunkShown(int Position, string Chunk, string VectorStart, string Kind = ChunkKinds.Statement)
 {
     public string Tier { get; init; } = ChunkTiers.Bronze;
 
@@ -35,6 +35,15 @@ public static class ChunkKinds
     public const string Summary = "summary";
 
     public static readonly IReadOnlyList<string> All = [Fact, Opinion, Preference, Plan, Question, Joke, Summary];
+
+    // What a chunk kept as a fact reads as wherever it is shown, since it was only said and nobody checked it. Rows keep the word the chunking prompts write.
+    public const string Statement = "statement";
+
+    // A kept kind as a screen, a tool or the Packed Prompt names it; one never kept is a statement too.
+    public static string Shown(string? kind) => kind is null or "" or Fact ? Statement : kind;
+
+    // A shown kind as a row keeps it, for one handed back.
+    public static string Kept(string kind) => kind == Statement ? Fact : kind;
 
     // The kinds that answer nothing, so none of them comes back as a memory.
     public static readonly IReadOnlyList<string> NeverRecalled = [Question, Joke];
@@ -70,7 +79,7 @@ public static class Chunks
                     item["Position"] is System.Text.Json.Nodes.JsonValue position && position.TryGetValue(out int place) ? place : 0,
                     item["Chunk"]?.ToString() ?? string.Empty,
                     item["VectorStart"]?.ToString() ?? string.Empty,
-                    item["Kind"]?.ToString() is { Length: > 0 } kind ? kind : ChunkKinds.Fact)
+                    ChunkKinds.Shown(item["Kind"]?.ToString()))
                 { Tier = item["Tier"]?.ToString() is { Length: > 0 } tier ? tier : ChunkTiers.Bronze })
                 .Where(chunk => chunk.Chunk.Length > 0)
                 .OrderBy(chunk => chunk.Position)
