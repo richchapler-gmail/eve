@@ -41,6 +41,7 @@ public static class ModelPrompts
                 ["size"] = runsOn(each.Prompt.Job).Size, ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words,
                 ["cost"] = costOf?.Invoke(each.Prompt), ["beforeSaving"] = each.Prompt.BeforeSaving,
                 ["changeable"] = PromptTable.Named(each.Prompt.Name) is not null,
+                ["tried"] = PromptTrial.Prompts.Any(kept => kept.Prompt.Name == each.Prompt.Name),
                 ["saved"] = versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(each.Prompt)) is { } version && PromptTable.Named(each.Prompt.Name) is not null ? PromptTable.Json(version) : null,
             }).ToArray()),
         };

@@ -136,6 +136,7 @@ public static class CheckHealth
                 failed += await PressAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
+                failed += await TryPromptsAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
@@ -388,6 +389,26 @@ public static class CheckHealth
         var (outcome, detail) = TestInstanceUse.JudgeDeveloper(queue, talks.Status);
         bool answered = outcome == TestInstanceUse.Outcome.Answered;
         Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Developer::")}{context.PermanentPrefix}, asked as a developer: {detail}");
+        return answered ? 0 : 1;
+    }
+
+    // The Prompts page's try, asked a step at a time as the page asks, since a fake model can't show that a real one's replies are handed back whole.
+    private static async Task<int> TryPromptsAsync(DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var (saidAt, replies) = (DateTimeOffset.UtcNow, "[]");
+        var (outcome, detail) = (TestInstanceUse.Outcome.Failed, "it never ended");
+        for (int step = 0; step < TestInstanceUse.MostTrySteps; step++)
+        {
+            var (status, body) = await CallAsync(context, TestInstanceUse.TryPrompts(saidAt, replies), token);
+            (var verdict, replies) = TestInstanceUse.JudgeTryPrompts(status, body);
+            if (verdict is null)
+                continue;
+            (outcome, detail) = verdict.Value;
+            break;
+        }
+        bool answered = outcome == TestInstanceUse.Outcome.Answered;
+        Console.WriteLine($"{(answered ? "Healthy: " : "::error title=Try Prompts::")}{context.PermanentPrefix}, asked to try its prompts: {detail}, {watch.Elapsed.TotalSeconds:0}s");
         return answered ? 0 : 1;
     }
 

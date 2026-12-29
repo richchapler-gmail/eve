@@ -55,6 +55,14 @@ public static class SilverMaking
                 .Where(turn => !own.Contains(turn)).DistinctBy(turn => turn.Label).OrderBy(turn => turn.Said).ToList();
             return this with { Turns = own, Before = before, Bronze = Bronze.Where(chunk => own.Any(turn => turn.TranscriptId == chunk.TranscriptId)).ToList() };
         }
+
+        // The Bronze a memory names; one that names none stands on all of its turns'.
+        public IReadOnlyList<Bronze> Beneath(Draft draft)
+        {
+            var own = About(draft.Cites).Bronze;
+            var named = own.Where(chunk => draft.Chunks.Contains(chunk.Label, StringComparer.Ordinal)).ToList();
+            return named.Count > 0 ? named : own;
+        }
     }
 
     // One statement of a memory and the words its writer quoted for it.

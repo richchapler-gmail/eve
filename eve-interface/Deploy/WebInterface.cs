@@ -820,6 +820,9 @@ window.addEventListener("message", event => {
   .callout.prompt .change { flex-basis: 100%; min-width: 0; display: flex; flex-direction: column; gap: var(--gap-small); font-size: var(--font-label); color: #000; } .callout.prompt .foot { display: flex; flex-wrap: wrap; gap: var(--gap-small); align-items: center; }
   .callout.prompt .foot span:first-child, .callout.prompt .foot input { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .callout.prompt .foot button .mdl { flex: none; }
   .callout.prompt textarea, .callout.prompt .foot input { box-sizing: border-box; font: inherit; font-size: var(--font-control); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-small); } .callout.prompt textarea { width: 100%; }
+  #promptTry { margin-bottom: var(--gap-medium); } #tryShown { display: flex; flex-direction: column; gap: var(--gap-small); margin-top: var(--gap-small); } #tryShown:empty { display: none; } #tryStatus { font-size: var(--font-label); color: #000; } .callout.prompt .foot { flex-basis: 100%; }
+  .try-lanes { flex-basis: 100%; min-width: 0; display: grid; gap: var(--gap-medium); font-size: var(--font-label); color: #000; } .try-lanes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } .try-lanes > div { min-width: 0; }
+  .try-lanes .gave { white-space: pre-wrap; user-select: text; overflow-wrap: anywhere; } @media (max-width: 700px) { .try-lanes.two { grid-template-columns: minmax(0, 1fr); } }
   .callout.prompt .version { border-top: var(--outline); padding-top: var(--gap-small); overflow-wrap: anywhere; } .callout.prompt .version .out { color: #a33a00; } .callout.prompt .version .in { color: #1b6b2f; }
   .instruction-card { margin: 2px 0; padding: var(--gap-small) var(--gap-medium); background: #e8f1fa; border: var(--outline); border-radius: var(--corner-radius); display: flex; flex-direction: column; gap: var(--gap-small); }
   .instruction-card .row { display: flex; gap: var(--gap-medium); align-items: flex-start; }
@@ -1011,6 +1014,10 @@ __BORROWED__
       </div>
       <div class="page-part fill scroll" id="configurePrompts" hidden>
         <div class="lead">Every prompt eve sends to a model, each with what it does. The caret at the upper right of a box shows its words, exactly as they are sent. One marked in orange does more than one job. One with Edit is changed here and in use within a minute; the others follow.</div>
+        <div class="blue-box" id="promptTry"><div class="box-head"><span class="title">Try</span></div><div class="white-box">
+          <div class="callout prompt"><textarea id="tryWords" rows="3" maxlength="20000" placeholder="Type something, as you would say it to eve" aria-label="Words to try"></textarea>
+            <div class="foot"><span id="tryStatus" role="status">Each prompt that makes a memory is shown with what it was given and what it gave back. Words you are editing below are tried beside the saved ones. Nothing is kept.</span><button class="std small accent" id="tryRun"><span class="mdl">&#xE768;</span>Try</button></div></div>
+          <div id="tryShown"></div></div></div>
         <div id="promptGroups"></div>
         <div class="body-line" id="promptsStatus"></div>
       </div>
@@ -3222,7 +3229,7 @@ async function loadModels() {
 
 // The caret at the upper right of a prompt's box, or of one of its versions, which shows and hides the words beside it.
 const wordsCaret = (name, words) => `<button class="chevron" aria-expanded="false" title="Press to expand or collapse" aria-label="The words of ${escapeText(name)}">&#xE70D;</button><div class="words" hidden>${escapeText(words)}</div>`;
-$("promptGroups").addEventListener("click", pressed => {
+$("configurePrompts").addEventListener("click", pressed => {
   const caret = pressed.target.closest(".chevron");
   if (!caret) return;
   const words = caret.nextElementSibling;
@@ -3238,7 +3245,7 @@ function drawPrompts(prompts) {
     + prompts.filter(prompt => prompt.group === group).map(prompt => `<div class="callout prompt"><span class="name">${escapeText(prompt.name)}</span><span class="does">${escapeText(prompt.does)}</span>`
       + `<span class="size">${escapeText(prompt.size)}, ${Number(prompt.length).toLocaleString()} words</span>`
       + (prompt.also.length ? `<span class="also">Does ${prompt.also.length + 1} jobs. Also: ${escapeText(prompt.also.join(" "))}</span>` : "")
-      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + wordsCaret(prompt.name, prompt.words)
+      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + (prompt.tried === false ? `<span class="size">Left alone by Try</span>` : "") + wordsCaret(prompt.name, prompt.words)
       + (prompt.changeable ? `<div class="change" data-prompt="${escapeText(prompt.name)}"></div>` : "") + `</div>`).join("") + `</div></div>`).join("");
   $("promptGroups").querySelectorAll("[data-prompt]").forEach(box => drawPromptChange(box, prompts.find(prompt => prompt.name === box.dataset.prompt)));
 }
@@ -3254,7 +3261,7 @@ function drawPromptChange(box, prompt, mode, versions, says) {
     + (mode ? button("cancel", "E711", mode === "edit" ? "Cancel" : "Close") : button("versions", "E81C", "Versions") + button("edit", "E70F", "Edit")) + `</div>`
     + (mode === "edit" && prompt.beforeSaving ? `<div>${escapeText(prompt.beforeSaving)}</div>` : "")
     + (mode === "edit" ? `<textarea rows="18" aria-label="${escapeText(prompt.name)} words">${escapeText(prompt.words)}</textarea>`
-      + `<div class="foot"><input placeholder="Why, in a few words" maxlength="300" aria-label="Why">${button("save", "E74E", "Save", true)}</div>` : "")
+      + `<div class="foot"><input placeholder="Why, in a few words" maxlength="300" aria-label="Why">${button("try", "E768", "Try")}${button("save", "E74E", "Save", true)}</div>` : "")
     + (mode === "versions" ? versions.map((version, at) => `<div class="version"><div class="foot"><span>${escapeText(promptVersion(version))}</span>${at ? `<button class="std small" data-back="${version.version}"><span class="mdl">&#xE7A7;</span>Put Back</button>` : "<b>In use</b>"}</div>`
       + sentences("out", version.out) + sentences("in", version.in) + (at ? wordsCaret(`${prompt.name}, version ${version.version}`, version.words) : "") + `</div>`).join("") : "")
     + `<div class="says" role="status">${escapeText(says || "")}</div>`;
@@ -3262,6 +3269,7 @@ function drawPromptChange(box, prompt, mode, versions, says) {
   const status = box.querySelector(".says");
   press("cancel", () => drawPromptChange(box, prompt));
   press("edit", () => { drawPromptChange(box, prompt, "edit"); box.querySelector("textarea").focus(); });
+  press("try", () => { $("promptTry").scrollIntoView({ block: "start" }); runTry(); });
   press("versions", async () => {
     status.textContent = "Reading the versions";
     try { drawPromptChange(box, prompt, "versions", (await callTool("get_prompts", { name: prompt.name, history: true })).history || []); }
@@ -3289,6 +3297,65 @@ function drawPromptChange(box, prompt, mode, versions, says) {
   press("save", () => save({ words: box.querySelector("textarea").value, because: box.querySelector("input").value }, "Save"));
   box.querySelectorAll("[data-back]").forEach(back => back.onclick = () => save({ version: Number(back.dataset.back) }, "Put Back"));
 }
+
+// A model's reply as a person reads it: its JSON as named lines, and anything else as it came.
+const plainLines = (value, pad = "") => Array.isArray(value)
+  ? value.map((each, at) => Object(each) === each ? `${pad}${at + 1}.\n${plainLines(each, pad + "  ")}` : pad + each).join("\n")
+  : Object.entries(value).map(([name, held]) => pad + name + (Object(held) !== held ? `: ${held === "" ? "none" : held}` : !Object.keys(held).length ? ": none"
+    : Array.isArray(held) && held.every(each => Object(each) !== each) ? `: ${held.join(", ")}` : `:\n${plainLines(held, pad + "  ")}`)).join("\n");
+function plainReply(text) {
+  try { return plainLines(JSON.parse(text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1))); }
+  catch (error) { return text; }
+}
+
+// A try as far as it has got: under each prompt what it was given and gave back, the saved words' beside the unsaved ones' where the two differ, then the Silver.
+function drawTry(lanes) {
+  const started = lanes.filter(lane => lane.answer);
+  const call = one => `<div class="version"><div class="gave">${escapeText(one.error ? `Did not answer: ${one.error}` : plainReply(one.gave))}</div>`
+    + `<div>${one.cost === null ? "An unknown price" : "$" + one.cost.toFixed(4)}, ${(one.milliseconds / 1000).toFixed(1)} seconds</div>${wordsCaret(`what ${one.prompt} was given`, `What it was given:\n${one.given}`)}</div>`;
+  const memory = one => `<div class="version"><div class="gave"><b>${escapeText(one.memory)}</b></div><div>${escapeText(one.kind)}</div>`
+    + one.bronze.map(chunk => `<div>From Bronze: ${escapeText(chunk)}</div>`).join("") + one.words.map(words => `<div>From your words: "${escapeText(words)}"</div>`).join("") + `</div>`;
+  // Side by side unless both went the same way, when it is said once.
+  const sides = (drawn, same) => same || started.length < 2 ? `<div class="try-lanes"><div>${lanes.length > 1 && same ? "<b>The same for both</b>" : lanes.length > 1 ? `<b>${started[0].title}</b>` : ""}${drawn(started[0])}</div></div>`
+    : `<div class="try-lanes two">${started.map(lane => `<div><b>${lane.title}</b>${drawn(lane)}</div>`).join("")}</div>`;
+  const card = (tier, name, body) => `<div class="callout prompt"><span class="name">${escapeText(name)}</span><span class="does">${escapeText(tier)}</span>${body}</div>`;
+  $("tryShown").innerHTML = !started.length ? "" : started[0].answer.prompts.map(prompt => {
+    const asked = lane => lane.answer.calls.filter(one => one.prompt === prompt.name);
+    const keys = lane => asked(lane).map(one => one.key).join();
+    return card(prompt.tier, prompt.name, sides(lane => asked(lane).map(call).join("") || `<div>${lane.answer.done ? "Not asked" : "Not asked yet"}</div>`, started.length > 1 && started.every(lane => asked(lane).length && keys(lane) === keys(started[0]))));
+  }).join("") + (started.some(lane => lane.answer.done) ? card("What would be remembered", "Silver", sides(lane => lane.answer.silver.map(memory).join("") || `<div>${escapeText(lane.answer.done ? lane.answer.message : "Not made yet")}</div>`, false)) : "");
+}
+
+// The words being edited that differ from the saved ones, by their prompt.
+const unsavedPrompts = () => Object.fromEntries([...$("promptGroups").querySelectorAll("[data-prompt] textarea")].filter(box => box.value.trim() !== box.defaultValue.trim()).map(box => [box.closest("[data-prompt]").dataset.prompt, box.value]));
+
+// Every reply so far goes back with each ask, so no call is made twice and the unsaved words are held against the very same replies up to where they differ.
+const MOST_TRY_STEPS = 12;
+async function runTry() {
+  const said = $("tryWords").value.trim(), status = $("tryStatus"), unsaved = unsavedPrompts(), saidAt = new Date().toISOString(), replies = [];
+  if ($("tryRun").disabled) return;
+  if (!said) { status.textContent = "Type something to try first"; $("tryWords").focus(); return; }
+  const lanes = [{ title: "The saved words", unsaved: {} }].concat(Object.keys(unsaved).length ? [{ title: "Your words, not saved", unsaved: unsaved }] : []);
+  $("tryRun").disabled = true;
+  drawTry([]);
+  try {
+    for (const lane of lanes) {
+      for (let step = 0; step < MOST_TRY_STEPS && !(lane.answer && lane.answer.done); step++) {
+        const last = lane.answer && lane.answer.calls.at(-1);
+        status.textContent = `Trying ${lanes.length > 1 ? lane.title[0].toLowerCase() + lane.title.slice(1) : "it"}${last ? `: ${last.prompt} answered` : ""}`;
+        const answer = await callTool("try_prompts", { said: said, saidAt: saidAt, unsaved: JSON.stringify(lane.unsaved), replies: JSON.stringify(replies) });
+        if (answer.refused) { status.textContent = answer.message; return; }
+        lane.answer = answer;
+        const held = key => replies.filter(one => one.key === key).length, met = {};
+        for (const { given, ...one } of answer.calls) if ((met[one.key] = (met[one.key] || 0) + 1) > held(one.key)) replies.push(one);
+        drawTry(lanes);
+      }
+    }
+    status.textContent = lanes.length > 1 ? "Tried both ways, nothing kept" : lanes[0].answer.message;
+  } catch (error) { sayFailed(status, "The try stopped, press Try again", error); }
+  finally { $("tryRun").disabled = false; }
+}
+$("tryRun").onclick = runTry;
 
 async function loadPrompts() {
   // Words being typed are never drawn over.

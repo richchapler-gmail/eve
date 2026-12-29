@@ -87,6 +87,30 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          TryPromptsRequest: {
+            type: 'object'
+            required: [
+              'said'
+            ]
+            properties: {
+              said: {
+                type: 'string'
+                description: 'The words to try, as somebody would say them to eve.'
+              }
+              unsaved: {
+                type: 'string'
+                description: 'Words not saved yet, to try in place of the ones in use: a JSON object of each prompt\'s name and its whole words, such as {"Find": "..."}.'
+              }
+              saidAt: {
+                type: 'string'
+                description: 'When they were said, as the answer before gave it, so every step is told the same time; now when left out.'
+              }
+              replies: {
+                type: 'string'
+                description: 'The calls the answers so far gave, as a JSON list, so none is made again; left out on the first.'
+              }
+            }
+          }
           SetModelRequest: {
             type: 'object'
             required: [
