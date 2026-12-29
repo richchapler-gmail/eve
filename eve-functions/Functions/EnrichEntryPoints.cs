@@ -192,8 +192,13 @@ public sealed class EnrichEntryPoints
             .Select(line => JsonKinds.StringOrNull(shown[line.Key]) is { Length: > 0 } text ? $"{line.Label}: {text}" : null)
             .Append(JsonKinds.StringOrNull(shown["failure"]?["message"]) is { Length: > 0 } failure ? $"failed: {failure}" : null)
             .OfType<string>().ToList();
+        // Every read fails at once while the database is stopped, and one plain sentence says it better than a line for each.
+        if (failed.Any(maas.Diagnostics.DataExplorerStoppedFailure.Names))
+            failed = [$"{NotReadLabel}: {maas.Diagnostics.DataExplorerStoppedFailure.Sentence}"];
         return failed.Count == 0 ? enriched : enriched + "\n" + SectionRule + "\n" + string.Join("\n", failed);
     }
+
+    public const string NotReadLabel = "memory not read";
 
     private static readonly (string Key, string Label)[] ShownLines =
     [
@@ -227,6 +232,13 @@ public sealed class EnrichEntryPoints
             if (recalled is not null)
                 return recalled;
             recallError = error;
+        }
+        // The reads below would each wait out the same stop and find nothing.
+        if (maas.Diagnostics.DataExplorerStoppedFailure.Names(recallError))
+        {
+            var unread = PackedWithInstructions(prompt, [], null);
+            unread["recallError"] = recallError;
+            return unread;
         }
 
         var call = System.Diagnostics.Stopwatch.StartNew();
@@ -321,11 +333,10 @@ public sealed class EnrichEntryPoints
 
         var asked = Read(maas.Data.WhereWeAre.AskedQuery(userId, turnId));
         var waiting = Read(maas.Data.WhereWeAre.WaitingQuery(userId));
-        var (turns, askedError) = await asked.ConfigureAwait(false);
+        var (questions, askedError) = await asked.ConfigureAwait(false);
         var (items, waitingError) = await waiting.ConfigureAwait(false);
-        var last = turns.Select(turn => (At: JsonKinds.PythonText(turn["AskedAt"]), Question: maas.Data.WhereWeAre.QuestionIn(JsonKinds.StringOrNull(turn["Response"]))))
-            .FirstOrDefault(turn => turn.Question is not null);
-        string text = maas.Data.WhereWeAre.Text(last.Question, last.Question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(last.At, timeZone),
+        string? question = questions.Count == 0 ? null : maas.Data.WhereWeAre.QuestionOf(JsonKinds.StringOrNull(questions[0]["Question"]));
+        string text = maas.Data.WhereWeAre.Text(question, question is null ? string.Empty : EnrichPrompt.FormatRecalledDatetime(JsonKinds.PythonText(questions[0]["AskedAt"]), timeZone),
             maas.Data.WhereWeAre.WaitingIn(items.Select(item => JsonKinds.PythonText(item["WaitingTitle"])).ToList(),
                 items.Count > 0 && JsonKinds.TryReadInteger(items[0]["WaitingCount"], out long all) ? all : items.Count));
         return new WhereRead(text, askedError ?? waitingError, clock.ElapsedMilliseconds);
@@ -470,8 +481,7 @@ public sealed class EnrichEntryPoints
         ArgumentNullException.ThrowIfNull(body);
         double? similarity = body["recallSimilarity"] is JsonValue bar && bar.TryGetValue(out double read) ? read : null;
         int? packed = body["recallPackedTurns"] is JsonValue cap && cap.TryGetValue(out int count) ? count : null;
-        double? eveWeight = body["recallEveWeight"] is JsonValue weight && weight.TryGetValue(out double weighed) ? weighed : null;
-        var overrides = new maas.Data.RecallOverrides(similarity, packed, eveWeight);
+        var overrides = new maas.Data.RecallOverrides(similarity, packed);
         return overrides.IsEmpty ? null : overrides;
     }
 

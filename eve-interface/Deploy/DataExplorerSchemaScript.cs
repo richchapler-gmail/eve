@@ -63,9 +63,6 @@ public static class DataExplorerSchemaScript
     // decision-a-column-rename-runs-before-the-schema-script
     public static readonly IReadOnlyList<(string Table, string From, string To)> ColumnRenames =
     [
-        ("LearnState", "TurnId", "TranscriptId"),
-        ("Learnings", "TurnId", "TranscriptId"),
-        ("HeuristicScores", "TurnId", "TranscriptId"),
         ("TrialSteps", "TurnId", "TranscriptId"),
         ("TurnConfigurations", "TurnId", "TranscriptId"),
         ("Logs", "TurnId", "TranscriptId"),
@@ -93,6 +90,40 @@ public static class DataExplorerSchemaScript
         if (drops.Count > 0 && routingFunction is not null)
             drops.Add(routingFunction);
         return drops;
+    }
+
+    // What the owner said yes to deleting on December 25, 2026, each named here and nothing else; it goes with its code once a deploy has run it clean.
+    public static readonly IReadOnlyList<string> RetiredTables = ["HeuristicScores", "Learnings", "LearnState"];
+
+    public const string RetiredFunction = "fold_chunks";
+
+    public static string RetiredFunctionCommand => $".drop function {RetiredFunction} ifexists";
+
+    // The first try at Silver, December 9: about 31 rows with no SilverId, which every reader passes over. He was told 31, so many more is not what he agreed to.
+    public const int MostRetiredSilverRows = 46;
+
+    private const string RetiredSilverRows = $"{Data.EveTables.SilverChunks} | where isempty(SilverId)";
+
+    public static string RetiredSilverCount => $"{RetiredSilverRows} | summarize Rows = count()";
+
+    // Nothing when none is left, the one delete when the count is what he was told, and a refusal in words when it is not.
+    public static (string? Command, string? Refusal) RetiredSilverCommand(long rows)
+        => rows == 0 ? (null, null)
+            : rows > MostRetiredSilverRows ? (null, $"{rows} old {Data.EveTables.SilverChunks} rows stand with no SilverId, more than the {MostRetiredSilverRows} the owner's yes covers, so none is deleted")
+            : ($".delete table {Data.EveTables.SilverChunks} records <| {RetiredSilverRows}", null);
+
+    // A retired table goes only while it is empty, its hourly export and external table first, since an export left behind fails every hour.
+    public static (IReadOnlyList<string> Commands, string? Refusal) RetiredTableCommands(string table, long rows, IReadOnlyCollection<string> exports)
+    {
+        if (rows > 0)
+            return ([], $"{table} holds {rows} rows, and the owner's yes was for an empty table, so it stays");
+        string external = DeployDataExplorerExport.ExternalTableName(table);
+        var commands = new List<string>();
+        if (exports.Contains(external, StringComparer.Ordinal))
+            commands.Add($".drop continuous-export {external}");
+        commands.Add($".drop external table {external} ifexists");
+        commands.Add($".drop table {table} ifexists");
+        return (commands, null);
     }
 
     // The one command a rename needs against the table's live columns: none when the table is absent or already renamed, and a refusal

@@ -20,6 +20,9 @@ public static class OperationalAnswer
     public static string Tier(JsonObject body)
         => body["tier"] is JsonValue value && value.TryGetValue(out string? text) && ChunkTiers.Choices.Contains(text) ? text! : ChunkTiers.Everyone;
 
+    // The one column that says what a chunk is, given as it is shown.
+    private const string KindColumn = "Kind";
+
     // A page's rows, one past the page read so More can be said without counting, each row the columns named, times as UTC text and lists as arrays.
     public static JsonObject Rows(IReadOnlyList<KustoRow> rows, int page, IReadOnlyList<string> columns, IReadOnlyList<string> times, IReadOnlyList<string>? lists = null)
     {
@@ -28,7 +31,8 @@ public static class OperationalAnswer
             var item = new JsonObject();
             foreach (string column in columns)
                 item[column] = lists?.Contains(column) == true ? new JsonArray(row.Strings(column).Select(text => (JsonNode?)JsonValue.Create(text)).ToArray())
-                    : times.Contains(column) ? row.Time(column)?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture) : row.Text(column);
+                    : times.Contains(column) ? row.Time(column)?.ToUniversalTime().ToString("O", CultureInfo.InvariantCulture)
+                    : column == KindColumn ? ChunkKinds.Shown(row.Text(column)) : row.Text(column);
             return (JsonNode?)item;
         }).ToArray();
         return new JsonObject { ["rows"] = new JsonArray(shown), ["page"] = page, ["more"] = rows.Count > Paging.RowsPerPage };
@@ -59,7 +63,7 @@ public static class OperationalAnswer
         string search = Search(body);
         string filter = search.Length == 0 ? string.Empty : $" | where NodeId contains {KustoText.Quote(search)}";
         int skip = Page(body) * Paging.RowsPerPage;
-        return $"{EveTables.Nodes}{filter} | summarize Transcripts = dcount(TranscriptId), Last = max(Created) by NodeId | order by Transcripts desc, NodeId asc "
+        return $"{EveTables.Nodes}{filter}{ExcludedWordsTable.LeaveOut("NodeId")} | summarize Transcripts = dcount(TranscriptId), Last = max(Created) by NodeId | order by Transcripts desc, NodeId asc "
             + $"| serialize Row = row_number() | where Row > {skip.ToString(CultureInfo.InvariantCulture)} | take {(Paging.RowsPerPage + 1).ToString(CultureInfo.InvariantCulture)}";
     }
 
@@ -70,7 +74,7 @@ public static class OperationalAnswer
     {
         string? node = body["node"] is JsonValue value && value.TryGetValue(out string? text) && !string.IsNullOrWhiteSpace(text) ? text.Trim() : null;
         return node is null ? null
-            : $"{EveTables.Edges} | where SourceId == {KustoText.Quote(node)} or TargetId == {KustoText.Quote(node)} "
+            : $"{EveTables.Edges} | where SourceId == {KustoText.Quote(node)} or TargetId == {KustoText.Quote(node)}{ExcludedWordsTable.LeaveOutEdges} "
               + "| summarize Transcripts = dcount(TranscriptId) by SourceId, Type, TargetId | order by Transcripts desc | take 200";
     }
 

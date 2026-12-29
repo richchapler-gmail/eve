@@ -660,10 +660,36 @@ public class DeploySurfaceTests
     [Fact]
     public void WhatATrySaysIsTheMadeUpPersons()
     {
-        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say("Brave Lisbon Otter").Body, null, null, DateTimeOffset.UnixEpoch);
+        static (string, string) Turn(TestInstanceUse.Call call)
+        {
+            var turn = maas.Functions.TranscribeTurn.CompleteTurn(call.Body, null, null, DateTimeOffset.UnixEpoch);
+            return (turn["UserId"]!.GetValue<string>(), turn["Response"]!.GetValue<string>());
+        }
 
-        Assert.Equal(TestInstanceUse.UserId, turn["UserId"]!.GetValue<string>());
-        Assert.Equal("The harbor lamp is green. The lamp aboard the ship Brave Lisbon Otter is amber.", turn["Response"]!.GetValue<string>());
+        Assert.Equal((TestInstanceUse.UserId, "The harbor lamp is green. The lamp aboard the ship Brave Lisbon Otter is amber."), Turn(TestInstanceUse.Say("Brave Lisbon Otter")));
+        // The ship is told to somebody new, whose memory is what the try is judged by, and whom nothing learns from.
+        Assert.Equal(("tr-try-brave-lisbon-otter", "The lamp aboard the ship Brave Lisbon Otter is amber."), Turn(TestInstanceUse.Tell("Brave Lisbon Otter")));
+    }
+
+    // A try that forgot says which: the rule that left the fact out, with its score and line, or the read that failed.
+    [Theory]
+    [InlineData(null, "0 brought back; left out, closest first: 0.9100 \"The lamp aboard the ship Brave Lisbon Otter is amber.\" under the line of 0.95")]
+    [InlineData("Data Explorer refused it", "0 brought back; memories not read: Data Explorer refused it")]
+    public void ATryThatForgotSaysWhatLeftTheFactOut(string? readError, string expected)
+    {
+        var fact = new maas.Data.ChunkCandidate("t1", 1, null, "The lamp aboard the ship Brave Lisbon Otter is amber.", maas.Data.ChunkKinds.Fact, [0.91]);
+        var read = new maas.Functions.EnrichPrompt.PackRead([], [], 0.5, 3) { PromptChunks = [TestInstanceUse.Question("Brave Lisbon Otter")] };
+        var (_, notPacked) = maas.Functions.EnrichPrompt.PackList(read, readError is null ? [fact] : [], [new maas.Data.ScoreSpread(100, 0.45, 0.25)]);
+        string question = TestInstanceUse.Question("Brave Lisbon Otter");
+        var shown = new System.Text.Json.Nodes.JsonObject
+        {
+            ["enrichedPrompt"] = question,
+            ["report"] = maas.Data.PackedPromptReport.Of(question, new System.Text.Json.Nodes.JsonObject { ["notPacked"] = notPacked }.ToJsonString()).Text(),
+        };
+        if (readError is not null)
+            shown["chunksError"] = readError;
+
+        Assert.Equal(expected, TestInstanceUse.Picks(maas.Functions.EnrichEntryPoints.ShownText(shown)));
     }
 
     // The call a try sends is one send_event reads, and only every saying once, in order, with its answer and time passes it.

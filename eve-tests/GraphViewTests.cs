@@ -249,6 +249,26 @@ public sealed class GraphViewTests
         Assert.Equal(userId is null, nodes.BuildNodesQuery().Contains("| join kind=inner authors on Id", StringComparison.Ordinal));
     }
 
+    // A word excluded after it was said leaves the graph where it is read, before a plural is counted under its singular; an edge goes with either
+    // end or its verb, and a place's "in" stays.
+    [Theory]
+    [InlineData("ash-oid")] // one person's graph
+    [InlineData(null)] // All users
+    public void AnExcludedWordIsLeftOutWhereTheGraphIsRead(string? userId)
+    {
+        string[]? userIds = userId is null ? null : [userId];
+        var joined = new Dictionary<string, string> { ["dogs"] = "dog" };
+        string node = ExcludedWordsTable.LeaveOut("NodeId");
+        string nodes = new GraphNodesReader((_, _) => Task.FromResult(string.Empty), userIds: userIds, joined: joined).BuildNodesQuery();
+        string trails = new GraphTrailsReader((_, _) => Task.FromResult(string.Empty), userIds: userIds, joined: joined).BuildTrailsQuery();
+        var asked = new System.Text.Json.Nodes.JsonObject { ["node"] = "dog" };
+
+        Assert.All([nodes, GraphKinds.Query("ash-oid"), OperationalAnswer.NodesQuery(asked)], query => Assert.Contains(node, query, StringComparison.Ordinal));
+        Assert.All([trails, OperationalAnswer.EdgesQuery(asked)!], query => Assert.Contains(ExcludedWordsTable.LeaveOutEdges, query, StringComparison.Ordinal));
+        Assert.True(trails.IndexOf(ExcludedWordsTable.LeaveOutEdges, StringComparison.Ordinal) < trails.IndexOf("| extend SourceId = coalesce", StringComparison.Ordinal));
+        Assert.Contains("Type == \"in\" or", ExcludedWordsTable.LeaveOutEdges, StringComparison.Ordinal);
+    }
+
     // A trail's opacity follows how often it was walked against the most walked, so a strong link reads as strong.
     [Theory]
     [InlineData(1, 1, 1.0)]     // a page where nothing was walked twice draws everything solid

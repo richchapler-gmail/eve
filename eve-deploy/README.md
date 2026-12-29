@@ -7,7 +7,6 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 - `LoadBackupCopy.cs`, `ParquetFooter.cs` - the backup copy loaded beside the live tables and counted
 - `CheckNames.cs` - each globally unique name asked of public DNS before a run
 - `.github/workflows/deploy-eve.yml` - `names`, then `all`, on every merge to main and on demand
-- `LoadDecisions.cs` and `.github/workflows/load-decisions.yml` - the retired DECISIONS.md copied into the Decisions table and proven there, on demand only
 
 ## Commands
 
@@ -26,7 +25,6 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 - **line-failure**: `eve-deploy line-failure "<reason>"`, run by the workflow level branches when it fails on main, writes why finished changes stopped going live to Logs as an ERROR of Type deploy
 - **update-desktop**: `eve-deploy update-desktop`, run by eve-service while the desktop is closed, pulls the clone beside `eve-installed` to the newest push, packages it with `tools/publish-package.ps1` as the desktop's Update does, and installs the App Installer file when it is newer than the installed build
 - **copy-data**: `eve-deploy copy-data <prefix to copy from> [time, UTC]` copies every Data Explorer table of that instance into this one, with its update policies off, checks each table against what the source gave it, and writes the result to the run's summary page and this instance's Logs; with a time it copies only the rows the source took in after it
-- **load-decisions**: `eve-deploy load-decisions <path to DECISIONS.md>`, run by the load decisions workflow on demand now that the file is retired, appends every section the Decisions table lacks, and a section edited in the file while its latest row is still the file's, then reads the table back and writes how many sections it holds word for word to the run's summary and Logs; it fails when any is missing, and is removed on the owner's word
 
 ## What a person runs
 

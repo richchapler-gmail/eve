@@ -310,8 +310,7 @@ public sealed class ConfigureTabTests
     [Fact]
     public void EnrichReadsEverySettingThroughTheSharedLiveRead()
     {
-        string[] ids = [RecallSimilarity.HeuristicId, RecallPackedTurns.HeuristicId, RecallEveWeight.HeuristicId,
-            RecallRankSetting.RarityBar.HeuristicId, RecallRankSetting.PackDeviations.HeuristicId];
+        string[] ids = [RecallSimilarity.HeuristicId, RecallPackedTurns.HeuristicId];
 
         foreach (string id in ids)
             Assert.Contains(RecallSetting.LiveThresholdKql(id), PackFunction.SettingsKql);
@@ -326,38 +325,6 @@ public sealed class ConfigureTabTests
         Assert.True(RecallPackedTurns.IsUnchanged("3", new RecallPackedTurns.Version(3, null, "seed", "seed")));
         Assert.Contains("\"recallPackedTurns\"", RecallPackedTurns.AppendCommand(3, "fewer", DateTimeOffset.UnixEpoch));
         Assert.Contains("real(3)", RecallPackedTurns.AppendCommand(3, "fewer", DateTimeOffset.UnixEpoch));
-    }
-
-    // Eve's weight saves only a value in range with a reason.
-    [Theory]
-    [InlineData("0.5", "user first", null)] // a weight inside the range saves
-    [InlineData("1.5", "eve first", "The weight is eve's share of a word's count, so it must be between 0.0 and 1.0.")] // above the user's own 1
-    [InlineData("half", "words", "\"half\" is not a number, so the weight cannot be saved.")] // not a number
-    public void TheEveWeightSavesOnlyAReasonedWeightInRange(string typed, string reason, string? expected)
-        => Assert.Equal(expected, RecallEveWeight.Problem(typed, reason, out _));
-
-    // The rarity bar and the pack deviations save only a value in their range, each as its own Heuristics row.
-    [Theory]
-    [InlineData("recallRarityBar", "0.95", null)]                                 // a near-exact bar saves
-    [InlineData("recallRarityBar", "1.5", "The rarity bar must be from 0.0 to 1.0.")] // over a similarity's most
-    [InlineData("recallPackDeviations", "4", "The pack deviations must be from 0.0 to 3.0.")] // further than the slider goes
-    [InlineData("recallPackDeviations", "many", "\"many\" is not a number, so the pack deviations cannot be saved.")] // not a number
-    public void A_rank_setting_saves_only_a_value_in_range(string heuristicId, string typed, string? expected)
-    {
-        var setting = heuristicId == RecallRankSetting.RarityBar.HeuristicId ? RecallRankSetting.RarityBar : RecallRankSetting.PackDeviations;
-
-        Assert.Equal(expected, setting.Problem(typed, "trying it", out _));
-        Assert.Contains($"\"{heuristicId}\"", setting.AppendCommand(0.5, "trying it", DateTimeOffset.UnixEpoch));
-    }
-
-    // With nothing saved both speakers count the same, so typing 1 changes nothing, and a saved weight is appended as Enrich's Threshold.
-    [Fact]
-    public void TheEveWeightIsUnchangedAtTheDefaultAndAppendsAsAThreshold()
-    {
-        Assert.True(RecallEveWeight.IsUnchanged("1", live: null));
-        Assert.False(RecallEveWeight.IsUnchanged("0.5", live: null));
-        Assert.Contains("\"recallEveWeight\"", RecallEveWeight.AppendCommand(0.5, "user first", DateTimeOffset.UnixEpoch));
-        Assert.Contains("real(0.5)", RecallEveWeight.AppendCommand(0.5, "user first", DateTimeOffset.UnixEpoch));
     }
 
     // A saved threshold appends one Heuristics row with its value, time and reason, so its history is kept rather than overwritten.
@@ -459,6 +426,36 @@ public sealed class InstructionsTabTests
         Assert.Contains("\"a1b2\"\n]", InstructionTable.AppendCommand(new Instruction("roast", 2, Now, "a1b2", "Roast.", false, "a1b2")).Replace("\r", ""));
     }
 
+    // Each setting on the page reads the row its own query asked for, and only what recall or a chunker reads is offered.
+    [Fact]
+    public void EachSettingShowsTheValueItsOwnQueryReads()
+    {
+        var answered = ConfigureAnswer.SettingQueries.Select((_, index) => (IReadOnlyList<KustoRow>)[SavedThreshold(index + 1)]).ToList();
+        string[] queries = [RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
+            RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery];
+
+        Assert.Equal(queries, ConfigureAnswer.SettingQueries);
+        Assert.Equal([("similarityThreshold", 1), ("mostPacked", 2), ("bronzePadding", 3), ("silverPaddingBefore", 4), ("silverPaddingAfter", 5)],
+            ConfigureAnswer.Settings(answered).Select(setting => (setting.Key, setting.Value)));
+    }
+
+    // The page's list of rules says the live numbers, and shows a decision only while it is in force.
+    [Fact]
+    public void TheRulesSayTheLiveNumbersAndTheDecisionInForce()
+    {
+        static Decision Recorded(RecallRule rule, string status) => new(rule.DecisionId, Now, "eve", "Decision", "A claim", "What was decided", "Why", "", status, "", "recall", "");
+        IReadOnlyList<IReadOnlyList<KustoRow>> live = ConfigureAnswer.SettingQueries.Select((_, index) => (IReadOnlyList<KustoRow>)(index == 1 ? [SavedThreshold(7)] : [])).ToList();
+
+        var rules = ConfigureAnswer.EnrichSettings(ConfigureAnswer.Settings(live), [Recorded(RecallRules.Jokes, DecisionsTable.InForce), Recorded(RecallRules.GoldOnce, DecisionsTable.Replaced)])["rules"]!.AsArray();
+        System.Text.Json.Nodes.JsonNode Shown(RecallRule rule) => rules.Single(each => each!["name"]!.ToString() == rule.Name)!;
+
+        Assert.Equal("At most 7 come back for each part of what you said.", Shown(RecallRules.MostPacked)["does"]!.ToString());
+        Assert.Equal("A memory has to score 0.5 or more.", Shown(RecallRules.Bar)["does"]!.ToString());
+        Assert.Equal("What was decided", Shown(RecallRules.Jokes)["decision"]!["decided"]!.ToString());
+        Assert.Null(Shown(RecallRules.GoldOnce)["decision"]);
+        Assert.Equal("Nobody Has Asked You", Shown(RecallRules.Questions)["word"]!.ToString());
+    }
+
     // set_enrich_settings writes a row only for a setting that differs from the live one, and refuses the whole change when one is out of bounds.
     [Fact]
     public void SetEnrichSettingsWritesOnlyWhatChangedAndRefusesOutOfBounds()
@@ -517,6 +514,9 @@ public sealed class InstructionsTabTests
 
         Assert.Equal(new[] { "no-closing-question" }, read.Select(instruction => instruction.Id));
     }
+
+    private static KustoRow SavedThreshold(double value) => KustoTable.Read(
+        $$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"Timestamp"},{"ColumnName":"Threshold"},{"ColumnName":"Reason"},{"ColumnName":"Source"}],"Rows":[["2026-12-24T12:00:00Z",{{value}},"trying it","owner"]]}]""").Single();
 
     private static KustoRow ModelRow(string id, string family) => KustoTable.Read(
         $$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"Id"},{"ColumnName":"Text"},{"ColumnName":"Timestamp"},{"ColumnName":"Source"}],"Rows":[["{{id}}","{{family}}","2026-12-24T12:00:00Z","owner"]]}]""").Single();
@@ -749,6 +749,105 @@ public sealed class InstructionsTabTests
         Assert.True(written == commands.Count && answer["message"]!.GetValue<string>().Contains(says, System.StringComparison.Ordinal), $"{equivalenceClass}: {answer["message"]}");
         if (written > 0)
             Assert.Equal((2, SilverMaking.Find.Words, 2), (answer["prompts"]![0]!["saved"]!["version"]!.GetValue<int>(), answer["prompts"]![0]!["words"]!.GetValue<string>(), answer["history"]!.AsArray().Count));
+    }
+
+    private const string TrySaid = "I took Rex to the lake because he was restless.";
+
+    // try_prompts over a model that answers each prompt the same way every time, keeping what it was asked; a reply given here by the prompt's name is said instead, and "refused" fails the call.
+    private static maas.Functions.TryPrompts Trier(List<(string Prompt, string Words)> asked, Dictionary<string, string>? replies = null)
+        => new((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([]), _ => System.Threading.Tasks.Task.FromResult<IReadOnlyList<PromptTable.Version>>([]),
+            _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, (string, string?)>>(_ => ("Small", "claude-haiku-5-5")),
+            _ => System.Threading.Tasks.Task.FromResult(new CostRateTable([new CostRate("claude-haiku-5-5", System.DateTimeOffset.UnixEpoch, 1m, 2m, 0.1m, 5m)])),
+            async (_, _, words, given, _) =>
+            {
+                await System.Threading.Tasks.Task.Yield();
+                string prompt = PromptTable.All.FirstOrDefault(kept => kept.Prompt.For("the person").Words == words)?.Prompt.Name ?? "Unsaved";
+                lock (asked)
+                    asked.Add((prompt, words));
+                string reply = replies?.GetValueOrDefault(prompt) ?? prompt switch
+                {
+                    "Real-Time Chunk" => "fact: Alex says Rex went to the lake\njoke: Alex says Rex drove",
+                    "Find" => """{"matters":[{"about":"the lake","turns":["T1"]}],"dropped":[]}""",
+                    "Write" or "Rewrite" or "Unsaved" => """{"memory":"Rex went to the lake.","kind":"fact","turns":["T1"],"chunks":["C1"],"proof":[{"says":"went","words":"I took Rex to the lake"}]}""",
+                    _ => """{"verdicts":[{"n":1,"keep":true,"why":""}]}""",
+                };
+                return reply == "refused" ? new maas.Functions.TryPrompts.Reply("", "overloaded") : new maas.Functions.TryPrompts.Reply(reply, "", 1000, 100, 500, 200);
+            }, () => Now);
+
+    // A try as the page makes one: each ask hands back every reply so far, until it is done.
+    private static async System.Threading.Tasks.Task<(System.Text.Json.Nodes.JsonObject Answer, int Asks)> TryAsync(maas.Functions.TryPrompts trier, string said, string unsaved = "{}", string replies = "[]")
+    {
+        for (int asks = 1; ; asks++)
+        {
+            var answer = (await trier.RunAsync(new System.Text.Json.Nodes.JsonObject { ["userId"] = "a1b2", ["said"] = said, ["unsaved"] = unsaved, ["replies"] = replies }, default))!.AsObject();
+            if (answer["done"]!.GetValue<bool>() || asks == 20)
+                return (answer, asks);
+            replies = answer["calls"]!.ToJsonString();
+        }
+    }
+
+    private static string Tried(System.Text.Json.Nodes.JsonObject answer) => string.Join(", ", answer["calls"]!.AsArray().Select(call => call!["prompt"]!.GetValue<string>()));
+
+    // One step of the tiers an ask, so each shows as it ends, no call made twice, and the Silver at the end names its Bronze, a joke left out, and the words it rests on.
+    [Fact]
+    public async System.Threading.Tasks.Task A_try_goes_a_step_an_ask_and_calls_no_prompt_twice()
+    {
+        var asked = new List<(string Prompt, string Words)>();
+        var (answer, asks) = await TryAsync(Trier(asked), TrySaid);
+
+        Assert.Equal("Real-Time Chunk, Find, Write, Who, What, When, Is It Really So", Tried(answer));
+        Assert.Equal(5, asked.Count);
+        Assert.InRange(asks, 4, 6); // both checks can end within one ask, or the slower be left to the next
+        Assert.Equal("""[{"memory":"Rex went to the lake.","kind":"fact","bronze":["Alex says Rex went to the lake"],"words":["I took Rex to the lake"]}]""", answer["silver"]!.ToJsonString());
+        Assert.Equal(PromptTable.All.Select(kept => kept.Prompt.Name), answer["prompts"]!.AsArray().Select(prompt => prompt!["name"]!.GetValue<string>()));
+        // 400 tokens read fresh, 100 written to the cache, 500 read from it and 200 written.
+        Assert.All(answer["calls"]!.AsArray(), call => Assert.Equal(0.00165m, call!["cost"]!.GetValue<decimal>()));
+        Assert.Contains(TrySaid, answer["calls"]![0]!["given"]!.GetValue<string>(), System.StringComparison.Ordinal);
+    }
+
+    // Words not saved run in place of the saved ones, on the very replies the saved ones were given up to there, so what differs is what the change did.
+    [Fact]
+    public async System.Threading.Tasks.Task Unsaved_words_are_tried_on_the_same_replies()
+    {
+        var asked = new List<(string Prompt, string Words)>();
+        var (saved, _) = await TryAsync(Trier(asked), TrySaid);
+        asked.Clear();
+        string words = SilverMaking.Write.Words + "\nWrite it short.";
+        // The page gives every step of both the same time; Now stands still here.
+        var (answer, _) = await TryAsync(Trier(asked), TrySaid, new System.Text.Json.Nodes.JsonObject { ["write"] = words }.ToJsonString(), saved["calls"]!.ToJsonString());
+
+        Assert.Equal([("Unsaved", words.Replace(ModelPrompt.Person, "the person", System.StringComparison.Ordinal))], asked);
+        Assert.Equal(["Write"], answer["prompts"]!.AsArray().Where(prompt => prompt!["unsaved"]!.GetValue<bool>()).Select(prompt => prompt!["name"]!.GetValue<string>()));
+    }
+
+    // Where a try stops, it says why in words and shows what was asked before it.
+    [Theory]
+    [InlineData("ok", null, null, "", "Too little was said", "words no turn would be asked about")]
+    [InlineData(TrySaid, "Real-Time Chunk", "joke: Alex says Rex drove", "Real-Time Chunk", "Bronze kept nothing", "only a joke")]
+    [InlineData(TrySaid, "Real-Time Chunk", "refused", "Real-Time Chunk", "overloaded", "a call that fails")]
+    [InlineData(TrySaid, "Find", """{"matters":[]}""", "Real-Time Chunk, Find", "nothing worth a memory", "nothing worth remembering")]
+    [InlineData(TrySaid, "Find", "no JSON", "Real-Time Chunk, Find, Find", "could not be read", "a reply that can't be read, asked for twice as a real run does")]
+    [InlineData(TrySaid, "Is It Really So", """{"verdicts":[{"n":1,"keep":false,"why":"a plan"}]}""", "Real-Time Chunk, Find, Write, Who, What, When, Is It Really So, Rewrite, Who, What, When, Is It Really So", "passed its checks", "a memory refused twice")]
+    public async System.Threading.Tasks.Task A_try_says_why_it_made_nothing(string said, string? prompt, string? reply, string tried, string says, string equivalenceClass)
+    {
+        var (answer, _) = await TryAsync(Trier([], prompt is null ? null : new() { [prompt] = reply! }), said);
+
+        Assert.True(tried == Tried(answer), $"{equivalenceClass}: {Tried(answer)}");
+        Assert.True(answer["message"]!.GetValue<string>().Contains(says, System.StringComparison.Ordinal) && answer["silver"]!.AsArray().Count == 0, $"{equivalenceClass}: {answer["message"]}");
+    }
+
+    // What can't be tried is refused before any model is asked, so it costs nothing.
+    [Theory]
+    [InlineData(" ", "{}", "Type something", "nothing typed")]
+    [InlineData(TrySaid, "{\"Judge\":\"New\"}", "Judge is not one of the prompts a try runs", "a prompt that makes no memory")]
+    [InlineData(TrySaid, "{\"Find\":\"New\"}", "Not tried: eve reads the reply by certain words", "words whose reply eve could not read")]
+    [InlineData(TrySaid, "[]", "not a JSON object", "unsaved words in no shape eve knows")]
+    public async System.Threading.Tasks.Task What_cant_be_tried_is_refused_before_a_call(string said, string unsaved, string says, string equivalenceClass)
+    {
+        var asked = new List<(string Prompt, string Words)>();
+        var (answer, _) = await TryAsync(Trier(asked), said, unsaved);
+
+        Assert.True(asked.Count == 0 && answer["refused"]!.GetValue<bool>() && answer["message"]!.GetValue<string>().Contains(says, System.StringComparison.Ordinal), $"{equivalenceClass}: {answer["message"]}");
     }
 
     // set_model writes one row for a real change to a job and a size eve knows, and refuses anything else without writing.

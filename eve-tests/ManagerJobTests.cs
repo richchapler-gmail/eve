@@ -761,6 +761,28 @@ public sealed class ManagerJobTests
             $"{equivalenceClass}: {string.Join("; ", job.Written.Concat(job.Errors))}");
     }
 
+    // A Yes the question loses is still saved, and Logs says which pull request it did not put live; any other answer is quiet.
+    [Theory]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", true, true, "a Yes, the number only beneath what he was shown")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", false, false, "a No, which loses nothing")]
+    [InlineData("Pull request 854 goes live.", true, false, "a Yes to a number he was shown")]
+    public async Task ALostYesIsSaidInLogs(string description, bool yes, bool said, string equivalenceClass)
+    {
+        var asked = new QueueItem("q-0001", Start, "eve", "a-person", QueueTable.ApprovalsSubject, "Memory: Go?", description, 1, "Open", "", "");
+        string[] columns = ["ItemId", "SavedAt", "SavedBy", "Owner", "Subject", "Title", "Description", "Status", "Comment"];
+        var rows = KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new[] { new { TableKind = "PrimaryResult", Columns = columns.Select(column => new { ColumnName = column }),
+            Rows = new[] { new[] { asked.ItemId, asked.SavedAt.ToString("O"), asked.SavedBy, asked.Owner, asked.Subject, asked.Title, asked.Description, asked.Status, asked.Comment } } } }));
+        var (saved, failed) = (new List<string>(), new List<string>());
+        var queue = new QueueItems((_, _) => Task.FromResult(rows), (command, _) => { saved.Add(command); return Task.CompletedTask; }, () => Start.AddMinutes(1), fail: failed.Add);
+        var body = JsonNode.Parse(ApprovalList.Answer(new Approval(asked.ItemId, QueueTable.Moment(Start), asked.Title, QueueTable.Words(asked)), yes))!.AsObject();
+        body[NameAskingUser.UserIdField] = "a-person";
+
+        var answer = await queue.AnswerApprovalAsync(body, CancellationToken.None);
+
+        Assert.True(answer!["saved"]!.GetValue<bool>() && saved.Count == 1, equivalenceClass);
+        Assert.True(said ? Assert.Single(failed).Contains("q-0001 does not put pull request 854 live", StringComparison.Ordinal) : failed.Count == 0, equivalenceClass);
+    }
+
     // Only the clock saves a reading, so a call from outside may not name one of eve's own as itself, nor the reader's own sign-in write an answer by hand.
     [Theory]
     [InlineData("Security Manager", "", "a note", "", true, "a person's call that names the reader in its body")]

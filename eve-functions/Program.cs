@@ -57,7 +57,7 @@ public static class Program
         // Prepare is asked for only once a call meets a stopped cluster, since Prepare is itself built over this client.
         services.AddSingleton(provider => new NonRetryingKustoClient(http, credential, settings.KustoQueryUri, settings.KustoDatabase)
         {
-            FoundStopped = () => _ = provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync(),
+            AskClusterState = () => provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync(),
         });
         services.AddSingleton(_ => new AnthropicKeyCache(CreateKeyVaultSecretReader(settings, credential)));
         services.AddSingleton(_ => SendEvent.WithoutRetries(
@@ -250,7 +250,7 @@ public static class Program
         services.AddSingleton(provider => new QueueItems(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, QueueAsks.MaxTokens, QueueAsks.Caller)(instruction, prompt, token),
             askModel: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.QueueAsks, token),
-            warn: message => AnswerInvoke.FailureLog?.Warn(message, LogTypes.Function)));
+            warn: message => AnswerInvoke.FailureLog?.Warn(message, LogTypes.Function), fail: message => AnswerInvoke.FailureLog?.Error(message, LogTypes.Function)));
         services.AddSingleton(provider => new TriageErrors(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             (rows, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.LogKind, rows, token),
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token)));
@@ -353,6 +353,14 @@ public static class Program
             return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), ModelThrough(provider, model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low),
                 model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync);
         });
+        // The words typed on the Prompts page, put through the same steps; what it is given can write a Costs row and nothing else.
+        services.AddSingleton(provider => new TryPrompts(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<PromptTools>().InForceAsync,
+            provider.GetRequiredService<JobModelTools>().RunsOnAsync, DataExplorerCalls.Rates(provider.GetRequiredService<NonRetryingKustoClient>()),
+            async (model, maxTokens, instruction, given, token) =>
+            {
+                var (text, error, usage) = await ModelWithEveryTokenThrough(provider, model, maxTokens, PromptTrial.Caller, ModelThinking.Low)(instruction, given, token).ConfigureAwait(false);
+                return new TryPrompts.Reply(text, error, Tokens(usage, "inputTokens"), Tokens(usage, "cacheWriteInputTokens"), Tokens(usage, "cacheReadInputTokens"), Tokens(usage, "outputTokens"));
+            }));
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
@@ -396,6 +404,19 @@ public static class Program
     // Haiku thinks by default, and its thinking spent the whole of MaxTokens, leaving Re-Chunk an empty or cut-off reply.
     static Func<string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> ModelWithUsageThrough(IServiceProvider provider, string model, int maxTokens, string caller,
         string thinking = ModelThinking.Off)
+    {
+        var call = ModelWithEveryTokenThrough(provider, model, maxTokens, caller, thinking);
+        return async (instruction, prompt, token) =>
+        {
+            var (text, error, usage) = await call(instruction, prompt, token).ConfigureAwait(false);
+            return (text, error, Tokens(usage, "inputTokens"), Tokens(usage, "outputTokens"));
+        };
+    }
+
+    private static long Tokens(System.Text.Json.Nodes.JsonObject? usage, string name) => usage?[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out long count) ? count : 0;
+
+    // The same call with its whole usage, those read from the cache and written to it apart, since each has a price of its own.
+    static Func<string, string, CancellationToken, Task<(string Text, string Error, System.Text.Json.Nodes.JsonObject? Usage)>> ModelWithEveryTokenThrough(IServiceProvider provider, string model, int maxTokens, string caller, string thinking)
         => async (instruction, prompt, token) =>
         {
             try
@@ -403,14 +424,14 @@ public static class Program
                 var output = await provider.GetRequiredService<GenerateEntryPoints>().GenerateAsync(new GenerateArguments(
                     Prompt: prompt, Interpretation: string.Empty, Context: string.Empty, Model: model, MaxTokens: maxTokens,
                     Instruction: instruction, Caller: caller, Channel: CostChannels.Automated, TurnId: null, Thinking: thinking), token).ConfigureAwait(false);
-                long Tokens(string name) => output["usage"]?[name] is System.Text.Json.Nodes.JsonValue value && value.TryGetValue(out long count) ? count : 0;
+                var usage = output["usage"] as System.Text.Json.Nodes.JsonObject;
                 if (!JsonKinds.IsTruthy(output["ok"]))
-                    return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the model call failed", Tokens("inputTokens"), Tokens("outputTokens"));
-                return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty, Tokens("inputTokens"), Tokens("outputTokens"));
+                    return (string.Empty, JsonKinds.StringOrNull(output["failure"]?["message"]) ?? "the model call failed", usage);
+                return (JsonKinds.StringOrNull(output["response"]) ?? string.Empty, string.Empty, usage);
             }
             catch (Exception error) when (error is not OperationCanceledException || !token.IsCancellationRequested)
             {
-                return (string.Empty, ExceptionText.Of(error), 0L, 0L);
+                return (string.Empty, ExceptionText.Of(error), null);
             }
         };
 

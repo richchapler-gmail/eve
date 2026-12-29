@@ -75,9 +75,6 @@ static async Task<int> RunAsync(string[] args)
         return await DeployAll.CheckNamesAsync();
     if (args is ["health"])
         return await DeployAll.CheckHealthAsync();
-    // load-decisions copied DECISIONS.md into the Decisions table; the file is retired, and the command waits on the owner's word to go.
-    if (args is ["load-decisions", string decisionsPath])
-        return await LoadDecisions.RunAsync(decisionsPath);
     if (args is ["copy-data", string fromPrefix])
         return await CopyData.RunAsync(fromPrefix, null);
     if (args is ["copy-data", string deltaPrefix, string since])
@@ -111,7 +108,6 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy health");
     Console.Error.WriteLine("eve-deploy load-backup-copy <folder restore-backup.ps1 kept> [--keep]");
     Console.Error.WriteLine("eve-deploy drop-backup-copy");
-    Console.Error.WriteLine("eve-deploy load-decisions <path to DECISIONS.md>");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");
     return 2;
 }

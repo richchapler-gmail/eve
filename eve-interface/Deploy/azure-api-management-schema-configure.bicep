@@ -87,6 +87,30 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          TryPromptsRequest: {
+            type: 'object'
+            required: [
+              'said'
+            ]
+            properties: {
+              said: {
+                type: 'string'
+                description: 'The words to try, as somebody would say them to eve.'
+              }
+              unsaved: {
+                type: 'string'
+                description: 'Words not saved yet, to try in place of the ones in use: a JSON object of each prompt\'s name and its whole words, such as {"Find": "..."}.'
+              }
+              saidAt: {
+                type: 'string'
+                description: 'When they were said, as the answer before gave it, so every step is told the same time; now when left out.'
+              }
+              replies: {
+                type: 'string'
+                description: 'The calls the answers so far gave, as a JSON list, so none is made again; left out on the first.'
+              }
+            }
+          }
           SetModelRequest: {
             type: 'object'
             required: [
@@ -143,18 +167,6 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               mostPacked: {
                 type: 'number'
                 description: 'How many transcripts and chunks are packed at most.'
-              }
-              assistantWeight: {
-                type: 'number'
-                description: 'How much the assistant\'s words weigh against the person\'s, 0 to 1.'
-              }
-              rarityBar: {
-                type: 'number'
-                description: 'How close a word must be to count as found when its rarity is weighed, 0 to 1.'
-              }
-              packDeviations: {
-                type: 'number'
-                description: 'How many standard deviations over the mean a Word Sum must stand to be packed, 0 to 3.'
               }
               bronzePadding: {
                 type: 'integer'

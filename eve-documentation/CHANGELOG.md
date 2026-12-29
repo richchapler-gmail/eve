@@ -6,6 +6,73 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue items q-4c6d3a6494 and q-98513caccc. Every file is read for a private detail, a key, who said what when and words not fit to publish before a change can go live, where it was read only after. eve-deploy has a command for it, check-governance, which names every finding and fails on any; check-before-push.sh runs it before a push, since the repository is public, and GitHub runs it on every branch, so a finding leaves the change unbuilt and out of the line. Main's own reading still only reports. Addresses ending in .example, .invalid and .test, which nobody can own, are no longer taken for real ones, and a real domain that only ends in the same letters as a made-up one no longer passes for it. Main and the fourteen changes waiting were read this way first and all were clean. It reads the files as they stand and not a branch's earlier commits.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests 3 cases more.
+
+### 2026-12-29 · Build 1.2026.1229.1147 · Memory: No Transcripts, No Facts
+
+Queue item q-fc7877fac8. The note that opens a person's own Packed Prompt, what eve last asked them, is read from the question chunk already kept of her answer and no longer from the transcript. Of twelve answers read by hand that closed by asking, ten had the question among the answer's last two chunks; two short ones, "Is that it?" and "Good flight?", were kept as no question and go unsaid. A kept chunk is called a Statement where it was called a Fact, in the Packed Prompt, on Transcripts and Chunks and in the tools, since nobody checked it; rows keep the word they were written with, so no chunking prompt changes and no evaluation pays for its history again. No table, column or model call is added.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 32 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.1605 · Graph: Ordinary Words Aren't Names
+
+Queue item q-ddc92249ad. An ordinary word that opens a sentence with a capital, such as Queued or Fixed, is no longer taken for a name: parse_nouns asked the lexicons only whether a word was a noun or grammar, so a verb or an adverb looked like a word nobody knew. A word the lexicons hold as a name, such as Juliet or London, stays one. A word on the Exclusions leaves the graph, its nodes, its edges and get_graph's lists, as soon as it is excluded, and Include brings it back whole, since nothing is deleted. What this costs: a name that is also an ordinary word and that no lexicon holds as a name, Anthropic and Grok so far, no longer joins the graph from new turns. Ordinary words already on the graph stay there until the owner says they may go.
+Substrate: Azure unchanged; Data Explorer the same functions, one body changed; code about 20 lines more; tests 8 cases more, 5 of them run only against a live parser.
+
+### 2026-12-28 · Build 1.2026.1228.1006 · Memory: Clear Old Leftovers
+
+Queue item q-dd5304ca72. Eve clears out leftovers the owner said yes to on December 25: three empty tables, the idle first try at tidying memory and about 31 rows it left, and the finished tool that moved the decisions. Each is counted as it goes, and one that holds more than he was told stays.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -113 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.1120 · Interface: See The Rules
+
+Queue item q-67edf3b79d. Settings, Packing now lists every rule that decides which memories come back, 18 of them, cosine similarity first and largest, each in a plain sentence with the day it went in, whose word it stands on and the decision that records it. Recall reads the same list, so a rule taken off it stops acting, and a test catches one that acts without being on it. It stands on #930 and goes live after it.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -252 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.2 · Documentation: Rebuild List Kept True
+
+Queue item q-1091032bac. The README's list of what is set by hand is what is set on December 29, 2026. It now has the GitHub token that starts the nightly check of eve and puts a change live at the owner's press, which was written nowhere and which the rebuild steps said to leave behind. To shut somebody out, the steps now begin with the blocked list, the one thing that ends a sign-in already given.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.1907 · Interface: Four Small Fixes
+
+Queue item q-2c000ab4cd. Four pieces of the old team's changes that were finished and never landed, first opened as #857, #859, #872 and #874 and gathered in #882. A note added to a queue item ends with the time it was saved, on a line of its own, so nobody guesses it. On a phone each Dashboard box takes the whole width, in the order the wide page reads, and the wide layout stays as it was left. Under a turn on Transcripts, Not Packed opens the saved memories that just missed. The Chunks page cuts its rows to the page's end before it numbers them. Left out, with why, on the item: the Gold reader, the code graph's neighborhood, every decision at once, which #940 has, and a cut to saved Packed Prompts that nobody could show was quicker.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 18 lines more; tests eight cases more.
+
+### 2026-12-28 · Build 1.2026.1228.1020 · Memory: Cosine Similarity Alone
+
+Queue item q-43b0f88322. What eve remembers is picked by how close it is in meaning to what you said, and by nothing else: Gold and Silver are found by their own vectors now, no word, name, rarity or added-up score counts, and a memory is packed only when it scores 0.5 or over and stands two standard deviations over the rest, three at most for each part of what you said. The Rarity Bar setting is gone with the rule it set. Gold is matched first, then Silver, then Bronze, as the owner's page has it: when a Gold memory matches, the Silver and Bronze it was made from are not brought back beside it, and one it was not made from still is. Its first try on the test copy brought back nothing, since the pretend person there has been told about a lamp on every try; the fact a try asks for is now told to somebody new each time. It holds #918, #925, #927 and #928 inside it, so it goes live in their place.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -405 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.2002 · Queue: Your Press Always Counts
+
+Queue item q-3414c91fa6. A question for the owner that names a pull request going live only in its title, or beneath the words he is shown, is not saved, since a press on it would put nothing live; the refusal says which line to move up. A Yes on a question worded that way before is kept as before, and Logs says as an error which pull request it did not put live. What counts as a yes and what a press puts in line are unchanged.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 24 lines more; tests 13 cases more, 2 methods.
+
+### 2026-12-28 · Build 1.2026.1228.1802 · Automation: Bottlenecks Name Nobody Gone
+
+Queue item q-c4a4d0a416. The list of who is holding work up names only those there are: Vigil for building, eve for reading and approving, the owner for what is his, and the line that puts changes live. A reading asked of a manager that never came is eve's to ask for again, and a claim left quiet is Vigil's. The items kept under Developers and the managers close by themselves at the first look after it goes live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 4 lines fewer; tests the same number of cases, one of them checking more.
+
+### 2026-12-28 · Build 1.2026.1228.1704 · Documentation: Every Decision Shows
+
+Queue item q-14d760025e, with q-b5302d4003. get_decisions gives every decision when no count is asked for, and says how many match beside however many it gives, so a list cut short says so. It stopped at 500 without a word: on this day 586 were kept and the 86 oldest reached neither the Decisions page nor a run told to read them first. The page needed no change, since it draws all it is given. Three test cases were added.
+Substrate: Azure unchanged, one input's limit taken off; Data Explorer unchanged; code about 3 lines more; tests 3 cases more.
+
+### 2026-12-28 · Build 1.2026.1228.1503 · Error: Nightly Stop Said Plainly
+
+Queue item q-fa550ccc23. While the database is off for its nightly stop, a chat hears one plain sentence that it is stopped and will be back in a few minutes, after about ten seconds and not after a minute or more. Every such failure is filed as the stop and not as a new error, and a scheduled job that is cut off is said to be cut off, where it was called silent (q-8158f45614).
+Substrate: Azure unchanged; Data Explorer unchanged; code about 79 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1532 · Governance: Never Fix One Result
+
+Queue item q-19dffd9d02. The rules every run works from now say that one bad answer is never fixed by itself: it is written down and left, and what is changed is the bigger question behind several, proven over a whole evaluation.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-29 · Build 1.2026.1229.1010 · Interface: Try Your Prompts
+
+Queue item q-ecb1dadc9a. At the top of Settings, Prompts, words are typed and Try pressed: they go through Real-Time Chunk and then Silver's five as something said would, and under each prompt stands what it was given, what it gave back, what the call cost and how long it took, each filled in as it ends. The Silver at the end shows its Bronze and the words it rests on. Words being edited and not saved are tried beside the saved ones, on the very same replies up to where the two differ, so what differs is what the change did. A prompt that makes no memory says it is left alone.
+It is a tool of its own, try_prompts, an admin's alone, and runs the code that makes the real Silver, which now takes the model it asks as a parameter. Nothing is written but each call's row in Costs, under Try Prompts. The typed words are tried as the first thing said in a conversation, with no answer from eve, so Bronze Padding and her side are not shown. Gold has no prompt in the table yet and joins when it does. The test copy tries made-up words on a real model at every deploy.
+Substrate: Azure one MCP tool and one function more, try_prompts; Data Explorer the same; code about 460 lines more; tests 15 cases more.
+
 ### 2026-12-29 · Build 1.2026.1229.955 · Documentation: Diagram Shows Iteration
 
 Queue item q-fa76864b51. The Recall Rule Set, the first tab on the Diagrams page, is the page the owner and eve finished on December 29, 2026, put in as it stood: what starts each tier, how many turns it reads, its prompts by name, the columns it keeps, and Gold made from close Silver and Gold alike. It is letter paper sideways and prints on one page. The README says beside it which boxes run, which run another way today, which are built and not turned on, and which are not built; two settings differ from the page, one turn read before a Bronze chunk where it says none, and one standard deviation where it says two. The README also counts Silver's prompts as five, which they are, and not four.

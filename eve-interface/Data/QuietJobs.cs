@@ -62,10 +62,14 @@ public static class QuietJobs
     public const string LogsType = "logs";
     public const string WroteNothing = "a job ran and wrote nothing";
     public const string WroteNothingInAnUpdate = "a job ran during an update and wrote nothing";
+    public const string CutOff = "a job was cut off before it answered";
     public const string NeverStarted = "a job due every quarter hour has not started";
     public const string NotRead = "the runs of the scheduled jobs could not be read, so a silent one would be missed";
 
     public static string AnsweredLine(string function) => function + AnsweredWords;
+
+    // How a call its caller left reads after its name: it ran and did not finish, which is neither an answer nor silence.
+    public static string CutOffLine(string function) => function + " stopped after ";
 
     // How every function's line of failure reads after its name. Data Factory calls such a run succeeded, since the function did answer it.
     public const string FailedWord = "failed";
@@ -139,7 +143,7 @@ public static class QuietJobs
         => string.Join("\n",
             $"{EveTables.Logs}",
             $"| where Timestamp > {KustoText.Time(now - ErrorTriage.Window - Slack)}",
-            $"| where {string.Join(" or ", Jobs.Select(job => $"Message contains {KustoText.Quote(AnsweredLine(job.Function))}"))} or Message startswith {KustoText.Quote(DeployVerdict)}",
+            $"| where {string.Join(" or ", Jobs.Select(job => $"Message contains {KustoText.Quote(AnsweredLine(job.Function))} or Message startswith {KustoText.Quote(CutOffLine(job.Function))}"))} or Message startswith {KustoText.Quote(DeployVerdict)}",
             "| project Timestamp, Type, Source, Message",
             "| order by Timestamp desc",
             $"| take {ErrorTriage.MostRows}");
@@ -147,10 +151,11 @@ public static class QuietJobs
     private const string DeployVerdict = "Deploy of ";
 
     // One error row for each run whose function left no line inside it, that it answered or that it failed, dated to the run's end; a run a deploy overlapped is a cause of its own,
-    // since a worker being replaced may lose its last lines.
+    // since a worker being replaced may lose its last lines, and so is one cut off before it answered, unless the nightly stop did it.
     public static IReadOnlyList<ErrorRow> Silent(IReadOnlyList<JobRun> runs, IReadOnlyList<ErrorRow> lines, IReadOnlyList<ErrorRow> errors, DateTimeOffset now)
     {
-        var stopped = errors.Where(ErrorTriage.MetTheStop).Select(row => row.Timestamp).DefaultIfEmpty(DateTimeOffset.MinValue).Max();
+        var stops = errors.Where(ErrorTriage.MetTheStop).Select(row => row.Timestamp).ToList();
+        var stopped = stops.DefaultIfEmpty(DateTimeOffset.MinValue).Max();
         return (from ran in runs
                 where ran.End is not null
                 let run = (ran.Pipeline, ran.Start, End: ran.End!.Value)
@@ -160,11 +165,14 @@ public static class QuietJobs
                 where !lines.Where(line => line.Message.Contains(AnsweredLine(job.Function), StringComparison.Ordinal))
                     .Concat(errors.Where(row => row.Message.StartsWith(FailedLine(job.Function), StringComparison.Ordinal)))
                     .Any(line => line.Timestamp >= run.Start - Slack && line.Timestamp <= run.End + Slack)
+                let cutOff = lines.Any(line => line.Message.StartsWith(CutOffLine(job.Function), StringComparison.Ordinal)
+                                               && line.Timestamp >= run.Start - Slack && line.Timestamp <= run.End + Slack)
+                where !cutOff || !stops.Any(stop => (stop - run.End).Duration() <= ErrorTriage.StopReach)
                 let instance = run.Pipeline[..^job.Pipeline.Length]
                 let updating = lines.Any(line => line.Message.StartsWith($"{DeployVerdict}{instance}:", StringComparison.Ordinal)
                                                  && line.Timestamp - BeforeVerdict <= run.End && line.Timestamp + AfterVerdict >= run.Start)
                 orderby run.End
-                select new ErrorRow(run.End, LogsType, run.Pipeline, updating ? WroteNothingInAnUpdate : WroteNothing))
+                select new ErrorRow(run.End, LogsType, run.Pipeline, cutOff ? CutOff : updating ? WroteNothingInAnUpdate : WroteNothing))
             .ToList();
     }
 
