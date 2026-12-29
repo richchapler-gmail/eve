@@ -247,13 +247,6 @@
 	| summarize FirstSeen = min(Created), LastSeen = max(Created) by Id = NodeId, Label
 }
 
-.create-merge table LearnState (
-	Watermark: datetime,
-	TranscriptId: string,
-	UpdatedAt: datetime,
-	Stage: string
-)
-
 // One row per model call, stored as tokens and never money: decision-costs-store-tokens-and-money-is-derived-on-read.
 // Cache tokens are parts of InputTokens, not additions to it: decision-token-counts-split-input-and-output-with-cache-inside-input.
 .create-merge table Costs (
@@ -672,27 +665,6 @@ datatable(Id: string, Text: string, Timestamp: datetime, Source: string, Reason:
 ]
 | where Id !in ((Heuristics | distinct Id))
 
-// One row per learned turn, written by evefunction_learn after the answer was delivered. Scores and HeuristicVersions
-// are JSON strings rather than dynamic columns so the row is one .set-or-append with no parse_json on the way in.
-// HeuristicVersions is Id to the Timestamp of the row used, which is the only thing that makes a score readable later.
-// The suggestion is at most one per turn and is often empty, because a rewording that fixes nothing is not a suggestion.
-// NO ConversationId: evefunction_learn is not sent one, and a column of empty strings reads like a conversation with no
-// id rather than a turn nobody told. See issue #198.
-.create-merge table Learnings (
-	Timestamp: datetime,
-	TranscriptId: string,
-	Channel: string,
-	Model: string,
-	Scores: string,
-	HeuristicVersions: string,
-	Suggestion: string,
-	SuggestionAction: string,
-	SuggestionTarget: string,
-	SuggestionTurns: string,
-	SuggestionReason: string,
-	InstructionSha256: string
-)
-
 // One row per entry per version of every list heuristic, so a query joins its entries rather than carrying them as literals; Heuristics.Words keeps older versions and is not written again.
 // Append-only and keyed by Id plus Timestamp, the version a turn records, so a turn's query joins the entries it ran with; Kind and Position are fixed on the way in.
 .create-merge table HeuristicEntries (
@@ -944,39 +916,6 @@ HeuristicEntries
 | join kind=leftanti (HeuristicEntries | distinct Id, Timestamp, Entry) on Id, Timestamp, Entry
 | project Id, Timestamp, Position, Entry, Kind
 
-// One row per scored turn per heuristic, apart from Learnings, which holds only suggestions; HeuristicTimestamp is the version scored under.
-// It is also the guard against scoring a turn twice: eve-documentation/archive/DECISIONS-LEARN-2026-11.md#incident-learn-scored-one-turn-twenty-one-times.
-.create-merge table HeuristicScores (
-	Timestamp: datetime,
-	TranscriptId: string,
-	Channel: string,
-	Model: string,
-	HeuristicId: string,
-	HeuristicTimestamp: datetime,
-	Score: real,
-	Reason: string
-)
-
-// Carries the scores already in Learnings over, unchanged and already whole percents. Re-runnable on the row's own identity.
-.set-or-append HeuristicScores <|
-Learnings
-| extend Parsed = parse_json(Scores), Versions = parse_json(HeuristicVersions)
-| mv-expand Entry = Parsed
-| extend HeuristicId = tostring(Entry.id)
-| where isnotempty(HeuristicId)
-| extend HeuristicTimestamp = todatetime(Versions[HeuristicId])
-| project
-	Timestamp,
-	TranscriptId,
-	Channel,
-	Model,
-	HeuristicId,
-	HeuristicTimestamp,
-	Score = toreal(Entry.score),
-	Reason = tostring(Entry.reason)
-| join kind=leftanti (HeuristicScores | distinct TranscriptId, HeuristicId) on TranscriptId, HeuristicId
-| project Timestamp, TranscriptId, Channel, Model, HeuristicId, HeuristicTimestamp, Score, Reason
-
 // Enrich's vector recall threshold, seeded once; the Configure tab's Recall group appends the versions after it.
 // decision-vector-recall-is-scored-in-kql-against-a-heuristics-threshold
 .set-or-append Heuristics <|
@@ -1008,9 +947,7 @@ Heuristics
 // `.alter` rather than `.alter-merge`, because docstring has no merge form and setting it twice is safe.
 .alter table Logs docstring "One row per thing this system did, whatever did it. Type is the discriminator and is a row value: 'app' narration, 'pipeline' one scheduled run, 'sleep' a historical extraction attempt, 'verdict' one refined turn. Adding a pipeline adds a Type value, never a table. Outcome is never a boolean: an attempt that produced nothing and an attempt that failed are different findings and both are written. SourceTranscriptIds is the once-per-row ledger join and stays a first-class column for that reason; everything Type-specific rides in Detail. NEVER give this table a retention policy - retention is per table and cannot be scoped to a Type, so a policy set for narration would delete corpus history."
 .alter table Heuristics docstring "Every heuristic Eve runs on, whichever stage runs it, append-only. One row is one version of one heuristic: the latest row per Id is the live one, and a retired heuristic is a new row with Retired true rather than a deletion. Stage says which stage runs it - Analyze shapes a prompt with its own, Enrich packs past turns by recallSimilarity, and Learn's seven are kept unread while it is buried - and Purpose says what an Analyze or Enrich heuristic is for. Threshold is the declared number and lives here and nowhere else: a change to it takes effect on the next turn on every channel, with nothing republished. Words held the declared list for the versions written before HeuristicEntries existed and is kept for them, but nothing writes to it again - the entries of a new version are rows in HeuristicEntries, so a query can join them instead of carrying them as literals. Nothing here is ever updated in place, because a score already recorded was given under the wording that stood at the time and rewriting it would restate what the score meant."
-.alter table Learnings docstring "One row per suggestion, written by evefunction_learn on the Extract schedule, after the answer was delivered. A learning is something somebody has to act on - add, change or delete a heuristic - so a turn Learn had nothing to say about writes no row here at all. The scores of every scored turn, including those ones, are in HeuristicScores; HeuristicVersions is Id to the Timestamp of the Heuristics row used, which is what makes a score readable once a heuristic has moved on. At most one suggestion per turn."
 .alter table HeuristicEntries docstring "One row per entry per version of every heuristic that declares a list. Append-only, keyed by Id plus Timestamp, so a query copied off an old turn joins the entries that turn ran with and not today's. Kind is 'word' or 'phrase'; Position is the entry's place in the list as it was saved, because a set of rows has no order of its own."
-.alter table HeuristicScores docstring "One row per scored turn per heuristic, on the one 0-100 scale every heuristic is read on. Split out of Learnings so that a learning is a suggestion and a score is evidence, and so the anti-join that stops a turn being scored twice survives Learn writing no row for a quiet turn. HeuristicTimestamp is the version the score was given under, so the curve of a heuristic's scores over time is a query."
 
 // Caching is not retention: every row is kept the ten years the database declares, and Logs alone is kept hot for seven days.
 // Every other table keeps the inherited default, because their read patterns differ.
@@ -1050,7 +987,6 @@ Heuristics
 .alter table ExcludedWords docstring "The words kept out of the graph, a row per change, a word's newest row in force."
 .alter table Edges docstring "One row per verb with the nearest noun on either side of it in its sentence."
 .alter table Locations_GeoNames docstring "GeoNames' continents, countries and regions, a row per name a place goes by, loaded by Import."
-.alter table LearnState docstring "Where Learn had got to; unread since Learn was retired."
 .alter table Costs docstring "One row per model call: its tokens, never its money."
 .alter table TurnConfigurations docstring "One row per turn: the model each of its stages ran on."
 .alter table Rates docstring "What each model costs a million tokens, a row per price from the day it took effect."

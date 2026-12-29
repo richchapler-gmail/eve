@@ -6,6 +6,11 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Queue item q-08001f83f7. Silver nodes are made by two prompts, as the Recall Rule Set draws them: Judge Words takes out what names no thing, and Group Words puts together the forms of one word that mean the same one thing. Both are rows of the Prompts table under Silver Node, run on the small model, are changed on the Prompts page and are shown by Try after Silver. judge_nodes asks the same Judge Words, so there is one judge and not two. A reply was thrown away whole for one bad number, which failed two single turns out of three; now that number costs its own word alone, and the answer says what could not be read. Silver no longer matches a thing to a node made before, which is Gold's. A word that is only a piece of a longer name is a fourth reason to leave it out. The test copy checks with a real model that a trip is not joined to the place it goes to. Nothing runs by itself, and recall and the graph read nothing from it.
 Substrate: Azure unchanged; Data Explorer unchanged, two more rows in Prompts; code about 141 lines more; tests 7 cases more, 4 methods.
+### 2026-12-28 · Build 1.2026.1228.1006 · Memory: Clear Old Leftovers
+
+Queue item q-dd5304ca72. Eve clears out leftovers the owner said yes to on December 25: three empty tables, the idle first try at tidying memory and about 31 rows it left, and the finished tool that moved the decisions. Each is counted as it goes, and one that holds more than he was told stays.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -113 lines more; tests as the pull request lists.
+
 ### 2026-12-29 · Build 1.2026.1229.1120 · Interface: See The Rules
 
 Queue item q-67edf3b79d. Settings, Packing now lists every rule that decides which memories come back, 18 of them, cosine similarity first and largest, each in a plain sentence with the day it went in, whose word it stands on and the decision that records it. Recall reads the same list, so a rule taken off it stops acting, and a test catches one that acts without being on it. It stands on #930 and goes live after it.
