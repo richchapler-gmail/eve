@@ -16,7 +16,8 @@ public sealed record Holdup(string Holder, string Key, string What, DateTimeOffs
 public sealed record OpenChange(int Number, string Title, string State, DateTimeOffset Since);
 
 // Private, run by run_waiting_jobs on the five-minute clock: find_bottlenecks reads the queue and the open pull requests, and puts each one who
-// holds work up on one queue item with what waits on them, eve and the owner included. No model. decision-a-holdup-is-named-by-who-holds-it
+// holds work up on one queue item with what waits on them: Vigil for building, eve for reading and approving, the owner for what is his, or the line.
+// No model. decision-a-holdup-is-named-by-who-holds-it
 public static class Bottlenecks
 {
     public const string FunctionName = "find_bottlenecks";
@@ -27,11 +28,11 @@ public static class Bottlenecks
     public const string Eve = "eve";
     public const string TheOwner = "The Owner";
     public const string TheLine = "The Line";
-    public const string Developers = "Developers";
+    public const string Vigil = "Vigil";
 
-    // How long each may take before it holds work up; a manager's reading takes about six minutes and a try about twenty.
+    // How long each may take before it holds work up; a reading eve asked for takes up to ten minutes and a try about twenty.
     public static readonly TimeSpan EveMayTake = TimeSpan.FromMinutes(20);
-    public static readonly TimeSpan ManagerMayTake = TimeSpan.FromMinutes(75);
+    public static readonly TimeSpan ReadingMayTake = TimeSpan.FromMinutes(75);
     public static readonly TimeSpan LineMayTake = TimeSpan.FromMinutes(90);
     public static readonly TimeSpan ClaimMayBeQuiet = TimeSpan.FromHours(3);
     public static readonly TimeSpan OwnerMayTake = TimeSpan.FromHours(4);
@@ -48,7 +49,7 @@ public static class Bottlenecks
     private static readonly Regex OnEve = new(@"\bwait(?:s|ing)? (?:for|on) (?:eve|my)\b|\beve(?:'s)? approv|\bonce I(?:'ve)? approve|\bmy own (?:final look|approval)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex ApprovedByEve = new(@"\b(?<!\bnot )(?<!\bnot yet )approved by (?:me|eve)\b|\bapproved,? (?:and |but )?not (?:yet )?in line\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
     private static readonly Regex OnManager = new(
-        @"\bwait(?:s|ing)? (?:for|on) (?:the )?(?<name>(?:[A-Z][A-Za-z]* )+Manager)\b|\b(?<name>(?:[A-Z][A-Za-z]* )+Manager) (?:reads|judges|clears|looks at|checks|answers)\b", RegexOptions.Compiled);
+        @"\bwait(?:s|ing)? (?:for|on) (?:the )?(?:[A-Z][A-Za-z]* )+Manager\b|\b(?:[A-Z][A-Za-z]* )+Manager (?:reads|judges|clears|looks at|checks|answers)\b", RegexOptions.Compiled);
 
     // Every item's latest row, with when its Progress began to read as it does, so a note added to an item does not make it look newly held.
     public static string SinceQuery()
@@ -121,8 +122,9 @@ public static class Bottlenecks
             // One in line has every yes it needs, whatever its item still says.
             if (inLine)
                 continue;
-            if (OnManager.Match(words) is { Success: true } manager)
-                HoldChanges(AgentNames.Current(WithoutThe(manager.Groups["name"].Value)), item, open, ManagerMayTake);
+            // Managers no longer wake by themselves, so a reading that never came is eve's to ask for again.
+            if (OnManager.IsMatch(words))
+                HoldChanges(Eve, item, open, ReadingMayTake);
             else if (ApprovedByEve.IsMatch(words) && !QueueTable.IsInFlight(item.Progress))
             {
                 // With no change open it has gone live, or speaks of others' approvals, whatever its item says.
@@ -138,7 +140,7 @@ public static class Bottlenecks
                     said.TryAdd(change.Number, item.Owner);
                 // Quiet is measured from the last word anybody wrote on it, not from when its Progress began.
                 if (now - item.SavedAt >= ClaimMayBeQuiet)
-                    held.Add(new Holdup(AgentNames.IsNumbered(item.Owner) ? AgentNames.Current(item.Owner) : Eve, item.ItemId, $"{item.Title} ({item.ItemId})", item.SavedAt));
+                    held.Add(new Holdup(Vigil, item.ItemId, $"{item.Title} ({item.ItemId})", item.SavedAt));
             }
             // His own open question holds work up as surely as an item marked Blocked, once work of eve's waits on it. What sits beneath a heading of
             // his does not wait on it; a question of eve's sits beneath the work it holds up.
@@ -160,7 +162,7 @@ public static class Bottlenecks
         }
 
         foreach (var item in QueueTable.Next(latest, ReadyLookedAt, now).Select(next => next.Item).Where(item => item.Recurrence.Length == 0 && item.Approved && item.Subject != Subject && !told.Contains(item.ItemId) && !held.Any(one => one.Key == item.ItemId)))
-            Hold(Developers, item, ReadyMayWait);
+            Hold(Vigil, item, ReadyMayWait);
 
         // Work that waited on something now settled is free with nobody told, however far down the list it stands, so it is told from when the last of it settled.
         var settled = latest.Where(item => QueueTable.IsSettled(item.Status)).ToDictionary(item => item.ItemId, Since, StringComparer.Ordinal);
@@ -168,18 +170,16 @@ public static class Bottlenecks
         {
             var ends = item.WaitsOnIds.Where(settled.ContainsKey).Select(id => settled[id]).ToList();
             if (ends.Count > 0 && ends.Append(Since(item)).Max() is var free && now - free >= ReadyMayWait)
-                held.Add(new Holdup(Developers, item.ItemId, $"{item.Title} ({item.ItemId}), free now that what it waited on is done", free));
+                held.Add(new Holdup(Vigil, item.ItemId, $"{item.Title} ({item.ItemId}), free now that what it waited on is done", free));
         }
         return held.OrderBy(one => one.Since).ToList();
     }
-
-    private static string WithoutThe(string name) => name.StartsWith("The ", StringComparison.Ordinal) ? name[4..] : name;
 
     public static string Title(string holder) => TitlePrefix + holder;
 
     // The first sentence is for a person, the rest for whoever clears it; no clock that moves by itself, so the same holdups read the same and nothing is saved.
     public static string Describe(string holder, IReadOnlyList<Holdup> held)
-        => $"{Said(holder)} holding up {held.Count.ToString(CultureInfo.InvariantCulture)} {(held.Count == 1 ? "thing" : "things")}{Ready(held)}.\n\nFor the developers:\n"
+        => $"{Said(holder)} holding up {held.Count.ToString(CultureInfo.InvariantCulture)} {(held.Count == 1 ? "thing" : "things")}{Ready(held)}.\n\nFor the workers:\n"
            + $"- eve clears this herself: {Clears(holder)}\n- What waits, oldest first:\n"
            + string.Join("\n", held.Select(one => $"  - {(one.Approved ? "Approved, not in line: " : "")}{one.What}, since {one.Since.UtcDateTime.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture)}"))
            + $"\n- {FunctionName} closes this item once nothing waits";
@@ -192,19 +192,15 @@ public static class Bottlenecks
         Eve => "I am",
         TheOwner => "You are",
         TheLine => "The line that puts changes live is",
-        Developers => "Nobody has taken work that is ready, so my developers are",
-        _ when holder.EndsWith(" Manager", StringComparison.Ordinal) => $"The {holder} is",
         _ => $"{holder} is",
     };
 
     private static string Clears(string holder) => holder switch
     {
-        Eve => "put what is approved in line, and read the rest against what was asked, then approve it or say what is missing",
+        Eve => "put what is approved in line, and read the rest against what was asked, then approve it or say what is missing; ask again for a reading that never came",
         TheOwner => "look for the answer he already gave, and act on it; only what he has never answered is asked, once",
         TheLine => "find the change at its head and why it does not move",
-        Developers => "see whether they are running, and whether these are truly ready",
-        _ when holder.EndsWith(" Manager", StringComparison.Ordinal) => "have it run now, and have it run as often as work reaches it",
-        _ => "see whether its run died, and free the item for the next one",
+        _ => "see whether Vigil's hourly run is on, free what a run left behind, and see whether the rest is truly ready",
     };
 
     // One change a holder: a new item at the top of Priority, an open one told what waits now, a closed one opened again, and one whose holdups cleared closed.

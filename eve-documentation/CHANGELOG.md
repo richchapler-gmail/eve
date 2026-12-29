@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-28 · Build 1.2026.1228.1801 · Automation: Bottlenecks Name Nobody Gone
+
+Queue item q-c4a4d0a416. The list of who is holding work up names only those there are: Vigil for building, eve for reading and approving, the owner for what is his, and the line that puts changes live. A reading asked of a manager that never came is eve's to ask for again, and a claim left quiet is Vigil's. The items kept under Developers and the managers close by themselves at the first look after it goes live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 4 lines fewer; tests the same number of cases, one of them checking more.
+
 ### 2026-12-28 · Build 1.2026.1228.1141 · Memory: Silver Made Whole
 
 Queue item q-78fef7b4fa. One conversation or a few named turns go in and whole Silver memories come out, each a full account of one matter, made by many small calls: one finds the matters, one writes each, others check them, what was refused, thin or missing is written again, and it is checked again. make_silver_chunks returns what it kept and what it dropped with why, the chunks, turns and known facts behind each, and what every step took in calls, tokens and dollars. It writes nothing unless told to, runs on no schedule and changes nothing about today's Silver; a larger model can be asked once with the same rules, for comparison.
