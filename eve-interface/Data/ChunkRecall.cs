@@ -57,8 +57,9 @@ public static class ChunkRecall
     public static string TierName(int position) => Tier(position) switch { 0 => ChunkTiers.Gold, 1 => ChunkTiers.Silver, _ => ChunkTiers.Bronze };
 
     // Every current memory of the person, one read for however many Prompt Chunks: Bronze by its own vector, Silver and Gold by the one MemoryVectors keeps for
-    // its words. The spread is of every score, and only then are the closest kept. decision-recall-uses-only-what-the-recall-rule-set-shows
-    public static string Pile(IReadOnlyList<IReadOnlyList<double>> promptVectors, string userId, string currentTurnId, IReadOnlyList<RecallRule>? rules = null)
+    // its words. The spread is of every score, and only then are the closest kept. Asked through nodes, only the memories they lead to are scored.
+    // decision-recall-uses-only-what-the-recall-rule-set-shows
+    public static string Pile(IReadOnlyList<IReadOnlyList<double>> promptVectors, string userId, string currentTurnId, IReadOnlyList<RecallRule>? rules = null, NodeRecall.Asked? through = null)
     {
         bool Has(RecallRule rule) => (rules ?? RecallRules.All).Contains(rule);
         string[] When(RecallRule rule, params string[] lines) => Has(rule) ? lines : [];
@@ -103,9 +104,10 @@ public static class ChunkRecall
             .. When(RecallRules.Misread, "| extend ChunkText = trim(@\"\\s+\", Chunk) | join kind=leftanti Misread on Key, ChunkText"),
             $"| project Tier = 2, Chunk, Kind, Created, Evidence = pack_array(Key), TurnIds = pack_array(TranscriptId), Position = tolong(Position), {columns};",
             $"let Memories = materialize(union Bronze, (Refined | join kind=inner Close on Entity | project Tier, Chunk, Kind, Created, Evidence, TurnIds, Position = tolong(0), {columns}));",
+            .. through is null ? (string[])[] : NodeRecall.PulledLets(through, userId),
             // The mean and deviation are of every score, before the low ones go. decision-recall-uses-only-what-the-recall-rule-set-shows
-            $"let Spread = Memories | summarize Spreads = pack_array({string.Join(", ", each.Select(number => $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
-            $"Memories | extend Closest = {closest}{(Has(RecallRules.ClosestRead) ? $" | top {most} by Closest desc" : string.Empty)} | extend Every = 1 | join kind=inner Spread on Every",
+            $"let Spread = {(through is null ? "Memories" : NodeRecall.Pulled)} | summarize Spreads = pack_array({string.Join(", ", each.Select(number => $"pack_array(count(), avg(P{number}), stdevp(P{number}))"))}) | extend Every = 1;",
+            $"{(through is null ? "Memories" : NodeRecall.Pulled)} | extend Closest = {closest}{(Has(RecallRules.ClosestRead) ? $" | top {most} by Closest desc" : string.Empty)} | extend Every = 1 | join kind=inner Spread on Every",
             // Gold and Silver are numbered after the cut, so a number never runs past its tier's; the most said comes first, which settles a tie.
             "| order by array_length(TurnIds) desc, Created desc | serialize Row = row_number()",
             $"| project TurnId = tostring(TurnIds[-1]), Position = case(Tier == 0, {GoldPositions} + Row, Tier == 1, {SilverPositions} + Row, Position), Created, Chunk, Kind,",

@@ -457,6 +457,26 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeRemembered(200, envelope, "Brave Lisbon Otter").Outcome);
     }
 
+    // The road through nodes answers 200 with nothing found too, so only the fact reached by a node of its own passes; packed or just missed is the same to it.
+    [Theory]
+    [InlineData("lisbon", "The lamp aboard the ship Brave Lisbon Otter is amber.", "", TestInstanceUse.Outcome.Answered)] // reached and packed
+    [InlineData("lisbon", "", "The lamp aboard the ship Brave Lisbon Otter is amber.", TestInstanceUse.Outcome.Answered)] // reached, and too few to stand out
+    [InlineData("harbor", "The lamp aboard the ship Brave Lisbon Otter is amber.", "", TestInstanceUse.Outcome.Failed)]   // the word's own node not found
+    [InlineData("lisbon", "The harbor lamp is green.", "", TestInstanceUse.Outcome.Failed)]                               // led somewhere else
+    [InlineData("", "", "", TestInstanceUse.Outcome.Failed)]                                                              // no node at all
+    public void ATryFailsWhenTheFactIsNotReachedThroughItsNodes(string node, string packed, string missed, TestInstanceUse.Outcome expected)
+    {
+        static System.Text.Json.Nodes.JsonArray Of(string name, string text) => text.Length == 0 ? [] : [new System.Text.Json.Nodes.JsonObject { [name] = text }];
+        var output = new System.Text.Json.Nodes.JsonObject
+        {
+            ["words"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["word"] = "lisbon", ["nearest"] = Of("node", node) }),
+            ["throughNodes"] = new System.Text.Json.Nodes.JsonObject { ["packed"] = Of("chunk", packed), ["notPacked"] = Of("text", missed), ["memories"] = 1, ["why"] = "" },
+            ["today"] = new System.Text.Json.Nodes.JsonObject { ["memories"] = 2 },
+        };
+
+        Assert.Equal(expected, TestInstanceUse.JudgeTryRecall(200, maas.Functions.InvokeEnvelope.Succeeded(output).ToJsonString(), "Brave Lisbon Otter").Outcome);
+    }
+
     // A look up that could not read one place must fail the try, though it answered 200.
     [Theory]
     [InlineData(null, TestInstanceUse.Outcome.Answered)]           // everywhere searched

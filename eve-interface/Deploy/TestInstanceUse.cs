@@ -104,6 +104,27 @@ public static class TestInstanceUse
         return false;
     }
 
+    // The same question down the road through nodes: a query only read and never run says nothing of what it leads to.
+    public static Call TryRecall(string ship, string person) => new(NodeRecall.FunctionName, new JsonObject { ["userId"] = person, [NodeRecall.PromptField] = Question(ship) });
+
+    // The ship's own words are nodes of the turn that told of it, so one is found exactly and leads to the memory that holds it. Whether that is packed is not
+    // judged: over a handful, none can stand two deviations from the rest.
+    public static (Outcome Outcome, string Detail) JudgeTryRecall(int status, string body, string ship)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if (OutputOf(body) is not JsonObject output || output["throughNodes"] is not JsonObject through || output["words"] is not JsonArray words)
+            return (Outcome.Failed, $"200, without both roads: {OneLine(OutputOf(body)?.ToString())}");
+
+        var nearest = words.Select(word => (Word: word?["word"]?.ToString(), Best: (word?["nearest"] as JsonArray)?.FirstOrDefault())).ToList();
+        var led = (through["packed"] as JsonArray ?? []).Select(memory => memory?["chunk"]?.ToString()).Concat((through["notPacked"] as JsonArray ?? []).Select(memory => memory?["text"]?.ToString())).ToList();
+        string told = $"{string.Join(", ", nearest.Select(each => $"{each.Word} nearest {each.Best?["node"]} {each.Best?["score"]}"))}; {through["memories"]} memories through nodes of {output["today"]?["memories"]}; {OneLine(through["why"]?.ToString())}".TrimEnd(' ', ';');
+        return nearest.Any(each => each.Word is not null && each.Word == each.Best?["node"]?.ToString()) && led.Any(memory => memory?.Contains(ship, StringComparison.OrdinalIgnoreCase) == true)
+            ? (Outcome.Answered, told)
+            : (Outcome.Failed, $"200, without the {ship} reached through its nodes: {told}; led to {OneLine(string.Join(" | ", led))}");
+    }
+
     // Searched for by its own words, since the spoken call's turns stand beside it.
     public static Call ReadBack() => new(TranscriptTurnView.FunctionName, new JsonObject { ["userId"] = UserId, ["search"] = Prompt });
 
@@ -386,10 +407,11 @@ public static class TestInstanceUse
         => (rows.All(row => row.Strings("TranscriptIds").Count > 0 && row.Strings("BronzeKeys") is { Count: > 0 } keys && keys.All(key => row.Strings("TranscriptIds").Any(turn => key.StartsWith(turn + "|", StringComparison.Ordinal)))) ? Outcome.Answered : Outcome.Failed,
             $"{rows.Count} Silver made: {string.Join(" / ", rows.Select(row => $"{row.Text("Chunk")} [{row.Strings("BronzeKeys").Count} Bronze, {row.Strings("TranscriptIds").Count} turns]"))}");
 
-    // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.
+    // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster. One turn is asked for by
+    // name, since the setting shows none until somebody raises it.
     public static string CallPaddingQuery(IReadOnlyList<DateTimeOffset> times)
         => ChunkPadding.BronzeQuery(UserId, "no such conversation", "none", times[^1],
-            [new ChunkRechunking.PriorTurn(CallSayings[^2].Prompt, CallSayings[^2].Response, times[^2].UtcDateTime)]);
+            [new ChunkRechunking.PriorTurn(CallSayings[^2].Prompt, CallSayings[^2].Response, times[^2].UtcDateTime)], turns: 1);
 
     // The Silver a call of two chunks would be shown, run by a real cluster too, since a live call goes on without it when it cannot be read.
     public static string KnownSilverQuery(DateTimeOffset now)
