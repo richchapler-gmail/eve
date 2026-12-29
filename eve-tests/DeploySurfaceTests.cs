@@ -607,6 +607,7 @@ public class DeploySurfaceTests
     [Theory]
     [InlineData(null, null, TestInstanceUse.Outcome.Answered)]                                                            // read, with more left
     [InlineData("Silver failed: Find did not answer: 404", null, TestInstanceUse.Outcome.Failed)]                         // the model call to make Silver refused
+    [InlineData("1 turns read, prompts find in the code", null, TestInstanceUse.Outcome.Failed)]                          // the prompts were not read from their table
     [InlineData(null, "Distilling failed: 404", TestInstanceUse.Outcome.Failed)]                                          // the model call to distill refused
     [InlineData(null, "Fewer than 2 Bronze chunks stand behind the lamp", TestInstanceUse.Outcome.Answered)]              // too little said to distill
     public void ADeployThatBrokeLearningFails(string? silver, string? distill, TestInstanceUse.Outcome expected)

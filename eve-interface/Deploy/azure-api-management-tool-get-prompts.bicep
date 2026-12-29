@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${getPromptsName}'
   properties: {
     displayName: 'get_prompts'
-    description: 'Every prompt eve sends to a model in her own jobs, whole and as it is sent: its name, what it does in one line, what else it is asked for, the size of model it runs on, its length in words and its words. Only an admin may call it. Call it when the person asks what eve\'s prompts are or what one of them says.'
+    description: 'Every prompt eve sends to a model in her own jobs, whole and as it is sent: its name, what it does in one line, what else it is asked for, the size of model it runs on, its length in words, its words, and whether they can be changed, with the version in force. With history, every version of one, with who, when, why and what changed. Only an admin may call it. Call it when the person asks what eve\'s prompts are or what one of them says.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, getPromptsName)
   }
   dependsOn: [

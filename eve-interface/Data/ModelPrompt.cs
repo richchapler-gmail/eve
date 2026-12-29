@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace maas.Data;
@@ -8,6 +9,15 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
 {
     // What else it is asked for in the same call, a line each; a prompt with one here does more than one job.
     public IReadOnlyList<string> Also { get; init; } = [];
+
+    // The names the code reads its reply by; words that no longer ask for one would have every reply thrown away.
+    public IReadOnlyList<string> Needs { get; init; } = [];
+
+    // Where the person's name goes; the words are kept and shown with this in its place.
+    public const string Person = "[the person's name]";
+
+    // The prompt as it is sent for one person.
+    public ModelPrompt For(string person) => this with { Words = Words.Replace(Person, person, StringComparison.Ordinal) };
 
     // One whose words open with the line that says what it does.
     public static ModelPrompt Opening(string name, string does, ModelJob job, string rest) => new(name, does, job, does + "\n" + rest);

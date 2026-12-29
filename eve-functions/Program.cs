@@ -167,6 +167,9 @@ public static class Program
             EvaluationTools.EmbeddedCatalog(), job => job == JobModels.Chunk ? settings.SummaryModelFor(TurnSummary.Instruction)
                 : settings.RestateModelInForce,
             warn: line => provider.GetRequiredService<AppLog>().Warn(line, "get_models")));
+        // The prompts whose words are data, read by the job that sends them and changed by a press on the web page.
+        services.AddSingleton(provider => new PromptTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
+            provider.GetRequiredService<JobModelTools>().SizesAsync, warn: line => provider.GetRequiredService<AppLog>().Warn(line, PromptTable.GetFunctionName)));
         // Restating is not one of the chosen jobs, since no turn is restated; it keeps its deployed model.
         static Task<string> SummaryModelAsync(IServiceProvider provider, string instruction, CancellationToken token)
             => TurnSummary.IsRestate(instruction)
@@ -320,6 +323,7 @@ public static class Program
             {
                 [HearthWork.StartFunctionName] = provider.GetRequiredService<HearthWork>().StartAsync,
                 [ConfigureAnswer.SetInstructionFunctionName] = provider.GetRequiredService<ConfigureTools>().SetInstructionAsync,
+                [PromptTable.SetFunctionName] = provider.GetRequiredService<PromptTools>().SetAsync,
                 [AddUser.FunctionName] = provider.GetRequiredService<AddUser>().RunAsync,
                 [maas.Purge.PurgeRecordedData.ToolName] = async (body, token) => await provider.GetRequiredService<SharedPurgeEntryPoints>().PurgeDataAsync(body, token).ConfigureAwait(false),
             },
@@ -345,7 +349,7 @@ public static class Program
         {
             string model = EvaluationTools.EmbeddedCatalog().OfSize(ModelSizes.Small)?.Model ?? throw new InvalidOperationException("No model is behind the size Small, so no Silver can be made.");
             return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), ModelThrough(provider, model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low),
-                model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync);
+                model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync);
         });
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));

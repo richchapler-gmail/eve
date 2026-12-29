@@ -15,8 +15,6 @@ public static class JobModels
 {
     public const string GetFunctionName = "get_models";
     public const string SetFunctionName = "set_model";
-    public const string PromptsFunctionName = "get_prompts";
-    public const string NameField = "name";
     public const string JobField = "job";
     public const string SizeField = "size";
 

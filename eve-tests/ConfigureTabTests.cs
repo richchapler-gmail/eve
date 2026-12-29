@@ -563,7 +563,7 @@ public sealed class InstructionsTabTests
     {
         const System.Reflection.BindingFlags own = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
         var types = typeof(ModelPrompt).Assembly.GetTypes().Where(type => type != typeof(ModelPrompt) && type.Namespace?.StartsWith("maas", System.StringComparison.Ordinal) == true).ToList();
-        var written = types.SelectMany(type => type.GetMethods(own)).Where(method => method.ReturnType == typeof(ModelPrompt))
+        var written = types.SelectMany(type => type.GetMethods(own)).Where(method => method.ReturnType == typeof(ModelPrompt) && method.GetParameters().All(given => given.ParameterType != typeof(ModelPrompt)))
             .Select(method => (ModelPrompt)method.Invoke(null, method.GetParameters().Select(given => given.ParameterType == typeof(string) ? (object)"given" : maas.Functions.ManagerJobs.SecurityDaily).ToArray())!);
         var listed = maas.Functions.ModelPrompts.All.SelectMany(group => group.Prompts).ToList();
         Assert.Equal(written.Select(prompt => prompt.Name).Order(), listed.Select(prompt => prompt.Name).Order());
@@ -596,13 +596,99 @@ public sealed class InstructionsTabTests
         var tools = new maas.Functions.JobModelTools((_, _) => System.Threading.Tasks.Task.FromResult<IReadOnlyList<KustoRow>>([ModelRow(JobModels.Rechunk.Id, "Large")]),
             (_, _) => System.Threading.Tasks.Task.CompletedTask, maas.Functions.EvaluationTools.EmbeddedCatalog(), _ => "claude-haiku-5-5", () => Now);
 
-        var answer = (await tools.GetPromptsAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = name }, default))!;
+        var answer = maas.Functions.ModelPrompts.Answer(name, await tools.SizesAsync(default), []);
 
         var read = answer["prompts"]!.AsArray().SingleOrDefault();
         Assert.True(size == read?["size"]?.GetValue<string>(), equivalenceClass);
         Assert.Equal(size is null, answer["message"] is not null);
         if (name == "re-chunk")
             Assert.Equal(ChunkRechunking.Instruction.Words, read!["words"]!.GetValue<string>());
+    }
+
+    private static IReadOnlyList<KustoRow> PromptRows(int version, string savedBy) => KustoTable.Read(
+        $$"""[{"FrameType":"DataTable","TableKind":"PrimaryResult","Columns":[{"ColumnName":"PromptId"},{"ColumnName":"Version"},{"ColumnName":"SavedAt"},{"ColumnName":"SavedBy"},{"ColumnName":"Source"},{"ColumnName":"Text"}],"Rows":[["find",{{version}},"2026-12-29T12:00:00Z","{{savedBy}}","","Finds things."]]}]""");
+
+    private static readonly PromptTable.Kept FindKept = PromptTable.Named("Find")!;
+
+    private static PromptTable.Version FindVersion(int number, string words) => new("find", number, Now, "deploy", "", words);
+
+    // set_prompt saves new words or an earlier version's as the next version, and refuses what would save nothing, lose a change made since, or leave the reply unreadable.
+    [Theory]
+    [InlineData("{\"words\":\"New \\\"matters\\\" \\\"about\\\" \\\"turns\\\"\",\"because\":\"shorter\",\"readVersion\":2}", "3 by a1b2: shorter", "new words")]
+    [InlineData("{\"words\":\"New \\\"matters\\\" \\\"about\\\" \\\"turns\\\"\",\"askedInChat\":true}", "3 by eve: ", "words a chat asked for and a press started")]
+    [InlineData("{\"version\":1}", "3 by a1b2: Version 1 put back", "an earlier version")]
+    [InlineData("{\"version\":2}", "already says this", "the version in force")]
+    [InlineData("{\"version\":7}", "no version 7", "a version there never was")]
+    [InlineData("{}", "not both", "nothing to save")]
+    [InlineData("{\"version\":1,\"words\":\"New\"}", "not both", "two things to save")]
+    [InlineData("{\"version\":1,\"readVersion\":1}", "changed since you read it", "read before the last change")]
+    [InlineData("{\"words\":\"New \\\"matters\\\"\"}", "\"about\", \"turns\"", "a reply eve could not read")]
+    public void A_prompt_changes_by_a_version(string body, string expected, string equivalenceClass)
+    {
+        var given = System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject();
+        given["userId"] = "a1b2";
+
+        var (version, refusal) = PromptTable.Change(given, FindKept, [FindVersion(2, SilverMaking.Find.Words + " More."), FindVersion(1, SilverMaking.Find.Words)], Now);
+
+        Assert.True(version is null ? refusal!.Contains(expected, System.StringComparison.Ordinal) : $"{version.Number} by {version.SavedBy}: {version.Why}" == expected, $"{equivalenceClass}: {refusal}");
+        if (equivalenceClass == "an earlier version")
+            Assert.Equal(SilverMaking.Find.Words, version!.Words);
+    }
+
+    // The words a prompt is built with keep its own rule, or the page would refuse them put back; and a row's columns stand in the table's order, since they are matched by position.
+    [Fact]
+    public void A_prompts_first_version_is_the_words_in_the_code()
+    {
+        Assert.All(PromptTable.All, kept => Assert.Null(PromptTable.Refusal(kept.Prompt, kept.Prompt.Words)));
+        Assert.All(PromptTable.All, kept => Assert.Contains(KustoText.Quote(kept.Prompt.Words), PromptTable.SeedCommand, System.StringComparison.Ordinal));
+        string header = PromptTable.SeedCommand.Split('\n')[1];
+        Assert.Equal(maas.Deploy.GraphSchemaScript.DeclaredTableColumns(EveTables.Prompts), header["datatable(".Length..^1].Split(", ").Select(column => column.Replace(": ", ":", System.StringComparison.Ordinal)));
+    }
+
+    // What a version changed is told by the sentences that went and came, not the whole of both.
+    [Fact]
+    public void A_version_says_what_it_changed()
+    {
+        var (gone, came) = PromptTable.Changes("Keep this. Lose this.\n- A rule.", "Keep this. Add this.\n- A rule.");
+        Assert.Equal(["Lose this."], gone);
+        Assert.Equal(["Add this."], came);
+    }
+
+    // A read that fails stops no job: the last words read go on, and the code's before any were.
+    [Fact]
+    public async System.Threading.Tasks.Task A_prompt_is_still_there_when_the_table_is_not()
+    {
+        bool busy = true;
+        var warned = new List<string>();
+        var row = PromptRows(4, "a1b2");
+        var tools = new maas.Functions.PromptTools((_, _) => busy ? throw new System.InvalidOperationException("busy") : System.Threading.Tasks.Task.FromResult(row),
+            (_, _) => System.Threading.Tasks.Task.CompletedTask, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, string>>(_ => "Small"), () => Now, warned.Add);
+
+        Assert.Empty(await tools.InForceAsync(default));
+        busy = false;
+        Assert.Equal(4, Assert.Single(await tools.InForceAsync(default)).Number);
+        busy = true;
+        Assert.Equal(4, Assert.Single(await tools.InForceAsync(default)).Number);
+        Assert.Equal(2, warned.Count);
+    }
+
+    // set_prompt writes one row for a prompt kept in the table and answers with it, and refuses one whose words are still in the code or that eve does not have.
+    [Theory]
+    [InlineData("find", 1, "Saved as version 2", "one kept in the table, in any case")]
+    [InlineData("Judge", 0, "still has its words in eve's code", "one whose words are in the code")]
+    [InlineData("Nothing", 0, "no prompt is named Nothing", "a name no prompt has")]
+    public async System.Threading.Tasks.Task Only_a_prompt_kept_in_the_table_is_changed(string name, int written, string says, string equivalenceClass)
+    {
+        var commands = new List<string>();
+        var row = PromptRows(1, "deploy");
+        var tools = new maas.Functions.PromptTools((_, _) => System.Threading.Tasks.Task.FromResult(row),
+            (command, _) => { commands.Add(command); return System.Threading.Tasks.Task.CompletedTask; }, _ => System.Threading.Tasks.Task.FromResult<System.Func<ModelJob, string>>(_ => "Small"), () => Now);
+
+        var answer = (await tools.SetAsync(new System.Text.Json.Nodes.JsonObject { ["name"] = name, ["words"] = SilverMaking.Find.Words, ["userId"] = "a1b2" }, default))!;
+
+        Assert.True(written == commands.Count && answer["message"]!.GetValue<string>().Contains(says, System.StringComparison.Ordinal), $"{equivalenceClass}: {answer["message"]}");
+        if (written > 0)
+            Assert.Equal((2, SilverMaking.Find.Words, 2), (answer["prompts"]![0]!["saved"]!["version"]!.GetValue<int>(), answer["prompts"]![0]!["words"]!.GetValue<string>(), answer["history"]!.AsArray().Count));
     }
 
     // set_model writes one row for a real change to a job and a size eve knows, and refuses anything else without writing.

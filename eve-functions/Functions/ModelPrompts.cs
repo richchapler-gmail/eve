@@ -10,14 +10,12 @@ namespace maas.Functions;
 // decision-a-prompt-says-what-it-does-in-one-line
 public static class ModelPrompts
 {
-    private const string Person = "[the person's name]";
-
     private static string ReadAsItRuns(string path) => $"[{path}, read as it runs]";
 
     public static IReadOnlyList<(string Group, IReadOnlyList<ModelPrompt> Prompts)> All { get; } =
     [
         ("Bronze", [TurnSummary.Instruction, KeptJokes.Instruction]),
-        ("Silver", [ChunkRechunking.Instruction, SilverMaking.Find(Person), SilverMaking.Write(Person), SilverMaking.WhoWhatWhen(Person), SilverMaking.IsItReallySo(Person), SilverMaking.Rewrite(Person)]),
+        ("Silver", [ChunkRechunking.Instruction, .. SilverMaking.Prompts]),
         ("Gold", [ChunkDistilling.Instruction]),
         ("Nodes", [NodeJudging.Instruction, NodeMaking.SilverInstruction, NodeMaking.GoldInstruction]),
         ("Team", [QueueAsks.Instruction, RunWaitingJobs.Instruction(ReadAsItRuns(ManagerJobs.Security.GroundingPath)),
@@ -28,10 +26,12 @@ public static class ModelPrompts
 
     public static int Length(ModelPrompt prompt) => prompt.Words.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
 
-    // get_prompts' answer: every prompt, or the one named, with the size it runs on now.
-    public static JsonObject Answer(string name, Func<ModelJob, string> sizeOf)
+    public static IReadOnlyList<string> Names { get; } = All.SelectMany(group => group.Prompts).Select(prompt => prompt.Name).ToArray();
+
+    // get_prompts' answer: every prompt, or the one named, with its words in force and the size it runs on now. One whose words are kept in the table can be changed, and says its version.
+    public static JsonObject Answer(string name, Func<ModelJob, string> sizeOf, IReadOnlyList<PromptTable.Version> versions)
     {
-        var asked = All.SelectMany(group => group.Prompts.Select(prompt => (group.Group, Prompt: prompt)))
+        var asked = All.SelectMany(group => group.Prompts.Select(prompt => (group.Group, Prompt: PromptTable.InForce(prompt, versions))))
             .Where(each => name.Length == 0 || string.Equals(each.Prompt.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
         var answer = new JsonObject
         {
@@ -39,10 +39,12 @@ public static class ModelPrompts
             {
                 ["group"] = each.Group, ["name"] = each.Prompt.Name, ["does"] = each.Prompt.Does, ["also"] = new JsonArray(each.Prompt.Also.Select(line => (JsonNode?)line).ToArray()),
                 ["size"] = sizeOf(each.Prompt.Job), ["length"] = Length(each.Prompt), ["words"] = each.Prompt.Words,
+                ["changeable"] = PromptTable.Named(each.Prompt.Name) is not null,
+                ["saved"] = versions.FirstOrDefault(version => version.PromptId == PromptTable.IdOf(each.Prompt)) is { } version && PromptTable.Named(each.Prompt.Name) is not null ? PromptTable.Json(version) : null,
             }).ToArray()),
         };
         if (asked.Count == 0)
-            answer["message"] = $"No prompt is named {name}; they are {string.Join(", ", All.SelectMany(group => group.Prompts).Select(prompt => prompt.Name))}.";
+            answer["message"] = $"No prompt is named {name}; they are {string.Join(", ", Names)}.";
         return answer;
     }
 }
