@@ -99,6 +99,9 @@ public static class EveTables
     // decision-instructions-are-packed-into-every-prompt
     public const string Instructions = "Instructions";
 
+    // Every saved version of the words of each prompt a job sends, written through set_prompt and given its first version by the deploy: see PromptTable.
+    public const string Prompts = "Prompts";
+
     // The name each person's assistant goes by, written from the header's pencil and read by enrich_prompt: see AssistantNames.
     public const string AssistantNames = "AssistantNames";
 

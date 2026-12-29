@@ -16,7 +16,7 @@ public static class TestInstanceUse
 
     public const string Prompt = "test deploy: does eve answer";
 
-    // One plain fact said on every deploy, so refine_chunks has Bronze to rechunk and, said twice, a subject to distill.
+    // One plain fact said on every deploy, so refine_chunks has something new to make Silver of.
     public const string Response = "The harbor lamp is green.";
 
     // A second fact no earlier try has said, a ship named by the minute from three lists, so only today's memory can answer for it; named alike, an
@@ -260,20 +260,21 @@ public static class TestInstanceUse
             $"| where tostring(Payload.Channel) == {KustoText.Quote(CostChannels.Automated)}",
             "| order by Timestamp asc | project Timestamp, Prompt, Response");
 
-    // A plain fact, and an answer with nothing in it but a joke, so the kinds the copy files them under can be read back. On the automated channel, so
+    // A plain fact, and an answer with nothing in it but a joke, so the kinds the copy files them under can be read back; whole Silver names whose parrot it is, so the person has a name, and is given a plan on a list and a true
+    // story told with a laugh, both of which its checks once threw out. On the automated channel, so
     // they are paid for again only when the chunk prompt changes. decision-a-joke-is-kept-and-never-remembered
     public const string PlainFactWord = "nine";
     public const string JokeWord = "gulls";
 
     public static Call Joke() => new("send_event", new JsonObject
     {
-        ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100,
-        ["prompt"] = "My parrot Biscuit turned nine today.",
+        ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100, ["UserDisplayName"] = "Pretend Person",
+        ["prompt"] = "My parrot Biscuit turned nine today. On the way to his party I slipped on the dock and sat down in a bucket of herring, and we laughed about it all evening. I'm going to paint his perch blue in March, because he chewed the old paint off, and I put that on my list.",
         ["response"] = "Happy birthday to Biscuit, who now runs the whole harbor and has started charging the gulls rent.",
     });
 
     public static string JokeQuery(DateTimeOffset said)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= {KustoText.Time(said)} and (Chunk has {KustoText.Quote(PlainFactWord)} or Chunk has {KustoText.Quote(JokeWord)}) | project Chunk, Kind";
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= {KustoText.Time(said)} and (Chunk has {KustoText.Quote(PlainFactWord)} or Chunk has {KustoText.Quote(JokeWord)}) | project TranscriptId, Chunk, Kind";
 
     // Null while either is still to land. A true thing called a joke is forgotten, so it fails the try; a joke missed is only said, since it costs one odd memory.
     public static (Outcome Outcome, string Detail)? JudgeJoke(IReadOnlyList<KustoRow> rows)
@@ -286,6 +287,19 @@ public static class TestInstanceUse
             ? (Outcome.Failed, "a plain fact was filed as a joke, so it would be forgotten")
             : (Outcome.Answered, $"a plain fact was kept as a {plain[0]} and a joke was filed as a {joke[0]}");
     }
+
+    // The Silver the copy made since a moment, in its own words, so a try shows what the prompts made of a turn a person can check.
+    public static string SilverQuery(DateTimeOffset since)
+        => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
+
+    // How many Silver memories a learning run says it wrote, and 0 when it says none, since what to keep is a model's choice.
+    public static int SilverWritten(string learned)
+        => System.Text.RegularExpressions.Regex.Match(learned, @"(\d+) Silver written") is { Success: true } said ? int.Parse(said.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
+
+    // A memory that names no turn or no Bronze of its turns fails the try.
+    public static (Outcome Outcome, string Detail) JudgeSilver(IReadOnlyList<KustoRow> rows)
+        => (rows.All(row => row.Strings("TranscriptIds").Count > 0 && row.Strings("BronzeKeys") is { Count: > 0 } keys && keys.All(key => row.Strings("TranscriptIds").Any(turn => key.StartsWith(turn + "|", StringComparison.Ordinal)))) ? Outcome.Answered : Outcome.Failed,
+            $"{rows.Count} Silver made: {string.Join(" / ", rows.Select(row => $"{row.Text("Chunk")} [{row.Strings("BronzeKeys").Count} Bronze, {row.Strings("TranscriptIds").Count} turns]"))}");
 
     // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.
     public static string CallPaddingQuery(IReadOnlyList<DateTimeOffset> times)
@@ -421,19 +435,19 @@ public static class TestInstanceUse
     public static (Outcome Outcome, string Detail) JudgeTriage(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
         => JudgeCall(status, message, activities, DataFactoryPipelinePublication.TriageErrorsActivity).Verdict;
 
-    // Counts the lines a function wrote since a moment. decision-a-job-that-leaves-no-line-counts-as-an-error
-    public static string LineQuery(string function, DateTimeOffset since)
-        => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(QuietJobs.AnsweredLine(function))} | count";
+    // Counts the lines a function wrote since a moment, or those of any that hold the words given. decision-a-job-that-leaves-no-line-counts-as-an-error
+    public static string LineQuery(string function, DateTimeOffset since, string? holding = null)
+        => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(holding ?? QuietJobs.AnsweredLine(function))} | count";
 
     // What refine_chunks runs, by file.
-    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "KnownSilver.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
+    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "PromptTable.cs", "PromptTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
 
     // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
     public static bool Learns(string? changedFiles, bool paused)
         => !paused || string.IsNullOrWhiteSpace(changedFiles)
             || changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => LearningFiles.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
 
-    // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Re-Chunk and Distill, so what it says of each is read.
+    // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Silver and Gold, so what it says of each is read.
     public static (Outcome Outcome, string Detail) JudgeLearning(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)
     {
         var (verdict, output) = JudgeCall(status, message, activities, DataFactoryPipelinePublication.RefineActivity);
@@ -442,19 +456,20 @@ public static class TestInstanceUse
 
         var refined = JsonNode.Parse(output!)?["output"] as JsonObject;
         var said = (refined?["people"] as JsonArray ?? []).SelectMany(person =>
-            (person?["distilled"] as JsonArray ?? []).Select(subject => subject?["message"]).Prepend(person?["rechunk"])).Append(refined?["message"]);
-        if (said.Select(line => line?.ToString() ?? string.Empty).FirstOrDefault(line => FailedToLearn.Any(line.StartsWith)) is { } failure)
+            (person?["distilled"] as JsonArray ?? []).Select(subject => subject?["message"]).Prepend(person?["silver"])).Append(refined?["message"]);
+        // Words from the code mean the Prompts table was not read.
+        if (said.Select(line => line?.ToString() ?? string.Empty).FirstOrDefault(line => FailedToLearn.Any(line.StartsWith) || line.Contains(PromptTable.FromTheCode, StringComparison.Ordinal)) is { } failure)
             return (Outcome.Failed, $"200, without learning: {OneLine(failure)}");
 
         // A run that met nothing to read ran none of the code that learns, so it proves nothing.
-        long read = (refined?["people"] as JsonArray ?? []).Sum(person => person?["bronzeRead"] is JsonValue value && value.TryGetValue(out long chunks) ? chunks : 0);
+        long read = (refined?["people"] as JsonArray ?? []).Sum(person => person?["turnsRead"] is JsonValue value && value.TryGetValue(out long turns) ? turns : 0);
         return read == 0
             ? (Outcome.Failed, $"200, with nothing to learn from: {OneLine(refined?["message"]?.ToString())}")
             : (Outcome.Answered, OneLine(refined?["message"]?.ToString() is { Length: > 0 } summary ? summary : verdict.Detail));
     }
 
-    // How rechunk_chunks and distill_chunks begin the message of a model call that failed or could not be read, and refine_chunks one it skipped.
-    private static readonly string[] FailedToLearn = ["Re-Chunk failed", "Re-Chunk read no facts", "Distilling failed", ChunkRefining.SkippedPrefix];
+    // How a making of Silver and distill_chunks begin the message of a model call that failed or could not be read, and refine_chunks one it skipped.
+    private static readonly string[] FailedToLearn = [SilverMaking.FailedPrefix, "Distilling failed", ChunkRefining.SkippedPrefix];
 
     private static ((Outcome Outcome, string Detail) Verdict, string? Output) JudgeCall(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities, string activityName)
     {

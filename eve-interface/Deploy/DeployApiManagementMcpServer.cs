@@ -48,8 +48,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The prices every call is charged at, read and changed, an admin's alone as cost is.
     public static IReadOnlyList<string> PriceToolNames { get; } = [maas.Data.PriceAnswer.GetFunctionName, maas.Data.PriceAnswer.SetFunctionName];
 
-    // The model each of eve's own jobs runs on, read and chosen, an admin's alone as every setting is.
-    public static IReadOnlyList<string> ModelToolNames { get; } = [maas.Data.JobModels.GetFunctionName, maas.Data.JobModels.SetFunctionName];
+    // The model each of eve's own jobs runs on, read and chosen, and the prompts they send, read and changed, an admin's alone as every setting is.
+    public static IReadOnlyList<string> ModelToolNames { get; } = [maas.Data.JobModels.GetFunctionName, maas.Data.JobModels.SetFunctionName, maas.Data.PromptTable.GetFunctionName, maas.Data.PromptTable.SetFunctionName];
 
     // How much eve stores, table by table, an admin's alone as cost is.
     public const string GetDataSizeToolName = maas.Data.DataSize.FunctionName;
@@ -84,7 +84,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     // What memory holds, read by an admin as the web interface's Operational page does: turns, chunks, the cache and the graph, drawn as the
     // desktop drew them, the scheduled runs, Silver and Gold made on asking, the graph's words judged, the jokes among them found and filed,
-    // the chunking models compared, and Silver and Gold nodes made from a named handful and traced back.
+    // the chunking models compared, Silver and Gold nodes made from a named handful and traced back.
     public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
         maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName,
         maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName,
@@ -523,7 +523,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     // A tool renamed leaves its old tool and operation behind, and the template then fails validation, since the old operation still names a
     // request type the schema no longer holds; each is deleted first, and one already gone is no error.
-    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places", "start_chunk_fold"];
+    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places", "start_chunk_fold", "make_silver_chunks"];
 
     private static async Task RetireToolsAsync(HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {

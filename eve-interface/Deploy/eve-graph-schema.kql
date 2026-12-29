@@ -331,6 +331,23 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 ]
 | where Id !in ((Instructions | distinct Id))
 
+// Every saved version of the words of each prompt a job of eve's sends to a model, one row per save, never updated, the newest in force. The deploy adds
+// the first version of one it does not have, PromptTable.SeedCommand. Nothing retires a prompt yet, so Retired is false on every row. decision-a-prompts-words-are-data
+.create-merge table Prompts (
+	PromptId: string,
+	Version: int,
+	SavedAt: datetime,
+	SavedBy: string,
+	Kind: string,
+	Name: string,
+	Purpose: string,
+	Text: string,
+	UsedBy: string,
+	Source: string,
+	Sha256: string,
+	Retired: bool
+)
+
 // The name each person's assistant goes by, one row per save, never updated, the newest winning; no row is the default, eve.
 // decision-the-assistant-answers-to-the-name-its-person-chose
 .create-merge table AssistantNames (
@@ -974,6 +991,7 @@ Heuristics
 .alter table TurnConfigurations docstring "One row per turn: the model each of its stages ran on."
 .alter table Rates docstring "What each model costs a million tokens, a row per price from the day it took effect."
 .alter table Instructions docstring "Every saved version of every instruction, a row per save, the newest in force."
+.alter table Prompts docstring "Every saved version of each prompt's words, a row per save, the newest in force."
 .alter table AssistantNames docstring "The name each person's assistant goes by, a row per save, the newest in force."
 .alter table DictionaryWords docstring "Each person's own dictionary, the words their prompts keep as typed, a row per change, a word's newest row in force."
 .alter table Evaluations docstring "Every saved version of every evaluation, a row per save."
