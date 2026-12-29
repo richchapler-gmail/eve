@@ -266,12 +266,13 @@ public static class EnrichPrompt
     // query_chunks, private, no route and no tool: every memory of the person by its cosine with each Prompt Chunk; none, and why, when the read fails.
     // decision-memories-are-matched-by-cosine-similarity-alone
     private static async Task<(IReadOnlyList<maas.Data.ChunkCandidate> Chunks, IReadOnlyList<maas.Data.ScoreSpread> Spreads, string? Error)> QueryChunksAsync(
-        IReadOnlyList<IReadOnlyList<double>> promptVectors, string userId, string currentTurnId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken)
+        IReadOnlyList<IReadOnlyList<double>> promptVectors, string userId, string currentTurnId, QueryRows kusto, EnrichClock clock, CancellationToken cancellationToken,
+        IReadOnlyList<maas.Data.RecallRule>? rules = null, maas.Data.NodeRecall.Asked? through = null)
     {
         long started = clock.Start(StepQueryChunks);
         try
         {
-            var rows = await kusto(maas.Data.ChunkRecall.Pile(promptVectors, userId, currentTurnId), cancellationToken).ConfigureAwait(false);
+            var rows = await kusto(maas.Data.ChunkRecall.Pile(promptVectors, userId, currentTurnId, rules, through), cancellationToken).ConfigureAwait(false);
             var chunks = maas.Data.ChunkRecall.ReadPile(rows);
             clock.Mark(StepQueryChunks, started, new JsonObject { ["chunks"] = chunks.Count });
             return (chunks, maas.Data.ChunkRecall.ReadSpreads(rows), null);
@@ -289,9 +290,9 @@ public static class EnrichPrompt
     }
 
     // The recall list packed, the best Cap for each Prompt Chunk, and the few that just missed.
-    public static (List<maas.Data.RecalledChunk> Chunks, JsonArray NotPacked) PackList(PackRead read, IReadOnlyList<maas.Data.ChunkCandidate> chunkCandidates, IReadOnlyList<maas.Data.ScoreSpread> spreads)
+    public static (List<maas.Data.RecalledChunk> Chunks, JsonArray NotPacked) PackList(PackRead read, IReadOnlyList<maas.Data.ChunkCandidate> chunkCandidates, IReadOnlyList<maas.Data.ScoreSpread> spreads, IReadOnlyList<maas.Data.RecallRule>? rules = null)
     {
-        var packed = maas.Data.RecallList.Pack(chunkCandidates, spreads, read.PromptChunks.Count, read.Threshold, read.Cap);
+        var packed = maas.Data.RecallList.Pack(chunkCandidates, spreads, read.PromptChunks.Count, read.Threshold, read.Cap, rules);
 
         // The next few after what was packed, each with its score and why it was left out, so a reader sees what just missed and by how much.
         var chunkText = chunkCandidates.GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());
@@ -552,6 +553,49 @@ public static class EnrichPrompt
             Words = words,
             PromptChunks = maas.Data.RecallRules.Parts(original),
             Replaced = replaced,
+        };
+    }
+
+    // try_recall: one prompt recalled as today and through nodes, side by side, writing nothing. The road through nodes goes by the page's rules alone, so the prompt
+    // is matched whole. decision-recall-uses-only-what-the-recall-rule-set-shows
+    public static async Task<JsonObject> TryRecallAsync(string prompt, string userId, double? nodeScore, QueryRows kusto, EmbedTexts embed, CancellationToken cancellationToken)
+    {
+        var clock = new EnrichClock();
+        var readTask = PackAsync(prompt, string.Empty, userId, kusto, embed, clock, cancellationToken, null);
+        var parts = maas.Data.RecallRules.Parts(prompt);
+        var vectors = await EmbedAsync(prompt, parts, kusto, embed, null, clock, cancellationToken).ConfigureAwait(false);
+        var read = await readTask.ConfigureAwait(false);
+        var asked = maas.Data.NodeRecall.Asked.Of(read.Words, nodeScore ?? read.Threshold);
+
+        async Task<JsonObject> Road(IReadOnlyList<List<double>> given, IReadOnlyList<maas.Data.RecallRule> rules, maas.Data.NodeRecall.Asked? through)
+        {
+            long began = EnrichClock.Now();
+            // Nothing leads to a memory when the prompt names nothing, and the try says so plainly.
+            if (through is { Words.Count: 0 })
+                return new JsonObject { ["packed"] = new JsonArray(), ["notPacked"] = new JsonArray(), ["memories"] = 0, ["why"] = maas.Data.NodeRecall.NamesNothing };
+            var (found, spreads, error) = await QueryChunksAsync(given, userId, string.Empty, kusto, new EnrichClock(), cancellationToken, rules, through).ConfigureAwait(false);
+            var (chunks, notPacked) = PackList(read with { PromptChunks = maas.Data.RecallRules.Parts(prompt, rules) }, maas.Data.RecallRules.Standing(found, read.Replaced, rules), spreads, rules);
+            return new JsonObject
+            {
+                ["packed"] = new JsonArray(chunks.Select(chunk => (JsonNode?)maas.Data.ChunkRecall.ToJson(chunk)).ToArray()),
+                ["notPacked"] = notPacked,
+                ["memories"] = spreads.FirstOrDefault()?.Count ?? 0,
+                ["lines"] = new JsonArray(spreads.Select(spread => (JsonNode?)JsonValue.Create(maas.Data.RecallList.Line(spread, rules))).ToArray()),
+                ["why"] = error ?? string.Empty,
+                ["milliseconds"] = EnrichClock.Between(began, EnrichClock.Now()),
+            };
+        }
+
+        var today = Road(vectors.Count > 1 ? vectors.Skip(1).ToList() : vectors, maas.Data.RecallRules.All, null);
+        var through = Road([vectors[0]], maas.Data.NodeRecall.PageRules, asked);
+        var nodes = asked.Words.Count == 0 ? [] : await kusto(maas.Data.NodeRecall.NearestQuery(asked, userId), cancellationToken).ConfigureAwait(false);
+        return new JsonObject
+        {
+            ["prompt"] = prompt,
+            ["words"] = maas.Data.NodeRecall.Shown(asked, nodes),
+            ["nodeScore"] = asked.Bar,
+            ["throughNodes"] = await through.ConfigureAwait(false),
+            ["today"] = await today.ConfigureAwait(false),
         };
     }
 

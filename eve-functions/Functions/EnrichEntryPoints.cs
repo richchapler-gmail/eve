@@ -71,6 +71,18 @@ public sealed class EnrichEntryPoints
 
     // enrich_prompt, the one enrichment: for the person the gateway names, enrich_prompt's own steps, recall and packing included, answered in a few
     // pipe-joined lines claude.ai shows, never enrich_prompt's whole record. decision-enrich-prompt-is-the-one-enrichment
+    // try_recall, an admin's: what would come back for a prompt through nodes beside what comes back today, kept nowhere.
+    public async Task<JsonNode?> TryRecallAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        string prompt = (JsonKinds.StringOrNull(body[maas.Data.NodeRecall.PromptField]) ?? string.Empty).Trim();
+        string userId = (JsonKinds.StringOrNull(body["userId"]) ?? string.Empty).Trim();
+        if (prompt.Length == 0 || userId.Length == 0)
+            return new JsonObject { ["message"] = prompt.Length == 0 ? $"Give the words to recall for as {maas.Data.NodeRecall.PromptField}." : EnrichPrompt.NoUserMessage };
+        double? nodeScore = JsonKinds.TryReadPythonFloat(body[maas.Data.NodeRecall.NodeScoreField], out double given) ? given : null;
+        return await EnrichPrompt.TryRecallAsync(prompt, userId, nodeScore, QueryRowsAsync, _embed, cancellationToken).ConfigureAwait(false);
+    }
+
     public async Task<JsonNode?> EnrichPromptAsync(JsonObject body, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(body);
