@@ -250,7 +250,7 @@ public static class Program
         services.AddSingleton(provider => new QueueItems(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             ask: (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, QueueAsks.MaxTokens, QueueAsks.Caller)(instruction, prompt, token),
             askModel: token => provider.GetRequiredService<JobModelTools>().ForAsync(JobModels.QueueAsks, token),
-            warn: message => AnswerInvoke.FailureLog?.Warn(message, LogTypes.Function)));
+            warn: message => AnswerInvoke.FailureLog?.Warn(message, LogTypes.Function), fail: message => AnswerInvoke.FailureLog?.Error(message, LogTypes.Function)));
         services.AddSingleton(provider => new TriageErrors(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>()),
             (rows, token) => provider.GetRequiredService<SendEvent>().SendAsync(SendEvent.LogKind, rows, token),
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token)));

@@ -481,6 +481,8 @@ public static class QueueTable
         }
         if (item.ParentId == item.ItemId || item.WaitsOnIds.Contains(item.ItemId))
             return (null, "Not saved: an item cannot be its own parent or wait on itself.");
+        if (ApprovedChanges.Refusal(item, latest) is { } lost)
+            return (null, lost);
         if (latest is not null && comment == latest.Comment && Same(item, latest))
             return (null, $"Not saved: {latest.Title} already reads that way.");
         return (item, null);
