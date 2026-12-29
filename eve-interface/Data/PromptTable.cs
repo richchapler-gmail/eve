@@ -179,11 +179,12 @@ public static class PromptTable
     ];
 
     // The next version of each whose newest words are still those, without that part; words a person changed are left as they are, and so is an old version put back once this was done.
+    // An int and 1 add up to a long, which the table refuses.
     public static string MoveCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
         + Rows(All.Where(kept => kept.Tier == SilverChunk).Select(kept => Built(kept, 0, new DateTimeOffset(2026, 12, 29, 20, 0, 0, TimeSpan.Zero), "How to reply is said by eve's code now, the same for every prompt")))
         + $"\n| lookup kind=inner ({EveTables.Prompts} | summarize arg_max(Version, Sha256) by PromptId | where Sha256 in ({string.Join(", ", SaidHowToReply.Select(KustoText.Quote))}) | project PromptId, Was = Version) on PromptId"
         + $"\n| where Sha256 !in (({EveTables.Prompts} | distinct Sha256))"
-        + "\n| project PromptId, Version = Was + 1, SavedAt, SavedBy, Kind, Name, Purpose, Text, UsedBy, Source, Sha256, Retired, Position, Reads, Size";
+        + "\n| project PromptId, Version = toint(Was + 1), SavedAt, SavedBy, Kind, Name, Purpose, Text, UsedBy, Source, Sha256, Retired, Position, Reads, Size";
 
     // What stops a prompt's new words being saved, in plain words, or null: what its reply is read by must still be asked for, or every reply would be thrown away or misread.
     public static string? Refusal(ModelPrompt prompt, string words)
