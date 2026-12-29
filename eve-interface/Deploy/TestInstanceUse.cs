@@ -260,7 +260,8 @@ public static class TestInstanceUse
             $"| where tostring(Payload.Channel) == {KustoText.Quote(CostChannels.Automated)}",
             "| order by Timestamp asc | project Timestamp, Prompt, Response");
 
-    // A plain fact, and an answer with nothing in it but a joke, so the kinds the copy files them under can be read back; whole Silver names whose parrot it is, so the person has a name. On the automated channel, so
+    // A plain fact, and an answer with nothing in it but a joke, so the kinds the copy files them under can be read back; whole Silver names whose parrot it is, so the person has a name, and is given a plan on a list and a true
+    // story told with a laugh, both of which its checks once threw out. On the automated channel, so
     // they are paid for again only when the chunk prompt changes. decision-a-joke-is-kept-and-never-remembered
     public const string PlainFactWord = "nine";
     public const string JokeWord = "gulls";
@@ -268,7 +269,7 @@ public static class TestInstanceUse
     public static Call Joke() => new("send_event", new JsonObject
     {
         ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100, ["UserDisplayName"] = "Pretend Person",
-        ["prompt"] = "My parrot Biscuit turned nine today.",
+        ["prompt"] = "My parrot Biscuit turned nine today. On the way to his party I slipped on the dock and sat down in a bucket of herring, and we laughed about it all evening. I'm going to paint his perch blue in March, because he chewed the old paint off, and I put that on my list.",
         ["response"] = "Happy birthday to Biscuit, who now runs the whole harbor and has started charging the gulls rent.",
     });
 

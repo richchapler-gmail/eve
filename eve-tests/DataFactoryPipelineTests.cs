@@ -1610,11 +1610,16 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Equal(2, asked.Count(each => each.Step == "thin"));
     }
 
-    // Words quoted that nobody said and a year nobody said are seen by code, which no look has to be paid or trusted for.
+    // Words quoted that nobody said and a year nobody said are seen by code, which no look has to be paid or trusted for; a day's proof is a heading, and refusing one cost a true memory.
     [Theory]
     [InlineData("Alex Lee sold the boat.", "I sold the boat", "which nobody said", "words nobody said")]
     [InlineData("On December 2, 2025, Alex Lee planned to sell the boat.", "going to sell the boat", "The year 2025 is in no turn", "a year nobody said")]
     [InlineData("On [day T2], Alex Lee planned to sell the boat.", "GOING to sell, the boat...it leaks", "", "a quote with its case and stops changed")]
+    [InlineData("On [day T2], Alex Lee planned to sell the boat.", "T2, Wednesday, December 2, 2026, 12:00 PM", "", "a turn's heading")]
+    [InlineData("On [day T2], Alex Lee planned to sell the boat.", "T2, R: I'm going to sell the boat", "", "a quote copied with its label")]
+    [InlineData("Rex is a beagle.", "K1, said November 2, 2026: Rex is Alex's beagle", "", "a known fact with its heading")]
+    [InlineData("Alex Lee sold the boat.", "Thursday, December 3, 2026", "which nobody said", "a day that heads nothing")]
+    [InlineData("Alex Lee sold the boat.", "T2:", "which nobody said", "a label and no words")]
     public async Task CodeHoldsAMemoryAgainstItsTurns(string memory, string words, string fault, string equivalenceClass)
     {
         var asked = new List<(string Step, string Model, string Prompt)>();
