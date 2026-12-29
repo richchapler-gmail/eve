@@ -85,6 +85,26 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'The version that was read before changing it; if it has been changed since, nothing is saved.'
               }
+              tier: {
+                type: 'string'
+                description: 'Only to add a prompt eve does not have: the tier it works for, Bronze Chunk or Silver Chunk.'
+              }
+              position: {
+                type: 'integer'
+                description: 'Its place in its tier, the lowest first; those eve was built with stand at 10, 20 and so on. The first is given what was said and no memories yet.'
+              }
+              reads: {
+                type: 'string'
+                description: 'Which of the memories so far it is given: Every Memory or Refused Memories.'
+              }
+              size: {
+                type: 'string'
+                description: 'The size of model it runs on, Small, Medium or Large, for a Silver Chunk prompt.'
+              }
+              inUse: {
+                type: 'boolean'
+                description: 'False to turn it off, true to turn it on.'
+              }
             }
           }
           TryPromptsRequest: {

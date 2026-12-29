@@ -8,7 +8,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// MCP tools: get_prompts, every prompt eve sends to a model as it is in force, and set_prompt, one's next version; and InForceAsync, private, which a job
+// MCP tools: get_prompts, every prompt eve sends to a model as it is in force, and set_prompt, one's next version or a new one; and InForceAsync, private, which a job
 // asks for its prompts as it runs. decision-a-prompts-words-are-data
 public sealed class PromptTools
 {
@@ -51,9 +51,9 @@ public sealed class PromptTools
         return _lastRead.Versions;
     }
 
-    // One prompt as it is in force, from the words read in the last minute.
-    public async Task<ModelPrompt> KeptAsync(ModelPrompt prompt, CancellationToken cancellationToken)
-        => PromptTable.InForce(prompt, _now() - _lastRead.At < WordsKept ? _lastRead.Versions : await InForceAsync(cancellationToken).ConfigureAwait(false));
+    // A tier's prompts in use, in their order, from the table as it was read in the last minute.
+    public async Task<IReadOnlyList<ModelPrompt>> InUseAsync(PromptTable.Tier tier, CancellationToken cancellationToken)
+        => PromptTable.InUse(tier, _now() - _lastRead.At < WordsKept ? _lastRead.Versions : await InForceAsync(cancellationToken).ConfigureAwait(false));
 
     // What a call of each prompt costs now. A cost that can't be read leaves the figures out and never the words.
     private async Task<Func<ModelPrompt, JsonObject?>?> CostsAsync(Func<ModelJob, (string Size, string? Model)> runsOn, IReadOnlyList<PromptTable.Version> versions, CancellationToken cancellationToken)
@@ -62,7 +62,7 @@ public sealed class PromptTools
             return null;
         try
         {
-            var prompts = ModelPrompts.All.SelectMany(group => group.Prompts).ToList();
+            var prompts = ModelPrompts.Listed(versions).Select(each => each.Prompt).ToList();
             var calls = _query(PromptCosts.Query(prompts, versions), cancellationToken);
             var rates = await _rates(cancellationToken).ConfigureAwait(false);
             var read = PromptCosts.Read(await calls.ConfigureAwait(false));
@@ -83,7 +83,7 @@ public sealed class PromptTools
         var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
         var versions = PromptTable.Read(await read.ConfigureAwait(false));
         var answer = ModelPrompts.Answer(name, runsOn, versions, await CostsAsync(runsOn, versions, cancellationToken).ConfigureAwait(false));
-        if (body[PromptTable.HistoryField] is JsonValue flag && flag.TryGetValue(out bool history) && history && PromptTable.Named(name) is { } kept)
+        if (body[PromptTable.HistoryField] is JsonValue flag && flag.TryGetValue(out bool history) && history && PromptTable.Named(name, versions) is { } kept)
             answer["history"] = PromptTable.History(await HistoryAsync(kept, cancellationToken).ConfigureAwait(false));
         return answer;
     }
@@ -92,10 +92,15 @@ public sealed class PromptTools
     public async Task<JsonNode?> SetAsync(JsonObject body, CancellationToken cancellationToken)
     {
         string name = (JsonKinds.StringOrNull(body[PromptTable.NameField]) ?? string.Empty).Trim();
-        if (PromptTable.Named(name) is not { } kept)
-            return Refused(ModelPrompts.Names.Contains(name, StringComparer.OrdinalIgnoreCase)
-                ? $"Not saved: {name} still has its words in eve's code. These can be changed here: {Changeable}."
-                : $"Not saved: no prompt is named {name}. These can be changed here: {Changeable}.");
+        var all = PromptTable.Read(await _query(PromptTable.InForceQuery, cancellationToken).ConfigureAwait(false));
+        if (PromptTable.Named(name, all) is not { } kept)
+        {
+            string changeable = $"These can be changed here: {string.Join("; ", PromptTable.Standing(all).Select(each => each.Prompt.Name))}.";
+            return ModelPrompts.Listed(all).Any(each => string.Equals(each.Prompt.Name, name, StringComparison.OrdinalIgnoreCase)) ? Refused($"Not saved: {name} still has its words in eve's code. {changeable}")
+                : JsonKinds.StringOrNull(body[PromptTable.TierField]) is not { Length: > 0 } ? Refused($"Not saved: no prompt is named {name}. To add it, say which {PromptTable.TierField} it is for. {changeable}")
+                : PromptTable.Add(body, all, _now()) is ({ } first, _) ? await SaveAsync(first, [], all, cancellationToken).ConfigureAwait(false)
+                : Refused(PromptTable.Add(body, all, _now()).Refusal!);
+        }
         var versions = await HistoryAsync(kept, cancellationToken).ConfigureAwait(false);
         if (versions.Count == 0)
         {
@@ -108,17 +113,21 @@ public sealed class PromptTools
         var (version, refusal) = PromptTable.Change(body, kept, versions, _now());
         if (version is null)
             return Refused(refusal!);
-        await _command(PromptTable.AppendCommand(kept, version), cancellationToken).ConfigureAwait(false);
+        return await SaveAsync(version, versions, all, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<JsonNode?> SaveAsync(PromptTable.Version version, IReadOnlyList<PromptTable.Version> versions, IReadOnlyList<PromptTable.Version> all, CancellationToken cancellationToken)
+    {
+        await _command(PromptTable.AppendCommand(version), cancellationToken).ConfigureAwait(false);
         _lastRead = _lastRead with { At = DateTimeOffset.MinValue };
         var runsOn = await _runsOn(cancellationToken).ConfigureAwait(false);
-        var answer = ModelPrompts.Answer(kept.Prompt.Name, runsOn, [version], await CostsAsync(runsOn, [version], cancellationToken).ConfigureAwait(false));
+        IReadOnlyList<PromptTable.Version> now = [version, .. all.Where(each => each.PromptId != version.PromptId)];
+        var answer = ModelPrompts.Answer(version.Name, runsOn, now, await CostsAsync(runsOn, now, cancellationToken).ConfigureAwait(false));
         answer["history"] = PromptTable.History([version, .. versions]);
         answer["saved"] = true;
         answer["message"] = $"Saved as version {version.Number}. In use within a minute.";
         return answer;
     }
-
-    private static string Changeable => string.Join("; ", PromptTable.All.Select(each => each.Prompt.Name));
 
     private static JsonObject Refused(string why) => new() { ["saved"] = false, ["message"] = why };
 

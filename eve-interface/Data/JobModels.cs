@@ -29,6 +29,14 @@ public static class JobModels
     public static ModelJob Judge { get; } = new("judge", "Judge", "Grades each evaluation answer. Held where it is, since a different judge's scores cannot be compared with the old ones.");
     public static ModelJob EvaluationAnswer { get; } = new("answer", "Answer", "Answers an evaluation's questions on the model the evaluation names.");
 
+    // The work of a prompt whose own row names its size, whatever its tier runs on.
+    public static ModelJob AtSize(string size) => new(SizedPrefix + size, size, $"Runs on {size}, as its own row says.");
+    private const string SizedPrefix = "size:";
+    private static string? OwnSize(ModelJob job) => job.Id.StartsWith(SizedPrefix, StringComparison.Ordinal) ? job.Id[SizedPrefix.Length..] : job == WholeSilver ? ModelSizes.Small : null;
+
+    // The model behind a size no choice on the page changes, or null for a job that has one.
+    public static string? HeldModel(ModelJob job, ModelCatalog catalog) => OwnSize(job) is { } size ? catalog.OfSize(size)?.Model : null;
+
     public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager];
 
     // A choice as it was last saved.
@@ -57,14 +65,14 @@ public static class JobModels
 
     // The size a prompt of a job goes to, in words where it is no one size.
     private static string SizeOf(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
-        => job == WholeSilver ? ModelSizes.Small
+        => OwnSize(job) is { } own ? own
             : job == EvaluationAnswer ? "Named by Each Evaluation"
             : job == Judge ? catalog.SizeOf(catalog.JudgeModelFor(ResponseJudge.DefaultFamily)) ?? string.Empty
             : SizeNow(job, choices, catalog, deployed);
 
     // The size a prompt of a job goes to and the model behind it, which is null where each evaluation names its own.
     public static (string Size, string? Model) RunsOn(ModelJob job, IReadOnlyDictionary<string, Choice> choices, ModelCatalog catalog, Func<ModelJob, string> deployed)
-        => (SizeOf(job, choices, catalog, deployed), job == WholeSilver ? catalog.OfSize(ModelSizes.Small)?.Model
+        => (SizeOf(job, choices, catalog, deployed), OwnSize(job) is not null ? HeldModel(job, catalog)
             : job == EvaluationAnswer ? null
             : job == Judge ? catalog.JudgeModelFor(ResponseJudge.DefaultFamily)
             : ModelFor(job, choices, catalog, deployed));

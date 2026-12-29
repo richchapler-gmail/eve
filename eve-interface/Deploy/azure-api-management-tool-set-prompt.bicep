@@ -14,7 +14,7 @@ resource operation 'Microsoft.ApiManagement/service/apis/operations@2024-05-01' 
   name: '${serviceName}/${restApiName}/${setPromptName}'
   properties: {
     displayName: 'set_prompt'
-    description: 'A prompt\'s words changed, or an earlier version put back.'
+    description: 'A prompt\'s words, place, size or use changed, an earlier version put back, or a prompt added.'
     method: 'POST'
     urlTemplate: '/set_prompt/invoke'
     request: {
@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${setPromptName}'
   properties: {
     displayName: 'set_prompt'
-    description: 'Changes the words of one prompt eve sends to a model, or puts an earlier version back; each change is a new version with who, when and why, in use within a minute. Only those get_prompts marks changeable. From a chat it only asks: the change is made when the person presses Approve at the top of eve\'s web page, so tell them it waits there. Only an admin may call it. Call it when the person asks to change a prompt.'
+    description: 'Changes one prompt eve sends to a model: its words, its place among its tier\'s, its size, or whether it is in use; puts an earlier version back; or, with a new name and a tier, adds one. A tier runs whichever of its prompts are in use, in their order. Each change is a new version with who, when and why, in use within a minute, and nothing is ever deleted. Only those get_prompts marks changeable. From a chat it only asks: the change is made when the person presses Approve at the top of eve\'s web page, so tell them it waits there. Only an admin may call it. Call it when the person asks to change, add, move or turn off a prompt.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, setPromptName)
   }
   dependsOn: [

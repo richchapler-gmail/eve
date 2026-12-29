@@ -409,7 +409,7 @@ public static class TestInstanceUse
         });
 
     // More asks than a try's steps, so one that never ends fails.
-    public const int MostTrySteps = 12;
+    public const int MostTrySteps = 30;
 
     // Null while steps are left, with the replies to hand back; what a real model makes of the words is its own, but both tiers must have been asked and answered.
     public static ((Outcome Outcome, string Detail)? Verdict, string Replies) JudgeTryPrompts(int status, string body)
@@ -423,7 +423,7 @@ public static class TestInstanceUse
             return (null, calls.ToJsonString());
         var asked = calls.OfType<JsonObject>().ToList();
         string told = $"{asked.Count} calls, {OneLine(output["message"]?.ToString())} {string.Join(" / ", (output["silver"] as JsonArray ?? []).Select(silver => silver?["memory"]?.ToString()))}".Trim();
-        bool ran = asked.Any(call => call["prompt"]?.ToString() == TurnSummary.Instruction.Name) && asked.Any(call => call["prompt"]?.ToString() == SilverMaking.Find.Name) && asked[^1]["error"]?.ToString() == string.Empty;
+        bool ran = asked.Select(call => call["prompt"]?.ToString()).Distinct().Count() > 1 && asked[^1]["error"]?.ToString() == string.Empty;
         return ((ran ? Outcome.Answered : Outcome.Failed, told), "[]");
     }
 
@@ -491,7 +491,7 @@ public static class TestInstanceUse
         => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(holding ?? QuietJobs.AnsweredLine(function))} | count";
 
     // What refine_chunks runs, by file.
-    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "PromptTable.cs", "PromptTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
+    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "PromptTable.cs", "BronzeSteps.cs", "PromptTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
 
     // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
     public static bool Learns(string? changedFiles, bool paused)

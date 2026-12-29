@@ -602,6 +602,7 @@
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeTiers.cs" Link="Graph\NodeTiers.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\NodeMaking.cs" Link="Graph\NodeMaking.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\SilverMaking.cs" Link="Graph\SilverMaking.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\BronzeSteps.cs" Link="Graph\BronzeSteps.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KeptJokes.cs" Link="Graph\KeptJokes.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\KnownSilver.cs" Link="Graph\KnownSilver.cs" />
     <Compile Include="$(MSBuildThisFileDirectory)eve-interface\Data\ChunkRefining.cs" Link="Graph\ChunkRefining.cs" />

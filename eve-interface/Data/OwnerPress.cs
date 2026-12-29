@@ -176,12 +176,20 @@ public sealed class OwnerPress
             ConfigureAnswer.SetInstructionFunctionName when id is not null => $"Change the instruction {id}{Whom(whom)}{(text is null ? "" : $" to: {text}")}",
             ConfigureAnswer.SetInstructionFunctionName => $"Add an instruction{Whom(whom)}: {text ?? "with no words"}",
             PromptTable.SetFunctionName when input[PromptTable.VersionField] is JsonValue number && number.TryGetValue(out int version)
-                => $"Put back version {version} of the prompt {PromptTable.Named(TextOf(input, PromptTable.NameField) ?? "")?.Prompt.Name ?? "eve does not have"}",
-            PromptTable.SetFunctionName => $"Change the words of the prompt {PromptTable.Named(TextOf(input, PromptTable.NameField) ?? "")?.Prompt.Name ?? "eve does not have"}",
+                => $"Put back version {version} of the prompt {NameOf(input)}",
+            PromptTable.SetFunctionName when TextOf(input, PromptTable.TierField) is { } tier => $"Add the prompt {NameOf(input)} to {tier}",
+            PromptTable.SetFunctionName => $"Change {Changes(input)} of the prompt {NameOf(input)}",
             AddUser.FunctionName => SaysAdd(AddUser.AccountName(TextOf(input, AddUser.NameField)), TextOf(input, AddUser.DisplayNameField)),
             _ => action,
         };
     }
+
+    // A prompt's name is a chat's to say, so it stands in quotation marks.
+    private static string NameOf(JsonObject input) => TextOf(input, PromptTable.NameField) is { } name ? $"\"{name}\"" : "with no name";
+
+    private static string Changes(JsonObject input)
+        => string.Join(", ", new[] { (PromptTable.WordsField, "the words"), (PromptTable.PositionField, "the place"), (PromptTable.ReadsField, "what is handed to it"), (PromptTable.SizeField, "the size"), (PromptTable.InUseField, "whether it is in use") }
+            .Where(each => input[each.Item1] is not null).Select(each => each.Item2).DefaultIfEmpty("nothing"));
 
     // The name shown for them is a chat's to choose, so it stands in quotation marks after what is really given.
     private static string SaysAdd(string? account, string? shownAs)

@@ -160,7 +160,7 @@ public static class Program
                 // No restate model: a turn's memory is its atomic chunks alone, one call per side, since the one-line restatement was compound.
                 // decision-a-turns-memory-is-its-atomic-chunks
                 summarize: SummarizeThrough(provider),
-                chunkPrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(TurnSummary.Instruction, token),
+                chunkPrompts: token => provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token),
                 modelFor: (instruction, token) => SummaryModelAsync(provider, instruction, token));
         });
         // The model each of eve's jobs is chosen to run on, the deployed one while none is chosen.
@@ -350,7 +350,9 @@ public static class Program
         services.AddSingleton(provider =>
         {
             string model = EvaluationTools.EmbeddedCatalog().OfSize(ModelSizes.Small)?.Model ?? throw new InvalidOperationException("No model is behind the size Small, so no Silver can be made.");
-            return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), ModelThrough(provider, model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low),
+            return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
+                // A prompt whose row names a size of its own runs on that.
+                (prompt, given, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low)(prompt, given, token),
                 model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync);
         });
         // The words typed on the Prompts page, put through the same steps; what it is given can write a Costs row and nothing else.
@@ -386,7 +388,7 @@ public static class Program
             readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync,
             readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
             silver: provider.GetRequiredService<SilverTools>(),
-            chunkPrompt: token => provider.GetRequiredService<PromptTools>().KeptAsync(TurnSummary.Instruction, token)));
+            chunkPrompt: async token => (await provider.GetRequiredService<PromptTools>().InUseAsync(PromptTable.BronzeChunk, token).ConfigureAwait(false)).FirstOrDefault() ?? TurnSummary.Instruction));
     }
 
     // A model call through fnGenerate, so it writes its own Costs row under its Caller, such as distill-chunks.

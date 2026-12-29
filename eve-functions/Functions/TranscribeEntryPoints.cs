@@ -55,9 +55,9 @@ public sealed class TranscribeEntryPoints
         Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
         Func<string, CancellationToken, Task<string>>? modelFor = null,
-        Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null)
+        Func<CancellationToken, Task<IReadOnlyList<ModelPrompt>>>? chunkPrompts = null)
     {
-        _chunkPrompt = chunkPrompt ?? (_ => Task.FromResult(TurnSummary.Instruction));
+        _chunkPrompts = chunkPrompts ?? (_ => Task.FromResult<IReadOnlyList<ModelPrompt>>([TurnSummary.Instruction]));
         _modelFor = modelFor ?? ((instruction, _) => Task.FromResult(_settings!.SummaryModelFor(instruction)));
         _summarize = summarize;
         _restate = restate;
@@ -73,7 +73,7 @@ public sealed class TranscribeEntryPoints
     }
 
     // The chunk prompt as it is in force, whose words are data; the code's where no table is read, as in tests that need none.
-    private readonly Func<CancellationToken, Task<ModelPrompt>> _chunkPrompt;
+    private readonly Func<CancellationToken, Task<IReadOnlyList<ModelPrompt>>> _chunkPrompts;
 
     // The instruction, the turn's id and a speaker's words to the model that boils them to chunks; null where no model is reached, as in tests that need none.
     private readonly Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>>? _summarize;
@@ -422,10 +422,13 @@ public sealed class TranscribeEntryPoints
         // The person goes by the name they signed in with, read from their own turns when this one does not carry it.
         string person = JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"])?.Trim() is { Length: > 0 } named ? named
             : await PersonNameAsync(userId, cancellationToken).ConfigureAwait(false);
-        var chunkPrompt = await _chunkPrompt(cancellationToken).ConfigureAwait(false);
+        // Whichever Bronze Chunk prompts are in use; with none, the turn is recorded and makes no chunks.
+        var chunkPrompts = await _chunkPrompts(cancellationToken).ConfigureAwait(false);
+        if (chunkPrompts.Count == 0)
+            return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.NoneInUse(PromptTable.BronzeChunk));
         var turn = new ChunkQuestions.Turn(person, SaidOf(row), JsonKinds.StringOrNull(row["Response"]) ?? string.Empty,
             await BronzePaddingAsync(row, turnId, userId, said, before, cancellationToken).ConfigureAwait(false))
-            { Instruction = chunkPrompt };
+            { Instruction = chunkPrompts[0] };
         var restated = RestateAsync(row, turnId, userId, turn, dated, cancellationToken);
         var sides = await Task.WhenAll(new[] { (ChunkQuestions.OfPerson(turn), "PromptSummary", TranscriptLanes.UserSummaryAuthor), (ChunkQuestions.OfAnswer(turn), "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
         {
@@ -436,7 +439,7 @@ public sealed class TranscribeEntryPoints
             string error = string.Empty;
             foreach (var question in side.Item1)
             {
-                (string pieceReply, string pieceError) = await AskAsync((id, text, token) => _summarize(question.Instruction, id, text, token), question.Instruction, row, turnId, question.Prompt, cancellationToken).ConfigureAwait(false);
+                (string pieceReply, string pieceError) = await BronzeSteps.RunAsync((prompt, given, asked) => AskAsync((id, text, token) => _summarize(prompt, id, text, token), prompt, row, turnId, given, asked), chunkPrompts, question.Prompt, cancellationToken).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)
                     error = pieceError;
                 if (TurnSummary.Clean(pieceReply).Length > 0)
@@ -460,7 +463,7 @@ public sealed class TranscribeEntryPoints
         chunks.AddRange(summaryChunks);
         if (restateError.Length > 0)
             columns.Add(("TurnSummaryError", restateError));
-        return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.ChunkedBy(chunkPrompt));
+        return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.ChunkedBy(chunkPrompts[0]) + (chunkPrompts.Count > 1 ? $", then {PromptTable.Used(chunkPrompts.Skip(1).ToList())}" : string.Empty));
     }
 
     // Bronze Padding: the person's transcripts just before this one, a plain read and never a model call; a benchmark's turn is never

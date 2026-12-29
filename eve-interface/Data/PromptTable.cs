@@ -9,7 +9,7 @@ using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
-// The prompts whose words are data: each save is a new row of the Prompts table, one version up, and the newest is what a model is sent.
+// The prompts that are data: which there are, their order, whether each is in use, its size and its words. Each save is a new row of the Prompts table, one version up, and the newest is what runs.
 // decision-a-prompts-words-are-data
 public static class PromptTable
 {
@@ -32,39 +32,104 @@ public static class PromptTable
     public const int MostCharacters = 15_000;
     public const int MostCharactersOfWhy = 300;
 
-    // A prompt whose words are kept in the table, with the tier it works for and the function that sends it.
-    public sealed record Kept(string Kind, string UsedBy, ModelPrompt Prompt);
+    public const string TierField = "tier";
+    public const string PositionField = "position";
+    public const string ReadsField = "reads";
+    public const string SizeField = "size";
+    public const string InUseField = "inUse";
 
-    // The words in the code are each one's first version and what runs if the table can't be read; changing them here changes nothing once a version is saved.
-    public static IReadOnlyList<Kept> All { get; } = [new Kept("Bronze", "embed_turn", TurnSummary.Instruction), .. SilverMaking.Prompts.Select(prompt => new Kept("Silver", ChunkRefining.FunctionName, prompt))];
+    // Which of the memories so far a prompt is handed.
+    public const string EveryMemory = "Every Memory";
+    public const string RefusedMemories = "Refused Memories";
+    public static IReadOnlyList<string> AllReads { get; } = [EveryMemory, RefusedMemories];
 
-    public static Kept? Named(string name) => All.FirstOrDefault(each => string.Equals(each.Prompt.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+    // A tier whose work is done by whichever of its prompts are in use: the job they run on, what Costs calls their calls, the function that sends them, what the code
+    // adds beneath each, and whether each may name a size of its own.
+    public sealed record Tier(string Name, string Group, ModelJob Job, string Caller, string UsedBy, string Adds, bool Sized);
 
-    // One saved version: its words, who saved it, when and why.
-    public sealed record Version(string PromptId, int Number, DateTimeOffset SavedAt, string SavedBy, string Why, string Words);
+    public static Tier BronzeChunk { get; } = new("Bronze Chunk", "Bronze", JobModels.Chunk, TurnSummary.Caller, "embed_turn", BronzeSteps.Adds, false);
+    public static Tier SilverChunk { get; } = new("Silver Chunk", "Silver", JobModels.WholeSilver, SilverMaking.Caller, ChunkRefining.FunctionName, SilverMaking.Adds, true);
+
+    // The tiers that run from the table. Gold's and the nodes' prompts join as their own work is moved to it.
+    public static IReadOnlyList<Tier> Tiers { get; } = [BronzeChunk, SilverChunk];
+
+    // A row written before tiers were named in full holds only its group.
+    private static Tier? TierNamed(string name) => Tiers.FirstOrDefault(tier => string.Equals(tier.Name, name.Trim(), StringComparison.OrdinalIgnoreCase) || string.Equals(tier.Group, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    // A prompt as the table keeps it: its tier, its place there, lowest first, and whether it is in use. The prompt itself holds the rest.
+    public sealed record Kept(Tier Tier, int Position, ModelPrompt Prompt, bool InUse = true)
+    {
+        // The size its own row names, empty when it runs on its tier's.
+        public string Size { get; init; } = string.Empty;
+    }
+
+    // The gap between two built-in prompts' places, so another goes between them with no other moved.
+    private const int Gap = 10;
+    public const int LastPosition = 1000;
+
+    // The prompts eve was built with, each its row's first version and what runs if the table can't be read; changing one here changes nothing once it is in the table.
+    public static IReadOnlyList<Kept> All { get; } = [new Kept(BronzeChunk, Gap, TurnSummary.Instruction), .. SilverMaking.Prompts.Select((prompt, at) => new Kept(SilverChunk, (at + 1) * Gap, prompt))];
+
+    // Every prompt there is, in its tier's order: the table's rows, and any built-in one the table has no row for.
+    public static IReadOnlyList<Kept> Standing(IReadOnlyList<Version> versions)
+    {
+        var rows = versions.GroupBy(version => version.PromptId, StringComparer.Ordinal).Select(same => same.First()).ToList();
+        return rows.Select(Of).OfType<Kept>().Concat(All.Where(kept => rows.All(row => row.PromptId != IdOf(kept.Prompt))))
+            .OrderBy(kept => Tiers.ToList().IndexOf(kept.Tier)).ThenBy(kept => kept.Position).ThenBy(kept => kept.Prompt.Name, StringComparer.Ordinal).ToList();
+    }
+
+    public static IReadOnlyList<ModelPrompt> InUse(Tier tier, IReadOnlyList<Version> versions) => Standing(versions).Where(kept => kept.Tier == tier && kept.InUse).Select(kept => kept.Prompt).ToList();
+
+    public static string NoneInUse(Tier tier) => $"No {tier.Name} prompt is in use, so nothing is made.";
+
+    public static Kept? Named(string name, IReadOnlyList<Version> versions) => Standing(versions).FirstOrDefault(each => string.Equals(each.Prompt.Name, name.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    // A row as the prompt it is, null for one of a tier that doesn't run from the table.
+    private static Kept? Of(Version version)
+    {
+        var built = All.FirstOrDefault(kept => IdOf(kept.Prompt) == version.PromptId);
+        if ((TierNamed(version.Tier) ?? built?.Tier) is not { } tier)
+            return null;
+        var prompt = built?.Prompt ?? new ModelPrompt(version.Name.Length > 0 ? version.Name : version.PromptId, string.Empty, tier.Job, string.Empty) { Caller = tier.Caller, Adds = tier.Adds };
+        return new Kept(tier, version.Position > 0 ? version.Position : built?.Position ?? LastPosition, prompt with
+        {
+            Version = version.Number, Words = version.Words, Does = Opening(prompt, version.Words), Job = version.Size.Length > 0 ? JobModels.AtSize(version.Size) : prompt.Job,
+            Reads = version.Reads.Length > 0 ? version.Reads : prompt.Reads,
+        }, !version.Off) { Size = version.Size };
+    }
+
+    // One saved version, whole: its words and settings, who saved it, when and why.
+    public sealed record Version(string PromptId, int Number, DateTimeOffset SavedAt, string SavedBy, string Why, string Words)
+    {
+        public string Name { get; init; } = string.Empty;
+        public string Tier { get; init; } = string.Empty;
+        public int Position { get; init; }
+        public string Reads { get; init; } = string.Empty;
+        public string Size { get; init; } = string.Empty;
+        public bool Off { get; init; }
+    }
 
     // A prompt's id: its name in lower case, its words joined by hyphens.
-    public static string IdOf(ModelPrompt prompt)
-        => string.Join('-', new string(prompt.Name.ToLowerInvariant().Select(letter => char.IsLetterOrDigit(letter) ? letter : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    public static string IdOf(ModelPrompt prompt) => IdOf(prompt.Name);
 
-    private const string Columns = "PromptId, Version, SavedAt, SavedBy, Source, Text";
+    private static string IdOf(string name)
+        => string.Join('-', new string(name.ToLowerInvariant().Select(letter => char.IsLetterOrDigit(letter) ? letter : ' ').ToArray()).Split(' ', StringSplitOptions.RemoveEmptyEntries));
 
     // Each prompt's newest version.
-    public static string InForceQuery { get; } = $"{EveTables.Prompts} | summarize arg_max(Version, SavedAt, SavedBy, Source, Text) by PromptId | project {Columns}";
+    public static string InForceQuery { get; } = $"{EveTables.Prompts} | summarize arg_max(Version, *) by PromptId";
 
     public const int MostVersions = 100;
 
     // One prompt's versions, newest first.
     public static string HistoryQuery(string promptId)
-        => $"{EveTables.Prompts} | where PromptId == {KustoText.Quote(promptId)} | top {MostVersions.ToString(CultureInfo.InvariantCulture)} by Version desc | project {Columns}";
+        => $"{EveTables.Prompts} | where PromptId == {KustoText.Quote(promptId)} | top {MostVersions.ToString(CultureInfo.InvariantCulture)} by Version desc";
 
     public static IReadOnlyList<Version> Read(IReadOnlyList<KustoRow> rows)
-        => rows.Select(row => new Version(row.Text("PromptId") ?? string.Empty, row.Int("Version"), row.Time("SavedAt") ?? default, row.Text("SavedBy") ?? string.Empty, row.Text("Source") ?? string.Empty, row.Text("Text") ?? string.Empty))
+        => rows.Select(row => new Version(row.Text("PromptId") ?? string.Empty, row.Int("Version"), row.Time("SavedAt") ?? default, row.Text("SavedBy") ?? string.Empty, row.Text("Source") ?? string.Empty, row.Text("Text") ?? string.Empty)
+            {
+                Name = row.Text("Name") ?? string.Empty, Tier = row.Text("Kind") ?? string.Empty, Position = row.Int("Position"), Reads = row.Text("Reads") ?? string.Empty, Size = row.Text("Size") ?? string.Empty, Off = row.Bool("Retired") ?? false,
+            })
             .Where(version => version.PromptId.Length > 0 && version.Words.Length > 0).ToArray();
-
-    // The prompt as a model is sent it: the newest version's words, or the code's where the table holds none.
-    public static ModelPrompt InForce(ModelPrompt prompt, IReadOnlyList<Version> versions)
-        => versions.FirstOrDefault(version => version.PromptId == IdOf(prompt)) is { } version ? prompt with { Version = version.Number, Words = version.Words, Does = Opening(prompt, version.Words) } : prompt;
 
     // What it does, by the line its words open with, so a prompt told to do something else says so; one that opens with no short line keeps the line it had.
     private static string Opening(ModelPrompt prompt, string words) => words.Split('\n')[0].Trim() is { Length: >= 10 and <= 90 } line ? line : prompt.Does;
@@ -76,26 +141,43 @@ public static class PromptTable
     public static string ChunkedBy(ModelPrompt prompt) => prompt.Version is { } version ? $"{ChunkedByVersion} {version.ToString(CultureInfo.InvariantCulture)}" : $"chunk prompt {FromTheCode}";
 
     // Which version of each prompt a job used, for the line it writes to Logs.
-    public static string Used(IReadOnlyList<ModelPrompt> prompts, IReadOnlyList<Version> versions)
-        => "prompts " + string.Join(", ", prompts.Select(IdOf).Select(id => $"{id} {versions.FirstOrDefault(version => version.PromptId == id)?.Number.ToString(CultureInfo.InvariantCulture) ?? FromTheCode}"));
+    public static string Used(IReadOnlyList<ModelPrompt> prompts)
+        => "prompts " + string.Join(", ", prompts.Select(prompt => $"{IdOf(prompt)} {prompt.Version?.ToString(CultureInfo.InvariantCulture) ?? FromTheCode}"));
 
     private static string Sha256Of(string words) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(words))).ToLowerInvariant();
 
     // Column order is the table's, because .set-or-append matches by position.
-    private static string Rows(IEnumerable<(Kept Kept, Version Version)> rows)
-        => $"datatable(PromptId: string, Version: int, SavedAt: datetime, SavedBy: string, Kind: string, Name: string, Purpose: string, Text: string, UsedBy: string, Source: string, Sha256: string, Retired: bool)\n[\n"
-            + string.Join(",\n", rows.Select(row => "    " + string.Join(", ", KustoText.Quote(row.Version.PromptId), KustoText.Int(row.Version.Number), KustoText.Time(row.Version.SavedAt), KustoText.Quote(row.Version.SavedBy),
-                KustoText.Quote(row.Kept.Kind), KustoText.Quote(row.Kept.Prompt.Name), KustoText.Quote(Opening(row.Kept.Prompt, row.Version.Words)), KustoText.Quote(row.Version.Words), KustoText.Quote(row.Kept.UsedBy), KustoText.Quote(row.Version.Why),
-                KustoText.Quote(Sha256Of(row.Version.Words)), "false")))
+    private static string Rows(IEnumerable<Version> versions)
+        => $"datatable(PromptId: string, Version: int, SavedAt: datetime, SavedBy: string, Kind: string, Name: string, Purpose: string, Text: string, UsedBy: string, Source: string, Sha256: string, Retired: bool, Position: int, Reads: string, Size: string)\n[\n"
+            + string.Join(",\n", versions.Select(version => (Version: version, Kept: Of(version)!)).Select(row => "    " + string.Join(", ", KustoText.Quote(row.Version.PromptId), KustoText.Int(row.Version.Number), KustoText.Time(row.Version.SavedAt), KustoText.Quote(row.Version.SavedBy),
+                KustoText.Quote(row.Kept.Tier.Name), KustoText.Quote(row.Kept.Prompt.Name), KustoText.Quote(row.Kept.Prompt.Does), KustoText.Quote(row.Version.Words), KustoText.Quote(row.Kept.Tier.UsedBy), KustoText.Quote(row.Version.Why),
+                KustoText.Quote(Sha256Of(row.Version.Words)), row.Version.Off ? "true" : "false", KustoText.Int(row.Kept.Position), KustoText.Quote(row.Kept.Prompt.Reads), KustoText.Quote(row.Version.Size))))
             + "\n]";
 
     // Written straight to the table and not through the Event Hub, since a save is read back at once and the next call must use it.
-    public static string AppendCommand(Kept kept, Version version) => $".set-or-append {EveTables.Prompts} <|\n{Rows([(kept, version)])}";
+    public static string AppendCommand(Version version) => $".set-or-append {EveTables.Prompts} <|\n{Rows([version])}";
+
+    private static Version Built(Kept kept, int number, DateTimeOffset at, string why)
+        => new(IdOf(kept.Prompt), number, at, Deploy, why, kept.Prompt.Words) { Name = kept.Prompt.Name, Tier = kept.Tier.Name, Position = kept.Position, Reads = kept.Prompt.Reads };
 
     // Each prompt the table does not have, given the code's words as its first version; one it has is never written over.
     public static string SeedCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
-        + Rows(All.Select(kept => (kept, new Version(IdOf(kept.Prompt), 1, new DateTimeOffset(2026, 12, 29, 6, 0, 0, TimeSpan.Zero), Deploy, "The words eve was built with", kept.Prompt.Words))))
+        + Rows(All.Select(kept => Built(kept, 1, new DateTimeOffset(2026, 12, 29, 6, 0, 0, TimeSpan.Zero), "The words eve was built with")))
         + $"\n| where PromptId !in (({EveTables.Prompts} | distinct PromptId))";
+
+    // The words the five of Silver were first built with, each telling the model how to reply in a shape of its own, which the code now says for all of them.
+    private static readonly string[] SaidHowToReply =
+    [
+        "252acefabf7061cb667cd23ecc622d6ff2fabaf2f56cb5a1b1a7395e3806cf61", "9c01815c8fac623ace4b479ed3eed7a0448717d8fe19ef75806eab3a82437fb3", "03230ba9d05f9a46e622de75d0c34148e1b125f6b529b661059b2b5e7fead98c",
+        "3be29496d39fec3627e27fd3159966b376d703bf27cde49c629967234a30e1ca", "dfeab4a72a753e90d86b77503873c99d25d0cb117b760155115be3157b58c683",
+    ];
+
+    // The next version of each whose newest words are still those, without that part; words a person changed are left as they are, and so is an old version put back once this was done.
+    public static string MoveCommand { get; } = $".set-or-append {EveTables.Prompts} <|\n"
+        + Rows(All.Where(kept => kept.Tier == SilverChunk).Select(kept => Built(kept, 0, new DateTimeOffset(2026, 12, 29, 20, 0, 0, TimeSpan.Zero), "How to reply is said by eve's code now, the same for every prompt")))
+        + $"\n| lookup kind=inner ({EveTables.Prompts} | summarize arg_max(Version, Sha256) by PromptId | where Sha256 in ({string.Join(", ", SaidHowToReply.Select(KustoText.Quote))}) | project PromptId, Was = Version) on PromptId"
+        + $"\n| where Sha256 !in (({EveTables.Prompts} | distinct Sha256))"
+        + "\n| project PromptId, Version = Was + 1, SavedAt, SavedBy, Kind, Name, Purpose, Text, UsedBy, Source, Sha256, Retired, Position, Reads, Size";
 
     // What stops a prompt's new words being saved, in plain words, or null: what its reply is read by must still be asked for, or every reply would be thrown away or misread.
     public static string? Refusal(ModelPrompt prompt, string words)
@@ -114,26 +196,94 @@ public static class PromptTable
 
     private static int? NumberOf(JsonObject body, string name) => body[name] is JsonValue value && value.TryGetValue(out int number) ? number : null;
 
-    // set_prompt's next version from the prompt's versions, newest first: new words, or an earlier version's put back; refused with why.
+    private static bool? FlagOf(JsonObject body, string name) => body[name] is JsonValue value && value.TryGetValue(out bool flag) ? flag : null;
+
+    private static string? OneOf(string? given, IReadOnlyList<string> all) => all.FirstOrDefault(each => string.Equals(each, given, StringComparison.OrdinalIgnoreCase));
+
+    private static Version Saved(JsonObject body, Version version, string why, DateTimeOffset now)
+    {
+        string says = TextOf(body, BecauseField) ?? why;
+        return version with { SavedAt = now, SavedBy = FlagOf(body, AskedInChatField) == true ? Eve : TextOf(body, OwnerPress.UserIdField) ?? Eve, Why = says.Length > MostCharactersOfWhy ? says[..MostCharactersOfWhy] : says };
+    }
+
+    // The settings given, each on the version, with what was changed in words; or why one of them can't be.
+    private static (Version Version, string Did, string? Refusal) WithSettings(JsonObject body, Tier tier, Version version, Kept? was)
+    {
+        var did = new List<string>();
+        if (NumberOf(body, PositionField) is { } position && position != was?.Position)
+        {
+            if (position is < 1 or > LastPosition)
+                return (version, string.Empty, $"Not saved: {PositionField} is a number from 1 to {LastPosition}, and the lowest goes first.");
+            version = version with { Position = position };
+            did.Add($"Moved to place {position}");
+        }
+        if (TextOf(body, ReadsField) is { } readsGiven)
+        {
+            if (OneOf(readsGiven, AllReads) is not { } reads)
+                return (version, string.Empty, $"Not saved: {ReadsField} is one of {string.Join(", ", AllReads)}.");
+            if (reads != was?.Prompt.Reads)
+                did.Add($"Reads {reads}");
+            version = version with { Reads = reads };
+        }
+        if (TextOf(body, SizeField) is { } sizeGiven)
+        {
+            if (!tier.Sized)
+                return (version, string.Empty, $"Not saved: every {tier.Name} prompt runs on the size chosen for {tier.Job.Name} under Models.");
+            if (OneOf(sizeGiven, ModelSizes.All) is not { } size)
+                return (version, string.Empty, $"Not saved: {SizeField} is one of {string.Join(", ", ModelSizes.All)}.");
+            if (size != was?.Size)
+                did.Add($"Runs on {size}");
+            version = version with { Size = size };
+        }
+        if (FlagOf(body, InUseField) is { } inUse)
+        {
+            if (inUse != was?.InUse)
+                did.Add(inUse ? "Turned on" : "Turned off");
+            version = version with { Off = !inUse };
+        }
+        return (version, string.Join(", ", did), null);
+    }
+
+    // set_prompt's first version of a prompt eve does not have; refused with why.
+    public static (Version? Version, string? Refusal) Add(JsonObject body, IReadOnlyList<Version> versions, DateTimeOffset now)
+    {
+        string name = TextOf(body, NameField) ?? string.Empty;
+        if (TierNamed(TextOf(body, TierField) ?? string.Empty) is not { } tier)
+            return (null, $"Not saved: {TierField} is one of {string.Join(", ", Tiers.Select(each => each.Name))}, the tiers whose prompts run from the table.");
+        string id = IdOf(name);
+        if (id.Length == 0 || name.Length > 40 || Standing(versions).Any(kept => IdOf(kept.Prompt) == id))
+            return (null, "Not saved: a new prompt needs a short name of its own, at most 40 characters, two words as a guide.");
+        string words = (TextOf(body, WordsField) ?? string.Empty).Replace("\r\n", "\n", StringComparison.Ordinal);
+        if (words.Length is 0 or > MostCharacters)
+            return (null, words.Length == 0 ? "Not saved: there are no words." : $"Not saved: a prompt holds at most {MostCharacters:N0} characters, and this has {words.Length:N0}.");
+        // Last in its tier, unless a place is given.
+        int last = Standing(versions).Where(kept => kept.Tier == tier).Select(kept => kept.Position).DefaultIfEmpty(0).Max();
+        var (version, _, refusal) = WithSettings(body, tier, new Version(id, 1, now, string.Empty, string.Empty, words) { Name = name, Tier = tier.Name, Position = Math.Min(last + Gap, LastPosition), Reads = EveryMemory }, null);
+        return refusal is null ? (Saved(body, version, "Added", now), null) : (null, refusal);
+    }
+
+    // set_prompt's next version from the prompt's versions, newest first: new words, an earlier version's put back, or its place, size, use or what it reads; refused with why.
     public static (Version? Version, string? Refusal) Change(JsonObject body, Kept kept, IReadOnlyList<Version> versions, DateTimeOffset now)
     {
         var newest = versions[0];
         string? words = TextOf(body, WordsField)?.Replace("\r\n", "\n", StringComparison.Ordinal);
         int? earlier = NumberOf(body, VersionField);
-        if (words is null == earlier is null)
+        bool settings = new[] { PositionField, ReadsField, SizeField, InUseField }.Any(name => body[name] is not null);
+        if (words is not null && earlier is not null || words is null && earlier is null && !settings)
             return (null, $"Not saved: give {WordsField}, the prompt's new words whole, or {VersionField}, the earlier version to put back, and not both.");
         if (NumberOf(body, ReadVersionField) is { } read && read != newest.Number)
             return (null, $"Not saved: {kept.Prompt.Name} was changed since you read it, and is at version {newest.Number} now. Read it again first.");
         if (earlier is not null && versions.All(version => version.Number != earlier))
             return (null, $"Not saved: {kept.Prompt.Name} has no version {earlier}.");
-        words ??= versions.First(version => version.Number == earlier).Words;
-        if (words == newest.Words)
+        words ??= earlier is null ? newest.Words : versions.First(version => version.Number == earlier).Words;
+        var (changed, did, wrong) = WithSettings(body, kept.Tier, newest with { Number = newest.Number + 1, Words = words, Name = kept.Prompt.Name, Tier = kept.Tier.Name, Position = kept.Position, Reads = kept.Prompt.Reads }, kept);
+        if (wrong is not null)
+            return (null, wrong);
+        if (words == newest.Words && did.Length == 0)
             return (null, $"Nothing was saved: {kept.Prompt.Name} already says this.");
-        if (Refusal(kept.Prompt, words) is { } refusal)
+        if (words != newest.Words && Refusal(kept.Prompt, words) is { } refusal)
             return (null, refusal);
-        string why = TextOf(body, BecauseField) ?? (earlier is null ? string.Empty : $"Version {earlier} put back");
-        bool inChat = body[AskedInChatField] is JsonValue flag && flag.TryGetValue(out bool given) && given;
-        return (new Version(newest.PromptId, newest.Number + 1, now, inChat ? Eve : TextOf(body, OwnerPress.UserIdField) ?? Eve, why.Length > MostCharactersOfWhy ? why[..MostCharactersOfWhy] : why, words), null);
+        return (Saved(body, changed, string.Join(", ", new[] { earlier is null ? string.Empty : $"Version {earlier} put back", did }.Where(part => part.Length > 0)), now), null);
     }
 
     private static IReadOnlyList<string> Sentences(string words)
