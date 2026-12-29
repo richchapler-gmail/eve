@@ -166,7 +166,10 @@ public static class DataExplorerTables
                 policy = (EveTables.Transcripts, TranscriptEntitiesFunction);
             }
             else if (name == EveTables.Prompts)
+            {
                 commands.Add(("giving each prompt it does not have its first version", PromptTable.SeedCommand));
+                commands.Add(("giving Silver's prompts their words without how to reply, where nobody has changed them", PromptTable.MoveCommand));
+            }
             else if (name == EveTables.Nodes)
             {
                 commands.Add(PolicyFunction(NodesFunction, "The nouns of every new Exchange.", NodesBody()));

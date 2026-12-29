@@ -440,7 +440,7 @@ public static class TestInstanceUse
         });
 
     // More asks than a try's steps, so one that never ends fails.
-    public const int MostTrySteps = 16;
+    public const int MostTrySteps = 30;
 
     // Null while steps are left, with the replies to hand back; what a real model makes of the words is its own, but every tier must have been asked and answered,
     // and the trip must stand apart from the city it goes to, which a real model once made one thing of.
@@ -460,7 +460,7 @@ public static class TestInstanceUse
             + $", not read {(output["graph"]?["unread"] as JsonArray)?.Count ?? 0}";
         if (!nodes.Any(forms => forms is ["trip"]))
             return ((Outcome.Failed, $"{told}: the trip is not a thing of its own"), "[]");
-        bool ran = asked.Any(call => call["prompt"]?.ToString() == NodeMaking.GroupWords.Name) && asked.Any(call => call["prompt"]?.ToString() == TurnSummary.Instruction.Name) && asked.Any(call => call["prompt"]?.ToString() == SilverMaking.Find.Name) && asked[^1]["error"]?.ToString() == string.Empty;
+        bool ran = asked.Any(call => call["prompt"]?.ToString() == NodeMaking.GroupWords.Name) && asked.Select(call => call["prompt"]?.ToString()).Distinct().Count() > NodeMaking.SilverPrompts.Count + 1 && asked[^1]["error"]?.ToString() == string.Empty;
         return ((ran ? Outcome.Answered : Outcome.Failed, told), "[]");
     }
 
@@ -528,7 +528,7 @@ public static class TestInstanceUse
         => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(holding ?? QuietJobs.AnsweredLine(function))} | count";
 
     // What refine_chunks runs, by file.
-    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "PromptTable.cs", "PromptTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
+    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "SilverMaking.cs", "SilverTools.cs", "PromptTable.cs", "BronzeSteps.cs", "PromptTools.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
 
     // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
     public static bool Learns(string? changedFiles, bool paused)

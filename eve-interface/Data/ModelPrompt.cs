@@ -25,16 +25,25 @@ public sealed record ModelPrompt(string Name, string Does, ModelJob Job, string 
     // The version these words are, null for the words in the code.
     public int? Version { get; init; }
 
+    // Which of the memories so far it is handed, every one or those refused alone.
+    public string Reads { get; init; } = PromptTable.EveryMemory;
+
+    // What the code adds beneath the words as they are sent: what the prompt is handed and the one shape its reply is read by, so nobody has to keep it right in the words.
+    public string Adds { get; init; } = string.Empty;
+
+    // The words as a model is sent them.
+    public string Sent => Adds.Length == 0 ? Words : Words + "\n\n" + Adds;
+
     // Where the person's name goes; the words are kept and shown with this in its place.
     public const string Person = "[the person's name]";
 
     // The prompt as it is sent for one person.
-    public ModelPrompt For(string person) => this with { Words = Words.Replace(Person, person, StringComparison.Ordinal) };
+    public ModelPrompt For(string person) => this with { Words = Words.Replace(Person, person, StringComparison.Ordinal), Adds = Adds.Replace(Person, person, StringComparison.Ordinal) };
 
     // One whose words open with the line that says what it does.
     public static ModelPrompt Opening(string name, string does, ModelJob job, string rest) => new(name, does, job, does + "\n" + rest);
 
-    public static implicit operator string(ModelPrompt prompt) => prompt.Words;
+    public static implicit operator string(ModelPrompt prompt) => prompt.Sent;
 
-    public override string ToString() => Words;
+    public override string ToString() => Sent;
 }

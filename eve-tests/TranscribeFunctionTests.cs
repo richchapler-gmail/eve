@@ -1479,7 +1479,7 @@ public sealed class TranscribeFunctionTests
             foundry.Embed(credential),
             summarize: summarize is null ? null : (instruction, turnId, text, token) => { instructed?.Invoke(instruction); return summarize(turnId, text, token); },
             restate: restate,
-            chunkPrompt: chunkPrompt is null ? null : _ => Task.FromResult(chunkPrompt));
+            chunkPrompts: chunkPrompt is null ? null : _ => Task.FromResult<IReadOnlyList<maas.Data.ModelPrompt>>([chunkPrompt]));
 
         host = new TranscribeHost { EntryPoints = entryPoints, Kusto = kusto, Foundry = foundry, Hub = hub, Credential = credential };
         return host;

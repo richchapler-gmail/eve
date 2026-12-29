@@ -332,7 +332,8 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 | where Id !in ((Instructions | distinct Id))
 
 // Every saved version of the words of each prompt a job of eve's sends to a model, one row per save, never updated, the newest in force. The deploy adds
-// the first version of one it does not have, PromptTable.SeedCommand. Nothing retires a prompt yet, so Retired is false on every row. decision-a-prompts-words-are-data
+// the first version of one it does not have, PromptTable.SeedCommand. A tier runs those not Retired, the lowest Position first; Reads is which memories one is handed, and
+// Size its own size of model where it names one. decision-a-prompts-words-are-data
 .create-merge table Prompts (
 	PromptId: string,
 	Version: int,
@@ -345,7 +346,10 @@ datatable(Id: string, Version: int, SavedAt: datetime, SavedBy: string, Text: st
 	UsedBy: string,
 	Source: string,
 	Sha256: string,
-	Retired: bool
+	Retired: bool,
+	Position: int,
+	Reads: string,
+	Size: string
 )
 
 // The name each person's assistant goes by, one row per save, never updated, the newest winning; no row is the default, eve.

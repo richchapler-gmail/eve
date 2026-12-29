@@ -3277,6 +3277,9 @@ $("configurePrompts").addEventListener("click", pressed => {
   caret.innerHTML = words.hidden ? "&#xE70D;" : "&#xE70E;";
 });
 
+// A prompt as it is sent: its own words, then what the code adds beneath every prompt of its tier.
+const sentPrompt = prompt => prompt.words + (prompt.adds ? `\n\nAdded by eve to every one of these:\n\n${prompt.adds}` : "");
+
 // Every prompt as get_prompts gives it, which is the one eve sends, under the tier or team it works for.
 function drawPrompts(prompts) {
   const groups = [...new Set(prompts.map(prompt => prompt.group))];
@@ -3284,7 +3287,7 @@ function drawPrompts(prompts) {
     + prompts.filter(prompt => prompt.group === group).map(prompt => `<div class="callout prompt"><span class="name">${escapeText(prompt.name)}</span><span class="does">${escapeText(prompt.does)}</span>`
       + `<span class="size">${escapeText(prompt.size)}, ${Number(prompt.length).toLocaleString()} words</span>`
       + (prompt.also.length ? `<span class="also">Does ${prompt.also.length + 1} jobs. Also: ${escapeText(prompt.also.join(" "))}</span>` : "")
-      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + (prompt.tried === false ? `<span class="size">Left alone by Try</span>` : "") + wordsCaret(prompt.name, prompt.words)
+      + `<span class="cost">${escapeText(prompt.cost ? prompt.cost.says : "")}</span>` + (prompt.inUse === false ? `<span class="size">Off</span>` : prompt.tried === false ? `<span class="size">Left alone by Try</span>` : "") + wordsCaret(prompt.name, sentPrompt(prompt))
       + (prompt.changeable ? `<div class="change" data-prompt="${escapeText(prompt.name)}"></div>` : "") + `</div>`).join("") + `</div></div>`).join("");
   $("promptGroups").querySelectorAll("[data-prompt]").forEach(box => drawPromptChange(box, prompts.find(prompt => prompt.name === box.dataset.prompt)));
 }
@@ -3322,7 +3325,7 @@ function drawPromptChange(box, prompt, mode, versions, says) {
       const answer = await callTool("set_prompt", { name: prompt.name, readVersion: prompt.saved ? prompt.saved.version : undefined, ...change });
       if (answer.saved) {
         const now = answer.prompts[0], card = box.closest(".prompt");
-        card.querySelector(".words").textContent = now.words;
+        card.querySelector(".words").textContent = sentPrompt(now);
         card.querySelector(".cost").textContent = now.cost ? now.cost.says : "";
         card.querySelector(".does").textContent = now.does;
         card.querySelector(".size").textContent = `${now.size}, ${Number(now.length).toLocaleString()} words`;
@@ -3376,7 +3379,7 @@ function drawTry(lanes) {
 const unsavedPrompts = () => Object.fromEntries([...$("promptGroups").querySelectorAll("[data-prompt] textarea")].filter(box => box.value.trim() !== box.defaultValue.trim()).map(box => [box.closest("[data-prompt]").dataset.prompt, box.value]));
 
 // Every reply so far goes back with each ask, so no call is made twice and the unsaved words are held against the very same replies up to where they differ.
-const MOST_TRY_STEPS = 16;
+const MOST_TRY_STEPS = 30;
 async function runTry() {
   const said = $("tryWords").value.trim(), status = $("tryStatus"), unsaved = unsavedPrompts(), saidAt = new Date().toISOString(), replies = [];
   if ($("tryRun").disabled) return;
