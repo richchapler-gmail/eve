@@ -260,6 +260,47 @@ public static class TestInstanceUse
             $"| where tostring(Payload.Channel) == {KustoText.Quote(CostChannels.Automated)}",
             "| order by Timestamp asc | project Timestamp, Prompt, Response");
 
+    // A plain fact, and an answer with nothing in it but a joke, so the kinds the copy files them under can be read back; whole Silver names whose parrot it is, so the person has a name. On the automated channel, so
+    // they are paid for again only when the chunk prompt changes. decision-a-joke-is-kept-and-never-remembered
+    public const string PlainFactWord = "nine";
+    public const string JokeWord = "gulls";
+
+    public static Call Joke() => new("send_event", new JsonObject
+    {
+        ["UserId"] = UserId, ["Channel"] = CostChannels.Automated, ["confidence"] = 100, ["UserDisplayName"] = "Pretend Person",
+        ["prompt"] = "My parrot Biscuit turned nine today.",
+        ["response"] = "Happy birthday to Biscuit, who now runs the whole harbor and has started charging the gulls rent.",
+    });
+
+    public static string JokeQuery(DateTimeOffset said)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= {KustoText.Time(said)} and (Chunk has {KustoText.Quote(PlainFactWord)} or Chunk has {KustoText.Quote(JokeWord)}) | project TranscriptId, Chunk, Kind";
+
+    // Null while either is still to land. A true thing called a joke is forgotten, so it fails the try; a joke missed is only said, since it costs one odd memory.
+    public static (Outcome Outcome, string Detail)? JudgeJoke(IReadOnlyList<KustoRow> rows)
+    {
+        string[] Kinds(string word) => rows.Where(row => row.Text("Chunk")?.Contains(word, StringComparison.OrdinalIgnoreCase) == true).Select(row => row.Text("Kind") ?? string.Empty).ToArray();
+        var (plain, joke) = (Kinds(PlainFactWord), Kinds(JokeWord));
+        if (plain.Length == 0 || joke.Length == 0)
+            return null;
+        return plain.Contains(ChunkKinds.Joke)
+            ? (Outcome.Failed, "a plain fact was filed as a joke, so it would be forgotten")
+            : (Outcome.Answered, $"a plain fact was kept as a {plain[0]} and a joke was filed as a {joke[0]}");
+    }
+
+    // Whole Silver made of that one turn and only returned, so its queries meet a real cluster and its words a real model before they go live.
+    public static Call MakeSilver(string transcriptId) => new(SilverMaking.FunctionName, new JsonObject { ["userId"] = UserId, [SilverMaking.TurnsField] = new JsonArray(transcriptId) });
+
+    // A model's choice of what to keep varies and is only said; no answer, no turn found or a call not priced fails the try.
+    public static (Outcome Outcome, string Detail) JudgeSilver(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return verdict;
+        if (JsonNode.Parse(body)?["output"] is not JsonObject output || output["kept"] is not JsonArray kept || output["dollars"] is null)
+            return (Outcome.Failed, $"200, without whole Silver: {OneLine(JsonNode.Parse(body)?["output"]?.ToString())}");
+        return (Outcome.Answered, OneLine($"{output["message"]}, {output["seconds"]}s, ${output["dollars"]}: {string.Join(" / ", kept.Select(each => $"kept {each?["memory"]}").Concat((output["dropped"] as JsonArray ?? []).Select(each => $"dropped {each?["about"]}, {each?["why"]}")))}"));
+    }
+
     // What the third saying's chunker would be shown of the second, handed in as it is before either lands, so the query is run by a real cluster.
     public static string CallPaddingQuery(IReadOnlyList<DateTimeOffset> times)
         => ChunkPadding.BronzeQuery(UserId, "no such conversation", "none", times[^1],
@@ -397,6 +438,14 @@ public static class TestInstanceUse
     // Counts the lines a function wrote since a moment. decision-a-job-that-leaves-no-line-counts-as-an-error
     public static string LineQuery(string function, DateTimeOffset since)
         => $"{EveTables.Logs} | where Timestamp > {KustoText.Time(since)} and Message contains {KustoText.Quote(QuietJobs.AnsweredLine(function))} | count";
+
+    // What refine_chunks runs, by file.
+    private static readonly string[] LearningFiles = ["ChunkRefining.cs", "ChunkRechunking.cs", "ChunkDistilling.cs", "KnownSilver.cs", "MemoryVectors.cs", "OperationalTools.cs", "JobServer.cs"];
+
+    // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
+    public static bool Learns(string? changedFiles, bool paused)
+        => !paused || string.IsNullOrWhiteSpace(changedFiles)
+            || changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => LearningFiles.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
 
     // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Re-Chunk and Distill, so what it says of each is read.
     public static (Outcome Outcome, string Detail) JudgeLearning(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)

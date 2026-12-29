@@ -4,6 +4,7 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 
 - `Program.cs` - the commands
 - `DeployAll.cs` - the manifest's rows in its order, built by `DeployStepCatalog` and ordered by `DeployScheduler`, the same classes eve-deploy's `person` runs on the owner's device, linked through `eve-linked-source.props`
+- `LoadBackupCopy.cs`, `ParquetFooter.cs` - the backup copy loaded beside the live tables and counted
 - `CheckNames.cs` - each globally unique name asked of public DNS before a run
 - `.github/workflows/deploy-eve.yml` - `names`, then `all`, on every merge to main and on demand
 - `LoadDecisions.cs` and `.github/workflows/load-decisions.yml` - the retired DECISIONS.md copied into the Decisions table and proven there, on demand only
@@ -16,6 +17,7 @@ Deploy All. GitHub runs it on every merge to main and nightly to deploy the inst
 - **sign-in**: `eve-deploy sign-in` opens the browser sign-in that `person` and `service-failure` then use silently; the tray's Sign In runs it
 - **approvals**: `eve-deploy approvals` prints the yes-or-no questions waiting on the person signed in, asked of the function app's get_approvals as that person; eve-service's panel runs it as it opens
 - **answer-approval**: `eve-deploy answer-approval <answer as json>` sends that person's Yes or No on one of them to answer_approval, with the words they were shown; it fails with eve's own reason when it is not saved
+- **load-backup-copy** and **drop-backup-copy**: `eve-deploy load-backup-copy <folder> [--keep]`, run by the owner on their computer after `restore-backup.ps1 -KeepOutput`, loads the unlocked copy into `RestoreCheck_` tables beside the live ones, leaves out every erased id, counts the rows against the files, drops the tables and fails on a mismatch; `drop-backup-copy` drops any left behind: **The home backup** in `tools/hearth/README.md`
 - **health**: `eve-deploy health`, run by deploy-eve.yml after every deploy, asks the MCP server's sign-in discovery, the web page, the function app and Data Explorer, then has the instance answer a question and triage its errors, whose own line is read back from Logs, and on main reads whether the last half hour's real prompts kept their memory, and fails the deploy when one does not or the line never comes. The test copy is also told two plain facts, one of them new on every try, asked for that one, which must be among the memories it brings back, and made to learn from them, which must read something, and is given four short turns whose right answers are known, to judge as it judges real memories
 - **test-report**: `eve-deploy test-report <results folder>` writes GitHub's test run on main, and the governance audits, to Logs as Type test
 - **pull-requests**: `eve-deploy pull-requests <list path>` writes the open pull requests and each one's build and test to Logs as Type test, for In Flight, then starts the errors job when Data Factory's five-minute clock has stopped

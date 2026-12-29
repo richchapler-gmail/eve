@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 
 namespace maas.Functions;
 
-// Eve Remote's HTTP entry points: get_hearth_status, stop_hearth, start_hearth and the memory files' three on the routes Eve MCP's tools call, an admin's alone, and the two routes Hearth's
+// Eve Remote's HTTP entry points: get_hearth_status, stop_hearth, start_hearth, the memory files' three and run_hearth_job on the routes Eve MCP's tools call, an admin's alone, and the two routes Hearth's
 // service reaches through the gateway's device route, which the function app admits only from the gateway's own identity.
 public sealed class HearthWorkFunctions
 {
@@ -66,6 +66,13 @@ public sealed class HearthWorkFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.WriteMemoryFileFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.WriteMemoryFileFunctionName, _work.WriteMemoryFileAsync, context.CancellationToken, adminOnly: true);
+
+    // run_hearth_job, MCP tool: one named job Hearth does, never a command.
+    [Function(HearthWork.RunJobFunctionName)]
+    public Task<IActionResult> RunJobAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + HearthWork.RunJobFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, HearthWork.RunJobFunctionName, _work.RunJobAsync, context.CancellationToken, adminOnly: true);
 
     // take_hearth_work, private, run by Hearth's service: the oldest request still wanted.
     [Function(HearthWork.TakeFunctionName)]

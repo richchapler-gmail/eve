@@ -38,6 +38,11 @@
     </None>
   </ItemGroup>
 
+  <!-- The owner's two backup scripts beside the code they compile themselves, so a test runs them as he does. -->
+  <ItemGroup>
+    <None Include="..\tools\hearth\make-backup-key.ps1;..\tools\hearth\restore-backup.ps1;..\tools\hearth\RestoreBackup.cs" LinkBase="Hearth" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
   <!-- The linked eve-interface and eve-functions source is compiled once, in eve-deploy, and referenced here, so a run does not compile it twice.
        decision-each-project-builds-on-its-own-before-the-tests -->
   <ItemGroup>
@@ -64,6 +69,11 @@
     <Compile Include="..\eve-service\MakeDeviceKey.cs" Link="Service\MakeDeviceKey.cs" />
     <Compile Include="..\eve-service\HearthStop.cs" Link="Service\HearthStop.cs" />
     <Compile Include="..\eve-service\TakeHearthWork.cs" Link="Service\TakeHearthWork.cs" />
+    <Compile Include="..\eve-service\RunHearthJob.cs" Link="Service\RunHearthJob.cs" />
+    <Compile Include="..\eve-service\SendHearthLog.cs" Link="Service\SendHearthLog.cs" />
+    <Compile Include="..\eve-service\RunHearthLog.cs" Link="Service\RunHearthLog.cs" />
+    <Compile Include="..\eve-service\KeepBackup.cs" Link="Service\KeepBackup.cs" />
+    <Compile Include="..\tools\hearth\RestoreBackup.cs" Link="Hearth\RestoreBackup.cs" />
     <Compile Include="..\eve-service\KeepMemoryFiles.cs" Link="Service\KeepMemoryFiles.cs" />
     <Compile Include="..\eve-service\ClosedFolder.cs" Link="Service\ClosedFolder.cs" />
     <Compile Include="..\eve-service\KeepCode.cs" Link="Service\KeepCode.cs" />
@@ -80,6 +90,7 @@
   <!-- What Hearth picks from a change for its reader, with the package it reads C# by. -->
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.14.0" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="8.0.1" />
     <Compile Include="..\eve-service\GatherChange.cs" Link="Service\GatherChange.cs" />
     <Compile Include="..\eve-service\ReadChange.cs" Link="Service\ReadChange.cs" />
   </ItemGroup>

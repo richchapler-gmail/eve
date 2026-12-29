@@ -97,18 +97,19 @@ public static class AnswerHttpInvoke
         var clock = System.Diagnostics.Stopwatch.StartNew();
         var answer = await answerAsync(principal, forwardedUser, forwardedChannel, bodyText).ConfigureAwait(false);
 
-        if (answer.StatusCode is 401 or 403)
+        if (answer.StatusCode is 401 or 403 or InvokeAnswer.InputRefused)
         {
             string? reason = answer.Envelope["errors"]?[0]?["message"]?.ToString();
-            log.LogWarning("{Function} refused a caller: {Reason}", functionName, reason);
-            AnswerInvoke.FailureLog?.Warn(FunctionFailureLine.For(functionName, "refused a caller", null, reason), LogTypes.Function);
+            string what = answer.StatusCode == InvokeAnswer.InputRefused ? "refused its input" : "refused a caller";
+            log.LogWarning("{Function} {What}: {Reason}", functionName, what, reason);
+            AnswerInvoke.FailureLog?.Warn(FunctionFailureLine.For(functionName, what, null, reason), LogTypes.Function);
         }
         else if (answer.StatusCode == InvokeAnswer.CallerLeft)
             AnswerInvoke.FailureLog?.Info(FunctionFailureLine.CallerLeft(functionName, clock.Elapsed), LogTypes.Function);
         else if (answer.Fault is not null)
         {
             log.LogError(answer.Fault, "{Function} failed.", functionName);
-            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, "failed", answer.Fault), LogTypes.Function);
+            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, maas.Data.QuietJobs.FailedWord, answer.Fault), LogTypes.Function);
         }
         else if (FunctionFailureLine.Answered(functionName, clock.Elapsed) is { } answered)
             AnswerInvoke.FailureLog?.Info(answered, LogTypes.Function);
@@ -183,7 +184,7 @@ public static class AnswerHttpInvoke
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             log.LogError(exception, "{Function} failed.", functionName);
-            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, "failed", exception), LogTypes.Function);
+            AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(functionName, maas.Data.QuietJobs.FailedWord, exception), LogTypes.Function);
             envelope = InvokeEnvelope.Failed(exception);
         }
 

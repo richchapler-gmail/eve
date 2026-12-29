@@ -132,6 +132,19 @@ module toolReadLogs 'azure-api-management-tool-read-logs.bicep' = {
   ]
 }
 
+module toolSendLog 'azure-api-management-tool-send-log.bicep' = {
+  name: '${namePrefix}-mcp-tool-send-log'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaReadLogs
+    toolReadLogs
+  ]
+}
+
 module schemaGetCitation 'azure-api-management-schema-get-citation.bicep' = {
   name: '${namePrefix}-mcp-schema-get-citation'
   params: {
@@ -139,7 +152,7 @@ module schemaGetCitation 'azure-api-management-schema-get-citation.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolReadLogs
+    toolSendLog
   ]
 }
 
@@ -998,6 +1011,97 @@ module toolCompareChunkingModels 'azure-api-management-tool-compare-chunking-mod
   ]
 }
 
+module toolJudgeNodes 'azure-api-management-tool-judge-nodes.bicep' = {
+  name: '${namePrefix}-mcp-tool-judge-nodes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolCompareChunkingModels
+  ]
+}
+
+module toolSuspectJokes 'azure-api-management-tool-suspect-jokes.bicep' = {
+  name: '${namePrefix}-mcp-tool-suspect-jokes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolJudgeNodes
+  ]
+}
+
+module toolMarkJokes 'azure-api-management-tool-mark-jokes.bicep' = {
+  name: '${namePrefix}-mcp-tool-mark-jokes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolSuspectJokes
+  ]
+}
+
+module toolMakeSilverNodes 'azure-api-management-tool-make-silver-nodes.bicep' = {
+  name: '${namePrefix}-mcp-tool-make-silver-nodes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMarkJokes
+  ]
+}
+
+module toolMakeGoldNodes 'azure-api-management-tool-make-gold-nodes.bicep' = {
+  name: '${namePrefix}-mcp-tool-make-gold-nodes'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMakeSilverNodes
+  ]
+}
+
+module toolGetNodeLineage 'azure-api-management-tool-get-node-lineage.bicep' = {
+  name: '${namePrefix}-mcp-tool-get-node-lineage'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolMakeGoldNodes
+  ]
+}
+
+module toolMakeSilverChunks 'azure-api-management-tool-make-silver-chunks.bicep' = {
+  name: '${namePrefix}-mcp-tool-make-silver-chunks'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    schemaOperational
+    toolGetNodeLineage
+  ]
+}
+
 module toolSetContest 'azure-api-management-tool-set-contest.bicep' = {
   name: '${namePrefix}-mcp-tool-set-contest'
   params: {
@@ -1261,6 +1365,18 @@ module toolWriteMemoryFile 'azure-api-management-tool-write-memory-file.bicep' =
   ]
 }
 
+module toolRunHearthJob 'azure-api-management-tool-run-hearth-job.bicep' = {
+  name: '${namePrefix}-mcp-tool-run-hearth-job'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+    toolNamePrefix: toolNamePrefix
+  }
+  dependsOn: [
+    toolWriteMemoryFile
+  ]
+}
+
 module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
   name: '${namePrefix}-mcp-schema-owner-press'
   params: {
@@ -1268,7 +1384,7 @@ module schemaOwnerPress 'azure-api-management-schema-owner-press.bicep' = {
     namePrefix: namePrefix
   }
   dependsOn: [
-    toolWriteMemoryFile
+    toolRunHearthJob
   ]
 }
 
@@ -1378,6 +1494,7 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
   dependsOn: [
     toolEnrichPrompt
     toolReadLogs
+    toolSendLog
     toolGetCitation
     toolFindAnswer
     toolGetQuestionsAsked
@@ -1425,6 +1542,13 @@ module policyMcpServer 'azure-api-management-policy-mcp-server.bicep' = {
     toolDistillChunks
     toolRechunkChunks
     toolCompareChunkingModels
+    toolJudgeNodes
+    toolSuspectJokes
+    toolMarkJokes
+    toolMakeSilverNodes
+    toolMakeGoldNodes
+    toolGetNodeLineage
+    toolMakeSilverChunks
     toolSetContest
     toolAddQuestionSetVersion
     toolGetDecisions
@@ -1633,5 +1757,16 @@ module operationReadBackupFile 'azure-api-management-operation-read-backup-file.
   }
   dependsOn: [
     operationListBackupFiles
+  ]
+}
+
+module operationSendDeviceLog 'azure-api-management-operation-send-device-log.bicep' = {
+  name: '${namePrefix}-mcp-operation-send-device-log'
+  params: {
+    serviceName: serviceName
+    namePrefix: namePrefix
+  }
+  dependsOn: [
+    operationReadBackupFile
   ]
 }

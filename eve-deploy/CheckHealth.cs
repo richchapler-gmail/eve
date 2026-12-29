@@ -94,12 +94,13 @@ public static class CheckHealth
         failed += triageFailed;
         var line = triageFailed == 0 ? ReadLineBackAsync(credential, context, maas.Data.ErrorTriage.FunctionName, asked) : Task.FromResult(0);
 
-        // The test copy also learns, once it has been told something, beside its other questions since a run takes up to a minute or two; prod's own trigger
-        // does it there. decision-a-test-deploy-makes-the-test-copy-learn
+        // The test copy also learns, once it has been told something, beside its other questions since a run takes up to a minute or two; prod's own clock
+        // does it there; while that is paused, only a change to what learns does. decision-a-test-deploy-makes-the-test-copy-learn
         bool test = Environment.GetEnvironmentVariable("EVE_DEPLOY_INSTANCE")?.Trim().StartsWith("test", StringComparison.OrdinalIgnoreCase) == true;
         var learning = Task.FromResult(0);
         var judging = Task.FromResult(0);
         var spoken = Task.FromResult(0);
+        var joking = Task.FromResult(0);
         var said = DateTimeOffset.UtcNow;
         string? token = null;
         string ship = TestInstanceUse.Ship(said);
@@ -111,18 +112,22 @@ public static class CheckHealth
             failed += sayFailed;
             if (token is not null)
             {
-                learning = RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning,
-                    async attempt =>
-                    {
-                        bool writtenDown = await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
-                        // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
-                        forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
-                    });
+                async Task AskForItAsync(int attempt)
+                {
+                    bool writtenDown = await WaitForBronzeAsync(credential, context, token, ship, sayAgain: attempt > 1);
+                    // Asked before it learns, while the fact stands in Bronze alone. decision-a-try-asks-for-the-fact-it-told
+                    forgot ??= await AskBackAsync(context, TestInstanceUse.Remember(ship), (status, body) => TestInstanceUse.JudgeRemembered(status, body, ship, writtenDown), token);
+                }
+
+                learning = TestInstanceUse.Learns(Environment.GetEnvironmentVariable("EVE_DEPLOY_FILES"), maas.Data.NightlyRuns.MedallionPaused is not null)
+                    ? RunThroughFactoryAsync(credential, context, DeployDataFactoryMedallionPipeline.PipelineName(context), "was made to learn", TestInstanceUse.JudgeLearning, AskForItAsync)
+                    : AskWithoutLearningAsync(context, AskForItAsync);
                 judging = JudgeSayingsAsync(context, token);
                 failed += await PressAsync(context, token);
                 failed += await DeveloperAsync(context, token);
                 failed += await EraseAsync(context, token);
                 spoken = ReadCallBackAsync(credential, context, token);
+                joking = ReadJokeBackAsync(credential, context, token);
                 if (context.DefaultDomain is not null && !context.AddUserTried)
                 {
                     var (status, body) = await CallAsync(context, TestInstanceUse.AddPretendPerson(), token);
@@ -151,6 +156,7 @@ public static class CheckHealth
             failed += await ReadLivePromptsAsync(credential, context);
         failed += await judging;
         failed += await spoken;
+        failed += await joking;
         if (token is not null)
             failed += await AskBackAsync(context, TestInstanceUse.QuestionsAsked(), TestInstanceUse.JudgeQuestionsAsked, token);
         failed += await line;
@@ -165,6 +171,21 @@ public static class CheckHealth
 
         Console.WriteLine(failed == 0 ? $"Health: {context.PermanentPrefix} answers" : $"Health: {failed} not answering");
         return failed == 0 ? 0 : 1;
+    }
+
+    // The fact is still asked for while learning is paused; one that could not be asked is told as unasked by the caller.
+    private static async Task<int> AskWithoutLearningAsync(DeployContext context, Func<int, Task> ask)
+    {
+        Console.WriteLine($"Learning: {context.PermanentPrefix} was not made to learn, {maas.Data.NightlyRuns.MedallionPaused}");
+        try
+        {
+            await ask(1);
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            Console.WriteLine($"Learning: {OneLine(ex.Message)}");
+        }
+        return 0;
     }
 
     // Every instance is asked one question by its own factory, prod above all, since the deploy identity may not call prod.
@@ -402,6 +423,40 @@ public static class CheckHealth
         }
         Console.WriteLine($"::error title=Health::a spoken call sent to {context.PermanentPrefix} did not read back in {watch.Elapsed.TotalSeconds:0}s; it answered {status}: {said}");
         return 1;
+    }
+
+    // A plain fact and a joke told to the copy, and the kinds it filed them under; chunks that never land are said and not failed, since the fact told
+    // above already fails a copy that writes nothing down. decision-a-joke-is-kept-and-never-remembered
+    private static async Task<int> ReadJokeBackAsync(TokenCredential credential, DeployContext context, string token)
+    {
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var said = DateTimeOffset.UtcNow.AddSeconds(-5);
+        var (status, body) = await CallAsync(context, TestInstanceUse.Joke(), token);
+        string why = $"it answered {status}: {OneLine(body)}";
+        try
+        {
+            var client = await DataExplorerDatabase.LocateAsync(credential, context, CancellationToken.None) is { } database
+                ? new DataExplorerClient(database.QueryUri, database.DatabaseName, credential, new SilentLog())
+                : throw new InvalidOperationException("no database was found");
+            while (status == 200 && watch.Elapsed < BronzeWait)
+            {
+                var landed = maas.Data.KustoTable.Read(await client.QueryAsync(TestInstanceUse.JokeQuery(said), CancellationToken.None));
+                if (TestInstanceUse.JudgeJoke(landed) is { } verdict)
+                {
+                    bool ok = verdict.Outcome == TestInstanceUse.Outcome.Answered;
+                    string found = $"{context.PermanentPrefix}, {verdict.Detail}, {watch.Elapsed.TotalSeconds:0}s";
+                    Console.WriteLine(ok ? $"Healthy: {found}" : $"::error title=Health::{found}");
+                    return (ok ? 0 : 1) + await AskBackAsync(context, TestInstanceUse.MakeSilver(landed[0].Text("TranscriptId") ?? string.Empty), TestInstanceUse.JudgeSilver, token);
+                }
+                await Task.Delay(TimeSpan.FromSeconds(5));
+            }
+        }
+        catch (Exception ex) when (ex is not OutOfMemoryException)
+        {
+            why = OneLine(ex.Message);
+        }
+        Console.WriteLine($"::warning title=Health::a plain fact and a joke told to {context.PermanentPrefix} did not both read back in {watch.Elapsed.TotalSeconds:0}s; {why}");
+        return 0;
     }
 
     // A model's answer varies, so sayings judged wrongly are judged once more before the deploy fails. decision-a-try-has-the-copy-judge-chunks-with-known-answers

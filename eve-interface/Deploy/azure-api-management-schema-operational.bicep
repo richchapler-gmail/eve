@@ -193,6 +193,154 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          JudgeNodesRequest: {
+            type: 'object'
+            properties: {
+              countOnly: {
+                type: 'boolean'
+                description: 'True to count what waits and what was judged, with no model and nothing written.'
+              }
+              word: {
+                type: 'string'
+                description: 'One word to judge wherever it was said, such as fall; left out, the newest words not yet judged.'
+              }
+              most: {
+                type: 'integer'
+                description: 'The most words to judge; 100 when left out, which is the most there is.'
+              }
+            }
+          }
+          SuspectJokesRequest: {
+            type: 'object'
+            properties: {
+              before: {
+                type: 'string'
+                description: 'Read the turns said before this moment, as the answer before gave it in next; now when left out.'
+              }
+              turns: {
+                type: 'integer'
+                description: 'The most turns to read; 100 when left out, which is the most there is.'
+              }
+            }
+          }
+          MarkJokesRequest: {
+            type: 'object'
+            required: [
+              'keys'
+            ]
+            properties: {
+              keys: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The chunks, each by the key suspect_jokes gave it, from up to 40 turns; send all of one turn\'s together.'
+              }
+              kind: {
+                type: 'string'
+                enum: [
+                  'joke'
+                  'fact'
+                  'opinion'
+                  'preference'
+                  'plan'
+                  'question'
+                ]
+                description: 'joke when left out; another kind takes back a chunk that was meant after all.'
+              }
+            }
+          }
+          MakeSilverNodesRequest: {
+            type: 'object'
+            required: [
+              'turns'
+            ]
+            properties: {
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The turns to read, by transcript id, at most ten.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
+          MakeGoldNodesRequest: {
+            type: 'object'
+            properties: {
+              nodes: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The Silver nodes to join, by id, at most 150.'
+              }
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'In place of nodes, turns by transcript id, at most ten, to try Gold from Silver that is only tried; never with write.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
+          MakeSilverChunksRequest: {
+            type: 'object'
+            properties: {
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The turns to read, by transcript id, at most 100; leave out when conversation is given.'
+              }
+              conversation: {
+                type: 'string'
+                description: 'In place of turns, a whole conversation, by the transcript id of any turn in it. It is every turn of one channel on one UTC day.'
+              }
+              piece: {
+                type: 'integer'
+                description: 'Which piece of a conversation of more than 100 turns, from 1, the first when left out; it is cut at its longest pauses and the answer says how many pieces there are.'
+              }
+              size: {
+                type: 'string'
+                description: 'The size of model every call goes to: small, medium or large; small when left out.'
+              }
+              once: {
+                type: 'boolean'
+                description: 'True to ask one model once with every rule in place of the many small calls, for comparison; never with write.'
+              }
+              timeZone: {
+                type: 'string'
+                description: 'The person\'s IANA time zone, such as America/Chicago, so each day is the day it was for them.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what this call makes; left out, it is only returned. A second call makes its own memories anew, never the first call\'s.'
+              }
+            }
+          }
+          GetNodeLineageRequest: {
+            type: 'object'
+            properties: {
+              word: {
+                type: 'string'
+                description: 'A word on the graph, such as rex.'
+              }
+              id: {
+                type: 'string'
+                description: 'In place of word, one Silver or Gold node by its id.'
+              }
+            }
+          }
           GetLogsRequest: {
             type: 'object'
             properties: {

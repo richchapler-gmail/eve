@@ -14,7 +14,7 @@ public static class RecallEveWeight
     public const double Least = 0.0;
     public const double Most = 1.0;
 
-    // What RankTurns weighs at until a version is saved: both speakers count the same.
+    // What enrich_prompt weighs at until a version is saved: both speakers count the same.
     public const double Default = 1.0;
 
     public const string Text =

@@ -67,6 +67,11 @@ public static class QuietJobs
 
     public static string AnsweredLine(string function) => function + AnsweredWords;
 
+    // How every function's line of failure reads after its name. Data Factory calls such a run succeeded, since the function did answer it.
+    public const string FailedWord = "failed";
+
+    private static string FailedLine(string function) => $"{function} {FailedWord}: ";
+
     // Every run of the quarter hour's pipelines, however it ended, since one that failed did start, as Data Factory's queryPipelineRuns takes it.
     public static JsonObject RunsBody(string prefix, DateTimeOffset now) => new()
     {
@@ -141,7 +146,7 @@ public static class QuietJobs
 
     private const string DeployVerdict = "Deploy of ";
 
-    // One error row for each run whose function left no line inside it, dated to the run's end; a run a deploy overlapped is a cause of its own,
+    // One error row for each run whose function left no line inside it, that it answered or that it failed, dated to the run's end; a run a deploy overlapped is a cause of its own,
     // since a worker being replaced may lose its last lines.
     public static IReadOnlyList<ErrorRow> Silent(IReadOnlyList<JobRun> runs, IReadOnlyList<ErrorRow> lines, IReadOnlyList<ErrorRow> errors, DateTimeOffset now)
     {
@@ -152,8 +157,9 @@ public static class QuietJobs
                 let job = Jobs.FirstOrDefault(job => run.Pipeline.EndsWith(job.Pipeline, StringComparison.Ordinal))
                 where job.Function is not null
                 where run.End > now - ErrorTriage.Window && Later(run.End, stopped) <= now - Settle
-                where !lines.Any(line => line.Message.Contains(AnsweredLine(job.Function), StringComparison.Ordinal)
-                                         && line.Timestamp >= run.Start - Slack && line.Timestamp <= run.End + Slack)
+                where !lines.Where(line => line.Message.Contains(AnsweredLine(job.Function), StringComparison.Ordinal))
+                    .Concat(errors.Where(row => row.Message.StartsWith(FailedLine(job.Function), StringComparison.Ordinal)))
+                    .Any(line => line.Timestamp >= run.Start - Slack && line.Timestamp <= run.End + Slack)
                 let instance = run.Pipeline[..^job.Pipeline.Length]
                 let updating = lines.Any(line => line.Message.StartsWith($"{DeployVerdict}{instance}:", StringComparison.Ordinal)
                                                  && line.Timestamp - BeforeVerdict <= run.End && line.Timestamp + AfterVerdict >= run.Start)
@@ -163,8 +169,8 @@ public static class QuietJobs
     }
 
     // One error row for each job its schedule did not start in the window. The other jobs' schedules say whether this eve runs any, since the test copy
-    // runs none and a deploy's own runs are no schedule's. Dated to the window's own two hours, so a job that stays stopped is counted once in each.
-    public static IReadOnlyList<ErrorRow> Unstarted(IReadOnlyList<JobRun> runs, DateTimeOffset now)
+    // runs none and a deploy's own runs are no schedule's, and one the owner paused is not missed. Dated to the window's own two hours, so a job that stays stopped is counted once in each.
+    public static IReadOnlyList<ErrorRow> Unstarted(IReadOnlyList<JobRun> runs, DateTimeOffset now, Func<string, string?>? paused = null)
     {
         var scheduled = runs.Where(run => run.Scheduled && run.Start > now - ErrorTriage.Window).ToList();
         // A clock that stood still started none of them, and is one cause and not three.
@@ -176,7 +182,7 @@ public static class QuietJobs
                          select run.Pipeline[..^job.Pipeline.Length]).First();
         var at = new DateTimeOffset(now.UtcTicks - now.UtcTicks % ErrorTriage.Window.Ticks, TimeSpan.Zero);
         return Jobs.Select(job => prefix + job.Pipeline)
-            .Where(pipeline => scheduled.All(run => run.Pipeline != pipeline))
+            .Where(pipeline => (paused ?? NightlyRuns.Paused)(pipeline) is null && scheduled.All(run => run.Pipeline != pipeline))
             .Select(pipeline => new ErrorRow(at, LogsType, pipeline, NeverStarted))
             .ToList();
     }

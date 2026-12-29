@@ -17,22 +17,22 @@ public sealed record RecalledChunk(string TurnId, DateTimeOffset? Said, string C
     // Gold, Silver or Bronze, read from the pile's position, so the Transcripts page badges a packed memory with the tier it came from.
     public string Tier { get; init; } = string.Empty;
 
-    // A Bronze chunk no Silver covers yet, packed with the turns said before its own.
-    public bool Unrefined { get; init; }
-
     // Which of the prompt's chunks it was recalled for, from 1; 0 for a prompt of one chunk.
     public int PromptChunk { get; init; }
 }
 
+// One prompt word with the vector embed_text gave it.
+public sealed record PromptWord(string Noun, string Kind, JsonNode? Embedding, string EmbeddingError);
+
 // The chunk pile, and the Chunks block of a Packed Prompt packed before v9: each of the person's chunks scored by the prompt's words and by the whole prompt, for the
-// recall list to sort beside the transcripts. decision-recall-is-one-list-of-transcripts-and-chunks
+// recall list to sort. decision-recall-is-one-list-of-transcripts-and-chunks
 public static class ChunkRecall
 {
     public const string Label = "Chunks:";
 
     // The chunk pile: every chunk of the person's own side, the latest of each place in each turn, the turn being asked left out; how close the whole
-    // prompt came, and each prompt word's best match against the chunk's vector or against a noun or place the chunk says, as the transcripts' pile
-    // scores a turn. The chunks no word or the prompt comes near are left out, MostShown at most.
+    // prompt came, and each prompt word's best match against the chunk's vector or against a noun or place the chunk says.
+    // The chunks no word or the prompt comes near are left out, MostShown at most.
     public const int MostShown = 200;
 
     // Where the answer's chunk positions start in the pile, past any count of the person's own.
@@ -52,18 +52,6 @@ public static class ChunkRecall
     public static int Rank(int position) => Tier(position) == 2 ? 0 : position;
 
     public static string TierName(int position) => Tier(position) switch { 0 => ChunkTiers.Gold, 1 => ChunkTiers.Silver, _ => ChunkTiers.Bronze };
-
-    // What a subject matched only by how it sounds scores, under a match by its name, so the name said exactly wins and a color word does not outrank it.
-    public const double SpokenScore = 0.95;
-
-    // A name's spoken key in KQL: its first letter, then its consonants, the letters speech-to-text spells differently left out.
-    public static string SpokenKey(string column) => $"strcat(substring({column}, 0, 1), replace_regex(substring({column}, 1), \"[aeiouyhw]\", \"\"))";
-
-    // Two names with one spoken key are one name only when they also share their first two letters and differ in length by one at most: Blu and blue, not Bill and ball.
-    public static string SoundsLike(string column)
-        => $"({column} == Word or (substring({column}, 0, 2) == substring(Word, 0, 2) and abs(strlen({column}) - strlen(Word)) <= 1))";
-
-    public static string NameScore(string column) => $"iff({column} == Word, 1.0, {SpokenScore.ToString("0.0#", CultureInfo.InvariantCulture)})";
 
     // The confidence given an answer from before confidence was kept, when its words do not say it did not know.
     public const int Unrated = 50;
@@ -112,8 +100,8 @@ public static class ChunkRecall
             "| project-away Embedding);",
             $"let Latest = materialize({Chunks.LatestWrite("Mine")}",
             $"| summarize arg_max(Written, Created, Chunk, {(chunked ? Columns() : "PromptSimilarity")}, Kind, Author) by TranscriptId, Position",
-            // A question asked before matches a question best and answers nothing, so it never comes back as a memory.
-            $"| where Kind != \"{ChunkKinds.Question}\");",
+            // A question asked before matches a question best and answers nothing, and a joke is no fact, so neither comes back as a memory.
+            $"| where {ChunkKinds.Recalled("Kind")});",
             // An answer is trusted as far as it was sure: a 0 was "I don't know" and is not recalled; one from before confidence was kept is read from
             // its words, 0 when it said it did not know and Unrated otherwise.
             // decision-every-answer-carries-its-confidence
@@ -133,27 +121,26 @@ public static class ChunkRecall
             "| join kind=inner (Latest | project TranscriptId, Position, Chunk) on TranscriptId",
             "| where Chunk contains Entity",
             "| summarize arg_max(Similarity, Entity) by TranscriptId, Position, Noun | project-rename Matched = Entity;",
-            // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, by name or by how it sounds, its meaning unread.
-            // decision-a-subject-is-matched-by-how-it-sounds
+            // Gold has no vector: a subject's current Gold joins the pile when a prompt word is that subject, by its exact name alone, its meaning unread.
+            // decision-memories-are-matched-by-cosine-similarity-alone
             // A prompt noun keeps its own spelling, so its weight finds it; any other word of the prompt stands as itself.
             "let SubjectWords = union (Words | project Noun, First = 0), (SaidWords | extend First = 1) | extend Word = tolower(Noun)",
-            $"| summarize arg_min(First, Noun) by Word | extend Spoken = {SpokenKey("Word")} | project Noun, Word, Spoken;",
+            "| summarize arg_min(First, Noun) by Word | project Noun, Word;",
             $"let Gold = {ChunkDistilling.CurrentQuery} | where UserId == {KustoText.Quote(userId)}",
-            $"| extend Spoken = {SpokenKey("Subject")}",
-            $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
+            "| join kind=inner SubjectWords on $left.Subject == $right.Word",
             // Once each prompt word has found its subjects, so a fact is never lost by being kept under another.
             ChunkDistilling.OncePerFact(", Noun"),
             // A subject's Gold all scores the same by name, so its positions rank it by the turns that said each fact, the most said first, and a tie reads them in that order.
             "| order by array_length(TranscriptIds) desc, LastSaid desc",
             $"| serialize Position = toint({GoldPositions} + row_number())",
             "| project TurnId = tostring(TranscriptIds[-1]), Position, Created = LastSaid, Chunk, Kind, PromptSimilarity = 0.0,",
-            $"  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)), Evidence = ChunkKeys, TurnIds = TranscriptIds;",
+            "  Terms = pack_array(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)), Evidence = ChunkKeys, TurnIds = TranscriptIds;",
             // A recalled Gold row stands for the Silver and Bronze it was made from, so those leave the pile and are counted as its Evidence, never packed beside it.
             "let UnderGold = toscalar(Gold | mv-expand BronzeKey = Evidence to typeof(string) | summarize make_set(BronzeKey));",
             // A subject's current Silver joins by name as Gold does, unless a recalled Gold row already holds all its Bronze.
-            $"let SilverNamed = CurrentSilver | extend Subject = tolower(Subject) | extend Spoken = {SpokenKey("Subject")}",
-            $"| join kind=inner SubjectWords on Spoken | where {SoundsLike("Subject")}",
-            $"| summarize NamedTerms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", {NameScore("Subject")}, \"Matched\", Subject)) by SilverId;",
+            "let SilverNamed = CurrentSilver | extend Subject = tolower(Subject)",
+            "| join kind=inner SubjectWords on $left.Subject == $right.Word",
+            "| summarize NamedTerms = make_list(bag_pack(\"Noun\", Noun, \"Similarity\", 1.0, \"Matched\", Subject)) by SilverId;",
             // A mend joins by its meaning and by the prompt's words it says, since the misread chunk that would have led to it is left out of the pile.
             // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
             "let SilverSaid = CurrentSilver | where Mended | extend Every = 1 | join kind=inner (Words | project Noun, Every = 1) on Every | where Chunk has Noun",
@@ -166,9 +153,6 @@ public static class ChunkRecall
             $"| serialize Position = toint({SilverPositions} + row_number())",
             $"| project TurnId = tostring(TranscriptIds[-1]), Position, Created = ValidFrom, Chunk, Kind, PromptSimilarity, Terms, Evidence = BronzeKeys, TurnIds = TranscriptIds{(chunked ? $", PromptSimilarities = pack_array({Columns()})" : string.Empty)};",
             "let Beneath = union Gold, Silver | mv-expand BronzeKey = Evidence to typeof(string) | distinct BronzeKey;",
-            // A Bronze chunk is unrefined while no Re-Chunk, this reading's or an earlier one's, has read past it and no Silver row stands on it: it alone carries the turns before its own.
-            $"let ReadThrough = coalesce(toscalar({EveTables.SilverChunks} | where UserId == {KustoText.Quote(userId)} and SilverId startswith '{ChunkRechunking.ReadThroughPrefix}' | summarize max(ValidFrom)), datetime(1900-01-01));",
-            "let Refined = CurrentSilver | mv-expand BronzeKey = BronzeKeys to typeof(string) | distinct BronzeKey;",
             // A chunk Re-Chunk found its turn does not bear out is no memory; matched by its words too, so a place chunked again is read afresh.
             // decision-a-misread-chunk-is-mended-in-silver-and-left-out-of-recall
             $"let Misread = {ChunkRechunking.MisreadRows(userId)} | project Key, ChunkText;",
@@ -183,9 +167,7 @@ public static class ChunkRecall
             "| where Trust > 0",
             "| extend Closest = max_of(PromptSimilarity, coalesce(Nearest, 0.0)) * Trust",
             $"| top {(MostShown * each.Count).ToString(CultureInfo.InvariantCulture)} by Closest desc",
-            // Joined, and only to the rows kept: looked for in one set of every key Silver stands on, each row read the whole set, slower as Silver grew.
-            "| join kind=leftouter Refined on $left.Key == $right.BronzeKey | extend Unrefined = Created > ReadThrough and isempty(BronzeKey)",
-            $"| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms, Unrefined{(chunked ? ", PromptSimilarities" : string.Empty)};",
+            $"| project TurnId = TranscriptId, Position = toint(Position), Created, Chunk, Kind, PromptSimilarity = round(PromptSimilarity, 4), Terms{(chunked ? ", PromptSimilarities" : string.Empty)};",
             "union Bronze, Silver, Gold");
     }
 
@@ -200,7 +182,6 @@ public static class ChunkRecall
                 Number(row["PromptSimilarity"]),
                 Terms(row["Terms"]))
             {
-                Unrefined = string.Equals(row["Unrefined"]?.ToString(), "true", StringComparison.OrdinalIgnoreCase),
                 PromptSimilarities = List(row["PromptSimilarities"]).Select(Number).ToArray(),
                 TurnIds = List(row["TurnIds"]).Select(id => id?.ToString() ?? string.Empty).Where(id => id.Length > 0).ToArray(),
             })

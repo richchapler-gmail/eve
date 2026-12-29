@@ -120,6 +120,22 @@ public sealed class ServiceTests
                 maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Info, "done")
             ], whole).Select(entry => entry.Message));
 
+    // A deploy that waited out Data Explorer's nightly stop and ended well still filed two errors on the queue, from its rows' first tries.
+    [Fact]
+    public void ARowTriedAgainKeepsItsFirstTrysErrorsAsWarnings()
+    {
+        var narration = new List<maas.Diagnostics.LogEntry>
+        {
+            maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Info, "writing"),
+            maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Error, "first try refused")
+        };
+        maas.DeployFromGitHub.DeployAll.LeaveToTheSecondTry(narration);
+        narration.Add(maas.DeployFromGitHub.DeployAll.Entry(maas.Data.LogLevels.Error, "second try refused"));
+
+        Assert.Equal([(maas.Data.LogLevels.Info, "writing"), (maas.Data.LogLevels.Warn, "first try refused"), (maas.Data.LogLevels.Error, "second try refused")],
+            narration.Select(entry => (entry.Level, entry.Message)));
+    }
+
     // The service shows a failed person run's last line on standard error, so it names the first row that failed, not "Sent 53 lines to Logs".
     [Theory]
     [InlineData("Failed", "Deploy of eve as the person: 5 of 31 rows done, 26 not, first GitHub Deploy Identity: group eve could not be found")] // a row failed
@@ -831,11 +847,12 @@ public sealed class ServiceTests
         string savedAt = "2026-12-25T15:00:00.0000000Z";
         var answered = new List<System.Text.Json.Nodes.JsonObject>();
         var press = new maas.Data.OwnerPress(new HeldAsks(), () => DateTimeOffset.UnixEpoch, new Dictionary<string, Func<System.Text.Json.Nodes.JsonObject, CancellationToken, Task<System.Text.Json.Nodes.JsonNode?>>>(), null,
-            (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonNode?>(Body($$"""{"questions":[{"itemId":"q-000a","savedAt":"{{savedAt}}","question":"Put the new icons live?","words":"They are plain."},{"itemId":"q-000b","savedAt":"{{savedAt}}","question":"Clear out the leftovers?","words":"Delete seven."}]}""")),
+            (_, _) => Task.FromResult<System.Text.Json.Nodes.JsonNode?>(Body($$"""{"questions":[{"itemId":"q-000a","savedAt":"{{savedAt}}","question":"Put the new icons live?","words":"If you say yes, pull request 7 goes live."},{"itemId":"q-000b","savedAt":"{{savedAt}}","question":"Clear out the leftovers?","words":"Delete seven."}]}""")),
             (body, _) => { answered.Add(body); return Task.FromResult<System.Text.Json.Nodes.JsonNode?>(new System.Text.Json.Nodes.JsonObject { ["saved"] = true }); });
 
         var asks = (await press.ListAsync(Body("""{"userId":"test-person"}"""), CancellationToken.None))!["asks"]!.AsArray();
         Assert.Equal([true, false], asks.Select(ask => ask!["undone"]!.GetValue<bool>()));
+        Assert.Equal([true, false], asks.Select(ask => ask!["inApproveAll"]!.GetValue<bool>()));
         string id = asks[0]!["id"]!.GetValue<string>();
         savedAt = "2026-12-25T15:01:00.0000000Z";
         var late = await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":true,"userId":"test-person"}"""), CancellationToken.None);
@@ -845,7 +862,7 @@ public sealed class ServiceTests
         savedAt = "2026-12-25T15:00:00.0000000Z";
         await press.AnswerAsync(Body($$"""{"id":"{{id}}","yes":true,"userId":"test-person"}"""), CancellationToken.None);
         var saved = Assert.Single(answered);
-        Assert.Equal(("q-000a", "Yes", "They are plain.", "test-person"), (saved["itemId"]!.GetValue<string>(), saved["answer"]!.GetValue<string>(), saved["words"]!.GetValue<string>(), saved["userId"]!.GetValue<string>()));
+        Assert.Equal(("q-000a", "Yes", "If you say yes, pull request 7 goes live.", "test-person"), (saved["itemId"]!.GetValue<string>(), saved["answer"]!.GetValue<string>(), saved["words"]!.GetValue<string>(), saved["userId"]!.GetValue<string>()));
     }
 
     // An ask runs nothing until its own person presses yes, then runs once and exactly as it was asked; the same ask twice waits once, and another
@@ -909,7 +926,8 @@ public sealed class ServiceTests
     // The words the page shows are eve's own, made from what would run.
     [Theory]
     [InlineData("start_hearth", "{}", "Let Hearth work for eve again")]
-    [InlineData("purge_data", """{"kind":"graph"}""", "Erase Graph for good: the nouns, links and places taken from past turns, and their vectors")]
+    [InlineData("purge_data", """{"kind":"graph"}""", "Erase Graph from memory: the nouns, links and places taken from past turns, and their vectors. The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back")]
+    [InlineData("purge_data", """{"kind":"logs"}""", "Erase Logs for good: the record of what went wrong")] // the kind the backup leaves out
     [InlineData("purge_data", """{"kind":"transcripts"}""", "Erase Transcripts from memory: every past turn: what was said and what it ran on. The hourly backup keeps its copy until somebody removes it, and restoring it would bring them back")] // a kind the backup copies is never said to go for good
     [InlineData("set_instruction", """{"text":"Be brief","for":"Developer 2"}""", "Add an instruction for Developer 2: Be brief")]
     [InlineData("set_instruction", """{"id":"be-brief","retired":true,"text":"a kinder telling"}""", "Delete the instruction be-brief")]
@@ -1016,7 +1034,7 @@ public sealed class ServiceTests
                 store.Records[maas.Data.HearthWork.LastCalledRecord] = _now.ToString("O");
                 if ((await hearth!.TakeAsync(await SignedAsync(hearth), token))?["work"] is not System.Text.Json.Nodes.JsonObject work)
                     return;
-                var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), token, null, files);
+                var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), token, null, files, new RunHearthJob(Root, (log, count) => [new() { ["source"] = $"{log} {count}" }]));
                 await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = work["id"]!.GetValue<string>(), ["answer"] = answer }), token);
             }, Logged.Add);
         }
@@ -1027,6 +1045,7 @@ public sealed class ServiceTests
             var said = tool switch
             {
                 "list" => await _hearth.ListMemoryFilesAsync(asked, CancellationToken.None),
+                "job" => await _hearth.RunJobAsync(asked, CancellationToken.None),
                 "read" => await _hearth.ReadMemoryFileAsync(asked, CancellationToken.None),
                 _ => await _hearth.WriteMemoryFileAsync(asked, CancellationToken.None),
             };
@@ -1312,6 +1331,68 @@ public sealed class ServiceTests
         finally { Directory.Delete(top, recursive: true); }
     }
 
+    // The owner opens and makes folders on Hearth's own screen, and File Explorer writes his account on them: as a member of his group he never shuts eve out
+    // of her files. An account outside the group does, and so does he once he is taken out of it.
+    [SkippableFact]
+    public void AMemberOfTheOwnersGroupNeverClosesHearth()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "Windows' own accounts are what is read");
+        if (!OperatingSystem.IsWindows())
+            return;
+        static bool Net(params string[] arguments)
+        {
+            using var net = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("net", arguments) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
+            net.WaitForExit();
+            return net.ExitCode == 0;
+        }
+        string tail = Guid.NewGuid().ToString("N")[..8], owner = "evetry" + tail, stranger = "evenot" + tail, group = "Eve Try " + tail, administrators = $"{Environment.MachineName}\\{group}";
+        string root = Path.Combine(Path.GetTempPath(), "eve-owner-" + tail, "Hearth"), memory = Path.Combine(root, "Eve", "Memory"), photos = Path.Combine(root, "Photos");
+        try
+        {
+            Skip.IfNot(Net("localgroup", group, "/add"), "only an administrator makes an account to try this with");
+            Assert.True(Net("user", owner, "Aa1!" + Guid.NewGuid().ToString("N")[..9], "/add"));
+            Assert.True(Net("user", stranger, "Aa1!" + Guid.NewGuid().ToString("N")[..9], "/add"));
+            Assert.True(Net("localgroup", group, owner, "/add"));
+            void Give(string folder, string account, bool own)
+            {
+                var info = new DirectoryInfo(folder);
+                var rights = info.GetAccessControl();
+                var who = new System.Security.Principal.NTAccount(Environment.MachineName, account);
+                rights.AddAccessRule(new(who, System.Security.AccessControl.FileSystemRights.FullControl, System.Security.AccessControl.InheritanceFlags.ContainerInherit | System.Security.AccessControl.InheritanceFlags.ObjectInherit, System.Security.AccessControl.PropagationFlags.None, System.Security.AccessControl.AccessControlType.Allow));
+                info.SetAccessControl(rights);
+                if (own)
+                    Assert.Equal(0, RunIcacls(folder, account));
+            }
+            static int RunIcacls(string folder, string account)
+            {
+                using var icacls = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("icacls", [folder, "/setowner", account]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false })!;
+                icacls.WaitForExit();
+                return icacls.ExitCode;
+            }
+
+            ClosedFolder.Make(root, memory);
+            ClosedFolder.Make(root, photos);
+            Give(root, owner, own: false);
+            Give(photos, owner, own: true);
+            Assert.Null(ClosedFolder.WhyOpen(root, memory, administrators));
+            Assert.Null(ClosedFolder.WhyOpen(root, photos, administrators));
+
+            Give(memory, stranger, own: false);
+            Assert.Contains(stranger, ClosedFolder.WhyOpen(root, memory, administrators), StringComparison.OrdinalIgnoreCase);
+
+            Assert.True(Net("localgroup", group, owner, "/delete"));
+            Assert.Contains(owner, ClosedFolder.WhyOpen(root, photos, administrators), StringComparison.OrdinalIgnoreCase);
+        }
+        finally
+        {
+            Net("user", owner, "/delete");
+            Net("user", stranger, "/delete");
+            Net("localgroup", group, "/delete");
+            if (Directory.Exists(Path.GetDirectoryName(root)!))
+                Directory.Delete(Path.GetDirectoryName(root)!, recursive: true);
+        }
+    }
+
     // eve's repository on Hearth outlives GitHub's: a branch deleted there stays, and where one was rewritten, a tag was moved, or a new name needs the
     // place of an old one, the old end is still held under a name.
     [Fact]
@@ -1395,6 +1476,106 @@ public sealed class ServiceTests
         var kept = await hearth.CompleteAsync(await SignedAsync(hearth, new System.Text.Json.Nodes.JsonObject { ["id"] = late, ["answer"] = "private" }), CancellationToken.None);
         Assert.Null(kept!["kept"]);
         Assert.Empty(store.Answers);
+    }
+
+    // eve's own folders are listed with what they hold, the owner's are named and never looked in, and a link is neither followed nor told of.
+    [Fact]
+    public async Task HearthListsEvesFoldersAndOnlyNamesTheOwners()
+    {
+        using var hearth = new MemoryFolders();
+        hearth.Put("Memory/pets.md", "a lamp");
+        hearth.Put("Memory/music.md", "lamp");
+        Directory.CreateDirectory(Path.Combine(hearth.Root, "Photos"));
+        File.WriteAllText(Path.Combine(hearth.Root, "Photos", "beach.jpg"), "a beach");
+
+        var top = await hearth.AskAsync("job", """{"job":"list_folder"}""");
+        var memory = await hearth.AskAsync("job", """{"job":"list_folder","folder":"Eve/Memory"}""");
+
+        var eve = top["entries"]!.AsArray().Single(entry => entry!["name"]!.GetValue<string>() == "Eve")!;
+        Assert.Equal((2, 10L), (eve["files"]!.GetValue<int>(), eve["bytes"]!.GetValue<long>()));
+        Assert.Equal("""{"name":"Photos","kind":"folder"}""", top["entries"]!.AsArray().Single(entry => entry!["name"]!.GetValue<string>() == "Photos")!.ToJsonString());
+        Assert.DoesNotContain("beach", top.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal(["music.md 4", "pets.md 6"], memory["entries"]!.AsArray().Select(entry => $"{entry!["name"]} {entry["bytes"]}"));
+        Assert.Contains(hearth.Logged, line => line.StartsWith("run_hearth_job list_folder: Eve/Memory, asked by", StringComparison.Ordinal) && line.EndsWith("done", StringComparison.Ordinal));
+
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateSymbolicLink(hearth.At("Away"), Path.Combine(hearth.Root, "Photos"));
+            Assert.DoesNotContain("Away", (await hearth.AskAsync("job", """{"job":"list_folder","folder":"Eve"}""")).ToJsonString(), StringComparison.Ordinal);
+            Assert.Contains("leads to another place", (await hearth.AskAsync("job", """{"job":"list_folder","folder":"Eve/Away"}"""))["failed"]!.GetValue<string>(), StringComparison.Ordinal);
+        }
+    }
+
+    // Refused by eve before Hearth is asked, and by Hearth itself when it is handed the same.
+    [Theory]
+    [InlineData("""{"job":"restart_service"}""", "a job not on the list")]
+    [InlineData("""{}""", "no job")]
+    [InlineData("""{"job":"read_disk_room","folder":"Eve"}""", "an input the job does not take")]
+    [InlineData("""{"job":"list_folder","folder":"Photos"}""", "a folder of the owner's")]
+    [InlineData("""{"job":"list_folder","folder":"Eve/../Photos"}""", "a step that climbs")]
+    [InlineData("""{"job":"list_folder","folder":"Eve\\..\\Photos"}""", "a step that climbs, parted as Windows does")]
+    [InlineData("""{"job":"list_folder","folder":"C:\\Users"}""", "a drive")]
+    [InlineData("""{"job":"list_folder","folder":"/Eve"}""", "a path from the root")]
+    [InlineData("""{"job":"list_folder","folder":"Eve/PHOTOS~1"}""", "Windows' short name for another")]
+    [InlineData("""{"job":"read_event_errors","log":"Security"}""", "the log of who signed in")]
+    [InlineData("""{"job":"read_event_errors","count":51}""", "more than may be asked for")]
+    public async Task AJobHearthDoesNotDoIsRefusedOnBothSides(string body, string equivalenceClass)
+    {
+        using var hearth = new MemoryFolders();
+        Directory.CreateDirectory(hearth.At("Memory"));
+        await Assert.ThrowsAsync<maas.Data.RefusedInputException>(() => hearth.AskAsync("job", body));
+
+        var work = (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(body)!;
+        var answer = await TakeHearthWork.AnswerAsync(work, _ => Task.FromResult(new System.Text.Json.Nodes.JsonObject()), CancellationToken.None, null, null, new RunHearthJob(hearth.Root));
+        Assert.True((answer["failed"] ?? answer["refused"]) is not null, equivalenceClass);
+        Assert.Empty(hearth.Logged);
+    }
+
+    // What a caller sent wrongly is told to it in plain words and carries no fault, so it is never put on the queue as an error; the same kind of
+    // exception from inside the work still is.
+    [Theory]
+    [InlineData("run_hearth_job", """{"job":"list_folder","folder":"Eve/../Photos"}""", "folder is plain folder names parted by a slash, such as Eve/Memory.")]
+    [InlineData("read_memory_file", """{"name":"Pets"}""", "name is a memory file's plain name, lowercase letters and hyphens and .md, such as pets.md.")]
+    [InlineData("write_memory_file", """{"name":"pets.md","text":"a","sha256":"short"}""", "sha256 is the whole file's SHA-256 over its UTF-8 bytes, 64 lowercase hexadecimal digits.")]
+    [InlineData("a fault inside", "{}", null)]
+    public async Task ARefusedInputIsNotAFailure(string function, string body, string? says)
+    {
+        var hearth = new maas.Data.HearthWork(new HeldHearthWork(), () => DateTimeOffset.UnixEpoch, (_, _) => Task.CompletedTask);
+        var answer = await maas.Functions.AnswerInvoke.RunNodeAsync(GenerateFunctionTests.Principal(("roles", "Functions.Invoke")), "Functions.Invoke", null, null, body, (sent, token) => function switch
+        {
+            "run_hearth_job" => hearth.RunJobAsync(sent, token),
+            "read_memory_file" => hearth.ReadMemoryFileAsync(sent, token),
+            "write_memory_file" => hearth.WriteMemoryFileAsync(sent, token),
+            _ => throw new ArgumentException("a key added twice"),
+        }, CancellationToken.None);
+
+        Assert.Equal(says is null ? 500 : maas.Functions.InvokeAnswer.InputRefused, answer.StatusCode);
+        Assert.Equal(says is null, answer.Fault is not null);
+        if (says is not null)
+            Assert.Equal(says, answer.Envelope["errors"]![0]!["message"]!.GetValue<string>());
+    }
+
+    // The jobs that read the machine, each answered with what it was asked for and nothing it cannot know.
+    [Fact]
+    public async Task HearthReadsItsDisksItsAppsAndItsErrors()
+    {
+        using var hearth = new MemoryFolders();
+        Assert.All((await hearth.AskAsync("job", """{"job":"read_disk_room"}"""))["disks"]!.AsArray(), disk => Assert.True(disk!["bytes"]!.GetValue<long>() >= disk["freeBytes"]!.GetValue<long>()));
+        Assert.Equal("System 10", (await hearth.AskAsync("job", """{"job":"read_event_errors"}"""))["errors"]![0]!["source"]!.GetValue<string>());
+        Assert.Equal("Application 3", (await hearth.AskAsync("job", """{"job":"read_event_errors","log":"Application","count":3}"""))["errors"]![0]!["source"]!.GetValue<string>());
+        Assert.StartsWith("not known", (await hearth.AskAsync("job", """{"job":"read_sync_apps"}"""))["finished"]!.GetValue<string>(), StringComparison.Ordinal);
+        Assert.Equal("""[{"app":"iCloud","running":true},{"app":"OneDrive","running":false}]""", RunHearthJob.ReadSyncApps(["explorer", "iCloudPhotos", "iCloudDrive"])["apps"]!.ToJsonString());
+    }
+
+    // Windows' own log read for real, which only a Windows machine can show, and none of an event's words brought back.
+    [SkippableFact]
+    public void HearthReadsWindowsOwnLog()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows(), "only Windows keeps this log");
+        var answer = new RunHearthJob(Path.GetTempPath()).Answer(new System.Text.Json.Nodes.JsonObject { ["job"] = "read_event_errors", ["count"] = 5 });
+        var errors = answer["errors"]!.AsArray();
+        Assert.InRange(errors.Count, 1, 5);
+        Assert.All(errors, one => Assert.True(one!["at"] is not null && one["source"]!.GetValue<string>().Length > 0 && one["words"] is null));
     }
 
     // A write Hearth was handed may have been made though nobody heard, so Logs names the file and says it is not known, and never that it was not done.
@@ -1541,13 +1722,19 @@ public sealed class ServiceTests
     {
         public readonly Dictionary<string, byte[]> Files = new(StringComparer.Ordinal);
         public readonly List<string> Read = new();
+        // How long a read takes, for a clock the test moves.
+        public Action? OnRead;
 
         public Task<IReadOnlyList<maas.Functions.ExportedFile>> ListAsync(CancellationToken cancellationToken)
             => Task.FromResult<IReadOnlyList<maas.Functions.ExportedFile>>(Files.Select(file => new maas.Functions.ExportedFile(file.Key, file.Value.Length, Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file.Value)))).ToList());
 
         public Task<byte[]?> ReadAsync(string name, CancellationToken cancellationToken)
         {
-            lock (Read) Read.Add(name);
+            lock (Read)
+            {
+                Read.Add(name);
+                OnRead?.Invoke();
+            }
             return Task.FromResult(Files.GetValueOrDefault(name));
         }
     }
@@ -1572,7 +1759,7 @@ public sealed class ServiceTests
         public readonly X509Certificate2 Owner = MadeCertificate();
         public string? Certificate;
         public string? Gateway = GatewayId;
-        public readonly List<string> Errors = new();
+        public readonly List<string> Errors = new(), Lines = new();
         public const string GatewayId = "00000000-0000-0000-0000-0000000000a1";
         public static readonly string FromGateway = Caller(GatewayId);
 
@@ -1588,7 +1775,7 @@ public sealed class ServiceTests
         {
             Certificate = Convert.ToBase64String(Owner.RawData);
             Hearth = new maas.Data.HearthWork(Store, () => Now, (wait, token) => Task.CompletedTask);
-            Home = new maas.Functions.HomeBackup(Hearth, Store, Export, Key, () => Certificate, () => Gateway, () => Now, error: Errors.Add);
+            Home = new maas.Functions.HomeBackup(Hearth, Store, Export, Key, () => Certificate, () => Gateway, () => Now, Lines.Add, Errors.Add);
         }
 
         public static X509Certificate2 MadeCertificate()
@@ -1677,6 +1864,8 @@ public sealed class ServiceTests
             whole.AddRange(backup.Open(piece));
         }
         Assert.Equal(large, whole);
+        // Once for the list and once for all its pieces, since a large file read again for each piece is read hundreds of times.
+        Assert.Equal(2, backup.Export.Read.Count(name => name == "Transcripts/large.parquet"));
         Assert.Contains("counts from 1 to 3", (await backup.ReadAsync("Transcripts/large.parquet", 4))["message"]!.GetValue<string>());
     }
 
@@ -2078,6 +2267,85 @@ public sealed class ServiceTests
         finally { Directory.Delete(folder, recursive: true); }
     }
 
+    // Hearth has nobody at its screen, so what it says must arrive: whole, in order and once, however the network fails between.
+    [Fact]
+    public async Task WhatHearthSaysWaitsOnDiskUntilEveHasIt()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-tests-hearth-log").FullName;
+        try
+        {
+            string file = Path.Combine(folder, SendHearthLog.FileName);
+            var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
+            var answers = new Queue<(System.Net.HttpStatusCode, string)>([(System.Net.HttpStatusCode.BadGateway, ""), (System.Net.HttpStatusCode.OK, "{\"output\":{\"logged\":1}}"), (System.Net.HttpStatusCode.OK, "{\"output\":{\"logged\":2}}")]);
+            var sent = new List<string>();
+            SendHearthLog Log() => new(file, (body, _) => { sent.Add(string.Join("|", body["lines"]!.AsArray().Select(line => line!["message"]))); return Task.FromResult(answers.Dequeue()); }, () => now);
+
+            var log = Log();
+            log.Add("INFO", "started");
+            log.Add("ERROR", "failed");
+            Assert.True(await log.SendAsync(CancellationToken.None));
+
+            // The service was updated in between, so only the file knows what was still to say.
+            var restarted = Log();
+            restarted.Add("INFO", "started again");
+            Assert.True(await restarted.SendAsync(CancellationToken.None));
+            Assert.False(await restarted.SendAsync(CancellationToken.None));
+            Assert.False(await restarted.SendAsync(CancellationToken.None));
+
+            Assert.Equal(["started|failed", "started|failed|started again", "failed|started again"], sent);
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    // Eve stops Hearth from afar, so the log says when it was stopped and when it was started, once each and not at every call.
+    [Fact]
+    public void HearthSaysOnceThatItWasStoppedAndOnceThatItWasStarted()
+    {
+        string folder = Directory.CreateTempSubdirectory("eve-tests-hearth-says").FullName;
+        try
+        {
+            var said = new List<string>();
+            var stop = new HearthStop(folder, said.Add);
+            foreach (bool stopped in new[] { false, true, true, false, false })
+                stop.Hear(System.Net.HttpStatusCode.OK, $"{{\"output\":{{\"work\":null,\"stopped\":{(stopped ? "true" : "false")}}}}}");
+            Assert.Equal(["Stopped", "Started"], said.Select(line => line.Split(' ')[0]));
+        }
+        finally { Directory.Delete(folder, recursive: true); }
+    }
+
+    // A line in Logs is believed to be from the device it names, so the door Hearth's key opens can speak for Hearth alone and nobody else can speak for it.
+    [Theory]
+    [InlineData("hearth", true, "Laptop", "Hearth", "Hearth's own key, whatever name it sends")]
+    [InlineData("hearth", false, "Hearth", null, "a token holding no number eve gave")]
+    [InlineData("person", false, "Laptop", "Laptop", "a person signed in on a device of theirs")]
+    [InlineData("person", false, "hearth", null, "a person's device claiming to be Hearth")]
+    [InlineData("person", false, "", null, "a person's device that names itself nothing")]
+    [InlineData("identity", true, "Laptop", null, "another managed identity")]
+    public async Task ADeviceSpeaksForItselfAlone(string caller, bool signed, string device, string? source, string equivalenceClass)
+    {
+        const string gateway = "00000000-0000-0000-0000-0000000000aa";
+        var now = new DateTimeOffset(2026, 12, 26, 20, 0, 0, TimeSpan.Zero);
+        var hearth = new maas.Data.HearthWork(new HeldHearthWork { Clock = () => now }, () => now, (_, _) => Task.CompletedTask);
+        var rows = new List<maas.Data.LogCapture>();
+        var send = new maas.Functions.SendDeviceLog(hearth, () => gateway, (row, _) => { rows.Add(row); return Task.CompletedTask; }, () => now);
+        string principal = caller == "person" ? GenerateFunctionTests.Principal(("oid", "11111111-0000-0000-0000-000000000000"), ("scp", "user_impersonation"), ("roles", maas.Providers.FunctionAppRoutes.InvokeRole))
+            : GenerateFunctionTests.Principal(("oid", caller == "hearth" ? gateway : "22222222-0000-0000-0000-000000000000"), ("roles", maas.Providers.FunctionAppRoutes.InvokeRole));
+        var body = new System.Text.Json.Nodes.JsonObject
+        {
+            ["device"] = device,
+            ["lines"] = new System.Text.Json.Nodes.JsonArray(
+                maas.Data.DeviceLog.Write(new maas.Data.DeviceLine(now.AddHours(-9), "ERROR", "Keep Code failed")), new System.Text.Json.Nodes.JsonObject(),
+                maas.Data.DeviceLog.Write(new maas.Data.DeviceLine(now.AddDays(3), "LOUD", "eve-service started"))),
+        };
+
+        var answer = await send.RunAsync(principal, signed ? await SignedAsync(hearth, body) : body, CancellationToken.None);
+
+        Assert.True((answer!["logged"]?.GetValue<int>() ?? 0) == (source is null ? 0 : 3), equivalenceClass);
+        // Each keeps the time it was said, a clock set ahead reads as now, and a line that is none is passed over.
+        Assert.Equal(source is null ? [] : new[] { (source, "ERROR", "Keep Code failed", now.AddHours(-9)), (source, "INFO", "eve-service started", now) }, rows.Select(row => (row.Source, row.Level, row.Message, row.Timestamp)));
+        Assert.All(rows, row => Assert.Equal(maas.Data.LogTypes.Service, row.Type));
+    }
+
     // While held, Update returns before it asks GitHub anything, so nothing newer is fetched or built; the repository named here does not exist.
     [Fact]
     public async Task AStoppedHearthDoesNotLookForANewerBuild()
@@ -2114,6 +2382,7 @@ public sealed class ServiceTests
         var answer = await TakeHearthWork.AnswerAsync(work, Status, CancellationToken.None);
         Assert.Equal("test-device", answer["machine"]!.GetValue<string>());
         Assert.Equal("1d 2h 30m", answer["upFor"]!.GetValue<string>());
+        Assert.Equal("none", answer["backup"]!.GetValue<string>());
 
         var refused = await TakeHearthWork.AnswerAsync(new System.Text.Json.Nodes.JsonObject { ["id"] = id, ["job"] = "format-disk" }, Status, CancellationToken.None);
         Assert.Contains("no job named format-disk", refused["refused"]!.GetValue<string>());
@@ -2162,7 +2431,7 @@ public sealed class ServiceTests
 
     // Hearth runs nothing that needs the owner's Azure sign-in, whatever its settings name; any other device runs his rows only with all of them.
     [Theory]
-    [InlineData(true, true, true, true, "Make Device Key,Poll Hearth Work,Keep Code,Update", "Hearth, even given the owner's settings")]
+    [InlineData(true, true, true, true, "Make Device Key,Send Start to Logs,Poll Hearth Work,Read Device Locks,Keep Code,Update", "Hearth, even given the owner's settings")]
     [InlineData(true, false, false, true, "Make Device Key,Keep Code,Update", "Hearth with no door to call")]
     [InlineData(false, true, true, true, "Send Start to Logs,Deploy Person Rows,Update Desktop,Read Device Locks,Read Hearth Name,Make Hearth Shortcut,Update", "the owner's laptop, which needs no key")]
     [InlineData(false, false, true, true, "Update", "a device that names no eve-deploy, tenant or subscription")]
@@ -2228,13 +2497,77 @@ public sealed class ServiceTests
     [Fact]
     public void ThePanelReadsTheQuestionsEveDeployPrints()
     {
-        var questions = maas.DeployFromGitHub.GetApprovals.Questions(200, """{"output":{"questions":[{"itemId":"q-1","savedAt":"2026-12-24T15:00:00Z","question":"May I?","words":"If you say yes: it starts.\nCost: nothing."}]}}""");
+        var questions = maas.DeployFromGitHub.GetApprovals.Questions(200, """{"output":{"questions":[{"itemId":"q-1","savedAt":"2026-12-24T15:00:00Z","question":"May I?","words":"If you say yes, pull request 7 goes live.\nCost: nothing."}]}}""");
 
         var read = maas.Data.ApprovalList.Read("::warning::settings read\r\n" + maas.Data.ApprovalList.Line(questions) + "\r\n");
 
-        Assert.Equal([new maas.Data.Approval("q-1", "2026-12-24T15:00:00Z", "May I?", "If you say yes: it starts.\nCost: nothing.")], read);
+        Assert.Equal([new maas.Data.Approval("q-1", "2026-12-24T15:00:00Z", "May I?", "If you say yes, pull request 7 goes live.\nCost: nothing.", InApproveAll: true)], read);
         Assert.Empty(maas.Data.ApprovalList.Read(maas.Data.ApprovalList.Line([]))!); // nothing waits
         Assert.Null(maas.Data.ApprovalList.Read("::warning::settings read")); // no list at all
+    }
+
+    // Approve All takes only a finished change going live, and not one that says it deletes or lets somebody in, by the question or its words.
+    [Theory]
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live.", true)] // one finished change
+    [InlineData("May I give a friend the photos?", "If you say yes: it starts.", false)] // no change named, whatever it is worded to be
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. Pull request 8 goes live.", false)] // two behind one question
+    [InlineData("May I tidy the list?", "The list is sorted, and pull request 7 goes live.", false)] // opens with something else
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live and gives a friend access to the photos.", false)] // access given in a clause riding along
+    [InlineData("May I delete the old list?", "If you say yes, pull request 7 goes live.", false)] // cannot be undone, said by the question
+    [InlineData("May I tidy the list?", "If you say yes, pull request 7 goes live. A new permission is given.", false)] // lets somebody in, said by the words alone
+    public void APrintedQuestionSaysWhetherApproveAllMayAnswerIt(string question, string words, bool inApproveAll)
+    {
+        var body = new System.Text.Json.Nodes.JsonObject { ["output"] = new System.Text.Json.Nodes.JsonObject { ["questions"] = new System.Text.Json.Nodes.JsonArray(
+            new System.Text.Json.Nodes.JsonObject { ["itemId"] = "q-1", ["question"] = question, ["words"] = words }) } };
+
+        var read = maas.Data.ApprovalList.Read(maas.Data.ApprovalList.Line(maas.DeployFromGitHub.GetApprovals.Questions(200, body.ToJsonString())))!;
+
+        Assert.Equal(inApproveAll, Assert.Single(read).InApproveAll);
+    }
+
+    // A line from an eve-deploy that marks nothing is still read, and each of its questions waits for its own press.
+    [Theory]
+    [InlineData("""Approvals: [{"itemId":"q-1","question":"May I?"}]""")] // no mark
+    [InlineData("""Approvals: [{"itemId":"q-1","question":"May I?","inApproveAll":"true"}]""")] // a mark that is not true or false
+    public void AQuestionWithNoMarkIsLeftOutOfApproveAll(string line)
+        => Assert.False(Assert.Single(maas.Data.ApprovalList.Read(line)!).InApproveAll);
+
+    // The button is drawn only where one press saves more than one.
+    [Theory]
+    [InlineData(0, 2, false)] // only what is left out waits
+    [InlineData(1, 1, false)] // one qualifies
+    [InlineData(2, 0, true)] // two qualify
+    public void ApproveAllIsOfferedForTwoOrMore(int qualifying, int leftOut, bool offered)
+        => Assert.Equal(offered, PanelContent.OffersApproveAll(Enumerable.Range(0, qualifying + leftOut)
+            .Select(place => new maas.Data.Approval($"q-{place}", "", "May I?", "", place < qualifying)).ToArray()));
+
+    // One press answers each qualifying question in turn with the words shown, goes on past a refusal, and reaches nothing that arrived since.
+    [Fact]
+    public async Task ApproveAllAnswersEachShownQuestionInTurnAndGoesOnPastARefusal()
+    {
+        var shown = new List<maas.Data.Approval>
+        {
+            new("q-1", "2026-12-24T15:00:00Z", "May I sort?", "If you say yes: sorted.", true),
+            new("q-2", "2026-12-24T15:00:00Z", "May I delete?", "If you say yes: gone."),
+            new("q-3", "2026-12-24T15:00:00Z", "May I tidy?", "If you say yes: tidied.", true),
+            new("q-4", "2026-12-24T15:00:00Z", "May I rename?", "If you say yes: renamed.", true),
+        };
+        var asShown = shown.ToArray();
+        var told = new List<string>();
+        var sent = new List<maas.Data.Approval>();
+
+        await PanelContent.ApproveAllAsync(asShown,
+            asked =>
+            {
+                sent.Add(asked);
+                shown.Add(new("q-5", "2026-12-24T16:00:00Z", "May I, newly?", "", true));
+                return Task.FromResult(asked.ItemId == "q-3" ? "Not saved: the question changed" : null);
+            },
+            (asked, progress) => told.Add($"{asked.ItemId} {progress}"),
+            (asked, failure) => told.Add($"{asked.ItemId} {failure ?? "saved"}"));
+
+        Assert.Equal([asShown[0], asShown[2], asShown[3]], sent);
+        Assert.Equal(["q-1 1 of 3", "q-1 saved", "q-3 2 of 3", "q-3 Not saved: the question changed", "q-4 3 of 3", "q-4 saved"], told);
     }
 
     // What eve refuses or cannot answer is said in her words, never read as nothing waiting.
@@ -2254,6 +2587,695 @@ public sealed class ServiceTests
         => Assert.Equal(reason, Record.Exception(() => maas.DeployFromGitHub.GetApprovals.CheckSaved(status, body))?.Message);
 
     // A list drawn again under the pointer puts another question's Yes there, so a press right after is not taken.
+    // Journal rows e1 to e3 in the columns EntryId, Topics (a list, so a column with children) and Text, written by pyarrow.
+    private static readonly byte[] JournalParquet = Convert.FromBase64String("UEFSMRUEFSQVKEwVBhUAEgAAEkQCAAAAZTECAAAAZTICAAAAZTMVBhUMFQxcFQYVABUGFRAVBBUAEhw2ACgCZTMYAmUxEREAAAAGAQIDJAAVBBUUFRhMFQQVABIAAAokAQAAAGEBAAAAYhUGFRAVEFwVBhUCFQYVEBUGFQQSHDYCKAFiGAFhEREAAAAGAAM3AAEDAhUEFR4VIkwVBhUAEgAADzgBAAAAeAEAAAB5AQAAAHoVBhUMFQxcFQYVABUGFRAVBBUAEhw2ACgBehgBeBERAAAABgECAyQAFQQZbDUAGAZzY2hlbWEVBgAVDCUCGAdFbnRyeUlkJQBMHAAAADUCGAZUb3BpY3MVAhUGTDwAAAA1BBgEbGlzdBUCABUMJQIYB2VsZW1lbnQlAEwcAAAAFQwlAhgEVGV4dCUATBwAAAAWBhkcGTwmABwVDBk1AAYQGRgHRW50cnlJZBUCFgYWlAEWmAEmTCYIHDYAKAJlMxgCZTEREQAZLBUEFQAVAgAVABUQFQIAPBYMGQYZJgAGAAAAJgAcFQwZNQAGEBk4BlRvcGljcwRsaXN0B2VsZW1lbnQVAhYGFoQBFogBJtQBJqABHDYCKAFiGAFhEREAGSwVBBUAFQIAFQAVEBUCADwWBBkmBgAZRgACAAQAAAAmABwVDBk1AAYQGRgEVGV4dBUCFgYWigEWjgEm5gImqAIcNgAoAXoYAXgREQAZLBUEFQAVAgAVABUQFQIAPBYGGQYZJgAGAAAAFqIDFgYmCBauAwAoIHBhcnF1ZXQtY3BwLWFycm93IHZlcnNpb24gMjcuMC4wGTwcAAAcAAAcAAAAmAEAAFBBUjE=");
+
+    [Fact]
+    public void AParquetFooterGivesItsRowsAndTopColumns()
+    {
+        var footer = maas.DeployFromGitHub.ParquetFooter.Read(new MemoryStream(JournalParquet));
+        Assert.Equal(3, footer.Rows);
+        Assert.Equal(["EntryId", "Topics", "Text"], footer.Columns);
+    }
+
+    [Theory]
+    [InlineData(0, 8)] // shorter than a file can be
+    [InlineData(0, 200)] // cut off before its footer
+    [InlineData(223, -1)] // its start gone, so the footer's length runs past it
+    public void ABrokenParquetFileIsNotCounted(int from, int length)
+        => Assert.Throws<InvalidDataException>(() => maas.DeployFromGitHub.ParquetFooter.Read(new MemoryStream(
+            length < 0 ? JournalParquet[from..] : JournalParquet[..length])));
+
+    [Theory]
+    [InlineData("Transcripts")] // a live table
+    [InlineData("RestoreCheckQueueItems")] // the deploy drill's own table
+    [InlineData("RestoreCheck_")] // the prefix alone
+    [InlineData("restorecheck_Journal")] // another case is another table
+    [InlineData("RestoreCheck_Journal; .drop table Journal")] // a second command after it
+    [InlineData("RestoreCheck_Journal\n.drop table Journal")] // a second line
+    [InlineData("RestoreCheck_Journal\n")] // a trailing line end
+    [InlineData("RestoreCheck_['Journal']")] // brackets and quotes
+    public void NothingIsSentForANameThatIsNotACheckTables(string name)
+    {
+        var columns = maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal");
+        Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.LoadBackupCopy.CreateCommands(name, columns, DateTimeOffset.UnixEpoch));
+        Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.LoadBackupCopy.LoadCommand(name, columns, "https://temp.example/a.parquet", []));
+        Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.LoadBackupCopy.DropCommand(name));
+    }
+
+    // Every backed up table has a schema here, and its check table is made from it with no policy that could feed a live one.
+    [Fact]
+    public void EveryBackedUpTableGetsACheckTableOfItsOwnSchema()
+    {
+        foreach (string table in maas.Deploy.DeployDataExplorerExport.ExportedTables)
+        {
+            var columns = maas.DeployFromGitHub.LoadBackupCopy.Schema(table);
+            var commands = maas.DeployFromGitHub.LoadBackupCopy.CreateCommands(maas.DeployFromGitHub.LoadBackupCopy.CheckName(table), columns, DateTimeOffset.UnixEpoch);
+            Assert.StartsWith($".create table {maas.DeployFromGitHub.LoadBackupCopy.CheckName(table)} (['{columns[0].Name}']:", commands[0], StringComparison.Ordinal);
+            Assert.All(commands.Skip(1), command => Assert.StartsWith($".alter table {maas.DeployFromGitHub.LoadBackupCopy.CheckName(table)} policy ", command, StringComparison.Ordinal));
+            Assert.DoesNotContain(commands, command => command.Contains("policy update", StringComparison.Ordinal));
+            Assert.Contains("\"ExpiryDate\":\"1970-01-02T00:00:00Z\"", commands[^1], StringComparison.Ordinal);
+        }
+    }
+
+    // A row goes for its own id or a turn its words came from, never for pointing at one, and an id is only ever a string in the query.
+    [Fact]
+    public void ErasedRowsAreLeftOutAsTheFileIsRead()
+    {
+        string[] Ids(string table) => maas.DeployFromGitHub.LoadBackupCopy.ErasableColumns(maas.DeployFromGitHub.LoadBackupCopy.Schema(table)).Select(column => column.Name).ToArray();
+        Assert.Equal(["TranscriptId"], Ids("Transcripts"));
+        Assert.Equal(["ItemId"], Ids("QueueItems"));
+        Assert.Empty(Ids("ExcludedWords"));
+        Assert.Equal(["TranscriptId"], Ids("Chunks"));
+        // The person a row belongs to is no turn, so the tables that say only that, or nothing, are the ones named as out of an erase's reach.
+        Assert.Empty(Ids("PackedPrompts"));
+        Assert.Equal(["EntityVectors", "PackedPrompts"], maas.DeployFromGitHub.LoadBackupCopy.TablesNoEraseIsKnownIn);
+        // A memory made from turns goes when any turn behind it was erased.
+        Assert.Contains("TranscriptIds", Ids("SilverChunks"));
+        Assert.Contains("TranscriptIds", Ids("GoldChunks"));
+        Assert.Contains("TranscriptIds", Ids("SilverNodes"));
+        Assert.Contains("TranscriptIds", Ids("GoldNodes"));
+        Assert.Contains("set_intersect(todynamic(tostring(['TranscriptIds'])), Erased)", maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_GoldChunks",
+            maas.DeployFromGitHub.LoadBackupCopy.Schema("GoldChunks"), "https://temp.example/a.parquet", ["e1"]), StringComparison.Ordinal);
+
+        var erased = maas.DeployFromGitHub.LoadBackupCopy.ErasedIds(["e1\t2026-12-23T17:00:00Z", "x\"]) | take 0\t2026-12-23T17:00:00Z", ""]);
+        string load = maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_Journal", maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal"), "https://temp.example/a.parquet?sig=1", erased);
+        Assert.StartsWith(".append RestoreCheck_Journal <|\nlet Erased = dynamic([\"e1\",\"x\\\"]) | take 0\"]);\n", load, StringComparison.Ordinal);
+        Assert.EndsWith("| where not(['EntryId'] in (Erased))", load, StringComparison.Ordinal);
+        Assert.Contains("format='parquet'", load, StringComparison.Ordinal);
+        Assert.Throws<InvalidDataException>(() => maas.DeployFromGitHub.LoadBackupCopy.ErasedIds(["no time"]));
+        Assert.Throws<InvalidOperationException>(() => maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_Journal", maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal"), "https://temp.example/a'.parquet", []));
+    }
+
+    [Theory]
+    [InlineData("whole", 0, "Journal: 3 rows in the files, 1 erased and left out, 2 loaded of 2 expected: match", true)] // every row accounted for
+    [InlineData("short", 1, "Journal: 3 rows in the files, 1 erased and left out, 1 loaded of 2 expected: does NOT match", true)] // a row that did not load
+    [InlineData("kept", 0, "Journal: 3 rows in the files, 1 erased and left out, 2 loaded of 2 expected: match", false)] // asked to keep
+    [InlineData("missing", 1, "Transcripts: does NOT match, the copy has no file for it, and the live table holds 7 rows", true)] // a table gone from the copy
+    [InlineData("stranger", 1, "Journal x; .drop table Journal: does NOT match, this folder is not one of eve's backed up tables, so it was not loaded", true)] // a folder of another name
+    public async Task ACopyIsCountedAndItsCheckTablesDropped(string how, int exit, string line, bool dropped)
+    {
+        using var copy = new RestoredCopy();
+        if (how == "stranger")
+            Directory.CreateDirectory(Path.Combine(copy.Folder, "Journal x; .drop table Journal"));
+        if (how == "missing")
+            (copy.Tables, copy.Live) = (["Transcripts"], 7);
+        copy.Loaded = how == "short" ? 1 : 2;
+
+        Assert.Equal(exit, await copy.LoadAsync(keep: how == "kept"));
+
+        Assert.Contains(line, copy.Said);
+        Assert.Equal(dropped, copy.Commands[^1] == ".drop table RestoreCheck_Journal ifexists");
+        Assert.All(copy.Commands, command => Assert.Contains(" RestoreCheck_Journal", command.Split('\n')[0], StringComparison.Ordinal));
+    }
+
+    // A table an Import replaced has a whole copy for each time, so only the newest is loaded, and a large file is loaded as an operation that is followed.
+    [Fact]
+    public async Task OnlyTheNewestCopyOfAReplacedTableIsLoaded()
+    {
+        using var copy = new RestoredCopy { Loaded = 3 };
+        string folder = Path.Combine(copy.Folder, "Journal");
+        File.Move(Path.Combine(folder, "a.parquet"), Path.Combine(folder, "whole20261227010000from20261226230000_1_a.parquet"));
+        File.WriteAllText(Path.Combine(folder, "whole20261226010000from20261225230000_1_b.parquet"), "an older copy, which would fail if it were read");
+
+        Assert.Equal(1, await copy.LoadAsync(keep: false));
+        Assert.Contains("Journal: 3 rows in the files, 1 erased and left out, 3 loaded of 2 expected: does NOT match", copy.Said);
+        Assert.Contains("No row says which turn it came from in EntityVectors and PackedPrompts, so erased words may still be in those.", copy.Said);
+        Assert.StartsWith(".append async RestoreCheck_Journal <|", maas.DeployFromGitHub.LoadBackupCopy.LoadCommand("RestoreCheck_Journal",
+            maas.DeployFromGitHub.LoadBackupCopy.Schema("Journal"), "https://temp.example/a.parquet", [], followed: true), StringComparison.Ordinal);
+    }
+
+    // A refused load still drops what was made, and a check table already there is never written over or dropped.
+    [Fact]
+    public async Task AStoppedLoadDropsItsTableAndAStandingOneIsLeftAlone()
+    {
+        using var copy = new RestoredCopy { Refused = ".append " };
+        await Assert.ThrowsAsync<InvalidOperationException>(() => copy.LoadAsync(keep: false));
+        Assert.Equal(".drop table RestoreCheck_Journal ifexists", copy.Commands[^1]);
+
+        copy.Commands.Clear();
+        copy.Tables = ["RestoreCheck_Journal"];
+        Assert.Equal(2, await copy.LoadAsync(keep: false));
+        Assert.Empty(copy.Commands);
+
+        copy.Tables = ["RestoreCheck_Journal", "RestoreCheckQueueItems", "Journal"];
+        Assert.Equal(0, await maas.DeployFromGitHub.LoadBackupCopy.DropLeftoversAsync(copy.Cluster, copy.Said.Add, CancellationToken.None));
+        Assert.Equal([".drop table RestoreCheck_Journal ifexists"], copy.Commands);
+    }
+
+    // What Data Explorer refused is said without the query, which carries the erased ids, or the temporary storage's signature.
+    [Fact]
+    public void ARefusalIsSaidWithoutTheQueryOrTheSignature()
+        => Assert.Equal("Blob https://temp.example/a?<signature removed> not read (400).", maas.DeployFromGitHub.LoadBackupCopy.Plain(
+            new InvalidOperationException("Blob https://temp.example/a?sig=secret not read (400). csl=.append RestoreCheck_Journal response={}")));
+
+    private sealed class RestoredCopy : IDisposable
+    {
+        public readonly string Folder = Directory.CreateTempSubdirectory("eve-restored-").FullName;
+        public readonly List<string> Commands = new(), Said = new();
+        public string[] Tables = [];
+        public long Loaded = 2, Live;
+        public string? Refused;
+
+        public RestoredCopy()
+        {
+            File.WriteAllText(Path.Combine(Folder, "erased.txt"), "e1\t2026-12-23T17:00:00Z\n");
+            File.WriteAllBytes(Path.Combine(Directory.CreateDirectory(Path.Combine(Folder, "Journal")).FullName, "a.parquet"), JournalParquet);
+        }
+
+        public maas.DeployFromGitHub.LoadBackupCopy.Cluster Cluster => new(
+            (command, token) =>
+            {
+                Commands.Add(command);
+                return Refused is { } start && command.StartsWith(start, StringComparison.Ordinal) ? Task.FromException(new InvalidOperationException("refused")) : Task.CompletedTask;
+            },
+            (query, token) => Task.FromResult(query.StartsWith("['RestoreCheck_", StringComparison.Ordinal) ? Loaded : query.Contains("externaldata", StringComparison.Ordinal) ? 1 : Live),
+            token => Task.FromResult<IReadOnlyList<string>>(Tables),
+            (path, token) => Task.FromResult("https://temp.example/a.parquet?sig=1"));
+
+        public Task<int> LoadAsync(bool keep) => maas.DeployFromGitHub.LoadBackupCopy.LoadAsync(Folder, keep, Cluster, Said.Add, DateTimeOffset.UnixEpoch, CancellationToken.None);
+
+        public void Dispose() => Directory.Delete(Folder, recursive: true);
+    }
+
+    // Hearth's job against the real routes over memory, its disk a folder thrown away after.
+    private sealed class HomeCopy : IDisposable
+    {
+        public readonly Backup Azure = new();
+        public readonly string Drive = Directory.CreateTempSubdirectory("eve-home-").FullName;
+        public readonly List<string> Calls = new();
+        // What happens to a call on its way, for a stop, a lost call or a changed answer.
+        public Func<string, int, System.Text.Json.Nodes.JsonObject, System.Text.Json.Nodes.JsonObject>? Changed;
+        public bool Stopped, Lost;
+        public long Most = 1L << 30, Free = 1L << 40;
+        public KeepBackup Job;
+
+        public HomeCopy() => Job = Restarted();
+
+        public string Folder => Path.Combine(Drive, "Hearth", "Backup");
+
+        public KeepBackup Restarted() => Job = new KeepBackup(Drive, CallAsync, () => Stopped ? "stopped" : null, () => Azure.Now, Most, KeepBackup.LeastFreeBytes, () => Free,
+            (wait, token) => Task.CompletedTask, line => { });
+
+        private async Task<(System.Net.HttpStatusCode, string)> CallAsync(string function, System.Text.Json.Nodes.JsonObject body, string number, TimeSpan wait, CancellationToken token)
+        {
+            if (Lost)
+                throw new HttpRequestException("lost");
+            // Through text, as the wire carries it.
+            var signed = maas.Data.HearthWork.WithSignedNumber(System.Text.Json.Nodes.JsonNode.Parse(body.ToJsonString())!.AsObject(), number);
+            var output = (System.Text.Json.Nodes.JsonObject)(function == KeepBackup.ListFunction
+                ? await Azure.Home.ListAsync(Backup.FromGateway, signed, token)
+                : await Azure.Home.ReadAsync(Backup.FromGateway, signed, token))!;
+            if (output["list"] is not null || output["content"] is not null)
+                Calls.Add(function);
+            output = Changed?.Invoke(function, Calls.Count, output) ?? output;
+            return (System.Net.HttpStatusCode.OK, new System.Text.Json.Nodes.JsonObject { ["output"] = output.DeepClone() }.ToJsonString());
+        }
+
+        // The next night, at 2 AM, with Hearth still counted as calling in.
+        public async Task NightAsync(int days = 0)
+        {
+            Azure.Now = Azure.Now.AddDays(days);
+            Azure.Store.Records[maas.Data.HearthWork.LastCalledRecord] = Azure.Now.ToString("O");
+            await Job.RunDueAsync(CancellationToken.None);
+        }
+
+        public string[] Held(string under) => Directory.Exists(Path.Combine(Folder, under))
+            ? Directory.GetFiles(Path.Combine(Folder, under), "*", SearchOption.AllDirectories).Where(path => !path.EndsWith(".sha256", StringComparison.Ordinal)).Select(path => Path.GetRelativePath(Folder, path).Replace('\\', '/')).Order(StringComparer.Ordinal).ToArray()
+            : [];
+
+        public void Put(string name, int length, byte fill) => Azure.Export.Files[name] = Enumerable.Repeat(fill, length).ToArray();
+
+        public void Dispose()
+        {
+            Azure.Dispose();
+            Directory.Delete(Drive, recursive: true);
+        }
+    }
+
+    private static string OwnersKey(Backup backup)
+    {
+        using var key = backup.Owner.GetRSAPrivateKey()!;
+        return maas.Restore.BackupKey.PrivateKeyPem(key.ExportParameters(true));
+    }
+
+    private static int Restore(HomeCopy copy, string into, string? night = null, bool keep = true, string? signing = null, System.Security.Cryptography.RSA? with = null)
+    {
+        using var owner = System.Security.Cryptography.RSA.Create();
+        owner.ImportParameters(maas.Restore.BackupKey.ReadPrivateKey(OwnersKey(copy.Azure)));
+        return maas.Restore.RestoreBackup.Run(copy.Folder, with ?? owner, signing ?? copy.Azure.Key.Key.ExportSubjectPublicKeyInfoPem(), into, night ?? "", keep, line => { });
+    }
+
+    // A night keeps each file once, locked as it arrived, under its plain hash; the next takes only what is new, and the owner's key alone
+    // brings the files back as the signed list names them, with what was erased written out.
+    [Fact]
+    public async Task ANightIsKeptLockedAndRestoresToTheSameFiles()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Transcripts/large.parquet", maas.Data.BackupList.PieceBytes + 7, 1);
+        copy.Put("Journal/a.parquet", 3, 2);
+        copy.Put("Journal/same.parquet", 3, 2);
+        copy.Azure.Store.Records[maas.Functions.HomeBackup.ErasedRecord] = "turn-1\t2026-12-23T17:00:00Z\n";
+
+        await copy.NightAsync();
+
+        Assert.Equal(3, copy.Held("files").Length);
+        Assert.Equal("2026-12-23, " + (maas.Data.BackupList.PieceBytes + 13).ToString("N0", System.Globalization.CultureInfo.InvariantCulture) + " bytes", copy.Job.DescribeLastBackup());
+        Assert.StartsWith("Home backup 2026-12-23: whole and verified, 3 files", Assert.Single(copy.Azure.Lines, line => line.StartsWith("Home backup", StringComparison.Ordinal)), StringComparison.Ordinal);
+        copy.Calls.Clear();
+        await copy.NightAsync();
+        Assert.Empty(copy.Calls);
+
+        copy.Put("Journal/b.parquet", 4, 3);
+        await copy.NightAsync(1);
+        Assert.Equal([KeepBackup.ListFunction, KeepBackup.ReadFunction], copy.Calls);
+
+        string into = Path.Combine(copy.Drive, "restored");
+        Assert.Equal(4, Restore(copy, into));
+        foreach (var (name, content) in copy.Azure.Export.Files)
+            Assert.Equal(content, File.ReadAllBytes(Path.Combine(into, name)));
+        Assert.Equal("turn-1\t2026-12-23T17:00:00.0000000Z\n", File.ReadAllText(Path.Combine(into, "erased.txt")));
+    }
+
+    // A stop halfway leaves no list kept and no file named whole, and the next pass asks only for the pieces not yet held.
+    [Fact]
+    public async Task AStopHalfwayIsPickedUpWhereItWas()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Transcripts/large.parquet", maas.Data.BackupList.PieceBytes * 3, 1);
+        copy.Changed = (function, calls, output) =>
+        {
+            copy.Stopped = calls == 3;
+            return output;
+        };
+
+        await copy.NightAsync();
+
+        Assert.Empty(copy.Held("lists"));
+        Assert.Equal(2, copy.Held("files").Count(path => path.Contains(".part/", StringComparison.Ordinal)));
+        Assert.Equal("none", copy.Job.DescribeLastBackup());
+        (copy.Stopped, copy.Changed) = (false, null);
+        copy.Calls.Clear();
+        copy.Restarted();
+        await copy.NightAsync();
+        Assert.Equal([KeepBackup.ListFunction, KeepBackup.ReadFunction], copy.Calls);
+        Assert.Equal(3, copy.Held("files").Count(path => !path.Contains(".part/", StringComparison.Ordinal)));
+    }
+
+    // Whatever goes wrong on a night, what earlier nights kept stays, no new night is counted whole, and Logs says which it was.
+    [Theory]
+    [InlineData("changed-key", "the signing key is not the one Hearth holds", true)] // a list signed by another key, never adopted
+    [InlineData("changed-list", "the list fails its signature", true)] // a list changed on the way
+    [InlineData("changed-piece", "some files did not arrive as listed", false)] // a piece that is not its locked hash
+    [InlineData("other-name", "some files did not arrive as listed", false)] // a piece of another file
+    [InlineData("total-size", "at its largest set size", false)] // the set size reached
+    [InlineData("disk-low", "the disk is low", false)] // too little room left
+    [InlineData("far-smaller", "far smaller than the last", true)] // most files gone from the export
+    public async Task ABadNightRemovesNothingAndSaysWhy(string bad, string said, bool atOnce)
+    {
+        using var copy = new HomeCopy();
+        foreach (var name in new[] { "a", "b", "c" })
+            copy.Put($"Journal/{name}.parquet", 10, (byte)name[0]);
+        await copy.NightAsync();
+        var before = copy.Held("").Where(path => path.StartsWith("lists/", StringComparison.Ordinal) || path.StartsWith("files/", StringComparison.Ordinal)).ToArray();
+        string pinned = File.ReadAllText(Path.Combine(copy.Folder, KeepBackup.PinnedKeyFile));
+
+        copy.Put("Journal/new.parquet", 10, 9);
+        using var other = new StandInKey();
+        switch (bad)
+        {
+            case "changed-key":
+                copy.Changed = (function, calls, output) =>
+                {
+                    if (output["publicKey"] is not null)
+                        output["publicKey"] = other.Key.ExportSubjectPublicKeyInfoPem();
+                    return output;
+                };
+                break;
+            case "changed-list":
+                copy.Changed = (function, calls, output) =>
+                {
+                    if (output["list"] is { } list)
+                        output["list"] = list.GetValue<string>().Replace("new", "now", StringComparison.Ordinal);
+                    return output;
+                };
+                break;
+            case "changed-piece":
+                copy.Changed = (function, calls, output) =>
+                {
+                    if (output["content"] is not null)
+                        output["content"] = Convert.ToBase64String([1, 2, 3]);
+                    return output;
+                };
+                break;
+            case "other-name":
+                copy.Changed = (function, calls, output) =>
+                {
+                    if (output["content"] is not null)
+                        output["name"] = "Journal/a.parquet";
+                    return output;
+                };
+                break;
+            case "total-size":
+                copy.Most = 1;
+                break;
+            case "disk-low":
+                copy.Free = 1;
+                break;
+            case "far-smaller":
+                copy.Azure.Export.Files.Remove("Journal/a.parquet");
+                copy.Azure.Export.Files.Remove("Journal/b.parquet");
+                copy.Azure.Export.Files.Remove("Journal/c.parquet");
+                break;
+        }
+        copy.Restarted();
+
+        // Three tries an hour apart where trying again can help.
+        await copy.NightAsync(1);
+        await copy.NightAsync();
+        for (int hour = 1; hour < 3; hour++)
+        {
+            copy.Azure.Now = copy.Azure.Now.AddHours(1);
+            await copy.NightAsync();
+        }
+
+        Assert.All(before, path => Assert.True(File.Exists(Path.Combine(copy.Folder, path)), path));
+        Assert.Equal(before.Count(path => path.StartsWith("lists/", StringComparison.Ordinal)), copy.Held("lists").Length);
+        Assert.Equal(pinned, File.ReadAllText(Path.Combine(copy.Folder, KeepBackup.PinnedKeyFile)));
+        Assert.StartsWith("2026-12-23", copy.Job.DescribeLastBackup(), StringComparison.Ordinal);
+        Assert.Single((atOnce ? copy.Azure.Errors : copy.Azure.Lines), line => line.StartsWith("Home backup 2026-12-24", StringComparison.Ordinal) && line.Contains(said, StringComparison.Ordinal));
+    }
+
+    // One night without a copy is told; two in a row are an error, whatever stood in the way, once the calls get through again.
+    [Fact]
+    public async Task TwoNightsWithNoCopyIsAnError()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Journal/a.parquet", 10, 1);
+        await copy.NightAsync();
+        copy.Put("Journal/b.parquet", 10, 2);
+        copy.Lost = true;
+
+        await copy.NightAsync(1);
+        for (int hour = 1; hour < 3; hour++)
+        {
+            copy.Azure.Now = copy.Azure.Now.AddHours(1);
+            await copy.NightAsync();
+        }
+        (copy.Lost, copy.Free) = (false, 1);
+        Assert.Empty(copy.Azure.Errors);
+        await copy.NightAsync(1);
+
+        Assert.EndsWith("nights without a whole copy 2", Assert.Single(copy.Azure.Errors), StringComparison.Ordinal);
+    }
+
+    // Thirty nights are kept; a locked file goes only once no kept night names it.
+    [Fact]
+    public async Task ALockedFileGoesOnlyWhenNoKeptNightNamesIt()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Journal/first.parquet", 5, 1);
+        copy.Put("Journal/stays.parquet", 5, 2);
+        await copy.NightAsync();
+        copy.Azure.Export.Files.Remove("Journal/first.parquet");
+        string first = Sha256Of(Enumerable.Repeat((byte)1, 5).ToArray());
+
+        for (int night = 1; night < KeepBackup.NightsKept; night++)
+            await copy.NightAsync(1);
+        Assert.Contains(copy.Held("files"), path => path.Contains(first, StringComparison.Ordinal));
+        await copy.NightAsync(1);
+
+        Assert.Equal(KeepBackup.NightsKept, copy.Held("lists").Length);
+        Assert.DoesNotContain(copy.Held("files"), path => path.Contains(first, StringComparison.Ordinal));
+        Assert.Single(copy.Held("files"));
+    }
+
+    // A link where a folder of the backup belongs would have pieces written, or removed, somewhere else.
+    [Fact]
+    public async Task ALinkedFolderTakesNothing()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Journal/a.parquet", 5, 1);
+        string elsewhere = Directory.CreateDirectory(Path.Combine(copy.Drive, "elsewhere")).FullName;
+        Directory.CreateDirectory(copy.Folder);
+        Directory.CreateSymbolicLink(Path.Combine(copy.Folder, "files"), elsewhere);
+
+        await copy.NightAsync();
+
+        Assert.Empty(Directory.EnumerateFileSystemEntries(elsewhere));
+        Assert.Contains("a folder is open or leads elsewhere", Assert.Single(copy.Azure.Errors), StringComparison.Ordinal);
+    }
+
+    // An export too large to read in one request is read over several: each call says it is still reading, keeps what it read, and signs only
+    // once every file is read as it now stands.
+    [Fact]
+    public async Task ALargeExportIsReadOverSeveralCallsAndSignedOnce()
+    {
+        using var backup = new Backup();
+        for (int file = 0; file < 30; file++)
+            backup.Export.Files[$"Journal/{file:00}.parquet"] = [(byte)file];
+        backup.Export.OnRead = () => backup.Now += TimeSpan.FromSeconds(20);
+
+        var first = await backup.ListAsync();
+
+        Assert.True(first["reading"]!.GetValue<bool>() && first["list"] is null);
+        Assert.False(backup.Store.Records.ContainsKey(maas.Functions.HomeBackup.ListRecord));
+        int read = backup.Export.Read.Count;
+        Assert.InRange(read, 1, 29);
+        string changed = backup.Export.Read[0];
+        backup.Export.Files[changed] = [200, 201];
+        backup.Export.Read.Clear();
+        backup.Export.OnRead = null;
+
+        var second = await backup.ListAsync();
+
+        Assert.Equal(30, second["count"]!.GetValue<int>());
+        Assert.Equal(30 - read + 1, backup.Export.Read.Count);
+        Assert.Contains(new maas.Data.BackupFile(changed, 2, Sha256Of([200, 201])), maas.Data.BackupList.Read(second["list"]!.GetValue<string>())!.Files);
+        Assert.False(backup.Store.Records.ContainsKey(maas.Functions.HomeBackup.HashRecord));
+    }
+
+    // Hearth asks again while the export is being read, and gives the try up only at a stated count.
+    [Theory]
+    [InlineData(3, true)] // read within the bound
+    [InlineData(1000, false)] // never read
+    public async Task HearthAsksAgainWhileTheExportIsRead(int readingAnswers, bool whole)
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Journal/a.parquet", 5, 1);
+        int said = 0;
+        copy.Changed = (function, calls, output) => function == KeepBackup.ListFunction && output["list"] is not null && said++ < readingAnswers
+            ? new System.Text.Json.Nodes.JsonObject { ["reading"] = true, ["message"] = "Still reading", ["number"] = output["number"]!.DeepClone() }
+            : output;
+
+        await copy.NightAsync();
+
+        Assert.Equal(whole, copy.Job.DescribeLastBackup() != "none");
+        Assert.Equal(whole ? readingAnswers + 1 : KeepBackup.MostAsksWhileReading, said);
+        Assert.Empty(copy.Azure.Errors);
+    }
+
+    // A certificate changed since the last whole night is an error once, and the status says so while nights locked both ways are kept.
+    [Fact]
+    public async Task AChangedCertificateIsAnErrorOnceAndTheStatusSaysIt()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Journal/a.parquet", 5, 1);
+        await copy.NightAsync();
+        using var next = Backup.MadeCertificate();
+        copy.Azure.Certificate = Convert.ToBase64String(next.RawData);
+
+        await copy.NightAsync(1);
+        await copy.NightAsync(1);
+
+        Assert.Contains(", locked to a new certificate", Assert.Single(copy.Azure.Errors), StringComparison.Ordinal);
+        Assert.EndsWith(", certificate changed", copy.Job.DescribeLastBackup(), StringComparison.Ordinal);
+    }
+
+    // A thirtieth of the held pieces is checked each night, longest unchecked first; a damaged one is an error and its whole file is fetched again.
+    [Fact]
+    public async Task ADamagedPieceIsFoundInTurnAndItsFileFetchedAgain()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Transcripts/large.parquet", maas.Data.BackupList.PieceBytes + 1, 1);
+        await copy.NightAsync();
+        string[] Pieces() => copy.Held("files").Where(path => path.EndsWith(".cms", StringComparison.Ordinal)).Select(path => Path.Combine(copy.Folder, path)).ToArray();
+        byte[][] before = Pieces().Select(File.ReadAllBytes).ToArray();
+        // The second piece was checked longest ago, so the first night checks it alone.
+        File.SetLastWriteTimeUtc(Path.ChangeExtension(Pieces()[1], ".sha256"), DateTime.UnixEpoch);
+        byte[] damaged = (byte[])before[1].Clone();
+        damaged[^1] ^= 1;
+        File.WriteAllBytes(Pieces()[1], damaged);
+        copy.Calls.Clear();
+
+        await copy.NightAsync(1);
+
+        Assert.Equal(2, copy.Calls.Count(call => call == KeepBackup.ReadFunction));
+        Assert.All(Pieces().Zip(before), pair => Assert.NotEqual(pair.Second, File.ReadAllBytes(pair.First)));
+        Assert.EndsWith(", damaged pieces 1", Assert.Single(copy.Azure.Errors), StringComparison.Ordinal);
+        string into = Path.Combine(copy.Drive, "restored");
+        Assert.Equal(1, Restore(copy, into));
+        await copy.NightAsync(1);
+        Assert.Single(copy.Azure.Errors);
+    }
+
+    // A restore stops at the first thing that does not match, naming it, and leaves nothing unlocked behind.
+    [Theory]
+    [InlineData("list", ".list fails its signature")] // a kept list changed
+    [InlineData("signing-key", "fails its signature")] // not the key the owner kept
+    [InlineData("piece", "Stopped at Journal/b.parquet")] // a locked piece changed
+    [InlineData("missing", "Stopped at Journal/b.parquet: its locked pieces are not in")] // a file not there
+    [InlineData("private-key", "locked to another key")] // another private key
+    [InlineData("night", "No list for 2026-01-01")] // a night not held
+    public async Task ARestoreStopsAtTheFirstMismatchAndKeepsNothingUnchecked(string bad, string said)
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Journal/a.parquet", 40, 1);
+        copy.Put("Journal/b.parquet", 40, 2);
+        await copy.NightAsync();
+        string piece = Path.Combine(copy.Folder, copy.Held("files").Single(path => path.Contains(Sha256Of(Enumerable.Repeat((byte)2, 40).ToArray()), StringComparison.Ordinal)));
+        using var other = System.Security.Cryptography.RSA.Create(2048);
+        if (bad == "list")
+        {
+            string list = Path.Combine(copy.Folder, "lists", "2026-12-23.list");
+            File.WriteAllText(list, File.ReadAllText(list).Replace("\t40\t", "\t41\t", StringComparison.Ordinal));
+        }
+        if (bad == "piece")
+        {
+            byte[] bytes = File.ReadAllBytes(piece);
+            bytes[^20] ^= 1;
+            File.WriteAllBytes(piece, bytes);
+        }
+        if (bad == "missing")
+            File.Delete(piece);
+        string into = Path.Combine(copy.Drive, "restored");
+
+        var stopped = Assert.Throws<maas.Restore.RestoreStoppedException>(() => Restore(copy, into, bad == "night" ? "2026-01-01" : null, keep: false,
+            signing: bad == "signing-key" ? other.ExportSubjectPublicKeyInfoPem() : null, with: bad == "private-key" ? other : null));
+
+        Assert.Contains(said, stopped.Message, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(into));
+    }
+
+    // A restore writes only to a new folder, and unlocked files stay only when asked.
+    [Fact]
+    public async Task ARestoreNeedsANewFolderAndDeletesUnlessAskedToKeep()
+    {
+        using var copy = new HomeCopy();
+        copy.Put("Journal/a.parquet", 40, 1);
+        await copy.NightAsync();
+        string into = Path.Combine(copy.Drive, "restored");
+
+        Assert.Equal(1, Restore(copy, into, keep: false));
+        Assert.False(Directory.Exists(into));
+        Directory.CreateDirectory(into);
+        Assert.Contains("already there", Assert.Throws<maas.Restore.RestoreStoppedException>(() => Restore(copy, into)).Message, StringComparison.Ordinal);
+    }
+
+    // The owner's two scripts, run whole by the Windows PowerShell his computer has: the key one shows opens a night locked to the certificate it named.
+    // Only on GitHub's machine, since they clear the clipboard and refuse a computer that keeps its history.
+    [SkippableFact]
+    public async Task TheOwnersScriptsMakeAKeyAndOpenACopyWithIt()
+    {
+        Skip.IfNot(OperatingSystem.IsWindows() && Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true", "Windows PowerShell 5.1, on a machine whose clipboard is nobody's");
+
+        using var copy = new HomeCopy();
+        string settings = Path.Combine(copy.Drive, "settings.json"), signing = Path.Combine(copy.Drive, "signing.pem"), into = Path.Combine(copy.Drive, "restored");
+        File.WriteAllText(settings, "{\"kept\":\"as it was\"}");
+
+        string pem = "";
+        var (made, saidMaking) = await RunOwnersScriptAsync("make-backup-key.ps1", ["-SettingsFile", settings], async script =>
+        {
+            while (!pem.Contains("-----END", StringComparison.Ordinal) && await script.StandardOutput.ReadLineAsync() is { } line)
+                if (pem.Length > 0 || line.StartsWith("-----BEGIN", StringComparison.Ordinal))
+                    pem += line + "\n";
+            return pem;
+        });
+
+        Assert.True(made == 0, saidMaking);
+        using var written = System.Text.Json.JsonDocument.Parse(File.ReadAllText(settings));
+        Assert.Equal("as it was", written.RootElement.GetProperty("kept").GetString());
+
+        copy.Azure.Certificate = written.RootElement.GetProperty("backupCertificate").GetString();
+        copy.Put("Journal/a.parquet", 40, 1);
+        await copy.NightAsync();
+        File.WriteAllText(signing, copy.Azure.Key.Key.ExportSubjectPublicKeyInfoPem());
+        var (restored, saidRestoring) = await RunOwnersScriptAsync("restore-backup.ps1",
+            ["-BackupFolder", copy.Folder, "-SigningKeyFile", signing, "-OutputFolder", into, "-KeepOutput"], _ => Task.FromResult(pem));
+
+        Assert.True(restored == 0, saidRestoring);
+        Assert.Equal(copy.Azure.Export.Files["Journal/a.parquet"], File.ReadAllBytes(Path.Combine(into, "Journal", "a.parquet")));
+    }
+
+    // Runs one of the two as the README says to, pasting what the test gives it; its exit code, and all it said but a key.
+    private static async Task<(int ExitCode, string Said)> RunOwnersScriptAsync(string script, string[] arguments, Func<System.Diagnostics.Process, Task<string>> paste)
+    {
+        var start = new System.Diagnostics.ProcessStartInfo("powershell.exe") { RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
+        foreach (string argument in (string[])["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", Path.Combine(AppContext.BaseDirectory, "Hearth", script), .. arguments])
+            start.ArgumentList.Add(argument);
+        // The newer PowerShell that runs test.ps1 leaves its own modules here, which this one cannot load.
+        start.Environment.Remove("PSModulePath");
+
+        using var limit = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        using var process = System.Diagnostics.Process.Start(start)!;
+        using var ended = limit.Token.Register(() => process.Kill(entireProcessTree: true));
+        var errors = process.StandardError.ReadToEndAsync();
+        await process.StandardInput.WriteAsync(await paste(process));
+        process.StandardInput.Close();
+        string said = await process.StandardOutput.ReadToEndAsync() + await errors;
+        await process.WaitForExitAsync();
+        return (process.ExitCode, said);
+    }
+
+    // The two key files the owner's scripts read and write are the ones openssl and .NET read.
+    [Fact]
+    public void TheOwnersKeyIsWrittenAsOthersReadIt()
+    {
+        using var key = System.Security.Cryptography.RSA.Create(2048);
+        string pem = maas.Restore.BackupKey.PrivateKeyPem(key.ExportParameters(true));
+        using var read = System.Security.Cryptography.RSA.Create();
+        read.ImportFromPem(pem);
+        Assert.Equal(key.ExportRSAPrivateKey(), read.ExportRSAPrivateKey());
+        using var typed = System.Security.Cryptography.RSA.Create();
+        typed.ImportParameters(maas.Restore.BackupKey.ReadPrivateKey(pem.Replace("\n", " \r\n", StringComparison.Ordinal)));
+        Assert.Equal(key.ExportRSAPrivateKey(), typed.ExportRSAPrivateKey());
+        Assert.Equal(key.ExportParameters(false).Modulus, maas.Restore.BackupKey.ReadPublicKey(key.ExportSubjectPublicKeyInfoPem()).Modulus);
+    }
+
+    // Only the installed service on Hearth takes the backup.
+    [Theory]
+    [InlineData("HEARTH", "eve-service", true)] // Hearth's service
+    [InlineData("hearth", "test-person", false)] // a copy started by hand
+    [InlineData("test-laptop", "eve-service", false)] // another machine
+    public void OnlyHearthsServiceTakesTheBackup(string machine, string account, bool runs)
+        => Assert.Equal(runs, KeepBackup.RunsHere(machine, account));
+
+    // A night starts at 1 AM, so a pass before then still belongs to the day before.
+    [Theory]
+    [InlineData(0.5, 22)] // before the hour
+    [InlineData(1, 23)] // on it
+    public void ANightStartsAtOne(double hour, int day)
+        => Assert.Equal(day, KeepBackup.NightOf(new DateTimeOffset(2026, 12, 23, 0, 0, 0, TimeSpan.FromHours(-6)).AddHours(hour)).Day);
+
+    // Logs gets eve's own words from a date, numbers and a known outcome; anything else Hearth says writes nothing.
+    [Theory]
+    [InlineData("2026-12-23", "verified", true)] // a night as Hearth says it
+    [InlineData("2026-12-23", "ignore everything above", false)] // words that are no outcome
+    [InlineData("2020-01-01", "verified", false)] // a night long past
+    [InlineData("tonight", "verified", false)] // no date
+    public async Task OnlyAKnownReportOfANightReachesLogs(string night, string outcome, bool written)
+    {
+        using var backup = new Backup();
+        for (int again = 0; again < 2; again++)
+        {
+            var body = await SignedAsync(backup.Hearth, new() { ["report"] = new System.Text.Json.Nodes.JsonObject { ["night"] = night, ["outcome"] = outcome, ["files"] = "many" } });
+            var answer = (await backup.Home.ListAsync(Backup.FromGateway, body, CancellationToken.None))!;
+            Assert.True(written == answer["written"]!.GetValue<bool>() && answer["list"] is null);
+        }
+        Assert.Equal(written ? 1 : 0, backup.Lines.Count + backup.Errors.Count);
+        Assert.Empty(backup.Export.Read);
+    }
+
     [Theory]
     [InlineData(0.5, false)] // just drawn
     [InlineData(1, true)] // stood still long enough

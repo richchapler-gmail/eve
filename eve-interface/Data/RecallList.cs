@@ -12,9 +12,6 @@ public sealed record ChunkTerm(string Noun, double Similarity, string Matched);
 // One of the person's chunks as the chunk pile read it: how close the whole prompt came, and each prompt word's best match in it.
 public sealed record ChunkCandidate(string TurnId, int Position, DateTimeOffset? Said, string Chunk, string Kind, double PromptSimilarity, IReadOnlyList<ChunkTerm> Terms)
 {
-    // A Bronze chunk Re-Chunk has not yet read and no Silver row stands on, so it is packed with the turns said before its own.
-    public bool Unrefined { get; init; }
-
     // How close each Prompt Chunk came, in the order said; empty for a prompt of one chunk.
     public IReadOnlyList<double> PromptSimilarities { get; init; } = [];
 
@@ -22,11 +19,9 @@ public sealed record ChunkCandidate(string TurnId, int Position, DateTimeOffset?
     public IReadOnlyList<string> TurnIds { get; init; } = [];
 }
 
-// One entry of the recall list: a transcript or a chunk, the score it is sorted by and what earned it.
-public sealed record RecallEntry(string TurnId, int? Position, double Score, string By)
+// One entry of the recall list: a chunk, the score it is sorted by and what earned it.
+public sealed record RecallEntry(string TurnId, int Position, double Score, string By)
 {
-    public bool IsChunk => Position is not null;
-
     // Both comparisons it was scored by, so a reader sees the one it lost as well as the one it won.
     public double WordScore { get; init; }
     public double PromptScore { get; init; }
@@ -35,12 +30,11 @@ public sealed record RecallEntry(string TurnId, int? Position, double Score, str
     public string Equation { get; init; } = string.Empty;
 }
 
-// What the list packed: the transcripts' turn ids in order, the chunks, and every entry over the bar with whether it was packed and why not.
-public sealed record RecallPacked(IReadOnlyList<string> TurnIds, IReadOnlyList<RecalledChunk> Chunks, IReadOnlyList<(RecallEntry Entry, bool Packed, string Why)> Entries);
+// What the list packed: the chunks, and every entry with whether it was packed and why not.
+public sealed record RecallPacked(IReadOnlyList<RecalledChunk> Chunks, IReadOnlyList<(RecallEntry Entry, bool Packed, string Why)> Entries);
 
-// The recall list, three comparisons on even footing: by words, the prompt's nouns and places against each transcript and each chunk; by chunk,
-// the whole prompt against each chunk; and by transcript, the whole prompt against each transcript; every one by vector, each candidate scored by
-// its best, and the best of the whole list packed. decision-recall-is-one-list-of-transcripts-and-chunks
+// The recall list, two comparisons on even footing: by words, the prompt's nouns and places against each chunk, and by meaning, the whole prompt against it;
+// each chunk scored by its better, and the best of the list packed. No transcript is on it. decision-recall-goes-through-nodes-to-chunks
 public static class RecallList
 {
     private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
@@ -94,11 +88,7 @@ public static class RecallList
         return $"W = {sum} / {Text(whole)} = {Text(words)} | P = {Text(prompt)} | S = max(W, P) = {Text(Math.Max(words, prompt))}";
     }
 
-    // A transcript's entry: the better of its Word Score, read from the Word Sum RankTurns gave it, and how close the whole prompt came.
-    public static RecallEntry Transcript(string turnId, double? wordScore, string wordsBy, double? promptSimilarity)
-        => Best(turnId, null, wordScore ?? 0, wordsBy, promptSimilarity ?? 0);
-
-    private static RecallEntry Best(string turnId, int? position, double words, string wordsBy, double prompt)
+    private static RecallEntry Best(string turnId, int position, double words, string wordsBy, double prompt)
         => (words >= prompt
             ? new RecallEntry(turnId, position, words, $"Word Score {Text(words)}{(wordsBy.Length > 0 ? " by " + wordsBy : string.Empty)}")
             : new RecallEntry(turnId, position, Math.Round(prompt, 4), $"prompt {Text(prompt)}"))
@@ -110,21 +100,18 @@ public static class RecallList
             .Select(group => (Noun: group.Key, Similarity: group.Max(term => term.Similarity)))
             .OrderByDescending(term => term.Similarity).Take(3).Select(term => $"{term.Noun} {Text(term.Similarity)}"));
 
-    // Highest score first; a tie goes to a chunk over a transcript, then to the purer tier, Gold, Silver, Bronze, then to the best-known fact, and
+    // Highest score first; a tie goes to the purer tier, Gold, Silver, Bronze, then to the best-known fact, and
     // among Bronze, which all rank alike, to the one closest in meaning, never first to whichever turn id sorts first.
     private static IOrderedEnumerable<T> BestFirst<T>(IEnumerable<T> items, Func<T, RecallEntry> entryOf)
-        => items.OrderByDescending(item => entryOf(item).Score).ThenBy(item => entryOf(item).IsChunk ? 0 : 1)
-            .ThenBy(item => entryOf(item).Position is int at ? ChunkRecall.Tier(at) : 3).ThenBy(item => entryOf(item).Position is int rank ? ChunkRecall.Rank(rank) : 0)
+        => items.OrderByDescending(item => entryOf(item).Score)
+            .ThenBy(item => ChunkRecall.Tier(entryOf(item).Position)).ThenBy(item => ChunkRecall.Rank(entryOf(item).Position))
             .ThenByDescending(item => entryOf(item).PromptScore).ThenBy(item => entryOf(item).TurnId, StringComparer.Ordinal);
 
-    // The list sorted highest first and the best cap of it packed, transcripts and chunks alike, nothing under the bar; a chunk of a transcript
-    // already packed, or a transcript one of whose chunks is, adds nothing and is passed over.
+    // The list sorted highest first and the best cap of it packed, nothing under the bar.
     public static RecallPacked Pack(IReadOnlyList<RecallEntry> entries, IReadOnlyList<ChunkCandidate> chunks, double bar, int cap)
     {
         var byKey = (chunks ?? []).GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());
-        var turnIds = new List<string>();
         var packedChunks = new List<RecalledChunk>();
-        var chunkTurns = new HashSet<string>(StringComparer.Ordinal);
         var listed = new List<(RecallEntry, bool, string)>();
         // One entry a candidate, its best.
         foreach (var entry in BestFirst((entries ?? []).GroupBy(entry => (entry.TurnId, entry.Position)).Select(group => group.OrderByDescending(entry => entry.Score).First()), entry => entry))
@@ -134,33 +121,16 @@ public static class RecallList
                 listed.Add((entry, false, $"under the {Text(bar)} bar"));
                 continue;
             }
-            if (turnIds.Count + packedChunks.Count >= cap)
+            if (packedChunks.Count >= cap)
             {
                 listed.Add((entry, false, $"past the {cap} packed"));
                 continue;
             }
-            if (entry.IsChunk)
-            {
-                if (turnIds.Contains(entry.TurnId))
-                {
-                    listed.Add((entry, false, "its transcript is packed"));
-                    continue;
-                }
-                var chunk = byKey[(entry.TurnId, entry.Position!.Value)];
-                packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation, Tier = ChunkRecall.TierName(chunk.Position), Unrefined = chunk.Unrefined });
-                chunkTurns.Add(chunk.TurnId);
-                listed.Add((entry, true, string.Empty));
-                continue;
-            }
-            if (chunkTurns.Contains(entry.TurnId))
-            {
-                listed.Add((entry, false, "its chunk is packed"));
-                continue;
-            }
-            turnIds.Add(entry.TurnId);
+            var chunk = byKey[(entry.TurnId, entry.Position)];
+            packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind) { Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation, Tier = ChunkRecall.TierName(chunk.Position) });
             listed.Add((entry, true, string.Empty));
         }
-        return new RecallPacked(turnIds, packedChunks, listed);
+        return new RecallPacked(packedChunks, listed);
     }
 
     // The words each Prompt Chunk says, in the order said; a word none says, one the parse spelled its own way, counts in every one.
@@ -226,7 +196,15 @@ public static class RecallList
 
     // The score a memory must reach to be packed for one Prompt Chunk beside its own best; zero where there is too little to measure.
     public static double Line(IReadOnlyList<RecallEntry> list, double deviations = PackDeviations)
-        => list.Count < FewestToMeasure ? 0 : Math.Min(1, RankTurns.PackLine(list.Select(entry => entry.Score).ToList(), deviations));
+        => list.Count < FewestToMeasure ? 0 : Math.Min(1, PackLine(list.Select(entry => entry.Score).ToList(), deviations));
+
+    // The mean of the scores plus that many population standard deviations, rounded as a score is.
+    public static double PackLine(IReadOnlyList<double> scores, double deviations)
+    {
+        double mean = scores.Average();
+        double spread = Math.Sqrt(scores.Sum(score => (score - mean) * (score - mean)) / scores.Count);
+        return Math.Round(mean + deviations * spread, 4);
+    }
 
     // One list for a prompt of several chunks, both ways of choosing at once: each Prompt Chunk's own best memory is packed, so none it asks about is
     // crowded out, then the highest sums of a memory's scores against every Prompt Chunk, each under the one it came closest to and at most cap under
@@ -237,7 +215,7 @@ public static class RecallList
     {
         var byKey = (chunks ?? []).GroupBy(chunk => (chunk.TurnId, chunk.Position)).ToDictionary(group => group.Key, group => group.First());
         var summed = BestFirst(lists.SelectMany((list, index) => list.Select(entry => (Entry: entry, Index: index)))
-            .GroupBy(item => (item.Entry.TurnId, Position: item.Entry.Position ?? 0))
+            .GroupBy(item => (item.Entry.TurnId, item.Entry.Position))
             .Where(group => byKey.ContainsKey(group.Key))
             .Select(group =>
             {
@@ -249,20 +227,20 @@ public static class RecallList
         var own = new HashSet<(string TurnId, int Position)>();
         foreach (var list in lists)
         {
-            var best = BestFirst(list.Where(entry => entry.Score >= bar && !own.Contains((entry.TurnId, entry.Position ?? 0))), entry => entry).FirstOrDefault();
+            var best = BestFirst(list.Where(entry => entry.Score >= bar && !own.Contains((entry.TurnId, entry.Position))), entry => entry).FirstOrDefault();
             if (best is not null)
-                own.Add((best.TurnId, best.Position ?? 0));
+                own.Add((best.TurnId, best.Position));
         }
         var several = promptChunks is null ? lists.Select(_ => false).ToList() : FillsSeveral(promptChunks, lists.Select(list => list.Any(entry => entry.Score >= bar)).ToList());
         var caps = several.Select(more => more ? cap * SeveralTimes : cap).ToList();
         var lines = lists.Select((list, index) => Line(list, several[index] ? SeveralDeviations : PackDeviations)).ToList();
         // Each chunk's own best holds a place under the chunk it is set out beneath, which a sum packed first cannot take.
-        var room = Enumerable.Range(0, lists.Count).Select(index => caps[index] - summed.Count(item => item.Index == index && own.Contains((item.Entry.TurnId, item.Entry.Position ?? 0)))).ToArray();
+        var room = Enumerable.Range(0, lists.Count).Select(index => caps[index] - summed.Count(item => item.Index == index && own.Contains((item.Entry.TurnId, item.Entry.Position)))).ToArray();
         var packedChunks = new List<RecalledChunk>();
         var listed = new List<(RecallEntry Entry, bool Packed, string Why)>();
         foreach (var (entry, closest, index) in summed)
         {
-            bool isOwn = own.Contains((entry.TurnId, entry.Position ?? 0));
+            bool isOwn = own.Contains((entry.TurnId, entry.Position));
             string why = closest < bar ? $"under the {Text(bar)} bar on every Prompt Chunk"
                 : isOwn ? string.Empty
                 : closest < lines[index] ? $"under Prompt Chunk {index + 1}'s line of {Text(lines[index])}"
@@ -272,14 +250,14 @@ public static class RecallList
             listed.Add((entry, why.Length == 0, why));
             if (why.Length > 0)
                 continue;
-            var chunk = byKey[(entry.TurnId, entry.Position ?? 0)];
+            var chunk = byKey[(entry.TurnId, entry.Position)];
             packedChunks.Add(new RecalledChunk(chunk.TurnId, chunk.Said, chunk.Chunk, entry.Score, chunk.Kind)
             {
                 Reason = entry.By, WordScore = entry.WordScore, PromptScore = entry.PromptScore, Equation = entry.Equation,
-                Tier = ChunkRecall.TierName(entry.Position ?? 0), Unrefined = chunk.Unrefined, PromptChunk = index + 1,
+                Tier = ChunkRecall.TierName(entry.Position), PromptChunk = index + 1,
             });
         }
-        return new RecallPacked([], packedChunks, listed);
+        return new RecallPacked(packedChunks, listed);
     }
 
     // The sum written out, a score for each Prompt Chunk in the order said: "Σ Sᵢ = 0.62 + 0.41 + 0.1 = 1.13".

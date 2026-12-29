@@ -656,15 +656,14 @@ public sealed class DeployAzureCallHandler : IDeployStep
 
         try
         {
-            dataExplorer = await DataExplorerDatabase.LocateAsync(credential, context, cancellationToken);
+            dataExplorer = await DataExplorerDatabase.AddressAsync(credential, context, cancellationToken);
+            if (dataExplorer is null)
+                log.Error($"The Azure Data Explorer cluster {DeployAzureDataExplorer.ClusterName(context)} was not found, so {FunctionAppSettingNames.KustoQueryUri} and {FunctionAppSettingNames.KustoDatabase} keep whatever the app holds. Deploy the Azure Data Explorer step.");
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
         {
-            log.Error($"The Azure Data Explorer cluster could not be read ({ex.Message.Split('\n')[0].Trim()}).");
+            log.Error($"The Azure Data Explorer cluster could not be read ({ex.Message.Split('\n')[0].Trim()}), so {FunctionAppSettingNames.KustoQueryUri} and {FunctionAppSettingNames.KustoDatabase} keep whatever the app holds.");
         }
-
-        if (dataExplorer is null)
-            log.Error($"The Azure Data Explorer cluster {DeployAzureDataExplorer.ClusterName(context)} was not found, so {FunctionAppSettingNames.KustoQueryUri} and {FunctionAppSettingNames.KustoDatabase} keep whatever the app holds. Deploy the Azure Data Explorer step.");
 
         string? gatewayPrincipalId = null;
 

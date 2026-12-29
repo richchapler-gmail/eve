@@ -33,6 +33,9 @@ public interface IHearthWorkStore
     Task DeleteRecordAsync(string name, CancellationToken cancellationToken);
 }
 
+// What a caller sent, turned away before any work with why in its own words, so Logs warns of it and triage_errors makes no error of it.
+public sealed class RefusedInputException(string message) : ArgumentException(message);
+
 // Eve Remote's way in: eve writes a request, Hearth's service, which only calls out, takes it and sends back its answer, so nothing on
 // Hearth listens. `decision-a-device-proves-itself-with-a-token-signed-by-its-tpm-key`
 public sealed class HearthWork
@@ -48,6 +51,7 @@ public sealed class HearthWork
     public const string ListMemoryFilesFunctionName = "list_memory_files";
     public const string ReadMemoryFileFunctionName = "read_memory_file";
     public const string WriteMemoryFileFunctionName = "write_memory_file";
+    public const string RunJobFunctionName = "run_hearth_job";
     // A job goes by its tool's name, so what Hearth refuses reads as what was asked.
     public const string ListMemoryFilesJob = ListMemoryFilesFunctionName;
     public const string ReadMemoryFileJob = ReadMemoryFileFunctionName;
@@ -186,35 +190,50 @@ public sealed class HearthWork
     // MCP tool: list_memory_files, the memory files Hearth holds, each with its size, its sha256 and its earlier versions.
     // decision-the-memory-files-on-hearth-are-the-ones-that-count
     public async Task<JsonNode?> ListMemoryFilesAsync(JsonObject body, CancellationToken cancellationToken)
-        => await AskForFileAsync(body, new JsonObject { [JobField] = ListMemoryFilesJob }, "every name", cancellationToken).ConfigureAwait(false);
+        => await AskAndTellAsync(body, new JsonObject { [JobField] = ListMemoryFilesJob }, "every name", cancellationToken).ConfigureAwait(false);
 
     // MCP tool: read_memory_file, one part of one memory file as Hearth holds it, or of an earlier version.
     public async Task<JsonNode?> ReadMemoryFileAsync(JsonObject body, CancellationToken cancellationToken)
     {
-        string name = MemoryFileRules.Name(body);
-        int part = MemoryFileRules.Number(body, PartField, 1);
-        return await AskForFileAsync(body, new JsonObject { [JobField] = ReadMemoryFileJob, [NameField] = name, [VersionField] = MemoryFileRules.Text(body, VersionField), [PartField] = part },
+        var (name, version, part) = Checked(() => (MemoryFileRules.Name(body), MemoryFileRules.Text(body, VersionField), MemoryFileRules.Number(body, PartField, 1)));
+        return await AskAndTellAsync(body, new JsonObject { [JobField] = ReadMemoryFileJob, [NameField] = name, [VersionField] = version, [PartField] = part },
             $"{name} part {part}", cancellationToken).ConfigureAwait(false);
     }
 
     // MCP tool: write_memory_file, one part of a memory file, put in place by Hearth once every part is there and together they are what the writer said.
     public async Task<JsonNode?> WriteMemoryFileAsync(JsonObject body, CancellationToken cancellationToken)
     {
-        string name = MemoryFileRules.Name(body), sha = MemoryFileRules.Sha(body, Sha256Field), replaces = MemoryFileRules.Text(body, ReplacesField);
-        int part = MemoryFileRules.Number(body, PartField, 1), parts = MemoryFileRules.Number(body, PartsField, 1);
+        var (name, sha, replaces) = Checked(() => (MemoryFileRules.Name(body), MemoryFileRules.Sha(body, Sha256Field), MemoryFileRules.Text(body, ReplacesField)));
+        var (part, parts) = Checked(() => (MemoryFileRules.Number(body, PartField, 1), MemoryFileRules.Number(body, PartsField, 1)));
         string text = (body[TextField] as JsonValue)?.TryGetValue(out string? given) == true ? given : "";
-        MemoryFileRules.CheckPart(text, part, parts);
-        return await AskForFileAsync(body, new JsonObject
+        Checked(() => { MemoryFileRules.CheckPart(text, part, parts); return true; });
+        return await AskAndTellAsync(body, new JsonObject
         {
             [JobField] = WriteMemoryFileJob, [NameField] = name, [PartField] = part, [PartsField] = parts, [Sha256Field] = sha, [ReplacesField] = replaces, [TextField] = text,
         }, $"{name} part {part} of {parts}, {text.Length:N0} characters", cancellationToken).ConfigureAwait(false);
     }
 
-    // Each call told in Logs by its file and size, never its words, with who asked and whether Hearth did it; one handed over with no answer heard may have
+    // MCP tool: run_hearth_job, one job from the list in HearthJobs, never a command.
+    public async Task<JsonNode?> RunJobAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        var request = Checked(() => HearthJobs.Request(body));
+        return await AskAndTellAsync(body, request, HearthJobs.Describe(request), cancellationToken).ConfigureAwait(false);
+    }
+
+    // A check of what the caller sent, before Hearth is asked; Hearth runs the same checks, where a failure is not a caller's to mend.
+    private static T Checked<T>(Func<T> check)
+    {
+        try { return check(); }
+        catch (ArgumentException refused) { throw new RefusedInputException(refused.Message); }
+    }
+
+    // Each call told in Logs by its file and size or its inputs, never its words, with who asked and whether Hearth did it; one handed over with no answer heard may have
     // been done, so it is told as not known.
-    private async Task<JsonNode?> AskForFileAsync(JsonObject body, JsonObject request, string what, CancellationToken cancellationToken)
+    private async Task<JsonNode?> AskAndTellAsync(JsonObject body, JsonObject request, string what, CancellationToken cancellationToken)
     {
         string job = request[JobField]!.GetValue<string>();
+        if (HearthJobs.IsJob(job))
+            job = $"{RunJobFunctionName} {job}";
         void Tell(string outcome) => _log?.Invoke($"{job}: {what}, asked by {Asker(body)}, {outcome}");
         JsonObject said;
         try { said = await AskAsync(request, AnswerWait, cancellationToken).ConfigureAwait(false); }

@@ -21,9 +21,29 @@ public static class ApprovedFromWords
     // Shorter than this names nothing that could be held against a change.
     public const int FewestLetters = 12;
 
-    private static readonly Regex Quoted = new("^[ \\t*-]*Asked for: *[\"“](?<words>[^\\r\\n]+)[\"”]", RegexOptions.Multiline | RegexOptions.CultureInvariant);
+    private static readonly Regex Quoted = new("^[ \\t*-]*Asked for: *(?<line>[\"“][^\\r\\n]+[\"”])", RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
-    public static IReadOnlyList<string> Asked(QueueItem item) => Quoted.Matches(item.Description).Select(found => found.Groups["words"].Value.Trim()).Distinct(StringComparer.Ordinal).ToList();
+    public static IReadOnlyList<string> Asked(QueueItem item) => Quoted.Matches(item.Description).SelectMany(found => Quotations(found.Groups["line"].Value)).Distinct(StringComparer.Ordinal).ToList();
+
+    // Each quotation on the line, one inside another left in it. Marks that don't pair leave the line as one, which is found in nothing he said and so waits for him.
+    private static IReadOnlyList<string> Quotations(string line)
+    {
+        var quotations = new List<string>();
+        int depth = 0, start = 0;
+        for (int at = 0; at < line.Length; at++)
+        {
+            if (line[at] is not ('"' or '“' or '”'))
+                continue;
+            bool opens = line[at] == '“' || line[at] == '"' && (at == 0 || char.IsWhiteSpace(line[at - 1]) || line[at - 1] == '(');
+            if (opens && depth++ == 0)
+                start = at + 1;
+            if (!opens && --depth == 0)
+                quotations.Add(line[start..at].Trim());
+            if (depth < 0)
+                break;
+        }
+        return depth == 0 ? quotations : [line[1..^1].Trim()];
+    }
 
     // The questions that name one pull request in the words he is shown and quote what he said that asked for it; any other waits for his press as before.
     public static IReadOnlyList<(QueueItem Item, int Pull)> Candidates(IReadOnlyList<QueueItem> latest)
@@ -47,15 +67,29 @@ public static class ApprovedFromWords
         => Regex.Replace(text.Replace('“', '"').Replace('”', '"').Replace('‘', '\'').Replace('’', '\''), @"\s+", " ").Trim().ToLowerInvariant();
 
     private const RegexOptions Plain = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
-    // Who may do what, how changes go live, and Hearth, by where they are kept.
-    private static readonly Regex HisPlaces = new(@"^(CLAUDE\.md$|\.github/|\.claude/skills/(security-manager|approve-from-words)/|eve-service/|tools/(hearth/|put-approved-live|level-branches|join-branches|mark-ready|finish-change|open-proposed|.*\.ps1$))", Plain);
-    private static readonly Regex HisNames = new("(Access|Admin|Authori[sz]|Purge|Secret|Credential|Sign-?In|Signed-?In|Password|Token|KeyCache|Key-?Vault|AskingUser|AgentNames|OwnerPress|ProposedChange|PoolWorker|Add-?User|EveUsers|ListUsers|Waiting-?Ask|Approv|Role|Identity|Permission|Trust|Grant|Network|Firewall|Polic(y|ies)|Set-?Instruction)", Plain);
+    // Who may do what and how changes go live, by where they are kept.
+    private static readonly Regex HisPlaces = new(@"^(CLAUDE\.md$|\.github/|\.claude/skills/(security-manager|approve-from-words)/|tools/(put-approved-live|level-branches|join-branches|mark-ready|finish-change|(?!hearth/).*\.ps1$))", Plain);
+    private static readonly Regex HisNames = new("(Access|Admin|Authori[sz]|Purge|Secret|Credential|Sign-?In|Signed-?In|Password|Token|KeyCache|Key-?Vault|AskingUser|AgentNames|OwnerPress|Add-?User|EveUsers|ListUsers|Waiting-?Ask|Approv|Role|Identity|Permission|Trust|Grant|Network|Firewall|Polic(y|ies)|Set-?Instruction)", Plain);
     private static readonly Regex HisLines = new(@"roleAssignment|roleDefinition|principalId|AppRole|\.drop\b|\.purge\b|HttpMethod\.Delete|DeleteAsync|--delete\b", Plain);
     // A way in from outside, wherever it is written: who may use it is a line of its own that no name gives away.
     private static readonly Regex Doors = new(@"\[Function\(|HttpTrigger|AuthorizationLevel|\bMap(Get|Post|Put|Delete)\b", RegexOptions.CultureInvariant);
     // The files that hold his press and this rule among much else: only a line about either is his.
     private static readonly Regex HoldsTheRule = new(@"(QueueTable|QueueItems|RunWaitingJobs|Program)\.cs$", RegexOptions.CultureInvariant);
     private static readonly Regex RuleLines = new("Approv|Pressed|OwnerPress", RegexOptions.CultureInvariant);
+
+    // What runs on Hearth or builds it. A change here goes live without his press only after a clean security reading of the same commit.
+    private static readonly Regex OnHearth = new("^(eve-service|tools/hearth)/", Plain);
+    // There, the files that hold a lock, the backup, the door eve asks through, the stop, or what gets installed.
+    private static readonly Regex HisNamesOnHearth = new("(ClosedFolder|DeviceKey|DeviceJobs|HearthStop|TakeHearthWork|UpdateSelf|UpdateDesktop|InstalledFiles|GitHubMain|PersonRows|RunDeploy|Backup|autounattend|deploy-hearth)", Plain);
+    // And, in any file there, a line that deletes or writes over, changes a right, a protection or a proof, reaches out or listens, or looks in his own synced folders.
+    private static readonly Regex HisLinesOnHearth = new(@"Delete|overwrite|Remove-|Clear-|Disable-|\b(rm|rmdir|del|erase)\b|icacls|takeown|Set-Acl|AccessControl|AccessRule|LocalUser|LocalGroup|\bnet1? (user|localgroup|share)|SmbShare|RunAs|Firewall|netsh|Listener|"
+        + @"(New|Set|Stop)-Service|\bsc(\.exe)? |Defender|MpPreference|BitLocker|manage-bde|ExecutionPolicy|RegistryKey|\breg(\.exe)? |ItemProperty|HK(LM|CU)|schtasks|ScheduledTask|iCloud|OneDrive|Google ?Drive|UserProfile|SpecialFolder\."
+        + @"|https?://|HttpClient|WebRequest|Invoke-(Web|Rest)|Socket|Process\.Start|Start-Process|Certificate|Verif|Signature|\bRSA|\bskip", Plain);
+
+    public static bool TouchesHearth(IReadOnlyList<(string Path, string Changes)> files) => files.Any(file => OnHearth.IsMatch(file.Path));
+
+    // What the rebuild is made of, which GitHub tries on a Windows machine it throws away; no test copy runs it.
+    public static bool TouchesHearthsRebuild(IReadOnlyList<(string Path, string Changes)> files) => files.Any(file => file.Path.StartsWith("tools/hearth/", StringComparison.OrdinalIgnoreCase));
 
     // Why this change waits for his own press whatever he said, or nothing when it need not. Each file as GitHub gives its difference.
     public static string StaysHis(IReadOnlyList<(string Path, string Changes)> files)
@@ -83,6 +117,10 @@ public static class ApprovedFromWords
                 return $"it adds or changes a way into eve, in {name}";
             if (changed.Any(line => HisLines.IsMatch(line)))
                 return $"it touches a permission or a deletion in {name}";
+            if (OnHearth.IsMatch(path) && HisNamesOnHearth.IsMatch(name))
+                return $"it changes {name}, which guards Hearth or decides what is put on it";
+            if (OnHearth.IsMatch(path) && changed.Any(line => HisLinesOnHearth.IsMatch(line)))
+                return $"it touches a deletion, a protection or your own folders on Hearth, in {name}";
             if (HoldsTheRule.IsMatch(name) && changed.Any(line => RuleLines.IsMatch(line)))
                 return $"it touches how a yes is given, in {name}";
         }

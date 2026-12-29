@@ -23,10 +23,8 @@ public static class JobModels
     public static ModelJob Distill { get; } = new("modelDistillChunks", "Distill Chunks", "Boils what is known about one subject down to a few lasting facts.");
     public static ModelJob QueueAsks { get; } = new("modelEnterQueueAsks", "Queue Manager", "Finds what you asked for in a conversation and puts it on your list.");
     public static ModelJob SecurityManager { get; } = new("modelSecurityManager", "Security Manager", "Reads a finished change for ways in before it goes live.");
-    public static ModelJob ManagerReviews { get; } = new("modelManagerReviews", "Managers", "Runs the managers' regular looks that eve does herself, the Cost Manager's first.");
-    public static ModelJob NextItem { get; } = new("modelNextItem", "Next Item", "Takes the next thing on my list, decides whether it is worth doing, and gets it ready to start.");
 
-    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager, ManagerReviews, NextItem];
+    public static IReadOnlyList<ModelJob> All { get; } = [Chunk, Rechunk, Distill, QueueAsks, SecurityManager];
 
     // A choice as it was last saved.
     public sealed record Choice(string Family, DateTimeOffset? SavedAt, string Source);
@@ -49,6 +47,12 @@ public static class JobModels
     // decision-jobs-start-on-sonnet-and-earn-anything-dearer
     public static IReadOnlyList<string> Steps { get; } = ["Haiku", "Sonnet", "Opus"];
     public const int FailuresOnAStep = 2;
+
+    // The same kinds by size, small to large, which is how a call asks for one, so another vendor's models are named here and nowhere else.
+    public static IReadOnlyList<string> Sizes { get; } = ["small", "medium", "large"];
+
+    public static string? OfSize(string size, ModelCatalog catalog)
+        => Steps.Zip(Sizes).Where(each => string.Equals(each.Second, size, StringComparison.OrdinalIgnoreCase)).Select(each => catalog.Newest(each.First).Model).FirstOrDefault();
 
     // The kind so many steps above this one, or null past the top and for a kind that is none of them.
     public static string? Above(string? family, int steps)

@@ -6,8 +6,8 @@ using System.Text.RegularExpressions;
 
 namespace maas.Data;
 
-// The note every Packed Prompt opens with: the last question eve asked the person, and what waits on them now, so a prompt that names nothing, "yes" or
-// "is that everything", is read against what it answers. No model call. decision-the-packed-prompt-opens-with-where-we-are
+// The note that opens a person's own Packed Prompt: the last question eve asked them and what waits on them in the queue as it stands, so "yes" or "is that
+// everything" is read against what it answers. No model call. decision-the-packed-prompt-opens-with-where-we-are
 public static class WhereWeAre
 {
     public const string Step = "where we are";
@@ -25,6 +25,10 @@ public static class WhereWeAre
     public const int MostCharacters = 240;
     // A question to the person closes an answer; one further up is part of what was said.
     private const int ClosingCharacters = 500;
+    // A dated item waits on them only once it is this near, or past; further off it is a plan.
+    private const int DueWithinDays = 3;
+    // More titles than the note has room for, so the rest are only counted.
+    private const int TitlesRead = 30;
 
     public static string AskedQuery(string userId, string turnId = "")
         => string.Join("\n",
@@ -34,13 +38,18 @@ public static class WhereWeAre
             $"| top {TurnsRead} by Timestamp desc",
             "| project AskedAt = Timestamp, Response");
 
-    // The person's first open items; everybody else has none, since the queue is an admin's.
+    // What waits on the person now: their open questions, then what is due soon or overdue, read from the items alone so an answered one is never named.
+    // Due is a yyyy-MM-dd day read as UTC, at most a day off the person's own; everybody else has none, since the queue is an admin's.
     public static string WaitingQuery(string userId)
         => string.Join("\n",
-            $"{EveTables.QueueItems} | summarize arg_max(SavedAt, Owner, Status, Title, Description, Priority) by ItemId",
-            $"| where Owner == {KustoText.Quote(userId)} and Status == 'Open'",
-            "| top 3 by Priority asc",
-            "| project WaitingTitle = Title, Description");
+            $"{EveTables.QueueItems} | summarize arg_max(SavedAt, Owner, Status, Subject, Title, Priority, Due) by ItemId",
+            $"| where Owner == {KustoText.Quote(userId)} and Status == 'Open' and Subject !in ('to-test', 'graph-review') and Title !startswith 'To Test'",
+            $"| extend Question = Subject == {KustoText.Quote(QueueTable.ApprovalsSubject)}, DueAt = todatetime(Due)",
+            $"| where Question or DueAt <= now({DueWithinDays}d)",
+            "| order by Question desc, iff(Question, datetime(null), DueAt) asc, Priority asc",
+            $"| summarize WaitingCount = count(), Titles = make_list(Title, {TitlesRead})",
+            "| mv-expand WaitingTitle = Titles to typeof(string)",
+            "| project WaitingTitle, WaitingCount");
 
     // The question an answer closed with, with the sentence before it when both fit, since "Can I put those live?" leans on it; null when it asked none.
     public static string? QuestionIn(string? response)
@@ -60,25 +69,18 @@ public static class WhereWeAre
         return null;
     }
 
-    // What waits, from the person's first item: the first sentence of each numbered line, which is how the one list is written, or else the items' titles.
-    public static string WaitingIn(IReadOnlyList<(string Title, string Description)> items)
+    // As many titles as fit, and how many more of all that wait were left out; nothing waiting is no words.
+    public static string WaitingIn(IReadOnlyList<string> titles, long waiting)
     {
-        if (items.Count == 0)
-            return string.Empty;
-        string forThem = AgentNames.ForThePerson(items[0].Description);
-        var asks = Regex.Matches(forThem, @"^\s*\d+[.)]\s+(.+)$", RegexOptions.Multiline)
-            .Select(line => Regex.Split(line.Groups[1].Value.Trim(), @"(?<=[.!?])\s+")[0].TrimEnd('.')).ToList();
-        if (asks.Count == 0)
-            asks = items.Select(item => item.Title.Trim()).Where(title => title.Length > 0).ToList();
         var kept = new List<string>();
-        foreach (string ask in asks)
+        foreach (string title in titles.Select(title => title.Trim()).Where(title => title.Length > 0))
         {
-            if (kept.Count > 0 && kept.Sum(one => one.Length + 2) + ask.Length > MostCharacters)
+            if (kept.Count > 0 && kept.Sum(one => one.Length + 2) + title.Length > MostCharacters)
                 break;
-            kept.Add(Shortened(ask));
+            kept.Add(Shortened(title));
         }
-        int left = asks.Count - kept.Count;
-        return string.Join("; ", kept) + (left > 0 ? $"; and {left.ToString(CultureInfo.InvariantCulture)} more" : string.Empty);
+        long left = waiting - kept.Count;
+        return string.Join("; ", kept) + (kept.Count > 0 && left > 0 ? $"; and {left.ToString(CultureInfo.InvariantCulture)} more" : string.Empty);
     }
 
     // The note, or empty when nothing was asked and nothing waits.

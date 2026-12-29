@@ -13,12 +13,16 @@ namespace maas.Functions;
 public sealed class OperationalFunctions
 {
     private readonly OperationalTools _operational;
+    private readonly NodeTools _nodes;
+    private readonly SilverTools _silver;
     private readonly FunctionSettings _settings;
     private readonly ILogger<OperationalFunctions> _log;
 
-    public OperationalFunctions(OperationalTools operational, FunctionSettings settings, ILogger<OperationalFunctions> log)
+    public OperationalFunctions(OperationalTools operational, NodeTools nodes, SilverTools silver, FunctionSettings settings, ILogger<OperationalFunctions> log)
     {
         _operational = operational;
+        _nodes = nodes;
+        _silver = silver;
         _settings = settings;
         _log = log;
     }
@@ -83,7 +87,49 @@ public sealed class OperationalFunctions
         FunctionContext context)
         => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, ChunkDistilling.FunctionName, _operational.DistillChunksAsync, context.CancellationToken, adminOnly: true);
 
-    // refine_chunks, Private, run by Data Factory's medallion pipeline every quarter hour as the factory's identity.
+    [Function(NodeJudging.FunctionName)]
+    public Task<IActionResult> JudgeNodesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeJudging.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeJudging.FunctionName, _operational.JudgeNodesAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(NodeMaking.SilverFunctionName)]
+    public Task<IActionResult> MakeSilverNodesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeMaking.SilverFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeMaking.SilverFunctionName, _nodes.MakeSilverNodesAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(NodeMaking.GoldFunctionName)]
+    public Task<IActionResult> MakeGoldNodesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeMaking.GoldFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeMaking.GoldFunctionName, _nodes.MakeGoldNodesAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(NodeMaking.LineageFunctionName)]
+    public Task<IActionResult> GetNodeLineageAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + NodeMaking.LineageFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, NodeMaking.LineageFunctionName, _nodes.GetNodeLineageAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(SilverMaking.FunctionName)]
+    public Task<IActionResult> MakeSilverChunksAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + SilverMaking.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, SilverMaking.FunctionName, _silver.MakeSilverChunksAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(KeptJokes.SuspectFunctionName)]
+    public Task<IActionResult> SuspectJokesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + KeptJokes.SuspectFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, KeptJokes.SuspectFunctionName, _operational.SuspectJokesAsync, context.CancellationToken, adminOnly: true);
+
+    [Function(KeptJokes.MarkFunctionName)]
+    public Task<IActionResult> MarkJokesAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + KeptJokes.MarkFunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, KeptJokes.MarkFunctionName, _operational.MarkJokesAsync, context.CancellationToken, adminOnly: true);
+
+    // refine_chunks, Private, run by Data Factory's medallion pipeline, each quarter hour unless paused, as the factory's identity.
     [Function(ChunkRefining.FunctionName)]
     [Description("Private, run by Data Factory every quarter hour: refines new chunks from Bronze to Silver and from Silver to Gold.")]
     public Task<IActionResult> RefineChunksAsync(

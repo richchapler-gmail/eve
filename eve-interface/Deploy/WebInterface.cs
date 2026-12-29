@@ -261,7 +261,11 @@ window.addEventListener("message", event => {
           --font-navigation-heading: var(--font-medium); --font-caption: var(--font-extra-small); --font-fine-print: var(--font-extra-extra-small); --font-pill: var(--font-small); --font-pill-inside-pill: var(--font-extra-small);
           --font-control: var(--font-small); --font-compact-control: var(--font-small); --font-table: var(--font-medium); --font-code: var(--font-medium);
           /* The three tiers of memory are the metals they are named for, in Dark and Light alike, and Transcripts a pale blue that is none of them. */
-          --bronze: #cd7f32; --silver: #c0c0c0; --gold: #d4af37; --transcripts: #dbe8f7; --metal-ink: #0f1720;
+          --bronze: #9c5f26; --bronze-ink: #ffffff; --silver: #c0c0c0; --gold: #d4af37; --transcripts: #dbe8f7; --metal-ink: #0f1720;
+          /* A kind's badge is a shade deeper than any pill's fill, so it shows on every one: decision-a-pill-inside-a-pill-is-light-with-a-black-line */
+          --kind-blue: #a9c8ee; --kind-green: #a8d8a8; --kind-lavender: #d2b4ea; --kind-yellow: #f7da7c; --kind-peach: #f6bd9c; --kind-pink: #f2aec6; --kind-teal: #97d9d2; --kind-orange: #ffb45c;
+          /* Packed Prompt's parts, each a pale fill by what it is, its legend's dots and its pills alike. */
+          --packed-instruction: #dbe8f7; --packed-chunk: #dcefdc; --packed-conversation: #ece0f5; --packed-prompt: #fdf3d0;
           /* A pill inside a pill is near white with near black words and a black hairline, so it stands out from any parent in either theme. */
           --sub-pill: #f6f8fa; --sub-pill-line: .5px solid #000; --lift: rgba(255, 255, 255, .12);
           /* Every rounded corner, pill, box and button alike, is this one radius, so they go from square to round together. */
@@ -384,6 +388,8 @@ window.addEventListener("message", event => {
   .widget .heading-status:empty { display: none; }
   /* Approve All sits at the heading's right, above the Approve buttons it presses. */
   .widget #waitingAsksStatus { order: 0; flex: 0 0 auto; margin-left: auto; }
+  /* When a Queue Widget last read, at the right of its heading, the same on every one. */
+  .state-badge.widget-updated { margin-left: auto; align-self: center; font-weight: 400; }
   /* The Queue page's headings hold one short status, quiet beside the name. */
   .active-heading .heading-status { font-size: var(--font-label); font-weight: 400; color: var(--panel-quiet); margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; align-self: center; }
   ul.item-bullets { margin: 2px 0 0; padding-left: 16px; font-size: var(--font-label); }
@@ -438,6 +444,7 @@ window.addEventListener("message", event => {
      person in one small line, and one quiet line, each line whole on hover. */
   .queue-pill { gap: var(--gap-medium); text-align: left; align-items: flex-start; } .queue-pill[data-open], .queue-pill[data-toggle] { cursor: pointer; }
   .subject-icon { flex: none; width: 1.3em; height: 1.3em; } .subject-icon svg { display: block; width: 100%; height: 100%; }
+  .refresh-wheel { width: 1em; height: 1em; margin-top: .15em; color: var(--panel-quiet); }
   .queue-pill .pill-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
   .queue-pill .pill-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
   .queue-pill .pill-sentence { font-size: var(--font-caption); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -453,12 +460,13 @@ window.addEventListener("message", event => {
   /* :where keeps a page's pill below .pill .pill, so the pill inside a pill is the same small size on every page. */
   .tier-pills > .pill { cursor: pointer; } .tier-pills .pill.chosen { outline: 2px solid var(--foreground); outline-offset: 1px; }
   .chunk-table { display: flex; flex-direction: column; } .chunk-table[hidden] { display: none; }
-  .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
+  .tier-Transcripts { background: var(--transcripts); } .tier-Bronze, .pill .pill.tier-Bronze { background: var(--bronze); color: var(--bronze-ink); } .tier-Silver, .pill .pill.tier-Silver { background: var(--silver); } .tier-Gold, .pill .pill.tier-Gold { background: var(--gold); }
   .turn { position: relative; margin: 2px 3px var(--gap-large); padding: var(--gap-small) var(--gap-medium) var(--gap-large); background: #1f4466; border-radius: var(--corner-radius); }
   .turn .headline { text-align: right; font-size: var(--font-panel-heading); line-height: 1.375; font-weight: 400; color: #fff; }
   .turn .sections { display: grid; grid-template-columns: 112px minmax(0, 1fr); column-gap: var(--gap-medium); row-gap: var(--gap-small); }
   .turn .label { font-size: var(--font-label); line-height: 1.15; color: #d6e2ee; margin-top: 2px; }
-  .turn .label.sub { margin-left: var(--gap-small); }
+  /* A name beneath another is a size down, which is also the size of the words it stands beside. */
+  .turn .label.sub { margin-left: var(--gap-small); font-size: var(--font-caption); }
   /* A turn holds hundreds of pills, so its pills are a size down, and the one inside each a size below that. */
   .turn, .turn-why { --font-pill: var(--font-extra-small); --font-pill-inside-pill: var(--font-extra-extra-small); }
   .turn-why { display: flex; flex-direction: column; gap: var(--gap-medium); font-size: var(--font-label); }
@@ -478,15 +486,21 @@ window.addEventListener("message", event => {
   /* As much room before the words as between them and the first badge. */
   .tpill.kind { background: var(--field); padding: var(--pill-inset) var(--pill-inset) var(--pill-inset) var(--gap-medium); } .tpill.kind > .words { margin-right: var(--gap-small); }
   /* A badge wears a pastel by its kind, the words' beside the facts', so what a pill holds is seen before it is read. */
-  .pill .pill.kind-blue { background: #dbe8f7; } .pill .pill.kind-green { background: #dcefdc; } .pill .pill.kind-lavender { background: #ece0f5; } .pill .pill.kind-yellow { background: #fdf3d0; }
-  .pill .pill.kind-peach { background: #fbe0d0; } .pill .pill.kind-pink { background: #f9dce6; } .pill .pill.kind-teal { background: #d5efec; }
+  .pill .pill.kind-blue { background: var(--kind-blue); } .pill .pill.kind-green { background: var(--kind-green); } .pill .pill.kind-lavender { background: var(--kind-lavender); } .pill .pill.kind-yellow { background: var(--kind-yellow); }
+  .pill .pill.kind-peach { background: var(--kind-peach); } .pill .pill.kind-pink { background: var(--kind-pink); } .pill .pill.kind-teal { background: var(--kind-teal); } .pill .pill.kind-orange { background: var(--kind-orange); }
   .tpill b { font-weight: 400; }
   .tpill[data-copy] { cursor: copy; } .tpill.copied { background: #d9f0dc; border-color: #2e7d32; }
-  /* Packed Prompt's parts in a pastel by what each is, named by the legend above them, so an instruction never reads as a memory. */
-  .tpill.packed-instruction, .packed-legend .packed-instruction { background: #dbe8f7; } .tpill.packed-chunk, .packed-legend .packed-chunk { background: #dcefdc; }
-  .tpill.packed-conversation, .packed-legend .packed-conversation { background: #ece0f5; } .tpill.packed-prompt, .packed-legend .packed-prompt { background: #fdf3d0; }
-  .packed-legend { display: flex; flex-wrap: wrap; gap: var(--gap-medium); font-size: var(--font-caption); color: var(--panel-quiet); }
-  .packed-legend i { display: inline-block; width: 10px; height: 10px; border: var(--outline); border-radius: var(--corner-radius); margin-right: var(--gap-small); vertical-align: -1px; }
+  /* Packed Prompt's parts in a pastel by what each is, named by the legend in the corner, so an instruction never reads as a memory. */
+  .tpill.packed-instruction { background: var(--packed-instruction); } .tpill.packed-chunk { background: var(--packed-chunk); }
+  .tpill.packed-conversation { background: var(--packed-conversation); } .tpill.packed-prompt { background: var(--packed-prompt); }
+  /* A legend is one outlined pill of dots and their names, wherever one shows. */
+  .legend { display: flex; flex-wrap: wrap; column-gap: var(--gap-medium); box-sizing: border-box; border: var(--outline); border-radius: var(--corner-radius); padding: 1px var(--gap-small) 2px; font-size: var(--font-caption); line-height: 1.3; color: var(--panel-ink); white-space: nowrap; max-width: 100%; }
+  .legend i { display: inline-block; box-sizing: border-box; width: 9px; height: 9px; border: var(--outline); border-radius: var(--corner-radius); margin-right: 3px; vertical-align: middle; }
+  /* Packed's legend sits in its upper right corner. Its pills are laid as words are, so only the rows beside the legend stop short of it. */
+  .turn .packed { flex: 1; min-width: 0; } .turn .packed > .legend { float: right; margin: 1px 0 var(--gap-small) var(--gap-medium); }
+  .turn .packed > .pills { display: block; line-height: 0; margin: 1px 0 0; } .turn .packed > .pills > .pill { vertical-align: top; margin: 0 var(--gap-small) var(--gap-small) 0; }
+  .turn .packed > .chunk-math { margin-bottom: var(--gap-small); }
+  @media (max-width: 700px) { .turn .packed > .legend { float: none; width: fit-content; margin-left: 0; } }
   .spin { width: 12px; height: 12px; border: 2px solid #c7d6e6; border-top-color: var(--accent); border-radius: 50%; animation: spin 0.9s linear infinite; flex: none; margin-top: 1px; }
   @keyframes spin { to { transform: rotate(360deg); } }
   .score { display: grid; grid-template-columns: 72px 160px auto minmax(0, 1fr); column-gap: var(--gap-medium); align-items: center; font-size: var(--font-label); line-height: 1.15; }
@@ -499,7 +513,7 @@ window.addEventListener("message", event => {
   /* A prompt of several Prompt Chunks shows its math: a column of scores for each chunk, the sum last, the chunk a memory was packed for in bold. */
   .chunk-math { display: grid; justify-content: start; column-gap: var(--gap-medium); row-gap: var(--gap-small); align-items: center; font-size: var(--font-label); line-height: 1.15; }
   .chunk-math .said { grid-column: 1 / -1; color: var(--panel-ink); font-weight: 600; margin-top: var(--gap-small); }
-  .chunk-math .tpill { max-width: 560px; }
+  .chunk-math .tpill { max-width: 560px; justify-self: start; }
   .chunk-math .number { text-align: right; color: var(--panel-quiet); font-variant-numeric: tabular-nums; }
   .chunk-math .number.own { color: var(--panel-ink); font-weight: 600; }
   .chunk-math .number.sum { color: var(--panel-ink); border-left: var(--outline); padding-left: var(--gap-medium); }
@@ -512,8 +526,7 @@ window.addEventListener("message", event => {
   .timeline .ticks { position: relative; height: 13px; font-size: var(--font-caption); color: var(--panel-quiet); }
   .timeline .ticks span { position: absolute; top: 1px; white-space: nowrap; }
   .timeline .break { width: 52px; flex: none; display: flex; flex-direction: column; align-items: center; font-size: var(--font-caption); color: var(--panel-quiet); }
-  .timeline .legend { align-self: center; display: flex; gap: var(--gap-medium); border: var(--outline); border-radius: var(--corner-radius); padding: 1px var(--gap-small) 2px; margin-top: 2px; font-size: var(--font-caption); color: var(--panel-ink); white-space: nowrap; max-width: 100%; overflow: hidden; }
-  .timeline .legend i { display: inline-block; width: 7px; height: 7px; border-radius: var(--corner-radius); margin-right: 3px; vertical-align: middle; }
+  .timeline .legend { align-self: center; margin-top: 2px; }
   .turn .lanes .label { height: 16px; padding-top: 3px; box-sizing: border-box; margin-top: 0; }
   .turn .footer { display: flex; flex-wrap: wrap; gap: var(--gap-small); margin: var(--gap-small) 0 0 120px; }
   .turn .when { position: absolute; right: -5px; bottom: -5px; background: var(--field); border-radius: var(--corner-radius); }
@@ -764,7 +777,6 @@ window.addEventListener("message", event => {
   /* A page in a group, and a child under its page, start a step in from the name above them, past their grip. */
   .nav-item.in-group > .grip { left: 2px; top: 6px; opacity: .45; } #nav .nav-item.in-group > a { padding-left: 26px; }
   .nav-child { position: relative; } .nav-child .grip { left: 2px; top: 4px; opacity: .45; } .nav-child:hover .grip { opacity: 1; color: var(--ink-strong); } .nav-child.dragging { opacity: .5; }
-  .nav-more { display: block; margin: 3px 0 3px 26px; font-size: var(--font-body); }
   #nav a.child { padding: 3px var(--gap-medium) 3px 26px; font-size: var(--font-label); }
   /* A group or a page with children is a box, as the desktop draws them: its name pressed expands or collapses it, its chevron at the right says which,
      its grip at the left moves it; collapsed until opened, and only one open at a time, so the side bar stays one short list. */
@@ -841,7 +853,7 @@ window.addEventListener("message", event => {
   table.tree textarea { width: 100%; box-sizing: border-box; min-height: 60px; font: inherit; }
   #notes { font-size: var(--font-body); color: var(--panel-quiet); margin: 0; }
   .popover { position: fixed; top: 52px; right: 24px; width: 380px; max-height: 70vh; overflow: auto; z-index: 10; background: var(--field); color: var(--control-ink); border: var(--outline); border-radius: var(--corner-radius); padding: var(--gap-medium) var(--gap-medium); box-shadow: 0 6px 24px rgba(0,0,0,.35); }
-  .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; }
+  .popover > .panel-title { display: flex; justify-content: space-between; align-items: center; gap: var(--gap-small); }
   .popover.sources { width: 560px; }
   .popover.sources .dim { color: var(--panel-quiet); }
   .popover.sources .source { padding: var(--gap-small) 0; border-top: 1px solid var(--panel-line); white-space: pre-wrap; }
@@ -857,10 +869,11 @@ window.addEventListener("message", event => {
     --panel-ink: var(--surface-ink); --panel-quiet: var(--surface-quiet); --panel-line: var(--control-line); color: var(--panel-ink);
   }
   /* A pale box keeps the dark ink in Dark and Light alike, since its own colour does not change with them. */
-  .tier-Transcripts, .tier-Bronze, .tier-Silver, .tier-Gold, .tpill.packed-instruction, .tpill.packed-chunk, .tpill.packed-conversation, .tpill.packed-prompt, .tpill.copied, .location-pill, .exclusion-area.excluded,
+  .tier-Transcripts, .tier-Silver, .tier-Gold, .tpill.packed-instruction, .tpill.packed-chunk, .tpill.packed-conversation, .tpill.packed-prompt, .tpill.copied, .location-pill, .exclusion-area.excluded,
   .exclusion-area.proposed, .contest-box, .callout, .instruction-card, .rules .match {
     --panel-ink: #1b2738; --panel-quiet: #5b6b80; --panel-line: var(--control-line); --link: #0f4c93; color: var(--panel-ink);
   }
+  .tier-Bronze { --panel-ink: var(--bronze-ink); --panel-quiet: var(--bronze-ink); color: var(--panel-ink); }
   /* What is pressed takes Selected and white ink, a queue item and its subject's heading as a question set is. */
   .qs-row.set.chosen, .subject-head.chosen, .pill-full.chosen { --panel-ink: #fff; --panel-quiet: #c8d6e8; --mark-good: #8fe0b0; --mark-late: #f2c063; --mark-bad: #ffa9a0; color: #fff; }
   /* A diagram is fitted to its box and scrolls inside it, so it never runs past the page's edge or fold; it sits on Surface, not a white sheet. */
@@ -1604,12 +1617,12 @@ function showUpdated() {
   $("headerUpdated").textContent = text && (("__BUILD__".length ? " | " : "") + text);
 }
 
-// Each page's foot says when it last read Eve.
-function markUpdated(element) {
+// Each page's foot says when it last read Eve, now unless given when.
+const lastUpdated = when => "Last Updated: " + formatClock(when);
+function markUpdated(element, when) {
   const page = element.closest(".page");
   const foot = page && page.querySelector("[data-updated]");
-  const text = "Last Updated: " + formatClock(new Date());
-  if (foot) foot.textContent = text;
+  if (foot) foot.textContent = lastUpdated(when || new Date());
   if (page && !page.hidden) showUpdated();
 }
 
@@ -1878,7 +1891,7 @@ async function copyCost() {
 const GROUPS = ["Memories", "Self", "", "Hardware", "Evaluate", "Manage"];
 // Eve's mark, a robotic hand writing with a pencil, in white, kept in the page so it needs no request of its own.
 const EVE_MARK = "data:image/webp;base64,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";
-// What Data Factory runs, on one page: each pipeline as get_nightly gives it, then what the five-minute clock wakes, eve's next item and each manager
+// What Data Factory runs, on one page: each pipeline as get_nightly gives it, then what the five-minute clock wakes, each manager
 // with the line it last wrote on its own queue item.
 const elapsedClock = seconds => seconds == null ? "" : `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 // eve's own work by the hour, read from the Logs rows of type scheduled that send_event writes for each run's report, so idle hours and stalls
@@ -1952,7 +1965,7 @@ async function loadActivity() {
       if (!answer.more || !answer.oldest) break;
       before = answer.oldest;
     }
-    const [items, read, tries, nightly] = await Promise.all([callTool("get_queue_items", { owner: "Eve", status: "Open" }).catch(() => ({})), loggedThisWeek("function", CLOCK_READING), loggedThisWeek("deploy", TEST_COPY_TRY), callTool("get_nightly", {}).catch(() => ({ message: "What Data Factory runs could not be read, press Refresh" }))]);
+    const [items, read, tries, nightly] = await Promise.all([callTool("get_queue_items", { owner: "Eve", status: "Open" }).catch(() => ({})), loggedThisWeek("function", CLOCK_READING).catch(() => ({ rows: [] })), loggedThisWeek("deploy", TEST_COPY_TRY).catch(() => ({ rows: [] })), callTool("get_nightly", {}).catch(() => ({ message: "What Data Factory runs could not be read, press Refresh" }))]);
     const runs = activityRuns(logs).concat(clockRuns(read.rows)).sort((a, b) => String(b.When).localeCompare(String(a.When))), hours = activityHours(runs, new Date());
     drawDataFactory(nightly, managersOf(items.items || []), runs);
     stackedBarChart($("activityChart"), hours.labels, hours.series, value => String(value));
@@ -1982,31 +1995,29 @@ function scheduleRow(schedule) {
   const failedStep = status === "failed" && (latest.steps || []).find(step => (step.status || "").toLowerCase() === "failed");
   const error = schedule.error || (off ? `Switched off: ${schedule.triggerState}` : status === "failed" ? [failedStep && failedStep.name, (failedStep && failedStep.error) || latest.message].filter(Boolean).join(": ") || "Failed" : "");
   return { icon: "DevOps", title: pipelineName(schedule), hover: sentence(schedule.purpose || ""), state: error ? "failed" : "", error: error,
-    parts: [!latest ? "No run in three days" : status === "succeeded" || status === "failed" ? `Ran ${whenShort(latest.start)}, elapsed ${elapsedClock(latest.seconds)}` : `Running since ${whenShort(latest.start)}`,
-      off ? "" : `Next ${whenShort(schedule.next)}`] };
+    parts: [schedule.paused ? sentence(schedule.paused) : "", !latest ? "No run in three days" : status === "succeeded" || status === "failed" ? `Ran ${whenShort(latest.start)}, elapsed ${elapsedClock(latest.seconds)}` : `Running since ${whenShort(latest.start)}`,
+      off || schedule.paused ? "" : `Next ${whenShort(schedule.next)}`] };
 }
 
-// What the five-minute clock wakes, by its last run: eve's next item, then each manager with the line it last wrote, which pressed opens its item.
+// What the five-minute clock wakes, by its last run: each manager with the line it last wrote, which pressed opens its item.
 function clockRow(name, runs, says, manager) {
-  const last = runs.find(run => run.Task === name), next = nextRun(manager ? manager.recurrence : "every five minutes");
-  return { id: manager && manager.itemId, icon: manager ? name.replace(/ Manager$/, "") : "Queue", title: `${name}: ${says}`, hover: manager ? manager.purpose : "eve judges the next item on her queue, one at a time",
+  const last = runs.find(run => run.Task === name), next = nextRun(manager.recurrence);
+  return { id: manager.itemId, icon: name.replace(/ Manager$/, ""), title: `${name}: ${says}`, hover: manager.purpose, recurrence: manager.recurrence,
     parts: [last ? `Ran ${whenShort(last.When)}` : "No run this week", next ? `Next ${whenShort(next.toISOString())}` : ""] };
 }
 
-// The team as the dashboard shows it: the worker and eve from the hour's report card, then each manager by the line it last wrote. A manager whose finished
+// The team as the dashboard shows it: each manager by the line it last wrote. A manager whose finished
 // look the queue refused in the last ten minutes is stuck, says so and stands first.
-const REPORT_CARD = /^Report card, .*?: the worker (.*?); (.*)$/s, REFUSED_LOOK = "look could not be written on the queue";
+const REFUSED_LOOK = "look could not be written on the queue";
 const STUCK_MINUTES = 10;
 function teamRows(items, refused, now) {
-  const own = items.find(item => REPORT_CARD.test(item.progress || "")), card = own ? REPORT_CARD.exec(own.progress) : null;
   const row = (id, icon, title, sentence, savedAt, recurrence, stuck) => {
     const next = nextRun(recurrence, now);
-    return { id: id, icon: icon, title: title, sentence: stuck ? "Its work is finished, but the queue refused to save it" : sentence, state: stuck ? "failed" : "",
+    return { id: id, icon: icon, title: title, recurrence: recurrence, sentence: stuck ? "Its work is finished, but the queue refused to save it" : sentence, state: stuck ? "failed" : "",
       parts: [stuck ? "Stuck" : "", savedAt ? `Last ${whenShort(savedAt)}` : "", next ? `Next ${whenShort(next.toISOString())}` : ""] };
   };
   const stuck = name => (refused || []).some(log => (log.message || "").includes(`the ${name}'s ${REFUSED_LOOK}`) && now - new Date(log.to) < STUCK_MINUTES * 60000);
-  return (card ? [row(own.itemId, "Automation", "Worker", sentence(card[1]), own.savedAt, "every five minutes"), row(own.itemId, "Queue", "Eve's Hourly Reading", sentence(card[2].replace("handed to it", "handed to the worker")), own.savedAt, own.recurrence)] : [])
-    .concat(managersOf(items).map(manager => row(manager.itemId, manager.name.replace(/ Manager$/, ""), "Manager", manager.latest || manager.purpose, manager.savedAt, manager.recurrence, stuck(manager.name))))
+  return managersOf(items).map(manager => row(manager.itemId, manager.name.replace(/ Manager$/, ""), "Manager", manager.latest || manager.purpose, manager.savedAt, manager.recurrence, stuck(manager.name)))
     .sort((a, b) => (b.state === "failed") - (a.state === "failed"));
 }
 const teamWidget = { empty: "Nobody has worked yet", read: async () => {
@@ -2015,8 +2026,7 @@ const teamWidget = { empty: "Nobody has worked yet", read: async () => {
 } };
 
 function drawDataFactory(nightly, managers, runs) {
-  const judged = runs.find(run => run.Task === NEXT_ITEM);
-  const rows = (nightly.schedules || []).map(scheduleRow).concat(clockRow(NEXT_ITEM, runs, judged ? judged.Response : "Nothing judged yet"), managers.map(manager => clockRow(manager.name, runs, manager.latest || manager.purpose, manager)));
+  const rows = (nightly.schedules || []).map(scheduleRow).concat(managers.map(manager => clockRow(manager.name, runs, manager.latest || manager.purpose, manager)));
   $("activityJobs").innerHTML = (nightly.message ? `<div class="run-error">${escapeText(nightly.message)}</div>` : "")
     + rows.map(row => `<div class="queue-node">${queuePill(row)}${row.error ? `<div class="run-error">${escapeText(row.error)}</div>` : ""}</div>`).join("");
   $("activityJobs").querySelectorAll("[data-open]").forEach(pill => pill.onclick = () => openOnQueue(pill.dataset.open));
@@ -2171,8 +2181,8 @@ async function loadFunctions() {
 // expands to exactly what would run; read as the Dashboard is and each time it is looked at again. What cannot be undone takes a second press.
 // askSaid outlasts a look at another tab, since a new person's one-time password is shown here once and kept nowhere.
 let waitingAsks = [], asksOpen = new Set(), askArmed = null, askBusy = false, asksRead = 0, askSaid = "";
-// Approve All leaves out what cannot be taken back and who may sign in, since each of those is worth a press of its own.
-const askInAll = ask => ask.undone && ask.action !== "__ADDUSER__";
+// Approve All leaves out what cannot be taken back, who may sign in, and any question that is not a finished change going live: each is worth a press of its own.
+const askInAll = ask => ask.undone && ask.action !== "__ADDUSER__" && (ask.action !== "question" || ask.inApproveAll === true);
 
 async function loadWaitingAsks() {
   if (!token() || askBusy || !$("waitingAsks")) return;
@@ -2244,8 +2254,6 @@ async function answerWaitingAsks(asks, yes) {
   const says = told.filter(Boolean).join(" | ");
   drawWaitingAsks(says === askSaid || !askSaid ? says : `${says} | ${askSaid}`);
 }
-
-document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") loadWaitingAsks(); });
 
 // Hearth under Hardware: what get_hearth_status says of it, and the one button that stops it and starts it. The side bar shows the page once
 // Hearth has called in or is stopped, asked once a visit until then. Stop acts on the first press; Start is armed by one and done by a second.
@@ -2652,17 +2660,22 @@ const subjectIcon = about => `<span class="subject-icon"${about ? ` role="img" t
 
 // The releases shown and the address of the file they came in. A page open since before a deploy still holds the old ones, so each refresh asks the page as
 // served now which contents file it names and reads the releases there, only when it is another one; no tool is needed, since they are the page's own.
-let whatsNew = WHATS_NEW, whatsNewFrom = (document.querySelector('script[src*="contents.js?content="]') || {}).src || "";
+let whatsNew = WHATS_NEW, whatsNewReadAt = new Date(), whatsNewFrom = (document.querySelector('script[src*="contents.js?content="]') || {}).src || "";
 async function readWhatsNew() {
   const named = /src="([^"]*contents\.js\?content=[0-9a-f]+)"/.exec(await (await fetch(HOME, { cache: "no-store" })).text());
-  if (!named || named[1] === whatsNewFrom) return;
-  const line = /^const WHATS_NEW = (.*);$/m.exec(await (await fetch(named[1])).text());
-  if (line) { whatsNew = JSON.parse(line[1]); whatsNewFrom = named[1]; }
+  if (!named) return;
+  if (named[1] !== whatsNewFrom) {
+    const line = /^const WHATS_NEW = (.*);$/m.exec(await (await fetch(named[1])).text());
+    if (!line) return;
+    whatsNew = JSON.parse(line[1]); whatsNewFrom = named[1];
+  }
+  whatsNewReadAt = new Date();
 }
 
 // What's New as a Queue Widget: a pill a change, its maker, when and build beneath it; one pressed copies its release.
 const whatsNewWidget = {
   empty: "Nothing listed for this build",
+  readAt: () => whatsNewReadAt,
   read: async refreshing => {
     if (refreshing) await readWhatsNew().catch(() => { });
     return whatsNew.flatMap((release, index) => release.notes.map(note => ({ id: String(index), icon: note.about, title: note.title, sentence: note.sentence, hover: "Press to copy", parts: [note.maker, release.at ? formatWhen(release.at).replace(/:\d\d /, " ") : "", release.build] })));
@@ -3060,7 +3073,7 @@ async function setExclusions(words, excluded, because) {
 }
 
 
-// Configure as the desktop drew it: Packing, Enrich's six settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
+// Configure as the desktop drew it: Packing, Enrich's five settings and the chunkers' padding each a callout with its slider, through get_enrich_settings and
 // set_enrich_settings; Models, the model each of eve's own jobs runs on, through get_models and set_model; and Instructions, a card per instruction in force with Edit and Delete under an add box, through get_instructions and
 // set_instruction; each change a new version as the desktop saved it.
 let configureTab = "packing";
@@ -3417,8 +3430,7 @@ const PAGES = [
   { group: "Memories", name: "Graph", id: "graph", load: openGraph },
   { group: "Hardware", name: "Hearth", id: "hearth", load: loadHearth, shown: () => hearthKnown },
   { group: "", name: "Queue", id: "queue", load: loadQueue, open: (child, part) => openQueue(child, part),
-    // Whose queues there are, read from the queue itself, so a manager hired or a developer added has a name here with nothing to change.
-    children: () => queueNames(), most: 8 },
+    children: () => queueNames() },
   { group: "Manage", name: "Settings", id: "settings", load: loadConfigure },
   { group: "Manage", name: "Interface", id: "interface", load: () => openInterfaceTab(keptInterfaceTab()), open: child => openInterfaceTab(child || keptInterfaceTab()) },
   { group: "Self", name: "Activity", id: "activity", load: loadActivity },
@@ -3640,15 +3652,23 @@ const turnWhen = iso => formatWhen(iso);
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
 const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
 // Each kind's pastel, by name, a chunk's and a word's alike; one not named here stays near white.
-const KIND_PASTELS = { fact: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
+const KIND_PASTELS = { fact: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
 const kindBadge = kind => `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
 const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
 // Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.
-const instructionPill = (text, whose) => whose ? kindPill(text, whose === "me" ? queueMe() : whose, "", false, true, "instruction") : textPill(text, true, "instruction");
-const kindPill = (words, kind, tip, bold, half, role, tier) => `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(words)}" title="${escapeText(words)}${tip ? "\n\n" + escapeText(tip) : ""}\n\nPress to copy"><span class="words">${bold ? `<b>${escapeText(words)}</b>` : escapeText(words)}</span>${kindBadge(kind)}${tierBadge(tier)}</span>`;
+const instructionPill = (text, whose) => whose ? kindPill(text, whose === "me" ? queueMe() : whose, { half: true, role: "instruction" }) : textPill(text, true, "instruction");
+// The one pill of a chunk or a word with its badges. Of its options, role is its part of a Packed Prompt, and why, a packed memory's place, has a press
+// open its why instead of copying its words.
+function kindPill(words, kind, options = {}) {
+  const { tip, bold, half, role, tier, why } = options, opens = why !== undefined, said = escapeText(words);
+  return `<span class="pill pill-fit tpill kind${half ? " half" : ""}${role ? " packed-" + role : ""}" ${opens ? `data-why="${why}"` : `data-copy="${said}"`} title="${said}${tip ? "\n\n" + escapeText(tip) : ""}\n\n${opens ? "Press for why" : "Press to copy"}">`
+    + `<span class="words">${bold ? `<b>${said}</b>` : said}</span>${kindBadge(kind)}${tierBadge(tier)}</span>`;
+}
+// A legend in its one pill, each entry a color and its name.
+const legendPill = entries => `<div class="legend">${entries.map(([color, name]) => `<span><i style="background:${color}"></i>${escapeText(name)}</span>`).join("")}</div>`;
 // A packed memory's pill carries its own why: resting on it shows the why as its tooltip, and pressing it opens the same why until Close is pressed.
 const whyTip = why => why ? `${why.name}: ${why.numbers}${why.equation && why.equation.formula ? "\n" + why.equation.formula + " = " + why.equation.score : ""}` : "";
-const packedPill = (memory, index, role) => `<span class="pill pill-fit tpill kind packed-${role}" data-why="${index}" title="${escapeText(memory.chunk)}${memory.why ? "\n\n" + escapeText(whyTip(memory.why)) : ""}\n\nPress for why"><span class="words">${escapeText(memory.chunk)}</span>${kindBadge(memory.kind)}${tierBadge(memory.why && memory.why.tier)}</span>`;
+const packedPill = (memory, index, role) => kindPill(memory.chunk, memory.kind, { tip: whyTip(memory.why), role, tier: memory.why && memory.why.tier, why: index });
 document.addEventListener("click", event => {
   const pill = event.target.closest && event.target.closest(".tpill[data-why]");
   if (!pill || !turnShown) return;
@@ -3699,10 +3719,10 @@ document.addEventListener("click", event => {
 // A side reads its text, then Corrected on the Prompt, then Parsed, then Chunked, its Bronze then the Silver and Gold made from them, each with its tier badge; the Prompt adds Packed past Chunked.
 function turnSide(side, label, response, packed) {
   const entities = side.entities.length
-    ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, entity.tip, true)).join("")}</div>`
+    ? `<div class="pills">${side.entities.map(entity => kindPill(entity.entity, entity.kind, { tip: entity.tip, bold: true })).join("")}</div>`
     : `<div class="text missing">No nouns or locations found</div>`;
   const chunks = (side.chunksSpinning ? `<div class="spin"></div>` : "") + (side.chunks.length
-    ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, chunk.tip, false, true, null, chunk.tier)).join("")}</div>`
+    ? `<div class="pills">${side.chunks.map(chunk => kindPill(chunk.chunk, chunk.kind, { tip: chunk.tip, half: true, tier: chunk.tier })).join("")}</div>`
     : `<div class="text one missing">${escapeText(side.chunksText)}</div>`);
   return turnSection(label, false, `<div class="text one${response ? " response" : ""}">${escapeText(side.text)}</div>${side.vector ? `<div class="vector" title="Its vector's first numbers, or pending until it is made">${escapeText(side.vector)}</div>` : ""}`)
     + (side.corrected ? turnSection("└ Corrected", true, turnCorrected(side.corrected)) : "")
@@ -3717,7 +3737,7 @@ function turnScores(scores) {
       ? `<b>Words (W) </b>${escapeText(score.equation.words)}<b>  |  Meaning (M) </b>${escapeText(score.equation.meaning)}<b>  |  Score (S) </b>${escapeText(score.equation.formula)}`
       : escapeText(score.equation.words)}<span class="total">${escapeText(score.equation.score)}</span></div>` : "";
     return `<div class="score"><span>${escapeText(score.name)}</span><div class="bar"><span style="width:${score.share * 100}%"></span></div>`
-      + `<span class="pill pill-fit tpill kind"><span class="words">${escapeText(score.pulled)}</span>${kindBadge(score.kind)}${tierBadge(score.tier)}</span>`
+      + kindPill(score.pulled, score.kind, { tier: score.tier })
       + `<span class="numbers">${escapeText(score.numbers)}</span>${equation}</div>`;
   }).join("");
 }
@@ -3756,9 +3776,9 @@ function turnTimeline(timeline) {
       return ticks + `<div class="lane">${rules}${steps}</div>`;
     }).join("");
     const legend = timeline.rows.flatMap(row => row.steps).filter(step => step.startMs >= stretch.fromMs && step.startMs < stretch.toMs)
-      .sort((a, b) => a.startMs - b.startMs).map(step => `<span><i style="background:${step.color}"></i>${escapeText(step.name + " " + step.seconds)}</span>`).join("");
+      .sort((a, b) => a.startMs - b.startMs).map(step => [step.color, step.name + " " + step.seconds]);
     const cut = index > 0 ? `<div class="break"><svg width="52" height="45"><line x1="26" y1="2" x2="18" y2="43" stroke="#9ca3af" stroke-width="1.5"/><line x1="33" y1="2" x2="25" y2="43" stroke="#9ca3af" stroke-width="1.5"/></svg>${escapeText(stretch.cut)}</div>` : "";
-    return cut + `<div class="stretch">${lanes}<div class="legend">${legend}</div></div>`;
+    return cut + `<div class="stretch">${lanes}${legendPill(legend)}</div>`;
   }).join("");
   return `<div class="timeline">${parts}</div>`;
 }
@@ -3778,7 +3798,7 @@ function drawTurn(turn, host) {
   const roles = [packed.instructions.length && "instruction", ...new Set(packed.memories.map(memoryRole)), packed.has && packed.text.trim() && "prompt"].filter(Boolean);
   // A memory shown under its Prompt Chunk is not shown again above it.
   const under = new Set((packed.promptChunks || []).flatMap(chunk => chunk.memories.map(memory => packedIndex(memory, packed.memories))));
-  const packedInner = `<div class="stack" title="${escapeText(packed.why)}">${roles.length ? `<div class="packed-legend">${roles.map(role => `<span><i class="packed-${role}"></i>${PACKED_ROLE_NAMES[role]}</span>`).join("")}</div>` : ""}`
+  const packedInner = `<div class="packed" title="${escapeText(packed.why)}">${roles.length ? legendPill(roles.map(role => [`var(--packed-${role})`, PACKED_ROLE_NAMES[role]])) : ""}`
     + `${packed.instructions.length ? `<div class="pills">${packed.instructions.map((text, index) => instructionPill(text, (packed.instructionsFor || [])[index])).join("")}</div>` : ""}`
     + `${packed.memories.length ? `<div class="pills">${packed.memories.map((memory, index) => under.has(index) ? "" : packedPill(memory, index, memoryRole(memory))).join("")}</div>` : `<div class="text missing">${escapeText(packed.why)}</div>`}`
     + `${packed.promptChunks && packed.promptChunks.length ? promptChunkMath(packed.promptChunks, packed.memories, memoryRole) : ""}`
@@ -4299,7 +4319,7 @@ function readDashboardCost() {
 // takes it off. Which are on it, and where, are kept in this browser.
 const DASHBOARD_WIDGETS = [
   { id: "waitingAsks", title: "Pending Approval", about: "Every yes I am waiting on, and what only your press starts", body: "fill scroll", position: { w: 12, h: 2 }, top: true, draw: loadWaitingAsks },
-  { id: "dashboardTeam", title: "Team", about: "The worker, eve and each manager: what each last did, when it goes next, and who is stuck", body: "fill scroll", position: { w: 12, h: 2 }, top: true,
+  { id: "dashboardTeam", title: "Team", about: "Each manager on the five-minute clock: what it last did, when it goes next, and who is stuck", body: "fill scroll", position: { w: 12, h: 2 }, top: true,
     draw: async () => drawQueueWidget($("dashboardTeam"), teamWidget) },
   { id: "dashboardCost", title: "Cost Summary", about: "Each of the last five days' spend by service, as billed, from Cost", body: "chart", position: { w: 8, h: 6 },
     draw: async () => drawChart($("dashboardCost"), await readDashboardCost()) },
@@ -4398,9 +4418,9 @@ async function loadDashboard() {
 // The Queue: each open item of the chosen owner and subject, most important first, through get_queue_items, in a box per subject that expands and
 // collapses; an item pressed opens in the details pane at the right, whose width is dragged by the bar between them, its fields saved and its
 // history read there; dragged onto another, an item takes that one's position and parent; a child sits under its parent, indented.
-let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "";
-// Everyone has a queue: the side bar names the person, eve, all of them together, then each manager, developer and tester, and the keys across the page
-// choose which of that one's items show. decision-everyone-has-a-queue-and-eves-holds-her-workers-and-managers
+let queueAll = [], queueDone = [], queueItems = [], queueOpen = null, queueYou = "", queueReadAt = null;
+// Two queues, the person's and eve's, which holds what any manager, developer or tester of hers still owns; the keys across the page choose which of its
+// items show. decision-the-queue-has-two-names-the-owners-and-eves
 const queueMe = () => (tokenClaims().email || tokenClaims().name || "Me").split("@")[0];
 const queueOwnerName = owner => owner === "Eve" ? "Eve" : owner === queueYou || owner === "Owner" ? queueMe() : owner;
 // Who said or saved a thing, by name: the signed-in person's sign-in id reads as their name from the token; another id stays as it is.
@@ -4411,27 +4431,16 @@ function whoName(id) {
   return id === claims.oid || (queueYou && id === queueYou) ? claims.name || queueMe() : id;
 }
 const queueWho = whoName;
-const QUEUE_ME = "me", QUEUE_EVE = "eve", QUEUE_EVERYONE = "everyone", QUEUE_STATES = ["active", "todo", "pending", "blockers", "done"];
+const QUEUE_ME = "me", QUEUE_EVE = "eve", QUEUE_STATES = ["active", "todo", "pending", "blockers", "done"];
 let queueState = "active", queueWhose = QUEUE_ME;
-// An owner as an address holds it: me, eve, or a developer's, tester's or manager's name in lowercase with hyphens, developer-1.
-const queueOwnerKey = owner => owner === "Eve" ? QUEUE_EVE : QUEUE_AGENT.test(owner || "") ? owner.toLowerCase().replaceAll("'", "").replaceAll(" ", "-") : QUEUE_ME;
+const queueOwnerKey = owner => owner === "Eve" || QUEUE_AGENT.test(owner || "") ? QUEUE_EVE : QUEUE_ME;
 const QUEUE_AGENT = /__QUEUEAGENT__/;
-const queueIsWhose = item => queueWhose === QUEUE_EVERYONE || queueOwnerKey(item.owner) === queueWhose;
-// Every manager, developer and tester holding an open item, managers first, kept in this browser so the side bar names them before the queue is read.
-const queueAgents = () => [...new Set(queueStored("maas.queue.agents", []).map(currentName))];
-function keepQueueAgents(items) {
-  const numbered = name => /\d$/.test(name);
-  const agents = [...new Set(items.map(item => item.owner).filter(owner => QUEUE_AGENT.test(owner)))].sort((a, b) => numbered(a) - numbered(b) || a.localeCompare(b, undefined, { numeric: true }));
-  if (JSON.stringify(agents) === JSON.stringify(queueAgents())) return;
-  queueStore("maas.queue.agents", agents);
-  const current = PAGES.find(page => page.id === navPlace().id);
-  if (current) drawNav(current);
-}
-const queueNames = () => [[QUEUE_ME, queueMe()], [QUEUE_EVE, "Eve"], [QUEUE_EVERYONE, "Everyone"]].concat(queueAgents().map(name => [queueOwnerKey(name), name]));
+const queueIsWhose = item => queueOwnerKey(item.owner) === queueWhose;
+const queueNames = () => [[QUEUE_ME, queueMe()], [QUEUE_EVE, "Eve"]];
 
-// #queue/developer-1/done opens one name's queue with one key down, and a link kept as #queue/worker-1 opens the same.
+// #queue/eve/done opens eve's queue with one key down.
 function openQueue(whose, state) {
-  queueWhose = (whose || QUEUE_ME).replace(/^worker-/, "developer-");
+  queueWhose = whose || QUEUE_ME;
   // An item of the queue left goes from the details with it, so what is read there is always in the list beside it.
   const reading = queueAll.concat(queueDone).find(item => item.itemId === queueOpen);
   if (reading && !queueIsWhose(reading)) queueOpen = null;
@@ -4446,9 +4455,11 @@ function setQueueState(state) {
   history.replaceState(null, "", `#queue/${queueWhose}/${state}`);
   showQueueState();
   showQueueFiltered();
+  // Active's lists read themselves again and move the page's time; the other keys show the queue as it was last read.
+  if (state !== "active" && queueReadAt) markUpdated($("queueStatus"), queueReadAt);
 }
-// An item pressed on another page opens in the queue of everyone, since whose it is may have changed since it was drawn.
-function openOnQueue(id) { queueOpenAfterLoad = id; location.hash = `#queue/${QUEUE_EVERYONE}/todo`; }
+// An item pressed on another page opens in eve's queue, or in the person's once the queue is read and says it is theirs.
+function openOnQueue(id) { queueOpenAfterLoad = id; location.hash = `#queue/${QUEUE_EVE}/todo`; }
 // An item pressed in the Dashboard's Queue widget, opened once the Queue page has read the queue.
 let queueOpenAfterLoad = null;
 
@@ -4492,20 +4503,11 @@ function queueSorted(nodes) {
   return nodes.sort((a, b) => order(rank(a), rank(b)) || (a.subject || "").localeCompare(b.subject || ""));
 }
 
-// Everyone's queue is grouped by name, each a collapsed group of its own, so no item carries an owner pill.
 function drawQueue() {
   // Active is short lists of its own, drawn in the page's one list box; the other keys are filters over the whole queue.
   const searched = !!queueSearchText();
   if (queueState === "active" && !searched) { drawActive($("queueRows")); return; }
-  const options = { open: id => openQueueDetail(id), drag: true, expanded: searched };
-  if (searched || queueWhose !== QUEUE_EVERYONE) { drawQueueTree($("queueRows"), queueItems, options); return; }
-  const gone = [...new Set(queueItems.map(item => item.owner).filter(owner => QUEUE_AGENT.test(owner) && !queueAgents().includes(owner)))].sort().map(name => [queueOwnerKey(name), name]);
-  const groups = queueNames().concat(gone).map(([key, name]) => ["who:" + key, name, queueItems.filter(item => queueOwnerKey(item.owner) === key)]).filter(group => group[2].length);
-  const expanded = new Set(queueStored("maas.queue.expanded", []));
-  $("queueRows").innerHTML = groups.map(([id, name]) => `<div class="subject-box queue-node"><div class="pill pill-full subject-head top" data-who="${id}"><span class="subject-title">${escapeText(name)}</span></div>`
-    + `${expanded.has(id) ? `<div class="subject-body queue-list" data-who-body="${id}"></div>` : ""}</div>`).join("") || "Nothing open.";
-  groups.forEach(([id, , items]) => { const body = $("queueRows").querySelector(`[data-who-body="${id}"]`); if (body) drawQueueTree(body, items, options); });
-  $("queueRows").querySelectorAll("[data-who]").forEach(head => head.onclick = () => { toggleQueueExpanded(head.dataset.who); drawQueue(); });
+  drawQueueTree($("queueRows"), queueItems, { open: id => openQueueDetail(id), drag: true, expanded: searched });
 }
 
 // A group's open state, kept in this browser: toggled when its pill is pressed, opened when an item is dropped or added into it.
@@ -4528,7 +4530,10 @@ function titleParts(title, about) {
 // The Queue Pill, eve's one drawing of a piece of work, in every Queue Widget and on the Queue alike: icon, the category it is about, bold before the title;
 // title, a few words; sentence, what it does for the person, small beneath; hover; parts, the
 // quiet line's, in one order everywhere, who, where it stands, how long or when, then its build or pull request, each words or a time in flight; state,
-// approved or failed, a mark before them; and id, what a press opens.
+// approved or failed, a mark before them; recurrence, when it comes back, a refresh wheel at its right; and id, what a press opens.
+// sync-16 of the Octicons the categories' icons come from, since a phone has no Segoe icons.
+const REFRESH_WHEEL = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="currentColor"><path d="M1.705 8.005a.75.75 0 0 1 .834.656 5.5 5.5 0 0 0 9.592 2.97l-1.204-1.204a.25.25 0 0 1 .177-.427h3.646a.25.25 0 0 1 .25.25v3.646a.25.25 0 0 1-.427.177l-1.38-1.38A7.002 7.002 0 0 1 1.05 8.84a.75.75 0 0 1 .656-.834ZM8 2.5a5.487 5.487 0 0 0-4.131 1.869l1.204 1.204A.25.25 0 0 1 4.896 6H1.25A.25.25 0 0 1 1 5.75V2.104a.25.25 0 0 1 .427-.177l1.38 1.38A7.002 7.002 0 0 1 14.95 7.16a.75.75 0 0 1-1.49.178A5.5 5.5 0 0 0 8 2.5Z"/></svg>`;
+const refreshWheel = recurrence => `<span class="subject-icon refresh-wheel" role="img" title="Recurring: ${escapeText(recurrence)}" aria-label="Recurring: ${escapeText(recurrence)}">${REFRESH_WHEEL}</span>`;
 const QUEUE_MARKS = { approved: ["\u2713", "The owner said yes to this item"], failed: ["\u2715", "Failed"] };
 function queuePillInside(row) {
   const parts = (row.parts || []).filter(Boolean), mark = QUEUE_MARKS[row.state];
@@ -4536,7 +4541,8 @@ function queuePillInside(row) {
   const whole = row.whole || parts.map(part => part.late || (part.since ? "" : part)).filter(Boolean).join(" | ");
   return subjectIcon(row.icon) + `<span class="pill-text"><span class="pill-title">${row.icon ? `<b>${escapeText(row.icon)}</b>: ` : ""}${escapeText(row.title)}</span>`
     + (row.sentence ? `<span class="pill-sentence" title="${escapeText(row.sentence)}">${escapeText(row.sentence)}</span>` : "")
-    + (drawn || mark ? `<span class="status-line" title="${escapeText(whole)}">${mark ? `<span class="mark ${row.state}" role="img" aria-label="${mark[1]}" title="${mark[1]}">${mark[0]}</span> ` : ""}${drawn}</span>` : "") + `</span>`;
+    + (drawn || mark ? `<span class="status-line" title="${escapeText(whole)}">${mark ? `<span class="mark ${row.state}" role="img" aria-label="${mark[1]}" title="${mark[1]}">${mark[0]}</span> ` : ""}${drawn}</span>` : "") + `</span>`
+    + (row.recurrence ? refreshWheel(row.recurrence) : "");
 }
 const queuePill = (row, chosen, attributes) =>
   `<span class="pill pill-full queue-pill${chosen || ""}"${attributes || ""}${row.id ? ` data-open="${escapeText(row.id)}"` : ""} title="${escapeText(row.hover || "")}">${queuePillInside(row)}</span>`;
@@ -4565,9 +4571,9 @@ function queueItemRow(item, options) {
   const due = item.due ? "Due: " + formatDate(item.due + "T12:00") : ranks ? "Due: ???" : "";
   const pending = (item.waitsOn || []).some(id => queueAll.some(each => each.itemId === id));
   const title = titleParts(item.title, subjectWord(item.subject)), forThem = ownersPart(item.description).owner;
-  return { id: item.itemId, icon: title.header, title: title.words, sentence: title.short ? forThem.split("\n")[0].replace(/\*\*/g, "").trim() : "", hover: forThem, state: item.approved ? "approved" : "",
+  return { id: item.itemId, icon: title.header, title: title.words, sentence: title.short ? forThem.split("\n")[0].replace(/\*\*/g, "").trim() : "", hover: forThem, state: item.approved ? "approved" : "", recurrence: item.recurrence || "",
     whole: options.inFlight ? item.progress : "",
-    parts: [options.owner ? queueOwnerName(item.owner) : "", ...(options.inFlight ? [stands.split(/[\s:]/)[0], { since: item.since, usualMinutes: item.usualMinutes }] : [
+    parts: [options.owner ? queueOwnerName(item.owner) : "", item.because || "", ...(options.inFlight ? [stands.split(/[\s:]/)[0], { since: item.since, usualMinutes: item.usualMinutes }] : [
       item.status !== "Open" ? item.status : "", stands || (item.status !== "Open" ? item.waitingOn : ""), pending ? "Pending Dependency" : "",
       ranks ? "Priority: " + (ranks.get(item.itemId) ?? "???") : "", late ? { late: due } : due]), pull] };
 }
@@ -4668,12 +4674,14 @@ function openInterfaceTab(tab) {
     const items = [group, example("primitive-example-child-one", "A child", { parentId: group.itemId }),
       example("primitive-example-child-two", "A child that waits", { parentId: group.itemId, status: "Waiting", waitingOn: "An example reason" })];
     $("interfaceView").innerHTML = section("Width fit", "as wide as its words, pressed to copy them", textPill("A pill as wide as its words") + textPill("Another"))
-      + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", "An example kind", false) + kindPill("A bold word", "location", "", true))
-      + ["on the page's own", "on pale green", "on pale blue", "on cream"].map((name, index) => section("Nested, " + name, "a pill inside a pill is light on every parent, a tier in its metal",
-        ["fact", "noun", "all"].map(kind => kindPill("A parent", kind, "", false, false, ["", "chunk", "instruction", "prompt"][index])).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "fact", "", false, false, ["", "chunk", "instruction", "prompt"][index], tier)).join(""))).join("")
+      + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", { tip: "An example kind" }) + kindPill("A bold word", "location", { bold: true }))
+      + section("Legend", "what each color on the page stands for, in one outlined pill", legendPill(Object.entries(PACKED_ROLE_NAMES).map(([role, name]) => [`var(--packed-${role})`, name])))
+      + ["on the page's own", "on pale green", "on pale blue", "on cream", "on pale lavender"].map((name, index) => section("Nested, " + name, "a pill inside a pill is light on every parent, a tier in its metal",
+        [...Object.keys(KIND_PASTELS), "all"].map(kind => kindPill("A parent", kind, { role: ["", "chunk", "instruction", "prompt", "conversation"][index] })).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "fact", { role: ["", "chunk", "instruction", "prompt", "conversation"][index], tier })).join(""))).join("")
       + section("Queue Pill", "a piece of work wherever one shows: its category and a few words, what it does for you, and one quiet line of who, where it stands, when and its number", examplePill({}))
       + section("Queue Pill, Categories", "each category with its icon, and eve's e where nothing says", Object.keys(SUBJECT_ICONS).map(word => examplePill({ icon: word, title: "A Few Words" })).join(""))
       + section("Queue Pill, Approved", "the owner said yes to it", examplePill({ state: "approved" }))
+      + section("Queue Pill, Recurring", "it comes back on its own, and its wheel says when on hover", examplePill({ recurrence: "nightly after 2 AM Central" }))
       + section("Queue Pill, In Flight", "its time runs, and turns when it is past its usual", examplePill({ parts: ["Developer 4", "Building", { since: new Date(Date.now() - 600000).toISOString(), usualMinutes: 30 }] }) + examplePill({ parts: ["Developer 4", "Testing", { since: new Date(Date.now() - 6000000).toISOString(), usualMinutes: 30 }] }))
       + section("Queue Pill, Failed", "it could not be done", examplePill({ state: "failed" }))
       + section("Queue Pill, Chosen", "the one pressed", examplePill({}, " chosen"))
@@ -4797,13 +4805,13 @@ function showQueueEmpty() {
   $("queueDetail").innerHTML = `<div class="dim">Press an item to see it here, or Add one.</div>`;
 }
 
-// Who an item can be passed to, everyone with a queue, the one given chosen; a new item starts with whoever's queue is open.
+// Who an item can be passed to, the one given chosen; one of eve's own is a choice only while it holds the item, so a save never takes it away unasked.
 function queueOwnerChoices(chosen) {
-  const key = queueOwnerKey(chosen);
-  return [[queueYou || "Owner", queueMe()], ["Eve", "Eve"]].concat([...new Set(queueAgents().concat(QUEUE_AGENT.test(chosen) ? [chosen] : []))].map(name => [name, name]))
-    .map(([value, words]) => `<option value="${escapeText(value)}"${queueOwnerKey(value) === key ? " selected" : ""}>${escapeText(words)}</option>`).join("");
+  const agent = QUEUE_AGENT.test(chosen || ""), held = agent || chosen === "Eve" ? chosen : queueYou || "Owner";
+  return [[queueYou || "Owner", queueMe()], ["Eve", "Eve"]].concat(agent ? [[chosen, chosen]] : [])
+    .map(([value, words]) => `<option value="${escapeText(value)}"${value === held ? " selected" : ""}>${escapeText(words)}</option>`).join("");
 }
-const queueNewOwner = () => queueWhose === QUEUE_EVE ? "Eve" : queueAgents().find(name => queueOwnerKey(name) === queueWhose) || "Owner";
+const queueNewOwner = () => queueWhose === QUEUE_EVE ? "Eve" : "Owner";
 
 // An item pressed shows in the details pane: its fields, saved as one new row, and its history, every row it has had, newest first.
 async function openQueueDetail(itemId) {
@@ -4964,10 +4972,12 @@ function showQueueFiltered() {
 
 // The Queue Widget, eve's one list of work: What's New, In Flight, What's Next, the Dashboard's Queue and Active's lists are each a use of it. It is given
 // read, which answers its rows, each a Queue Pill's; and where it needs them, draw, for a list that is a tree; press, what a pressed row does; empty, its
-// words with no rows; and drawn, told how many rows it shows. It reads itself again while it shows.
+// words with no rows; drawn, told how many rows it shows; and readAt, when its rows were read, where read answers from what the page already held. It reads
+// itself again while it shows, and the heading just above it says when it last did.
 async function drawQueueWidget(element, widget, refreshing) {
   element.queueWidget = widget;
   element.dataset.queueWidget = "";
+  const asked = element.queueAsked = (element.queueAsked || 0) + 1;
   let rows;
   try { rows = await widget.read(refreshing); }
   catch (error) {
@@ -4975,7 +4985,11 @@ async function drawQueueWidget(element, widget, refreshing) {
     if (!refreshing && element.queueWidget === widget) { element.queueRows = null; element.innerHTML = `<div class="note">${failedWords("This list could not be read, trying again within a minute", error)}</div>`; if (widget.drawn) widget.drawn(1); }
     return;
   }
-  if (element.queueWidget !== widget) return;
+  // A slow answer to an older reading never draws over a newer one's.
+  if (element.queueWidget !== widget || asked < (element.queueAnswered || 0)) return;
+  element.queueAnswered = asked;
+  showWidgetUpdated(element, widget.readAt ? widget.readAt() : new Date());
+  if (!widget.readAt) markUpdated(element);
   // Drawn again only when it changed, so nothing moves under a finger.
   const now = JSON.stringify(rows);
   if (now !== element.queueRows || !refreshing) {
@@ -4987,67 +5001,72 @@ async function drawQueueWidget(element, widget, refreshing) {
   }
   if (widget.drawn) widget.drawn(rows.length);
 }
+// When a Queue Widget last read, at the right of its heading: every reading moves it, changed or not, and one that failed leaves it standing.
+function showWidgetUpdated(element, when) {
+  const heading = element.previousElementSibling;
+  if (!heading.querySelector(".widget-updated")) heading.firstElementChild.insertAdjacentHTML("afterend", `<span class="state-badge none widget-updated"></span>`);
+  heading.querySelector(".widget-updated").textContent = lastUpdated(when);
+}
 // An item pressed opens in the details pane, or on the Queue when pressed on another page.
 const openQueueRow = id => { if (location.hash.startsWith("#queue")) openQueueDetail(id); else openOnQueue(id); };
 
-// Every Queue Widget on the page, and Pending Approval, is read again on every third tick of the one Auto Refresh interval while it shows, and each time in
-// flight moves each tick.
-let queueWidgetTicks = 0;
+// Every Queue Widget on the page, Pending Approval and each time in flight move on every tick of the one Auto Refresh interval while they show, and at
+// once when the tab comes back into view.
 function refreshQueueWidgets() {
   if (document.hidden) return;
   document.querySelectorAll(".in-flight-time").forEach(showInFlightTime);
-  if (++queueWidgetTicks % 3 !== 0) return;
   // A first press on what cannot be undone is left waiting for its second, not drawn over.
   if ($("waitingAsks") && $("waitingAsks").offsetParent !== null && !askArmed) loadWaitingAsks();
   document.querySelectorAll("[data-queue-widget]").forEach(element => { if (element.queueWidget && element.offsetParent !== null) drawQueueWidget(element, element.queueWidget, true); });
 }
 setInterval(refreshQueueWidgets, AUTO_REFRESH_MILLISECONDS);
+document.addEventListener("visibilitychange", refreshQueueWidgets);
 
 // Active, the first key: what is In Flight, what is next and the Recurring Jobs of the name shown, each a Queue Widget under a large heading in one list
-// box; a part with nothing in it is left out, but for eve's and everyone's, whose empty In Flight and What's Next say something.
+// box; a part with nothing in it is left out, but for eve's, whose empty In Flight and What's Next say something.
 function drawActive(container) {
   const heading = (words, id) => `<div class="active-part" hidden><div class="active-heading"><span>${words}</span></div><div id="${id}"></div></div>`;
   container.innerHTML = heading("In Flight", "activeInFlight") + heading("What's Next", "activeNext") + heading("Pending", "activePending") + heading("Recurring Jobs", "activeJobs");
-  const builds = [QUEUE_EVE, QUEUE_EVERYONE].includes(queueWhose), whose = queueWhose;
-  const jobs = queueWhose === QUEUE_EVERYONE ? [] : queueAll.filter(item => queueIsWhose(item) && item.recurrence).sort((a, b) => a.title.localeCompare(b.title));
+  const builds = queueWhose === QUEUE_EVE, whose = queueWhose;
+  // One switched off is Blocked and never runs, so it is under Blockers and not here.
+  const jobs = queueAll.filter(item => queueIsWhose(item) && item.recurrence && item.status !== "Blocked").sort((a, b) => a.title.localeCompare(b.title));
   const part = (id, widget, always) => drawQueueWidget($(id), Object.assign(widget, { drawn: count => { if ($(id)) $(id).parentNode.hidden = !count && !always; } }));
   part("activeInFlight", inFlightWidget(whose), builds);
   part("activeNext", whatsNextWidget(whose), builds || !jobs.length);
   part("activePending", pendingChangesWidget(whose));
-  part("activeJobs", { read: async () => jobs.map(item => queueItemRow(item)) });
+  part("activeJobs", { readAt: () => queueReadAt, read: async () => jobs.map(item => queueItemRow(item)) });
 }
 
 // What's Next, on the Dashboard and on Active: the items get_queue_items gives as next, eve's in the order she builds, the one list the hourly runs read too,
-// or one name's own, so each shows what will be done.
+// or the person's own, so each shows what will be done.
 const WHATS_NEXT_COUNT = 5;
 const whatsNextWidget = whose => ({ read: async () => {
-  const eves = !whose || [QUEUE_EVE, QUEUE_EVERYONE].includes(whose), name = (queueNames().find(([key]) => key === whose) || [])[1];
-  const answer = await callTool("get_queue_items", Object.assign({ next: WHATS_NEXT_COUNT }, eves ? {} : { owner: whose === QUEUE_ME ? "Owner" : name }));
+  const eves = whose !== QUEUE_ME;
+  const answer = await callTool("get_queue_items", Object.assign({ next: WHATS_NEXT_COUNT }, eves ? {} : { owner: "Owner" }));
   queueYou = answer.you || queueYou;
   return (answer.items || []).map(item => queueItemRow(item, { owner: eves }));
 } });
 
-const loggedThisWeek = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() }).catch(() => ({ rows: [] }));
+const loggedThisWeek = (types, search) => callTool("get_logs", { range: "Last 7 Days", types: types, search: search, offsetMinutes: -new Date().getTimezoneOffset() });
 
 // In Flight, on the Dashboard and on Active: the work under way, each item as get_queue_items gives it and each open pull request, with how long it has run
 // and has left. Who does it, a scheduled job or an agent, is on Activity and never here. A pull request an item under way already names is the same work
-// and is left out; one no item names is whoever its title opens with, or eve's. A draft, or a change that has passed and is not in line, has nobody at work
+// and is left out; one no item names is eve's. A draft, or a change that has passed and is not in line, has nobody at work
 // on it, so it is Pending on Active instead.
 const pullUnderWay = pull => !/draft/.test(pull.check) && /in line|running|failed|not begun/.test(pull.check);
 const pullRow = pull => ({ icon: pull.about, title: pull.title, parts: [pull.maker, pull.check, "#" + pull.number], state: /failed/.test(pull.check) ? "failed" : "" });
 function pendingChangesWidget(whose) {
   return { read: async () => openPullRequests((await loggedThisWeek("test", PULL_REQUESTS_OPEN)).rows || [])
-    .filter(pull => !pullUnderWay(pull) && (whose === QUEUE_EVERYONE || queueOwnerKey(QUEUE_AGENT.test(pull.maker) ? pull.maker : "Eve") === whose)).map(pullRow) };
+    .filter(pull => !pullUnderWay(pull) && whose === QUEUE_EVE).map(pullRow) };
 }
 function inFlightWidget(whose) {
-  whose = whose || QUEUE_EVERYONE;
-  const everyone = whose === QUEUE_EVERYONE, shown = owner => everyone || queueOwnerKey(owner) === whose;
+  const shown = owner => !whose || queueOwnerKey(owner) === whose;
   return { empty: "Nothing in flight", read: async () => {
     const [answer, pulls] = await Promise.all([callTool("get_queue_items", { inFlight: true }), loggedThisWeek("test", PULL_REQUESTS_OPEN)]);
     const working = answer.items || [], named = new Set(working.flatMap(item => (item.progress || "").match(/#\d+/g) || []));
     queueYou = answer.you || queueYou;
-    return working.filter(item => shown(item.owner)).map(item => queueItemRow(item, { inFlight: true, owner: everyone }))
-      .concat(openPullRequests(pulls.rows || []).filter(pull => pullUnderWay(pull) && !named.has("#" + pull.number) && shown(QUEUE_AGENT.test(pull.maker) ? pull.maker : "Eve"))
+    return working.filter(item => shown(item.owner)).map(item => queueItemRow(item, { inFlight: true, owner: whose !== QUEUE_ME }))
+      .concat(openPullRequests(pulls.rows || []).filter(pull => pullUnderWay(pull) && !named.has("#" + pull.number) && shown("Eve"))
         .map(pullRow));
   } };
 }
@@ -5096,9 +5115,15 @@ async function loadQueue() {
   await readPage($("queueStatus"), "your queue", async () => {
     const answer = await callTool("get_queue_items", {});
     queueYou = answer.you || "";
+    queueReadAt = new Date();
     queueAll = (answer.items || []).filter(item => item.status !== "Done" && item.status !== "Dropped");
     queueDone = (answer.items || []).filter(item => item.status === "Done" || item.status === "Dropped").sort((a, b) => b.savedAt.localeCompare(a.savedAt));
-    keepQueueAgents(queueAll);
+    const asked = queueAll.concat(queueDone).find(item => item.itemId === queueOpenAfterLoad);
+    if (asked && !queueIsWhose(asked)) {
+      queueWhose = queueOwnerKey(asked.owner);
+      history.replaceState(null, "", `#queue/${queueWhose}/${queueState}`);
+      drawNav(PAGES.find(page => page.id === "queue"));
+    }
     showQueueFiltered();
     if (queueOpen && !queueAll.concat(queueDone).some(item => item.itemId === queueOpen)) queueOpen = null;
     if (queueOpenAfterLoad) { const id = queueOpenAfterLoad; queueOpenAfterLoad = null; openQueueDetail(id); }
@@ -5233,8 +5258,6 @@ const navPlace = () => { const [id, child, part] = location.hash.slice(1).split(
 
 // Which group or page with children is open: the one holding the page shown, until another is pressed open or this one pressed shut.
 let navOpen = "";
-// The page whose every child shows, once See More is pressed.
-let navMore = "";
 const navKeyOf = (arrangement, id) => {
   const page = PAGES.find(each => each.id === id);
   if (page && page.children) return "page:" + id;
@@ -5250,12 +5273,7 @@ function drawNav(current) {
     const given = page.children ? page.children() : [], known = given.map(([id]) => id);
     return kept.filter(id => known.includes(id)).concat(known.filter(id => !kept.includes(id))).map(id => given.find(([each]) => each === id));
   };
-  // More names than fit end in See More, which shows the rest; the one being looked at is never left behind it.
-  const children = page => {
-    const ordered = childOrder(page), most = page.most || ordered.length;
-    const all = navMore === page.id || ordered.length <= most + 1 || ordered.findIndex(([id]) => id === place.child) >= most;
-    return (all ? ordered : ordered.slice(0, most)).map(child => childLine(page, child)).join("") + (all ? "" : `<button class="link nav-more" data-more="${page.id}">See More</button>`);
-  };
+  const children = page => childOrder(page).map(child => childLine(page, child)).join("");
   const childLine = (page, [id, name]) => {
     const on = page.id === current.id && (place.child || page.children()[0][0]) === id;
     return `<div class="nav-child" data-child="${id}"><span class="grip" draggable="true" title="Drag to move">⋮⋮</span><a href="#${page.id}/${id}" class="child${on ? " current" : ""}" draggable="false">${escapeText(name)}</a></div>`;
@@ -5279,7 +5297,7 @@ function drawNav(current) {
     const next = { sections: [], names: arrangement.names, children: {} };
     $("nav").querySelectorAll(".nav-item").forEach(element => {
       const kids = [...element.querySelectorAll(".nav-child")].map(child => child.dataset.child);
-      // Names behind See More, or whose page is collapsed, keep the places they had.
+      // Names whose page is collapsed keep the places they had.
       const kept = (arrangement.children || {})[element.dataset.page] || [];
       if (kids.length || kept.length) next.children[element.dataset.page] = kids.concat(kept.filter(id => !kids.includes(id)));
     });
@@ -5302,7 +5320,6 @@ function drawNav(current) {
     rename(link, name => { const next = collect(); if (name) next.names[id] = name; saveNavArrangement(next); drawNav(current); });
   });
   $("nav").querySelectorAll(".group-name").forEach(name => name.ondblclick = () => rename(name, () => { saveNavArrangement(collect()); drawNav(current); }));
-  $("nav").querySelectorAll("[data-more]").forEach(more => more.onclick = () => { navMore = more.dataset.more; drawNav(current); });
   const toggle = key => { navOpen = navOpen === key ? "" : key; drawNav(current); };
   $("nav").querySelectorAll(".group").forEach(head => head.onclick = event => { if (!event.target.matches(".grip, [contenteditable='true']")) toggle(head.dataset.open); });
   // A page with children pressed opens as it is shown; pressed again while open, it collapses and the page stays.
@@ -5345,7 +5362,10 @@ function showMenu(open) {
 function openPage() {
   // The Queue's side bar held Active to Done before it held names, so a saved link to one still lands on it.
   const old = /^#queue\/(inflight|next|active|todo|pending|blockers|done)$/.exec(location.hash);
-  if (old) history.replaceState(null, "", ["inflight", "next", "active"].includes(old[1]) ? `#queue/${QUEUE_EVERYONE}/active` : `#queue/${QUEUE_ME}/${old[1]}`);
+  if (old) history.replaceState(null, "", ["inflight", "next", "active"].includes(old[1]) ? `#queue/${QUEUE_EVE}/active` : `#queue/${QUEUE_ME}/${old[1]}`);
+  // It held everyone together and each of eve's own by name until there were two, so a link to any of those opens eve's.
+  const others = /^#queue\/(?!(?:me|eve)(?:\/|$))[^/]+/;
+  if (others.test(location.hash)) history.replaceState(null, "", location.hash.replace(others, `#queue/${QUEUE_EVE}`));
   // Storage's folders and rules live on Documents now, so a saved link to Storage opens them there.
   if (location.hash === "#managers") history.replaceState(null, "", "#activity"); // the managers are on Activity now
   if (location.hash === "#memory/graph") history.replaceState(null, "", "#graph"); // the graph is a page of its own now

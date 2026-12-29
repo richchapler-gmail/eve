@@ -34,7 +34,7 @@ public sealed class QueueItemsFunctions
     public Task<IActionResult> SetAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + QueueTable.SetFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
-        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, QueueTable.SetFunctionName, _queue.SetAsync, context.CancellationToken, adminOnly: true);
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, QueueTable.SetFunctionName, _queue.SetAskedAsync, context.CancellationToken, adminOnly: true);
 
     [Function(QueueAsks.FunctionName)]
     public Task<IActionResult> EnterAsksAsync(

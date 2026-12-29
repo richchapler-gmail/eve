@@ -306,34 +306,15 @@ public sealed class ConfigureTabTests
         Assert.Equal("Last saved: similarity threshold 2026-11-21 19:57 by Alex · turns before each not saved, its default in force", line);
     }
 
-    // Enrich ranks with each setting through the one shared live read, so a change to how a version retires lands once for all six.
+    // Enrich ranks with each setting through the one shared live read, so a change to how a version retires lands once for all of them.
     [Fact]
     public void EnrichReadsEverySettingThroughTheSharedLiveRead()
     {
         string[] ids = [RecallSimilarity.HeuristicId, RecallPackedTurns.HeuristicId, RecallEveWeight.HeuristicId,
-            RecallPrecedingTurns.HeuristicId, RecallRankSetting.RarityBar.HeuristicId, RecallRankSetting.PackDeviations.HeuristicId];
+            RecallRankSetting.RarityBar.HeuristicId, RecallRankSetting.PackDeviations.HeuristicId];
 
         foreach (string id in ids)
             Assert.Contains(RecallSetting.LiveThresholdKql(id), PackFunction.SettingsKql);
-    }
-
-    // Turns Before saves only a count the walk back can reach.
-    [Theory]
-    [InlineData("2", "offsets", null)] // a count inside the range saves
-    [InlineData("0", "alone", null)] // zero packs each turn alone, which is a choice rather than memory switched off
-    [InlineData("6", "more", "The turns before are a count, so they must be from 0 to 5.")] // past the steps the query writes out
-    [InlineData("two", "words", "\"two\" is not a whole number, so the turns before cannot be saved.")] // not a number
-    public void TheTurnsBeforeSaveOnlyACountTheWalkCovers(string typed, string reason, string? expected)
-        => Assert.Equal(expected, RecallPrecedingTurns.Problem(typed, reason, out _));
-
-    // Nothing saved means none, so typing zero changes nothing; a saved count is read back as a whole number.
-    [Fact]
-    public void TheTurnsBeforeAreUnchangedAtZeroAndReadBackWhole()
-    {
-        Assert.True(RecallPrecedingTurns.IsUnchanged("0", null));
-        Assert.False(RecallPrecedingTurns.IsUnchanged("1", null));
-        var rows = KustoTable.Read("""[{"TableKind":"PrimaryResult","Columns":[{"ColumnName":"Timestamp","ColumnType":"datetime"},{"ColumnName":"Threshold","ColumnType":"real"},{"ColumnName":"Reason","ColumnType":"string"},{"ColumnName":"Source","ColumnType":"string"}],"Rows":[["2026-11-21T20:00:00Z",3.0,"saved on Pack, Configure","Alex"]]}]""");
-        Assert.Equal(3, RecallPrecedingTurns.Read(rows)!.Count);
     }
 
     // With nothing saved the default is in force, so typing it again changes nothing, and a saved cap is appended as Enrich's Threshold.

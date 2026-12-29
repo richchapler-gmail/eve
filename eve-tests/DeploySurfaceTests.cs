@@ -628,6 +628,16 @@ public class DeploySurfaceTests
         Assert.Equal(expected, TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]).Outcome);
     }
 
+    // While learning is paused a try pays for none, unless the change touches what learns or nobody can say what it touches.
+    [Theory]
+    [InlineData("eve-interface/Deploy/WebInterface.cs", false, true)] // not paused, so every try learns
+    [InlineData("eve-interface/Deploy/WebInterface.cs\nREADME.md", true, false)] // paused, and the change is elsewhere
+    [InlineData("README.md\neve-interface/Data/ChunkRechunking.cs", true, true)] // paused, and the change is to what learns
+    [InlineData("eve-tests/NotChunkRechunking.cs", true, false)] // a longer name that ends alike
+    [InlineData("", true, true)] // the files could not be read
+    public void APausedCopyLearnsOnlyForAChangeToWhatLearns(string changedFiles, bool paused, bool learns)
+        => Assert.Equal(learns, TestInstanceUse.Learns(changedFiles, paused));
+
     // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.
     [Theory]
     [InlineData(0, TestInstanceUse.Outcome.Failed)]   // nothing new had been said to it
@@ -670,6 +680,31 @@ public class DeploySurfaceTests
         Assert.Null(TestInstanceUse.JudgeCallRead(rows.Take(2).ToList(), times));
         Assert.Equal(TestInstanceUse.Outcome.Failed, TestInstanceUse.JudgeCallRead([rows[1], rows[0], rows[2]], times)!.Value.Outcome);
     }
+
+    // A true thing filed as a joke is forgotten, so it fails a try; a joke filed as a fact is only said, and nothing is judged until both have landed.
+    [Theory]
+    [InlineData("fact", "joke", TestInstanceUse.Outcome.Answered)] // each its own kind
+    [InlineData("fact", "fact", TestInstanceUse.Outcome.Answered)] // the joke missed
+    [InlineData("joke", "joke", TestInstanceUse.Outcome.Failed)]   // the plain fact lost
+    [InlineData("fact", null, null)]                               // the answer's chunks still to land
+    public void ATryFailsWhenAPlainFactIsFiledAsAJoke(string plain, string? joke, TestInstanceUse.Outcome? expected)
+    {
+        var rows = new List<System.Text.Json.Nodes.JsonNode?[]> { new System.Text.Json.Nodes.JsonNode?[] { "Biscuit turned nine.", plain } };
+        if (joke is not null)
+            rows.Add(["Eve says Biscuit charges the gulls rent.", joke]);
+
+        Assert.Equal(expected, TestInstanceUse.JudgeJoke(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Chunk", "Kind"], rows.ToArray())))?.Outcome);
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.JokeQuery(DateTimeOffset.UnixEpoch)));
+    }
+
+    // The try has the copy make whole Silver of one turn: a make that ended early or whose price is unknown fails it, and one that kept nothing does not.
+    [Theory]
+    [InlineData("""{"message":"1 Silver memories from 1 turns","kept":[{"memory":"Biscuit turned nine."}],"dollars":0.001}""", TestInstanceUse.Outcome.Answered)] // made
+    [InlineData("""{"message":"0 Silver memories from 1 turns","kept":[],"dollars":0.001}""", TestInstanceUse.Outcome.Answered)] // the model kept nothing
+    [InlineData("""{"message":"Nothing was made: Find failed: 404","written":false,"dollars":0}""", TestInstanceUse.Outcome.Failed)] // a step did not answer
+    [InlineData("""{"message":"1 Silver memories from 1 turns","kept":[],"dollars":null}""", TestInstanceUse.Outcome.Failed)] // no price for the model
+    public void ATryFailsWhenWholeSilverIsNotMade(string output, TestInstanceUse.Outcome expected)
+        => Assert.Equal(expected, TestInstanceUse.JudgeSilver(200, maas.Functions.InvokeEnvelope.Succeeded(System.Text.Json.Nodes.JsonNode.Parse(output)).ToJsonString()).Outcome);
 
     // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.
     [Theory]

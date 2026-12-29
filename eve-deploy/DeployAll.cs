@@ -134,6 +134,8 @@ public static class DeployAll
                     ex =>
                     {
                         triedAgain = true;
+                        lock (gate)
+                            LeaveToTheSecondTry(narration);
                         sink.Detail(ex is null
                             ? "Trying again once, Data Explorer stopped during the first try and runs again"
                             : $"Trying again once, the first try failed on the connection: {FailureChain.Describe(ex)}");
@@ -198,6 +200,16 @@ public static class DeployAll
     // decision-a-deploy-tells-logs-each-rows-outcome-and-the-story-only-of-one-that-failed
     internal static IEnumerable<LogEntry> ForLogs(IEnumerable<LogEntry> narration, bool whole)
         => narration.Where(entry => whole || entry.Level != LogLevels.Info);
+
+    // A row tried again is judged by its second try, so what the first one failed on is told as a warning, or a stop that was waited out reads as errors.
+    internal static void LeaveToTheSecondTry(List<LogEntry> narration)
+    {
+        for (int at = 0; at < narration.Count; at++)
+        {
+            if (narration[at].Level == LogLevels.Error)
+                narration[at] = narration[at] with { Level = LogLevels.Warn };
+        }
+    }
 
     // eve-service runs from its own copy of the repository, which holds no local settings, so the two certificates are read from the owner's clone;
     // those values alone, since the rest of his file aims the desktop and would change what every other row deploys.

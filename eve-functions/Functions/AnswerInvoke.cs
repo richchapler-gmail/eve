@@ -70,6 +70,10 @@ public static class AnswerInvoke
             var output = await work(body, cancellationToken).ConfigureAwait(false);
             return new InvokeAnswer(200, InvokeEnvelope.Succeeded(output), null);
         }
+        catch (maas.Data.RefusedInputException refused)
+        {
+            return new InvokeAnswer(InvokeAnswer.InputRefused, InvokeEnvelope.Refused(refused.Message, InvokeEnvelope.InputRefusedCode), null);
+        }
         catch (OperationCanceledException exception) when (CallerLeft(cancellationToken))
         {
             return new InvokeAnswer(InvokeAnswer.CallerLeft, InvokeEnvelope.Failed(exception), null);
@@ -196,6 +200,9 @@ public sealed record InvokeAnswer(int StatusCode, JsonObject Envelope, Exception
 {
     // The caller let go before the answer, as when a page is closed on it; nothing in the work failed, and nobody is there to read this.
     public const int CallerLeft = 499;
+
+    // What the caller sent was turned away before any work, so it is the caller's to mend and no failure of eve's.
+    public const int InputRefused = 400;
 }
 
 // The three envelopes an invoke can answer with.
@@ -203,6 +210,7 @@ public static class InvokeEnvelope
 {
     public const string SucceededStatus = "Succeeded";
     public const string FailedStatus = "Failed";
+    public const string InputRefusedCode = "InvalidInput";
 
     public static JsonObject Succeeded(JsonNode? output) => new()
     {
@@ -235,13 +243,13 @@ public static class InvokeEnvelope
         };
     }
 
-    public static JsonObject Refused(string reason) => new()
+    public static JsonObject Refused(string reason, string code = "Unauthorized") => new()
     {
         ["status"] = FailedStatus,
         ["output"] = null,
         ["errors"] = new JsonArray(new JsonObject
         {
-            ["errorCode"] = "Unauthorized",
+            ["errorCode"] = code,
             ["message"] = reason,
         }),
     };

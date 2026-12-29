@@ -1,5 +1,6 @@
 // Opens every page of the web interface at a phone's width and a desk's, in a real browser with stand-in answers, and prints what a person could not
-// reach: a control past the right edge that nothing scrolls to; then walks a phone's Menu and Queue. The folder holds the files as the gateway serves them.
+// reach: a control past the right edge that nothing scrolls to; then walks a phone's Menu and Queue, and
+// the Queue's lists as they read themselves again. The folder holds the files as the gateway serves them.
 const fs = require('node:fs');
 const path = require('node:path');
 const http = require('node:http');
@@ -7,7 +8,7 @@ const { withBrowser } = require('./HeadlessBrowser.cjs');
 
 const folder = process.argv[2];
 const items = ['First thing', 'Second thing'].map((title, index) => ({
-    itemId: 'q-' + index, savedAt: '2026-12-24T12:00:00Z', owner: 'me', subject: 'web-interface', title, description: 'What it means', priority: index, status: 'Open', waitsOn: [] }));
+    itemId: 'q-' + index, savedAt: '2026-12-24T12:00:00Z', owner: 'me', subject: 'web-interface', title, description: 'What it means', priority: index, status: 'Open', waitsOn: [], recurrence: index ? 'nightly after 2 AM Central' : '' }));
 
 function answer(message) {
     if (message.method !== 'tools/call') return {};
@@ -93,5 +94,62 @@ server.listen(0, '127.0.0.1', () => withBrowser(async ({ send, errors }) => {
     await evaluate("location.hash = 'queue'; new Promise(resolve => setTimeout(resolve, 300))"); phone.push(await seen());
     await evaluate("openQueueDetail('q-0')"); phone.push(await seen());
     await press('#queueDetailClose'); phone.push(await seen());
-    console.log(JSON.stringify({ past, headings, desk, phone }));
+
+    // The Queue Widgets: each step sets what the headings say to a word no reading writes, so what moved is seen.
+    await size(1600);
+    // Read once more to its end first, since each reading of the queue draws Active's lists anew.
+    await evaluate("loadQueue()");
+    const badge = "document.querySelector('#activeNext').previousElementSibling.querySelector('.widget-updated')";
+    await until(`!!${badge} && ${badge}.offsetParent !== null`);
+    await evaluate("$('buildLink').onclick()");
+    await until("!!document.querySelector('#whatsNewPopover .widget-updated')");
+    const said = `({ next: ${badge}.textContent, whatsNew: document.querySelector('#whatsNewPopover .widget-updated').textContent, page: $('headerUpdated').textContent })`;
+    const forget = `${badge}.textContent = 'old'; document.querySelector('#page-queue [data-updated]').textContent = 'old'; showUpdated();`;
+    const widgets = { first: await evaluate(said) };
+    widgets.wheels = await evaluate("[...document.querySelectorAll('#activeNext .queue-pill')].map(pill => pill.querySelector('.refresh-wheel')?.title || '')");
+    // One tick of the interval, with the rows the same: the time moves and the rows are not drawn again.
+    await evaluate(`${forget} window.keptRow = document.querySelector('#activeNext .queue-pill'); refreshQueueWidgets()`);
+    await until(`${badge}.textContent !== 'old'`);
+    widgets.tick = await evaluate(said);
+    widgets.sameRow = await evaluate("keptRow === document.querySelector('#activeNext .queue-pill')");
+    // Back to the tab.
+    await evaluate(`${forget} document.dispatchEvent(new Event('visibilitychange'))`);
+    await until(`${badge}.textContent !== 'old'`);
+    // A reading that fails leaves the time and the rows.
+    await evaluate(`${forget} window.answers = callTool; callTool = async () => { throw new Error('No answer'); }; drawQueueWidget($('activeNext'), $('activeNext').queueWidget, true)`);
+    widgets.failed = await evaluate(said);
+    widgets.rowsAfterFailing = await evaluate("document.querySelectorAll('#activeNext .queue-pill').length");
+    // A slow answer that comes after a newer one is let go.
+    widgets.overtaken = await evaluate(`(async () => {
+        const waiting = [];
+        callTool = () => new Promise(resolve => waiting.push(resolve));
+        const older = drawQueueWidget($('activeNext'), $('activeNext').queueWidget, true), newer = drawQueueWidget($('activeNext'), $('activeNext').queueWidget, true);
+        const one = title => ({ you: 'me', items: [{ itemId: 'q-9', title, status: 'Open', owner: 'me' }] });
+        waiting[1](one('Newer')); await newer; waiting[0](one('Older')); await older;
+        callTool = answers;
+        return $('activeNext').textContent.trim();
+    })()`);
+    // A key other than Active shows the queue as it was last read, and says when that was.
+    await evaluate("queueReadAt = new Date(2026, 0, 5, 7, 8, 9); setQueueState('todo')");
+    widgets.toDo = await evaluate("$('headerUpdated').textContent");
+    // A turn's Packed Prompt, its legend against its pills, at a desk and on a phone.
+    const packed = {};
+    for (const [name, width] of [['desk', 1600], ['phone', 390]]) {
+        await size(width);
+        packed[name] = await evaluate(`(() => {
+            const side = { text: 'Words', entities: [], chunks: [], chunksText: '', chunksLabel: '└ Chunked' }, host = document.createElement('div');
+            host.style.cssText = 'position: fixed; inset: 0; overflow: auto';
+            document.body.appendChild(host);
+            drawTurn({ headline: '', timestamp: '2026-12-24T12:00:00Z', footer: [], prompt: side, response: side, timeline: { rows: [], stretches: [] },
+                packed: { why: '', has: true, text: 'A prompt', instructions: Array(12).fill('An instruction of several words, as long as most are'), instructionsFor: [], memories: [{ chunk: 'A shed', kind: 'plan' }] } }, host);
+            const at = element => element.getBoundingClientRect(), size = selector => parseFloat(getComputedStyle(host.querySelector(selector)).fontSize);
+            const legend = at(host.querySelector('.packed > .legend')), box = at(host.querySelector('.packed')), pills = [...host.querySelectorAll('.packed > .pills > .pill')].map(at);
+            const answer = { besideTheFirstRow: pills[0].top < legend.bottom, atTheRight: Math.abs(legend.right - box.right) < 1,
+                covered: pills.filter(pill => pill.right > legend.left && pill.left < legend.right && pill.bottom > legend.top && pill.top < legend.bottom).length,
+                smallerSubItem: size('.label.sub') < size('.label:not(.sub)') };
+            host.remove();
+            return answer;
+        })()`);
+    }
+    console.log(JSON.stringify({ past, headings, desk, phone, widgets, packed }));
 }).then(() => server.close(), error => { console.error(error.stack); process.exitCode = 1; server.close(); }));

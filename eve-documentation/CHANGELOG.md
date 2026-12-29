@@ -6,6 +6,219 @@ Every round of work on eve, newest first. Each entry says what the round was and
 
 Eight small changes read and mended together. A transcript turn now carries the saved facts that just missed its Packed Prompt, though no page draws them yet (q-6d12e6558b). The Transcripts page reads saved Packed Prompts only within its page's window (q-c78e4d1951). The Chunks page cuts its rows before numbering them (q-2925955c47). Gold can be read for one person, with its graph kind ready and nothing drawing it yet (q-65f34ed379). A function picks the code graph's most called pieces and their neighbors, reading overloads together, with nothing drawing it yet (q-fdabb60155). The web Dashboard and Cost widgets stack in one column under 700 pixels, and only the wide layout is saved (q-11c97f71db). A note added to a queue item ends with the time it was saved (q-73d03b0dd8). get_decisions gives every decision unless asked for a count, and says how many there are (q-028250f0ea). 11 tests more.
 Substrate: Azure the get_decisions request's wording and its 500 limit gone, no resource more; Data Explorer unchanged; code about 64 lines more; tests 11 more.
+### 2026-12-28 · Build 1.2026.1228.1141 · Memory: Silver Made Whole
+
+Queue item q-78fef7b4fa. One conversation or a few named turns go in and whole Silver memories come out, each a full account of one matter, made by many small calls: one finds the matters, one writes each, others check them, what was refused, thin or missing is written again, and it is checked again. make_silver_chunks returns what it kept and what it dropped with why, the chunks, turns and known facts behind each, and what every step took in calls, tokens and dollars. It writes nothing unless told to, runs on no schedule and changes nothing about today's Silver; a larger model can be asked once with the same rules, for comparison.
+Substrate: Azure one MCP tool more; Data Explorer unchanged; code about 916 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.709 · Graph: Silver And Gold Nodes
+
+Queue item q-c4ce938fc2. There is a place to keep a Silver node and a Gold node, each with every node, chunk and turn it came from, and a change to one is a new version beside the old. They are backed up, and go when any turn behind them is erased. Both are empty. Three tools are there for trying it: make_silver_nodes and make_gold_nodes take a few named turns or nodes, return what they would make and write nothing unless told to, and get_node_lineage shows a word or a node with every chunk and turn behind it. Nothing runs on a schedule, and recall and the graph read none of it.
+Substrate: Azure three MCP tools more; Data Explorer two empty tables more; code about 640 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.2001 · Documentation: Your Page On Diagrams
+
+Queue item q-7dcbbfc6c9. The Recall Rule Set is the first tab on the Diagrams page, drawn exactly as the owner and eve finished it. The README says it is the design recall is being built toward, not all of it built yet.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-28 · Build 1.2026.1228.609 · Cost: Pause Silver And Gold
+
+Queue item q-61a6409405. No Silver or Gold is made on the clock until the owner has seen small tries and likes them: the five-minute clock no longer starts pipeline_medallion, a deploy proves it with no run, and nothing raises an alarm for its silence. Get Nightly and the Activity page say it was paused by the owner, December 28, 2026. The test copy is made to learn only for a change to the files that learn, and is still asked for the fact it was told.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1810 · Memory: Silver Catches Up
+
+Queue item q-17e84abd9e. What is said becomes Silver within about a quarter hour instead of three days: each run reads ten Re-Chunk calls side by side where it read one at a time, and a call that fails keeps back only its own turns and those after. Each run also writes to Logs how far behind Silver and Gold are, as a warning past an hour.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 94 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1711 · Memory: Kept As Meant
+
+Queue item q-b2bc33932c. What eve keeps from a talk names who said it and who it was about. The model that writes it down is told who is speaking and to whom, reads what was said before under each one's own name, and reads the question eve was answering. Asked of the same 40 turns twice each way, about 1 line in 14 was kept wrong, down from about 1 in 4.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -81 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1607 · Memory: Try Words First
+
+Queue item q-b2bc33932c. New words for how eve remembers a talk can now be tried beside the ones she uses, on the same turns, before anything she keeps changes. compare_chunking_models takes wording, asks each turn both ways with the words before it as a live turn has them, and shows its one-line summary too. No live turn is asked anything new.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 118 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1505 · Memory: Vectors For Every Tier
+
+Queue item q-43b0f88322. Every Silver and Gold memory gets a vector of its own, kept with the other texts' in EntityVectors, so both can be found by meaning as Bronze is. Each quarter hour's refine_chunks gives the newest thousand without one theirs, about five cents for all 19,900, and erasing somebody's turns still takes the vectors of what only they said. What is recalled does not change yet: that comes once every memory has its vector.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 81 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1402 · Error: No Matching By Sound
+
+Queue item q-db0436293f. A word that only sounds like a name no longer brings that name's memories back: "how" stops finding HOA and "any" stops finding Anie. A subject is matched by its exact name alone, until every memory has its vector and closeness in meaning decides by itself.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -13 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1201 · Memory: Tone, Not Truth
+
+Queue item q-d94da5299b. When the cheap model looks for old jokes kept as facts, it is asked how a line was said and never whether it is so. Asked for the untrue part, it took whatever it found no record of, a dream told back or a cat's history, for invention. What the new words score is measured on the same pages once they are live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1107 · Interface: Bronze In White
+
+Queue item q-3b1ad81456. Bronze is a deeper brown with white words wherever it shows. On Transcripts, the names beneath Prompt and Response are a size smaller, Packed's legend sits in one pill in its upper right corner, a chunk is drawn by one function wherever it shows and ends where its badges end, and every badge has a shade that shows on every pill. On the graph, a node's icon is half its dot's width, down from most of it, and is left out where it is too small to read. Also closes q-68eb1176b0, q-9c86cf7d8e, q-c1ad9b8a4f and q-5ae4393c25.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 21 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.1002 · Memory: Fewer Wrong Suspects
+
+Queue item q-d94da5299b. When the cheap model looks for old jokes kept as facts, it is told to name only a line somebody would wrongly believe, and to leave alone dreams, nicknames, warmth, plain figures of speech and anything that may be meant. On the first 110 turns it read, 13 of the 38 lines it named were jokes. What the new words score is measured on the same turns, and on ones they were not written from, once they are live.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.910 · Documentation: No Account Named
+
+Queue item q-7558bcf63d. The README says which accounts may sign in to eve without naming either one. Both addresses there were already made-up ones, so no real address was showing.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.904 · Memory: Old Jokes Found
+
+Queue item q-d94da5299b. Two tools for the jokes eve kept as facts before a joke was a kind of its own. suspect_jokes has the cheap model read a page of old turns and name what was probably only a joke, changing nothing. mark_jokes files the ones that were read and judged a joke, so they are never recalled again, and ends the Silver made from jokes alone; nothing is deleted, and one can be taken back. Each turn is written again in one piece or not at all, and mark_jokes names any turn that did not go, since half a turn written would hide its other half; asked again, it goes on from there.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 283 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.848 · Hardware: Your Own Way In
+
+Queue item q-799ce3dab4. The owner opens, makes and owns any folder in Hearth's folder, on Hearth's own screen or over the network, and eve's service goes on working. It counted his own account as a stranger when File Explorer wrote it on the folder, and stopped reading her memory files and code until it was taken off. Any other account still stops it.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 43 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.705 · Memory: Jokes Aren't Facts
+
+Queue item q-d94da5299b. A joke is a kind of its own, with a badge of its own color. It stays in Bronze, where it can be seen and searched, and is never recalled, never made into Silver or Gold, and never brought up by find_answer. Jokes already filed as facts, and words on the graph said only in a joke, are the next pieces.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 74 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.606 · Interface: Lists Say When Read
+
+Queue item q-0d4c4e0f12. In Flight, What's Next, What's New and every other list of work now say when they were last updated, read themselves again every 20 seconds and the moment you come back to the tab, and move the time at the top of the page with them. An item that comes back on its own wears a small refresh wheel that says when.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 25 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.504 · Error: Waited Out Is Fine
+
+Queue item q-ac46794e4c. When a deploy meets Data Explorer's nightly stop, waits it out and ends well, it leaves warnings and no errors, so nothing lands on the queue. The function app's settings are written even during the stop, since they only need the database's address. If the stop does end a deploy, Azure's own words for it count as that one stop. Also closes q-5356c0b4b0.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 27 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.413 · Error: A Name Written Twice
+
+Queue item q-6b0c902e34. When the model writes one name twice in a reply, Re-Chunk, Distill and the word judge now read the whole reply: two lists of one name are one list, and of anything else the last stands. Before, the reply was refused only when it was read, so one doubled "wrong" failed the 1:46 AM run of December 27 with nothing written. The same failure was also filed as a job that wrote nothing (q-8158f45614): a run whose function said it failed has left its word, so only a run with neither line is called silent now.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 16 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.301 · DevOps: One Substrate Count
+
+Queue item q-252749ecab. Housekeeping 33, part 0. One script counts what eve is made of, on any commit, the same way every time, so two rows of BACKLOG's table compare to the line. The count tonight: since December 23, code grew 25 percent, test lines 31 percent and test cases 44 percent, to 4,722. A test helper nothing used is gone.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 46 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.104 · Error: Refused Is Not Failed
+
+Queue item q-1b9953d0d8. When somebody asks one of Hearth's tools for something it doesn't take, such as a folder outside eve's own, they are told why and Logs warns of it. It no longer lands on the queue as an error of eve's. A real failure inside still does.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 18 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.2307 · Hearth: Eve's Own Picture
+
+Queue item q-8082fb0a95. Hearth's desktop and lock screen show the kitchen eve drew, in place of the lamp. The picture comes with each build of eve's service, so when she draws a new one it reaches the screen by itself within about an hour of going live; a picture the owner sets himself stays until then.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-27 · Build 1.2026.1227.42 · Automation: Draft Path Comes Out
+
+Queue item q-5dbba2ae2a. Nothing on GitHub looks for a worker's drafts any more, since no worker writes them: the workflow open proposed changes, eve-deploy's proposed-changes and apply-change commands, their scripts and their tests are gone. The rules of which questions one Approve All may answer are the same, under the name ApproveAllRules.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -253 lines more; tests as the pull request lists.
+### 2026-12-27 · Build 1.2026.1227.17 · Queue: Hearth Without A Press
+
+Queue item q-88538b67ee. A change to Hearth that the owner asked for can go live on his own words, with no press, once the Security Manager's reading of that very commit said yes, found nothing and left nothing unread. Plain code reads that from the queue rows only the clock writes. What guards Hearth, deletes, changes a protection or looks in his own folders is still his, and CLAUDE.md says the same.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 46 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.2323 · DevOps: Every Part Installed First
+
+Queue item q-b7251c55e9. A run of eve's own on a fresh machine passes its whole test run the first time. ASP.NET 8, which the function app runs on, is installed with the rest, and one script installs what both the start of a change and the checks before a push need, so neither can be missing what the other has.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 4 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.2227 · Queue: Two Names
+
+Queue item q-5dbba2ae2a. The Queue in the side bar has two names, the owner's and eve's. What a manager, developer or tester still owns is in eve's, so Everyone, See More and each one's own name are gone, and an old link to any of them opens eve's. An item opened from another page opens under whichever name holds it, and a job that is switched off is under Blockers and no longer among Recurring Jobs.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -22 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1925 · Hearth: Jobs By Name
+
+Queue item q-00da50a26a. eve can ask Hearth for four jobs by name, with nobody signed in there: what one of its own folders holds, the room left on its disks, whether iCloud and OneDrive are running, and when Windows last wrote down an error, from what and with which number. Each only reads, is on a fixed list and checked on both sides, never a command; each is a line in Logs, and none looks in or changes the owner's files.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 287 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.2003 · Automation: Managers' Looks Come Out
+
+Queue item q-5dbba2ae2a. Seven managers no longer look at anything by themselves on the five-minute clock: Cost, Error, DevOps, Documentation, Interface, Testing and Housekeeping. Their rows, what woke them, their sums, their written instructions and their model in Settings are gone; their skills stay to be read. The Security Manager still reads what is asked and looks at 5:00 AM, and the owner is still told when Claude's month heads past $150.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -227 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1803 · Hearth: Key Scripts Run
+
+Queue item q-863ccddff2. The script that makes the owner's backup key and the one that opens the backup both run on the Windows PowerShell his laptop has; each stopped there on a compiler warning. GitHub's Windows machine now runs both whole on every push: a key is made, a night is locked to it, and the key opens it. Nothing asks about paper any more.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1713 · Hearth: Back Up Every Table
+
+Queue item q-ee41a3d5f5. Every table but Logs, Code and the Event Hub's day-long landing table now goes into the backup Hearth takes home: Chunks, the graph, its vectors, the costs, the evaluations, the lexicons and the benchmarks with the rest, so nothing has to be built again. A table an Import replaces is copied whole each time it changes, so old rows never stand beside new ones, and a table made later is backed up with nobody remembering it. Erasing the graph now says the backup keeps its copy, as erasing transcripts did.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 171 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1610 · Queue: What's Due, Then Priorities
+
+Queue item q-05e74df3fc. What's Next puts what is due first, recurring work among it, then the owner's priorities in his order, then the rest, and each row says which it is. An error goes with the priority it holds up, and only a stopped database or a function app that does not answer goes ahead of everything. A recurring item that is done stays open and is due again by itself.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 141 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1539 · Memory: Words Judged In Place
+
+Queue item q-160f06f188. A word on the graph that could be a verb or a description is read where the owner said it, and eve keeps whether it was a thing there and why not. Nothing on the graph changes yet. A new tool, judge_nodes, reads up to 100 words a call, or counts what waits with no model; a new table, NodeVerdicts, keeps each verdict and is emptied with the graph.
+Substrate: Azure one API Management tool more; Data Explorer one table and one routing function more; code about 177 lines more; 9 test cases more.
+
+### 2026-12-26 · Build 1.2026.1226.1536 · Automation: Worker Clock Comes Out
+
+Queue item q-5dbba2ae2a. Nothing on the five-minute clock picks up work any more: the worker, my quarter-hour judging and the starting of developers and peer reviews are gone, with their lines on the Dashboard and in Settings. The Security Manager's readings, the managers' own looks, the reading against what the owner asked for, the warning about Claude's month and keeping Data Explorer awake stay as they were. ProposedChange and its GitHub workflow have nothing to open now and come out with the owner's press.
+Substrate: Azure unchanged; Data Explorer unchanged; code about -958 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1507 · Queue: Every Quotation Is Read
+
+Queue item q-88538b67ee. When a question quotes the owner more than once on its Asked for line, each quotation is looked for in what he said by itself, and every one must be found. Two were read as one long quotation, found nowhere, and the change waited for a press it did not need. Marks that do not pair still leave it to him.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 20 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1454 · Hearth: Speaks For Itself
+
+Queue item q-e9734de251. When a run of mine is stopped partway, its name comes off what it was holding after half an hour, so the next run picks that work up. Plain code does it on Data Factory's five-minute clock, with no model, whatever woke the run.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1436 · Automation: Send Log
+
+Queue item q-e9734de251. When a run of mine is stopped partway, its name comes off what it was holding after half an hour, so the next run picks that work up. Plain code does it on Data Factory's five-minute clock, with no model, whatever woke the run.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1407 · Hearth: Load A Copy Back
+
+Queue item q-bb1c804f87, following build 1.2026.1226.1050, which added the nightly home copy and its restore script. eve-deploy gains load-backup-copy, run by the owner on their computer: what restore-backup.ps1 unlocked is loaded into RestoreCheck_ tables beside the live ones, every erased id left out as each file is read, the rows counted against the Parquet files themselves, and the tables dropped; drop-backup-copy drops leftovers. Putting a copy in place of the live tables is not built. The hourly export, and so the home copy, takes four more tables: SilverChunks, GoldChunks, Heuristics and HeuristicEntries, about 7 MB as Data Explorer holds them; Chunks stays out, since it is made again from Transcripts. A memory made from turns is left out of a loaded copy when any turn behind it was erased, its list of turns read whether Parquet gives it as a list or as text, and a file without the columns that say so is not loaded. The loading has not run against a live cluster.
+Substrate: Azure and Data Explorer unchanged; code about 492 lines more; tests 21 more.
+
+### 2026-12-26 · Build 1.2026.1226.1402 · Queue: Quiet Runs Let Go
+
+Queue item q-e9734de251. When a run of mine is stopped partway, its name comes off what it was holding after half an hour, so the next run picks that work up. Plain code does it on Data Factory's five-minute clock, with no model, whatever woke the run.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 110 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1358 · Memory: Packed Count Is True
+
+Queue item q-fc7877fac8. A mend of build 1.2026.1226.1334: the Logs line for a packed prompt counts the memories packed rather than the turns, which are never packed now and read as 0. The settings tool says five settings, since Turns Before is gone.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1311 · Interface: Approve All By Clock
+
+Queue item q-e612c95c31. The panel by your clock has Approve All, which says yes to every finished change waiting to go live there; any other question, and one that says it deletes or lets somebody in, keeps a press of its own, on the web page too.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 90 lines more; tests as the pull request lists.
+
+### 2026-12-26 · Build 1.2026.1226.1324 · Memory: No Turns In Recall
+
+Queue item q-fc7877fac8. The first piece of keeping transcripts out of recall: enrich_prompt no longer ranks old turns, no longer looks for turns by place, and no longer packs the turns before a new chunk under "Said before it:". The Turns Before setting is gone from Settings, from set_enrich_settings and from evaluations. Three reads of recall still name the table, spelling's names and words, prompts said twice so an answer taken back is left out, and how sure an answer was, and one beside it, the last question asked; those and the word Fact are the next pieces.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 819 lines fewer; tests 4,683 cases, all that can run on Linux passing.
+
+### 2026-12-26 · Build 1.2026.1226.1050 · Hearth: Take The Backup Home
+
+Queue item q-bb1c804f87, following build 1.2026.1226.1005, which added list_backup_files and read_backup_file. Hearth's service now takes the home backup once a night: the signed list, checked against a signing key pinned the first time, then the locked pieces it does not hold, into C:\Hearth\Backup, thirty nights kept. Reading a large export is spread over several calls of list_backup_files, 90 seconds of reading in each. A thirtieth of the held pieces is checked each night and a damaged one is fetched again. It writes nothing to Logs itself, so it reports its night on list_backup_files and the function app writes the line; get_hearth_status says the last whole night and its size, and when the certificate changed. tools/hearth gains make-backup-key.ps1 and restore-backup.ps1. Loading restored files into Data Explorer is not built yet. 4696 tests, 34 more than before.
+Substrate: Azure and Data Explorer unchanged; code about 1,550 lines more; tests 34 more.
+
+### 2026-12-26 · Build 1.2026.1226.1048 · Queue: Waiting List Writes Itself
+
+Queue item q-53cd7af0c9. What waits on you is read from the queue at the moment you ask, so something you've answered is never said to be waiting.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 3 lines more; tests as the pull request lists.
 
 ### 2026-12-26 · Build 1.2026.1226.931 · Graph: Photos On The Graph
 

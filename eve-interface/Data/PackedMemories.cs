@@ -63,9 +63,6 @@ public static class PackedMemories
 
     public const string TranscriptKind = "Transcript";
 
-    // Under a chunk no Silver covers yet, the turns said before its own, which it may lean on.
-    public const string SaidBefore = "Said before it:";
-
     // Said before the memories, so a model reads them as recall that may miss rather than as context it must use.
     public const string Header = "Recalled memories, which may or may not bear on the prompt; use what fits and ignore the rest:";
 
@@ -80,9 +77,6 @@ public static class PackedMemories
     // Every Prompt Chunk's line in a Packed Prompt, in the order said, whether or not a memory was packed under it.
     public static IReadOnlyList<string> PromptChunkLines(string? packedPrompt)
         => (packedPrompt ?? string.Empty).ReplaceLineEndings("\n").Split('\n').Select(line => line.Trim()).Where(line => PromptChunkHeading.IsMatch(line)).ToArray();
-
-    // A transcript's turn, "(202612061706): Alex: said"; its place and kind are put before it when it leads its memory.
-    public static string Said(string when, string who, string said) => $"({Stamp(when)}): {OneLine(who)}: {OneLine(said)}";
 
     // A chunk, "(202612061706): said", its kind on its heading.
     public static string Chunk(string when, string said) => $"({Stamp(when)}): {OneLine(said)}";
@@ -104,17 +98,6 @@ public static class PackedMemories
 
     // A speaker's name is short, so "who: said" is told from a time by how near its colon comes.
     public const int LongestName = 40;
-
-    // One side of a turn on one line, so line breaks in what was said become single spaces.
-    public static string Side(string who, string said) => $"{OneLine(who)}: {OneLine(said)}";
-
-    // A display name without the sign-in some carry after it in parentheses.
-    public static string NameOnly(string? name)
-    {
-        string text = OneLine(name);
-        int open = text.IndexOf(" (", StringComparison.Ordinal);
-        return open > 0 && text.EndsWith(')') ? text[..open] : text;
-    }
 
     public static string OneLine(string? text) => string.Join(' ', (text ?? string.Empty).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
 

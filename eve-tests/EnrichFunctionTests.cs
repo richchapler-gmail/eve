@@ -34,188 +34,19 @@ public sealed class EnrichFunctionTests
     public void Not_packed_lines_read_with_or_without_a_date(string notSent, int count)
         => Assert.Equal(count, maas.Data.RecallScoreLines.ReadNotPacked(notSent).Count);
 
-    // ---- reading fnPack's choice ----
-
-    // Enrich keeps no more of fnPack's closest turns than fnPack returns, and falls back to the same settings fnPack chose with.
+    // The line is the mean plus that many population standard deviations of the scores.
     [Fact]
-    public void EnrichReadsFnPacksTurnsAndFallsBackToTheSameSettings()
-    {
-        Assert.True(maas.Data.PackFunction.MeaningShown >= EnrichPrompt.MaxSimilarCandidates);
-        var empty = EnrichPrompt.ReadPack([]);
-        Assert.Equal((maas.Data.RecallSimilarity.Default, maas.Data.RecallPackedTurns.Default, maas.Data.RecallEveWeight.Default),
-            (empty.Threshold, empty.Cap, empty.EveWeight));
-    }
+    public void The_pack_line_is_the_mean_plus_the_deviations()
+        => Assert.Equal(3.0, maas.Data.RecallList.PackLine([1.0, 3.0], 1.0));
 
-    // The record says how many turns before fnPack walked back, as fnPack read the setting, and Packing's default when fnPack did not say.
-    [Theory]
-    [InlineData(1, 1)] // fnPack's own Before
-    [InlineData(null, maas.Data.RecallPrecedingTurns.Default)] // an fnPack that does not yet write it
-    public void The_record_says_how_many_turns_before_fnpack_packed(int? before, int expected)
-    {
-        var row = Pack("packed", "t1", order: 1, similarity: 0.6);
-        row["Before"] = before;
-
-        Assert.Equal(expected, EnrichPrompt.ReadPack([row]).TurnsBefore);
-    }
-
-    // A packed turn keeps fnPack's ranking of it: Hits, Score By Sentence and each word's best score with its pair.
-    [Fact]
-    public void A_packed_turn_keeps_how_fnpack_ranked_it()
-    {
-        var row = Pack("packed", "t1", order: 1, similarity: 1.0, noun: "maria");
-        row["Hits"] = 1;
-        row["SentenceSimilarity"] = 0.405;
-        row["Terms"] = new JsonArray(
-            new JsonObject { ["Word"] = "maria", ["Similarity"] = 1.0, ["Match"] = "Noun>Noun" },
-            new JsonObject { ["Word"] = "european", ["Similarity"] = 0.312, ["Match"] = "Location>Sentence" });
-
-        var turn = EnrichPrompt.ReadPack([row]).Packed[0];
-
-        Assert.Equal(1, turn["hits"]!.GetValue<int>());
-        Assert.Equal(0.405, turn["sentenceSimilarity"]!.GetValue<double>());
-        Assert.Equal("european Location>Sentence 0.312", $"{turn["terms"]![1]!["word"]} {turn["terms"]![1]!["match"]} {turn["terms"]![1]!["similarity"]}");
-    }
-
-    // A packed turn keeps the Word Sum fnPack ranked it by, and each word's share of turns and the weight that share gives it.
-    [Fact]
-    public void A_packed_turn_keeps_its_word_sum_and_each_words_weight()
-    {
-        var row = Pack("packed", "t1", order: 1, similarity: 1.0, noun: "european");
-        row["WordSum"] = 1.0538;
-        row["Terms"] = new JsonArray(new JsonObject { ["Word"] = "european", ["Similarity"] = 1.0, ["Match"] = "Location>Within", ["Share"] = 0.96, ["Weight"] = 1.041667 });
-
-        var turn = EnrichPrompt.ReadPack([row]).Packed[0];
-
-        Assert.Equal(1.0538, turn["wordSum"]!.GetValue<double>());
-        Assert.Equal(0.96, turn["terms"]![0]!["share"]!.GetValue<double>());
-        Assert.Equal(1.041667, turn["terms"]![0]!["weight"]!.GetValue<double>());
-    }
-
-    // A packed transcript is packed whole, however long, so the model reads what was said rather than its first 400 characters.
-    [Fact]
-    public void A_packed_transcript_is_packed_whole()
-    {
-        string text = new('x', 401);
-
-        var turn = EnrichPrompt.ReadPack([Pack("packed", "past", order: 1, similarity: 0.6, prompt: text, response: text)]).Packed[0];
-        Assert.Equal(text, turn["prompt"]!.GetValue<string>());
-        Assert.Equal(text, turn["response"]!.GetValue<string>());
-    }
-
-    // ---- ranking in C# ----
-
-    private static maas.Data.SaidTurn Turn(string id, int minute, string previous = "")
-        => new(id, new DateTimeOffset(2026, 10, 10, 18, minute, 0, TimeSpan.Zero), $"2026-10-10T18:{minute:00}:00Z", "c1", previous, id + " said", id + " heard", true);
-
-    private static List<JsonObject> Ranked(IReadOnlyList<maas.Data.SaidTurn> said, IReadOnlyList<maas.Data.PileScore> pile, int cap = 5, int before = 0,
-        IReadOnlyList<(string, string, string)>? within = null, double rarityBar = 0.9, double deviations = 0)
-        => maas.Data.RankTurns.Rank(new maas.Data.RankInputs([], ["maria", "european"], said, pile, within ?? [], [("european", "europe")], [],
-            new maas.Data.RankSettings(0.3, cap, 1.0, before, rarityBar, deviations)));
-
-    // A noun counts as much as the lexicons agree it is one: a word one lexicon in five calls a noun weighs a fifth of one all five do, on a
-    // transcript and on a chunk alike; a word with no share counts whole.
+    // A noun counts as much as the lexicons agree it is one: a word one lexicon in five calls a noun weighs a fifth of one all five do; a word with
+    // no share counts whole.
     [Fact]
     public void A_noun_counts_as_much_as_the_lexicons_agree()
     {
-        var pile = new List<maas.Data.PileScore> { new("t1", "Noun>Noun", "maria", "maria", 1.0, null, null), new("t1", "Noun>Noun", "european", "europe", 1.0, null, null) };
-        var inputs = new maas.Data.RankInputs([], ["maria", "european"], [Turn("t1", 1)], pile, [], [], [], new maas.Data.RankSettings(0.3, 5, 1.0, 0))
-        {
-            NounShares = new Dictionary<string, double> { ["maria"] = 0.2 },
-        };
+        var weights = maas.Data.RecallList.ChunkWeights([], ["maria", "european"], 0.9, new Dictionary<string, double> { ["maria"] = 0.2 });
 
-        var terms = maas.Data.RankTurns.Rank(inputs).First(row => row["TurnId"]?.ToString() == "t1")["Terms"]!.AsArray().OfType<JsonObject>()
-            .ToDictionary(term => term["Word"]!.GetValue<string>(), term => term["Weight"]!.GetValue<double>());
-        var chunkWeights = maas.Data.RecallList.ChunkWeights([], ["maria", "european"], 0.9, new Dictionary<string, double> { ["maria"] = 0.2 });
-
-        Assert.Equal(0.2, terms["maria"] / terms["european"], 6);
-        Assert.Equal(0.2, chunkWeights["maria"] / chunkWeights["european"], 6);
-    }
-
-    // The record's defaults are Packing's defaults, so a caller that names neither ranks as a turn with nothing saved does.
-    [Fact]
-    public void The_rank_settings_defaults_are_the_saved_settings_defaults()
-    {
-        var settings = new maas.Data.RankSettings(0.3, 5, 1.0, 0);
-
-        Assert.Equal(maas.Data.RecallRankSetting.RarityBar.Default, settings.RarityBar);
-        Assert.Equal(0, settings.PackDeviations);
-    }
-
-    // A word's weight counts only the turns it is found in at the rarity bar, so a word every turn holds loosely but one turn holds exactly
-    // weighs as rare; at the pack bar it would be in every turn and weigh the same as any other.
-    [Theory]
-    [InlineData(0.9, 50.0)]  // near-exact: found in one of the two turns
-    [InlineData(0.3, 100.0)] // the pack bar: found in both
-    public void A_words_share_counts_turns_at_the_rarity_bar(double rarityBar, double share)
-    {
-        var said = new[] { Turn("a", 1), Turn("b", 2) };
-        var pile = new[] { new maas.Data.PileScore("a", "Noun>Noun", "maria", "maria", 1.0, 1.0, null), new maas.Data.PileScore("b", "Noun>Noun", "maria", "mary", 0.5, 0.5, null) };
-
-        var rows = Ranked(said, pile, rarityBar: rarityBar);
-
-        Assert.Equal(share, rows.First(row => row["TurnId"]?.GetValue<string>() == "a")["Terms"]![0]!["Share"]!.GetValue<double>());
-    }
-
-    // Above zero deviations a turn that cleared the similarity bar is still not packed when its Word Sum is under the mean plus that spread.
-    [Theory]
-    [InlineData(0.0, new[] { "packed", "packed" })]     // none: the cap alone decides
-    [InlineData(0.5, new[] { "packed", "not picked" })] // the weaker turn stands under the line
-    public void A_turn_under_the_deviation_line_is_not_packed(double deviations, string[] outcomes)
-    {
-        var said = new[] { Turn("a", 1), Turn("b", 2) };
-        var pile = new[] { new maas.Data.PileScore("a", "Noun>Noun", "maria", "maria", 0.9, 0.9, null), new maas.Data.PileScore("b", "Noun>Noun", "maria", "maria", 0.5, 0.5, null) };
-
-        var rows = Ranked(said, pile, deviations: deviations);
-
-        Assert.Equal(outcomes, rows.Select(row => row["Outcome"]!.GetValue<string>()).ToArray());
-    }
-
-    // The line is the mean plus that many population standard deviations of the Word Sums.
-    [Fact]
-    public void The_pack_line_is_the_mean_plus_the_deviations()
-        => Assert.Equal(3.0, maas.Data.RankTurns.PackLine([1.0, 3.0], 1.0));
-
-    // A word found in most turns counts for little and a rare one decides, so the turn that names a place in Europe outranks the turns that
-    // only name Maria, though both match one word perfectly.
-    [Fact]
-    public void The_rare_words_turn_outranks_the_common_words_turns()
-    {
-        var said = new[] { Turn("spain", 1), Turn("maria-1", 2), Turn("maria-2", 3) };
-        var pile = new[]
-        {
-            new maas.Data.PileScore("maria-1", "Noun>Noun", "maria", "maria", 1.0, 1.0, null),
-            new maas.Data.PileScore("maria-2", "Noun>Noun", "maria", "maria", 1.0, 1.0, null),
-            new maas.Data.PileScore("spain", "Noun>Noun", "maria", "she", 0.29, 0.29, null),
-        };
-
-        var rows = Ranked(said, pile, within: [("spain", "spain", "europe")]);
-
-        Assert.Equal("spain", rows.First(row => row["Outcome"]!.GetValue<string>() == "packed")["TurnId"]!.GetValue<string>());
-        Assert.Equal(1, rows.Single(row => row["TurnId"]?.GetValue<string>() == "spain")["MeaningRank"]!.GetValue<int>());
-    }
-
-    // Past the cap a picked turn is cut, not packed, and says so.
-    [Fact]
-    public void A_turn_past_the_cap_is_cut()
-    {
-        var said = new[] { Turn("a", 1), Turn("b", 2) };
-        var pile = new[] { new maas.Data.PileScore("a", "Noun>Noun", "maria", "maria", 0.9, 0.9, null), new maas.Data.PileScore("b", "Noun>Noun", "maria", "maria", 0.8, 0.8, null) };
-
-        var rows = Ranked(said, pile, cap: 1);
-
-        Assert.Equal(["packed", "cut"], rows.Select(row => row["Outcome"]!.GetValue<string>()).ToArray());
-        Assert.StartsWith("cut, picked 2 with a cap of 1", rows[1]["Reason"]!.GetValue<string>());
-    }
-
-    // A packed turn brings the turns before it, by the turn it recorded following or else the one before it in its conversation.
-    [Theory]
-    [InlineData("", "two")]     // no turn recorded: the latest earlier one in the conversation
-    [InlineData("one", "one")] // the turn it recorded following, though another came between
-    public void The_turn_before_is_the_recorded_one_or_the_one_before_it(string previous, string expected)
-    {
-        var said = new[] { Turn("one", 1), Turn("two", 2), Turn("three", 3, previous) }.ToDictionary(turn => turn.TurnId);
-
-        Assert.Equal([(expected, 1)], maas.Data.RankTurns.WalkBack("three", said, 1));
+        Assert.Equal(0.2, weights["maria"] / weights["european"], 6);
     }
 
     // A caller that asks for progress hears from Enrich as it runs, and last of all a status with every step that ran marked done.
@@ -266,11 +97,8 @@ public sealed class EnrichFunctionTests
     [InlineData("")] // no zone was sent
     [InlineData("Unknown/Zone")] // a zone no tz database knows
     public void A_missing_or_unknown_zone_says_the_time_in_utc(string zone)
-    {
-        var turn = new JsonObject { ["dateTime"] = "2026-10-13T00:27:27.5147925Z", ["prompt"] = "A frog", ["response"] = "I remember it" };
-
-        Assert.Contains("#1, Transcript (202610130027): you: A frog", EnrichPrompt.PackPrompt("Ask", [turn], timeZone: zone));
-    }
+        => Assert.Contains("#1, Plan (202610130027): A frog visited.", EnrichPrompt.PackPrompt("Ask", timeZone: zone,
+            chunks: [new("t1", new DateTimeOffset(2026, 10, 13, 0, 27, 27, TimeSpan.Zero), "A frog visited.", 0.6, maas.Data.ChunkKinds.Plan)]));
 
     // A time that is not an ISO instant is kept as written, rather than lost.
     [Theory]
@@ -283,26 +111,11 @@ public sealed class EnrichFunctionTests
     [Fact]
     public void Each_memory_comes_first_then_the_time_lines_then_the_prompt()
     {
-        var findings = new JsonObject?[]
-        {
-            Finding("when, said", "2026-10-12 14:00"),
-            Finding("when, happens", "Mon 2026-10-19 09:00"),
-        };
-        var turn = new JsonObject
-        {
-            ["turnId"] = "old-1",
-            ["timestamp"] = "2026-10-10T18:00:00Z",
-            ["dateTime"] = "2026-10-10T18:00:00Z",
-            ["score"] = 2,
-            ["sharedNouns"] = new JsonArray("frog", "moose"),
-            ["prompt"] = "A frog and moose",
-            ["response"] = "They were in the yard",
-        };
+        var findings = new JsonObject?[] { Finding("when, said", "2026-10-12 14:00"), Finding("when, happens", "Mon 2026-10-19 09:00") };
+        var chunk = new maas.Data.RecalledChunk("old-1", new DateTimeOffset(2026, 10, 10, 18, 0, 0, TimeSpan.Zero), "A frog and moose\nwere in the yard.", 0.6, maas.Data.ChunkKinds.Fact);
 
-        Assert.Equal(
-            maas.Data.PackedMemories.Header + "\n\n" + "#1, Transcript (202610101800): you: A frog and moose\neve: They were in the yard\n\n"
-                + "**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\nAsk",
-            EnrichPrompt.PackPrompt("Ask", [turn], findings));
+        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n#1, Fact (202610101800): A frog and moose were in the yard.\n\n"
+            + "**when**: 2026-10-12 14:00\n**when, happens**: Mon 2026-10-19 09:00\n\nAsk", EnrichPrompt.PackPrompt("Ask", findings, chunks: [chunk]));
     }
 
     // Every instruction in force goes right after the prompt, before any memory, so it is read first; Analyze's time lines are not packed.
@@ -460,7 +273,7 @@ public sealed class EnrichFunctionTests
         var kusto = new ScriptedKusto
         {
             Asked = [new JsonObject { ["AskedAt"] = "2026-12-24T13:04:00Z", ["Response"] = "Done." }, new JsonObject { ["AskedAt"] = "2026-12-24T13:02:00Z", ["Response"] = "All live.\n\nThree ideas are waiting. **Build all three?**" }],
-            Waiting = [new JsonObject { ["WaitingTitle"] = "Buy the battery", ["Description"] = "" }],
+            Waiting = [new JsonObject { ["WaitingTitle"] = "Buy the battery", ["WaitingCount"] = 1 }],
             WaitingRefused = refused,
         };
 
@@ -485,16 +298,18 @@ public sealed class EnrichFunctionTests
     public void A_question_far_above_the_end_of_an_answer_is_not_the_last_thing_asked()
         => Assert.Null(maas.Data.WhereWeAre.QuestionIn("Why did it stop? " + string.Concat(Enumerable.Repeat("It ran out of room. ", 40))));
 
-    // What waits is each numbered line's first sentence on the person's one list, else their items' titles, cut to what every answer can afford.
+    // What waits is the titles the queue gave, in its order, with how many of all that wait were left out.
     [Theory]
-    [InlineData("Say yes or no:\n1. A button only you can press. Four things need it.\n\nWith your hands:\n1. Buy the battery.\n\nFor the workers:\n1. Read the items.", "A button only you can press; Buy the battery", "a numbered list, the workers' part left out")]
-    [InlineData("Nothing numbered here.", "The list; The picture", "titles")]
-    public void What_waits_on_the_person_is_read_from_their_first_item(string description, string expected, string equivalenceClass)
-        => Assert.True(maas.Data.WhereWeAre.WaitingIn([("The list", description), ("The picture", "")]) == expected, equivalenceClass + ": " + maas.Data.WhereWeAre.WaitingIn([("The list", description), ("The picture", "")]));
+    [InlineData(new string[0], 0, "", "nothing waiting")]
+    [InlineData(new[] { "Put it live?", " Buy the battery " }, 2, "Put it live?; Buy the battery", "every title fits")]
+    [InlineData(new[] { "Put it live?" }, 41, "Put it live?; and 40 more", "more wait than were read")]
+    public void What_waits_on_the_person_is_their_items_titles(string[] titles, int waiting, string expected, string equivalenceClass)
+        => Assert.True(maas.Data.WhereWeAre.WaitingIn(titles, waiting) == expected, equivalenceClass + ": " + maas.Data.WhereWeAre.WaitingIn(titles, waiting));
 
-    [Fact] // a list longer than the note may be says how many it left out
+    [Fact] // titles longer together than the note may be are cut to what fits, and the rest counted
     public void A_long_list_says_how_many_more_wait()
-        => Assert.EndsWith("; and 7 more", maas.Data.WhereWeAre.WaitingIn([("The list", string.Join("\n", Enumerable.Range(1, 9).Select(number => $"{number}. {new string('a', 100)}.")))]), StringComparison.Ordinal);
+        => Assert.Equal($"{new string('a', 100)}; {new string('a', 100)}; and 7 more",
+            maas.Data.WhereWeAre.WaitingIn(Enumerable.Repeat(new string('a', 100), 9).ToList(), 9));
 
     // A place the prompt names is said on its own line rather than among the nouns, and the turns not picked are not shown at all.
     [Fact]
@@ -690,7 +505,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync("Ask about a frog", [Finding("when, said", "2026-10-12 14:00")], kusto.QueryAsync, "current", userId: User, embed: kusto.EmbedAsync);
 
         Assert.Equal("Instructions: You are eve.\n\nAsk about a frog", result["enrichedPrompt"]!.GetValue<string>());
-        Assert.Empty(result["packedTurns"]!.AsArray());
+        Assert.Empty(result["packedChunks"]!.AsArray());
     }
 
     // With nothing recalled and no when line the prompt goes out under the assistant's name alone.
@@ -732,15 +547,13 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal("""["frog"]""", steps[1]!["terms"]!.ToJsonString());
         Assert.Equal(1, steps[1]!["embedded"]!.GetValue<int>());
-        Assert.Empty(steps[2]!["turns"]!.AsArray()); // no transcript is searched, so no turn is close
-        Assert.Equal(result["enrichedPrompt"]!.GetValue<string>(), steps[3]!["packedPrompt"]!.GetValue<string>());
+        Assert.Equal(result["enrichedPrompt"]!.GetValue<string>(), steps[2]!["packedPrompt"]!.GetValue<string>());
         Assert.Equal(3, steps[0]!["dimensions"]!.GetValue<int>());
         Assert.Equal("""[{"noun":"frog","embedding":[0.5,0.25],"embeddingError":""}]""", result["nounEmbeddings"]!.ToJsonString());
         Assert.Contains("embed prompt", lines[0]["message"]!.GetValue<string>());
         Assert.Contains("3 dimensions", lines[0]["message"]!.GetValue<string>());
         Assert.Contains("prompt nouns [frog]; 1 embedded", lines[1]["message"]!.GetValue<string>());
-        Assert.Contains("threshold 0.5; candidates: none", lines[2]["message"]!.GetValue<string>());
-        Assert.Contains(result["enrichedPrompt"]!.GetValue<string>(), lines[3]["message"]!.GetValue<string>());
+        Assert.Contains(result["enrichedPrompt"]!.GetValue<string>(), lines[2]["message"]!.GetValue<string>());
     }
 
     // Enrich's result holds recall and packing alone, in this order, each noun's vector among them; nothing of the answer or the model.
@@ -750,7 +563,7 @@ public sealed class EnrichFunctionTests
         var result = await EnrichPrompt.EnrichCoreAsync("Ask", null, new ScriptedKusto().QueryAsync, userId: User, embed: new ScriptedKusto().EmbedAsync);
 
         Assert.Equal(
-            ["ok", "prompt", "promptEmbedding", "lookup", "nounEmbeddings", "similarTurns", "similarCandidates", "similarityThreshold", "packedTurnCap", "eveWeight", "turnsBefore", "packedTurns", "packedChunks", "cutTurns", "notPacked", "enrichedPrompt", "steps", "totalMs", "instructionsStartMs", "instructionsMs"],
+            ["ok", "prompt", "promptEmbedding", "lookup", "nounEmbeddings", "similarityThreshold", "packedTurnCap", "eveWeight", "packedChunks", "notPacked", "enrichedPrompt", "steps", "totalMs", "instructionsStartMs", "instructionsMs"],
             result.Select(property => property.Key).ToArray());
         Assert.Empty(result["nounEmbeddings"]!.AsArray());
     }
@@ -994,17 +807,20 @@ public sealed class EnrichFunctionTests
         Assert.Empty(kusto.Queries);
     }
 
-    // Enrich reads the asking user's turns alone, the turn being asked left out, so a test cell never recalls another cell or a person; and it
-    // searches no transcript, since recall reads chunks alone.
+    // Recall uses no transcript: of all it asks, three reads still name the table, the names and words spelling is checked against, the answers taken back and how
+    // sure an answer was, each to go in its turn. The place in the prompt is there since it once sent a fourth. decision-recall-goes-through-nodes-to-chunks
     [Fact]
-    public async Task Enrich_reads_the_asking_users_turns_alone_and_searches_no_transcript()
+    public async Task Only_three_reads_of_recall_still_name_the_transcripts()
     {
-        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
+        var kusto = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5)), ("texas", "Location", new JsonArray(0.5))] };
 
         await EnrichPrompt.EnrichCoreAsync(Prompt, null, kusto.QueryAsync, "current", userId: "user-7", embed: kusto.EmbedAsync);
 
-        Assert.Equal(maas.Data.RecallQueries.Said("user-7", "current"), kusto.Query("| project TurnId, Timestamp, ConversationId"));
-        Assert.DoesNotContain(kusto.Queries, query => query.Contains("query_transcript(", StringComparison.Ordinal) || query.Contains("PromptSummaryLane", StringComparison.Ordinal));
+        string[] reading = kusto.Queries.Where(query => System.Text.RegularExpressions.Regex.IsMatch(query, @"\bTranscripts\b")).ToArray();
+        Assert.Equal(3, reading.Length);
+        Assert.Contains(reading, query => query.Contains("UserDisplayName", StringComparison.Ordinal));
+        Assert.Contains(maas.Data.RecallQueries.SaidAgain("user-7", "current"), reading);
+        Assert.Contains(reading, query => query.StartsWith("let PromptVector", StringComparison.Ordinal));
     }
 
     // ---- spelling a float ----
@@ -1026,64 +842,12 @@ public sealed class EnrichFunctionTests
 
     // ---- the speakers' names ----
 
-    // A benchmark's turns are headed with its speakers' names, so a recalled turn says who spoke.
-    [Theory]
-    [InlineData(null, null, "(when): you: hello\neve: hi")]     // chat, or a benchmark that names nobody
-    [InlineData("Evan", "Sam", "(when): Evan: hello\nSam: hi")]  // LoCoMo names both speakers
-    public void A_named_benchmark_heads_each_side_with_its_speaker(string? user, string? assistant, string expected)
-    {
-        var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "hello", ["response"] = "hi" };
-        var speakers = user is null ? null : new maas.Data.SpeakerNames(user, assistant!);
-
-        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n" + "#1, Transcript " + expected + "\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], speakers: speakers));
-    }
-
-    // A recorded name that carries its sign-in in parentheses is packed as the name alone.
-    [Theory]
-    [InlineData("Alex Doe (alex@example.com)", "Alex Doe")] // a name with its sign-in
-    [InlineData("Alex Doe", "Alex Doe")] // a name alone
-    public void A_name_is_packed_without_its_sign_in(string recorded, string packed)
-        => Assert.Equal(packed, maas.Data.PackedMemories.NameOnly(recorded));
-
-    // A chat sends no name, so the person's side of each memory carries the name their turns were recorded with, where one was.
-    [Fact]
-    public void A_memory_names_the_person_from_their_turns()
-    {
-        var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "hello", ["response"] = "hi" };
-
-        Assert.Equal(maas.Data.PackedMemories.Header + "\n\n" + "#1, Transcript (when): Alex Doe: hello\neve: hi\n\nAsk", EnrichPrompt.PackPrompt("Ask", [turn], personName: "Alex Doe"));
-    }
-
-    // A line break in what was said stays inside its line, and the screens read it back as it was said, spacing evened.
-    [Fact]
-    public void A_line_break_in_a_recalled_turn_stays_on_its_line()
-    {
-        var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "a | b", ["response"] = "line one\nline two" };
-
-        string packed = EnrichPrompt.PackPrompt("Ask", [turn]);
-
-        Assert.Contains("\neve: line one line two", packed);
-        Assert.Equal(new[] { ("when", "a | b", "line one line two") }, maas.Data.EnrichmentWalkthrough.ReadPackedItems(packed));
-    }
-
     // A question's speakers come from its conversations, so the names packed are the benchmark's.
     [Theory]
     [InlineData("conv-49_q043", "Evan,Sam")] // a LoCoMo question is its conversation's two speakers
     [InlineData("gpt4_2655b836", "")]        // a LongMemEval question names nobody
     public void A_questions_speakers_are_its_conversations(string questionId, string expected)
         => Assert.Equal(expected, maas.Data.SpeakerNames.Of(questionId) is { } named ? $"{named.User},{named.Assistant}" : string.Empty);
-
-    // The speakers are read from the request, so a channel can name them.
-    [Theory]
-    [InlineData("{\"User\":\"Evan\",\"Assistant\":\"Sam\"}", "Evan,Sam")] // as EnrichClient sends them
-    [InlineData("{\"User\":\"Evan\"}", "")]                                   // one side missing is none
-    [InlineData("null", "")]                                                      // chat sends none
-    public void The_speakers_are_read_from_the_enrich_request(string speakers, string expected)
-    {
-        var body = new JsonObject { ["prompt"] = "p", ["speakers"] = JsonNode.Parse(speakers) };
-
-        Assert.Equal(expected, EnrichEntryPoints.ReadSpeakers(body) is { } named ? $"{named.User},{named.Assistant}" : string.Empty);
-    }
 
     // A similarity reads as a number to four places, so the trace shows what ranked a turn.
     [Theory]
@@ -1105,12 +869,12 @@ public sealed class EnrichFunctionTests
     {
         var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
         var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
-            query.Contains("PreviousTurnId, Prompt, Response, Answered", StringComparison.Ordinal)
+            query.Contains("let Again = Said", StringComparison.Ordinal)
                 ? throw new EnrichFailure(EnrichPrompt.StepQuery, "Azure Data Explorer answered 400.", "Failed to resolve column")
                 : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
 
         Assert.Equal(EnrichPrompt.StepSaid, result["failure"]!["step"]!.GetValue<string>());
-        Assert.Equal("Reading the user's turns failed: Azure Data Explorer answered 400.", result["failure"]!["message"]!.GetValue<string>());
+        Assert.Equal("Reading the prompts said twice failed: Azure Data Explorer answered 400.", result["failure"]!["message"]!.GetValue<string>());
         Assert.Equal("Failed to resolve column", result["failure"]!["detail"]!.GetValue<string>());
     }
 
@@ -1152,11 +916,11 @@ public sealed class EnrichFunctionTests
         var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
 
         var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
-            query.Contains("PreviousTurnId, Prompt, Response, Answered", StringComparison.Ordinal) ? throw error : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
+            query.Contains("let Again = Said", StringComparison.Ordinal) ? throw error : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
 
         Assert.False(result["ok"]!.GetValue<bool>());
         Assert.Equal(EnrichPrompt.StepSaid, result["failure"]!["step"]!.GetValue<string>());
-        Assert.Equal("Reading the user's turns failed: " + error.Message, result["failure"]!["message"]!.GetValue<string>());
+        Assert.Equal("Reading the prompts said twice failed: " + error.Message, result["failure"]!["message"]!.GetValue<string>());
         Assert.Equal(Prompt, result["enrichedPrompt"]!.GetValue<string>());
     }
 
@@ -1167,7 +931,7 @@ public sealed class EnrichFunctionTests
         var scripted = new ScriptedKusto { Words = [("frog", "Noun", new JsonArray(0.5))] };
 
         var result = await EnrichPrompt.EnrichResultAsync(Prompt, null, (query, token) =>
-            query.Contains("PreviousTurnId, Prompt, Response, Answered", StringComparison.Ordinal)
+            query.Contains("let Again = Said", StringComparison.Ordinal)
                 ? throw new InvalidOperationException("refused")
                 : scripted.QueryAsync(query, token), userId: User, embed: scripted.EmbedAsync);
 
@@ -1205,8 +969,8 @@ public sealed class EnrichFunctionTests
     [Fact]
     public void The_step_names_are_the_ones_the_client_reads()
         => Assert.Equal(
-            [EnrichSteps.EmbedPrompt, EnrichSteps.RecallTurns, EnrichSteps.RecallSimilarTurns, EnrichSteps.PackPrompt, EnrichSteps.ParsePrompt, EnrichSteps.EmbedWords,
-             EnrichSteps.FindLocations, EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions, EnrichSteps.QueryChunks],
+            [EnrichSteps.EmbedPrompt, EnrichSteps.RecallTurns, EnrichSteps.PackPrompt, EnrichSteps.ParsePrompt, EnrichSteps.EmbedWords,
+             EnrichSteps.ReadTurns, EnrichSteps.ReadSettings, EnrichSteps.ReadInstructions, EnrichSteps.QueryChunks],
             EnrichPrompt.Steps.ToArray());
 
     // ---- the entry point: Data Explorer, the findings, the logs outcome ----
@@ -1232,27 +996,24 @@ public sealed class EnrichFunctionTests
     [InlineData("  ", "dynamic([])", "a blank user")]
     [InlineData("4c2b6e1a", "dynamic([\"4c2b6e1a\"])", "one user")]
     public void Recall_asks_only_for_the_user_named(string userId, string users, string equivalenceClass)
-        => Assert.True(maas.Data.RecallQueries.Said(userId, "current").Contains($"let userIds = {users};", StringComparison.Ordinal), equivalenceClass);
+        => Assert.True(maas.Data.RecallQueries.SaidAgain(userId, "current").Contains($"let userIds = {users};", StringComparison.Ordinal), equivalenceClass);
 
     // The memories come first and the prompt last, as long-context practice puts the question after its material, and the last memory ends at its
     // blank line, so the prompt is not read into it.
     [Fact]
-    public void Memories_are_packed_best_score_first_transcripts_and_chunks_together()
+    public void Memories_are_packed_best_score_first()
     {
         var older = new maas.Data.RecalledChunk("t1", new DateTimeOffset(2026, 11, 1, 9, 0, 0, TimeSpan.Zero), "Alex's favorite band is Queen.", 0.62, maas.Data.ChunkKinds.Preference);
         var newer = new maas.Data.RecalledChunk("t2", new DateTimeOffset(2026, 12, 6, 9, 0, 0, TimeSpan.Zero), "Alex's favorite band is the Beatles.", 0.58, maas.Data.ChunkKinds.Preference);
-        var before = new JsonObject { ["dateTime"] = "when", ["prompt"] = "I like music", ["response"] = "Noted", ["precedes"] = "t3", ["packScore"] = "" };
-        var turn = new JsonObject { ["dateTime"] = "when", ["prompt"] = "Concert tonight", ["response"] = "Enjoy", ["packScore"] = "0.6000" };
 
-        string packed = EnrichPrompt.PackPrompt("what is my favorite band?", [before, turn], chunks: [older, newer]);
+        string packed = EnrichPrompt.PackPrompt("what is my favorite band?", chunks: [newer, older]);
 
         Assert.Equal(maas.Data.PackedMemories.Header + "\n\n" + "#1, Preference (202611010900): Alex's favorite band is Queen.\n\n"
-            + "#2, Transcript (when): you: I like music\neve: Noted\n(when): you: Concert tonight\neve: Enjoy\n\n"
-            + "#3, Preference (202612060900): Alex's favorite band is the Beatles.\n\n"
+            + "#2, Preference (202612060900): Alex's favorite band is the Beatles.\n\n"
             + "what is my favorite band?", packed);
-        Assert.Equal(new[] { true, false, true }, maas.Data.PackedMemories.Read(packed).Select(memory => memory.IsChunk)); // a chunk reads back as one
+        Assert.All(maas.Data.PackedMemories.Read(packed), memory => Assert.True(memory.IsChunk));
         Assert.Equal("what is my favorite band?", maas.Data.PackedMemories.Lead(packed));
-        Assert.False(maas.Data.PackedMemories.Holds(EnrichPrompt.PackPrompt("what is my favorite band?", null)));
+        Assert.False(maas.Data.PackedMemories.Holds(EnrichPrompt.PackPrompt("what is my favorite band?")));
     }
 
     // The report shows the Packed Prompt word for word between banners, then, not sent, each memory's place, score and what packed it, so nothing a
@@ -1264,7 +1025,8 @@ public sealed class EnrichFunctionTests
             { Reason = "Word Score 0.9000 by dogs 1", WordScore = 0.9, PromptScore = 0.4 };
         var turn = new JsonObject { ["turnId"] = "t2", ["dateTime"] = "2026-10-10T18:00:00Z", ["prompt"] = "My dog Max", ["response"] = "Noted", ["packScore"] = "0.7000",
             ["packReason"] = "prompt 0.7000", ["packWordScore"] = 0.3, ["packPromptScore"] = 0.7 };
-        string packed = EnrichPrompt.PackPrompt("how many dogs", [turn], chunks: [chunk]);
+        // A transcript is packed no more, but the prompts kept from when one was are still read.
+        string packed = maas.Data.PackedMemories.Header + "\n\n#1, Fact (202612060900): Moose is a bloodhound.\n\n#2, Transcript (202610101800): you: My dog Max\neve: Noted\n\nhow many dogs";
         var recall = new JsonObject
         {
             ["packedTurnCap"] = 5,
@@ -1295,10 +1057,9 @@ public sealed class EnrichFunctionTests
         Assert.Contains("let WordVector0 = dynamic([0.5,0.5]);\nlet Words = datatable(Index:long, Noun:string, Kind:string) [0, \"Remender\", \"Noun\"];", query, StringComparison.Ordinal);
         Assert.Contains("PromptSimilarity = series_cosine_similarity(Embedding, PromptVector)", query, StringComparison.Ordinal);
         Assert.Contains("| where Chunk contains Entity", query, StringComparison.Ordinal);
-        // A subject's current Gold joins the pile when a prompt word is that subject by name or by how it sounds, its positions past both sides' Bronze.
-        Assert.Contains($"| extend Spoken = {maas.Data.ChunkRecall.SpokenKey("Subject")}", query, StringComparison.Ordinal);
-        Assert.Contains($"| join kind=inner SubjectWords on Spoken | where {maas.Data.ChunkRecall.SoundsLike("Subject")}", query, StringComparison.Ordinal);
-        Assert.Contains($"\"Similarity\", {maas.Data.ChunkRecall.NameScore("Subject")}", query, StringComparison.Ordinal);
+        // A subject's current Gold joins the pile when a prompt word is that subject by its exact name, its positions past both sides' Bronze.
+        // Gold and Silver each join on the whole name: a word that only sounds like one, "how" for HOA or "any" for Anie, once outscored every real match.
+        Assert.Equal(2, query.Split("| join kind=inner SubjectWords on $left.Subject == $right.Word\n").Length - 1);
         // The prompt's own words join a subject too, a prompt noun keeping its spelling, since the parse makes no noun of "blue" in "What is blue like?".
         Assert.Contains("let SaidWords = datatable(Noun:string) [\"what\", \"is\", \"blue\", \"like\"];", query, StringComparison.Ordinal);
         Assert.Contains("| summarize arg_min(First, Noun) by Word", query, StringComparison.Ordinal);
@@ -1321,10 +1082,6 @@ public sealed class EnrichFunctionTests
         Assert.Contains("let SilverSaid = CurrentSilver | where Mended", query, StringComparison.Ordinal);
         Assert.Contains("| where array_length(Terms) > 0 or PromptSimilarity >= 0.45", query, StringComparison.Ordinal);
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(query));
-        // A Bronze chunk past the person's read-through mark that no Silver row stands on is unrefined, so it is packed with the turns before its own.
-        Assert.Contains("SilverId startswith 'read-through' | summarize max(ValidFrom)", query, StringComparison.Ordinal);
-        // It is asked last, of the rows already kept, and by a join: asked of all of Bronze against one set, every prompt slowed as Silver grew.
-        Assert.Contains("by Closest desc\n| join kind=leftouter Refined on $left.Key == $right.BronzeKey | extend Unrefined = Created > ReadThrough and isempty(BronzeKey)", query, StringComparison.Ordinal);
         Assert.DoesNotContain("\n\n", query, StringComparison.Ordinal);
     }
 
@@ -1390,7 +1147,7 @@ public sealed class EnrichFunctionTests
         maas.Data.ChunkCandidate Memory(string id, string text, double[] close, params maas.Data.ChunkTerm[] terms)
             => new(id, 1, null, text, maas.Data.ChunkKinds.Fact, close.Max(), terms) { PromptSimilarities = close };
         string[] promptChunks = ["how are my dogs doing", "is the lease signed yet", "nothing matches this one"];
-        var read = new EnrichPrompt.PackRead([], [], [], 0.5, 1, 1.0, [], [], 0)
+        var read = new EnrichPrompt.PackRead([], [], 0.5, 1, 1.0)
         {
             PromptChunks = promptChunks,
             Words = [new("dogs", "Noun", new JsonArray(0.5), ""), new("lease", "Noun", new JsonArray(0.5), "")],
@@ -1403,13 +1160,13 @@ public sealed class EnrichFunctionTests
             Memory("l1", "The lease runs a year.", [0.1, 0.2, 0.1], new maas.Data.ChunkTerm("lease", 1.0, "lease")),
         ];
 
-        var (_, _, chunks, _, notPacked) = EnrichPrompt.PackList(read, pile, new Dictionary<string, double>(StringComparer.Ordinal));
+        var (chunks, notPacked) = EnrichPrompt.PackList(read, pile);
 
         Assert.Equal(new[] { ("both", 1, 1.65), ("l1", 2, 1.1) }, chunks.Select(chunk => (chunk.TurnId, chunk.PromptChunk, chunk.Similarity)));
         Assert.Equal("Σ Sᵢ = 0.1 + 1 + 0 = 1.1", chunks[1].Equation); // the lease chunk's own best, packed though its sum is lower; its Word Score counts the lease chunk's own word alone, not dogs, and chunk 3 names nothing so adds 0
         Assert.Equal(new[] { "Moose is a dog.", "Everything is somewhat fine.", "Blu is a dog.", "XOXO is a dog.", "Something was signed." }, notPacked.Select(memory => memory!["text"]!.ToString()));
 
-        string packed = EnrichPrompt.PackPrompt("the whole prompt", null, chunks: chunks, promptChunks: promptChunks);
+        string packed = EnrichPrompt.PackPrompt("the whole prompt", chunks: chunks, promptChunks: promptChunks);
         Assert.Equal(maas.Data.PackedMemories.EachHeader + "\n\nPrompt Chunk 1: how are my dogs doing\n\n#1, Fact (undated): The lease allows dogs.\n\n"
             + "Prompt Chunk 2: is the lease signed yet\n\n#2, Fact (undated): The lease runs a year.\n\nPrompt Chunk 3: nothing matches this one\n\nthe whole prompt", packed);
         Assert.Equal(new[] { "Prompt Chunk 1: how are my dogs doing", "Prompt Chunk 2: is the lease signed yet" },
@@ -1470,9 +1227,9 @@ public sealed class EnrichFunctionTests
     public void A_question_for_a_count_packs_more_memories(string prompt, int matching, int packed)
     {
         var pile = Enumerable.Range(0, 40).Select(index => new maas.Data.ChunkCandidate($"t{index:00}", 1, null, $"Kit {index}.", maas.Data.ChunkKinds.Fact, index < matching ? 0.8 : 0.1, [])).ToArray();
-        var read = new EnrichPrompt.PackRead([], [], [], 0.5, 3, 1.0, [], [], 0) { PromptChunks = [prompt] };
+        var read = new EnrichPrompt.PackRead([], [], 0.5, 3, 1.0) { PromptChunks = [prompt] };
 
-        var (_, _, chunks, _, _) = EnrichPrompt.PackList(read, pile, new Dictionary<string, double>(StringComparer.Ordinal));
+        var (chunks, _) = EnrichPrompt.PackList(read, pile);
 
         Assert.Equal(packed, chunks.Count);
     }
@@ -1517,31 +1274,6 @@ public sealed class EnrichFunctionTests
         Assert.EndsWith(rambling, result["enrichedPrompt"]!.GetValue<string>(), StringComparison.Ordinal);
     }
 
-    // A Bronze chunk no Silver covers yet is packed with the two turns said before its own, as Re-Chunk reads it; a refined one, and a Gold row, stand alone.
-    [Fact]
-    public void An_unrefined_bronze_chunk_is_packed_with_the_two_turns_before_its_own()
-    {
-        maas.Data.SaidTurn Turn(string id, string previous, int hour) => new(id, new DateTimeOffset(2026, 12, 21, hour, 0, 0, TimeSpan.Zero),
-            $"2026-12-21T{hour:00}:00:00Z", "c", previous, $"asked {id}", $"answered {id}", true);
-        var said = new[] { Turn("t0", "", 1), Turn("t1", "t0", 2), Turn("t2", "t1", 3), Turn("t3", "t2", 4), Turn("t8", "", 8), Turn("t9", "t8", 9) }
-            .ToDictionary(turn => turn.TurnId, StringComparer.Ordinal);
-        var read = new EnrichPrompt.PackRead([], [], [], 0.0, 5, 1.0, [], [], 0) { Said = said };
-        var unrefined = new maas.Data.ChunkCandidate("t3", 1, null, "When I get back the HOA is next.", maas.Data.ChunkKinds.Fact, 0.8, []) { Unrefined = true };
-        var refined = new maas.Data.ChunkCandidate("t9", 1, null, "Blu is a husky.", maas.Data.ChunkKinds.Fact, 0.7, []);
-        var gold = new maas.Data.ChunkCandidate("t9", maas.Data.ChunkRecall.GoldPositions + 1, null, "Blu is sweet.", maas.Data.ChunkKinds.Fact, 0.6, []) { Unrefined = true };
-
-        var (packed, _, chunks, leadIns, _) = EnrichPrompt.PackList(read, [unrefined, refined, gold], new Dictionary<string, double>(StringComparer.Ordinal));
-
-        Assert.Equal(new[] { "t1", "t2" }, packed.Select(turn => turn["turnId"]!.ToString()));
-        Assert.All(packed, turn => Assert.Equal("t3", turn["precedes"]!.ToString()));
-        Assert.Equal(2, leadIns);
-        string prompt = EnrichPrompt.PackPrompt("when i get back", packed, chunks: chunks);
-        Assert.Contains("When I get back the HOA is next.\n" + maas.Data.PackedMemories.SaidBefore + "\n", prompt, StringComparison.Ordinal);
-        Assert.Contains("you: asked t1\neve: answered t1\n", prompt, StringComparison.Ordinal);
-        Assert.Contains("Blu is a husky.\n\n", prompt, StringComparison.Ordinal);
-        Assert.DoesNotContain("Transcript", prompt, StringComparison.Ordinal);
-    }
-
     // An answer eve took back is a mistake kept beside the truth, so only the later turn counts; the same word said twice with two different answers is two sayings.
     [Theory]
     [InlineData(11, "Who is he?", "I tried to wake him up just now, but it was blocked.", "first", "nearly the same answer 11 seconds later")]
@@ -1559,8 +1291,7 @@ public sealed class EnrichFunctionTests
         Assert.True(string.Join(",", found) == replaced, equivalenceClass);
     }
 
-    // The whole of enrich_prompt: a memory that stands on the answer taken back alone is not packed, whatever its tier, one that stands on both turns is, and
-    // the turns before a chunk walk past the replaced one.
+    // The whole of enrich_prompt: a memory that stands on the answer taken back alone is not packed, whatever its tier, one that stands on both turns is.
     [Fact]
     public async Task An_answer_taken_back_is_not_recalled()
     {
@@ -1569,23 +1300,22 @@ public sealed class EnrichFunctionTests
         {
             Said =
             [
-                SaidRow("t0", "2026-12-24T22:40:00Z", "Who reads the locks?", "The reader does."),
                 SaidRow("t1", "2026-12-24T22:48:11Z", asked, "I just woke him up."),
                 SaidRow("t2", "2026-12-24T22:48:22Z", asked, "I tried to wake him up just now, but it was blocked."),
             ],
         };
-        static JsonObject Pile(string turn, int position, string chunk, bool unrefined, params string[] turns) => new()
+        static JsonObject Pile(string turn, int position, string chunk, params string[] turns) => new()
         {
-            ["TurnId"] = turn, ["Position"] = position, ["Created"] = "2026-12-24T22:48:11Z", ["Chunk"] = chunk, ["Kind"] = "fact", ["PromptSimilarity"] = 0.9, ["Unrefined"] = unrefined,
+            ["TurnId"] = turn, ["Position"] = position, ["Created"] = "2026-12-24T22:48:11Z", ["Chunk"] = chunk, ["Kind"] = "fact", ["PromptSimilarity"] = 0.9,
             ["TurnIds"] = turns.Length == 0 ? null : new JsonArray(turns.Select(id => (JsonNode?)id).ToArray()),
         };
         Task<IReadOnlyList<JsonObject>> Query(string query, CancellationToken token) => !query.StartsWith("let PromptVector", StringComparison.Ordinal) ? kusto.QueryAsync(query, token)
             : Task.FromResult<IReadOnlyList<JsonObject>>(
             [
-                Pile("t1", 1001, "The reader was woken up.", false),
-                Pile("t2", 1001, "Waking the reader was blocked.", true),
-                Pile("t1", maas.Data.ChunkRecall.SilverPositions + 1, "The reader is awake.", false, "t1"),
-                Pile("t1", maas.Data.ChunkRecall.SilverPositions + 2, "The reader sleeps.", false, "t2", "t1"),
+                Pile("t1", 1001, "The reader was woken up."),
+                Pile("t2", 1001, "Waking the reader was blocked."),
+                Pile("t1", maas.Data.ChunkRecall.SilverPositions + 1, "The reader is awake.", "t1"),
+                Pile("t1", maas.Data.ChunkRecall.SilverPositions + 2, "The reader sleeps.", "t2", "t1"),
             ]);
 
         var result = await EnrichPrompt.EnrichCoreAsync("Is the reader awake?", null, Query, "current", userId: User, embed: kusto.EmbedAsync);
@@ -1593,20 +1323,9 @@ public sealed class EnrichFunctionTests
         string packed = result["enrichedPrompt"]!.GetValue<string>();
         Assert.Contains("Waking the reader was blocked.", packed, StringComparison.Ordinal);
         Assert.Contains("The reader sleeps.", packed, StringComparison.Ordinal);
-        Assert.Contains("The reader does.", packed, StringComparison.Ordinal);
         Assert.DoesNotContain("The reader was woken up.", packed, StringComparison.Ordinal);
         Assert.DoesNotContain("The reader is awake.", packed, StringComparison.Ordinal);
         Assert.DoesNotContain("I just woke him up.", packed, StringComparison.Ordinal);
-    }
-
-    // The turn after a replaced one names it as the turn before; the walk goes on from what the replaced one followed rather than stopping there.
-    [Fact]
-    public void The_turns_before_walk_past_a_replaced_turn()
-    {
-        maas.Data.SaidTurn Turn(string id, string previous) => new(id, null, string.Empty, "c", previous, id, id, true);
-        var said = maas.Data.ReplacedTurns.Without([Turn("t0", ""), Turn("t1", "t0"), Turn("t2", "t1"), Turn("t3", "t2")], new HashSet<string> { "t1", "t2" });
-
-        Assert.Equal([("t0", 1)], maas.Data.RankTurns.WalkBack("t3", said.ToDictionary(turn => turn.TurnId, StringComparer.Ordinal), 2));
     }
 
     // A word that named a recalled Gold or Silver row weighs in the chunks' Word Score; a word that only reached a Bronze chunk is already a prompt noun or nothing.
@@ -1617,8 +1336,8 @@ public sealed class EnrichFunctionTests
     [InlineData(3, false, "the person's Bronze chunk")]
     public void A_word_that_names_a_recalled_subject_weighs_in_its_word_score(int position, bool weighs, string equivalenceClass)
     {
-        var chunk = new maas.Data.ChunkCandidate("t", position, null, "Blu is a husky.", "fact", 0, [new maas.Data.ChunkTerm("blue", 0.95, "blu")]);
-        Assert.True(maas.Data.ChunkRecall.SubjectWords([chunk]).Contains("blue") == weighs, equivalenceClass);
+        var chunk = new maas.Data.ChunkCandidate("t", position, null, "Blu is a husky.", "fact", 0, [new maas.Data.ChunkTerm("blu", 1.0, "blu")]);
+        Assert.True(maas.Data.ChunkRecall.SubjectWords([chunk]).Contains("blu") == weighs, equivalenceClass);
     }
 
     // In a question, the noun another noun leads into is what is asked for, and recall weighs it down to look for its owner instead.
@@ -1649,7 +1368,7 @@ public sealed class EnrichFunctionTests
     public void An_old_answer_reads_as_not_knowing_only_from_its_words(string response, bool didNotKnow, string equivalenceClass)
         => Assert.True(System.Text.RegularExpressions.Regex.IsMatch(response, maas.Data.ChunkRecall.DidNotKnow) == didNotKnow, equivalenceClass);
 
-    // Both sides number their chunks from 1, so the answer's are moved past the person's; an answer's chunks count as far as it was sure; a question is never a memory.
+    // Both sides number their chunks from 1, so the answer's are moved past the person's; an answer's chunks count as far as it was sure; a question or a joke is never a memory.
     [Fact]
     public void The_chunk_pile_keeps_both_sides_and_trusts_an_answer_as_far_as_it_was_sure()
     {
@@ -1660,7 +1379,7 @@ public sealed class EnrichFunctionTests
         Assert.Contains("| extend Confidence = coalesce(Confidence, iff(Response matches regex", query, StringComparison.Ordinal);
         Assert.Contains($", 0, {maas.Data.ChunkRecall.Unrated}));", query, StringComparison.Ordinal);
         Assert.Contains("| where Trust > 0", query, StringComparison.Ordinal);
-        Assert.Contains("| where Kind != \"question\");", query, StringComparison.Ordinal);
+        Assert.Contains("| where Kind !in (\"question\", \"joke\"));", query, StringComparison.Ordinal);
         Assert.Contains("* Trust", query, StringComparison.Ordinal);
     }
 
@@ -1678,32 +1397,26 @@ public sealed class EnrichFunctionTests
         Assert.True(Math.Abs(score - expected) < 0.0001, $"{equivalenceClass}: {score}");
     }
 
-    // One list, transcripts and chunks alike, each by its best comparison, the best Cap packed; nothing under the bar, and a chunk whose transcript
-    // is packed passed over.
+    // One list, each chunk by the better of its two comparisons, the best Cap packed and nothing under the bar.
     [Fact]
-    public void The_recall_list_packs_the_best_of_transcripts_and_chunks_together()
+    public void The_recall_list_packs_the_best_of_the_chunks()
     {
         var chunks = new[]
         {
-            new maas.Data.ChunkCandidate("t1", 1, null, "Rick Remender is a citizen of Italy.", "fact", 0.62, []),
+            new maas.Data.ChunkCandidate("t1", 1, null, "Rick Remender is a citizen of Italy.", "fact", 0.30, [new("remender", 0.7, "remender")]),
             new maas.Data.ChunkCandidate("t2", 4, null, "Hal Erickson is a citizen of the United States.", "fact", 0.40, []),
+            new maas.Data.ChunkCandidate("t3", 1, null, "Hal Erickson writes films.", "fact", 0.55, []),
+            new maas.Data.ChunkCandidate("t4", 1, null, "A citizen votes.", "fact", 0.51, []),
         };
-        var entries = new List<maas.Data.RecallEntry>
-        {
-            maas.Data.RecallList.Transcript("t1", 0.70, "remender 0.9", 0.30),
-            maas.Data.RecallList.Transcript("t3", null, string.Empty, 0.55),
-            maas.Data.RecallList.Transcript("t4", 0.51, "citizen 0.6", null),
-            maas.Data.RecallList.Transcript("t5", 0.20, "citizen 0.3", 0.10),
-        };
-        entries.AddRange(chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, new Dictionary<string, double>())));
+        var weights = new Dictionary<string, double> { ["remender"] = 1.0 };
 
-        var packed = maas.Data.RecallList.Pack(entries, chunks, 0.5, 2);
+        var packed = maas.Data.RecallList.Pack(chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, weights)).ToList(), chunks, 0.5, 2);
 
-        Assert.Equal(["t1", "t3"], packed.TurnIds);
-        Assert.Empty(packed.Chunks);
+        Assert.Equal(["t1", "t3"], packed.Chunks.Select(chunk => chunk.TurnId));
         Assert.Equal("past the 2 packed", packed.Entries.Single(item => item.Entry.TurnId == "t4").Why);
-        Assert.All(packed.Entries.Where(item => item.Entry.TurnId is "t2" or "t5"), item => Assert.Equal("under the 0.5 bar", item.Why));
-        Assert.Equal((0.70, 0.30), (packed.Entries.First(item => item.Entry.TurnId == "t1" && !item.Entry.IsChunk).Entry.WordScore, packed.Entries.First(item => item.Entry.TurnId == "t1" && !item.Entry.IsChunk).Entry.PromptScore));
+        Assert.Equal("under the 0.5 bar", packed.Entries.Single(item => item.Entry.TurnId == "t2").Why);
+        Assert.Equal((0.70, 0.30), (packed.Entries[0].Entry.WordScore, packed.Entries[0].Entry.PromptScore));
+        Assert.Equal(("Word Score 0.7 by remender 0.7", "prompt 0.55"), (packed.Chunks[0].Reason, packed.Chunks[1].Reason));
     }
 
     // A Gold row matched by its subject's name ties a Bronze chunk that merely names the subject; the tie goes Gold, then Silver, then Bronze,
@@ -1781,21 +1494,6 @@ public sealed class EnrichFunctionTests
         double score = maas.Data.RecallList.Chunk(pile[0], maas.Data.RecallList.ChunkWeights(pile, prompt.Split('|'), 0.9)).Score;
 
         Assert.True(Math.Abs(score - expected) < 0.001, $"{equivalenceClass}: {score}");
-    }
-
-    // A chunk closer than its transcript is packed in its place, and its transcript passed over, so the fact goes in without the turn around it.
-    [Fact]
-    public void A_chunk_closer_than_its_transcript_is_packed_in_its_place()
-    {
-        var chunks = new[] { new maas.Data.ChunkCandidate("t1", 1, null, "Rick Remender is a citizen of Italy.", "fact", 0.62, []) };
-        var entries = new List<maas.Data.RecallEntry> { maas.Data.RecallList.Transcript("t1", 0.52, "remender 0.9", 0.30) };
-        entries.AddRange(chunks.Select(chunk => maas.Data.RecallList.Chunk(chunk, new Dictionary<string, double>())));
-
-        var packed = maas.Data.RecallList.Pack(entries, chunks, 0.5, 5);
-
-        Assert.Empty(packed.TurnIds);
-        Assert.Equal(("Rick Remender is a citizen of Italy.", "prompt 0.62"), (Assert.Single(packed.Chunks).Chunk, packed.Chunks[0].Reason));
-        Assert.Equal("its chunk is packed", packed.Entries.Single(item => !item.Entry.IsChunk).Why);
     }
 
     // A kept report reads back in two halves, so the Transcript page shows what the model was sent apart from why, the times and what failed.
@@ -2174,20 +1872,8 @@ public sealed class EnrichFunctionTests
         Assert.Null(maas.Data.PackedPromptReport.WordSumParts(null));
     }
 
-    // The summarizer is told who spoke, so a fact names the person rather than "the speaker"; with no name the words go alone.
-    [Theory]
-    [InlineData("Alex Doe", "Speaking: Alex Doe\nMy favorite band is the Beatles.")] // a named person
-    [InlineData("", "My favorite band is the Beatles.")] // no name known
-    public void The_summarizer_is_told_who_spoke(string speaker, string expected)
-        => Assert.Equal(expected, maas.Data.TurnSummary.Prompt("My favorite band is the Beatles.", speaker));
-
-    // The day a side was said goes on its own line after who said it, so a chunk about what someone did or planned can say when.
-    [Fact]
-    public void The_summarizer_is_told_the_day_it_was_said()
-        => Assert.Equal("Speaking: Alex\nOn: 2026-12-07\nI am working through a checklist.", maas.Data.TurnSummary.Prompt("I am working through a checklist.", "Alex", "2026-12-07"));
-
     // Chunks are made with no cap: a long side is summarized in pieces that together hold every word, each ending at a line or a space and each
-    // naming who spoke; a short side is one piece.
+    // naming who spoke and to whom; a short side is one piece.
     [Theory]
     [InlineData(1, "a short side")]
     [InlineData(5, "a side five pieces long")]
@@ -2197,11 +1883,11 @@ public sealed class EnrichFunctionTests
         int lines = pieceCount == 1 ? 3 : (maas.Data.TurnSummary.PieceLength / 100) * pieceCount - 1;
         string text = string.Join("\n", Enumerable.Repeat(line, lines));
 
-        var prompts = maas.Data.TurnSummary.Prompts(text, "Alex");
+        var prompts = maas.Data.ChunkQuestions.OfPerson(new maas.Data.ChunkQuestions.Turn("Alex", text, string.Empty, [])).Select(question => question.Prompt).ToArray();
         var pieces = maas.Data.TurnSummary.Pieces(text);
 
-        Assert.True(prompts.Count == pieceCount, $"{equivalenceClass}: {prompts.Count}");
-        Assert.All(prompts, prompt => Assert.StartsWith("Speaking: Alex\n", prompt, StringComparison.Ordinal));
+        Assert.True(prompts.Length == pieceCount, $"{equivalenceClass}: {prompts.Length}");
+        Assert.All(prompts, prompt => Assert.StartsWith("Speaking: Alex\nSpeaking to: Eve\n", prompt, StringComparison.Ordinal));
         Assert.All(pieces, piece => Assert.True(piece.Length <= maas.Data.TurnSummary.PieceLength));
         Assert.Equal(text.Replace("\n", string.Empty), string.Concat(pieces).Replace("\n", string.Empty));
     }
@@ -2222,74 +1908,14 @@ public sealed class EnrichFunctionTests
 
     // A run that names its own settings is ranked with them; one that names none reads Packing's.
     [Theory]
-    [InlineData(0.25, 8, 0.5, 1, "real(0.25)|8|real(0.5)|1")] // a run's own settings, every one
-    [InlineData(null, null, null, 0, "real(-1.0)|0|real(-1.0)|0")] // a turn packed alone, the rest Packing's
-    [InlineData(null, null, null, null, "real(-1.0)|0|real(-1.0)|-1")] // chat, which names none
-    public void A_runs_own_settings_are_what_recall_reads(double? similarity, int? cap, double? eveWeight, int? turnsBefore, string settings)
+    [InlineData(0.25, 8, 0.5, "real(0.25)|8|real(0.5)")] // a run's own settings, every one
+    [InlineData(null, null, null, "real(-1.0)|0|real(-1.0)")] // chat, which names none
+    public void A_runs_own_settings_are_what_recall_reads(double? similarity, int? cap, double? eveWeight, string settings)
     {
-        var lines = maas.Data.RecallQueries.Settings(new maas.Data.RecallOverrides(similarity, cap, eveWeight, turnsBefore)).Split('\n');
+        var lines = maas.Data.RecallQueries.Settings(new maas.Data.RecallOverrides(similarity, cap, eveWeight)).Split('\n');
         var values = settings.Split('|');
 
-        Assert.Equal([$"let similarity = {values[0]};", $"let packedTurns = {values[1]};", $"let eveWeight = {values[2]};", $"let turnsBefore = {values[3]};"], lines.Take(4));
-    }
-
-    // A packed turn says which of the prompt's nouns its meaning is close to; a noun's own row is its vector, never a turn.
-    [Fact]
-    public void A_packed_turn_names_its_noun_and_a_nouns_row_is_its_vector()
-    {
-        var read = EnrichPrompt.ReadPack([NounRow("frog", [0.5]), NounRow("moose", null, "throttled"), Pack("packed", "t1", order: 1, similarity: 0.6, noun: "frog")]);
-
-        Assert.StartsWith("its meaning is 0.600 similar to the prompt's noun frog, at or over the threshold 0.500", read.Packed.Single()["packReason"]!.GetValue<string>());
-        Assert.Equal(["frog", "moose"], read.NounEmbeddings.Select(noun => noun["noun"]!.GetValue<string>()).ToArray());
-        Assert.Equal("throttled", read.NounEmbeddings[1]["embeddingError"]!.GetValue<string>());
-        Assert.Equal(["t1"], read.SimilarCandidates.Select(turn => turn["turnId"]!.GetValue<string>()).ToArray());
-        Assert.Equal("frog", read.SimilarCandidates.Single()["noun"]!.GetValue<string>());
-    }
-
-    // fnPack's packed turns in its order, each with its turns before just ahead of it, earliest first, and the turns the cap cut; every row
-    // carries the same cap, as fnPack writes it.
-    [Fact]
-    public void Each_packed_turn_reads_after_its_turns_before_and_the_cut_say_why()
-    {
-        var read = EnrichPrompt.ReadPack(
-        [
-            Pack("packed", "second", order: 2, similarity: 0.5, cap: 2),
-            Pack("packed", "first", order: 1, similarity: 0.7, cap: 2),
-            Pack("turn before", "first-1", precedes: "first", hop: 1, cap: 2),
-            Pack("turn before", "first-2", precedes: "first", hop: 2, cap: 2),
-            Pack("cut", "third", order: 3, similarity: 0.45, cap: 2),
-        ]);
-
-        Assert.Equal("first-2,first-1,first,second", string.Join(",", read.Packed.Select(turn => turn["turnId"]!.GetValue<string>())));
-        Assert.Equal(2, read.LeadIns);
-        Assert.EndsWith("cut, because only the first 2 recalled turn(s) are packed", read.Cut.Single()["packReason"]!.GetValue<string>());
-    }
-
-    // A turn recalled in its own right and also the turn before another is packed once, at its first place, so Claude never reads it twice.
-    [Fact]
-    public void A_turn_both_recalled_and_a_turn_before_is_packed_once()
-    {
-        var read = EnrichPrompt.ReadPack(
-        [
-            Pack("packed", "earlier", order: 1, similarity: 0.7),
-            Pack("packed", "later", order: 2, similarity: 0.6),
-            Pack("turn before", "earlier", precedes: "later", hop: 1),
-        ]);
-
-        Assert.Equal("earlier,later", string.Join(",", read.Packed.Select(turn => turn["turnId"]!.GetValue<string>())));
-        Assert.Equal(0, read.LeadIns);
-    }
-
-    // A close turn is marked packed only when fnPack packed it, since fnPack alone applies the bar and the cap.
-    [Theory]
-    [InlineData("packed", true)] // over the bar, within the cap
-    [InlineData("cut", false)] // over the bar, past the cap
-    [InlineData("not picked", false)] // under the bar
-    public void A_meaning_candidate_is_packed_only_when_fnpack_packed_it(string outcome, bool packed)
-    {
-        var read = EnrichPrompt.ReadPack([Pack(outcome, "t1", order: outcome == "not picked" ? null : 1, meaningRank: 1, similarity: 0.6)]);
-
-        Assert.Equal(packed, JsonKinds.IsTruthy(read.SimilarCandidates.Single()["packed"]));
+        Assert.Equal([$"let similarity = {values[0]};", $"let packedTurns = {values[1]};", $"let eveWeight = {values[2]};"], lines.Take(3));
     }
 
     // A run's recall settings are read from the request and Chat's absent ones are none, so a trial can override recall and Chat uses Configure's.
@@ -2298,7 +1924,7 @@ public sealed class EnrichFunctionTests
     {
         var read = EnrichEntryPoints.ReadRecallOverrides(new JsonObject { ["prompt"] = "p", ["recallSimilarity"] = 0.25, ["recallPackedTurns"] = 8, ["recallEveWeight"] = 0.5, ["recallTurnsBefore"] = 1, ["recallMethod"] = "both" });
 
-        Assert.Equal(new maas.Data.RecallOverrides(0.25, 8, 0.5, 1), read); // a method sent by an older client is not read
+        Assert.Equal(new maas.Data.RecallOverrides(0.25, 8, 0.5), read); // a method or a count of turns before sent by an older client is not read
         Assert.Null(EnrichEntryPoints.ReadRecallOverrides(new JsonObject { ["prompt"] = "chat sends neither" }));
     }
 
@@ -2320,8 +1946,7 @@ public sealed class EnrichFunctionTests
         // The prompt and its noun are embedded by Foundry directly, as the same identity, not through Data Explorer.
         Assert.All(host.Foundry.Sent, request => Assert.Equal("Bearer token-for-" + EmbedText.Scope, request.Headers["Authorization"]));
         Assert.Equal(2, host.Foundry.Sent.Count);
-        // No transcript is searched, so no turn is a candidate; recall reads chunks alone.
-        Assert.Empty(result["similarCandidates"]!.AsArray());
+        Assert.Empty(result["packedChunks"]!.AsArray());
         Assert.Equal("""{"channel":"windows","turnId":"turn-9","queryUri":"https://evedec.westus3.kusto.windows.net"}""",
             result["_meta"]!.ToJsonString());
     }
@@ -2337,7 +1962,7 @@ public sealed class EnrichFunctionTests
         var result = (await host.EntryPoints.EnrichPromptAsync(body, CancellationToken.None))!.AsObject();
 
         Assert.True(result["ok"]!.GetValue<bool>(), result.ToJsonString());
-        Assert.Empty(result["similarCandidates"]!.AsArray());
+        Assert.Empty(result["packedChunks"]!.AsArray());
         Assert.NotNull(result["_meta"]);
     }
 
@@ -2368,7 +1993,7 @@ public sealed class EnrichFunctionTests
             ["ok"] = true,
             ["enrichedPrompt"] = "how many dogs\n\nInstructions: Be brief. | Answer first.\n\n| When | Who | Said |\n| --- | --- | --- |\n| 2026-10-10 18:00 UTC | you | My dog \\| Max |",
             ["nouns"] = "dogs",
-            ["turns"] = "1 packed, 0 Turn Before",
+            ["turns"] = "1 chunk",
             ["embedding"] = "",
             ["steps"] = EnrichEntryPoints.StepsShown([("read instructions", 2, 60), ("parse nouns", 0, 80)]),
             ["totalMs"] = 81,
@@ -2376,7 +2001,7 @@ public sealed class EnrichFunctionTests
 
         Assert.Equal(
             "Packed Prompt\nhow many dogs\n\nInstructions: Be brief. | Answer first.\n\nRemembered\n2026-10-10 18:00 UTC · you: My dog | Max\n" + EnrichEntryPoints.SectionRule + "\n"
-            + "Took 81 ms\n• parse nouns: 80 ms (0–80)\n• read instructions: 58 ms (2–60)\n" + EnrichEntryPoints.SectionRule + "\n• nouns: dogs\n• turns: 1 packed, 0 Turn Before",
+            + "Took 81 ms\n• parse nouns: 80 ms (0–80)\n• read instructions: 58 ms (2–60)\n" + EnrichEntryPoints.SectionRule + "\n• nouns: dogs\n• turns: 1 chunk",
             EnrichEntryPoints.ShownText(shown));
     }
 
@@ -2497,43 +2122,6 @@ public sealed class EnrichFunctionTests
 
     // ---- helpers ----
 
-    // One row as fnPack returns it, its settings on every row as fnPack writes them.
-    private static JsonObject Pack(string outcome, string turnId, int? order = null, int? meaningRank = null, double? similarity = null,
-        string noun = "", string[]? nouns = null, string precedes = "", int? hop = null, int cap = 5,
-        string timestamp = "2026-10-16T09:05:00Z", string prompt = "", string response = "") => new()
-    {
-        ["Outcome"] = outcome,
-        ["TurnId"] = turnId,
-        ["Timestamp"] = timestamp,
-        ["Prompt"] = prompt.Length > 0 ? prompt : "the prompt " + turnId,
-        ["Response"] = response.Length > 0 ? response : "the answer " + turnId,
-        ["Precedes"] = precedes,
-        ["Hop"] = hop,
-        ["PackOrder"] = order,
-        ["Noun"] = noun,
-        ["MeaningRank"] = meaningRank ?? (similarity is null ? null : order),
-        ["Similarity"] = similarity,
-        ["PromptSimilarity"] = similarity,
-        ["ResponseSimilarity"] = null,
-        ["Bar"] = 0.5,
-        ["Cap"] = cap,
-        ["EveWeight"] = 1.0,
-        ["Nouns"] = new JsonArray((nouns ?? []).Select(noun => (JsonNode?)JsonValue.Create(noun)).ToArray()),
-        ["Before"] = 2,
-    };
-
-    // One of the prompt's nouns as fnPack returns it, ahead of the turns: its vector, or none and embed_text's reason.
-    private static JsonObject NounRow(string noun, double[]? embedding, string error = "") => new()
-    {
-        ["Outcome"] = maas.Data.PackFunction.NounOutcome,
-        ["Noun"] = noun,
-        ["Embedding"] = embedding is null ? null : new JsonArray(embedding.Select(value => (JsonNode?)JsonValue.Create(value)).ToArray()),
-        ["EmbeddingError"] = error,
-        ["Bar"] = 0.5,
-        ["Cap"] = 5,
-        ["EveWeight"] = 1.0,
-    };
-
     private static JsonObject Finding(string question, string finding, double score = 1, int rank = 1)
         => new() { ["question"] = question, ["finding"] = finding, ["score"] = score, ["rank"] = rank };
 
@@ -2563,10 +2151,10 @@ public sealed class EnrichFunctionTests
             kusto.Reply(csl => csl.Contains("parse_nouns(Texts)", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(["Noun"], [["frog"]]));
             kusto.Reply(csl => csl.Contains("parse_locations(Texts)", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(["Name", "Location"], []));
             kusto.Reply(csl => csl.Contains("print Bar = ", StringComparison.Ordinal), 200,
-                RoutedKustoScript.Frames(["Bar", "Cap", "EveWeight", "TurnsBefore"], [[0.5, 5, 1.0, 2]]));
-            kusto.Reply(csl => csl.Contains("| project TurnId, Timestamp, ConversationId", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(
-                ["TurnId", "Timestamp", "ConversationId", "PreviousTurnId", "Prompt", "Response", "Answered"],
-                [["past-1", "2026-10-10T18:00:00Z", "c1", "", "A frog visited", "I remember it", true]]));
+                RoutedKustoScript.Frames(["Bar", "Cap", "EveWeight"], [[0.5, 5, 1.0]]));
+            kusto.Reply(csl => csl.Contains("let Again = Said", StringComparison.Ordinal), 200, RoutedKustoScript.Frames(
+                ["TurnId", "Timestamp", "Prompt", "Response"],
+                [["past-1", "2026-10-10T18:00:00Z", "A frog visited", "I remember it"]]));
             kusto.Reply(csl => csl == "print Ready = 1", 200, RoutedKustoScript.Frames(["Ready"], [[1]]));
         }
 
@@ -2625,8 +2213,8 @@ public sealed class EnrichFunctionTests
                 : query.Contains("parse_locations(Texts)", StringComparison.Ordinal)
                     ? Words.Where(word => word.Kind == maas.Data.TranscriptEntities.LocationKind).Select(word => new JsonObject { ["Name"] = word.Noun, ["Location"] = "" }).ToList()
                 : query.Contains("print Bar = ", StringComparison.Ordinal)
-                    ? [new JsonObject { ["Bar"] = 0.5, ["Cap"] = 5, ["EveWeight"] = 1.0, ["TurnsBefore"] = 2 }]
-                : query.Contains("| project TurnId, Timestamp, ConversationId", StringComparison.Ordinal) ? Copy(Said)
+                    ? [new JsonObject { ["Bar"] = 0.5, ["Cap"] = 5, ["EveWeight"] = 1.0 }]
+                : query.Contains("let Again = Said", StringComparison.Ordinal) ? Copy(Said)
                 : query.StartsWith(maas.Data.InstructionTable.ActiveQuery, StringComparison.Ordinal) ? Copy(Instructions)
                 : [];
             return Task.FromResult(rows);
@@ -2645,7 +2233,7 @@ public sealed class EnrichFunctionTests
     }
 
     private static JsonObject SaidRow(string turnId, string timestamp = "2026-10-10T18:00:00Z", string prompt = "", string response = "")
-        => new() { ["TurnId"] = turnId, ["Timestamp"] = timestamp, ["ConversationId"] = "c1", ["PreviousTurnId"] = "", ["Prompt"] = prompt, ["Response"] = response, ["Answered"] = true };
+        => new() { ["TurnId"] = turnId, ["Timestamp"] = timestamp, ["Prompt"] = prompt, ["Response"] = response };
 
     // What enrich_prompt packed is kept for a named person as one packedprompt record; no person, nothing packed or a failed send keeps nothing and,
     // for the failure, says why.

@@ -38,16 +38,11 @@ static async Task<int> RunAsync(string[] args)
     // pull-requests writes the open pull requests and each one's build and test to Logs as Type test, for In Flight.
     if (args is ["pull-requests", string listPath])
         return await PullRequestReport.RunAsync(listPath);
-    // proposed-changes reads the changes the worker wrote out of Logs, a file each; apply-change puts one into the checkout named, with no sign-in at all.
-    if (args is ["proposed-changes", string proposedFolder])
-        return await ProposedChanges.ReadAsync(proposedFolder);
     // approved-changes writes what the owner approved by his own press, a line each, for the workflow put approved live; line-info writes what became of them.
     if (args is ["approved-changes", string approvedPath])
         return await ApprovedChangesList.WriteAsync(approvedPath);
     if (args is ["line-info", string lineInformation])
         return await SendServiceRow.RunAsync(lineInformation, "INFO", LogTypes.Deploy);
-    if (args is ["apply-change", string changePath, string checkout])
-        return ProposedChanges.Apply(changePath, checkout);
     // service-failure writes one eve-service job's failure to Logs as Type service, run by the service on the device it failed on.
     if (args is ["service-failure", string failure])
         return await SendServiceRow.RunAsync(failure);
@@ -84,6 +79,13 @@ static async Task<int> RunAsync(string[] args)
         return await CopyData.RunAsync(fromPrefix, null);
     if (args is ["copy-data", string deltaPrefix, string since])
         return await CopyData.RunAsync(deltaPrefix, DateTime.Parse(since, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AdjustToUniversal | System.Globalization.DateTimeStyles.AssumeUniversal));
+    // load-backup-copy loads what restore-backup.ps1 unlocked into temporary tables, counts them and drops them; the owner runs it by hand.
+    if (args is ["load-backup-copy", string restored])
+        return await LoadBackupCopy.RunAsync(restored, keep: false);
+    if (args is ["load-backup-copy", string kept, "--keep"])
+        return await LoadBackupCopy.RunAsync(kept, keep: true);
+    if (args is ["drop-backup-copy"])
+        return await LoadBackupCopy.RunAsync(null, keep: false);
 
     return Usage();
 }
@@ -97,15 +99,15 @@ static int Usage()
     Console.Error.WriteLine("eve-deploy line-failure \"<reason>\"");
     Console.Error.WriteLine("eve-deploy service-info \"eve-service started: <detail>\"");
     Console.Error.WriteLine("eve-deploy pull-requests <list as json>");
-    Console.Error.WriteLine("eve-deploy proposed-changes <folder>");
     Console.Error.WriteLine("eve-deploy approved-changes <file>");
     Console.Error.WriteLine("eve-deploy line-info \"<what happened>\"");
-    Console.Error.WriteLine("eve-deploy apply-change <change as json> <checkout>");
     Console.Error.WriteLine("eve-deploy update-desktop");
     Console.Error.WriteLine("eve-deploy approvals");
     Console.Error.WriteLine("eve-deploy answer-approval <answer as json>");
     Console.Error.WriteLine("eve-deploy names");
     Console.Error.WriteLine("eve-deploy health");
+    Console.Error.WriteLine("eve-deploy load-backup-copy <folder restore-backup.ps1 kept> [--keep]");
+    Console.Error.WriteLine("eve-deploy drop-backup-copy");
     Console.Error.WriteLine("eve-deploy load-decisions <path to DECISIONS.md>");
     Console.Error.WriteLine("eve-deploy copy-data <prefix to copy from> [rows taken in after, UTC]");
     return 2;

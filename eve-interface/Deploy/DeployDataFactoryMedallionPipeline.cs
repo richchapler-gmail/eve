@@ -4,7 +4,7 @@ using maas.Data;
 
 namespace maas.Deploy;
 
-// The medallion pipeline, started by the five-minute clock each quarter hour: refine_chunks, an MCP tool, rechunks each person's Bronze to Silver and distills their
+// The medallion pipeline, started by the five-minute clock each quarter hour unless paused: refine_chunks, an MCP tool, rechunks each person's Bronze to Silver and distills their
 // subjects with new Silver to Gold, so memory is refined without anyone asking. decision-the-medallion-runs-on-a-schedule-until-it-catches-up
 public sealed class DeployDataFactoryMedallionPipeline : DeployDataFactoryFunctionCallPipeline
 {
@@ -23,9 +23,11 @@ public sealed class DeployDataFactoryMedallionPipeline : DeployDataFactoryFuncti
 
     protected override string Job => "medallion";
 
-    protected override string Purpose => "rechunking and distilling memory every quarter hour";
+    protected override string Purpose => "rechunking and distilling memory";
 
     protected override bool RunByClock => true;
+
+    protected override bool Paused => NightlyRuns.MedallionPaused is not null;
 
     public override string? DeployResultKey => "dataFactoryMedallionPipelineName";
 

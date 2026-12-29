@@ -28,7 +28,13 @@
        with its icon. -->
   <ItemGroup>
     <Compile Include="..\eve-interface\Data\HearthWork.cs" Link="Data\HearthWork.cs" />
+    <Compile Include="..\eve-interface\Data\BackupList.cs" Link="Data\BackupList.cs" />
+    <Compile Include="..\eve-interface\Data\BackupReport.cs" Link="Data\BackupReport.cs" />
+    <Compile Include="..\eve-interface\Data\DeviceLog.cs" Link="Data\DeviceLog.cs" />
+    <Compile Include="..\eve-interface\Data\LogRecord.cs" Link="Data\LogRecord.cs" />
+    <Compile Include="..\eve-interface\Data\LogTypes.cs" Link="Data\LogTypes.cs" />
     <Compile Include="..\eve-interface\Data\MemoryFileRules.cs" Link="Data\MemoryFileRules.cs" />
+    <Compile Include="..\eve-interface\Data\HearthJobs.cs" Link="Data\HearthJobs.cs" />
     <Compile Include="..\eve-interface\Data\ApprovalList.cs" Link="Data\ApprovalList.cs" />
     <Compile Include="..\eve-interface\FontScale.cs" Link="FontScale.cs" />
     <Compile Include="..\eve-interface\Data\AgentNames.cs" Link="Data\AgentNames.cs" />
@@ -36,6 +42,11 @@
     <Compile Include="..\eve-interface\Data\ShortTitle.cs" Link="Data\ShortTitle.cs" />
     <Compile Include="..\eve-interface\ChangeNote.cs" Link="ChangeNote.cs" />
     <Compile Include="..\eve-interface\Deploy\SubjectIcons.cs" Link="Deploy\SubjectIcons.cs" />
+  </ItemGroup>
+
+  <!-- The picture Hearth shows, beside the service so a new one arrives with its build; tools/hearth/deploy-hearth.ps1's row Picture points Windows at it. -->
+  <ItemGroup>
+    <None Include="..\tools\hearth\kitchen-table.jpg" Link="kitchen-table.jpg" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

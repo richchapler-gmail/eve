@@ -26,6 +26,8 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // The tools Eve MCP offers, each one operation of Eve Functions under the same name.
     public const string EnrichPromptToolName = maas.Providers.EnrichClient.FunctionName;
     public const string ReadLogsToolName = maas.Data.LogQuery.ReadLogsFunctionName;
+    // What a run says of itself as it works, an admin's alone as reading Logs is.
+    public const string SendLogToolName = maas.Data.LogQuery.SendLogFunctionName;
     public const string GetCitationToolName = maas.Data.Citations.FunctionName;
     public const string DownloadLexiconToolName = maas.Data.LexiconDefinitions.DownloadFunctionName;
     public const string StageLexiconToolName = maas.Data.LexiconDefinitions.StageFunctionName;
@@ -81,12 +83,16 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
         maas.Data.BenchmarkAnswer.GetQuestionSetsFunctionName, maas.Data.BenchmarkAnswer.SetContestFunctionName, maas.Data.BenchmarkAnswer.AddQuestionSetVersionFunctionName];
 
     // What memory holds, read by an admin as the web interface's Operational page does: turns, chunks, the cache and the graph, drawn as the
-    // desktop drew them, the scheduled runs, Silver and Gold made on asking, and the chunking models compared.
+    // desktop drew them, the scheduled runs, Silver and Gold made on asking, the graph's words judged, the jokes among them found and filed,
+    // the chunking models compared, Silver and Gold nodes made from a named handful and traced back, and whole Silver memories made the same way.
     public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
         maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName,
         maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName,
         maas.Data.LogsPage.FunctionName, maas.Data.NightlyRuns.FunctionName, maas.Data.ChunkDistilling.FunctionName,
-        maas.Data.ChunkRechunking.FunctionName, maas.Data.ChunkingComparison.FunctionName];
+        maas.Data.ChunkRechunking.FunctionName, maas.Data.ChunkingComparison.FunctionName, maas.Data.NodeJudging.FunctionName,
+        maas.Data.KeptJokes.SuspectFunctionName, maas.Data.KeptJokes.MarkFunctionName,
+        maas.Data.NodeMaking.SilverFunctionName, maas.Data.NodeMaking.GoldFunctionName, maas.Data.NodeMaking.LineageFunctionName,
+        maas.Data.SilverMaking.FunctionName];
 
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> AssistantNameToolNames { get; } = [maas.Data.AssistantNames.GetFunctionName, maas.Data.AssistantNames.SetFunctionName];
@@ -94,9 +100,9 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Each person's own dictionary, read and changed by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> DictionaryToolNames { get; } = [maas.Data.DictionaryWordsTable.GetFunctionName, maas.Data.DictionaryWordsTable.SetFunctionName];
 
-    // Eve Remote, Hearth asked how it is, stopped and started, and the memory files it keeps, an admin's alone as the queue is.
+    // Eve Remote, Hearth asked how it is, stopped and started, the memory files it keeps and the jobs it does by name, an admin's alone as the queue is.
     public static IReadOnlyList<string> HearthToolNames { get; } = [maas.Data.HearthWork.GetStatusFunctionName, maas.Data.HearthWork.StopFunctionName, maas.Data.HearthWork.StartFunctionName,
-        maas.Data.HearthWork.ListMemoryFilesFunctionName, maas.Data.HearthWork.ReadMemoryFileFunctionName, maas.Data.HearthWork.WriteMemoryFileFunctionName];
+        maas.Data.HearthWork.ListMemoryFilesFunctionName, maas.Data.HearthWork.ReadMemoryFileFunctionName, maas.Data.HearthWork.WriteMemoryFileFunctionName, maas.Data.HearthWork.RunJobFunctionName];
 
     // What a chat asked for that only a press on the web page starts, listed for an admin and answered from the page alone.
     public static IReadOnlyList<string> OwnerPressToolNames { get; } = [maas.Data.OwnerPress.ListFunctionName, maas.Data.OwnerPress.AnswerFunctionName];
@@ -111,7 +117,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
     // Emptying recorded data, an admin's alone, as the web interface's Purge tab does.
     public const string PurgeToolName = maas.Purge.PurgeRecordedData.ToolName;
 
-    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindCodeToolName, FindAnswerToolName, ValidateQueryToolName, GetQuestionsAskedToolName];
+    public static IReadOnlyList<string> ToolNames { get; } = [EnrichPromptToolName, SendToolName, ReadLogsToolName, SendLogToolName, GetCitationToolName, .. LexiconToolNames, .. EvaluationToolNames, .. BenchmarkToolNames, GetCostToolName, .. PriceToolNames, .. QueueToolNames, .. UserToolNames, .. JournalToolNames, .. DecisionToolNames, .. MetadataToolNames, .. ConfigureToolNames, .. ModelToolNames, .. BenchmarkReadToolNames, .. OperationalToolNames, .. AssistantNameToolNames, .. DictionaryToolNames, PurgeToolName, .. HearthToolNames, .. OwnerPressToolNames, .. PhotoToolNames, GetDataSizeToolName, GetFunctionsToolName, FindCodeToolName, FindAnswerToolName, ValidateQueryToolName, GetQuestionsAskedToolName];
 
     public const string IdentityPolicy = "authentication-managed-identity";
 

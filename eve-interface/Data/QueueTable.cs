@@ -18,6 +18,9 @@ public sealed record QueueItem(string ItemId, DateTimeOffset SavedAt, string Sav
     // The day it is due, written yyyy-MM-dd, or empty when it has none; carried from row to row like every other field.
     public string Due { get; init; } = "";
 
+    // A recurring item with no day due is a job something else runs, or an agent, so nobody takes it up; one with a day is work when that day comes.
+    public bool IsStandingJob => Recurrence.Length > 0 && Due.Length == 0;
+
     // Where the item stands now, in a few words a run writes as it goes, "Building #420", carried from row to row so What's Next is current.
     public string Progress { get; init; } = "";
 
@@ -198,24 +201,45 @@ public static class QueueTable
         return item => !item.WaitsOnIds.Any(unsettled.Contains);
     }
 
+    // Why an item stands where it does on What's Next, in the words the page shows; one of his priorities is said by its place and name.
+    public const string StopsEve = "Stops eve";
+    public const string DueNow = "Due Now";
+
     // What's Next: the items eve takes up next, or one name's own, open, not in flight, with nothing open beneath them and nothing they wait on still
-    // undone, most important first, a person's by where they dragged it, then soonest due. The one list the Dashboard, the Queue page and the hourly run
-    // read. Work that is done and waits only on proof or a look is Waiting, so its status keeps it out: decision-finished-work-that-waits-on-proof-is-waiting
-    public static IReadOnlyList<QueueItem> Next(IReadOnlyList<QueueItem> latest, int count, string owner = Eve)
+    // undone, each with why it stands where it does: what stops eve, what is due, the owner's priorities in his order, then the rest, and within each the most
+    // important first; a person's by where they dragged it, then soonest due. The one list the Dashboard, the Queue page and the hourly run read.
+    // decision-whats-next-is-due-then-his-priorities, decision-finished-work-that-waits-on-proof-is-waiting
+    public static IReadOnlyList<(QueueItem Item, string Because)> Next(IReadOnlyList<QueueItem> latest, int count, DateTimeOffset now, string owner = Eve)
     {
         var canStart = CanStart(latest);
         var open = latest.Where(item => item.Status == "Open" && (owner == Eve ? IsEves(item.Owner) : item.Owner == owner)).ToList();
         var parents = open.Select(item => item.ParentId).Where(id => id.Length > 0).ToHashSet();
         var byId = latest.GroupBy(item => item.ItemId).ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
-        var order = Epics(latest).Select((epic, place) => (epic.ItemId, place)).ToDictionary(pair => pair.ItemId, pair => pair.place, StringComparer.Ordinal);
-        // What is broken first, then each epic's tasks in the owner's order, then what sits beneath none.
-        int Place(QueueItem item) => owner != Eve || item.Subject == ErrorTriage.Subject ? -1 : EpicOf(item, byId) is { } epic && order.TryGetValue(epic.ItemId, out int place) ? place : order.Count;
-        return open.Where(item => item.Subject != EpicSubject && !parents.Contains(item.ItemId) && canStart(item)
-                && item.Recurrence.Length == 0 && !IsInFlight(item.Progress)
+        var epics = Epics(latest);
+        var order = epics.Select((epic, place) => (epic.ItemId, place)).ToDictionary(pair => pair.ItemId, pair => pair.place, StringComparer.Ordinal);
+        int Priority(QueueItem item) => EpicOf(item, byId) is { } epic && order.TryGetValue(epic.ItemId, out int place) ? place : epics.Count;
+        // What is broken goes with the first of his priorities it sits beneath or whose work waits on it, and is no more urgent than that.
+        int HoldsUp(QueueItem item) => latest.Where(other => !IsSettled(other.Status) && other.WaitsOnIds.Contains(item.ItemId)).Select(Priority).Append(Priority(item)).Min();
+        (int Place, string Due, string Because) Stand(QueueItem item)
+        {
+            if (!IsEves(item.Owner))
+                return (0, "", "");
+            if (ErrorTriage.StopsEve(item))
+                return (-2, "", StopsEve);
+            if (QueueRecurrence.IsDue(item, now))
+                return (-1, item.Due, DueNow);
+            int place = item.Subject == ErrorTriage.Subject ? HoldsUp(item) : Priority(item);
+            return (place, "", place < epics.Count ? $"Priority {place + 1}: {epics[place].Title.Replace("Epic: ", "", StringComparison.Ordinal)}" : "");
+        }
+        return open.Where(item => item.Subject != EpicSubject && !parents.Contains(item.ItemId) && canStart(item) && !IsInFlight(item.Progress)
+                && (item.Recurrence.Length == 0 || (IsEves(item.Owner) && QueueRecurrence.IsDue(item, now)))
                 // A holdup is eve's own to clear, never a piece of work for a developer to take.
                 && item.Subject != Bottlenecks.Subject)
-            .OrderBy(Place).ThenBy(item => IsEves(item.Owner) ? item.Priority : item.Position ?? item.Priority).ThenBy(item => item.Due.Length == 0 ? "9999" : item.Due, StringComparer.Ordinal).ThenBy(item => item.SavedAt)
-            .Take(Math.Max(0, count)).ToList();
+            .Select(item => (Item: item, Stand: Stand(item)))
+            .OrderBy(each => each.Stand.Place).ThenBy(each => each.Stand.Due, StringComparer.Ordinal)
+            .ThenBy(each => IsEves(each.Item.Owner) ? each.Item.Priority : each.Item.Position ?? each.Item.Priority)
+            .ThenBy(each => each.Item.Due.Length == 0 ? "9999" : each.Item.Due, StringComparer.Ordinal).ThenBy(each => each.Item.SavedAt)
+            .Take(Math.Max(0, count)).Select(each => (each.Item, each.Stand.Because)).ToList();
     }
 
     // The words a run's Progress opens with while it is at work on an item, as the Hourly writes them; "Merged as #423" or "Waiting on your test"
@@ -230,7 +254,7 @@ public static class QueueTable
         => $"{EveTables.QueueItems} | where SavedAt > ago({InFlightHistoryDays}d) | project ItemId, SavedAt, Progress | order by ItemId asc, SavedAt asc";
 
     // In Flight: each open item a run is at work on now, most important first, with when this stretch of work began and the median minutes a
-    // finished stretch took, so a page says how long it has to go. A recurring item is a job or an agent, who works rather than work, so it is left out.
+    // finished stretch took, so a page says how long it has to go. A standing job is who works rather than work, so it is left out.
     public static IReadOnlyList<(QueueItem Item, DateTimeOffset Since, double? UsualMinutes)> InFlight(IReadOnlyList<QueueItem> latest, IReadOnlyList<KustoRow> progressRows)
     {
         var started = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
@@ -248,7 +272,7 @@ public static class QueueTable
             if (since is not null) started[rows.Key] = since.Value;
         }
         double? usual = finished.Count == 0 ? null : Median(finished);
-        return latest.Where(item => item.Status is not ("Done" or "Dropped") && item.Recurrence.Length == 0 && IsInFlight(item.Progress))
+        return latest.Where(item => item.Status is not ("Done" or "Dropped") && !item.IsStandingJob && IsInFlight(item.Progress))
             .OrderBy(item => item.Priority).ThenBy(item => item.SavedAt)
             .Select(item => (item, started.TryGetValue(item.ItemId, out var since) ? since : item.SavedAt, usual)).ToList();
     }
@@ -444,12 +468,31 @@ public static class QueueTable
             Field("parentId")?.Trim() ?? latest?.ParentId ?? "",
             waitsOn ?? latest?.WaitsOnIds ?? []) { Comment = comment, Due = due ?? latest?.Due ?? "", Progress = Field("progress")?.Trim() ?? latest?.Progress ?? "", Position = position ?? latest?.Position,
             Approved = latest?.Approved == true || CarriesApproval(comment) };
+        if (ComesRound(item, latest))
+        {
+            // The day is the rule's to work out from the one it was due, never the run's, so a round is neither skipped nor done twice.
+            if (QueueRecurrence.Next(item.Recurrence, QueueRecurrence.Day(latest!.Due)!.Value, QueueRecurrence.Today(now)) is not { } next)
+                return (null, $"Not saved: \"{item.Recurrence}\" does not say what day it comes back. Send recurrence as daily, weekly on Sunday, every 2 weeks, monthly or yearly with this, or status Dropped to end it.");
+            item = item with
+            {
+                Status = "Open", WaitingOn = "", Due = next.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                Progress = item.Progress == latest.Progress || IsInFlight(item.Progress) ? $"Last done {QueueRecurrence.Today(now).ToString("MMMM d", CultureInfo.InvariantCulture)}" : item.Progress,
+            };
+        }
         if (item.ParentId == item.ItemId || item.WaitsOnIds.Contains(item.ItemId))
             return (null, "Not saved: an item cannot be its own parent or wait on itself.");
         if (latest is not null && comment == latest.Comment && Same(item, latest))
             return (null, $"Not saved: {latest.Title} already reads that way.");
         return (item, null);
     }
+
+    // Whether a save finishes one round of a recurring item rather than the item; without a day due it ends like any other, which is how a job is stopped.
+    private static bool ComesRound(QueueItem item, QueueItem? latest)
+        => item.Status == "Done" && latest is not null && !IsSettled(latest.Status) && item.Recurrence.Length > 0 && item.Due.Length > 0 && QueueRecurrence.Day(latest.Due) is not null;
+
+    // What the answer to such a save says, or null.
+    public static string? CameRound(JsonObject body, QueueItem item)
+        => body["status"]?.ToString().Trim() == "Done" && item.Status == "Open" ? $"Done for this round, and due again {item.Due}." : null;
 
     // get_approvals: the yes-or-no questions waiting on a person, each an open item of theirs under this subject, one that holds up a developer first.
     public const string GetApprovalsFunctionName = "get_approvals";

@@ -34,6 +34,11 @@ public static class BackupList
 {
     private const string Title = "eve backup list 1";
 
+    // How much of a file is locked at a time, so Hearth knows how many pieces a signed size makes without being told.
+    public const int PieceBytes = 256 * 1024;
+
+    public static int Pieces(long size) => (int)Math.Max(1, (size + PieceBytes - 1) / PieceBytes);
+
     // The signing key's name in an instance's vault, as the deploy makes it and the function app signs with it.
     public static string SigningKeyName(string prefix) => $"{prefix}-backup-signing-key";
 
