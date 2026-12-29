@@ -7,6 +7,8 @@ namespace maas.Data;
 // so any earlier day can still be. decision-silver-and-gold-nodes-are-versions-with-their-whole-lineage
 public static class NodeTiers
 {
+    public const string SilverNodeTier = "Silver Node";
+
     // A Bronze node is one word one speaker said in one turn, a row of Nodes, and this is how the tiers above name it, as a Bronze chunk is named.
     public static string BronzeNodeId(string transcriptId, string author, string word) => $"{transcriptId}|{author}|{word}";
 

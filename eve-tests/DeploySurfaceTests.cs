@@ -1127,6 +1127,7 @@ public class DeploySurfaceTests
     [Theory]
     [InlineData("tenant = 3a3a3a3a-1111-2222-3333-444455556666", "Privacy")] // a value the local settings file holds, audit-fixture
     [InlineData("mail alex.doe@hotmail.example.co", "Privacy")] // an address that is no placeholder, audit-fixture
+    [InlineData("mail alex.doe@mycontoso.com", "Privacy")] // a real domain that only ends in a placeholder's letters, audit-fixture
     [InlineData("key = sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx", "Secrets")] // a real-looking key, audit-fixture
     [InlineData("the owner, 2026-11-23, on the pager", "Attribution")] // who said it when, audit-fixture
     [InlineData("this is shitty", "Language")] // not fit to publish, audit-fixture
@@ -1139,11 +1140,33 @@ public class DeploySurfaceTests
     // What a placeholder, a test's stand-in or plain code says is not a finding.
     [Theory]
     [InlineData("alex@contoso.com and noreply@anthropic.com")] // placeholder and service addresses
+    [InlineData("alex@tests.invalid, sam@mail.test and kim@shop.example")] // the endings nobody can own
     [InlineData("const string FakeKey = \"sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWx\";")] // a stand-in that says it is one
     [InlineData("var tenant = \"00000000-0000-0000-0000-000000000000\";")] // a zero id
     [InlineData("public static string Enrich(string prompt) => prompt;")] // plain code
     public void APlaceholderOrStandInIsNoFinding(string line)
         => Assert.Empty(GovernanceAudit.Scan("file.cs", line, GovernanceAudit.PrivateValues(new System.Text.Json.Nodes.JsonObject { ["tenantId"] = "00000000-0000-0000-0000-000000000000" })));
+
+    // Before a change goes live one finding fails it and every finding is named, past the ten a Logs row holds; nothing read is no pass either.
+    [Fact]
+    public void AFindingOrNothingReadFailsAChangeBeforeItGoesLive()
+    {
+        var clean = new GovernanceResult(GovernanceAudit.Secrets, 3, []);
+        var found = new GovernanceResult(GovernanceAudit.Privacy, 3, Enumerable.Range(1, 11).Select(line => new GovernanceFinding(GovernanceAudit.Privacy, $"file.cs:{line}", "an address")).ToArray());
+
+        Assert.Equal((true, "Secrets: clean in 3 files"), Said([clean]));
+        var (passed, lines) = maas.DeployFromGitHub.CheckGovernance.Verdict([clean, found]);
+        Assert.False(passed);
+        Assert.Equal(13, lines.Count);
+        Assert.Equal("Privacy: file.cs:11 an address", lines[^1]);
+        Assert.False(Said([new(GovernanceAudit.Privacy, 0, [])]).Passed);
+
+        static (bool Passed, string Lines) Said(IReadOnlyList<GovernanceResult> results)
+        {
+            var verdict = maas.DeployFromGitHub.CheckGovernance.Verdict(results);
+            return (verdict.Passed, string.Join('\n', verdict.Lines));
+        }
+    }
 
     // A Silver chunk goes with any turn behind it, and a purge of everyone but some keeps only the Silver chunks wholly theirs.
     [Fact]

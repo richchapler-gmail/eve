@@ -90,6 +90,11 @@ jobs:
       - name: test.ps1
         shell: pwsh
         run: ./test.ps1 --logger "trx;LogFileName=eve-tests.trx" --results-directory TestResults
+      # A branch with a private detail, a key or words not fit to publish is never marked built, so it can't go live; main's own reading, below, reports.
+      - name: read every file for what must not be public
+        if: github.ref != 'refs/heads/main'
+        shell: pwsh
+        run: dotnet run --project eve-deploy/eve-deploy.csproj --no-build -- check-governance
       # On main, the verdict, each failure and the governance audits go to Logs as Type test, read on the web's Logs page. A run a newer push cancelled
       # writes nothing, since its missing results are no verdict.
       - uses: azure/login@v2

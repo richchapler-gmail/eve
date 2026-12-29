@@ -430,18 +430,20 @@ public static class TestInstanceUse
             : (Outcome.Failed, $"200, a misread memory not caught: {MisreadSaying}");
     }
 
+    // Trip has a capital because the copy holds no lexicons, where only a name is taken as a word.
     // One step of the prompts tried on made-up words, as the Prompts page asks for it, every reply so far handed back.
     public static Call TryPrompts(DateTimeOffset saidAt, string replies)
         => new(PromptTrial.FunctionName, new JsonObject
         {
-            ["userId"] = UserId, [PromptTrial.SaidField] = "Yesterday I sold my boat Marigold to my neighbor because the sails were torn.",
+            ["userId"] = UserId, [PromptTrial.SaidField] = "Yesterday I sold my boat Marigold to my neighbor because the sails were torn. By the way, our Trip to New Mexico is on Friday.",
             [PromptTrial.SaidAtField] = saidAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), [PromptTrial.UnsavedField] = "{}", [PromptTrial.RepliesField] = replies,
         });
 
     // More asks than a try's steps, so one that never ends fails.
-    public const int MostTrySteps = 12;
+    public const int MostTrySteps = 16;
 
-    // Null while steps are left, with the replies to hand back; what a real model makes of the words is its own, but both tiers must have been asked and answered.
+    // Null while steps are left, with the replies to hand back; what a real model makes of the words is its own, but every tier must have been asked and answered,
+    // and the trip must stand apart from the city it goes to, which a real model once made one thing of.
     public static ((Outcome Outcome, string Detail)? Verdict, string Replies) JudgeTryPrompts(int status, string body)
     {
         var verdict = Judge(status, body);
@@ -453,7 +455,12 @@ public static class TestInstanceUse
             return (null, calls.ToJsonString());
         var asked = calls.OfType<JsonObject>().ToList();
         string told = $"{asked.Count} calls, {OneLine(output["message"]?.ToString())} {string.Join(" / ", (output["silver"] as JsonArray ?? []).Select(silver => silver?["memory"]?.ToString()))}".Trim();
-        bool ran = asked.Any(call => call["prompt"]?.ToString() == TurnSummary.Instruction.Name) && asked.Any(call => call["prompt"]?.ToString() == SilverMaking.Find.Name) && asked[^1]["error"]?.ToString() == string.Empty;
+        var nodes = (output["graph"]?["nodes"] as JsonArray ?? []).Select(node => (node?["forms"] as JsonArray ?? []).Select(form => form?.ToString() ?? string.Empty).ToList()).ToList();
+        told += $", nodes {string.Join(" / ", nodes.Select(forms => string.Join(" + ", forms)))}, left out {string.Join(", ", (output["graph"]?["wrong"] as JsonArray ?? []).Select(word => $"{word?["word"]} {word?["why"]}"))}"
+            + $", not read {(output["graph"]?["unread"] as JsonArray)?.Count ?? 0}";
+        if (!nodes.Any(forms => forms is ["trip"]))
+            return ((Outcome.Failed, $"{told}: the trip is not a thing of its own"), "[]");
+        bool ran = asked.Any(call => call["prompt"]?.ToString() == NodeMaking.GroupWords.Name) && asked.Any(call => call["prompt"]?.ToString() == TurnSummary.Instruction.Name) && asked.Any(call => call["prompt"]?.ToString() == SilverMaking.Find.Name) && asked[^1]["error"]?.ToString() == string.Empty;
         return ((ran ? Outcome.Answered : Outcome.Failed, told), "[]");
     }
 
