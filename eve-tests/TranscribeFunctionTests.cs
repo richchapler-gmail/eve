@@ -235,6 +235,28 @@ public sealed class TranscribeFunctionTests
         Assert.Equal(3, Count(maas.Data.SendEvent.ChunkKind));
     }
 
+    // While Silver follows Bronze a turn is handed on once its chunks are kept, both sides' and no joke, after them on the hub; a switch that can't be read is said and loses no turn.
+    [Theory]
+    [InlineData(true, "fact: Tester has 25 new postcards\njoke: Tester mailed the cat", 1, "on")]
+    [InlineData(false, "fact: Tester has 25 new postcards", 0, "off, as it is until the owner says so")]
+    [InlineData(true, "joke: Tester mailed the cat", 0, "nothing kept but a joke")]
+    [InlineData(null, "fact: Tester has 25 new postcards", 0, "the switch could not be read")]
+    public async Task A_turn_is_handed_on_once_its_bronze_is_kept(bool? on, string reply, int handed, string equivalenceClass)
+    {
+        var host = Host(summarize: (_, _, _) => Task.FromResult((reply, string.Empty)), silverFollows: () => on ?? throw new InvalidOperationException("busy"));
+
+        var result = await host.EntryPoints.EmbedTurnAsync(new JsonObject { ["prompt"] = "I added 25 new postcards.", ["response"] = "That is a fine collection.", ["UserDisplayName"] = "Tester" }, "claude", CancellationToken.None);
+
+        var records = host.Sent.Select(sent => JsonNode.Parse(sent)!).ToList();
+        var landed = records.Where(sent => sent["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.BronzeLandedKind).ToList();
+        Assert.True(result["ok"]!.GetValue<bool>() && handed == landed.Count, $"{equivalenceClass}: {landed.Count}");
+        Assert.Equal(on is null, host.Sent.Any(sent => sent.Contains("was not handed on for its Silver", StringComparison.Ordinal)));
+        if (handed == 0)
+            return;
+        Assert.True(records.IndexOf(landed[0]) > records.FindLastIndex(sent => sent["RecordKind"]?.GetValue<string>() == maas.Data.SendEvent.ChunkKind));
+        Assert.Equal(["C1:Tester has 25 new postcards", "C2:Eve says Tester has 25 new postcards"], landed[0]["Bronze"]!.AsArray().Select(chunk => $"{chunk!["Label"]}:{chunk["Chunk"]}"));
+    }
+
     // A chat's confidence is kept with the turn, held to 0 to 100; a 0 is "I don't know", so the turn reads as not answered, and none given is unknown.
     [Theory]
     [InlineData(0, 0, false, "I don't know")]
@@ -1453,7 +1475,8 @@ public sealed class TranscribeFunctionTests
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
         maas.Data.ModelPrompt? chunkPrompt = null,
-        Action<string>? instructed = null)
+        Action<string>? instructed = null,
+        Func<bool>? silverFollows = null)
     {
         kusto ??= new FunctionHttpScript().Reply(200, EmbeddingFrames("[0.25, -0.5, 0.125]", ""));
         hub ??= new FunctionHttpScript();
@@ -1479,7 +1502,8 @@ public sealed class TranscribeFunctionTests
             foundry.Embed(credential),
             summarize: summarize is null ? null : (instruction, turnId, text, token) => { instructed?.Invoke(instruction); return summarize(turnId, text, token); },
             restate: restate,
-            chunkPrompts: chunkPrompt is null ? null : _ => Task.FromResult<IReadOnlyList<maas.Data.ModelPrompt>>([chunkPrompt]));
+            chunkPrompts: chunkPrompt is null ? null : _ => Task.FromResult<IReadOnlyList<maas.Data.ModelPrompt>>([chunkPrompt]),
+            silverFollows: silverFollows is null ? null : _ => Task.FromResult(silverFollows()));
 
         host = new TranscribeHost { EntryPoints = entryPoints, Kusto = kusto, Foundry = foundry, Hub = hub, Credential = credential };
         return host;

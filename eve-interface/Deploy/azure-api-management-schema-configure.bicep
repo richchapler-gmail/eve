@@ -200,6 +200,10 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
                 type: 'integer'
                 description: 'Silver Padding After: how many transcripts after each one Re-Chunk reads, 0 to 5.'
               }
+              silverFollowsBronze: {
+                type: 'integer'
+                description: 'Silver Follows Bronze: 1 makes the Silver of each thing said as soon as its Bronze is kept, 0 makes none. Turned on only when the person says so in this conversation, since each turn then costs a few model calls.'
+              }
             }
           }
         }

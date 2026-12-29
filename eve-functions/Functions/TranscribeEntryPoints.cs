@@ -55,9 +55,11 @@ public sealed class TranscribeEntryPoints
         Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
         Func<string, CancellationToken, Task<string>>? modelFor = null,
-        Func<CancellationToken, Task<IReadOnlyList<ModelPrompt>>>? chunkPrompts = null)
+        Func<CancellationToken, Task<IReadOnlyList<ModelPrompt>>>? chunkPrompts = null,
+        Func<CancellationToken, Task<bool>>? silverFollows = null)
     {
         _chunkPrompts = chunkPrompts ?? (_ => Task.FromResult<IReadOnlyList<ModelPrompt>>([TurnSummary.Instruction]));
+        _silverFollows = silverFollows ?? (_ => Task.FromResult(false));
         _modelFor = modelFor ?? ((instruction, _) => Task.FromResult(_settings!.SummaryModelFor(instruction)));
         _summarize = summarize;
         _restate = restate;
@@ -74,6 +76,9 @@ public sealed class TranscribeEntryPoints
 
     // The chunk prompt as it is in force, whose words are data; the code's where no table is read, as in tests that need none.
     private readonly Func<CancellationToken, Task<IReadOnlyList<ModelPrompt>>> _chunkPrompts;
+
+    // Whether each turn is handed on to have its Silver made, which is data.
+    private readonly Func<CancellationToken, Task<bool>> _silverFollows;
 
     // The instruction, the turn's id and a speaker's words to the model that boils them to chunks; null where no model is reached, as in tests that need none.
     private readonly Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>>? _summarize;
@@ -301,6 +306,8 @@ public sealed class TranscribeEntryPoints
 
         if (await SendChunksAsync(chunks, cancellationToken).ConfigureAwait(false) is { } chunksError)
             summarized.Add(("ChunksError", chunksError));
+        else
+            await HandOnAsync(row, channel, chunks, cancellationToken).ConfigureAwait(false);
         // The turn is recorded and answers ok, so without this row a memory never made is known to nobody.
         if (NotRemembered(summarized, JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty) is { } lost)
             await WriteTimingsAsync(row, channel, lost, 0, cancellationToken, maas.Data.LogLevels.Error).ConfigureAwait(false);
@@ -576,6 +583,24 @@ public sealed class TranscribeEntryPoints
         catch (Exception exception) when (exception is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
         {
             return ([], ExceptionText.Of(exception));
+        }
+    }
+
+    // The turn and the Bronze just kept of it put on the hub for follow_bronze, while Silver follows Bronze. One that can't be handed on is said in Logs and make_silver_chunks makes it, since the turn itself is kept.
+    private async Task HandOnAsync(JsonObject row, string? channel, IReadOnlyList<ChunkRecord> chunks, CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (chunks.Count == 0 || !await _silverFollows(cancellationToken).ConfigureAwait(false))
+                return;
+            string Of(string name) => JsonKinds.StringOrNull(row[name]) ?? string.Empty;
+            var said = DateTimeOffset.TryParse(Of("Timestamp"), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.AssumeUniversal, out var stamped) ? stamped : DateTimeOffset.UtcNow;
+            if (SilverMaking.LandedOf(Of("UserId"), Of("TranscriptId"), Of("ConversationId"), said, SaidOf(row), Of("Response"), chunks) is { } landed)
+                await _send(SendEvent.Encode(landed, SendEvent.BronzeLandedKind), cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+        {
+            await WriteTimingsAsync(row, channel, $"Turn {JsonKinds.StringOrNull(row["TranscriptId"])} was not handed on for its Silver: {ExceptionText.Of(error)}", 0, cancellationToken, maas.Data.LogLevels.Error).ConfigureAwait(false);
         }
     }
 

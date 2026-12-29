@@ -38,6 +38,8 @@ public sealed class SendEvent : IAsyncDisposable
     public const string SummaryKind = "summary";
     public const string GoldChunkKind = "goldchunk";
     public const string SilverChunkKind = "silverchunk";
+    // A turn whose Bronze was just kept, with that Bronze, for follow_bronze; Data Explorer routes no table from it.
+    public const string BronzeLandedKind = "bronzelanded";
     public const string SilverQuarantineKind = "silverquarantine";
     public const string PhotoKind = "photo";
     public const string NodeVerdictKind = "nodeverdict";
@@ -47,6 +49,8 @@ public sealed class SendEvent : IAsyncDisposable
     // embed_turn's own reading of the hub, beside Data Explorer's, and the setting prefix its trigger connects by, EmbedTurnRecords__fullyQualifiedNamespace,
     // so it reads as the function app's identity with no key; Deploy All declares both.
     public const string EmbedTurnConsumerGroup = "embedturn";
+    // follow_bronze's own reading of it, so making Silver never holds up the next turn.
+    public const string FollowBronzeConsumerGroup = "followbronze";
     public const string EmbedTurnConnection = "EmbedTurnRecords";
 
     // The hub a lexicon tool sends its job to and run_lexicon_job reads, on the same namespace and connection, so a step that outlasts any call
