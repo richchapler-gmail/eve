@@ -660,7 +660,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string reply = "Here: {\"facts\":[{\"fact\":\"Rex is a beagle.\",\"kind\":\"fact\",\"statements\":[1,2]},"
             + "{\"fact\":\"Rex was born in March.\",\"kind\":\"fact\",\"statements\":[2,3]},{\"fact\":\"Rex is stubborn.\",\"kind\":\"opinion\",\"statements\":[3,9]}]} done";
 
-        var rows = ChunkDistilling.Rows("u1", " Rex ", statements, ChunkDistilling.Parse(reply), day.AddDays(6));
+        var rows = ChunkDistilling.Rows("u1", " Rex ", statements, ChunkDistilling.Parse(reply), day.AddDays(6), "a-model");
 
         Assert.Equal(["Rex is a beagle.", "Rex was born in March."], rows.Select(row => row.Chunk));
         Assert.Equal(("rex", 2L, day, day.AddDays(3)), (rows[0].Subject, rows[0].Count, rows[0].FirstSaid, rows[0].LastSaid));
@@ -687,7 +687,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             + "{\"fact\":\"Short training sessions suit Rex.\",\"kind\":\"plan\",\"statements\":[2,3]},"
             + "{\"fact\":\"Rex needs short training sessions.\",\"kind\":\"plan\",\"statements\":[1,2]}]}";
 
-        var rows = ChunkDistilling.Rows("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(2));
+        var rows = ChunkDistilling.Rows("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(2), "a-model");
 
         Assert.Equal(["Rex pulls on the leash.", "Short training sessions suit Rex."], rows.Select(row => row.Chunk));
         Assert.Equal(["eve", "both", "person"], new[] { TranscriptLanes.EveSummaryAuthor, TranscriptLanes.TurnSummaryAuthor, TranscriptLanes.UserSummaryAuthor }.Select(ChunkDistilling.Speaker));
@@ -708,7 +708,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         };
         string reply = "{\"facts\":[{\"fact\":\"Rex is a beagle.\",\"kind\":\"fact\",\"statements\":[1]},{\"fact\":\"Rex was born in March.\",\"kind\":\"fact\",\"statements\":[2]}]}";
 
-        var golds = ChunkDistilling.Distill("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(3));
+        var golds = ChunkDistilling.Distill("u1", "Rex", statements, ChunkDistilling.Parse(reply), day.AddDays(3), "a-model");
         var rows = golds.Select(gold => gold.Row).ToList();
 
         Assert.Equal(["Rex is a beagle."], rows.Select(row => row.Chunk));
@@ -727,7 +727,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     // A joke stays in Bronze: Re-Chunk reads none, by turn or by subject, and what it leaves is not counted as waiting, or a backlog would never empty.
     [Fact]
     public void AJokeIsNeverReadForSilverNorCountedAsLeft()
-        => Assert.All([ChunkRechunking.BronzeQuery("u1"), ChunkRechunking.BronzeQuery("u1", "Rex"), ChunkRefining.BronzeLeftQuery("u1")],
+        => Assert.All([ChunkRechunking.BronzeQuery("u1"), ChunkRechunking.BronzeQuery("u1", "Rex"), SilverMaking.UnreadQuery("u1"), SilverMaking.UnreadCountQuery("u1"), SilverMaking.BronzeQuery("u1", ["t1"])],
             query => Assert.Contains("Kind != \"joke\"", query));
 
     // The medallion's order: a distilled subject is picked again once Silver is rechunked after its newest Gold, by when it was rechunked rather
@@ -742,38 +742,18 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"| take {ChunkRefining.MostSubjectsPerRun}", picks);
         Assert.Equal(ChunkDistilling.PicksQuery("u1", 1), ChunkDistilling.PickQuery("u1"));
         Assert.Empty(KustoReservedWords.ReservedNamesBound(picks));
-        Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkRefining.BronzeLeftQuery("u1")));
-        Assert.Contains($"SilverId == '{ChunkRechunking.ReadThroughId}'", ChunkRefining.BronzeLeftQuery("u1"));
-        Assert.Contains($"SilverId == '{ChunkRechunking.ReadThroughId}' | summarize Since = max(ValidFrom)", ChunkRefining.ReadThroughQuery("u1"));
     }
 
-    // A refine run starts no call past its budget, Re-Chunk's before Distill's, so the call ends before App Service's 230 seconds.
+    // A refine run starts no call past its budget, Silver's before Gold's, so the call ends before App Service's 230 seconds.
     [Fact]
     public void ARefineRunStartsNoCallPastItsBudget()
     {
-        Assert.True(ChunkRefining.MayStart(TimeSpan.FromSeconds(89), ChunkRefining.RechunkBudget));
-        Assert.False(ChunkRefining.MayStart(ChunkRefining.RechunkBudget, ChunkRefining.RechunkBudget));
-        Assert.True(ChunkRefining.RechunkBudget < ChunkRefining.RunBudget);
+        Assert.True(ChunkRefining.MayStart(TimeSpan.FromSeconds(89), ChunkRefining.SilverBudget));
+        Assert.False(ChunkRefining.MayStart(ChunkRefining.SilverBudget, ChunkRefining.SilverBudget));
+        Assert.True(ChunkRefining.SilverBudget < ChunkRefining.RunBudget);
         Assert.True(ChunkRefining.RunBudget + TimeSpan.FromSeconds(60) < TimeSpan.FromSeconds(230));
-        Assert.Equal("Refined: 120 Bronze read in 3 Re-Chunk calls, 40 Silver written, 2 subjects distilled to 7 Gold, 35000 Bronze left", ChunkRefining.Summary(3, 120, 40, 2, 7, 35000));
-    }
-
-    // True memories were set aside for nearly two hours and nothing said so; an ordinary hour, or one too small to judge, must stay quiet.
-    [Theory]
-    [InlineData(26, 160, true)]    // the morning it happened
-    [InlineData(7, 184, false)]    // the three runs after it was mended
-    [InlineData(12, 704, false)]   // the hours since, sampled
-    [InlineData(10, 100, false)]   // exactly the bar
-    [InlineData(11, 100, true)]    // the least that passes it
-    [InlineData(40, 99, false)]    // too few chunks to judge
-    [InlineData(0, 0, false)]      // an hour that read nothing
-    public void AnHourThatSetsTooManyMemoriesAsideIsAnError(int misread, int answered, bool isError)
-    {
-        string? said = ChunkRefining.TooManySetAside("u1", misread, answered);
-        Assert.Equal(isError, said is not null);
-        if (said is not null)
-            Assert.Equal(ErrorTriage.Cause(said), ErrorTriage.Cause(ChunkRefining.TooManySetAside("u1", 30, 200)!));   // one cause, whatever the count
-        Assert.Empty(KustoReservedWords.ReservedNamesBound(ChunkRefining.MisreadLastHourQuery("u1")));
+        Assert.True(SilverMaking.Longest < TimeSpan.FromSeconds(230));
+        Assert.Equal("Refined: 40 turns read, 12 Silver written, Gold paused, 80 turns left", ChunkRefining.Summary(40, 12, 0, 0, 80));
     }
 
     // Re-Chunk makes a Bronze chunk stand alone from the turns before it: the prompt shows those turns, the fact names its subject by its plain
@@ -792,7 +772,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string reply = "Here: {\"facts\":[{\"subject\":\"Rex\",\"fact\":\"Rex loves snow.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[1]},"
             + "{\"subject\":\"the Rex\",\"fact\":\"rex loves  snow\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[3]}]} done";
 
-        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day.AddDays(5));
+        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day.AddDays(5), "a-model");
 
         var row = Assert.Single(outcome.Rows);
         Assert.Equal(("rex", "Rex loves snow.", 2L, day, true), (row.Subject, row.Chunk, row.Count, row.ValidFrom, row.Lasting));
@@ -827,7 +807,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             new("Rex", "Rex is an example of a Gold fact.", "fact", true, [1]),               // talk of eve's build with the dog as its example
         };
 
-        var outcome = ChunkRechunking.Gate("u1", chunks, refinements, day);
+        var outcome = ChunkRechunking.Gate("u1", chunks, refinements, day, "a-model");
 
         Assert.Empty(outcome.Rows);
         Assert.Equal([ChunkRechunking.NoSubject, ChunkRechunking.NoBronze, ChunkRechunking.MixedSpeakers, ChunkRechunking.SubjectUnnamed, ChunkRechunking.MoreThanOneFact,
@@ -851,7 +831,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             new("t1", TranscriptLanes.TurnSummaryAuthor, 0, "summary", "They talked about Rex and snow.", day, []),
         };
 
-        var outcome = ChunkRechunking.Gate("u1", chunks, [new("Rex", "Rex loves snow.", "fact", true, cited)], day);
+        var outcome = ChunkRechunking.Gate("u1", chunks, [new("Rex", "Rex loves snow.", "fact", true, cited)], day, "a-model");
 
         Assert.Equal(behind, outcome.Rows.SelectMany(row => row.BronzeKeys));
         Assert.Equal(behind.Length == 0 ? [ChunkRechunking.MixedSpeakers] : Array.Empty<string>(), outcome.Quarantine.Select(row => row.Reason));
@@ -882,7 +862,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
         var refused = authors.Split(',').Select(author => new ChunkRegating.Refused(subject, fact, new ChunkRechunking.Bronze("t1", author, 0, "plan", "", day, []))).ToList();
 
-        var outcome = ChunkRegating.Judge("u1", refused, day.AddDays(9));
+        var outcome = ChunkRegating.Judge("u1", refused, day.AddDays(9), "a-model");
 
         Assert.Equal(reason.Length > 0 ? [reason] : Array.Empty<string>(), outcome.Quarantine.Select(row => row.Reason));
         Assert.Equal(reason.Length > 0 ? [] : new[] { (fact, "plan", day, "t1|UserSummary|0") }, outcome.Rows.Select(row => (row.Chunk, row.Kind, row.ValidFrom, row.BronzeKeys.Single())));
@@ -947,63 +927,16 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.Contains($"| where Through <= {ChunkRechunking.MostChunksPerCall * 3} or Through == Held | take {ChunkRechunking.MostTurnsPerCall * 3} |", ChunkRechunking.BronzeQuery("u1", batches: 3));
     }
 
-    // Side by side, one call that fails must lose nothing: the turns before it are written and the mark stands there, so the next read starts at the failed one.
+    // Silver ran three days behind and only a person reading the rows by chance saw it: each run says how far behind it is.
     [Theory]
-    [InlineData("", "Rex 0.,Rex 1.,Rex 2.", 2)]       // every call answered
-    [InlineData("Rex 1.", "Rex 0.", 0)]               // the middle one failed, so the one after it waits too
-    [InlineData("Rex 0.", "", -1)]                    // the first failed, so nothing is written and no mark
-    public async Task ACallThatFailsKeepsBackItsTurnsAndThoseAfter(string fails, string written, int markTurn)
-    {
-        var day = new DateTimeOffset(2026, 12, 1, 0, 0, 0, TimeSpan.Zero);
-        string bronze = Rows(Enumerable.Range(0, 3).SelectMany(turn => Enumerable.Range(0, ChunkRechunking.MostChunksPerCall).Select(position =>
-            $"{{\"TranscriptId\":\"t{turn}\",\"Author\":\"{TranscriptLanes.UserSummaryAuthor}\",\"Position\":{position},\"Kind\":\"fact\",\"Chunk\":\"Rex {turn}.\",\"Created\":\"{day.AddMinutes(turn):O}\"}}")).ToArray());
-        var sent = new List<System.Text.Json.Nodes.JsonObject>();
-        bool read = false;
-        var logged = new List<string>();
-        var tools = new maas.Functions.OperationalTools(
-            (csl, _) =>
-            {
-                if (csl == ChunkRefining.PeopleQuery)
-                    return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows("{\"UserId\":\"u1\"}")));
-                if (csl != ChunkRechunking.BronzeQuery("u1", batches: ChunkRefining.BatchesPerRead) || read)
-                    return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(Rows()));
-                read = true;
-                return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(bronze));
-            },
-            // The clock moves on past the Re-Chunk budget once the read is made, so the run asks once.
-            now: () => read ? day.AddDays(1).AddSeconds(100) : day.AddDays(1),
-            sendRecords: (bodies, _) => { sent.AddRange(bodies.Select(body => System.Text.Json.Nodes.JsonNode.Parse(body)!.AsObject())); return Task.CompletedTask; },
-            rechunk: (_, _, prompt, _) =>
-            {
-                string said = Enumerable.Range(0, 3).Select(turn => $"Rex {turn}.").Single(words => prompt.Contains(words, StringComparison.Ordinal));
-                return Task.FromResult(said == fails ? (string.Empty, "overloaded")
-                    : ($"{{\"facts\":[{{\"subject\":\"Rex\",\"fact\":\"Rex likes game {said[4]}.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[1]}}]}}", string.Empty));
-            });
-
-        await tools.RefineChunksAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
-
-        var silver = sent.Where(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.SilverChunkKind).ToList();
-        Assert.Equal(written.Replace("Rex ", "Rex likes game ", StringComparison.Ordinal),
-            string.Join(",", silver.Where(row => row["SilverId"]!.GetValue<string>() != ChunkRechunking.ReadThroughId).Select(row => row["Chunk"]!.GetValue<string>())));
-        Assert.Equal(markTurn < 0 ? [] : new[] { day.AddMinutes(markTurn) },
-            silver.Where(row => row["SilverId"]!.GetValue<string>() == ChunkRechunking.ReadThroughId).Select(row => DateTimeOffset.Parse(row["ValidFrom"]!.GetValue<string>(), System.Globalization.CultureInfo.InvariantCulture)));
-    }
-
-    // Silver ran three days behind and only a person reading the rows by chance saw it: each run says how far behind each tier is, and an hour is a warning.
-    [Theory]
-    [InlineData(20, 5, 30, 20, 25, false)]          // both within the hour
-    [InlineData(90, 5, 30, 90, 25, true)]           // Silver behind
-    [InlineData(0, 5, 200, 0, 195, true)]           // Gold behind while they talk
-    [InlineData(0, 300, 600, 0, 0, false)]          // a quiet night: nothing new to distill
-    public void ARunSaysHowFarBehindMemoryIs(int oldestUnread, int newestSaid, int goldThrough, int silver, int gold, bool warned)
+    [InlineData(20, 20)]   // the oldest turn waiting landed twenty minutes ago
+    [InlineData(null, 0)]  // none waits
+    public void ARunSaysHowFarBehindMemoryIs(int? oldest, int behind)
     {
         var now = new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero);
-        var behind = ChunkRefining.Behind(now, oldestUnread == 0 ? null : now.AddMinutes(-oldestUnread), now.AddMinutes(-newestSaid), now.AddMinutes(-goldThrough));
 
-        Assert.Equal((TimeSpan.FromMinutes(silver), TimeSpan.FromMinutes(gold)), behind);
-        Assert.Equal(warned, ChunkRefining.TooFarBehind(behind));
-        Assert.Equal("refine_chunks: Silver 73 h 5 min behind with 17250 Bronze left, Gold 9 min behind, for u1",
-            ChunkRefining.BehindLine("u1", (new TimeSpan(73, 5, 0), TimeSpan.FromMinutes(9)), 17250));
+        Assert.Equal(TimeSpan.FromMinutes(behind), ChunkRefining.Behind(now, oldest is { } minutes ? now.AddMinutes(-minutes) : null));
+        Assert.Equal("refine_chunks: Silver 73 h 5 min behind with 170 turns left, for u1", ChunkRefining.BehindLine("u1", new TimeSpan(73, 5, 0), 170));
     }
 
     // Re-Chunk runs on the restate model Deploy All wrote, not a constant, so a Silver row and the read-through mark name the model that made them.
@@ -1016,8 +949,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         var row = Assert.Single(ChunkRechunking.Gate("u1", chunks, refinements, day, "claude-sonnet-5-5").Rows);
 
-        Assert.Equal(("claude-sonnet-5-5", "claude-sonnet-5-5", ChunkRechunking.Model),
-            (row.Model, ChunkRechunking.ReadThrough("u1", chunks, day, "claude-sonnet-5-5").Model, Assert.Single(ChunkRechunking.Gate("u1", chunks, refinements, day).Rows).Model));
+        Assert.Equal(("claude-sonnet-5-5", "claude-sonnet-5-5"), (row.Model, ChunkRechunking.ReadThrough("u1", chunks, day, "claude-sonnet-5-5").Model));
     }
 
     // "Blu was born on a certain date" reached Gold: a fact whose detail a placeholder stands in for is matched as whole words, never inside another word.
@@ -1054,7 +986,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Rex's birthday reaches Gold.\",\"statements\":[1,3]},{\"fact\":\"Rex is a beagle.\",\"statements\":[1,3]}]}");
 
         Assert.Equal(["Rex is a beagle.", "Rex is a beagle born in spring."], ChunkDistilling.AboutTheSubject(statements, "Rex").Select(statement => statement.Chunk));
-        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day, "a-model").Select(row => row.Chunk));
         Assert.Equal(new[] { ("Rex's birthday reaches Gold.", ChunkRechunking.AboutEve + ": Gold") }, ChunkDistilling.LeftOut(distillates, "Rex"));
     }
 
@@ -1074,7 +1006,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Filing advice about Rex under the asker's name is a defect.\",\"statements\":[1,2]},"
             + "{\"fact\":\"Rex is a beagle.\",\"statements\":[3,4]}]}");
 
-        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day, "a-model").Select(row => row.Chunk));
         Assert.Equal(new[] { ("Filing advice about Rex under the asker's name is a defect.", ChunkDistilling.OneTurn) }, ChunkDistilling.LeftOut(distillates, "Rex", statements));
         Assert.Empty(ChunkDistilling.LeftOut(distillates, "Rex"));
     }
@@ -1091,7 +1023,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         };
         var distillates = ChunkDistilling.Parse("{\"facts\":[{\"fact\":\"Rex was born on a certain date.\",\"statements\":[1,2]},{\"fact\":\"Rex is a beagle.\",\"statements\":[1,2]}]}");
 
-        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day).Select(row => row.Chunk));
+        Assert.Equal(["Rex is a beagle."], ChunkDistilling.Rows("u1", "Rex", statements, distillates, day, "a-model").Select(row => row.Chunk));
         Assert.Equal(new[] { ("Rex was born on a certain date.", ChunkRechunking.Placeholder + ": a certain") }, ChunkDistilling.LeftOut(distillates));
     }
 
@@ -1103,7 +1035,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
         string id = ChunkRechunking.SilverIdOf("u1", "rex", "Rex loves snow.");
         Assert.Equal(id, ChunkRechunking.SilverIdOf("u1", ChunkRechunking.Subject("The Rex."), "rex  loves snow"));
-        var held = new ChunkRechunking.SilverRow("u1", id, "rex", "Rex loves snow.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day.AddDays(2), null, true, ChunkRechunking.Model, day.AddDays(3));
+        var held = new ChunkRechunking.SilverRow("u1", id, "rex", "Rex loves snow.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day.AddDays(2), null, true, "a-model", day.AddDays(3));
         var late = held with { BronzeKeys = ["t0|UserSummary|2"], TranscriptIds = ["t0"], ValidFrom = day, Rechunked = day.AddDays(4) };
 
         var written = ChunkRechunking.Revise([held], [late, held with { Rechunked = day.AddDays(4) }]);
@@ -1135,7 +1067,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var chunks = new List<ChunkRechunking.Bronze> { new("t1", author, 1, "fact", fact, day, []) };
         string reply = $$"""{"facts":[{"subject":"sheet","fact":"{{fact}}","kind":"fact","lasting":false,"chunks":[1],"known":{{number}}}]}""";
 
-        var made = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, known: [held]).Rows;
+        var made = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, "a-model", known: [held]).Rows;
         var written = Assert.Single(ChunkRechunking.Revise(made.Any(row => row.SilverId == held.SilverId) ? [held] : [], made));
 
         Assert.Equal(joins ? (words, 2, day.AddDays(-3)) : (fact, 1, day), (written.Chunk, written.TranscriptIds.Count, written.ValidFrom));
@@ -1171,7 +1103,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         string reply = "{\"wrong\":[" + wrong + "],\"facts\":[{\"subject\":\"Alex\",\"fact\":\"Alex wants the cats thrown out.\",\"kind\":\"fact\",\"lasting\":true,\"chunks\":[1]},"
             + "{\"subject\":\"Alex\",\"fact\":\"Alex asked how the cats are.\",\"kind\":\"fact\",\"lasting\":false,\"chunks\":[1,2]}]}";
 
-        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, misreadings: ChunkRechunking.ParseWrong(reply));
+        var outcome = ChunkRechunking.Gate("u1", chunks, ChunkRechunking.Parse(reply), day, "a-model", misreadings: ChunkRechunking.ParseWrong(reply));
 
         Assert.Equal(silver.Split(';'), outcome.Rows.Select(row => row.Chunk));
         Assert.Equal(misread == 0 ? 2 : 1, outcome.Rows[^1].Count);
@@ -1189,7 +1121,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
     public void SilverStandingOnMisreadChunksIsEndedUnlessMadeAgain()
     {
         var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
-        var wrong = new ChunkRechunking.SilverRow("u1", "s1", "alex", "Alex wants the cats thrown out.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day, null, true, ChunkRechunking.Model, day);
+        var wrong = new ChunkRechunking.SilverRow("u1", "s1", "alex", "Alex wants the cats thrown out.", "fact", true, 1, ["t1|UserSummary|0"], ["t1"], day, null, true, "a-model", day);
         var again = wrong with { SilverId = "s2", Chunk = "Alex wants the old toys thrown out." };
 
         var ended = Assert.Single(ChunkRechunking.Ended([wrong, again], [again with { Rechunked = day.AddDays(1) }], day.AddDays(1)));
@@ -1469,235 +1401,225 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         Assert.All(asked.Append(NodeMaking.WithVectorQuery(["rex"])), csl => Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)));
     }
 
-    // Made-up turns of one person: Rex taken to the lake, then a boat Alex means to sell, with what was said before and two chunks a turn.
-    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> SilverRows(List<string>? asked = null)
+    // Made-up turns of one person that landed in one batch: Rex taken to the lake, then a boat Alex means to sell, with what was said before and three chunks.
+    private static Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> SilverRows(List<string>? asked = null, bool waiting = true)
         => (csl, _) =>
         {
             asked?.Add(csl);
-            string rows = csl.Contains("Row = 'own'", StringComparison.Ordinal) ? Rows(
+            string rows = csl == ChunkRefining.PeopleQuery ? Rows("{\"UserId\":\"u1\"}")
+                : csl.StartsWith("let Marks", StringComparison.Ordinal) ? waiting ? Rows(
+                    "{\"TranscriptId\":\"t1\",\"Written\":\"2026-12-04T23:40:00.1234567Z\",\"Waiting\":3}",
+                    "{\"TranscriptId\":\"t2\",\"Written\":\"2026-12-04T23:40:00.1234567Z\",\"Waiting\":3}") : Rows()
+                : csl.Contains("Row = 'own'", StringComparison.Ordinal) ? Rows(
                     "{\"Row\":\"before\",\"TranscriptId\":\"t0\",\"ExchangeId\":\"e0\",\"Timestamp\":\"2026-12-02T03:50:00Z\",\"Prompt\":\"Guess <b>where</b> we went.\",\"Response\":\"Where?\"}",
                     "{\"Row\":\"own\",\"TranscriptId\":\"t1\",\"ExchangeId\":\"e1\",\"ConversationId\":\"c1\",\"Timestamp\":\"2026-12-02T04:00:00Z\",\"Prompt\":\"I took Rex to the lake because he was restless.\",\"Response\":\"Lovely.\"}",
                     "{\"Row\":\"own\",\"TranscriptId\":\"t2\",\"ExchangeId\":\"e2\",\"ConversationId\":\"c1\",\"Timestamp\":\"2026-12-02T18:00:00Z\",\"Prompt\":\"I'm going to sell the boat, it leaks. Rex slept.\",\"Response\":\"Noted.\"}")
-                : csl.StartsWith("Chunks", StringComparison.Ordinal) ? Rows(
-                    "{\"TranscriptId\":\"t1\",\"Author\":\"UserSummary\",\"Position\":0,\"Chunk\":\"Alex took Rex to the lake\",\"Vector\":[1,0]}",
-                    "{\"TranscriptId\":\"t2\",\"Author\":\"UserSummary\",\"Position\":0,\"Chunk\":\"Alex will sell the boat\",\"Vector\":[0,1]}",
-                    "{\"TranscriptId\":\"t2\",\"Author\":\"UserSummary\",\"Position\":1,\"Chunk\":\"Rex slept\",\"Vector\":[0.9,0.1]}")
-                : csl.Contains("parse_names", StringComparison.Ordinal) ? Rows("{\"Name\":\"Rex\"}")
-                : csl.StartsWith("let Vectors", StringComparison.Ordinal) ? Rows(
-                    "{\"Place\":1,\"Memory\":\"The lake is an hour north\",\"Said\":\"2026-11-01T12:00:00Z\",\"Similarity\":0.8}",
-                    "{\"Place\":0,\"Memory\":\"Rex is Alex's beagle\",\"Said\":\"2026-11-02T12:00:00Z\",\"Similarity\":0.7}")
+                : csl.StartsWith("Chunks", StringComparison.Ordinal) && csl.Contains("LastWritten", StringComparison.Ordinal) ? Rows(
+                    "{\"TranscriptId\":\"t1\",\"Author\":\"UserSummary\",\"Position\":0,\"Chunk\":\"Alex took Rex to the lake\"}",
+                    "{\"TranscriptId\":\"t2\",\"Author\":\"UserSummary\",\"Position\":0,\"Chunk\":\"Alex will sell the boat\"}",
+                    "{\"TranscriptId\":\"t2\",\"Author\":\"UserSummary\",\"Position\":1,\"Chunk\":\"Rex slept\"}")
                 : csl.Contains("UserDisplayName", StringComparison.Ordinal) ? Rows("{\"Name\":\"Alex Lee\"}")
-                : csl.StartsWith(EveTables.Rates, StringComparison.Ordinal) ? Rows("{\"Model\":\"a-model\",\"EffectiveFrom\":\"2026-01-01T00:00:00Z\",\"InputPerMillion\":1,\"OutputPerMillion\":5}")
                 : Rows();
             return Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(rows));
         };
 
-    private const string Lake = """{"memory":"On [day T1], Alex Lee took Rex, Alex's beagle, to the lake because Rex was restless.","kind":"fact","turns":["T1","K1"],"proof":[{"says":"took Rex","words":"I took Rex to the lake ... he was restless"}]}""";
-    private const string Boat = """{"memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":["T2"],"proof":[{"says":"sell","words":"going to sell the boat"}]}""";
+    private const string Lake = """{"memory":"On December 1, 2026, Alex Lee took Rex to the lake because Rex was restless.","kind":"fact","turns":["T1"],"chunks":["C1"],"proof":[{"says":"took Rex","words":"I took Rex to the lake"}]}""";
+    private const string Boat = """{"memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":["T2"],"chunks":["C2"],"proof":[{"says":"sell","words":"going to sell the boat"}]}""";
 
-    // The step a call is for, by the first line of its instruction, which says what it does.
-    private static string StepOf(string instruction) => instruction.Split('\n')[0] switch
+    // Each step's reply by its name and which time it is asked, "Who, What, When2" the second; a check not named finds nothing wrong with any of the memories it is shown.
+    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null, bool waiting = true, IReadOnlyList<PromptTable.Version>? versions = null)
     {
-        "Finds the matters in a conversation that are worth remembering in a month." => "find", "Writes one Silver memory about one matter." => "write", "Writes one refused Silver memory again so that it is right." => "rewrite",
-        "Writes one thin Silver memory again with what it left out." => "fuller", "Checks each Silver memory for a wrong name, date, number or place." => "who", "Checks each Silver memory for what is not really so." => "so",
-        "Finds what matters in a conversation and no Silver memory tells." => "missing", "Finds what each Silver memory leaves out." => "thin", "Writes every Silver memory a conversation deserves." => "once",
-        var line => throw new InvalidOperationException(line),
-    };
-
-    // Each step's reply by its name and which time it is asked, "who2" the second; a look not named finds nothing wrong with any of the memories it is shown.
-    private static maas.Functions.SilverTools SilverMaker(IReadOnlyDictionary<string, string> replies, List<System.Text.Json.Nodes.JsonObject> sent, List<(string Step, string Model, string Prompt)>? asked = null, bool embeds = true, List<string>? queries = null)
-    {
+        string[] names = ["Find", "Write", "Rewrite", "Who, What, When", "Is It Really So"];
+        ModelPrompt[] prompts = [SilverMaking.Find, SilverMaking.Write, SilverMaking.Rewrite, SilverMaking.WhoWhatWhen, SilverMaking.IsItReallySo];
         var times = new Dictionary<string, int>();
-        return new(SilverRows(queries), (model, instruction, prompt, _) =>
+        return new(SilverRows(queries, waiting), (instruction, prompt, _) =>
             {
-                string step = StepOf(instruction);
+                string step = names[Array.FindIndex(prompts, each => PromptTable.InForce(each, versions ?? []).For("Alex Lee").Words == instruction)];
                 int time;
                 lock (times)
                 {
-                    asked?.Add((step, model, prompt));
+                    asked?.Add((step, prompt));
                     times[step] = time = times.GetValueOrDefault(step) + 1;
                 }
                 int shown = prompt[Math.Max(0, prompt.IndexOf("<memories>", StringComparison.Ordinal))..].Split('\n').Count(line => line.Length > 1 && char.IsDigit(line[0]) && line.Contains(". [", StringComparison.Ordinal));
                 string reply = replies.TryGetValue(step + time, out var given) || replies.TryGetValue(step, out given) ? given : step switch
                 {
-                    "find" => """{"matters":[{"about":"the lake","turns":["T1"]},{"about":"the boat","turns":["T2"]}],"dropped":[{"about":"Rex slept","turns":["T2"],"why":"momentary"}]}""",
-                    "write" => prompt.Contains("<matter>\nthe lake", StringComparison.Ordinal) ? Lake : Boat,
-                    "missing" => """{"missing":[]}""", "thin" => """{"thin":[]}""",
+                    "Find" => """{"matters":[{"about":"the lake","turns":["T1"]},{"about":"the boat","turns":["T2"]}],"dropped":[{"about":"Rex slept","turns":["T2"],"why":"momentary"}]}""",
+                    "Write" => prompt.Contains("<matter>\nthe lake", StringComparison.Ordinal) ? Lake : Boat,
                     _ => "{\"verdicts\":[" + string.Join(",", Enumerable.Range(1, shown).Select(n => $"{{\"n\":{n},\"keep\":true,\"why\":\"\"}}")) + "]}",
                 };
-                return Task.FromResult((reply, string.Empty, 1000L, 100L));
-            }, size => size == "small" ? "a-model" : size == "large" ? "a-large-model" : null,
-            (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(text => new maas.Functions.TextEmbedding(embeds ? (text.Contains("boat", StringComparison.Ordinal) ? [0, 1] : [1, 0]) : null, embeds ? string.Empty : "busy")).ToList()),
+                return Task.FromResult(reply == "refused" ? (string.Empty, "overloaded") : (reply, string.Empty));
+            }, "a-model",
+            (texts, _) => Task.FromResult<IReadOnlyList<maas.Functions.TextEmbedding>>(texts.Select(text => new maas.Functions.TextEmbedding(embeds ? [1, 0] : null, embeds ? string.Empty : "busy")).ToList()),
             (records, _) => { sent.AddRange(records.Select(record => (System.Text.Json.Nodes.JsonObject)System.Text.Json.Nodes.JsonNode.Parse(record)!)); return Task.FromResult(true); },
-            () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
+            _ => Task.FromResult(versions ?? []), () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero));
     }
 
-    private static System.Text.Json.Nodes.JsonObject SilverAsked(bool write = false, bool once = false, string size = "")
-        => new()
-        {
-            [maas.Functions.NameAskingUser.UserIdField] = "u1", [SilverMaking.TurnsField] = new System.Text.Json.Nodes.JsonArray("t1", "t2"),
-            [SilverMaking.TimeZoneField] = "America/Chicago", [SilverMaking.WriteField] = write, [SilverMaking.OnceField] = once, [SilverMaking.SizeField] = size,
-        };
+    private static Task<maas.Functions.SilverTools.Made> MakeSilver(maas.Functions.SilverTools maker) => maker.MakeSilverAsync("u1", TimeSpan.FromSeconds(100), CancellationToken.None);
 
-    private static IReadOnlyList<string> Told(System.Text.Json.Nodes.JsonNode? answer, string list, string words)
-        => answer![list]!.AsArray().Select(each => $"{each![words]}|{string.Join(",", each["transcriptIds"]!.AsArray())}|{string.Join(",", each["bronze"]!.AsArray().Select(chunk => chunk!["id"]))}").ToList();
+    private static System.Text.Json.Nodes.JsonObject? MarkIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent) => sent.SingleOrDefault(row => row["SilverId"]?.GetValue<string>() == SilverMaking.MarkId);
 
-    // A whole memory comes back with its day filled in by code, in the person's own time zone, and everything behind it, and is kept only when told to.
-    [Theory]
-    [InlineData(false, true, 0)] // a try
-    [InlineData(true, true, 4)] // told to write: two memories, each with its row and its vector
-    [InlineData(true, false, 0)] // told to write and no vector was had, so recall could never find them
-    public async Task WholeSilverIsWrittenOnlyWhenToldTo(bool write, bool embeds, int records)
+    private static List<string> MemoriesIn(IEnumerable<System.Text.Json.Nodes.JsonObject> sent)
+        => sent.Where(row => row["BronzeKeys"] is not null && row["Chunk"]!.GetValue<string>().Length > 0).Select(row => $"{row["Chunk"]}|{row["BronzeKeys"]!.ToJsonString()}|{row["TranscriptIds"]!.ToJsonString()}").Order(StringComparer.Ordinal).ToList();
+
+    // Each memory is kept with its own turns, the Bronze its writer named and its vector, and the mark moves past the turns in the same send, so none is made twice.
+    [Fact]
+    public async Task NewTalkIsMadeIntoSilverWithItsLineage()
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
-        var asked = new List<(string Step, string Model, string Prompt)>();
+        var asked = new List<(string Step, string Prompt)>();
 
-        var answer = await SilverMaker(new Dictionary<string, string>(), sent, asked, embeds).MakeSilverChunksAsync(SilverAsked(write), CancellationToken.None);
+        var made = await MakeSilver(SilverMaker(new Dictionary<string, string>(), sent, asked));
 
-        string whole = asked.Single(each => each.Step == "find").Prompt;
+        Assert.Equal((3L, 2, 2, ""), (made.Waiting, made.TurnsRead, made.Written, made.Failure));
+        Assert.Equal(["Alex Lee plans to sell the boat.|[\"t2|UserSummary|0\"]|[\"t2\"]", "On December 1, 2026, Alex Lee took Rex to the lake because Rex was restless.|[\"t1|UserSummary|0\"]|[\"t1\"]"], MemoriesIn(sent));
+        Assert.All(sent.Where(row => row["Chunk"]?.GetValue<string>().Length > 0), row => Assert.Equal("[1,0]", row["Embedding"]!.ToJsonString()));
+        Assert.Equal(2, sent.Count(row => row[SendEvent.RecordKindField]!.GetValue<string>() == SendEvent.EntityVectorKind));
+        // Both turns landed in one batch, so the mark names both, or the next read would take them for new.
+        var mark = MarkIn(sent)!;
+        Assert.Equal(("[\"t1\",\"t2\"]", "2026-12-04T23:40:00.1234567Z"), (mark["TranscriptIds"]!.ToJsonString(), mark["ValidFrom"]!.GetValue<string>()));
+        // The heading holds the day it was for the person, and what was said can't close a tag.
+        string whole = asked.Single(each => each.Step == "Find").Prompt;
         Assert.Contains("T1, Tuesday, December 1, 2026, 10:00 PM\nR: I took Rex", whole, StringComparison.Ordinal);
         Assert.Contains("R: Guess \u2039b\u203Awhere", whole, StringComparison.Ordinal);
-        Assert.Equal(records, sent.Count);
-        Assert.Equal(records > 0, answer!["written"]!.GetValue<bool>());
-        if (embeds)
-        {
-            // Who Rex is comes ahead of what was only near, and is said to have been used.
-            Assert.Contains("K1, said November 2, 2026: Rex is Alex's beagle\nK2, said November 1, 2026: The lake", whole, StringComparison.Ordinal);
-            // The matter's own call holds its own turn and what is known of it, and of the turns after nothing.
-            string lake = asked.Single(each => each.Step == "write" && each.Prompt.Contains("<matter>\nthe lake", StringComparison.Ordinal)).Prompt;
-            Assert.True(lake.Contains("K1, said", StringComparison.Ordinal) && !lake.Contains("sell the boat", StringComparison.Ordinal), lake);
-            Assert.Equal(["Alex Lee plans to sell the boat.|t2|t2|UserSummary|0", "On December 1, 2026, Alex Lee took Rex, Alex's beagle, to the lake because Rex was restless.|t1|t1|UserSummary|0"], Told(answer, "kept", "memory").Order(StringComparer.Ordinal));
-            Assert.Equal(["Rex slept|t2|t2|UserSummary|1"], Told(answer, "dropped", "about"));
-            Assert.Equal([("Rex", true), ("what was said", false)], answer["known"]!.AsArray().Select(fact => (fact!["foundFor"]!.GetValue<string>(), fact["used"]!.GetValue<bool>())));
-        }
-        // Find, a write each and four looks: with nothing refused, thin or missing, nobody is paid to mend or to look again.
-        Assert.Equal((7, 7000L, 700L, 0.0105m), (answer["calls"]!.GetValue<int>(), answer["inputTokens"]!.GetValue<long>(), answer["outputTokens"]!.GetValue<long>(), answer["dollars"]!.GetValue<decimal>()));
-        Assert.Equal(["Find:1", "Write:2", "What Is Missing:1", "Who, What, When:1", "Is It Really So:1", "What Is Thin:1"], answer["steps"]!.AsArray().Select(step => $"{step!["step"]}:{step["calls"]}"));
-        if (records > 0)
-        {
-            var lake = Assert.Single(sent, row => row["BronzeKeys"]?.ToJsonString() == "[\"t1|UserSummary|0\"]");
-            Assert.Equal((SendEvent.SilverChunkKind, "[1,0]", true), (lake[SendEvent.RecordKindField]!.GetValue<string>(), lake["Embedding"]!.ToJsonString(), lake["IsCurrent"]!.GetValue<bool>()));
-        }
+        // A matter's own call holds its own turn and Bronze and nothing of the others', and a check is shown what the writer quoted.
+        string lake = asked.Single(each => each.Step == "Write" && each.Prompt.Contains("<matter>\nthe lake", StringComparison.Ordinal)).Prompt;
+        Assert.True(lake.Contains("C1: Alex took Rex to the lake\n</chunks>", StringComparison.Ordinal) && !lake.Contains("sell the boat", StringComparison.Ordinal), lake);
+        Assert.Contains("- sell: \"going to sell the boat\"", asked.Single(each => each.Step == "Who, What, When").Prompt, StringComparison.Ordinal);
+        // Find, a write each and two checks: with nothing refused, nobody is paid to write again.
+        Assert.Equal(5, asked.Count);
     }
 
-    private const string RefusesTheSecond = """{"verdicts":[{"n":1,"keep":true,"why":""},{"n":2,"keep":false,"why":"wrong"}]}""";
-    private const string RefusesTheOnly = """{"verdicts":[{"n":1,"keep":false,"why":"still wrong"}]}""";
-    private const string ThinIsTheSecond = """{"thin":[{"n":2,"add":"the boat leaks","turns":["T2"]}]}""";
-
-    // What is refused is written again and looked at again, and what fails twice is dropped; one that was right and only thin is never lost for being made fuller.
+    // A memory whose writer named no turn, or no Bronze of its turns, still leads back to where it came from.
     [Theory]
-    [InlineData("who1", RefusesTheSecond, "", "leaks", 2, "refused, mended and passed")]
-    [InlineData("who1", RefusesTheSecond, RefusesTheOnly, "", 1, "refused twice")]
-    [InlineData("thin1", ThinIsTheSecond, "", "leaks", 2, "thin, and fuller now")]
-    [InlineData("thin1", ThinIsTheSecond, RefusesTheOnly, "plans to sell the boat.", 2, "thin, and wrong when made fuller, so as it was")]
-    [InlineData("missing1", """{"missing":[{"about":"the leak","turns":["T2"]}]}""", "", "leaks", 3, "missing, and written")]
-    public async Task ARefusedMemoryIsMendedAndLookedAtAgain(string step, string reply, string second, string boat, int kept, string equivalenceClass)
-    {
-        const string leaks = """{"memory":"Alex Lee said the boat leaks and is to be sold.","kind":"plan","turns":["T2"],"proof":[{"says":"leaks","words":"it leaks"}]}""";
-        var asked = new List<(string Step, string Model, string Prompt)>();
-        var replies = new Dictionary<string, string> { [step] = reply, ["rewrite"] = leaks, ["fuller"] = leaks, ["write3"] = leaks };
-        if (second.Length > 0)
-            replies["who2"] = second;
-
-        var answer = await SilverMaker(replies, [], asked).MakeSilverChunksAsync(SilverAsked(), CancellationToken.None);
-
-        var boats = answer!["kept"]!.AsArray().Select(each => each!["memory"]!.GetValue<string>()).Where(memory => memory.Contains("boat", StringComparison.Ordinal)).ToList();
-        Assert.True(boat.Length == 0 ? boats.Count == 0 : boats.Any(memory => memory.Contains(boat, StringComparison.Ordinal)), $"{equivalenceClass}: {answer}");
-        Assert.Equal(kept, answer["kept"]!.AsArray().Count);
-        Assert.Equal(boat.Length == 0, answer["dropped"]!.AsArray().Any(each => each!["why"]!.GetValue<string>() == "refused after mending: still wrong"));
-        // The second look is shown what was mended alone, since what passed is not paid for twice, and what is thin is looked for again.
-        Assert.DoesNotContain("beagle, to the lake because", asked.Last(each => each.Step == "who").Prompt, StringComparison.Ordinal);
-        Assert.Equal(2, asked.Count(each => each.Step == "thin"));
-    }
-
-    // Words quoted that nobody said and a year nobody said are seen by code, which no look has to be paid or trusted for; a day's proof is a heading, and refusing one cost a true memory.
-    [Theory]
-    [InlineData("Alex Lee sold the boat.", "I sold the boat", "which nobody said", "words nobody said")]
-    [InlineData("On December 2, 2025, Alex Lee planned to sell the boat.", "going to sell the boat", "The year 2025 is in no turn", "a year nobody said")]
-    [InlineData("On [day T2], Alex Lee planned to sell the boat.", "GOING to sell, the boat...it leaks", "", "a quote with its case and stops changed")]
-    [InlineData("On [day T2], Alex Lee planned to sell the boat.", "T2, Wednesday, December 2, 2026, 12:00 PM", "", "a turn's heading")]
-    [InlineData("On [day T2], Alex Lee planned to sell the boat.", "T2, R: I'm going to sell the boat", "", "a quote copied with its label")]
-    [InlineData("Rex is a beagle.", "K1, said November 2, 2026: Rex is Alex's beagle", "", "a known fact with its heading")]
-    [InlineData("Alex Lee sold the boat.", "Thursday, December 3, 2026", "which nobody said", "a day that heads nothing")]
-    [InlineData("Alex Lee sold the boat.", "T2:", "which nobody said", "a label and no words")]
-    public async Task CodeHoldsAMemoryAgainstItsTurns(string memory, string words, string fault, string equivalenceClass)
-    {
-        var asked = new List<(string Step, string Model, string Prompt)>();
-        string written = new System.Text.Json.Nodes.JsonObject
-        {
-            ["memory"] = memory, ["kind"] = "plan", ["turns"] = new System.Text.Json.Nodes.JsonArray("T2"),
-            ["proof"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["says"] = "it", ["words"] = words }),
-        }.ToJsonString();
-
-        await SilverMaker(new Dictionary<string, string> { ["write"] = written, ["rewrite"] = """{"memory":"","why":"not said"}""" }, [], asked).MakeSilverChunksAsync(SilverAsked(), CancellationToken.None);
-
-        string? mend = asked.FirstOrDefault(each => each.Step == "rewrite").Prompt;
-        Assert.True(fault.Length == 0 ? mend is null : mend?.Contains(fault, StringComparison.Ordinal) == true, $"{equivalenceClass}: {mend}");
-    }
-
-    // A look that skipped a memory never judged it, so it is asked once more and then ends the make; one matter's own bad reply loses that matter alone.
-    [Theory]
-    [InlineData("who", """{"verdicts":[{"n":1,"keep":true,"why":""}]}""", 0, "a memory left unjudged")]
-    [InlineData("find", """{"matters":[{"about":"the la""", 0, "a reply cut short")]
-    [InlineData("write", """{"memory":"On [day T9], Alex Lee sold it.","turns":["T2"]}""", 3, "a day of no turn")]
-    public async Task AReplyThatCannotBeReadIsNeverPassed(string step, string reply, int dropped, string equivalenceClass)
+    [InlineData("""{"memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":[],"chunks":["C2"],"proof":[]}""", "[\"t2|UserSummary|0\"]", "no turn named")]
+    [InlineData("""{"memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":["T2"],"proof":[]}""", "[\"t2|UserSummary|0\",\"t2|UserSummary|1\"]", "no Bronze named")]
+    [InlineData("""{"memory":"Alex Lee plans to sell the boat.","kind":"plan","turns":["T2"],"chunks":["C1"],"proof":[]}""", "[\"t2|UserSummary|0\",\"t2|UserSummary|1\"]", "another turn's Bronze named")]
+    public async Task AMemoryAlwaysLeadsBackToItsTurns(string boat, string keys, string equivalenceClass)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
 
-        var answer = await SilverMaker(new Dictionary<string, string> { [step] = reply }, sent).MakeSilverChunksAsync(SilverAsked(write: true), CancellationToken.None);
+        await MakeSilver(SilverMaker(new Dictionary<string, string> { ["Find"] = """{"matters":[{"about":"the boat","turns":["T2"]}]}""", ["Write"] = boat }, sent));
 
-        Assert.True(answer!["message"]!.GetValue<string>().StartsWith(dropped == 0 ? "Nothing was made" : "0 Silver", StringComparison.Ordinal), $"{equivalenceClass}: {answer}");
-        Assert.Equal(dropped, (answer["dropped"] as System.Text.Json.Nodes.JsonArray)?.Count ?? 0);
-        Assert.True(answer["calls"]!.GetValue<int>() >= 2);
-        Assert.Empty(sent);
+        Assert.True($"Alex Lee plans to sell the boat.|{keys}|[\"t2\"]" == Assert.Single(MemoriesIn(sent)), $"{equivalenceClass}: {string.Join(" ", MemoriesIn(sent))}");
     }
 
-    // One model asked once, at the size named, is what the small calls are held against: nothing mends it, so what code finds wrong is shown, and it is never written.
-    [Fact]
-    public async Task OneModelAskedOnceIsOnlyForComparison()
-    {
-        var asked = new List<(string Step, string Model, string Prompt)>();
-        var replies = new Dictionary<string, string> { ["once"] = "{\"silver\":[" + Lake + "," + Boat.Replace("going to sell", "sold", StringComparison.Ordinal) + "],\"dropped\":[]}" };
+    private const string RefusesTheSecond = """{"verdicts":[{"n":1,"keep":true,"why":""},{"n":2,"keep":false,"why":"nobody said when"}]}""";
+    private const string RefusesTheOnly = """{"verdicts":[{"n":1,"keep":false,"why":"still wrong"}]}""";
 
-        var answer = await SilverMaker(replies, [], asked).MakeSilverChunksAsync(SilverAsked(once: true, size: "large"), CancellationToken.None);
-        var written = await SilverMaker(replies, [], asked).MakeSilverChunksAsync(SilverAsked(once: true, write: true), CancellationToken.None);
-        var sized = await SilverMaker(replies, [], asked).MakeSilverChunksAsync(SilverAsked(size: "huge"), CancellationToken.None);
-
-        Assert.Equal(("once", "a-large-model"), Assert.Single(asked.Select(each => (each.Step, each.Model))));
-        Assert.Equal([0, 1], answer!["kept"]!.AsArray().Select(each => each!["faults"]!.AsArray().Count));
-        // A model with no price costs an unknown sum, never nothing.
-        Assert.Null(answer["dollars"]);
-        Assert.Contains("only for comparison", written!["message"]!.GetValue<string>(), StringComparison.Ordinal);
-        Assert.Contains("small, medium, large", sized!["message"]!.GetValue<string>(), StringComparison.Ordinal);
-    }
-
-    // A long talk is cut where it paused and no turn is lost, or a matter would be split between two calls that each hold half of it.
+    // What a check refuses is written again with the reason and checked again, and what is refused twice is dropped; what passed is not paid for twice.
     [Theory]
-    [InlineData(100, "100")] // as many as one call reads
-    [InlineData(150, "80,70")] // cut at the pause after the eightieth
-    [InlineData(20, "15,5")] // few turns, each very long
-    public void ALongTalkIsCutAtItsPause(int count, string expected)
+    [InlineData("Who, What, When1", "", true)]                // refused by the first check, and right the second time
+    [InlineData("Is It Really So1", "", true)]                // by the other check
+    [InlineData("Who, What, When1", RefusesTheOnly, false)]   // refused twice
+    public async Task ARefusedMemoryIsWrittenAgainAndCheckedAgain(string check, string second, bool kept)
     {
-        var start = new DateTimeOffset(2026, 12, 1, 12, 0, 0, TimeSpan.Zero);
-        string words = new('a', count == 20 ? 20_000 : 10);
-        var turns = Enumerable.Range(0, count).Select(at => new SilverMaking.Turn($"T{at + 1}", $"t{at}", "c1", start.AddMinutes(at + (at >= (count == 20 ? 15 : 80) ? 60 : 0)), words, count == 20 ? words : "")).ToList();
+        var asked = new List<(string Step, string Prompt)>();
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var replies = new Dictionary<string, string> { [check] = RefusesTheSecond, ["Rewrite"] = Boat.Replace("plans to sell the boat", "said the boat leaks", StringComparison.Ordinal) };
+        if (second.Length > 0)
+            replies["Who, What, When2"] = second;
 
-        var pieces = SilverMaking.Pieces(turns);
+        await MakeSilver(SilverMaker(replies, sent, asked));
 
-        Assert.Equal(expected, count == 20 ? $"{pieces.Take(pieces.Count - 1).Sum(piece => piece.Count)},{pieces[^1].Count}" : string.Join(",", pieces.Select(piece => piece.Count)));
-        Assert.Equal(turns, pieces.SelectMany(piece => piece));
+        Assert.Equal(kept, MemoriesIn(sent).Any(memory => memory.StartsWith("Alex Lee said the boat leaks.", StringComparison.Ordinal)));
+        Assert.DoesNotContain(MemoriesIn(sent), memory => memory.Contains("plans to sell", StringComparison.Ordinal));
+        Assert.Equal(kept ? 2 : 1, MemoriesIn(sent).Count);
+        Assert.Contains("<reasons>\n- nobody said when\n", asked.Single(each => each.Step == "Rewrite").Prompt, StringComparison.Ordinal);
+        string again = asked.Last(each => each.Step == "Who, What, When").Prompt;
+        Assert.DoesNotContain("to the lake because Rex", again[again.IndexOf("<memories>", StringComparison.Ordinal)..], StringComparison.Ordinal);
     }
 
-    // A name Kusto keeps for itself, bound in a query, fails only when it runs.
+    // A step that never answered leaves the turns to the next run, nothing written and the mark where it stood; one memory's unreadable reply loses that memory alone, or it would hold back every turn after it.
+    [Theory]
+    [InlineData("Find", "refused", true, -1, "the model did not answer")]
+    [InlineData("Write", "refused", true, -1, "one memory's call did not answer")]
+    [InlineData("Find", """{"matters":[{"about":"the la""", true, -1, "a reply cut short")]
+    [InlineData("Is It Really So", """{"verdicts":[{"n":1,"keep":true,"why":""}]}""", true, -1, "a memory left unjudged")]
+    [InlineData("Find", "", false, -1, "no vector was had, so recall could never find them")]
+    [InlineData("Write1", """{"memory":""", true, 2, "one unreadable reply, read when asked again")]
+    [InlineData("Write", """{"memory":""", true, 0, "every write unreadable")]
+    [InlineData("Write", """{"memory":"","why":"joke"}""", true, 0, "nothing worth writing")]
+    public async Task AFailedReadIsMadeAgainByTheNextRun(string step, string reply, bool embeds, int written, string equivalenceClass)
+    {
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+
+        var made = await MakeSilver(SilverMaker(reply.Length == 0 ? new Dictionary<string, string>() : new Dictionary<string, string> { [step] = reply }, sent, embeds: embeds));
+
+        Assert.True((written < 0) == (made.Failure.Length > 0) && (written < 0) == made.Message.StartsWith(SilverMaking.FailedPrefix, StringComparison.Ordinal), $"{equivalenceClass}: {made}");
+        Assert.Equal(written < 0 ? 0 : 1 + 2 * written, sent.Count);
+        Assert.Equal(written >= 0, MarkIn(sent) is not null);
+    }
+
+    // A prompt changed on the page is the one the next making sends, with the person's name in its place, and the line in Logs says which version of each ran.
     [Fact]
-    public async Task TheWholeSilverQueriesBindNoReservedName()
+    public async Task SilverIsMadeByTheWordsInForce()
+    {
+        var asked = new List<(string Step, string Prompt)>();
+        var changed = new PromptTable.Version("find", 3, DateTimeOffset.UnixEpoch, "u1", "", $"Finds what {ModelPrompt.Person} said.");
+
+        var made = await MakeSilver(SilverMaker(new Dictionary<string, string>(), [], asked, versions: [changed]));
+
+        Assert.Equal("Finds what Alex Lee said.", PromptTable.InForce(SilverMaking.Find, [changed]).For("Alex Lee").Words);
+        Assert.Contains(asked, each => each.Step == "Find");
+        Assert.EndsWith("prompts find 3, write in the code, who-what-when in the code, is-it-really-so in the code, rewrite in the code", made.Message);
+    }
+
+    // Nothing new to read costs one query and no model.
+    [Fact]
+    public async Task AQuietQuarterHourAsksNobody()
+    {
+        var asked = new List<(string Step, string Prompt)>();
+        var queries = new List<string>();
+
+        var made = await MakeSilver(SilverMaker(new Dictionary<string, string>(), [], asked, queries: queries, waiting: false));
+
+        Assert.Equal((0, 0, 1), (made.TurnsRead, asked.Count, queries.Count));
+    }
+
+    // More than one read has room for waits for the next, in the order it landed; one turn longer than the room is still read, or it would stop those behind it.
+    [Theory]
+    [InlineData("10,10,10", 3)]              // all fit
+    [InlineData("8000,8000", 2)]             // long ones, each side cut
+    [InlineData("240001", 1)]                // one past the room, cut to a side's length
+    public void AReadTakesTheTurnsItHasRoomFor(string lengths, int taken)
+    {
+        var ids = lengths.Split(',').Select((_, at) => $"t{at}").ToList();
+        var rows = KustoTable.Read(Rows(lengths.Split(',').Select((length, at) => $"{{\"Row\":\"own\",\"TranscriptId\":\"t{at}\",\"Prompt\":\"{new string('a', int.Parse(length))}\"}}").ToArray()));
+        var many = Enumerable.Range(0, 40).Select(at => $"m{at}").ToList();
+        string side = new('a', SilverMaking.MostCharactersOfOneSide);
+        var full = KustoTable.Read(Rows(many.Select(id => $"{{\"Row\":\"own\",\"TranscriptId\":\"{id}\",\"Prompt\":\"{side}\",\"Response\":\"{side}\"}}").ToArray()));
+
+        Assert.Equal(taken, SilverMaking.Fitting(ids, rows).Count);
+        Assert.Equal(many.Take(SilverMaking.MostCharacters / (2 * SilverMaking.MostCharactersOfOneSide)), SilverMaking.Fitting(many, full));
+    }
+
+    // The quarter hour's run makes each person's Silver and, while Gold is paused, asks for no subject to distill.
+    [Fact]
+    public async Task ARefineRunMakesSilverAndNoGoldWhileGoldIsPaused()
+    {
+        var queries = new List<string>();
+        var sent = new List<System.Text.Json.Nodes.JsonObject>();
+        var tools = new maas.Functions.OperationalTools(SilverRows(queries), now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero), silver: SilverMaker(new Dictionary<string, string>(), sent));
+
+        var answer = await tools.RefineChunksAsync(new System.Text.Json.Nodes.JsonObject(), CancellationToken.None);
+
+        Assert.Equal("Refined: 2 turns read, 2 Silver written, Gold paused, 1 turns left", answer!["message"]!.GetValue<string>());
+        Assert.Equal(2, MemoriesIn(sent).Count);
+        Assert.DoesNotContain(ChunkDistilling.PicksQuery("u1", ChunkRefining.MostSubjectsPerRun), queries);
+    }
+
+    // A name Kusto keeps for itself, bound in a query, fails only when it runs; and every one of them asks whose turns they are.
+    [Fact]
+    public async Task TheSilverQueriesBindNoReservedNameAndNameThePerson()
     {
         var queries = new List<string>();
 
-        await SilverMaker(new Dictionary<string, string>(), [], queries: queries).MakeSilverChunksAsync(SilverAsked(), CancellationToken.None);
+        await MakeSilver(SilverMaker(new Dictionary<string, string>(), [], queries: queries));
 
-        Assert.Equal(6, queries.Count);
-        Assert.All(queries.Append(SilverMaking.TurnsQuery("u1", [], "c1")), csl => Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)));
+        Assert.Equal(5, queries.Count);
+        Assert.All(queries.Append(SilverMaking.UnreadCountQuery("u1")), csl => Assert.Empty(KustoReservedWords.ReservedNamesBound(csl)));
+        Assert.All(queries.Where(csl => csl != RecallRankSetting.SilverPaddingBefore.LiveQuery), csl => Assert.Contains("\"u1\"", csl, StringComparison.Ordinal));
     }
 
     // A page of kept chunks read for jokes: the model only names them, each comes back with the key that files it, and a page not wholly read is asked for again,
@@ -1936,7 +1858,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
         var given = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, ChunkRechunking.OwnTurn> { ["t2"] = new(day.AddDays(2), "e2") }, turns);
         var padded = ChunkRechunking.WithTurnsAround(chunks, new Dictionary<string, ChunkRechunking.OwnTurn> { ["t2"] = new(day.AddDays(2), "e2") }, turns, before: 1, after: 1);
-        var mark = ChunkRechunking.ReadThrough("u1", chunks, day.AddDays(10));
+        var mark = ChunkRechunking.ReadThrough("u1", chunks, day.AddDays(10), "a-model");
 
         Assert.Equal(["b", "c"], given[0].Before.Select(turn => turn.Prompt));
         Assert.Equal(["own", "d"], given[1].Before.Select(turn => turn.Prompt));
@@ -1977,7 +1899,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             return Task.FromResult((given <= mostAnswered ? "{\"facts\":[" + facts + "]}" : "{\"facts\":[" + facts + ",{\"subj", string.Empty));
         }
 
-        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, ChunkRechunking.Model, Ask, CancellationToken.None);
+        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, "a-model", Ask, CancellationToken.None);
 
         Assert.Equal(made, outcome is not null);
         Assert.Equal(made, error.Length == 0);
@@ -1995,7 +1917,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
         var day = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
         var chunks = Enumerable.Range(0, 80).Select(index => new ChunkRechunking.Bronze("t1", TranscriptLanes.UserSummaryAuthor, index, "fact", $"Chunk {index}.", day, [])).ToList();
 
-        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, ChunkRechunking.Model,
+        var (outcome, error) = await ChunkRechunking.AskInPartsAsync("u1", chunks, day, "a-model",
             (_, prompt, _) => Task.FromResult(prompt.Contains("Chunk 79.", StringComparison.Ordinal) ? (string.Empty, "overloaded") : ("{\"facts\":[]}", string.Empty)), CancellationToken.None);
 
         Assert.Null(outcome);

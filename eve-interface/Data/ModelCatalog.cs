@@ -213,11 +213,26 @@ public static class ModelRateCards
     }
 }
 
+// How big a model a job asks for, small to large; deploy-manifest.json's modelSizes says which family each is, and nothing else does.
+// decision-a-job-asks-for-a-size-of-model
+public static class ModelSizes
+{
+    public const string Small = "Small";
+    public const string Medium = "Medium";
+    public const string Large = "Large";
+
+    public static IReadOnlyList<string> All { get; } = [Small, Medium, Large];
+}
+
 // The catalog as deploy-manifest.json declares it: the models, each in a family, and the family an unset seat runs.
 // A seat names a family and runs that family's newest model, resolved when the turn is sent or at Deploy All: decision-the-model-catalog-declares-the-choices-and-their-prices
 public sealed class ModelCatalog
 {
-    public ModelCatalog(IReadOnlyList<CatalogModel> models, string defaultFamily, string? restateFamily = null, string? summarizeFamily = null, IReadOnlyDictionary<string, string>? judgeModels = null)
+    // Whose models fnGenerate can call today; a size given to any other maker would fail every job on it. decision-a-job-asks-for-a-size-of-model
+    public static IReadOnlyList<string> CallableVendors { get; } = ["Anthropic"];
+
+    public ModelCatalog(IReadOnlyList<CatalogModel> models, string defaultFamily, IReadOnlyDictionary<string, string>? sizes = null, string? restateSize = null, string? summarizeSize = null,
+        IReadOnlyDictionary<string, string>? judgeModels = null)
     {
         ArgumentNullException.ThrowIfNull(models);
 
@@ -225,8 +240,9 @@ public sealed class ModelCatalog
         DefaultFamily = Families.FirstOrDefault(family => string.Equals(family, defaultFamily?.Trim(), StringComparison.OrdinalIgnoreCase))
             ?? throw new InvalidOperationException(
                 $"The default family \"{defaultFamily}\" has no model in the catalog, so an unset seat would run on nothing and nothing would price it.");
-        RestateFamily = SummaryFamily(restateFamily, "restate");
-        SummarizeFamily = SummaryFamily(summarizeFamily, "summarize");
+        FamilyOfSize = sizes is null ? new Dictionary<string, string>() : ModelSizes.All.ToDictionary(size => size, size => SizedFamily(sizes, size), StringComparer.OrdinalIgnoreCase);
+        RestateSize = SummarySize(restateSize, "restate");
+        SummarizeSize = SummarySize(summarizeSize, "summarize");
         JudgeModels = judgeModels ?? new Dictionary<string, string>();
         if (JudgeModels.FirstOrDefault(held => !models.Any(model => model.Model == held.Value && string.Equals(model.Family, held.Key, StringComparison.OrdinalIgnoreCase))) is { Key: { } family } missing)
             throw new InvalidOperationException($"judgeModels holds {family} to \"{missing.Value}\", and the catalog has no such model in that family, so nothing would price it.");
@@ -241,17 +257,41 @@ public sealed class ModelCatalog
             ? model
             : ModelFor(seat);
 
-    // The family a summary job runs on, the default family when none is named; one the catalog lacks stops the deploy rather than run unpriced.
-    private string SummaryFamily(string? named, string job)
-        => string.IsNullOrWhiteSpace(named)
-            ? DefaultFamily
-            : Families.FirstOrDefault(family => string.Equals(family, named.Trim(), StringComparison.OrdinalIgnoreCase))
-              ?? throw new InvalidOperationException($"summaryFamilies names \"{named}\" for {job}, and the catalog has no such family.");
+    // The family behind each size, the one place a size is tied to a model; empty for a catalog read without sizes.
+    public IReadOnlyDictionary<string, string> FamilyOfSize { get; }
 
-    public string RestateFamily { get; }
-    public string SummarizeFamily { get; }
-    public string RestateModel => Newest(RestateFamily).Model;
-    public string SummarizeModel => Newest(SummarizeFamily).Model;
+    // Every size needs a family that is priced and can be called, or the deploy stops rather than leave jobs with nothing to run on.
+    private string SizedFamily(IReadOnlyDictionary<string, string> sizes, string size)
+    {
+        string? named = sizes.FirstOrDefault(each => string.Equals(each.Key, size, StringComparison.OrdinalIgnoreCase)).Value;
+        string family = Families.FirstOrDefault(each => string.Equals(each, named?.Trim(), StringComparison.OrdinalIgnoreCase))
+            ?? throw new InvalidOperationException($"modelSizes names \"{named}\" for {size}, and the catalog has no such family.");
+        return CallableVendors.Contains(Newest(family).Vendor, StringComparer.OrdinalIgnoreCase)
+            ? family
+            : throw new InvalidOperationException($"modelSizes gives {size} to {family}, and nothing here can call a model of {Newest(family).Vendor}'s.");
+    }
+
+    // The newest model of a size, or null for a word that is no size.
+    public CatalogModel? OfSize(string? size)
+        => size is not null && FamilyOfSize.TryGetValue(size.Trim(), out string? family) ? Newest(family) : null;
+
+    // The size a word names: a size itself, or the family or model behind one, which is how a choice was kept before sizes. Null for one behind no size.
+    public string? SizeOf(string? named)
+        => string.IsNullOrWhiteSpace(named) ? null
+            : ModelSizes.All.FirstOrDefault(size => FamilyOfSize.ContainsKey(size) && string.Equals(size, named.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? (FamilyOf(named) is { } family ? ModelSizes.All.FirstOrDefault(size => FamilyOfSize.TryGetValue(size, out string? held) && held == family) : null);
+
+    // The size a summary job runs on, Small when none is named.
+    private static string SummarySize(string? named, string job)
+        => string.IsNullOrWhiteSpace(named)
+            ? ModelSizes.Small
+            : ModelSizes.All.FirstOrDefault(size => string.Equals(size, named.Trim(), StringComparison.OrdinalIgnoreCase))
+              ?? throw new InvalidOperationException($"summarySizes names \"{named}\" for {job}, which is no size.");
+
+    public string RestateSize { get; }
+    public string SummarizeSize { get; }
+    public string RestateModel => OfSize(RestateSize)?.Model ?? DefaultModel;
+    public string SummarizeModel => OfSize(SummarizeSize)?.Model ?? DefaultModel;
 
     public IReadOnlyList<CatalogModel> Models { get; }
 
@@ -322,18 +362,21 @@ public sealed class ModelCatalog
             .ToArray();
 
         string? restate = null, summarize = null;
-        if (manifest.TryGetProperty("summaryFamilies", out JsonElement jobs) && jobs.ValueKind == JsonValueKind.Object)
+        if (manifest.TryGetProperty("summarySizes", out JsonElement jobs) && jobs.ValueKind == JsonValueKind.Object)
         {
             restate = jobs.TryGetProperty("restate", out JsonElement r) && r.ValueKind == JsonValueKind.String ? r.GetString() : null;
             summarize = jobs.TryGetProperty("summarize", out JsonElement s) && s.ValueKind == JsonValueKind.String ? s.GetString() : null;
         }
 
-        Dictionary<string, string>? judges = manifest.TryGetProperty("judgeModels", out JsonElement held) && held.ValueKind == JsonValueKind.Object
+        return new ModelCatalog(models, defaultFamily, Named(manifest, "modelSizes") ?? throw new InvalidOperationException($"{source} names no modelSizes, so no job has a model to run on."),
+            restate, summarize, Named(manifest, "judgeModels"));
+    }
+
+    // An object of names and values, its comment left out, or null where the manifest has none.
+    private static Dictionary<string, string>? Named(JsonElement manifest, string property)
+        => manifest.TryGetProperty(property, out JsonElement held) && held.ValueKind == JsonValueKind.Object
             ? held.EnumerateObject().Where(entry => !entry.Name.StartsWith('$') && entry.Value.ValueKind == JsonValueKind.String).ToDictionary(entry => entry.Name, entry => entry.Value.GetString()!, StringComparer.OrdinalIgnoreCase)
             : null;
-
-        return new ModelCatalog(models, defaultFamily, restate, summarize, judges);
-    }
 
     private static CatalogModel ReadModel(JsonElement element, string source)
     {

@@ -45,7 +45,7 @@ public sealed class OwnerPress
     public const int LongestAsk = 20_000;
 
     // Hearth's command tool, once there is one, is a line here and starts only from a press too.
-    public static IReadOnlyList<string> Actions { get; } = [HearthWork.StartFunctionName, ConfigureAnswer.SetInstructionFunctionName, maas.Purge.PurgeRecordedData.ToolName, AddUser.FunctionName];
+    public static IReadOnlyList<string> Actions { get; } = [HearthWork.StartFunctionName, ConfigureAnswer.SetInstructionFunctionName, PromptTable.SetFunctionName, maas.Purge.PurgeRecordedData.ToolName, AddUser.FunctionName];
 
     private static readonly JsonSerializerOptions Readable = new() { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
@@ -131,6 +131,9 @@ public sealed class OwnerPress
             || await _store.TakeAsync(ask.Id, cancellationToken).ConfigureAwait(false) is null)
             return new JsonObject { ["done"] = false, ["message"] = "That is no longer waiting: it was answered already, or a day passed." };
 
+        // A prompt says who wrote each version, and the press alone would name the person who allowed it.
+        if (ask.Action == PromptTable.SetFunctionName)
+            ask.Input[PromptTable.AskedInChatField] = true;
         _log?.Invoke($"{ask.Action} {(yes ? "started" : "turned down")} by {user}'s press on the web page");
         return yes
             ? new JsonObject { ["done"] = true, ["answer"] = (await WorkOf(ask.Action)(ask.Input, cancellationToken).ConfigureAwait(false))?.DeepClone() }
@@ -157,7 +160,7 @@ public sealed class OwnerPress
         return new JsonObject { ["done"] = kept, ["message"] = kept ? $"{(yes ? "Yes" : "No")}, written down: {question.Says}" : saved?["message"]?.ToString() ?? "Not saved." };
     }
 
-    // An erasing cannot be taken back; the others can, by Stop, by the instruction's earlier version or by taking the person out.
+    // An erasing cannot be taken back; the others can, by Stop, by the instruction's or the prompt's earlier version or by taking the person out.
     public static bool CanBeUndone(string action) => action != maas.Purge.PurgeRecordedData.ToolName;
 
     // The ask in plain words, made here from what would run, so a chat's own telling of it never reaches the page.
@@ -172,6 +175,9 @@ public sealed class OwnerPress
             ConfigureAnswer.SetInstructionFunctionName when retired => $"Delete the instruction {id ?? "it does not name"}",
             ConfigureAnswer.SetInstructionFunctionName when id is not null => $"Change the instruction {id}{Whom(whom)}{(text is null ? "" : $" to: {text}")}",
             ConfigureAnswer.SetInstructionFunctionName => $"Add an instruction{Whom(whom)}: {text ?? "with no words"}",
+            PromptTable.SetFunctionName when input[PromptTable.VersionField] is JsonValue number && number.TryGetValue(out int version)
+                => $"Put back version {version} of the prompt {PromptTable.Named(TextOf(input, PromptTable.NameField) ?? "")?.Prompt.Name ?? "eve does not have"}",
+            PromptTable.SetFunctionName => $"Change the words of the prompt {PromptTable.Named(TextOf(input, PromptTable.NameField) ?? "")?.Prompt.Name ?? "eve does not have"}",
             AddUser.FunctionName => SaysAdd(AddUser.AccountName(TextOf(input, AddUser.NameField)), TextOf(input, AddUser.DisplayNameField)),
             _ => action,
         };

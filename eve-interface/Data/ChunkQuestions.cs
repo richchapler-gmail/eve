@@ -15,19 +15,23 @@ public static class ChunkQuestions
     public const string Eve = "Eve";
 
     // A turn as it is asked about: who said it, what they typed and attached, the answer, and the exchanges just before it.
-    public sealed record Turn(string Person, string Said, string Response, IReadOnlyList<ChunkRechunking.PriorTurn> Before);
+    public sealed record Turn(string Person, string Said, string Response, IReadOnlyList<ChunkRechunking.PriorTurn> Before)
+    {
+        // The chunk prompt's words in force, read once a turn, so both its sides are asked by the same ones.
+        public string Instruction { get; init; } = TurnSummary.Instruction;
+    }
 
     // What the person said, a piece at a time; none when it says nothing worth a model call.
     public static IReadOnlyList<ChunkQuestion> OfPerson(Turn turn)
         => string.IsNullOrWhiteSpace(turn.Said) || TurnSummary.HoldsNothing(turn.Said) ? []
             : TurnSummary.Pieces(turn.Said)
-                .Select(piece => new ChunkQuestion(TurnSummary.Instruction, ChunkPadding.Padded(Spoken(piece, Name(turn), Eve), Before(turn, answering: false), saidByPerson: true))).ToArray();
+                .Select(piece => new ChunkQuestion(turn.Instruction, ChunkPadding.Padded(Spoken(piece, Name(turn), Eve), Before(turn, answering: false), saidByPerson: true))).ToArray();
 
     // What eve answered, asked with what she was answering before it, or "Nope" has nothing to say no to.
     public static IReadOnlyList<ChunkQuestion> OfAnswer(Turn turn)
         => string.IsNullOrWhiteSpace(turn.Response) ? []
             : TurnSummary.Pieces(turn.Response)
-                .Select(piece => new ChunkQuestion(TurnSummary.Instruction, ChunkPadding.Padded(Spoken(piece, Eve, Name(turn)), Before(turn, answering: true)))).ToArray();
+                .Select(piece => new ChunkQuestion(turn.Instruction, ChunkPadding.Padded(Spoken(piece, Eve, Name(turn)), Before(turn, answering: true)))).ToArray();
 
     // The whole turn in one line; none when neither side said anything.
     public static ChunkQuestion? Restatement(Turn turn)
