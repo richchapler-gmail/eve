@@ -68,6 +68,7 @@ public static class ConfigureAnswer
     [
         RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
         RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery,
+        RecallRankSetting.SilverFollowsBronze.LiveQuery,
     ];
 
     public static IReadOnlyList<Setting> Settings(IReadOnlyList<IReadOnlyList<KustoRow>> live)
@@ -89,6 +90,8 @@ public static class ConfigureAnswer
                 "Transcripts before each one Silver is made from, so its memories say who or what is meant."),
             Padding("silverPaddingAfter", "Silver Padding After", RecallRankSetting.SilverPaddingAfter, silverAfter,
                 "Transcripts after each one, read only by Re-Chunk when it is asked for by name."),
+            Padding("silverFollowsBronze", "Silver Follows Bronze", RecallRankSetting.SilverFollowsBronze, RecallRankSetting.SilverFollowsBronze.Read(live[5]),
+                "On, each thing said is made into Silver as soon as its Bronze is kept, a few small calls each time. Off, no Silver is made."),
         ];
     }
 
@@ -127,6 +130,7 @@ public static class ConfigureAnswer
                 "bronzePadding" => Rank(RecallRankSetting.BronzePadding, typed),
                 "silverPaddingBefore" => Rank(RecallRankSetting.SilverPaddingBefore, typed),
                 "silverPaddingAfter" => Rank(RecallRankSetting.SilverPaddingAfter, typed),
+                "silverFollowsBronze" => Rank(RecallRankSetting.SilverFollowsBronze, typed),
                 _ => null,
             };
             if (problem is not null)

@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.1317 · Memory: Silver Follows Bronze
+
+Queue item q-9c0ad4deba. A turn's Silver can be made as soon as its Bronze is kept, with no clock: embed_turn hands the turn on through the records hub, and follow_bronze, on a consumer group of its own so it never holds up the next turn, makes its Silver by the Silver Chunk prompts in use, from the turn, its Bronze and the turns just before it. It never looks at older memories, so two that say nearly the same stand until Gold joins them. It is off: Silver Follows Bronze under Settings, Packing turns it on, with no deploy. make_silver_chunks makes the Silver of up to ten named turns by hand and writes nothing unless told to. A turn made either way is marked, so neither the hub handing it over twice nor the clock's run makes it again.
+Substrate: Azure one consumer group more on the records hub; Data Explorer unchanged; code about 330 lines more; tests as the pull request lists.
+
 ### 2026-12-29 · Build 1.2026.1229.1305 · Memory: Prompts Run From Table
 
 Queue item q-09447ac10a. Bronze Chunk and Silver Chunk run whichever of their prompts the Prompts table has in use, lowest place first, and the code names none of them. A prompt is added, moved, turned off or given a size of its own by set_prompt, as a new version, and the next run follows it. Every Silver Chunk prompt is handed the same thing, the turns, their Bronze and the memories so far, and replies in one shape the code adds beneath its words, so Silver's five no longer say how to reply; their words move to the next version where nobody has changed them. A memory written again goes once more past the prompts that had read its old words. A reply that can't be read changes nothing and is said in Logs, and a refusal always reaches its memory, whether or not the reply names it. With none in use a tier makes nothing and the turns wait. No job is turned on.

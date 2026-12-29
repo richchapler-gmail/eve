@@ -1,4 +1,4 @@
-// One consumer group on a hub, deployed once per reader, so each reads at its own pace: Data Explorer's and embed_turn's.
+// One consumer group on a hub, deployed once per reader, so each reads at its own pace: Data Explorer's, embed_turn's and follow_bronze's.
 metadata description = 'One consumer group on one Event Hub.'
 
 param namespaceName string

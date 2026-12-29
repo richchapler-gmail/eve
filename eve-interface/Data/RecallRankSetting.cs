@@ -24,6 +24,11 @@ public sealed class RecallRankSetting
         "chunkSilverPaddingAfter", "silver padding after", 0.0, 0.0, 5.0,
         "How many of the person's transcripts after a Bronze chunk's own Re-Chunk reads beside it to make it stand alone.", HeuristicStages.Chunk, whole: true);
 
+    // Whether a turn's Silver is made as its Bronze lands: off until the owner says so, and a row like the others, so turning it on is no deploy.
+    public static RecallRankSetting SilverFollowsBronze { get; } = new(
+        "silverFollowsBronze", "Silver following Bronze", 0.0, 0.0, 1.0,
+        "One makes a turn's Silver as soon as its Bronze lands, by the Silver Chunk prompts in use; zero makes none.", HeuristicStages.Chunk, whole: true);
+
     public string HeuristicId { get; }
     public string Noun { get; }
     public double Default { get; }

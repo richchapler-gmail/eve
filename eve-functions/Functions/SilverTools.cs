@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using maas.Data;
@@ -79,12 +81,24 @@ public sealed class SilverTools
         var bronzeRead = _query(SilverMaking.BronzeQuery(userId, ids), cancellationToken);
         var personRead = _query(TurnSummary.PersonNameQuery(userId), cancellationToken);
         await Task.WhenAll(bronzeRead, personRead).ConfigureAwait(false);
-        string person = (await personRead.ConfigureAwait(false)).Select(row => row.Text("Name")?.Trim()).FirstOrDefault(name => name is { Length: > 0 }) ?? "the person";
-        var talk = new SilverMaking.Talk(person, DisplayTimeZoneSettings.ResolveZone(DisplayTimeZoneSettings.DefaultZone) ?? TimeZoneInfo.Utc, turns, before, SilverMaking.BronzeOf(await bronzeRead.ConfigureAwait(false)), padding);
-
-        // Every turn's answer may have been taken back, which leaves nothing to ask about and the mark still to move.
-        var (kept, found, unread) = turns.Count == 0 ? new Standing([], 0, []) : await KeptAsync(_ask, talk, prompts.Select(prompt => prompt.For(person)).ToList(), cancellationToken).ConfigureAwait(false);
+        var talk = TalkOf(await personRead.ConfigureAwait(false), turns, before, SilverMaking.BronzeOf(await bronzeRead.ConfigureAwait(false)), padding);
         var made = _now();
+        var (kept, message) = await KeepAsync(userId, talk, prompts, SilverMaking.Mark(userId, read, made, _model), made, write: true, cancellationToken).ConfigureAwait(false);
+        return (read.Count, kept.Count, $"{read.Count} turns read, {message}");
+    }
+
+    private static SilverMaking.Talk TalkOf(IReadOnlyList<KustoRow> names, IReadOnlyList<SilverMaking.Turn> turns, IReadOnlyList<SilverMaking.Turn> before, IReadOnlyList<SilverMaking.Bronze> bronze, int padding)
+        => new(names.Select(row => row.Text("Name")?.Trim()).FirstOrDefault(name => name is { Length: > 0 }) ?? "the person",
+            DisplayTimeZoneSettings.ResolveZone(DisplayTimeZoneSettings.DefaultZone) ?? TimeZoneInfo.Utc, turns, before, bronze, padding);
+
+    // What the prompts make of a talk, sent with its mark in one send or not at all; only returned where nothing is to be written.
+    private async Task<(IReadOnlyList<SilverMaking.Draft> Kept, string Message)> KeepAsync(string userId, SilverMaking.Talk talk, IReadOnlyList<ModelPrompt> prompts, ChunkRechunking.SilverRow mark, DateTimeOffset made, bool write, CancellationToken cancellationToken)
+    {
+        // Every turn's answer may have been taken back, which leaves nothing to ask about and the mark still to move.
+        var (kept, found, unread) = talk.Turns.Count == 0 ? new Standing([], 0, []) : await KeptAsync(_ask, talk, prompts.Select(prompt => prompt.For(talk.Person)).ToList(), cancellationToken).ConfigureAwait(false);
+        string message = $"{found} matters found, {kept.Count} Silver {(write ? "written" : "made and not kept")}, {PromptTable.Used(prompts)}{string.Concat(unread.Select(line => $"; {line}"))}";
+        if (!write)
+            return (kept, message);
         var vectors = kept.Count == 0 ? [] : await _embed(kept.Select(draft => MemoryVectors.TextOf(draft.Memory)).ToList(), cancellationToken).ConfigureAwait(false);
         // Recall finds a whole memory by its own vector, so one written without it would be kept and never found.
         if (vectors.FirstOrDefault(vector => vector.Vector is not { Count: > 0 }) is { } unfound)
@@ -92,9 +106,125 @@ public sealed class SilverTools
 
         var records = kept.Zip(vectors).SelectMany(each => new[] { SendEvent.Encode(Row(userId, talk, each.First, each.Second.Vector!, made), SendEvent.SilverChunkKind),
             SendEvent.Encode(MemoryVectors.Record(MemoryVectors.TextOf(each.First.Memory), each.Second.Vector!, made), SendEvent.EntityVectorKind) });
-        if (!await _sendWhole([.. records, SendEvent.Encode(SilverMaking.Mark(userId, read, made, _model), SendEvent.SilverChunkKind)], cancellationToken).ConfigureAwait(false))
+        if (!await _sendWhole([.. records, SendEvent.Encode(mark, SendEvent.SilverChunkKind)], cancellationToken).ConfigureAwait(false))
             throw new StepFailed("Writing", $"{kept.Count} memories was too large for one send");
-        return (read.Count, kept.Count, $"{read.Count} turns read, {found} matters found, {kept.Count} Silver written, {PromptTable.Used(prompts)}{string.Concat(unread.Select(line => $"; {line}"))}");
+        return (kept, message);
+    }
+
+    // How often one turn's making is tried before it is given up, and how long between, since a busy model is soon free again.
+    private const int TriesPerTurn = 3;
+    public static readonly TimeSpan BetweenTries = TimeSpan.FromSeconds(20);
+
+    // follow_bronze's work for one turn whose Bronze was just kept: its Silver, made once however often the turn is handed over. It never looks at older memories, so two that say nearly the
+    // same both stand until Gold joins them. decision-silver-follows-bronze
+    public async Task<Made> FollowAsync(SilverMaking.Landed turn, Func<TimeSpan, CancellationToken, Task>? wait, CancellationToken cancellationToken)
+    {
+        for (int tried = 1; ; tried++)
+        {
+            try
+            {
+                var made = _query(SilverMaking.MadeQuery(turn.UserId, [turn.TranscriptId]), cancellationToken);
+                var names = _query(TurnSummary.PersonNameQuery(turn.UserId), cancellationToken);
+                var inForce = _prompts(cancellationToken);
+                int padding = RecallRankSetting.SilverPaddingBefore.Count(await _query(RecallRankSetting.SilverPaddingBefore.LiveQuery, cancellationToken).ConfigureAwait(false));
+                var before = padding == 0 || turn.ConversationId.Length == 0 ? [] : SilverMaking.Turns(await _query(SilverMaking.BeforeQuery(turn, padding), cancellationToken).ConfigureAwait(false)).Before;
+                if ((await made.ConfigureAwait(false)).Count > 0)
+                    return new Made(0, turn.Said, 0, 0, "Its Silver was made already.");
+                var prompts = PromptTable.InUse(PromptTable.SilverChunk, await inForce.ConfigureAwait(false));
+                if (prompts.Count == 0)
+                    return new Made(1, turn.Said, 0, 0, PromptTable.NoneInUse(PromptTable.SilverChunk));
+                var talk = TalkOf(await names.ConfigureAwait(false), [new SilverMaking.Turn("T1", turn.TranscriptId, turn.ConversationId, turn.Said, turn.Prompt, turn.Response)], before, turn.Bronze, padding);
+                var now = _now();
+                var (kept, message) = await KeepAsync(turn.UserId, talk, prompts, SilverMaking.MarkOf(turn.UserId, turn.TranscriptId, now, _model), now, write: true, cancellationToken).ConfigureAwait(false);
+                return new Made(1, turn.Said, 1, kept.Count, message);
+            }
+            catch (Exception error) when (error is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            {
+                string why = error is StepFailed ? error.Message : ExceptionText.Of(error);
+                if (tried == TriesPerTurn)
+                    return new Made(1, turn.Said, 0, 0, $"{SilverMaking.FailedPrefix}{why}", why);
+                await (wait ?? Task.Delay)(BetweenTries, cancellationToken).ConfigureAwait(false);
+            }
+        }
+    }
+
+    // follow_bronze's work over one batch off the hub: each turn handed on, a line in Logs for each; every other record is not its to read.
+    public async Task FollowAsync(IEnumerable<string> records, Action<string> info, Action<string> error, CancellationToken cancellationToken, Func<TimeSpan, CancellationToken, Task>? wait = null)
+    {
+        foreach (string record in records ?? [])
+        {
+            // Nearly every record on the hub is another's, so one is read only where it names this kind.
+            if (!record.Contains(SendEvent.BronzeLandedKind, StringComparison.Ordinal) || LandedIn(record) is not { } turn)
+                continue;
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            var made = await FollowAsync(turn, wait, cancellationToken).ConfigureAwait(false);
+            string line = $"{SilverMaking.FollowFunctionName}: turn {turn.TranscriptId}, {clock.ElapsedMilliseconds} ms: {made.Message}";
+            (made.Failure.Length > 0 ? error : info)(made.Failure.Length > 0 ? $"{line}; {SilverMaking.ToolName} makes it by hand" : line);
+        }
+    }
+
+    private static SilverMaking.Landed? LandedIn(string record)
+    {
+        try
+        {
+            return JsonNode.Parse(record) is JsonObject read && read[SendEvent.RecordKindField]?.ToString() == SendEvent.BronzeLandedKind ? read.Deserialize<SilverMaking.Landed>() : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static JsonObject Said(string message) => new() { ["message"] = message };
+
+    // MCP tool: the Silver the prompts in use make of up to ten named turns, each by itself as follow_bronze makes it, written only when write is true.
+    public async Task<JsonNode?> MakeByHandAsync(JsonObject body, CancellationToken cancellationToken)
+    {
+        if (JsonKinds.StringOrNull(body[NameAskingUser.UserIdField]) is not { Length: > 0 } userId)
+            return Said("No person was named, so no Silver is made.");
+        var asked = OperationalAnswer.Strings(body, SilverMaking.TurnsField).Distinct(StringComparer.Ordinal).ToList();
+        if (asked.Count is 0 or > SilverMaking.MostTurnsByHand)
+            return Said($"Name from 1 to {SilverMaking.MostTurnsByHand} turns by id; nothing was read.");
+        bool write = body[SilverMaking.WriteField] is JsonValue flag && flag.TryGetValue(out bool yes) && yes;
+        var prompts = PromptTable.InUse(PromptTable.SilverChunk, await _prompts(cancellationToken).ConfigureAwait(false));
+        if (prompts.Count == 0)
+            return Said(PromptTable.NoneInUse(PromptTable.SilverChunk));
+        int padding = RecallRankSetting.SilverPaddingBefore.Count(await _query(RecallRankSetting.SilverPaddingBefore.LiveQuery, cancellationToken).ConfigureAwait(false));
+        var names = await _query(TurnSummary.PersonNameQuery(userId), cancellationToken).ConfigureAwait(false);
+        var already = write ? (await _query(SilverMaking.MadeQuery(userId, asked), cancellationToken).ConfigureAwait(false)).Select(row => row.Text("TranscriptId")).ToHashSet(StringComparer.Ordinal) : [];
+
+        var told = new JsonArray();
+        int written = 0;
+        foreach (string id in asked)
+        {
+            var one = new JsonObject { ["turn"] = id };
+            told.Add((JsonNode)one);
+            if (already.Contains(id))
+            {
+                one["message"] = "Its Silver was made already, so nothing was made again.";
+                continue;
+            }
+            var (turns, before) = SilverMaking.Turns(await _query(SilverMaking.TurnsQuery(userId, [id], padding), cancellationToken).ConfigureAwait(false));
+            if (turns.Count == 0)
+            {
+                one["message"] = "No turn of theirs has this id, or its answer was taken back.";
+                continue;
+            }
+            var talk = TalkOf(names, turns, before, SilverMaking.BronzeOf(await _query(SilverMaking.BronzeQuery(userId, [id]), cancellationToken).ConfigureAwait(false)), padding);
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var now = _now();
+                var (kept, message) = await KeepAsync(userId, talk, prompts, SilverMaking.MarkOf(userId, id, now, _model), now, write, cancellationToken).ConfigureAwait(false);
+                written += write ? kept.Count : 0;
+                (one["silver"], one["message"], one["seconds"]) = (new JsonArray(kept.Select(draft => (JsonNode?)PromptTrial.Json(talk, draft)).ToArray()), message, Math.Round(clock.Elapsed.TotalSeconds, 1));
+            }
+            catch (StepFailed error)
+            {
+                one["message"] = $"{SilverMaking.FailedPrefix}{error.Message}";
+            }
+        }
+        return new JsonObject { ["message"] = write ? $"{written} Silver written" : "Shown and not kept", ["written"] = write, ["turns"] = told };
     }
 
     // A memory as it is kept, with the turns and the Bronze it names.
