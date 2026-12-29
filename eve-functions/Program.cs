@@ -340,10 +340,13 @@ public static class Program
             (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, NodeMaking.MaxTokens, NodeMaking.Caller)(instruction, prompt, token),
             provider.GetRequiredService<JobModelTools>().ForAsync, new EmbedTexts(embed.EmbedAsync),
             provider.GetRequiredService<SendEvent>().SendAsync, provider.GetRequiredService<SendEvent>().SendWholeAsync));
-        // Each call names a size, small unless a comparison asks otherwise, whatever model Re-Chunk is set to; all at the lowest effort, so sizes are compared alike.
-        services.AddSingleton(provider => new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
-            (model, instruction, prompt, token) => ModelWithUsageThrough(provider, model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low)(instruction, prompt, token),
-            size => EvaluationTools.EmbeddedCatalog().OfSize(size)?.Model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync));
+        // Small, the owner's choice of December 29, 2026, whatever Re-Chunk is set to, at the effort its words were tried at.
+        services.AddSingleton(provider =>
+        {
+            string model = EvaluationTools.EmbeddedCatalog().OfSize(ModelSizes.Small)?.Model ?? throw new InvalidOperationException("No model is behind the size Small, so no Silver can be made.");
+            return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), ModelThrough(provider, model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low),
+                model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync);
+        });
         services.AddSingleton(provider => new Metadata(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new ConfigureTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
         services.AddSingleton(provider => new BenchmarkTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), DataExplorerCalls.TableCommand(provider.GetRequiredService<NonRetryingKustoClient>())));
@@ -367,13 +370,14 @@ public static class Program
             clusterState: provider.GetRequiredService<PrepareEntryPoints>().StartIfStoppedAsync,
             embed: new EmbedTexts(embed.EmbedAsync),
             readPortraits: provider.GetRequiredService<Photos>().ReadPortraitsAsync,
-            readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token)));
+            readRuns: token => EvaluationTools.ReadJobRunsAsync(http, credential, settings.DataExplorerClusterId, DateTimeOffset.UtcNow, token),
+            silver: provider.GetRequiredService<SilverTools>()));
     }
 
-    // A model call through fnGenerate, so it writes its own Costs row under its Caller, distill-chunks or rechunk-chunks.
-    static Func<string, string, CancellationToken, Task<(string Text, string Error)>> ModelThrough(IServiceProvider provider, string model, int maxTokens, string caller)
+    // A model call through fnGenerate, so it writes its own Costs row under its Caller, such as distill-chunks.
+    static Func<string, string, CancellationToken, Task<(string Text, string Error)>> ModelThrough(IServiceProvider provider, string model, int maxTokens, string caller, string thinking = ModelThinking.Off)
     {
-        var call = ModelWithUsageThrough(provider, model, maxTokens, caller);
+        var call = ModelWithUsageThrough(provider, model, maxTokens, caller, thinking);
         return async (instruction, prompt, token) =>
         {
             var (text, error, _, _) = await call(instruction, prompt, token).ConfigureAwait(false);

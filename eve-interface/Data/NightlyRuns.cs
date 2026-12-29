@@ -18,11 +18,11 @@ public static class NightlyRuns
         ("pipeline_nightly", "trigger_nightly", "every nightly job: costs and outdated summaries side by side, then validating eve"),
         ("pipeline_wake", "trigger_wake", "the one clock every five minutes: keeps Data Explorer awake, names whoever holds work up, and reads what waits for a manager"),
         ("pipeline_errors", "trigger_wake", "puts every error in Logs on the queue, one item a cause"),
-        ("pipeline_medallion", "trigger_wake", "makes Silver from what was said and Gold from Silver, and works down what is left"),
+        ("pipeline_medallion", "trigger_wake", "makes Silver from what was said, and Gold from Silver unless Gold is paused, and works down what is left"),
     ];
 
-    // Why Silver and Gold are not made on the clock, as get_nightly says it; null starts them again. decision-the-medallion-runs-on-a-schedule-until-it-catches-up
-    public static readonly string? MedallionPaused = "paused by the owner, December 28, 2026";
+    // Why the clock does not start Silver and Gold, as get_nightly would say it; null starts them. Gold alone is held by ChunkRefining.GoldPaused. decision-the-medallion-runs-on-a-schedule-until-it-catches-up
+    public static readonly string? MedallionPaused = null;
 
     // Why the clock does not start this pipeline, or null for one it starts.
     public static string? Paused(string pipeline) => pipeline.EndsWith("pipeline_medallion", StringComparison.Ordinal) ? MedallionPaused : null;

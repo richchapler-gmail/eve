@@ -84,15 +84,14 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     // What memory holds, read by an admin as the web interface's Operational page does: turns, chunks, the cache and the graph, drawn as the
     // desktop drew them, the scheduled runs, Silver and Gold made on asking, the graph's words judged, the jokes among them found and filed,
-    // the chunking models compared, Silver and Gold nodes made from a named handful and traced back, and whole Silver memories made the same way.
+    // the chunking models compared, Silver and Gold nodes made from a named handful and traced back.
     public static IReadOnlyList<string> OperationalToolNames { get; } = [maas.Data.OperationalAnswer.GetTranscriptsFunctionName, maas.Data.OperationalAnswer.GetChunksFunctionName,
         maas.Data.OperationalAnswer.GetCacheFunctionName, maas.Data.OperationalAnswer.GetGraphFunctionName, maas.Data.TranscriptTurnView.FunctionName,
         maas.Data.GraphDrawing.GetDrawingFunctionName, maas.Data.GraphDrawing.GetSelectionFunctionName,
         maas.Data.LogsPage.FunctionName, maas.Data.NightlyRuns.FunctionName, maas.Data.ChunkDistilling.FunctionName,
         maas.Data.ChunkRechunking.FunctionName, maas.Data.ChunkingComparison.FunctionName, maas.Data.NodeJudging.FunctionName,
         maas.Data.KeptJokes.SuspectFunctionName, maas.Data.KeptJokes.MarkFunctionName,
-        maas.Data.NodeMaking.SilverFunctionName, maas.Data.NodeMaking.GoldFunctionName, maas.Data.NodeMaking.LineageFunctionName,
-        maas.Data.SilverMaking.FunctionName];
+        maas.Data.NodeMaking.SilverFunctionName, maas.Data.NodeMaking.GoldFunctionName, maas.Data.NodeMaking.LineageFunctionName];
 
     // The name each person's assistant goes by, read and chosen by that person alone, so no admin list guards it.
     public static IReadOnlyList<string> AssistantNameToolNames { get; } = [maas.Data.AssistantNames.GetFunctionName, maas.Data.AssistantNames.SetFunctionName];
@@ -524,7 +523,7 @@ public sealed class DeployApiManagementMcpServer : IDeployStep
 
     // A tool renamed leaves its old tool and operation behind, and the template then fails validation, since the old operation still names a
     // request type the schema no longer holds; each is deleted first, and one already gone is no error.
-    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places", "start_chunk_fold"];
+    public static IReadOnlyList<string> RetiredToolNames { get; } = ["get_places", "start_chunk_fold", "make_silver_chunks"];
 
     private static async Task RetireToolsAsync(HttpClient http, DeployContext context, IDeployStepLog log, CancellationToken cancellationToken)
     {

@@ -17,8 +17,7 @@ public static class ModelPrompts
     public static IReadOnlyList<(string Group, IReadOnlyList<ModelPrompt> Prompts)> All { get; } =
     [
         ("Bronze", [TurnSummary.Instruction, KeptJokes.Instruction]),
-        ("Silver", [ChunkRechunking.Instruction, SilverMaking.Find(Person), SilverMaking.Write(Person), SilverMaking.WhoWhatWhen(Person), SilverMaking.IsItReallySo(Person), SilverMaking.Rewrite(Person),
-            SilverMaking.WhatIsMissing(Person), SilverMaking.WhatIsThin(Person), SilverMaking.Fuller(Person), SilverMaking.Once(Person)]),
+        ("Silver", [ChunkRechunking.Instruction, SilverMaking.Find(Person), SilverMaking.Write(Person), SilverMaking.WhoWhatWhen(Person), SilverMaking.IsItReallySo(Person), SilverMaking.Rewrite(Person)]),
         ("Gold", [ChunkDistilling.Instruction]),
         ("Nodes", [NodeJudging.Instruction, NodeMaking.SilverInstruction, NodeMaking.GoldInstruction]),
         ("Team", [QueueAsks.Instruction, RunWaitingJobs.Instruction(ReadAsItRuns(ManagerJobs.Security.GroundingPath)),

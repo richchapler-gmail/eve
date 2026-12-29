@@ -44,7 +44,7 @@ Eve is being built around staged persistent memory rather than direct transcript
 
 1. **Receive** takes the prompt in on its channel and gives the turn its identity
 2. **Analyze** derives the turn's declared findings before recall; since 1.2026.1203.1914 none of them is packed
-3. **Enrich** embeds the prompt and finds its nouns and places, scores the person's chunks against them by words and by meaning, and packs the instructions in force with the best few. A chunk is one fact cut from a side of a turn, as said (Bronze), made to stand alone (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
+3. **Enrich** embeds the prompt and finds its nouns and places, scores the person's chunks against them by words and by meaning, and packs the instructions in force with the best few. A chunk is one fact cut from a side of a turn, as said (Bronze), a whole memory of one matter (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
 4. **Submit** sends the person's words and packed prompt to the answering model through fnGenerate
 5. **Deliver** returns the response in the person's channel and logs whether it arrived in full or was interrupted, and where; after delivery it records the completed interaction in `Transcripts`: every channel through send_event, and run_turn and a trial's history load through the same code in process: embed_text embeds the prompt and the response before the send, Data Explorer then finds the turn's nouns and places, and embed_entity_vectors gives each new one its vector
 
@@ -65,7 +65,7 @@ The current graph is Ant Trails: update policies in Azure Data Explorer produce 
 | Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |
 | Explain | Partial | What enrich_prompt packed and why, and how long each step took, are shown in the chat with every answer |
 | Resolve | Missing | `yes`, `same`, `do that` are not resolved against context before recall |
-| Update | Working, early | Each side of a turn is cut into single facts, Bronze; refine_chunks, which Data Factory asks through MCP each quarter hour unless the owner has paused it, makes facts that stand alone, Silver, and distills those said in two or more turns, Gold, each with its vector |
+| Update | Working, early | Each side of a turn is cut into single facts, Bronze; refine_chunks, which Data Factory asks through MCP each quarter hour unless the owner has paused it, makes whole memories of what was said since, Silver, by four prompts: find the matters, write one, check it, and write it again if refused; Gold, distilled from Silver, is paused; each has its vector |
 | Govern | Missing | No accepted/rejected/superseded lifecycle |
 | Graph | Working, early | Update policies write `Nodes` and `Edges` from each transcript, `NodeFirstAndLastSeen` materializes nouns |
 
