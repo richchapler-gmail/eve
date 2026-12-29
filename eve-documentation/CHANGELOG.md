@@ -2,7 +2,7 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
-### 2026-12-29 · Build 1.2026.1229.501 · Security: Read Before It's Public
+### 2026-12-29 · Build 1.2026.1229.503 · Security: Read Before It's Public
 
 Queue items q-4c6d3a6494 and q-98513caccc. Every file is read for a private detail, a key, who said what when and words not fit to publish before a change can go live, where it was read only after. eve-deploy has a command for it, check-governance, which names every finding and fails on any; check-before-push.sh runs it before a push, since the repository is public, and GitHub runs it on every branch, so a finding leaves the change unbuilt and out of the line. Main's own reading still only reports. Addresses ending in .example, .invalid and .test, which nobody can own, are no longer taken for real ones, and a real domain that only ends in the same letters as a made-up one no longer passes for it. Main and the fourteen changes waiting were read this way first and all were clean. It reads the files as they stand and not a branch's earlier commits.
 Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests 3 cases more.
