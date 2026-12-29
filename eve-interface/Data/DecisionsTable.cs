@@ -21,7 +21,6 @@ public static class DecisionsTable
     public const string InForce = "In Force";
     public const string Replaced = "Replaced";
     public static readonly string[] Statuses = [InForce, Replaced];
-    public const int MostRead = 500;
 
     private const string Columns = "DecisionId, SavedAt, SavedBy, Kind, Title, Decided, Why, ReopensIf, Status, ReplacedBy, Subject, ItemId";
 
@@ -32,8 +31,9 @@ public static class DecisionsTable
         return Kinds.FirstOrDefault(kind => string.Equals(kind, first, StringComparison.OrdinalIgnoreCase));
     }
 
-    // Each decision as its latest row, narrowed by kind, subject, status or words anywhere in it, newest first.
-    public static string LatestQuery(string? kind, string? subject, string? status, string? words, int count)
+    // Each decision as its latest row, narrowed by kind, subject, status or words anywhere in it, newest first: every one
+    // when no count is given. Total is how many match, on each row, so a list cut short says so.
+    public static string LatestQuery(string? kind, string? subject, string? status, string? words, int? count)
     {
         var filters = new List<string>();
         if (!string.IsNullOrWhiteSpace(kind)) filters.Add($"Kind == {KustoText.Quote(kind.Trim())}");
@@ -41,8 +41,13 @@ public static class DecisionsTable
         if (!string.IsNullOrWhiteSpace(status)) filters.Add($"Status == {KustoText.Quote(status.Trim())}");
         if (!string.IsNullOrWhiteSpace(words)) filters.Add($"(DecisionId has {KustoText.Quote(words.Trim())} or Title has {KustoText.Quote(words.Trim())} or Decided has {KustoText.Quote(words.Trim())} or Why has {KustoText.Quote(words.Trim())})");
         string where = filters.Count == 0 ? string.Empty : " | where " + string.Join(" and ", filters);
-        return $"{EveTables.Decisions} | summarize arg_max(SavedAt, *) by DecisionId{where} | order by SavedAt desc | take {Math.Clamp(count, 1, MostRead).ToString(CultureInfo.InvariantCulture)} | project {Columns}";
+        string newest = count is { } asked ? $"top {Math.Max(asked, 1).ToString(CultureInfo.InvariantCulture)} by SavedAt desc" : "order by SavedAt desc";
+        return $"let Latest = materialize({EveTables.Decisions} | summarize arg_max(SavedAt, *) by DecisionId{where}); Latest | extend Total = toscalar(Latest | count) | {newest} | project {Columns}, Total";
     }
+
+    // The latest row of each decision named.
+    public static string NamedQuery(IReadOnlyList<string> decisionIds)
+        => $"{EveTables.Decisions} | where DecisionId in ({string.Join(", ", decisionIds.Select(KustoText.Quote))}) | summarize arg_max(SavedAt, *) by DecisionId | project {Columns}";
 
     public static string HistoryQuery(string decisionId)
         => $"{EveTables.Decisions} | where DecisionId == {KustoText.Quote(decisionId)} | order by SavedAt asc | project {Columns}";

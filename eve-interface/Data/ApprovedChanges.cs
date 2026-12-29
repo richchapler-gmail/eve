@@ -23,6 +23,23 @@ public static class ApprovedChanges
     // The pull requests some words say go live, each once.
     public static IReadOnlyList<int> Named(string words) => GoesLive.Matches(words).Select(found => int.Parse(found.Groups[1].Value, CultureInfo.InvariantCulture)).Distinct().ToList();
 
+    // The pull requests a question says go live where a press does not count them: in its title, or beneath the words he is shown.
+    public static IReadOnlyList<int> Uncounted(QueueItem question) => Named($"{question.Title}\n{question.Description}").Except(Named(QueueTable.Words(question))).ToList();
+
+    // Why a question that would lose his yes is not saved, or null. One worded before this rule still takes a note, and the press on it is what tells.
+    public static string? Refusal(QueueItem question, QueueItem? latest)
+        => question.Subject != QueueTable.ApprovalsSubject || QueueTable.IsSettled(question.Status)
+            || (latest is not null && question.Subject == latest.Subject && question.Title == latest.Title && question.Description == latest.Description)
+            || Uncounted(question) is not { Count: > 0 } lost ? null
+            : $"Not saved: his Yes would not put {Each(lost)} live. Move \"pull request {lost[0]} goes live\" up into the words he is shown, above \"For the workers:\", or word it another way if this question is not about it.";
+
+    // What Logs says of a Yes that puts nothing live for a pull request the question named, or null.
+    public static string? Lost(QueueItem pressed)
+        => pressed.Approved && Uncounted(pressed) is { Count: > 0 } lost
+            ? $"The owner's Yes on {pressed.ItemId} does not put {Each(lost)} live, since the words he was shown do not say so; ask him again with the line among them." : null;
+
+    private static string Each(IReadOnlyList<int> pulls) => string.Join(" or ", pulls.Select(pull => $"pull request {pull}"));
+
     public static string Query(TimeSpan since)
         => $"let Pressed = {EveTables.QueueItems} | where SavedAt > ago({(int)since.TotalMinutes}m) and (Comment startswith {KustoText.Quote(QueueTable.PressedYesPrefix)} or Comment startswith {KustoText.Quote(QueueTable.FromWordsPrefix)}) | distinct ItemId;\n"
             + $"{EveTables.QueueItems} | where ItemId in (Pressed) | order by ItemId asc, SavedAt asc | project {QueueTable.Columns}";

@@ -39,7 +39,7 @@ public sealed record DataExplorerCalls(
             {
                 return await Send(call, token).ConfigureAwait(false);
             }
-            catch (TimeoutException) when (!token.IsCancellationRequested)
+            catch (TimeoutException failure) when (failure is not maas.Diagnostics.DataExplorerStoppedException && !token.IsCancellationRequested)
             {
                 return await Send(call, token).ConfigureAwait(false);
             }

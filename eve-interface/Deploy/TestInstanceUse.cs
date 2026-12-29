@@ -38,19 +38,43 @@ public static class TestInstanceUse
     public sealed record Call(string Function, JsonObject Body, IReadOnlyDictionary<string, string>? Headers = null);
 
     // send_event reads its person by Transcripts' own column name, and a turn that names none is filed under eve.
-    public static Call Say(string ship) => new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = $"{Response} The lamp aboard the ship {ship} is {ShipLamp}.", ["confidence"] = 100 });
+    public static Call Say(string ship) => new("send_event", new JsonObject { ["UserId"] = UserId, ["prompt"] = Prompt, ["response"] = $"{Response} {Fact(ship)}", ["confidence"] = 100 });
+
+    private static string Fact(string ship) => $"The lamp aboard the ship {ship} is {ShipLamp}.";
+
+    // The ship is told to somebody new too, and that person's memory passes or fails the try. The standing person has heard of a lamp on every try, and where more than one memory in five is as close to a
+    // question, none can stand two deviations over the rest. A trial's id, so nothing learns from it and no list shows it. decision-a-try-asks-for-the-fact-it-told
+    public static string Newcomer(string ship) => $"{TrialRequests.TrialIdPrefix}try-{ship.Replace(' ', '-').ToLowerInvariant()}";
+
+    public static Call Tell(string ship) => new("send_event", new JsonObject { ["UserId"] = Newcomer(ship), ["prompt"] = Prompt, ["response"] = Fact(ship), ["confidence"] = 100 });
 
     public static string Question(string ship) => $"What colour is the lamp aboard the ship {ship}?";
 
-    public static Call Remember(string ship) => new("enrich_prompt", new JsonObject { ["userId"] = UserId, ["prompt"] = Question(ship) });
+    public static Call Remember(string ship, string person) => new("enrich_prompt", new JsonObject { ["userId"] = person, ["prompt"] = Question(ship) });
+
+    // What recall kept of the answer just given, which says why each of the closest was left out; the answer itself doesn't.
+    public static string KeptQuery(string ship, string person)
+        => $"{EveTables.PackedPrompts} | where UserId == {KustoText.Quote(person)} and Prompt == {KustoText.Quote(Question(ship))} | top 1 by Created desc | project PackedPrompt";
+
+    // The closest left out, each with its score and why, and the read's own failure where there was one.
+    public static string Picks(string? kept)
+    {
+        if (string.IsNullOrWhiteSpace(kept))
+            return "what recall kept of it was not found";
+        var (sent, notSent) = PackedPromptReport.Halves(kept);
+        string packed = $"{PackedMemories.Read(sent).Count} brought back";
+        string? failed = kept.Split('\n').Select(line => line.Trim(' ', '\u2022')).FirstOrDefault(line => WithoutMemory.Any(label => line.StartsWith($"{label}: ", StringComparison.Ordinal)));
+        var left = RecallScoreLines.ReadNotPacked(notSent).Take(5).Select(next => $"{next.Score:0.0000} \"{next.Text}\" {next.Why}").ToList();
+        return $"{packed}; {(failed is not null ? OneLine(failed) : left.Count == 0 ? "nothing else was scored" : "left out, closest first: " + string.Join(" | ", left))}";
+    }
 
     // Counts the chunks that hold the fact, which stands in Bronze alone until the learning run reads it.
     public static string LandedQuery(string ship)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Chunk contains {KustoText.Quote(ship)} | count";
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(Newcomer(ship))} and Chunk contains {KustoText.Quote(ship)} | count";
 
     // What the copy wrote down in place of the fact, read when it never landed, so a failed try says whether it was reworded, left out or lost.
-    public static string WrittenQuery(DateTimeOffset said)
-        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(UserId)} and Created >= datetime({said.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
+    public static string WrittenQuery(string ship, DateTimeOffset said)
+        => $"{EveTables.Chunks} | where UserId == {KustoText.Quote(Newcomer(ship))} and Created >= datetime({said.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}) | order by Created asc, Position asc | project Chunk";
 
     // Kept in Logs, since a telling that passes on the second time would else hide how often the first is lost, on the live eve too.
     public static string ToldAgainLine(string prefix, string ship, bool landed, IEnumerable<string> written)
@@ -374,6 +398,33 @@ public static class TestInstanceUse
         return misread.Contains(MisreadSaying)
             ? (Outcome.Answered, $"{TrueSayings.Count} true memories kept, the misread one caught and the one said again {(facts.Contains(KnownAlready) ? "joined" : "left on its own")}")
             : (Outcome.Failed, $"200, a misread memory not caught: {MisreadSaying}");
+    }
+
+    // One step of the prompts tried on made-up words, as the Prompts page asks for it, every reply so far handed back.
+    public static Call TryPrompts(DateTimeOffset saidAt, string replies)
+        => new(PromptTrial.FunctionName, new JsonObject
+        {
+            ["userId"] = UserId, [PromptTrial.SaidField] = "Yesterday I sold my boat Marigold to my neighbor because the sails were torn.",
+            [PromptTrial.SaidAtField] = saidAt.ToString("O", System.Globalization.CultureInfo.InvariantCulture), [PromptTrial.UnsavedField] = "{}", [PromptTrial.RepliesField] = replies,
+        });
+
+    // More asks than a try's steps, so one that never ends fails.
+    public const int MostTrySteps = 12;
+
+    // Null while steps are left, with the replies to hand back; what a real model makes of the words is its own, but both tiers must have been asked and answered.
+    public static ((Outcome Outcome, string Detail)? Verdict, string Replies) JudgeTryPrompts(int status, string body)
+    {
+        var verdict = Judge(status, body);
+        if (verdict.Outcome != Outcome.Answered)
+            return (verdict, "[]");
+        if (JsonNode.Parse(body)?["output"] is not JsonObject output || output["calls"] is not JsonArray calls)
+            return ((Outcome.Failed, $"200, without trying: {OneLine(JsonNode.Parse(body)?["output"]?.ToString())}"), "[]");
+        if (output["done"]?.GetValue<bool>() != true)
+            return (null, calls.ToJsonString());
+        var asked = calls.OfType<JsonObject>().ToList();
+        string told = $"{asked.Count} calls, {OneLine(output["message"]?.ToString())} {string.Join(" / ", (output["silver"] as JsonArray ?? []).Select(silver => silver?["memory"]?.ToString()))}".Trim();
+        bool ran = asked.Any(call => call["prompt"]?.ToString() == TurnSummary.Instruction.Name) && asked.Any(call => call["prompt"]?.ToString() == SilverMaking.Find.Name) && asked[^1]["error"]?.ToString() == string.Empty;
+        return ((ran ? Outcome.Answered : Outcome.Failed, told), "[]");
     }
 
     public enum Outcome { Answered, NotGranted, Failed }

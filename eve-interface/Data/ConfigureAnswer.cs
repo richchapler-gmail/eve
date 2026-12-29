@@ -67,7 +67,6 @@ public static class ConfigureAnswer
     public static IReadOnlyList<string> SettingQueries { get; } =
     [
         RecallSimilarity.LiveQuery, RecallPackedTurns.LiveQuery,
-        RecallEveWeight.LiveQuery, RecallRankSetting.RarityBar.LiveQuery, RecallRankSetting.PackDeviations.LiveQuery,
         RecallRankSetting.BronzePadding.LiveQuery, RecallRankSetting.SilverPaddingBefore.LiveQuery, RecallRankSetting.SilverPaddingAfter.LiveQuery,
     ];
 
@@ -75,24 +74,15 @@ public static class ConfigureAnswer
     {
         var similarity = RecallSimilarity.Read(live[0]);
         var packed = RecallPackedTurns.Read(live[1]);
-        var weight = RecallEveWeight.Read(live[2]);
-        var rarity = RecallRankSetting.RarityBar.Read(live[3]);
-        var deviations = RecallRankSetting.PackDeviations.Read(live[4]);
-        var bronze = RecallRankSetting.BronzePadding.Read(live[5]);
-        var silverBefore = RecallRankSetting.SilverPaddingBefore.Read(live[6]);
-        var silverAfter = RecallRankSetting.SilverPaddingAfter.Read(live[7]);
+        var bronze = RecallRankSetting.BronzePadding.Read(live[2]);
+        var silverBefore = RecallRankSetting.SilverPaddingBefore.Read(live[3]);
+        var silverAfter = RecallRankSetting.SilverPaddingAfter.Read(live[4]);
         return
         [
             new("similarityThreshold", "Similarity threshold", similarity?.Threshold ?? RecallSimilarity.Default, 0, 1, 0.01,
                 "High packs only close matches. Low packs loose ones too.", true, "similarity threshold", similarity?.Timestamp, similarity?.Source ?? ""),
             new("mostPacked", "Most packed", packed?.Cap ?? RecallPackedTurns.Default, 1, 20, 1,
-                "The best memories for each Prompt Chunk, a sentence or so of what you typed. One that asks for a count, an order or a list gets three times as many. High packs more. Low keeps the prompt short.", false, "most packed", packed?.Timestamp, packed?.Source ?? ""),
-            new("assistantWeight", "The assistant's words weigh", weight?.Weight ?? RecallEveWeight.Default, 0, 1, 0.01,
-                "High counts her words like yours. Low counts only yours.", true, "the assistant's weight", weight?.Timestamp, weight?.Source ?? ""),
-            new("rarityBar", "Rarity Bar", rarity?.Value ?? RecallRankSetting.RarityBar.Default, 0, 1, 0.01,
-                "How close a word must be to count as found when its rarity is weighed. High makes rare words count more.", true, "rarity bar", rarity?.Timestamp, rarity?.Source ?? ""),
-            new("packDeviations", "Pack Deviations", deviations?.Value ?? RecallRankSetting.PackDeviations.Default, 0, 3, 0.25,
-                "Packs only a Word Sum this many standard deviations over the mean. Zero packs by the cap alone.", false, "pack deviations", deviations?.Timestamp, deviations?.Source ?? ""),
+                "The best memories for each Prompt Chunk, a sentence or so of what you typed. High packs more. Low keeps the prompt short.", false, "most packed", packed?.Timestamp, packed?.Source ?? ""),
             Padding("bronzePadding", "Bronze Padding", RecallRankSetting.BronzePadding, bronze,
                 "Transcripts before each new one the live chunker reads, so it, them and yes say what they mean. Zero reads none."),
             Padding("silverPaddingBefore", "Silver Padding Before", RecallRankSetting.SilverPaddingBefore, silverBefore,
@@ -105,9 +95,11 @@ public static class ConfigureAnswer
     private static Setting Padding(string key, string name, RecallRankSetting setting, RecallRankSetting.Version? live, string meaning)
         => new(key, name, live?.Value ?? setting.Default, setting.Least, setting.Most, 1, meaning, false, setting.Noun, live?.Timestamp, live?.Source ?? "");
 
-    public static JsonObject EnrichSettings(IReadOnlyList<Setting> settings)
+    // The settings, and beneath them every rule recall goes by, each with the settings' live numbers in its sentence.
+    public static JsonObject EnrichSettings(IReadOnlyList<Setting> settings, IReadOnlyList<Decision> decisions)
         => new()
         {
+            ["rules"] = RecallRules.Answer(settings.First(setting => setting.Key == "similarityThreshold").Value, (int)settings.First(setting => setting.Key == "mostPacked").Value, decisions),
             ["settings"] = new JsonArray(settings.Select(setting => (JsonNode?)new JsonObject
             {
                 ["key"] = setting.Key, ["name"] = setting.Name, ["value"] = setting.Value, ["least"] = setting.Least,
@@ -132,10 +124,6 @@ public static class ConfigureAnswer
                 "similarityThreshold" => RecallSimilarity.Problem(typed, SavedOnWeb, RecallSimilarity.Read(rows[0]), out double threshold)
                     ?? Add(RecallSimilarity.AppendCommand(threshold, SavedOnWeb, now)),
                 "mostPacked" => RecallPackedTurns.Problem(typed, SavedOnWeb, out int cap) ?? Add(RecallPackedTurns.AppendCommand(cap, SavedOnWeb, now)),
-                "assistantWeight" => RecallEveWeight.Problem(typed, SavedOnWeb, out double weight) ?? Add(RecallEveWeight.AppendCommand(weight, SavedOnWeb, now)),
-                "rarityBar" => RecallRankSetting.RarityBar.Problem(typed, SavedOnWeb, out double rarity) ?? Add(RecallRankSetting.RarityBar.AppendCommand(rarity, SavedOnWeb, now)),
-                "packDeviations" => RecallRankSetting.PackDeviations.Problem(typed, SavedOnWeb, out double deviations)
-                    ?? Add(RecallRankSetting.PackDeviations.AppendCommand(deviations, SavedOnWeb, now)),
                 "bronzePadding" => Rank(RecallRankSetting.BronzePadding, typed),
                 "silverPaddingBefore" => Rank(RecallRankSetting.SilverPaddingBefore, typed),
                 "silverPaddingAfter" => Rank(RecallRankSetting.SilverPaddingAfter, typed),

@@ -7,18 +7,20 @@ using Microsoft.Extensions.Logging;
 
 namespace maas.Functions;
 
-// get_prompts' and set_prompt's HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as every setting is.
+// get_prompts', set_prompt's and try_prompts' HTTP entry points, on the routes Eve MCP's tools call; an admin's alone, as every setting is.
 // set_prompt from a chat only asks: a press on the web page changes a prompt.
 public sealed class PromptFunctions
 {
     private readonly PromptTools _prompts;
+    private readonly TryPrompts _try;
     private readonly OwnerPress _press;
     private readonly FunctionSettings _settings;
     private readonly ILogger<PromptFunctions> _log;
 
-    public PromptFunctions(PromptTools prompts, OwnerPress press, FunctionSettings settings, ILogger<PromptFunctions> log)
+    public PromptFunctions(PromptTools prompts, TryPrompts tryPrompts, OwnerPress press, FunctionSettings settings, ILogger<PromptFunctions> log)
     {
         _prompts = prompts;
+        _try = tryPrompts;
         _press = press;
         _settings = settings;
         _log = log;
@@ -35,4 +37,10 @@ public sealed class PromptFunctions
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + PromptTable.SetFunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)
         => AnswerHttpInvoke.RunPressedAsync(request, _settings, _log, _press, PromptTable.SetFunctionName, context.CancellationToken);
+
+    [Function(PromptTrial.FunctionName)]
+    public Task<IActionResult> TryAsync(
+        [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + PromptTrial.FunctionName + "/invoke")] HttpRequest request,
+        FunctionContext context)
+        => AnswerHttpInvoke.RunNodeAsync(request, _settings, _log, PromptTrial.FunctionName, _try.RunAsync, context.CancellationToken, adminOnly: true);
 }

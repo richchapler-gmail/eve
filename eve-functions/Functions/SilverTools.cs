@@ -38,7 +38,7 @@ public sealed class SilverTools
     public sealed record Made(long Waiting, DateTimeOffset? Oldest, int TurnsRead, int Written, string Message, string Failure = "");
 
     // A step that did not answer, which ends the read with nothing written.
-    private sealed class StepFailed(string step, string why) : Exception($"{step} {why}");
+    public sealed class StepFailed(string step, string why) : Exception($"{step} {why}");
 
     // A person's next turns made into Silver and their mark moved past them, all in one send or none of it.
     public async Task<Made> MakeSilverAsync(string userId, TimeSpan longest, CancellationToken cancellationToken)
@@ -80,7 +80,7 @@ public sealed class SilverTools
         // Read once a making, so its first call and its last go by the same words.
         var versions = await _prompts(cancellationToken).ConfigureAwait(false);
         // Every turn's answer may have been taken back, which leaves nothing to ask about and the mark still to move.
-        var (kept, found) = turns.Count == 0 ? ([], 0) : await KeptAsync(talk, prompt => PromptTable.InForce(prompt, versions).For(person), cancellationToken).ConfigureAwait(false);
+        var (kept, found) = turns.Count == 0 ? ([], 0) : await KeptAsync((prompt, given, token) => _ask(prompt, given, token), talk, prompt => PromptTable.InForce(prompt, versions).For(person), cancellationToken).ConfigureAwait(false);
         var made = _now();
         var vectors = kept.Count == 0 ? [] : await _embed(kept.Select(draft => MemoryVectors.TextOf(draft.Memory)).ToList(), cancellationToken).ConfigureAwait(false);
         // Recall finds a whole memory by its own vector, so one written without it would be kept and never found.
@@ -94,40 +94,49 @@ public sealed class SilverTools
         return (read.Count, kept.Count, $"{read.Count} turns read, {found} matters found, {kept.Count} Silver written, {PromptTable.Used(SilverMaking.Prompts, versions)}");
     }
 
-    // A memory as it is kept, with the turns and the Bronze it names; one that names no Bronze stands on all of its turns'.
+    // A memory as it is kept, with the turns and the Bronze it names.
     private ChunkRechunking.SilverRow Row(string userId, SilverMaking.Talk talk, SilverMaking.Draft draft, IReadOnlyList<double> vector, DateTimeOffset made)
     {
         var about = talk.About(draft.Cites);
-        var named = about.Bronze.Where(chunk => draft.Chunks.Contains(chunk.Label, StringComparer.Ordinal)).ToList();
-        var keys = (named.Count > 0 ? named : about.Bronze).Select(chunk => chunk.Key).ToList();
+        var keys = talk.Beneath(draft).Select(chunk => chunk.Key).ToList();
         return new ChunkRechunking.SilverRow(userId, ChunkRechunking.SilverIdOf(userId, string.Empty, draft.Memory), string.Empty, draft.Memory, draft.Kind, true, keys.Count, keys,
             about.Turns.Select(turn => turn.TranscriptId).ToList(), about.Turns.Min(turn => turn.Said).UtcDateTime, null, true, _model, made.UtcDateTime)
             { Embedding = vector.Select(value => Math.Round(value, RecallQueries.VectorPlaces)).ToList() };
     }
 
+    // What a prompt is asked and gives back, or why it gave nothing.
+    public delegate Task<(string Text, string Error)> Ask(ModelPrompt instruction, string prompt, CancellationToken cancellationToken);
+
     // Find the matters, write each, check them all, write again what a check refused, and check that once more: what is refused twice is dropped.
-    private async Task<(IReadOnlyList<SilverMaking.Draft> Kept, int Found)> KeptAsync(SilverMaking.Talk talk, Func<ModelPrompt, ModelPrompt> inForce, CancellationToken cancellationToken)
+    // Nothing is written here, so try_prompts runs these same steps.
+    public static async Task<(IReadOnlyList<SilverMaking.Draft> Kept, int Found)> KeptAsync(Ask model, SilverMaking.Talk talk, Func<ModelPrompt, ModelPrompt> inForce, CancellationToken cancellationToken)
     {
         using var gate = new SemaphoreSlim(SilverMaking.MostCallsAtOnce);
-        var matters = await AskAsync(gate, inForce(SilverMaking.Find), SilverMaking.Told(talk), SilverMaking.ReadFinder, cancellationToken).ConfigureAwait(false);
-        var written = await WriteAsync(gate, talk, inForce(SilverMaking.Write), matters.Select(matter => (matter.Cites, (Func<SilverMaking.Talk, string>)(about => SilverMaking.MatterPrompt(about, matter.About)))), cancellationToken).ConfigureAwait(false);
-        var refused = await RefusalsAsync(gate, talk, inForce, written, cancellationToken).ConfigureAwait(false);
+        async Task<(string Text, string Error)> ask(ModelPrompt instruction, string prompt, CancellationToken token)
+        {
+            await gate.WaitAsync(token).ConfigureAwait(false);
+            try { return await model(instruction, prompt, token).ConfigureAwait(false); }
+            finally { gate.Release(); }
+        }
+        var matters = await AskAsync(ask, inForce(SilverMaking.Find), SilverMaking.Told(talk), SilverMaking.ReadFinder, cancellationToken).ConfigureAwait(false);
+        var written = await WriteAsync(ask, talk, inForce(SilverMaking.Write), matters.Select(matter => (matter.Cites, (Func<SilverMaking.Talk, string>)(about => SilverMaking.MatterPrompt(about, matter.About)))), cancellationToken).ConfigureAwait(false);
+        var refused = await RefusalsAsync(ask, talk, inForce, written, cancellationToken).ConfigureAwait(false);
 
-        var again = await WriteAsync(gate, talk, inForce(SilverMaking.Rewrite), written.Select((draft, at) => (draft, at)).Where(each => refused[each.at].Count > 0)
+        var again = await WriteAsync(ask, talk, inForce(SilverMaking.Rewrite), written.Select((draft, at) => (draft, at)).Where(each => refused[each.at].Count > 0)
             .Select(each => (each.draft.Cites, (Func<SilverMaking.Talk, string>)(about => SilverMaking.MendPrompt(about, each.draft.Memory, refused[each.at])))), cancellationToken).ConfigureAwait(false);
-        var refusedAgain = await RefusalsAsync(gate, talk, inForce, again, cancellationToken).ConfigureAwait(false);
+        var refusedAgain = await RefusalsAsync(ask, talk, inForce, again, cancellationToken).ConfigureAwait(false);
         return (written.Where((_, at) => refused[at].Count == 0).Concat(again.Where((_, at) => refusedAgain[at].Count == 0)).ToList(), matters.Count);
     }
 
     // Each memory written by a call of its own, given its own turns alone. One whose reply could not be read twice is left out, since asking for ever would hold back every turn after it.
-    private async Task<IReadOnlyList<SilverMaking.Draft>> WriteAsync(SemaphoreSlim gate, SilverMaking.Talk talk, ModelPrompt instruction, IEnumerable<(IReadOnlyList<string> Cites, Func<SilverMaking.Talk, string> Prompt)> asked, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<SilverMaking.Draft>> WriteAsync(Ask ask, SilverMaking.Talk talk, ModelPrompt instruction, IEnumerable<(IReadOnlyList<string> Cites, Func<SilverMaking.Talk, string> Prompt)> asked, CancellationToken cancellationToken)
     {
         var made = await Task.WhenAll(asked.Select(async each =>
         {
             var about = talk.About(each.Cites);
             if (about.Turns.Count == 0)
                 return null;
-            var draft = (await AskAsync(gate, instruction, each.Prompt(about), SilverMaking.ReadWritten, cancellationToken, unread: new SilverMaking.Written(null, "could not be read")).ConfigureAwait(false)).Draft;
+            var draft = (await AskAsync(ask, instruction, each.Prompt(about), SilverMaking.ReadWritten, cancellationToken, unread: new SilverMaking.Written(null, "could not be read")).ConfigureAwait(false)).Draft;
             // One that names no turn stands on those it was asked about.
             return draft is null || draft.Cites.Any(label => talk.TurnOf(label) is not null) ? draft : draft with { Cites = each.Cites };
         })).ConfigureAwait(false);
@@ -135,33 +144,25 @@ public sealed class SilverTools
     }
 
     // Why each memory is refused by either check, empty for one that passes.
-    private async Task<IReadOnlyList<IReadOnlyList<string>>> RefusalsAsync(SemaphoreSlim gate, SilverMaking.Talk talk, Func<ModelPrompt, ModelPrompt> inForce, IReadOnlyList<SilverMaking.Draft> drafts, CancellationToken cancellationToken)
+    private static async Task<IReadOnlyList<IReadOnlyList<string>>> RefusalsAsync(Ask ask, SilverMaking.Talk talk, Func<ModelPrompt, ModelPrompt> inForce, IReadOnlyList<SilverMaking.Draft> drafts, CancellationToken cancellationToken)
     {
         if (drafts.Count == 0)
             return [];
         string prompt = SilverMaking.LookPrompt(talk, drafts);
         var looks = await Task.WhenAll(new[] { SilverMaking.WhoWhatWhen, SilverMaking.IsItReallySo }
-            .Select(look => AskAsync(gate, inForce(look), prompt, text => SilverMaking.ReadVerdicts(text, drafts.Count), cancellationToken))).ConfigureAwait(false);
+            .Select(look => AskAsync(ask, inForce(look), prompt, text => SilverMaking.ReadVerdicts(text, drafts.Count), cancellationToken))).ConfigureAwait(false);
         return drafts.Select((_, at) => (IReadOnlyList<string>)looks.Where(look => look.ContainsKey(at)).Select(look => look[at]).ToList()).ToList();
     }
 
     // One call's reply as it is read. One that can't be read twice is `unread` where the caller can go on without it.
-    private async Task<TReply> AskAsync<TReply>(SemaphoreSlim gate, ModelPrompt instruction, string prompt, Func<string, TReply?> read, CancellationToken cancellationToken, TReply? unread = null) where TReply : class
+    private static async Task<TReply> AskAsync<TReply>(Ask ask, ModelPrompt instruction, string prompt, Func<string, TReply?> read, CancellationToken cancellationToken, TReply? unread = null) where TReply : class
     {
         string error = string.Empty;
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
+        for (int attempt = 0; attempt < TriesPerCall; attempt++)
         {
-            for (int attempt = 0; attempt < TriesPerCall; attempt++)
-            {
-                (string text, error) = await _ask(instruction, prompt, cancellationToken).ConfigureAwait(false);
-                if (error.Length == 0 && read(text) is { } reply)
-                    return reply;
-            }
-        }
-        finally
-        {
-            gate.Release();
+            (string text, error) = await ask(instruction, prompt, cancellationToken).ConfigureAwait(false);
+            if (error.Length == 0 && read(text) is { } reply)
+                return reply;
         }
         return error.Length == 0 && unread is not null ? unread : throw new StepFailed(instruction.Name, error.Length > 0 ? $"did not answer: {error}" : "gave an answer that could not be read");
     }

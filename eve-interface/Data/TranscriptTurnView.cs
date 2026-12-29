@@ -53,17 +53,18 @@ public static class TranscriptTurnView
                     ["kind"] = pill.Kind, ["chunk"] = pill.Chunk, ["tip"] = pill.Tip,
                     ["why"] = scores.FirstOrDefault(score => score.Place == pill.Place && pill.Place > 0).Score?.DeepClone()
                 }).ToArray()),
-                // The math of a prompt of several Prompt Chunks: each chunk, the memories packed under it, and every one's score for each chunk and their sum.
+                // The math of a prompt of several Prompt Chunks: each chunk, the memories packed under it, and every one's score for each chunk.
                 ["promptChunks"] = new JsonArray((hasPacked ? PromptChunkSums.Of(sent, scoreLines) : []).Select(chunk => (JsonNode?)new JsonObject
                 {
                     ["number"] = chunk.Number, ["text"] = chunk.Text,
                     ["memories"] = new JsonArray(chunk.Memories.Select(memory => (JsonNode?)new JsonObject
                     {
-                        ["place"] = memory.Place, ["kind"] = memory.Kind, ["chunk"] = memory.Chunk, ["scores"] = Strings(memory.Scores), ["sum"] = memory.Sum
+                        ["place"] = memory.Place, ["kind"] = memory.Kind, ["chunk"] = memory.Chunk, ["scores"] = Strings(memory.Scores), ["sum"] = memory.Sum, ["summed"] = memory.Summed, ["matchReason"] = memory.MatchReason
                     }).ToArray())
                 }).ToArray()),
                 ["text"] = hasPacked ? RunReview.PackedMarkdown(PackedMemories.Lead(PackedInstructions.Without(sent))) : TranscriptPlaceholders.PackedPromptMissing(exchange.PackerVersion.Length > 0),
-                ["why"] = notSent.Length > 0 ? TranscriptPlaceholders.WhyBrief(notSent) : TranscriptPlaceholders.WhyPacked(hasPacked)
+                ["why"] = notSent.Length > 0 ? TranscriptPlaceholders.WhyBrief(notSent) : TranscriptPlaceholders.WhyPacked(hasPacked),
+                ["notPacked"] = new JsonArray(RecallScoreLines.ReadNotPacked(notSent).Select(line => (JsonNode?)new JsonObject { ["score"] = line.Score, ["text"] = line.Text, ["why"] = line.Why }).ToArray())
             },
             ["timeline"] = Timeline(timeline),
             ["footer"] = new JsonArray(string.IsNullOrWhiteSpace(exchange.Analyze) ? []
@@ -109,6 +110,7 @@ public static class TranscriptTurnView
             ["tier"] = kind == "transcript" ? "" : line.Tier.Length > 0 ? line.Tier : ChunkTiers.Bronze,
             ["pulled"] = text.Length <= PulledLength ? text : text[..PulledLength].TrimEnd() + "…",
             ["numbers"] = Numbers(line),
+            ["matchReason"] = line.MatchReason,
             ["equation"] = line.Equation.Length == 0 ? null : new JsonObject
             {
                 ["words"] = parts is { } some ? some.Words : scoreAt < 0 ? line.Equation : line.Equation[..(scoreAt + 2)],
@@ -134,6 +136,8 @@ public static class TranscriptTurnView
     {
         string words = line.WordsSum.Length > 0 ? $"words {line.WordsSum} = {Two(line.Words)}" : $"words {Two(line.Words)}";
         string meaning = $"meaning {Two(line.Meaning)}";
+        if (line.Words is null && line.Meaning is not null)
+            return meaning;
         return (line.Words ?? 0) >= (line.Meaning ?? 0) ? $"{words} · {meaning}" : $"{meaning} · {words}";
     }
 

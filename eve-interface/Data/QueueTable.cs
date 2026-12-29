@@ -435,6 +435,8 @@ public static class QueueTable
             // An approval counts only where a comment starts with it, so an added one would read as recorded and count for nothing, or start an empty log.
             if (CarriesApproval(note))
                 return (null, "Not saved: an approval is sent as comment, never added.");
+            // On a line of its own, or an ask of the Security Manager's would take it for part of the question.
+            note += $"\n(saved {Moment(now)})";
             comment = latest is { Comment.Length: > 0 } ? latest.Comment + "\n\n" + note : note;
         }
         // The whole comment sent again holds the older notes first, so only what it adds is read for a name.
@@ -481,6 +483,8 @@ public static class QueueTable
         }
         if (item.ParentId == item.ItemId || item.WaitsOnIds.Contains(item.ItemId))
             return (null, "Not saved: an item cannot be its own parent or wait on itself.");
+        if (ApprovedChanges.Refusal(item, latest) is { } lost)
+            return (null, lost);
         if (latest is not null && comment == latest.Comment && Same(item, latest))
             return (null, $"Not saved: {latest.Title} already reads that way.");
         return (item, null);
