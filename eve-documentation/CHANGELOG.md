@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.2 · Documentation: Rebuild List Kept True
+
+Queue item q-1091032bac. The README's list of what is set by hand is what is set on December 29, 2026. It now has the GitHub token that starts the nightly check of eve and puts a change live at the owner's press, which was written nowhere and which the rebuild steps said to leave behind. To shut somebody out, the steps now begin with the blocked list, the one thing that ends a sign-in already given.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 0 lines more; tests as the pull request lists.
+
 ### 2026-12-28 · Build 1.2026.1228.1907 · Interface: Four Small Fixes
 
 Queue item q-2c000ab4cd. Four pieces of the old team's changes that were finished and never landed, first opened as #857, #859, #872 and #874 and gathered in #882. A note added to a queue item ends with the time it was saved, on a line of its own, so nobody guesses it. On a phone each Dashboard box takes the whole width, in the order the wide page reads, and the wide layout stays as it was left. Under a turn on Transcripts, Not Packed opens the saved memories that just missed. The Chunks page cuts its rows to the page's end before it numbers them. Left out, with why, on the item: the Gold reader, the code graph's neighborhood, every decision at once, which #940 has, and a cut to saved Packed Prompts that nobody could show was quicker.
