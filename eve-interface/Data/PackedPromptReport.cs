@@ -246,7 +246,7 @@ public sealed class PackedPromptReport
         {
             why.Add("Chunks, best first, each scored on the recall list by its words or the whole prompt");
             foreach (var chunk in Chunks.OrderByDescending(chunk => chunk.Similarity))
-                why.Add($"  {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)} · {ChunkRecall.Day(chunk.Said)} · {chunk.Kind} · {chunk.Chunk}"
+                why.Add($"  {chunk.Similarity.ToString("0.0000", CultureInfo.InvariantCulture)} · {ChunkRecall.Day(chunk.Said)} · {ChunkKinds.Shown(chunk.Kind)} · {chunk.Chunk}"
                     + (chunk.Reason.Length > 0 ? $" · {chunk.Reason}" : string.Empty));
         }
         foreach (var selection in Selections)

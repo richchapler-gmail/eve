@@ -39,7 +39,7 @@ resource tool 'Microsoft.ApiManagement/service/apis/tools@2025-09-01-preview' = 
   name: '${serviceName}/${mcpServerName}/${toolNamePrefix}${suspectJokesName}'
   properties: {
     displayName: 'suspect_jokes'
-    description: 'Reads up to 100 of the person asking\'s turns, newest first, and has Haiku name the kept chunks that were probably only a joke though filed as a fact, an opinion, a preference or a plan. It only suspects and changes nothing: whoever asked reads each one in its turn\'s words and files the real jokes with mark_jokes. Returns each suspect with its key, kind and why, under what was said; how many chunks were read and are left; and next, the moment to send as before for the next page. Only an admin may call it. Call it to look for jokes remembered as facts.'
+    description: 'Reads up to 100 of the person asking\'s turns, newest first, and has Haiku name the kept chunks that were probably only a joke though filed as a statement, an opinion, a preference or a plan. It only suspects and changes nothing: whoever asked reads each one in its turn\'s words and files the real jokes with mark_jokes. Returns each suspect with its key, kind and why, under what was said; how many chunks were read and are left; and next, the moment to send as before for the next page. Only an admin may call it. Call it to look for jokes remembered as statements.'
     operationId: resourceId('Microsoft.ApiManagement/service/apis/operations', serviceName, restApiName, suspectJokesName)
   }
   dependsOn: [
