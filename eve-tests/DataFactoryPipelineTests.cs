@@ -1663,9 +1663,10 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
 
     // Recall reads a turn's latest writing alone, so a joke filed later goes back with its whole turn, or every true thing said beside it would be forgotten.
     [Theory]
-    [InlineData("", "joke", 1)]          // filed as a joke, and the Silver standing on it ends
-    [InlineData("opinion", "opinion", 0)] // taken back: the kind alone changes
-    public async Task AChunkFiledAsAJokeTakesItsWholeTurnWithIt(string kind, string filed, int silverEnded)
+    [InlineData("", "joke", 1, "fact")]          // filed as a joke, and the Silver standing on it ends
+    [InlineData("opinion", "opinion", 0, "fact")] // taken back: the kind alone changes
+    [InlineData("statement", "fact", 0, "joke")]  // taken back by the word shown, kept as the word its row holds
+    public async Task AChunkFiledAsAJokeTakesItsWholeTurnWithIt(string kind, string filed, int silverEnded, string was)
     {
         var sent = new List<System.Text.Json.Nodes.JsonObject>();
         const string turn = "\"TranscriptId\":\"t1\",\"Author\":\"EveSummary\",\"Kind\":\"fact\",\"Created\":\"2026-12-01T00:00:00Z\"";
@@ -1673,7 +1674,7 @@ public sealed class ParallelHumanNamesAndTheScheduleTests
             (csl, _) => Task.FromResult<IReadOnlyList<KustoRow>>(KustoTable.Read(
                 csl.StartsWith("let Read", StringComparison.Ordinal) ? Rows("{\"SilverId\":\"s1\",\"Subject\":\"cat\",\"Chunk\":\"The cat fired the mailman.\",\"BronzeKeys\":[\"t1|EveSummary|1\"],\"TranscriptIds\":[\"t1\"]}")
                 : csl.Contains(EveTables.GoldChunks, StringComparison.Ordinal) ? Rows("{\"Subject\":\"cat\",\"Chunk\":\"The cat fires people.\"}")
-                : csl.Contains("Embedding", StringComparison.Ordinal) ? Rows($"{{{turn},\"Position\":1,\"Chunk\":\"Eve says the cat fired the mailman\",\"Embedding\":[0.1000001,0.2]}}", $"{{{turn},\"Position\":2,\"Chunk\":\"Eve says the cat is nine\",\"Embedding\":[0.3,0.4]}}")
+                : csl.Contains("Embedding", StringComparison.Ordinal) ? Rows($"{{{turn.Replace("fact", was, StringComparison.Ordinal)},\"Position\":1,\"Chunk\":\"Eve says the cat fired the mailman\",\"Embedding\":[0.1000001,0.2]}}", $"{{{turn},\"Position\":2,\"Chunk\":\"Eve says the cat is nine\",\"Embedding\":[0.3,0.4]}}")
                 : Rows())),
             now: () => new DateTimeOffset(2026, 12, 5, 0, 0, 0, TimeSpan.Zero),
             sendRecords: (records, _) => { Take(records); return Task.CompletedTask; }, sendWhole: (records, _) => { Take(records); return Task.FromResult(true); });

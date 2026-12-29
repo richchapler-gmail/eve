@@ -3849,7 +3849,7 @@ const turnWhen = iso => formatWhen(iso);
 // A pill pressed copies its whole words, which its width may have cut short; its hover says what it is and where it came from.
 const textPill = (text, half, role) => `<span class="pill pill-fit tpill${half ? " half" : ""}${role ? " packed-" + role : ""}" data-copy="${escapeText(text)}" title="${escapeText(text)}\n\nPress to copy"><span class="words">${escapeText(text)}</span></span>`;
 // Each kind's pastel, by name, a chunk's and a word's alike; one not named here stays near white.
-const KIND_PASTELS = { fact: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
+const KIND_PASTELS = { statement: "blue", preference: "pink", opinion: "lavender", plan: "green", question: "yellow", joke: "orange", noun: "yellow", name: "peach", location: "teal", verb: "green", adjective: "lavender", instruction: "blue", transcript: "lavender" };
 const kindBadge = kind => `<span class="pill kindbox${KIND_PASTELS[kind] ? " kind-" + KIND_PASTELS[kind] : ""}">${escapeText(kind)}</span>`;
 const tierBadge = tier => tier ? `<span class="pill kindbox tier-${escapeText(tier)}">${escapeText(tier)}</span>` : "";
 // Whom a packed instruction was written for: all, the person by their short name, or one of eve's own by its name; none is drawn where it is not known.
@@ -4264,7 +4264,7 @@ async function loadChunkTier() {
   chunkCounts = answer.tiers || {};
   dataTable($("chunksTable"), [
     { field: "Who", width: 160, flex: 0, headerTooltip: "Whose words the chunk reads: the person, eve, or both for a transcript's summary", tooltipField: "Who", valueFormatter: cell => whoName(cell.value) },
-    { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; quarantined is a fact Re-Chunk kept out of Silver" },
+    { field: "Kind", width: 110, flex: 0, cellClass: "dim", headerTooltip: "What the chunk says; quarantined is a statement Re-Chunk kept out of Silver" },
     { field: "Chunk", flex: 1, minWidth: 260, tooltipValueGetter: params => quarantinedChunk(params.data), valueGetter: params => quarantinedChunk(params.data), headerComponent: searchHeader() },
     ...sourceColumns(chunksTier),
     { field: "TurnRange", headerName: "Transcript Range", width: 190, flex: 0, cellClass: "dim", headerTooltip: "The first to the last transcript behind it", valueGetter: params => turnRange(params.data.FirstTurn, params.data.LastTurn) }
@@ -4883,7 +4883,7 @@ function openInterfaceTab(tab) {
       + section("Nested", "a pill inside a pill is the same class, a size smaller", kindPill("A word", "noun", { tip: "An example kind" }) + kindPill("A bold word", "location", { bold: true }))
       + section("Legend", "what each color on the page stands for, in one outlined pill", legendPill(Object.entries(PACKED_ROLE_NAMES).map(([role, name]) => [`var(--packed-${role})`, name])))
       + ["on the page's own", "on pale green", "on pale blue", "on cream", "on pale lavender"].map((name, index) => section("Nested, " + name, "a pill inside a pill is light on every parent, a tier in its metal",
-        [...Object.keys(KIND_PASTELS), "all"].map(kind => kindPill("A parent", kind, { role: ["", "chunk", "instruction", "prompt", "conversation"][index] })).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "fact", { role: ["", "chunk", "instruction", "prompt", "conversation"][index], tier })).join(""))).join("")
+        [...Object.keys(KIND_PASTELS), "all"].map(kind => kindPill("A parent", kind, { role: ["", "chunk", "instruction", "prompt", "conversation"][index] })).join("") + ["Bronze", "Silver", "Gold"].map(tier => kindPill("A parent", "statement", { role: ["", "chunk", "instruction", "prompt", "conversation"][index], tier })).join(""))).join("")
       + section("Queue Pill", "a piece of work wherever one shows: its category and a few words, what it does for you, and one quiet line of who, where it stands, when and its number", examplePill({}))
       + section("Queue Pill, Categories", "each category with its icon, and eve's e where nothing says", Object.keys(SUBJECT_ICONS).map(word => examplePill({ icon: word, title: "A Few Words" })).join(""))
       + section("Queue Pill, Approved", "the owner said yes to it", examplePill({ state: "approved" }))

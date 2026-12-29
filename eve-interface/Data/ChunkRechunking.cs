@@ -265,7 +265,7 @@ public static class ChunkRechunking
     {
         var turns = sayings.OfType<System.Text.Json.Nodes.JsonObject>().Select((saying, index) => (Saying: saying, Id: $"saying-{index + 1}", Said: now.AddMinutes(index - sayings.Count))).ToList();
         var chunks = turns.SelectMany(turn => (turn.Saying["chunks"] as System.Text.Json.Nodes.JsonArray ?? []).OfType<System.Text.Json.Nodes.JsonObject>()
-            .Select((chunk, position) => new Bronze(turn.Id, ChunkDistilling.Text(chunk["author"]), position, ChunkDistilling.Text(chunk["kind"]), ChunkDistilling.Text(chunk["chunk"]), turn.Said, []))).ToList();
+            .Select((chunk, position) => new Bronze(turn.Id, ChunkDistilling.Text(chunk["author"]), position, ChunkKinds.Kept(ChunkDistilling.Text(chunk["kind"])), ChunkDistilling.Text(chunk["chunk"]), turn.Said, []))).ToList();
         return WithTurnsAround(chunks, turns.ToDictionary(turn => turn.Id, turn => new OwnTurn(turn.Said, turn.Id), StringComparer.Ordinal),
             turns.Select(turn => new PriorTurn(ChunkDistilling.Text(turn.Saying["prompt"]), ChunkDistilling.Text(turn.Saying["response"]), turn.Said, turn.Id)).ToList());
     }

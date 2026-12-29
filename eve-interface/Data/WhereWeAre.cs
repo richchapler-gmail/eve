@@ -30,13 +30,29 @@ public static class WhereWeAre
     // More titles than the note has room for, so the rest are only counted.
     private const int TitlesRead = 30;
 
+    // An answer closes with a question when one of its last this many chunks is one; a question further up is one it only told of.
+    private const int ClosingChunks = 2;
+
+    // The question eve's latest answers closed with, from the chunk already kept of it, so no transcript is read.
+    // decision-the-packed-prompt-opens-with-where-we-are
     public static string AskedQuery(string userId, string turnId = "")
         => string.Join("\n",
-            $"{EveTables.Transcripts} | where Timestamp > ago({(int)AskedWithin.TotalMinutes}m) and Role == '{TranscriptRoles.Exchange}' and {TranscriptUser.Is(KustoText.Quote(userId))}",
-            $"| where isnotempty(Response) and TranscriptId != {KustoText.Quote(turnId)}",
-            "| summarize arg_min(Timestamp, Response) by ExchangeId",
-            $"| top {TurnsRead} by Timestamp desc",
-            "| project AskedAt = Timestamp, Response");
+            $"let Recent = materialize({EveTables.Chunks} | where Created > ago({(int)AskedWithin.TotalMinutes}m) and UserId == {KustoText.Quote(userId)} and TranscriptId != {KustoText.Quote(turnId)}",
+            "| project TranscriptId, Author, Position, Chunk, Kind, Created, Written = ingestion_time());",
+            $"let Latest = materialize({Chunks.LatestWrite("Recent")}",
+            "| summarize arg_max(Written, Chunk, Kind, Created) by TranscriptId, Author, Position);",
+            $"Latest | where Author == {KustoText.Quote(TranscriptLanes.EveSummaryAuthor)}",
+            $"| join kind=inner (Latest | summarize AskedAt = max(Created) by TranscriptId | top {TurnsRead} by AskedAt) on TranscriptId",
+            "| order by AskedAt desc, TranscriptId asc, Position desc",
+            "| extend FromTheEnd = row_number(1, TranscriptId != prev(TranscriptId))",
+            $"| where FromTheEnd <= {ClosingChunks} and Kind == {KustoText.Quote(ChunkKinds.Question)}",
+            "| order by AskedAt desc, FromTheEnd asc",
+            "| take 1",
+            "| project AskedAt, Question = Chunk");
+
+    // The question as the note says it: the note already says who asked, so the chunk's "Eve says" is taken off.
+    public static string? QuestionOf(string? chunk)
+        => string.IsNullOrWhiteSpace(chunk) ? null : Shortened(Chunks.SaidByEve(chunk.Trim()).Claim);
 
     // What waits on the person now: their open questions, then what is due soon or overdue, read from the items alone so an answered one is never named.
     // Due is a yyyy-MM-dd day read as UTC, at most a day off the person's own; everybody else has none, since the queue is an admin's.

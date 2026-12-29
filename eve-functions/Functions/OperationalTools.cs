@@ -272,7 +272,7 @@ public sealed class OperationalTools
             ["gold"] = new JsonArray(golds.Select(gold => (JsonNode)new JsonObject
             {
                 ["chunk"] = gold.Row.Chunk,
-                ["kind"] = gold.Row.Kind,
+                ["kind"] = ChunkKinds.Shown(gold.Row.Kind),
                 ["count"] = gold.Row.Count,
                 ["silver"] = new JsonArray(gold.Silver.Select(statement => (JsonNode)JsonValue.Create(statement.Chunk)!).ToArray()),
                 ["bronze"] = new JsonArray(gold.Row.ChunkKeys.Select(key => (JsonNode)JsonValue.Create(key)!).ToArray())
@@ -386,7 +386,7 @@ public sealed class OperationalTools
                 ["response"] = said?.Response ?? string.Empty,
                 ["suspects"] = new JsonArray(turn.Select(suspect => (JsonNode)new JsonObject
                 {
-                    ["key"] = suspect.Chunk.Key, ["kind"] = suspect.Chunk.Kind, ["chunk"] = suspect.Chunk.Chunk, ["why"] = suspect.Why,
+                    ["key"] = suspect.Chunk.Key, ["kind"] = ChunkKinds.Shown(suspect.Chunk.Kind), ["chunk"] = suspect.Chunk.Chunk, ["why"] = suspect.Why,
                 }).ToArray()),
             }).ToArray()),
             ["read"] = chunks.Count, ["left"] = rows[0].Int("Held") - chunks.Count,
@@ -402,7 +402,7 @@ public sealed class OperationalTools
     {
         if (Person(body) is not { } userId)
             return new JsonObject { ["message"] = "No person was named, so nothing is changed." };
-        string kind = GraphDrawing.Text(body, KeptJokes.KindField).Trim().ToLowerInvariant() is { Length: > 0 } given ? given : ChunkKinds.Joke;
+        string kind = GraphDrawing.Text(body, KeptJokes.KindField).Trim().ToLowerInvariant() is { Length: > 0 } given ? ChunkKinds.Kept(given) : ChunkKinds.Joke;
         if (!ChunkKinds.All.Contains(kind) || kind == ChunkKinds.Summary)
             return new JsonObject { ["message"] = $"{kind} is not a kind a chunk is filed as, so nothing is changed." };
         var keys = OperationalAnswer.Strings(body, KeptJokes.KeysField).ToHashSet(StringComparer.Ordinal);
@@ -465,7 +465,7 @@ public sealed class OperationalTools
             }
 
         var filed = found.Where(key => Filed([key])).ToList();
-        string message = $"{filed.Count} chunks filed as {kind}, {ended.Count} Silver ended"
+        string message = $"{filed.Count} chunks filed as {ChunkKinds.Shown(kind)}, {ended.Count} Silver ended"
             + (gold.Count > 0 ? $"; {gold.Count} Gold stand on one, so distill their subjects again" : string.Empty)
             + (notFiled.Count > 0 ? $"; {notFiled.Count} turns not filed" : string.Empty)
             + (failure.Length > 0 ? $"; stopped, {failure}. Ask again with the same keys to finish" : string.Empty);
@@ -716,7 +716,7 @@ public sealed class OperationalTools
             {
                 ["subject"] = row.Subject,
                 ["chunk"] = row.Chunk,
-                ["kind"] = row.Kind,
+                ["kind"] = ChunkKinds.Shown(row.Kind),
                 ["lasting"] = row.Lasting,
                 ["count"] = row.Count,
             }).ToArray()),
@@ -765,7 +765,7 @@ public sealed class OperationalTools
         return new JsonObject
         {
             ["read"] = chunks.Count,
-            ["silver"] = new JsonArray(outcome.Rows.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = row.Kind }).ToArray()),
+            ["silver"] = new JsonArray(outcome.Rows.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = ChunkKinds.Shown(row.Kind) }).ToArray()),
             ["quarantined"] = QuarantinedRows(outcome),
             ["message"] = $"Re-Chunk: {chunks.Count} given chunks judged, nothing written",
         };
@@ -824,7 +824,7 @@ public sealed class OperationalTools
             reasons[reason.Key] = reason.Count();
         return new JsonObject
         {
-            ["silver"] = new JsonArray(written.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = row.Kind }).ToArray()),
+            ["silver"] = new JsonArray(written.Select(row => (JsonNode)new JsonObject { ["subject"] = row.Subject, ["chunk"] = row.Chunk, ["kind"] = ChunkKinds.Shown(row.Kind) }).ToArray()),
             ["stillRefused"] = reasons,
             ["message"] = $"Judged again: {written.Count} refused facts put back in Silver, {outcome.Quarantine.Count} still refused",
         };
@@ -914,7 +914,7 @@ public sealed class OperationalTools
                     return (JsonNode)new JsonObject
                     {
                         ["model"] = variant.Name,
-                        ["chunks"] = new JsonArray(one.Chunks.Select(line => (JsonNode)JsonValue.Create($"{line.Kind}: {line.Text}")!).ToArray()),
+                        ["chunks"] = new JsonArray(one.Chunks.Select(line => (JsonNode)JsonValue.Create($"{ChunkKinds.Shown(line.Kind)}: {line.Text}")!).ToArray()),
                         ["noneAnswers"] = one.NoneAnswers,
                         ["error"] = one.Error.Length > 0 ? one.Error : null,
                         ["inputTokens"] = one.InputTokens,
@@ -931,7 +931,7 @@ public sealed class OperationalTools
     {
         var kinds = new JsonObject();
         foreach (var group in chunks.GroupBy(line => line.Kind, StringComparer.Ordinal).OrderByDescending(group => group.Count()))
-            kinds[group.Key] = group.Count();
+            kinds[ChunkKinds.Shown(group.Key)] = group.Count();
         return kinds;
     }
 
