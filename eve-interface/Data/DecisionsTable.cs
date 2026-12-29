@@ -45,6 +45,10 @@ public static class DecisionsTable
         return $"let Latest = materialize({EveTables.Decisions} | summarize arg_max(SavedAt, *) by DecisionId{where}); Latest | extend Total = toscalar(Latest | count) | {newest} | project {Columns}, Total";
     }
 
+    // The latest row of each decision named.
+    public static string NamedQuery(IReadOnlyList<string> decisionIds)
+        => $"{EveTables.Decisions} | where DecisionId in ({string.Join(", ", decisionIds.Select(KustoText.Quote))}) | summarize arg_max(SavedAt, *) by DecisionId | project {Columns}";
+
     public static string HistoryQuery(string decisionId)
         => $"{EveTables.Decisions} | where DecisionId == {KustoText.Quote(decisionId)} | order by SavedAt asc | project {Columns}";
 

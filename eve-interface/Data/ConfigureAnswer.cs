@@ -95,9 +95,11 @@ public static class ConfigureAnswer
     private static Setting Padding(string key, string name, RecallRankSetting setting, RecallRankSetting.Version? live, string meaning)
         => new(key, name, live?.Value ?? setting.Default, setting.Least, setting.Most, 1, meaning, false, setting.Noun, live?.Timestamp, live?.Source ?? "");
 
-    public static JsonObject EnrichSettings(IReadOnlyList<Setting> settings)
+    // The settings, and beneath them every rule recall goes by, each with the settings' live numbers in its sentence.
+    public static JsonObject EnrichSettings(IReadOnlyList<Setting> settings, IReadOnlyList<Decision> decisions)
         => new()
         {
+            ["rules"] = RecallRules.Answer(settings.First(setting => setting.Key == "similarityThreshold").Value, (int)settings.First(setting => setting.Key == "mostPacked").Value, decisions),
             ["settings"] = new JsonArray(settings.Select(setting => (JsonNode?)new JsonObject
             {
                 ["key"] = setting.Key, ["name"] = setting.Name, ["value"] = setting.Value, ["least"] = setting.Least,

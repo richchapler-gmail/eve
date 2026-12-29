@@ -550,7 +550,7 @@ public static class EnrichPrompt
         {
             Places = terms.Where(term => term.Location.Length > 0).Select(term => (term.Noun, term.Location)).ToList(),
             Words = words,
-            PromptChunks = maas.Data.ChunkPrompt.Split(original),
+            PromptChunks = maas.Data.RecallRules.Parts(original),
             Replaced = replaced,
         };
     }
@@ -653,7 +653,7 @@ public static class EnrichPrompt
                 clock.Mark(StepInstructions, instructionsStarted, new JsonObject { ["instructions"] = read.Texts.Count, ["error"] = read.Error });
                 return read;
             }, cancellationToken);
-            var promptChunks = maas.Data.ChunkPrompt.Split(original);
+            var promptChunks = maas.Data.RecallRules.Parts(original);
             // New vectors are kept beside recall, never before it, since on a new worker opening Event Hub held the search up.
             // decision-a-first-question-waits-for-no-sign-in-and-no-cache-write
             var keeping = new System.Collections.Concurrent.ConcurrentQueue<(string Step, Task<string?> Append)>();
@@ -702,7 +702,7 @@ public static class EnrichPrompt
             // A vector past the limit packs no memories, and the step says so rather than holding the answer longer.
             var (chunkCandidates, spreads, chunksError) = embedding.Count > 0 ? await chunksTask.ConfigureAwait(false)
                 : ([], [], (string?)$"the prompt's vector took longer than {promptVectorLimit.TotalSeconds:0.##} s");
-            chunkCandidates = maas.Data.ReplacedTurns.Standing(chunkCandidates, read.Replaced);
+            chunkCandidates = maas.Data.RecallRules.Standing(chunkCandidates, read.Replaced);
 
             long started = clock.Start(StepEnrich);
             var (chunks, notPacked) = PackList(read, chunkCandidates, spreads);

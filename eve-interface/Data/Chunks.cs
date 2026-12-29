@@ -40,7 +40,9 @@ public static class ChunkKinds
     public static readonly IReadOnlyList<string> NeverRecalled = [Question, Joke];
 
     // The KQL that leaves those kinds out.
-    public static string Recalled(string column) => $"{column} !in ({string.Join(", ", NeverRecalled.Select(KustoText.Quote))})";
+    public static string Recalled(string column) => LeavesOut(column, NeverRecalled);
+
+    public static string LeavesOut(string column, IEnumerable<string> kinds) => $"{column} !in ({string.Join(", ", kinds.Select(KustoText.Quote))})";
 }
 
 public static class Chunks

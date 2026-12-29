@@ -1287,6 +1287,51 @@ public sealed class EnrichFunctionTests
         Assert.DoesNotContain("Payload", query, StringComparison.Ordinal);
     }
 
+    // What a list of rules makes of one pile that every rule has something to say to, and of the read and the prompt around it.
+    private static string Recalled(IReadOnlyList<maas.Data.RecallRule> rules)
+    {
+        static maas.Data.ChunkCandidate Memory(string turn, int position, double first, double second, params string[] evidence) => new(turn, position, null, turn, "fact", [first, second]) { Evidence = evidence };
+        maas.Data.ChunkCandidate[] pile =
+        [
+            Memory("both parts", 1, 0.96, 0.94, "a"), Memory("silver from it", maas.Data.ChunkRecall.SilverPositions + 9, 0.95, 0.1, "b"), Memory("silver said more", maas.Data.ChunkRecall.SilverPositions + 2, 0.95, 0.1, "c"),
+            Memory("ties with silver", 2, 0.95, 0.1, "d"), Memory("beneath silver", 3, 0.9, 0.1, "b"), Memory("the fifth", 4, 0.85, 0.1, "e"), Memory("past the most", 5, 0.8, 0.1, "f"),
+            Memory("does not stand out", 6, 0.1, 0.6, "g"), Memory("under the bar", 7, 0.1, 0.45, "h"), Memory("taken back", 8, 0.1, 0.97, "i"),
+        ];
+        var standing = maas.Data.RecallRules.Standing(pile, new HashSet<string> { "taken back" }, rules);
+        // The first part's scores are too few to measure; the second's are enough, and its line is 0.7.
+        var packed = maas.Data.RecallList.Pack(standing, [new(29, 0.9, 0.1), new(40, 0.5, 0.1)], 2, 0.5, 5, rules);
+        var low = maas.Data.RecallList.Pack([Memory("low", 1, 0.45, 0)], [], 1, 0.5, 5, rules);
+        return string.Join("\n", packed.Chunks.Concat(low.Chunks).Select(chunk => $"{chunk.PromptChunk} {chunk.TurnId}")) + "\n"
+            + string.Join("|", maas.Data.RecallRules.Parts("How are my dogs doing? Is the lease signed yet?", rules)) + "\n" + maas.Data.ChunkRecall.Pile([[0.1]], "ash", "current", rules);
+    }
+
+    // Every rule the page lists is one recall reads: taken off the list, what recall does changes. Cosine similarity is the score itself, so it has no off.
+    [Fact]
+    public void Every_rule_listed_is_one_recall_goes_by()
+    {
+        string all = Recalled(maas.Data.RecallRules.All);
+
+        Assert.Same(maas.Data.RecallRules.CosineSimilarity, maas.Data.RecallRules.All[0]);
+        Assert.Empty(maas.Data.RecallRules.All.Skip(1).Where(rule => Recalled(maas.Data.RecallRules.All.Where(other => other != rule).ToList()) == all).Select(rule => rule.Name));
+    }
+
+    // With no rules listed nothing is left out, so a rule written past the list is caught here: every memory comes back for every part, closest first.
+    [Fact]
+    public void No_rule_acts_that_is_not_listed()
+    {
+        string none = Recalled([]);
+
+        var packed = none.Split('\n').TakeWhile(line => line.Length > 1 && char.IsDigit(line[0])).ToList();
+        Assert.Equal(21, packed.Count);
+        Assert.Equal(["2 taken back", "1 both parts"], packed.Take(2));
+        // Of the read, only whose memories, the latest writing of each, and the vectors asked for are left.
+        string query = none[none.IndexOf("let Mine", StringComparison.Ordinal)..];
+        Assert.DoesNotContain("!in", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("!=", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("leftanti", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("| top ", query, StringComparison.Ordinal);
+    }
+
     // One list, the closest first, the best Cap packed and nothing under the bar, each left out saying why.
     [Fact]
     public void The_recall_list_packs_the_best_of_the_chunks()
