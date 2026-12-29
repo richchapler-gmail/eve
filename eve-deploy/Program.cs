@@ -35,6 +35,9 @@ static async Task<int> RunAsync(string[] args)
     // test-report writes GitHub's test run on main, and the governance audits, to Logs as Type test.
     if (args is ["test-report", string resultsFolder])
         return await TestReport.RunAsync(resultsFolder);
+    // check-governance reads every tracked file as test-report does, prints each finding and fails on any, with no sign-in and nothing written.
+    if (args is ["check-governance"])
+        return CheckGovernance.Run();
     // pull-requests writes the open pull requests and each one's build and test to Logs as Type test, for In Flight.
     if (args is ["pull-requests", string listPath])
         return await PullRequestReport.RunAsync(listPath);
