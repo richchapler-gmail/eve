@@ -368,7 +368,10 @@ public static class Program
             return new SilverTools(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()),
                 // A prompt whose row names a size of its own runs on that.
                 (prompt, given, token) => ModelThrough(provider, JobModels.HeldModel(prompt.Job, EvaluationTools.EmbeddedCatalog()) ?? model, SilverMaking.MaxTokens, SilverMaking.Caller, ModelThinking.Low)(prompt, given, token),
-                model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync);
+                model, new EmbedTexts(embed.EmbedAsync), provider.GetRequiredService<SendEvent>().SendWholeAsync, provider.GetRequiredService<PromptTools>().InForceAsync,
+                nodes: provider.GetRequiredService<NodeTools>().FollowAsync,
+                claims: new TurnClaims(new ReadingStorage(FunctionSettings.Required(Environment.GetEnvironmentVariable(FunctionSettings.StorageAccountSetting), FunctionSettings.StorageAccountSetting),
+                    StorageContainers.Named(TurnClaims.ContainerName, Environment.GetEnvironmentVariable(StorageContainers.PrefixSetting)), credential)));
         });
         // The words typed on the Prompts page, put through the same steps; what it is given can write a Costs row and nothing else.
         services.AddSingleton(provider => new TryPrompts(DataExplorerCalls.TableQuery(provider.GetRequiredService<NonRetryingKustoClient>()), provider.GetRequiredService<PromptTools>().InForceAsync,

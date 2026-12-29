@@ -346,6 +346,37 @@ public static class TestInstanceUse
     public static string SilverQuery(DateTimeOffset since)
         => $"{ChunkRechunking.CurrentRows} | where UserId == {KustoText.Quote(UserId)} and Rechunked >= {KustoText.Time(since)} and Subject == '' | project Chunk, BronzeKeys, TranscriptIds | order by Chunk asc";
 
+    // Silver Follows Bronze on the copy, turned on for the one turn that tries it and off again, since a turn followed is not left for the learning run.
+    public static Call FollowBronze(bool on) => new(ConfigureAnswer.SetEnrichSettingsFunctionName, new JsonObject { ["silverFollowsBronze"] = on ? 1 : 0 }, SignedInFrom(OwnerPress.FromPage));
+
+    // What follow_bronze said of the turns it followed, and the nodes it kept of them.
+    public static string FollowedLinesQuery(DateTimeOffset since)
+        => $"{EveTables.Logs} | where Timestamp >= {KustoText.Time(since)} and Message startswith {KustoText.Quote(SilverMaking.FollowFunctionName + ": turn")} | project Level, Message";
+
+    public static string FollowedNodesQuery(DateTimeOffset since)
+        => $"{EveTables.SilverNodes} | where UserId == {KustoText.Quote(UserId)} and Made >= {KustoText.Time(since)} | summarize arg_max(Made, *) by SilverNodeId | project Words, Type, BronzeNodeIds, ChunkIds, TranscriptIds";
+
+    // Null while the line or a node is still to land.
+    public static (Outcome Outcome, string Detail)? JudgeFollowed(IReadOnlyList<KustoRow> lines, IReadOnlyList<KustoRow> nodes)
+    {
+        string said = OneLine(string.Join(" / ", lines.Select(row => row.Text("Message"))));
+        if (lines.Any(row => row.Text("Level") == LogLevels.Error))
+            return (Outcome.Failed, $"a turn was not followed whole: {said}");
+        if (lines.Count == 0 || nodes.Count == 0)
+            return null;
+        string kept = string.Join(", ", nodes.Select(row => $"{row.Text("Words")} {row.Text("Type")} [{row.Strings("BronzeNodeIds").Count} Bronze, {row.Strings("ChunkIds").Count} chunks]"));
+        return (nodes.All(row => row.Strings("BronzeNodeIds").Count > 0 && row.Strings("TranscriptIds").Count > 0) ? Outcome.Answered : Outcome.Failed, $"{nodes.Count} Silver nodes made by themselves: {kept}; {said}");
+    }
+
+    // What follow_bronze runs, by file.
+    private static readonly string[] FollowingFiles = ["SilverFunctions.cs", "SilverTools.cs", "SilverMaking.cs", "NodeTools.cs", "NodeMaking.cs", "NodeJudging.cs", "TurnClaims.cs"];
+
+    // Whether this try follows a turn: for a change to what follows one, or one whose files are not known, since it adds minutes.
+    public static bool Follows(string? changedFiles) => string.IsNullOrWhiteSpace(changedFiles) || Touches(changedFiles, FollowingFiles);
+
+    private static bool Touches(string changedFiles, IReadOnlyList<string> files)
+        => changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => files.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
+
     // How many Silver memories a learning run says it wrote, and 0 when it says none, since what to keep is a model's choice.
     public static int SilverWritten(string learned)
         => System.Text.RegularExpressions.Regex.Match(learned, @"(\d+) Silver written") is { Success: true } said ? int.Parse(said.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) : 0;
@@ -533,7 +564,7 @@ public static class TestInstanceUse
     // Whether this try makes the copy learn: always while learning is not paused, else only for a change to what learns, or one whose files are not known.
     public static bool Learns(string? changedFiles, bool paused)
         => !paused || string.IsNullOrWhiteSpace(changedFiles)
-            || changedFiles.Split('\n', StringSplitOptions.TrimEntries).Any(file => LearningFiles.Contains(file[(file.LastIndexOf('/') + 1)..], StringComparer.Ordinal));
+            || Touches(changedFiles, LearningFiles);
 
     // One run of the medallion pipeline: refine_chunks says Succeeded whatever became of each person's Silver and Gold, so what it says of each is read.
     public static (Outcome Outcome, string Detail) JudgeLearning(string? status, string message, IReadOnlyList<DataFactoryActivityRun> activities)

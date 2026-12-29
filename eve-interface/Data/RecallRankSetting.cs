@@ -27,7 +27,7 @@ public sealed class RecallRankSetting
     // Whether a turn's Silver is made as its Bronze lands: off until the owner says so, and a row like the others, so turning it on is no deploy.
     public static RecallRankSetting SilverFollowsBronze { get; } = new(
         "silverFollowsBronze", "Silver following Bronze", 0.0, 0.0, 1.0,
-        "One makes a turn's Silver as soon as its Bronze lands, by the Silver Chunk prompts in use; zero makes none.", HeuristicStages.Chunk, whole: true);
+        "One makes a turn's Silver as soon as its Bronze lands, its memories by the Silver Chunk prompts in use and its nodes by Silver Node's two; zero makes none.", HeuristicStages.Chunk, whole: true);
 
     public string HeuristicId { get; }
     public string Noun { get; }

@@ -12,9 +12,9 @@ Eve is a memory that any chat reaches through her MCP tools, with a web interfac
 
 The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box means not built yet. The first page, recall rule set, is the design recall is being built toward, and only its Node Attributes box is dashed though more of it is not built. As of December 29, 2026:
 
-- **Built and running**: User Prompt with its spelling correction, Extract Words, Bronze Chunk, Bronze Node and Response. Bronze Chunk still reads one turn before, where the page says none
-- **Running another way**: Silver Chunk is made by the page's five prompts, by a job on the quarter hour that runs only while the owner has not paused it, rather than as its Bronze lands. Match Nodes, Pull Associated, Match Chunks and Pack Prompt are one step today: every chunk is scored by its cosine similarity with each part of the prompt and by nothing else, though not yet through its nodes, and the best three for each part that pass the page's two tests are packed
-- **Built and not turned on**: Silver Node and Gold Node, made only for a few turns or nodes named by hand, Silver Node by the page's two prompts; and Gold Chunk, paused, by an older prompt than the two the page names
+- **Built and running**: User Prompt with its spelling correction, Extract Words, Bronze Chunk, Bronze Node, Silver Chunk, Silver Node and Response. Both Silvers are made of each thing said as soon as its Bronze is kept, while Silver Follows Bronze is on under Settings, Packing. Bronze Chunk still reads one turn before, where the page says none
+- **Running another way**: Match Nodes, Pull Associated, Match Chunks and Pack Prompt are one step today: every chunk is scored by its cosine similarity with each part of the prompt and by nothing else, though not yet through its nodes, and the best three for each part that pass the page's two tests are packed
+- **Built and not turned on**: Gold Node, made only for a few turns or nodes named by hand; and Gold Chunk, paused, by an older prompt than the two the page names
 - **Not built**: Gold Chunk looking back at similar Silver and Gold, with its two prompts, and Node Attributes
 
 ## Project layout

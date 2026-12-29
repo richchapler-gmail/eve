@@ -91,7 +91,7 @@ public static class ConfigureAnswer
             Padding("silverPaddingAfter", "Silver Padding After", RecallRankSetting.SilverPaddingAfter, silverAfter,
                 "Transcripts after each one, read only by Re-Chunk when it is asked for by name."),
             Padding("silverFollowsBronze", "Silver Follows Bronze", RecallRankSetting.SilverFollowsBronze, RecallRankSetting.SilverFollowsBronze.Read(live[5]),
-                "On, each thing said is made into Silver as soon as its Bronze is kept, a few small calls each time. Off, no Silver is made."),
+                "On, each thing said is made into Silver, its memories and its nodes on the graph, as soon as its Bronze is kept, a few small calls each time. Off, no Silver is made."),
         ];
     }
 
