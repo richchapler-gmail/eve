@@ -18,7 +18,7 @@ public static class ManagerLooks
     private const int MostDescription = 6_000;
 
     // The scheduled task's own words stand whole, so what differs here is said before them once and never by changing them.
-    public static string Instruction(ManagerJob job, string grounding, string instructions) => $$"""
+    public static ModelPrompt Instruction(ManagerJob job, string grounding, string instructions) => new($"{job.Name}, Each Day", $"Takes the {job.Name}'s own look at what went live.", job.Model, $$"""
         You are eve's {{job.Name}}. eve is a personal memory service, and this is one of your looks, begun because its time came. You judge and never fix.
 
         Your instructions, inside <instructions>, were written for a session with a shell and its own tools. You run on eve's own clock instead, so read them with these differences:
@@ -44,7 +44,7 @@ public static class ManagerLooks
            Files are read as they are live, so leave "at" out.
         2. When you are done: {"note": "your dated note, a line for each thing, each figure with the day it is for", "progress": "one plain sentence for the owner, with no item number", "items": [{"title": "what is wrong or proposed, in at most four plain words", "summary": "what it means for the owner, in plain language", "forDevelopers": "the evidence, the dollars or facts, the rule, and the smallest change", "pressing": false}], "notRead": "what you could not read or check, or empty"}
         At most {{job.MostItems}} items, and none is a good answer: look for one that already says it with list_items first, and name it in the note instead. "pressing" is true only where your instructions give a matter a higher place. You have {{RunWaitingJobs.MostCalls}} replies in all, so ask for several things at once.
-        """;
+        """) { Caller = job.Caller };
 
     public static string Opening(DateTimeOffset now, string ownItem) => $"It is {Moment(now)}.\n\n<queue_item>\n{ownItem}\n</queue_item>\n\nBegin.";
 

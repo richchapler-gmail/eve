@@ -86,9 +86,9 @@ public static class ConfigureAnswer
             Padding("bronzePadding", "Bronze Padding", RecallRankSetting.BronzePadding, bronze,
                 "Transcripts before each new one the live chunker reads, so it, them and yes say what they mean. Zero reads none."),
             Padding("silverPaddingBefore", "Silver Padding Before", RecallRankSetting.SilverPaddingBefore, silverBefore,
-                "Transcripts before each one Re-Chunk reads to make its memories stand alone."),
+                "Transcripts before each one Silver is made from, so its memories say who or what is meant."),
             Padding("silverPaddingAfter", "Silver Padding After", RecallRankSetting.SilverPaddingAfter, silverAfter,
-                "Transcripts after each one Re-Chunk reads, since by then the rest of the conversation is there."),
+                "Transcripts after each one, read only by Re-Chunk when it is asked for by name."),
         ];
     }
 

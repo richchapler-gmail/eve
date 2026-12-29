@@ -19,6 +19,10 @@ public static class MemoryVectors
     // The words a memory's vector is made from: what eve said without "Eve says", an opening all of hers share. decision-eves-side-is-said-by-eve
     public static string Text(string chunk) => $"trim(@'\\s+', replace_regex({chunk}, @'(?i)^(the answer|eve) (says|said)( that)?,?\\s+', ''))";
 
+    // The same words of one memory about to be written, so its vector stands under the name a search looks it up by.
+    public static string TextOf(string chunk)
+        => System.Text.RegularExpressions.Regex.Replace(chunk, @"^(the answer|eve) (says|said)( that)?,?\s+", string.Empty, System.Text.RegularExpressions.RegexOptions.IgnoreCase | System.Text.RegularExpressions.RegexOptions.CultureInvariant).Trim();
+
     // The words of every current Silver and Gold memory, and when each was made.
     public static string TextsQuery
         => $"union ({ChunkRechunking.CurrentRows} | project UserId, Chunk, Made = Rechunked), ({ChunkDistilling.CurrentQuery} | project UserId, Chunk, Made = Distilled)"

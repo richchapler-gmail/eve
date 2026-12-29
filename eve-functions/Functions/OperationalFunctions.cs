@@ -123,7 +123,7 @@ public sealed class OperationalFunctions
 
     // refine_chunks, Private, run by Data Factory's medallion pipeline, each quarter hour unless paused, as the factory's identity.
     [Function(ChunkRefining.FunctionName)]
-    [Description("Private, run by Data Factory every quarter hour: refines new chunks from Bronze to Silver and from Silver to Gold.")]
+    [Description("Private, run by Data Factory every quarter hour: makes Silver of what was said since the last run, and Gold from Silver unless it is paused.")]
     public Task<IActionResult> RefineChunksAsync(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = maas.Providers.FunctionAppRoutes.FunctionsItem + "/" + ChunkRefining.FunctionName + "/invoke")] HttpRequest request,
         FunctionContext context)

@@ -46,20 +46,61 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
+          GetPromptsRequest: {
+            type: 'object'
+            properties: {
+              name: {
+                type: 'string'
+                description: 'One prompt\'s name, such as Re-Chunk; every prompt when left out.'
+              }
+              history: {
+                type: 'boolean'
+                description: 'True, with a name, to list its versions too, newest first.'
+              }
+            }
+          }
+          SetPromptRequest: {
+            type: 'object'
+            required: [
+              'name'
+            ]
+            properties: {
+              name: {
+                type: 'string'
+                description: 'The prompt to change, as get_prompts names it, such as Find.'
+              }
+              words: {
+                type: 'string'
+                description: 'Its new words, whole. Left out when version is given.'
+              }
+              version: {
+                type: 'integer'
+                description: 'An earlier version to put back, in place of words.'
+              }
+              because: {
+                type: 'string'
+                description: 'Why it is changed, in one sentence, kept with the version.'
+              }
+              readVersion: {
+                type: 'integer'
+                description: 'The version that was read before changing it; if it has been changed since, nothing is saved.'
+              }
+            }
+          }
           SetModelRequest: {
             type: 'object'
             required: [
               'job'
-              'family'
+              'size'
             ]
             properties: {
               job: {
                 type: 'string'
                 description: 'The job to change, as get_models names it, such as Re-Chunk.'
               }
-              family: {
+              size: {
                 type: 'string'
-                description: 'The kind of model it runs on, whose newest is used: Haiku, Sonnet or Opus.'
+                description: 'The size of model it runs on: Small, Medium or Large; get_models says which model each is.'
               }
             }
           }
