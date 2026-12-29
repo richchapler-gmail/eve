@@ -692,6 +692,38 @@ public sealed class GraphSchemaTests(Xunit.Abstractions.ITestOutputHelper output
         Assert.True(string.Join(", ", approved.Select(change => $"{change.Pull} at {change.AskedAt:HH:mm:ss}")) == expected, equivalenceClass);
     }
 
+    // A question that names a pull request where a press does not count it is refused with what to do, and one already kept still takes a note.
+    [Theory]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "new", "854", "named only beneath what he is shown")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "reworded", "854", "an old question changed to that")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "listed", "854", "one of many sent at once")]
+    [InlineData("It starts.", "titled", "854", "named only in the title, which a press does not read")]
+    [InlineData("Pull request 853 goes live.\n\nFor the workers:\npull request 854 goes live", "new", "854", "one shown and another only beneath")]
+    [InlineData("Pull request 854 goes live.\n\nFor the workers:\npull request 854 goes live", "new", null, "shown, and said again beneath")]
+    [InlineData("It starts.\n\nFor the workers:\nsee pull request 854", "new", null, "a number beneath that is not said to go live")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "noted", null, "a note on a question kept before this rule")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "dropped", null, "that question dropped")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", "work", null, "an item of work, which nobody presses")]
+    public void AQuestionThatWouldLoseHisYesIsNotSaved(string description, string how, string? pull, string equivalenceClass)
+    {
+        string title = how == "titled" ? "Pull request 854 goes live" : "Memory: Go?";
+        var kept = Asked with { Title = title, Description = how == "reworded" ? "It starts." : description };
+        System.Text.Json.Nodes.JsonObject New(string subject) => new() { ["title"] = title, ["subject"] = subject, ["description"] = description };
+        var (body, latest) = how switch
+        {
+            "reworded" => (new System.Text.Json.Nodes.JsonObject { ["description"] = description }, kept),
+            "noted" => (new System.Text.Json.Nodes.JsonObject { ["addComment"] = "looked at" }, kept),
+            "dropped" => (new System.Text.Json.Nodes.JsonObject { ["status"] = "Dropped" }, kept),
+            "work" => (New("memory"), (QueueItem?)null),
+            _ => (New(QueueTable.ApprovalsSubject), null),
+        };
+
+        string? refusal = how == "listed" ? QueueTable.AddMany([body], "eve", Asked.SavedAt, () => "q-new").Refusal
+            : QueueTable.Change(body, latest, "eve", Asked.SavedAt.AddMinutes(1), () => "q-new").Refusal;
+
+        Assert.True(pull is null ? refusal is null : refusal?.Contains($"\"pull request {pull} goes live\" up into the words he is shown", StringComparison.Ordinal) == true, equivalenceClass + ": " + refusal);
+    }
+
     // The words a press is kept by cannot be written by a chat or a developer, wherever in the comment they are put and in however many saves; a yes
     // said out loud keeps the words it always had.
     [Theory]

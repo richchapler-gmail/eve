@@ -19,11 +19,13 @@ public sealed class QueueItems
     private readonly Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
     private readonly Func<CancellationToken, Task<string>> _askModel;
     private readonly Action<string> _warn;
+    private readonly Action<string> _fail;
 
     public QueueItems(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null, Func<CancellationToken, Task<string>>? askModel = null,
-        Action<string>? warn = null)
+        Action<string>? warn = null, Action<string>? fail = null)
     {
+        _fail = fail ?? (_ => { });
         _warn = warn ?? (_ => { });
         _askModel = askModel ?? (_ => Task.FromResult(QueueAsks.Model));
         _query = query ?? throw new ArgumentNullException(nameof(query));
@@ -104,6 +106,8 @@ public sealed class QueueItems
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
         string answer = item.Approved ? "answered Yes" : "answered No, so what it asked is not to be done";
         await SaveEndedAsync(item, person, answer, cancellationToken).ConfigureAwait(false);
+        if (ApprovedChanges.Lost(item) is { } lost)
+            _fail(lost);
         return new JsonObject { ["saved"] = true };
     }
 
