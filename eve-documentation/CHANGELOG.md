@@ -5,7 +5,7 @@ Every round of work on eve, newest first. Each entry says what the round was and
 ### 2026-12-29 · Build 1.2026.1229.1200 · Graph: Metal Nodes, Bronze First
 
 Queue items q-4706fb1e66 and q-f34b533ec1. Every word on the graph starts out bronze, a white icon on a metal node with a Bronze badge beside what it is. Where a Silver node has taken a word in, the Silver node is drawn in its place, in silver, with the word's edges and counts, and Gold takes Silver's place the same way; pressed, it lists the Bronze words it was made from. It goes by each saying and not by the word, so a word that meant two things is drawn as each. A word judged to name no thing where it was said leaves the drawing there. The person's own node and a photo's keep their pictures, and a node with a portrait gets a metal rim. Only the drawing changed: nothing is made or judged by it, and recall reads what it did. No Silver node is kept yet, so today it is all bronze. The three metals are one definition for the page's pills and the graph. A try on the test copy now runs the page's two queries over a small made-up graph.
-Substrate: Azure unchanged; Data Explorer unchanged; code about 280 lines more, one new file; tests 15 cases more.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 235 lines more, one new file; tests 15 cases more.
 
 ### 2026-12-28 · Build 1.2026.1228.1605 · Graph: Ordinary Words Aren't Names
 
