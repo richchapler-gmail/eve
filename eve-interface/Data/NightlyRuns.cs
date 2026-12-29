@@ -22,7 +22,7 @@ public static class NightlyRuns
     ];
 
     // Why the clock does not start Silver and Gold, as get_nightly would say it; null starts them. Gold alone is held by ChunkRefining.GoldPaused. decision-the-medallion-runs-on-a-schedule-until-it-catches-up
-    public static readonly string? MedallionPaused = null;
+    public static readonly string? MedallionPaused = "paused by the owner, December 29, 2026";
 
     // Why the clock does not start this pipeline, or null for one it starts.
     public static string? Paused(string pipeline) => pipeline.EndsWith("pipeline_medallion", StringComparison.Ordinal) ? MedallionPaused : null;
