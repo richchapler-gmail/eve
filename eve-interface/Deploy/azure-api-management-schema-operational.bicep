@@ -250,6 +250,61 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               }
             }
           }
+          MakeSilverNodesRequest: {
+            type: 'object'
+            required: [
+              'turns'
+            ]
+            properties: {
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The turns to read, by transcript id, at most ten.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
+          MakeGoldNodesRequest: {
+            type: 'object'
+            properties: {
+              nodes: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'The Silver nodes to join, by id, at most 150.'
+              }
+              turns: {
+                type: 'array'
+                items: {
+                  type: 'string'
+                }
+                description: 'In place of nodes, turns by transcript id, at most ten, to try Gold from Silver that is only tried; never with write.'
+              }
+              write: {
+                type: 'boolean'
+                description: 'True to keep what is made; left out, it is only returned.'
+              }
+            }
+          }
+          GetNodeLineageRequest: {
+            type: 'object'
+            properties: {
+              word: {
+                type: 'string'
+                description: 'A word on the graph, such as rex.'
+              }
+              id: {
+                type: 'string'
+                description: 'In place of word, one Silver or Gold node by its id.'
+              }
+            }
+          }
           GetLogsRequest: {
             type: 'object'
             properties: {

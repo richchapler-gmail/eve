@@ -135,7 +135,7 @@ public static class ErrorTriage
     }
 
     public static bool MetTheStop(ErrorRow row)
-        => maas.Diagnostics.DataExplorerStoppedFailure.MessageMatches(row.Message) || maas.Diagnostics.DataExplorerStoppedFailure.NamesStop(row.Message);
+        => maas.Diagnostics.DataExplorerStoppedFailure.Names(row.Message);
 
     // The search of memory slowed for eleven hours before Data Explorer stopped it, and only failures were read; a search that is only slow is a cause too.
     public const string SlowSearchOpening = "My memory search is slow";

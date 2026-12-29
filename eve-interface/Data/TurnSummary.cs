@@ -8,11 +8,6 @@ namespace maas.Data;
 // filler around them. embed_turn asks for one per speaker as a turn lands. decision-recall-is-moving-to-four-lanes-built-when-first-used
 public static class TurnSummary
 {
-    // The models each job runs on when the function app has no setting naming one; deploy-manifest.json's summaryFamilies is what Deploy All
-    // writes. decision-every-summary-job-runs-on-haiku
-    public const string SummarizeModel = "claude-haiku-5-5";
-    public const string RestateModel = "claude-haiku-5-5";
-
     // Each job's Costs row Caller, so what chunking and restating spend, and on which model, read apart from each other and from the answers.
     public const string Caller = "summarize";
     public const string RestateCaller = "restate";
@@ -45,7 +40,7 @@ public static class TurnSummary
         "What follows " + TranscriptPlaceholders.AttachmentMark + " is a picture or a file sent with the words, and \"this\" or \"that\" said beside it usually means it. ";
 
     // The chunk prompt: best effort, a joke kept as one since it was said, judged by whether recall finds the turn. decision-a-chunk-leads-back-to-what-was-said
-    public const string Instruction =
+    public static ModelPrompt Instruction { get; } = new("Real-Time Chunk", "Breaks one side of a turn into short memories.", JobModels.Chunk,
         "The line \"Speaking:\" says who is speaking, and \"Speaking to:\" who they are talking to. " + WhoIsWho +
         "Break the rest of the text into its salient chunks, one per line, each a short plain sentence that says what the speaker meant: the nouns, " +
         "proper nouns, places, dates and numbers a later question might ask about, in the speaker's own words for names. " +
@@ -62,7 +57,13 @@ public static class TurnSummary
         "\"On 2026-12-07 Alex was working through a checklist\". Something one speaker asks or tells another to do is the other's to do: " +
         "\"Alex was asked to press Run\", never \"" + ChunkQuestions.Eve + " will press Run\". When " + ChunkQuestions.Eve + " is speaking, write what she says is so as the claim " +
         "itself, without \"" + ChunkQuestions.Eve + " says\": \"The treebank is about 250,000 words of web text\"; what she did, thinks, wants or means to do begins with her name. " +
-        NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".";
+        NamesEveryThing + "Leave out greetings, filler and anything general. Write nothing else. If the text holds nothing worth keeping, answer " + NoFacts + ".")
+    {
+        Also = ["Says what kind each one is, such as an opinion, a plan or a joke."],
+        NeedsWords = [.. ChunkKinds.All.Where(kind => kind != ChunkKinds.Summary), NoFacts],
+        BeforeSaving = "The next evaluation reads its whole history again with the new words, about $2 for PerLTQA, and its score can't be compared with the ones before.",
+        Caller = Caller,
+    };
 
     // The whole turn, both sides, restated in one line of the same shape every time, so the same question asked again is said the same way.
     // decision-every-turn-is-restated-as-one-summary

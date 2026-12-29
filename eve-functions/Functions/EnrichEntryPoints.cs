@@ -192,8 +192,13 @@ public sealed class EnrichEntryPoints
             .Select(line => JsonKinds.StringOrNull(shown[line.Key]) is { Length: > 0 } text ? $"{line.Label}: {text}" : null)
             .Append(JsonKinds.StringOrNull(shown["failure"]?["message"]) is { Length: > 0 } failure ? $"failed: {failure}" : null)
             .OfType<string>().ToList();
+        // Every read fails at once while the database is stopped, and one plain sentence says it better than a line for each.
+        if (failed.Any(maas.Diagnostics.DataExplorerStoppedFailure.Names))
+            failed = [$"{NotReadLabel}: {maas.Diagnostics.DataExplorerStoppedFailure.Sentence}"];
         return failed.Count == 0 ? enriched : enriched + "\n" + SectionRule + "\n" + string.Join("\n", failed);
     }
+
+    public const string NotReadLabel = "memory not read";
 
     private static readonly (string Key, string Label)[] ShownLines =
     [
@@ -227,6 +232,13 @@ public sealed class EnrichEntryPoints
             if (recalled is not null)
                 return recalled;
             recallError = error;
+        }
+        // The reads below would each wait out the same stop and find nothing.
+        if (maas.Diagnostics.DataExplorerStoppedFailure.Names(recallError))
+        {
+            var unread = PackedWithInstructions(prompt, [], null);
+            unread["recallError"] = recallError;
+            return unread;
         }
 
         var call = System.Diagnostics.Stopwatch.StartNew();
@@ -469,8 +481,7 @@ public sealed class EnrichEntryPoints
         ArgumentNullException.ThrowIfNull(body);
         double? similarity = body["recallSimilarity"] is JsonValue bar && bar.TryGetValue(out double read) ? read : null;
         int? packed = body["recallPackedTurns"] is JsonValue cap && cap.TryGetValue(out int count) ? count : null;
-        double? eveWeight = body["recallEveWeight"] is JsonValue weight && weight.TryGetValue(out double weighed) ? weighed : null;
-        var overrides = new maas.Data.RecallOverrides(similarity, packed, eveWeight);
+        var overrides = new maas.Data.RecallOverrides(similarity, packed);
         return overrides.IsEmpty ? null : overrides;
     }
 

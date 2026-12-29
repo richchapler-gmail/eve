@@ -19,20 +19,22 @@ public sealed class QueueItems
     private readonly Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _ask;
     private readonly Func<CancellationToken, Task<string>> _askModel;
     private readonly Action<string> _warn;
+    private readonly Action<string> _fail;
 
     public QueueItems(Func<string, CancellationToken, Task<IReadOnlyList<KustoRow>>> query, Func<string, CancellationToken, Task> command, Func<DateTimeOffset>? now = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? ask = null, Func<CancellationToken, Task<string>>? askModel = null,
-        Action<string>? warn = null)
+        Action<string>? warn = null, Action<string>? fail = null)
     {
+        _fail = fail ?? (_ => { });
         _warn = warn ?? (_ => { });
-        _askModel = askModel ?? (_ => Task.FromResult(QueueAsks.Model));
+        _askModel = askModel ?? (_ => Task.FromResult(EvaluationTools.EmbeddedCatalog().RestateModel));
         _query = query ?? throw new ArgumentNullException(nameof(query));
         _command = command ?? throw new ArgumentNullException(nameof(command));
         _now = now ?? (() => DateTimeOffset.UtcNow);
         _ask = ask ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
     }
 
-    // MCP tool: the person asking's newest turn, or the newest holding search, read by Haiku beside the open items' titles; each ask in it, in their
+    // MCP tool: the person asking's newest turn, or the newest holding search, read by a small model beside the open items' titles; each ask in it, in their
     // own words, is appended to the item it belongs to or added as a new item, and the answer says what was entered and what the call used.
     public async Task<JsonNode?> EnterAsksAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -104,6 +106,8 @@ public sealed class QueueItems
             return new JsonObject { ["saved"] = false, ["message"] = refusal };
         string answer = item.Approved ? "answered Yes" : "answered No, so what it asked is not to be done";
         await SaveEndedAsync(item, person, answer, cancellationToken).ConfigureAwait(false);
+        if (ApprovedChanges.Lost(item) is { } lost)
+            _fail(lost);
         return new JsonObject { ["saved"] = true };
     }
 

@@ -4,22 +4,10 @@ using System.Globalization;
 
 namespace maas.Data;
 
-// One recall number kept as a Heuristics row in its Threshold column, read by Enrich on the next turn; the shape the rarity bar and the
-// pack deviations share, so a third such setting is an instance rather than a class.
+// One recall number kept as a Heuristics row in its Threshold column, read by Enrich on the next turn; the shape the
+// paddings share, so another such setting is an instance rather than a class.
 public sealed class RecallRankSetting
 {
-    // The share of turns a word is found in counts only near-exact matches, since at the pack bar every word is in every turn and every weight is the same.
-    public static RecallRankSetting RarityBar { get; } = new(
-        "recallRarityBar", "rarity bar", 0.9, 0.0, 1.0,
-        "The least similarity at which a word counts as found in a past turn when recall weighs how rare the word is. A word found in fewer turns " +
-        "weighs more; set below the similarity threshold, every word is found everywhere and every word weighs the same.");
-
-    // Zero packs by Most Transcripts Packed alone; above zero a turn packs only when its Word Sum stands that many deviations over the mean.
-    public static RecallRankSetting PackDeviations { get; } = new(
-        "recallPackDeviations", "pack deviations", 1.0, 0.0, 3.0,
-        "How far over the mean Word Sum of every scored turn, in standard deviations, a turn must stand to be packed. Zero packs by Most " +
-        "Transcripts Packed alone; the cap still applies above zero.");
-
     // Bronze Padding: the transcripts before a new one shown to the live chunker, read and never chunked, so "it" or a bare "yes" can say what it
     // means. decision-a-memory-is-made-with-what-was-said-around-it
     public static RecallRankSetting BronzePadding { get; } = new(

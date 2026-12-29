@@ -28,7 +28,7 @@ public sealed class ManagerJobTests
     // An ask stands until an answer below it settles that pull request for that model, so one change can be given to two models and asked for again.
     [Theory]
     [InlineData("Ask Security Manager: read #744", "744 1", "one ask")]
-    [InlineData("Said first.\n\nAsk Security Manager: read #744, the front door\nAsk Security Manager with Opus: read #744", "744 1|744 Opus 1", "the same change for a second model")]
+    [InlineData("Said first.\n\nAsk Security Manager: read #744, the front door\nAsk Security Manager with Large: read #744", "744 1|744 Large 1", "the same change for a second model, by its size")]
     [InlineData("Ask Security Manager: read #744\nSecurity Manager answers #744: yes.", "", "answered")]
     [InlineData("Ask Security Manager with Opus: read #744\nSecurity Manager answers #744: yes.", "744 Opus 1", "another model's answer settles nothing")]
     [InlineData("Ask Security Manager: read #744\nSecurity Manager answers #744: no.\nAsk Security Manager: read #744", "744 2", "asked again after it changed")]
@@ -280,15 +280,6 @@ public sealed class ManagerJobTests
         Assert.Equal(1, System.Text.Json.JsonSerializer.Deserialize<RunWaitingJobs.Reading>(job.Store.Kept[$"{Item}-744-chosen-1"])!.Misses);
         Assert.Equal("claude-test", System.Text.Json.JsonSerializer.Deserialize<RunWaitingJobs.Reading>(job.Store.Kept[$"{Item}-744-chosen-1"])!.Model);
     }
-
-    // A developer's item goes up by the same steps, more than one at a time when it was started often.
-    [Theory]
-    [InlineData("Haiku", 0, "Haiku", "not yet failed")]
-    [InlineData("Haiku", 2, "Opus", "two steps")]
-    [InlineData("sonnet", 2, null, "past the top")]
-    [InlineData(null, 1, null, "of no kind")]
-    public void AKindSoManyStepsUpIsReadFromOneList(string? family, int steps, string? above, string equivalenceClass)
-        => Assert.True(JobModels.Above(family, steps) == above, equivalenceClass);
 
     // Two asks are read at once: neither model answers until both were asked. Their answers are saved one after the other, so neither note is lost.
     [Fact]
@@ -768,6 +759,28 @@ public sealed class ManagerJobTests
 
         Assert.True(outcome == "live" ? job.PutLive.Count == 1 && job.Written.Count == 0 : job.PutLive.Count == 0 && job.Asked.Count == 0 && Assert.Single(job.Written).Contains(outcome, StringComparison.Ordinal),
             $"{equivalenceClass}: {string.Join("; ", job.Written.Concat(job.Errors))}");
+    }
+
+    // A Yes the question loses is still saved, and Logs says which pull request it did not put live; any other answer is quiet.
+    [Theory]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", true, true, "a Yes, the number only beneath what he was shown")]
+    [InlineData("It starts.\n\nFor the workers:\npull request 854 goes live", false, false, "a No, which loses nothing")]
+    [InlineData("Pull request 854 goes live.", true, false, "a Yes to a number he was shown")]
+    public async Task ALostYesIsSaidInLogs(string description, bool yes, bool said, string equivalenceClass)
+    {
+        var asked = new QueueItem("q-0001", Start, "eve", "a-person", QueueTable.ApprovalsSubject, "Memory: Go?", description, 1, "Open", "", "");
+        string[] columns = ["ItemId", "SavedAt", "SavedBy", "Owner", "Subject", "Title", "Description", "Status", "Comment"];
+        var rows = KustoTable.Read(System.Text.Json.JsonSerializer.Serialize(new[] { new { TableKind = "PrimaryResult", Columns = columns.Select(column => new { ColumnName = column }),
+            Rows = new[] { new[] { asked.ItemId, asked.SavedAt.ToString("O"), asked.SavedBy, asked.Owner, asked.Subject, asked.Title, asked.Description, asked.Status, asked.Comment } } } }));
+        var (saved, failed) = (new List<string>(), new List<string>());
+        var queue = new QueueItems((_, _) => Task.FromResult(rows), (command, _) => { saved.Add(command); return Task.CompletedTask; }, () => Start.AddMinutes(1), fail: failed.Add);
+        var body = JsonNode.Parse(ApprovalList.Answer(new Approval(asked.ItemId, QueueTable.Moment(Start), asked.Title, QueueTable.Words(asked)), yes))!.AsObject();
+        body[NameAskingUser.UserIdField] = "a-person";
+
+        var answer = await queue.AnswerApprovalAsync(body, CancellationToken.None);
+
+        Assert.True(answer!["saved"]!.GetValue<bool>() && saved.Count == 1, equivalenceClass);
+        Assert.True(said ? Assert.Single(failed).Contains("q-0001 does not put pull request 854 live", StringComparison.Ordinal) : failed.Count == 0, equivalenceClass);
     }
 
     // Only the clock saves a reading, so a call from outside may not name one of eve's own as itself, nor the reader's own sign-in write an answer by hand.

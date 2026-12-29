@@ -28,7 +28,10 @@ public sealed class OperationalTools
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task> _sendRecords;
     // Sends records in one batch or not at all; false when one batch can't hold them.
     private readonly Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>> _sendWhole;
-    // The field a failed Re-Chunk names its reason in, so a scheduled run tells it from nothing left to read.
+    private readonly SilverTools? _silver;
+    // The chunk prompt in force, so a comparison asks what a live turn is asked.
+    private readonly Func<CancellationToken, Task<ModelPrompt>> _chunkPrompt;
+    // The field a failed Re-Chunk names its reason in.
     private const string RechunkFailure = "failure";
     private readonly Func<string, string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>> _compare;
 
@@ -48,15 +51,17 @@ public sealed class OperationalTools
         Func<CancellationToken, Task<(IReadOnlyList<JobRun> Runs, string? Error)>>? readRuns = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? judgeNodes = null,
         Func<string, string, string, CancellationToken, Task<(string Text, string Error, long InputTokens, long OutputTokens)>>? suspectJokes = null,
-        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null)
+        Func<IReadOnlyList<byte[]>, CancellationToken, Task<bool>>? sendWhole = null, SilverTools? silver = null, Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null)
     {
+        _chunkPrompt = chunkPrompt ?? (static _ => Task.FromResult(TurnSummary.Instruction));
+        _silver = silver;
         _suspectJokes = suspectJokes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _judgeNodes = judgeNodes ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _readRuns = readRuns ?? (static _ => Task.FromResult<(IReadOnlyList<JobRun>, string?)>(([], null)));
         _embed = embed ?? ((texts, _) => Task.FromResult<IReadOnlyList<TextEmbedding>>(texts.Select(_ => new TextEmbedding(null, "no embedding model is known to the function app")).ToList()));
         _readPortraits = readPortraits ?? ((_, _) => Task.FromResult<IReadOnlyDictionary<string, string>>(new Dictionary<string, string>()));
         _clusterState = clusterState ?? (static () => Task.FromResult<string?>(null));
-        _modelFor = modelFor ?? ((_, _) => Task.FromResult(ChunkRechunking.Model));
+        _modelFor = modelFor ?? ((_, _) => Task.FromResult(EvaluationTools.EmbeddedCatalog().RestateModel));
         _compare = compare ?? ((_, _, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app", 0L, 0L)));
         _rechunk = rechunk ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
         _distill = distill ?? ((_, _, _, _) => Task.FromResult((string.Empty, "no model is known to the function app")));
@@ -221,7 +226,7 @@ public sealed class OperationalTools
     // MCP tool: what eve does on a schedule without being asked, each scheduled pipeline's latest run with its steps and its next run.
     public Task<JsonNode?> GetNightlyAsync(JsonObject body, CancellationToken cancellationToken) => _readNightly(cancellationToken);
 
-    // MCP tool: the person asking's Silver about one subject, the one asked or their most rechunked one with no Gold yet, handed to Haiku, and each
+    // MCP tool: the person asking's Silver about one subject, the one asked or their most rechunked one with no Gold yet, handed to the job's model, and each
     // atomic fact two or more Bronze chunks in two or more turns support appended to GoldChunks through the Event Hub; Gold is made from Silver only.
     public async Task<JsonNode?> DistillChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -238,15 +243,15 @@ public sealed class OperationalTools
                 (row.Time("ValidFrom") ?? DateTimeOffset.MinValue).UtcDateTime, row.Strings("BronzeKeys"), row.Strings("TranscriptIds")))
             .ToList();
         bool hasSilver = statements.Count > 0;
+        string model = await _modelFor(JobModels.Distill, cancellationToken).ConfigureAwait(false);
         statements = ChunkDistilling.AboutTheSubject(statements, subject).ToList();
         if (statements.Sum(statement => statement.BronzeKeys.Count) < ChunkDistilling.FewestBehind)
         {
             if (hasSilver)
-                await MarkDistilledAsync(userId, subject, statements, ChunkDistilling.Model, cancellationToken).ConfigureAwait(false);
+                await MarkDistilledAsync(userId, subject, statements, model, cancellationToken).ConfigureAwait(false);
             return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = $"Fewer than {ChunkDistilling.FewestBehind} Bronze chunks stand behind {subject}'s Silver, so nothing was distilled; rechunk_chunks with subject {subject} makes its Silver." };
         }
 
-        string model = await _modelFor(JobModels.Distill, cancellationToken).ConfigureAwait(false);
         var (text, error) = await _distill(model, ChunkDistilling.Instruction, ChunkDistilling.Prompt(subject, statements), cancellationToken).ConfigureAwait(false);
         if (error.Length > 0)
             return new JsonObject { ["subject"] = subject, ["read"] = statements.Count, ["message"] = "Distilling failed: " + error };
@@ -483,8 +488,8 @@ public sealed class OperationalTools
     private Task MarkDistilledAsync(string userId, string subject, IReadOnlyList<ChunkDistilling.Statement> statements, string model, CancellationToken cancellationToken)
         => _sendRecords([SendEvent.Encode(ChunkDistilling.DistilledThrough(userId, subject, statements, _now().UtcDateTime, model), SendEvent.GoldChunkKind)], cancellationToken);
 
-    // Private, run by Data Factory's medallion pipeline: for the person named, or everyone with Bronze when the factory names no one, Re-Chunk in turn
-    // order until its budget, then Distill the subjects with new Silver, so the medallion runs and catches up without anyone asking.
+    // Private, run by Data Factory's medallion pipeline: for the person named, or everyone with Bronze when the factory names no one, their next turns made into
+    // Silver, then, unless Gold is paused, the subjects with new Silver distilled, so the medallion runs and catches up without anyone asking.
     public async Task<JsonNode?> RefineChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
         if (await LookFirst.StoppedByAsync(body, _readRuns, _now, (message, _) => { AnswerInvoke.FailureLog?.Error(message, QuietJobs.LogsType); return Task.CompletedTask; }, cancellationToken).ConfigureAwait(false) is { } stopped)
@@ -503,35 +508,32 @@ public sealed class OperationalTools
             people.AddRange((await _query(ChunkRefining.PeopleQuery, cancellationToken).ConfigureAwait(false)).Select(row => row.Text("UserId") ?? string.Empty).Where(id => id.Length > 0));
 
         var results = new JsonArray();
-        int calls = 0, read = 0, silver = 0, subjects = 0, gold = 0;
+        int read = 0, silver = 0, subjects = 0, gold = 0;
         long left = 0;
         foreach (string userId in people)
         {
             var asking = new JsonObject { [NameAskingUser.UserIdField] = userId };
-            int personCalls = 0, personRead = 0;
-            JsonNode? lastRechunk = null;
-            while (ChunkRefining.MayStart(_now() - started, ChunkRefining.RechunkBudget))
+            // One read a run: the mark reaches the table through the Event Hub, and a second read before it lands would make the same turns again.
+            SilverTools.Made? made = null;
+            if (_silver is not null && ChunkRefining.MayStart(_now() - started, ChunkRefining.SilverBudget))
             {
-                DateTimeOffset? mark = await ReadThroughAsync(userId, cancellationToken).ConfigureAwait(false);
-                var rechunked = await RechunkAsync(userId, string.Empty, ChunkRefining.BatchesPerRead, cancellationToken).ConfigureAwait(false);
-                lastRechunk = rechunked?["message"];
-                personCalls++;
-                personRead += JsonKinds.TryReadInteger(rechunked?["read"], out long chunks) ? (int)chunks : 0;
-                silver += rechunked?["silver"] is JsonArray written ? written.Count : 0;
-                // Nothing left to read, or a failed call, said in Logs since the factory reads the run as Succeeded and the person's memory would stand still unseen.
-                if (rechunked?["silver"] is not JsonArray)
-                {
-                    if (rechunked?[RechunkFailure] is not null)
-                        AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(ChunkRefining.FunctionName, "read no further for " + userId, null, rechunked["message"]?.ToString()), LogTypes.Function);
-                    break;
-                }
-                // The read-through mark reaches the table through the Event Hub; a call before it lands would read the same Bronze again.
-                if (!await MarkMovedAsync(userId, mark, started, cancellationToken).ConfigureAwait(false))
-                    break;
+                made = await _silver.MakeSilverAsync(userId, SilverMaking.Longest - (_now() - started), cancellationToken).ConfigureAwait(false);
+                var behind = ChunkRefining.Behind(_now(), made.Oldest);
+                string line = ChunkRefining.BehindLine(userId, behind, made.Waiting - made.TurnsRead);
+                // Said in Logs since the factory reads the run as Succeeded and the person's memory would stand still unseen.
+                if (made.Failure.Length > 0)
+                    AnswerInvoke.FailureLog?.Error(FunctionFailureLine.For(ChunkRefining.FunctionName, "made no Silver for " + userId, null, made.Failure), LogTypes.Function);
+                else if (behind > ChunkRefining.MostBehind)
+                    AnswerInvoke.FailureLog?.Warn($"{line}: {made.Message}", LogTypes.Function);
+                else
+                    AnswerInvoke.FailureLog?.Info($"{line}: {made.Message}", LogTypes.Function);
+                read += made.TurnsRead;
+                silver += made.Written;
+                left += made.Waiting - made.TurnsRead;
             }
 
             var picks = new List<string>();
-            if (ChunkRefining.MayStart(_now() - started, ChunkRefining.RunBudget))
+            if (ChunkRefining.GoldPaused is null && ChunkRefining.MayStart(_now() - started, ChunkRefining.RunBudget))
                 picks.AddRange((await _query(ChunkDistilling.PicksQuery(userId, ChunkRefining.MostSubjectsPerRun), cancellationToken).ConfigureAwait(false))
                     .Select(row => row.Text("Subject") ?? string.Empty).Where(subject => subject.Length > 0));
             var distilled = new JsonArray();
@@ -548,21 +550,7 @@ public sealed class OperationalTools
                 distilled.Add((JsonNode)new JsonObject { ["subject"] = subject, ["gold"] = written, ["message"] = answer?["message"]?.DeepClone() });
             }
 
-            var (personLeft, behind) = (await _query(ChunkRefining.BehindQuery(userId), cancellationToken).ConfigureAwait(false))
-                .Select(row => ((long)row.Int("Count"), ChunkRefining.Behind(_now(), row.Time("Oldest"), row.Time("Newest"), row.Time("GoldThrough")))).FirstOrDefault();
-            string behindLine = ChunkRefining.BehindLine(userId, behind, personLeft);
-            if (ChunkRefining.TooFarBehind(behind))
-                AnswerInvoke.FailureLog?.Warn(behindLine, LogTypes.Function);
-            else
-                AnswerInvoke.FailureLog?.Info(behindLine, LogTypes.Function);
-            // This run's own rows are still on their way through Event Hub, so the next run counts them.
-            foreach (var hour in await _query(ChunkRefining.MisreadLastHourQuery(userId), cancellationToken).ConfigureAwait(false))
-                if (ChunkRefining.TooManySetAside(userId, hour.Int("Misread"), hour.Int("Answered")) is { } setAside)
-                    AnswerInvoke.FailureLog?.Error(setAside, LogTypes.Function);
-            calls += personCalls;
-            read += personRead;
-            left += personLeft;
-            results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["rechunkCalls"] = personCalls, ["bronzeRead"] = personRead, ["rechunk"] = lastRechunk?.DeepClone(), ["distilled"] = distilled, ["bronzeLeft"] = personLeft });
+            results.Add((JsonNode)new JsonObject { ["userId"] = userId, ["turnsRead"] = made?.TurnsRead ?? 0, ["silver"] = made?.Message, ["distilled"] = distilled, ["turnsLeft"] = (made?.Waiting ?? 0) - (made?.TurnsRead ?? 0) });
         }
 
         var (given, vectorsWaiting) = await EmbedMemoriesAsync(started, cancellationToken).ConfigureAwait(false);
@@ -572,7 +560,7 @@ public sealed class OperationalTools
             ["vectorsGiven"] = given,
             ["vectorsWaiting"] = vectorsWaiting,
             ["seconds"] = Math.Round((_now() - started).TotalSeconds),
-            ["message"] = ChunkRefining.Summary(calls, read, silver, subjects, gold, left),
+            ["message"] = ChunkRefining.Summary(read, silver, subjects, gold, left),
         };
     }
 
@@ -616,23 +604,7 @@ public sealed class OperationalTools
         return (given, waiting);
     }
 
-    private async Task<DateTimeOffset?> ReadThroughAsync(string userId, CancellationToken cancellationToken)
-        => (await _query(ChunkRefining.ReadThroughQuery(userId), cancellationToken).ConfigureAwait(false)).Select(row => row.Time("Since")).FirstOrDefault();
-
-    // Whether the person's read-through mark has moved past where it stood, asked again every few seconds until it has or the Re-Chunk budget is spent.
-    private async Task<bool> MarkMovedAsync(string userId, DateTimeOffset? before, DateTimeOffset started, CancellationToken cancellationToken)
-    {
-        while (ChunkRefining.MayStart(_now() - started, ChunkRefining.RechunkBudget))
-        {
-            DateTimeOffset? now = await ReadThroughAsync(userId, cancellationToken).ConfigureAwait(false);
-            if (now is not null && (before is null || now > before))
-                return true;
-            await Task.Delay(ChunkRefining.MarkPoll, cancellationToken).ConfigureAwait(false);
-        }
-        return false;
-    }
-
-    // MCP tool: the person asking's next Bronze chunks, in whole turns after their read-through mark, handed to Haiku beside the turns Silver
+    // MCP tool: the person asking's next Bronze chunks, in whole turns after their read-through mark, handed to the job's model beside the turns Silver
     // Padding names around each, gated, and appended to SilverChunks through the Event Hub with what failed a gate to SilverQuarantine.
     public async Task<JsonNode?> RechunkChunksAsync(JsonObject body, CancellationToken cancellationToken)
     {
@@ -875,8 +847,9 @@ public sealed class OperationalTools
         var rates = CostRateTable.FromRateRows(await ratesRead.ConfigureAwait(false));
         string person = turns.Select(turn => turn.Person.Trim()).LastOrDefault(name => name.Length > 0) ?? string.Empty;
 
+        string instruction = await _chunkPrompt(cancellationToken).ConfigureAwait(false);
         using var gate = new SemaphoreSlim(ChunkingComparison.MostCallsAtOnce);
-        var variants = ChunkingComparison.Variants;
+        var variants = ChunkingComparison.Variants(EvaluationTools.EmbeddedCatalog());
         async Task<IReadOnlyList<ChunkRechunking.PriorTurn>> Before(ChunkingComparison.Turn turn)
             => (await _query(ChunkPadding.BronzeQuery(userId, turn.ConversationId, turn.TranscriptId, new DateTimeOffset(DateTime.SpecifyKind(turn.Said, DateTimeKind.Utc))), cancellationToken).ConfigureAwait(false))
                 .Select(row => new ChunkRechunking.PriorTurn(row.Text("Prompt") ?? string.Empty, row.Text("Response") ?? string.Empty, (row.Time("Timestamp") ?? DateTimeOffset.MinValue).UtcDateTime))
@@ -894,7 +867,7 @@ public sealed class OperationalTools
         async Task<ChunkingComparison.Outcome> Chunk(ChunkingComparison.Variant variant, ChunkingComparison.Turn turn, IReadOnlyList<ChunkRechunking.PriorTurn> before)
         {
             var clock = System.Diagnostics.Stopwatch.StartNew();
-            var replies = await Task.WhenAll(ChunkingComparison.Questions(turn, person, before).Select(question => Ask(variant, question))).ConfigureAwait(false);
+            var replies = await Task.WhenAll(ChunkingComparison.Questions(turn, person, before, instruction).Select(question => Ask(variant, question))).ConfigureAwait(false);
             return ChunkingComparison.Tally(replies, clock.ElapsedMilliseconds);
         }
         var outcomes = await Task.WhenAll(turns.Select(async turn =>

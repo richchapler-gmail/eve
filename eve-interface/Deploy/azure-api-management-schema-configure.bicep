@@ -46,20 +46,85 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
             type: 'object'
             properties: {}
           }
+          GetPromptsRequest: {
+            type: 'object'
+            properties: {
+              name: {
+                type: 'string'
+                description: 'One prompt\'s name, such as Re-Chunk; every prompt when left out.'
+              }
+              history: {
+                type: 'boolean'
+                description: 'True, with a name, to list its versions too, newest first.'
+              }
+            }
+          }
+          SetPromptRequest: {
+            type: 'object'
+            required: [
+              'name'
+            ]
+            properties: {
+              name: {
+                type: 'string'
+                description: 'The prompt to change, as get_prompts names it, such as Find.'
+              }
+              words: {
+                type: 'string'
+                description: 'Its new words, whole. Left out when version is given.'
+              }
+              version: {
+                type: 'integer'
+                description: 'An earlier version to put back, in place of words.'
+              }
+              because: {
+                type: 'string'
+                description: 'Why it is changed, in one sentence, kept with the version.'
+              }
+              readVersion: {
+                type: 'integer'
+                description: 'The version that was read before changing it; if it has been changed since, nothing is saved.'
+              }
+            }
+          }
+          TryPromptsRequest: {
+            type: 'object'
+            required: [
+              'said'
+            ]
+            properties: {
+              said: {
+                type: 'string'
+                description: 'The words to try, as somebody would say them to eve.'
+              }
+              unsaved: {
+                type: 'string'
+                description: 'Words not saved yet, to try in place of the ones in use: a JSON object of each prompt\'s name and its whole words, such as {"Find": "..."}.'
+              }
+              saidAt: {
+                type: 'string'
+                description: 'When they were said, as the answer before gave it, so every step is told the same time; now when left out.'
+              }
+              replies: {
+                type: 'string'
+                description: 'The calls the answers so far gave, as a JSON list, so none is made again; left out on the first.'
+              }
+            }
+          }
           SetModelRequest: {
             type: 'object'
             required: [
               'job'
-              'family'
+              'size'
             ]
             properties: {
               job: {
                 type: 'string'
                 description: 'The job to change, as get_models names it, such as Re-Chunk.'
               }
-              family: {
+              size: {
                 type: 'string'
-                description: 'The kind of model it runs on, whose newest is used: Haiku, Sonnet or Opus.'
+                description: 'The size of model it runs on: Small, Medium or Large; get_models says which model each is.'
               }
             }
           }
@@ -102,18 +167,6 @@ resource schema 'Microsoft.ApiManagement/service/apis/schemas@2024-05-01' = {
               mostPacked: {
                 type: 'number'
                 description: 'How many transcripts and chunks are packed at most.'
-              }
-              assistantWeight: {
-                type: 'number'
-                description: 'How much the assistant\'s words weigh against the person\'s, 0 to 1.'
-              }
-              rarityBar: {
-                type: 'number'
-                description: 'How close a word must be to count as found when its rarity is weighed, 0 to 1.'
-              }
-              packDeviations: {
-                type: 'number'
-                description: 'How many standard deviations over the mean a Word Sum must stand to be packed, 0 to 3.'
               }
               bronzePadding: {
                 type: 'integer'

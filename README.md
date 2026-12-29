@@ -10,7 +10,12 @@ Eve is a memory that any chat reaches through her MCP tools, with a web interfac
 
 ## Architecture diagrams
 
-The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box means not built yet.
+The current architecture and deployment paths are drawn in `eve-documentation/eveDiagram.drawio`. It includes the Ant Trails update policies, the trial pipeline in Azure Data Factory, and the shared Azure resources. Open it at [app.diagrams.net](https://app.diagrams.net) or with the draw.io extension in VS Code. A dashed box means not built yet. The first page, recall rule set, is the design recall is being built toward, and only its Node Attributes box is dashed though more of it is not built. As of December 29, 2026:
+
+- **Built and running**: User Prompt with its spelling correction, Extract Words, Bronze Chunk, Bronze Node and Response. Bronze Chunk still reads one turn before, where the page says none
+- **Running another way**: Silver Chunk is made by the page's five prompts, by a job on the quarter hour that runs only while the owner has not paused it, rather than as its Bronze lands. Match Nodes, Pull Associated, Match Chunks and Pack Prompt are one step today: every chunk is scored by its cosine similarity with each part of the prompt and by nothing else, though not yet through its nodes, and the best three for each part that pass the page's two tests are packed
+- **Built and not turned on**: Silver Node and Gold Node, made only for a few turns or nodes named by hand, with Silver still doing the matching to earlier nodes that the page gives to Gold; and Gold Chunk, paused, by an older prompt than the two the page names
+- **Not built**: Gold Chunk looking back at similar Silver and Gold, with its two prompts, and Node Attributes
 
 ## Project layout
 
@@ -44,7 +49,7 @@ Eve is being built around staged persistent memory rather than direct transcript
 
 1. **Receive** takes the prompt in on its channel and gives the turn its identity
 2. **Analyze** derives the turn's declared findings before recall; since 1.2026.1203.1914 none of them is packed
-3. **Enrich** embeds the prompt and finds its nouns and places, scores the person's chunks against them by words and by meaning, and packs the instructions in force with the best few. A chunk is one fact cut from a side of a turn, as said (Bronze), made to stand alone (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
+3. **Enrich** embeds the prompt and finds its nouns and places, scores each of the person's memories, Gold, Silver and Bronze, by how close it is in meaning to what was said and by nothing else, and packs the instructions in force with the best few. A chunk is one fact cut from a side of a turn, as said (Bronze), a whole memory of one matter (Silver) or distilled from several turns (Gold); no whole transcript is searched or packed. No language model is called
 4. **Submit** sends the person's words and packed prompt to the answering model through fnGenerate
 5. **Deliver** returns the response in the person's channel and logs whether it arrived in full or was interrupted, and where; after delivery it records the completed interaction in `Transcripts`: every channel through send_event, and run_turn and a trial's history load through the same code in process: embed_text embeds the prompt and the response before the send, Data Explorer then finds the turn's nouns and places, and embed_entity_vectors gives each new one its vector
 
@@ -65,7 +70,7 @@ The current graph is Ant Trails: update policies in Azure Data Explorer produce 
 | Use | Partial | Enriched memories reach the final prompt, but nothing proves the answer used them well |
 | Explain | Partial | What enrich_prompt packed and why, and how long each step took, are shown in the chat with every answer |
 | Resolve | Missing | `yes`, `same`, `do that` are not resolved against context before recall |
-| Update | Working, early | Each side of a turn is cut into single facts, Bronze; every quarter hour Data Factory asks refine_chunks, through MCP, to make facts that stand alone, Silver, and to distill those said in two or more turns, Gold, each with its vector |
+| Update | Working, early | Each side of a turn is cut into single facts, Bronze; refine_chunks, which Data Factory asks through MCP each quarter hour unless the owner has paused it, makes whole memories of what was said since, Silver, by five prompts: find the matters, write one, check its details, check that it is so, and write it again if refused; Gold, distilled from Silver, is paused; each has its vector |
 | Govern | Missing | No accepted/rejected/superseded lifecycle |
 | Graph | Working, early | Update policies write `Nodes` and `Edges` from each transcript, `NodeFirstAndLastSeen` materializes nouns |
 

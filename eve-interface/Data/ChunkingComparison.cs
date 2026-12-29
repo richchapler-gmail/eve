@@ -20,13 +20,14 @@ public static class ChunkingComparison
 
     public sealed record Variant(string Name, string Model, string Thinking);
 
-    // Haiku with thinking off, Haiku at its lowest effort as live turns run it, and Sonnet 5.6, which always thinks, at its lowest effort.
-    public static readonly IReadOnlyList<Variant> Variants =
-    [
-        new("Haiku 5.5, thinking off", TurnSummary.SummarizeModel, ModelThinking.Off),
-        new("Haiku 5.5, low effort", TurnSummary.SummarizeModel, ModelThinking.Low),
-        new("Sonnet 5.6, low effort", "claude-sonnet-5-6", ModelThinking.Low),
-    ];
+    // A small model with thinking off, the same at its lowest effort as live turns run it, and a medium one at its lowest effort; each is named with the
+    // model behind it, since what is compared is a real model and a size's may change.
+    public static IReadOnlyList<Variant> Variants(ModelCatalog catalog)
+    {
+        Variant Of(string size, string thinking, string said)
+            => catalog.OfSize(size) is { } sized ? new($"{size}, {sized.DisplayName}, {said}", sized.Model, thinking) : throw new InvalidOperationException($"No model is behind the size {size}.");
+        return [Of(ModelSizes.Small, ModelThinking.Off, "thinking off"), Of(ModelSizes.Small, ModelThinking.Low, "low effort"), Of(ModelSizes.Medium, ModelThinking.Low, "low effort")];
+    }
 
     public sealed record Turn(string TranscriptId, DateTime Said, string Person, string Prompt, string Pasted, string Response, string ConversationId = "");
 
@@ -45,9 +46,9 @@ public static class ChunkingComparison
             "| project TranscriptId, Timestamp, Person, Prompt, Pasted, Response, ConversationId");
 
     // Each question the live turn is asked, with the exchanges read before it, both sides.
-    public static IReadOnlyList<ChunkQuestion> Questions(Turn turn, string person, IReadOnlyList<ChunkRechunking.PriorTurn> before)
+    public static IReadOnlyList<ChunkQuestion> Questions(Turn turn, string person, IReadOnlyList<ChunkRechunking.PriorTurn> before, string? instruction = null)
     {
-        var asked = new ChunkQuestions.Turn(person, TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted), turn.Response, before);
+        var asked = new ChunkQuestions.Turn(person, TranscriptPlaceholders.Prompt(turn.Prompt, turn.Pasted), turn.Response, before) { Instruction = instruction ?? TurnSummary.Instruction };
         return ChunkQuestions.OfPerson(asked).Concat(ChunkQuestions.OfAnswer(asked)).ToArray();
     }
 

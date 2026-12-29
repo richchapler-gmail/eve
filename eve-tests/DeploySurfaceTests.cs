@@ -605,56 +605,91 @@ public class DeploySurfaceTests
 
     // refine_chunks says Succeeded when a model call failed, so a deploy that broke learning passed; what it says of each person fails it now.
     [Theory]
-    [InlineData("Every Bronze chunk is already rechunked, so nothing was read.", null, TestInstanceUse.Outcome.Answered)] // all of it learned
     [InlineData(null, null, TestInstanceUse.Outcome.Answered)]                                                            // read, with more left
-    [InlineData("Re-Chunk failed: 404", null, TestInstanceUse.Outcome.Failed)]                                            // the model call to rechunk refused
-    [InlineData("Re-Chunk read no facts in the model's reply", null, TestInstanceUse.Outcome.Failed)]                     // its reply cut off
+    [InlineData("Silver failed: Find did not answer: 404", null, TestInstanceUse.Outcome.Failed)]                         // the model call to make Silver refused
+    [InlineData("1 turns read, prompts find in the code", null, TestInstanceUse.Outcome.Failed)]                          // the prompts were not read from their table
     [InlineData(null, "Distilling failed: 404", TestInstanceUse.Outcome.Failed)]                                          // the model call to distill refused
     [InlineData(null, "Fewer than 2 Bronze chunks stand behind the lamp", TestInstanceUse.Outcome.Answered)]              // too little said to distill
-    public void ADeployThatBrokeLearningFails(string? rechunk, string? distill, TestInstanceUse.Outcome expected)
+    public void ADeployThatBrokeLearningFails(string? silver, string? distill, TestInstanceUse.Outcome expected)
     {
         var refined = new System.Text.Json.Nodes.JsonObject
         {
             ["people"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject
             {
-                ["rechunk"] = rechunk,
-                ["bronzeRead"] = 1,
+                ["silver"] = silver,
+                ["turnsRead"] = 1,
                 ["distilled"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["subject"] = "harbor lamp", ["message"] = distill })
             }),
-            ["message"] = "Refined: 1 Bronze read"
+            ["message"] = "Refined: 1 turns read"
         };
         var run = new maas.Data.DataFactoryActivityRun(maas.Data.DataFactoryPipelinePublication.RefineActivity, "Succeeded", null, maas.Functions.InvokeEnvelope.Succeeded(refined).ToJsonString());
 
         Assert.Equal(expected, TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]).Outcome);
     }
 
+    // While learning is paused a try pays for none, unless the change touches what learns or nobody can say what it touches.
+    [Theory]
+    [InlineData("eve-interface/Deploy/WebInterface.cs", false, true)] // not paused, so every try learns
+    [InlineData("eve-interface/Deploy/WebInterface.cs\nREADME.md", true, false)] // paused, and the change is elsewhere
+    [InlineData("README.md\neve-interface/Data/SilverMaking.cs", true, true)] // paused, and the change is to what learns
+    [InlineData("eve-tests/NotSilverMaking.cs", true, false)] // a longer name that ends alike
+    [InlineData("", true, true)] // the files could not be read
+    public void APausedCopyLearnsOnlyForAChangeToWhatLearns(string changedFiles, bool paused, bool learns)
+        => Assert.Equal(learns, TestInstanceUse.Learns(changedFiles, paused));
+
     // A change that called true memories misread passed its try, since the copy had nothing left to read: a run that read nothing proves nothing.
     [Theory]
     [InlineData(0, TestInstanceUse.Outcome.Failed)]   // nothing new had been said to it
-    [InlineData(2, TestInstanceUse.Outcome.Answered)] // two memories read
+    [InlineData(2, TestInstanceUse.Outcome.Answered)] // two turns read
     public void ARunThatReadNothingProvesNoLearning(int read, TestInstanceUse.Outcome expected)
     {
         var refined = new System.Text.Json.Nodes.JsonObject
         {
-            ["people"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["bronzeRead"] = read }),
-            ["message"] = $"Refined: {read} Bronze read"
+            ["people"] = new System.Text.Json.Nodes.JsonArray(new System.Text.Json.Nodes.JsonObject { ["turnsRead"] = read }),
+            ["message"] = $"Refined: {read} turns read"
         };
         var run = new maas.Data.DataFactoryActivityRun(maas.Data.DataFactoryPipelinePublication.RefineActivity, "Succeeded", null, maas.Functions.InvokeEnvelope.Succeeded(refined).ToJsonString());
 
         var (outcome, detail) = TestInstanceUse.JudgeLearning("Succeeded", string.Empty, [run]);
 
         Assert.Equal(expected, outcome);
-        Assert.EndsWith($"Refined: {read} Bronze read", detail);
+        Assert.EndsWith($"Refined: {read} turns read", detail);
     }
 
     // send_event was sent the person under a name it does not read, so every try's turn was filed under eve and the made-up person had nothing to learn from.
     [Fact]
     public void WhatATrySaysIsTheMadeUpPersons()
     {
-        var turn = maas.Functions.TranscribeTurn.CompleteTurn(TestInstanceUse.Say("Brave Lisbon Otter").Body, null, null, DateTimeOffset.UnixEpoch);
+        static (string, string) Turn(TestInstanceUse.Call call)
+        {
+            var turn = maas.Functions.TranscribeTurn.CompleteTurn(call.Body, null, null, DateTimeOffset.UnixEpoch);
+            return (turn["UserId"]!.GetValue<string>(), turn["Response"]!.GetValue<string>());
+        }
 
-        Assert.Equal(TestInstanceUse.UserId, turn["UserId"]!.GetValue<string>());
-        Assert.Equal("The harbor lamp is green. The lamp aboard the ship Brave Lisbon Otter is amber.", turn["Response"]!.GetValue<string>());
+        Assert.Equal((TestInstanceUse.UserId, "The harbor lamp is green. The lamp aboard the ship Brave Lisbon Otter is amber."), Turn(TestInstanceUse.Say("Brave Lisbon Otter")));
+        // The ship is told to somebody new, whose memory is what the try is judged by, and whom nothing learns from.
+        Assert.Equal(("tr-try-brave-lisbon-otter", "The lamp aboard the ship Brave Lisbon Otter is amber."), Turn(TestInstanceUse.Tell("Brave Lisbon Otter")));
+    }
+
+    // A try that forgot says which: the rule that left the fact out, with its score and line, or the read that failed.
+    [Theory]
+    [InlineData(null, "0 brought back; left out, closest first: 0.9100 \"The lamp aboard the ship Brave Lisbon Otter is amber.\" under the line of 0.95")]
+    [InlineData("Data Explorer refused it", "0 brought back; memories not read: Data Explorer refused it")]
+    public void ATryThatForgotSaysWhatLeftTheFactOut(string? readError, string expected)
+    {
+        var fact = new maas.Data.ChunkCandidate("t1", 1, null, "The lamp aboard the ship Brave Lisbon Otter is amber.", maas.Data.ChunkKinds.Fact, [0.91]);
+        var read = new maas.Functions.EnrichPrompt.PackRead([], [], 0.5, 3) { PromptChunks = [TestInstanceUse.Question("Brave Lisbon Otter")] };
+        var (_, notPacked) = maas.Functions.EnrichPrompt.PackList(read, readError is null ? [fact] : [], [new maas.Data.ScoreSpread(100, 0.45, 0.25)]);
+        string question = TestInstanceUse.Question("Brave Lisbon Otter");
+        var shown = new System.Text.Json.Nodes.JsonObject
+        {
+            ["enrichedPrompt"] = question,
+            ["report"] = maas.Data.PackedPromptReport.Of(question, new System.Text.Json.Nodes.JsonObject { ["notPacked"] = notPacked }.ToJsonString()).Text(),
+        };
+        if (readError is not null)
+            shown["chunksError"] = readError;
+
+        Assert.Equal(expected, TestInstanceUse.Picks(maas.Functions.EnrichEntryPoints.ShownText(shown)));
     }
 
     // The call a try sends is one send_event reads, and only every saying once, in order, with its answer and time passes it.
@@ -685,6 +720,21 @@ public class DeploySurfaceTests
 
         Assert.Equal(expected, TestInstanceUse.JudgeJoke(maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Chunk", "Kind"], rows.ToArray())))?.Outcome);
         Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.JokeQuery(DateTimeOffset.UnixEpoch)));
+    }
+
+    // The try reads back the Silver its own run made: one that leads back to no turn, or to another turn's Bronze, fails it.
+    [Theory]
+    [InlineData("[\"t1|UserSummary|0\"]", "[\"t1\"]", TestInstanceUse.Outcome.Answered)] // its own turn's
+    [InlineData("[]", "[\"t1\"]", TestInstanceUse.Outcome.Failed)]                       // no Bronze
+    [InlineData("[\"t2|UserSummary|0\"]", "[\"t1\"]", TestInstanceUse.Outcome.Failed)]   // another turn's
+    public void ATryFailsWhenSilverHasNoLineage(string keys, string turns, TestInstanceUse.Outcome expected)
+    {
+        var rows = maas.Data.KustoTable.Read(RoutedKustoScript.Frames(["Chunk", "BronzeKeys", "TranscriptIds"],
+            [new System.Text.Json.Nodes.JsonNode?[] { "Biscuit turned nine.", System.Text.Json.Nodes.JsonNode.Parse(keys), System.Text.Json.Nodes.JsonNode.Parse(turns) }]));
+
+        Assert.Equal(expected, TestInstanceUse.JudgeSilver(rows).Outcome);
+        Assert.Empty(maas.Data.KustoReservedWords.ReservedNamesBound(TestInstanceUse.SilverQuery(DateTimeOffset.UnixEpoch)));
+        Assert.Equal((12, 0), (TestInstanceUse.SilverWritten(maas.Data.ChunkRefining.Summary(6, 12, 0, 0, 0)), TestInstanceUse.SilverWritten("nothing in the time allowed")));
     }
 
     // The try hands rechunk_chunks four turns whose right answers are known: a true memory set aside or a misread one missed fails it, and nothing is written.
