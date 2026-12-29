@@ -2,6 +2,11 @@
 
 Every round of work on eve, newest first. Each entry says what the round was and what it found; a round from 2026-10-15 on also carries its build number. The full reports from before 2026-10-15, and every entry before this repository began at 1.2026.1206.1739, are in the private archive repository. From here on, a round adds an entry at the top of this file and puts its full report in the pull request description.
 
+### 2026-12-29 · Build 1.2026.1229.503 · Security: Read Before It's Public
+
+Queue items q-4c6d3a6494 and q-98513caccc. Every file is read for a private detail, a key, who said what when and words not fit to publish before a change can go live, where it was read only after. eve-deploy has a command for it, check-governance, which names every finding and fails on any; check-before-push.sh runs it before a push, since the repository is public, and GitHub runs it on every branch, so a finding leaves the change unbuilt and out of the line. Main's own reading still only reports. Addresses ending in .example, .invalid and .test, which nobody can own, are no longer taken for real ones, and a real domain that only ends in the same letters as a made-up one no longer passes for it. Main and the fourteen changes waiting were read this way first and all were clean. It reads the files as they stand and not a branch's earlier commits.
+Substrate: Azure unchanged; Data Explorer unchanged; code about 40 lines more; tests 3 cases more.
+
 ### 2026-12-29 · Build 1.2026.1229.1147 · Memory: No Transcripts, No Facts
 
 Queue item q-fc7877fac8. The note that opens a person's own Packed Prompt, what eve last asked them, is read from the question chunk already kept of her answer and no longer from the transcript. Of twelve answers read by hand that closed by asking, ten had the question among the answer's last two chunks; two short ones, "Is that it?" and "Good flight?", were kept as no question and go unsaid. A kept chunk is called a Statement where it was called a Fact, in the Packed Prompt, on Transcripts and Chunks and in the tools, since nobody checked it; rows keep the word they were written with, so no chunking prompt changes and no evaluation pays for its history again. No table, column or model call is added.
