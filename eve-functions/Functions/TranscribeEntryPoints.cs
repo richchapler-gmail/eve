@@ -52,10 +52,12 @@ public sealed class TranscribeEntryPoints
         EmbedTexts? embed = null,
         bool embedEntitiesAfterSend = false,
         Func<IReadOnlyList<byte[]>, CancellationToken, Task>? sendMany = null,
-        Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
+        Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>>? summarize = null,
         Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? restate = null,
-        Func<string, CancellationToken, Task<string>>? modelFor = null)
+        Func<string, CancellationToken, Task<string>>? modelFor = null,
+        Func<CancellationToken, Task<ModelPrompt>>? chunkPrompt = null)
     {
+        _chunkPrompt = chunkPrompt ?? (_ => Task.FromResult(TurnSummary.Instruction));
         _modelFor = modelFor ?? ((instruction, _) => Task.FromResult(_settings!.SummaryModelFor(instruction)));
         _summarize = summarize;
         _restate = restate;
@@ -70,8 +72,11 @@ public sealed class TranscribeEntryPoints
         _embedEntitiesAfterSend = embedEntitiesAfterSend;
     }
 
-    // A speaker's words and the turn's id to the model that boils them to chunks; null where no model is reached, as in tests that need none.
-    private readonly Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? _summarize;
+    // The chunk prompt as it is in force, whose words are data; the code's where no table is read, as in tests that need none.
+    private readonly Func<CancellationToken, Task<ModelPrompt>> _chunkPrompt;
+
+    // The instruction, the turn's id and a speaker's words to the model that boils them to chunks; null where no model is reached, as in tests that need none.
+    private readonly Func<string, string, string, CancellationToken, Task<(string Summary, string Error)>>? _summarize;
 
     // The turn's two sides and its id to the model that restates the whole turn in one line; null where no model is reached.
     private readonly Func<string, string, CancellationToken, Task<(string Summary, string Error)>>? _restate;
@@ -272,7 +277,7 @@ public sealed class TranscribeEntryPoints
         long responseEmbedded = clock.ElapsedMilliseconds;
         var promptEmbedding = await TranscribeTurn.EmbedPromptAsync(row, Embed, cancellationToken).ConfigureAwait(false);
         long promptEmbedded = clock.ElapsedMilliseconds;
-        var (summarized, chunks, summarizeMs) = await summaries.ConfigureAwait(false);
+        var (summarized, chunks, summarizeMs, chunkedBy) = await summaries.ConfigureAwait(false);
         foreach (var (column, value) in summarized.Where(column => !column.Column.EndsWith("Error", StringComparison.Ordinal)))
             row[column] = value;
         long summariesDone = clock.ElapsedMilliseconds;
@@ -304,6 +309,8 @@ public sealed class TranscribeEntryPoints
         steps["embedPromptMs"] = promptEmbedded - responseEmbedded;
         if (_summarize is not null)
             steps["summarizeMs"] = summarizeMs;
+        if (chunkedBy.Length > 0)
+            steps["chunkedBy"] = chunkedBy;
         var timingsLog = await WriteTimingsAsync(row, channel, TranscribeTurn.TimingsLine(steps, bytes.Length),
             JsonKinds.TryReadInteger(steps["totalMs"], out long total) ? total : 0, cancellationToken).ConfigureAwait(false);
 
@@ -353,7 +360,7 @@ public sealed class TranscribeEntryPoints
                     ["Payload"] = new JsonObject { ["UserDisplayName"] = JsonKinds.Copy(found["UserDisplayName"]) },
                 };
                 string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
-                var (columns, chunks, _) = await SummarizeAsync(row, cancellationToken).ConfigureAwait(false);
+                var (columns, chunks, _, _) = await SummarizeAsync(row, cancellationToken).ConfigureAwait(false);
                 // Both sides or neither: recall keeps a turn's last summarizing, so one side sent alone would hide the other side's old chunks.
                 string errors = string.Join("; ", columns.Where(column => column.Column.EndsWith("Error", StringComparison.Ordinal) && column.Value?.ToString() is { Length: > 0 })
                     .Select(column => $"{column.Column} {column.Value}"));
@@ -395,14 +402,14 @@ public sealed class TranscribeEntryPoints
     }
 
     // Each speaker's chunks as Chunks rows, each with its own vector, any reason a side made none as an Error column, and how long they took;
-    // nothing when no model is reached. A side that fails makes no chunks and says why, so the turn is still recorded.
-    private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken,
+    // and which words they were chunked by; nothing when no model is reached. A side that fails makes no chunks and says why, so the turn is still recorded.
+    private async Task<(List<(string Column, JsonNode? Value)> Columns, List<ChunkRecord> Chunks, long Ms, string ChunkedBy)> SummarizeAsync(JsonObject row, CancellationToken cancellationToken,
         DateTimeOffset? sent = null, JsonArray? before = null)
     {
         var columns = new List<(string Column, JsonNode? Value)>();
         var chunks = new List<ChunkRecord>();
         if (_summarize is null)
-            return (columns, chunks, 0);
+            return (columns, chunks, 0, string.Empty);
         var clock = Stopwatch.StartNew();
         string turnId = JsonKinds.StringOrNull(row["TranscriptId"]) ?? string.Empty;
         string userId = JsonKinds.StringOrNull(row["UserId"]) ?? string.Empty;
@@ -415,8 +422,10 @@ public sealed class TranscribeEntryPoints
         // The person goes by the name they signed in with, read from their own turns when this one does not carry it.
         string person = JsonKinds.StringOrNull((row["Payload"] as JsonObject)?["UserDisplayName"])?.Trim() is { Length: > 0 } named ? named
             : await PersonNameAsync(userId, cancellationToken).ConfigureAwait(false);
+        var chunkPrompt = await _chunkPrompt(cancellationToken).ConfigureAwait(false);
         var turn = new ChunkQuestions.Turn(person, SaidOf(row), JsonKinds.StringOrNull(row["Response"]) ?? string.Empty,
-            await BronzePaddingAsync(row, turnId, userId, said, before, cancellationToken).ConfigureAwait(false));
+            await BronzePaddingAsync(row, turnId, userId, said, before, cancellationToken).ConfigureAwait(false))
+            { Instruction = chunkPrompt };
         var restated = RestateAsync(row, turnId, userId, turn, dated, cancellationToken);
         var sides = await Task.WhenAll(new[] { (ChunkQuestions.OfPerson(turn), "PromptSummary", TranscriptLanes.UserSummaryAuthor), (ChunkQuestions.OfAnswer(turn), "ResponseSummary", TranscriptLanes.EveSummaryAuthor) }.Select(async side =>
         {
@@ -427,7 +436,7 @@ public sealed class TranscribeEntryPoints
             string error = string.Empty;
             foreach (var question in side.Item1)
             {
-                (string pieceReply, string pieceError) = await AskAsync(_summarize, question.Instruction, row, turnId, question.Prompt, cancellationToken).ConfigureAwait(false);
+                (string pieceReply, string pieceError) = await AskAsync((id, text, token) => _summarize(question.Instruction, id, text, token), question.Instruction, row, turnId, question.Prompt, cancellationToken).ConfigureAwait(false);
                 if (pieceError.Length > 0 && error.Length == 0)
                     error = pieceError;
                 if (TurnSummary.Clean(pieceReply).Length > 0)
@@ -451,7 +460,7 @@ public sealed class TranscribeEntryPoints
         chunks.AddRange(summaryChunks);
         if (restateError.Length > 0)
             columns.Add(("TurnSummaryError", restateError));
-        return (columns, chunks, clock.ElapsedMilliseconds);
+        return (columns, chunks, clock.ElapsedMilliseconds, PromptTable.ChunkedBy(chunkPrompt));
     }
 
     // Bronze Padding: the person's transcripts just before this one, a plain read and never a model call; a benchmark's turn is never

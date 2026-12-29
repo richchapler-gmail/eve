@@ -28,7 +28,7 @@ public sealed class ManagerJobTests
     // An ask stands until an answer below it settles that pull request for that model, so one change can be given to two models and asked for again.
     [Theory]
     [InlineData("Ask Security Manager: read #744", "744 1", "one ask")]
-    [InlineData("Said first.\n\nAsk Security Manager: read #744, the front door\nAsk Security Manager with Opus: read #744", "744 1|744 Opus 1", "the same change for a second model")]
+    [InlineData("Said first.\n\nAsk Security Manager: read #744, the front door\nAsk Security Manager with Large: read #744", "744 1|744 Large 1", "the same change for a second model, by its size")]
     [InlineData("Ask Security Manager: read #744\nSecurity Manager answers #744: yes.", "", "answered")]
     [InlineData("Ask Security Manager with Opus: read #744\nSecurity Manager answers #744: yes.", "744 Opus 1", "another model's answer settles nothing")]
     [InlineData("Ask Security Manager: read #744\nSecurity Manager answers #744: no.\nAsk Security Manager: read #744", "744 2", "asked again after it changed")]
@@ -280,15 +280,6 @@ public sealed class ManagerJobTests
         Assert.Equal(1, System.Text.Json.JsonSerializer.Deserialize<RunWaitingJobs.Reading>(job.Store.Kept[$"{Item}-744-chosen-1"])!.Misses);
         Assert.Equal("claude-test", System.Text.Json.JsonSerializer.Deserialize<RunWaitingJobs.Reading>(job.Store.Kept[$"{Item}-744-chosen-1"])!.Model);
     }
-
-    // A developer's item goes up by the same steps, more than one at a time when it was started often.
-    [Theory]
-    [InlineData("Haiku", 0, "Haiku", "not yet failed")]
-    [InlineData("Haiku", 2, "Opus", "two steps")]
-    [InlineData("sonnet", 2, null, "past the top")]
-    [InlineData(null, 1, null, "of no kind")]
-    public void AKindSoManyStepsUpIsReadFromOneList(string? family, int steps, string? above, string equivalenceClass)
-        => Assert.True(JobModels.Above(family, steps) == above, equivalenceClass);
 
     // Two asks are read at once: neither model answers until both were asked. Their answers are saved one after the other, so neither note is lost.
     [Fact]

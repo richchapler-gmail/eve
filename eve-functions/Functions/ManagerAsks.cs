@@ -8,7 +8,7 @@ using maas.Data;
 
 namespace maas.Functions;
 
-// One reading a manager was asked for on a queue item: the pull request, the model's family where one was named, and which such ask on the item it is.
+// One reading a manager was asked for on a queue item: the pull request, the size of model, or its family, where one was named, and which such ask on the item it is.
 public sealed record ManagerAsk(string ItemId, int Pull, string Family, int Number, string Words, DateTimeOffset AskedAt)
 {
     // Names the reading in storage and on its Costs rows, so letters, digits and hyphens alone.
@@ -16,7 +16,7 @@ public sealed record ManagerAsk(string ItemId, int Pull, string Family, int Numb
 }
 
 // How a manager whose job runs from the factory's clock is asked and how it answers, a line of an item's comment each, so who waits is found by a plain
-// query and no model: "Ask Security Manager: read #744", or "Ask Security Manager with Opus: read #744" for a second model's reading of the same change.
+// query and no model: "Ask Security Manager: read #744", or "Ask Security Manager with Large: read #744" for another size's reading of the same change.
 public static class ManagerAsks
 {
     public const string SecurityManager = "Security Manager";
